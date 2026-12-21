@@ -1,25 +1,42 @@
 # Formations et pupitres
 
-Une **formation**, c'est un groupe dans lequel vous jouez : harmonie, big band, quartet…
+Une **formation**, c'est un groupe dans lequel vous jouez : harmonie, big band, quartet, groupe pop…
+Le **pupitre**, c'est ce que vous y jouez. Grâce à lui, Partitions ouvre directement **votre**
+partie, sur l'ordinateur comme sur la tablette.
 
 ## Créer une formation
 
-1. Ouvrez **Formations**, puis **Nouvelle formation**.
-2. Donnez-lui un nom, un type et une couleur.
+1. Cliquez sur **Formations**, puis sur **Nouvelle formation**.
+2. Donnez-lui un nom, un type et une couleur, puis cliquez sur **Créer la formation**.
 
-## Les pupitres
+## Ajouter votre pupitre
 
-Le **pupitre** dit ce que vous jouez dans cette formation : instrument, transposition, numéro
-(« Saxophone alto en Mi♭, 1 »). C'est grâce à lui que Partitions ouvre directement **votre** partie,
-sur l'ordinateur comme sur la tablette. Vous pouvez avoir plusieurs pupitres dans une formation
-(par exemple flûte et piccolo) : cochez « principal » pour celui que vous jouez le plus souvent.
+1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
+2. Choisissez le compte, l'instrument, la transposition (Si♭, Mi♭, Ut…) et le numéro
+   (« 2 » pour la deuxième trompette).
+3. Cliquez sur **Ajouter**.
+
+Vous jouez de plusieurs instruments dans la même formation (flûte et piccolo, par exemple) ?
+Ajoutez un pupitre pour chacun, et cochez **principal** pour celui que vous jouez le plus souvent.
 
 ## Le répertoire
 
-Ajoutez les morceaux joués par la formation et donnez-leur un statut : **Actuel**, **À travailler**
-ou **Archivé**. Les morceaux actuels et à travailler comptent dans « Il me manque ».
+Le répertoire, ce sont les morceaux que joue la formation.
+
+1. Ouvrez la fiche d'un morceau dans **Bibliothèque**.
+2. Dans **Répertoire**, choisissez un statut pour la formation : **Actuel**, **À travailler** ou
+   **Archivé**.
+
+Les morceaux actuels et à travailler comptent dans « Il me manque », et sont copiés sur la tablette.
 
 ## Une partie différente pour un morceau
 
-Si la partie trouvée n'est pas la bonne, ouvrez la fiche du morceau : dans « Ma partie », choisissez
-celle que vous jouez, pour une formation ou partout, ou « Je ne joue pas ce morceau » (tacet).
+Partitions trouve votre partie tout seul d'après votre pupitre. Si ce n'est pas la bonne :
+
+1. Ouvrez la fiche du morceau.
+2. Dans **Ma partie**, choisissez celle que vous jouez, pour cette formation ou partout.
+3. Vous ne jouez pas ce morceau ? Choisissez **Je ne joue pas ce morceau** (tacet) : la tablette
+   affichera « Tacet » à sa place dans les setlists.
+
+Pour seulement jeter un œil à une autre partie (la grille, la partie de trompette 1…), le lecteur
+a un menu **Autres parties** : rien n'est changé pour la suite.

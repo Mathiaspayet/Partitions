@@ -1,4 +1,7 @@
-"""Nouvelle version d'une partie (architecture §4.1, §9) : parties.remplacer_partie."""
+"""
+Nouvelle version d'une partie (architecture §4.1, §9) : parties.remplacer_partie, puis reprise de
+ses annotations de l'ancienne version (parties.reprendre_annotations, CDC B2).
+"""
 import uuid
 
 from django.test import TestCase
@@ -78,3 +81,60 @@ class RemplacerPartieTests(TestCase):
         with self.assertRaises(parties.RemplacementImpossible):
             parties.remplacer_partie(nouvelle, creer_fichier(), par=self.camille, via="web")
         self.assertEqual(Partie.objects.filter(oeuvre=self.oeuvre).count(), 2)
+
+
+TRAIT = {"points": [[0.1, 0.2, 1.0], [0.3, 0.2, 0.8]], "couleur": "#C62828", "epaisseur": 0.003, "opacite": 1.0}
+
+
+class ReprendreAnnotationsTests(TestCase):
+    def setUp(self):
+        self.camille = creer_compte("camille")
+        self.sacha = creer_compte("sacha")
+        self.oeuvre = creer_oeuvre("Africa")
+        self.ancienne = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=3))
+        for page in (0, 1, 2):
+            Annotation(utilisateur=self.camille, partie=self.ancienne, page=page, type="trait", donnees=TRAIT).save()
+        Annotation(utilisateur=self.sacha, partie=self.ancienne, page=0, type="trait", donnees=TRAIT).save()
+        effacee = Annotation(utilisateur=self.camille, partie=self.ancienne, page=0, type="trait", donnees=TRAIT)
+        effacee.save()
+        effacee.supprime = True
+        effacee.save()
+
+    def test_reprise_de_mes_annotations_seulement(self):
+        nouvelle = parties.remplacer_partie(self.ancienne, creer_fichier(nb_pages=2), par=self.camille, via="web")
+        # Proposées : seulement celles dont la page existe encore (pages 1 et 2 sur 3).
+        self.assertEqual([a.page for a in parties.annotations_a_reprendre(nouvelle, self.camille)], [0, 1])
+        bilan = parties.reprendre_annotations(nouvelle, par=self.camille, via="web")
+        # La page 3 n'existe plus dans le nouveau PDF : son annotation reste sur l'ancienne version.
+        self.assertEqual(bilan, {"reprises": 2, "hors_pages": 1})
+        copies = Annotation.objets_actifs.filter(partie=nouvelle).order_by("page")
+        self.assertEqual([(a.utilisateur, a.page, a.donnees) for a in copies], [(self.camille, 0, TRAIT), (self.camille, 1, TRAIT)])
+        anciennes = set(Annotation.objects.filter(partie=self.ancienne).values_list("uuid", flat=True))
+        self.assertFalse(anciennes & {a.uuid for a in copies}, "nouveaux uuid")
+        self.assertTrue(all(a.revision > 0 for a in copies), "chaque copie reçoit sa révision")
+        self.assertEqual(Annotation.objets_actifs.filter(partie=self.ancienne).count(), 4, "l'ancienne garde tout")
+        trace = Historique.objects.filter(objet_uuid=nouvelle.uuid, action="modifier").get()
+        self.assertIn("2 annotations reprises", trace.resume)
+        self.assertIn("1 sur des pages absentes", trace.resume)
+        # Une fois reprises (ou dès qu'on a annoté la nouvelle), plus rien à proposer : jamais de doublon.
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [])
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille), {"reprises": 0, "hors_pages": 0})
+        self.assertEqual(Annotation.objets_actifs.filter(partie=nouvelle).count(), 2)
+        # L'autre compte reprend les siennes de son côté.
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.sacha)["reprises"], 1)
+
+    def test_sans_version_precedente(self):
+        self.assertIsNone(parties.version_precedente(self.ancienne))
+        self.assertEqual(parties.annotations_a_reprendre(self.ancienne, self.camille), [])
+        self.assertEqual(parties.reprendre_annotations(self.ancienne, par=self.camille), {"reprises": 0, "hors_pages": 0})
+
+    def test_rien_a_proposer_si_toutes_sur_des_pages_absentes(self):
+        # Ancienne version de 3 pages annotée en pages 2 et 3 seulement ; la nouvelle n'a qu'une page :
+        # aucun bouton à proposer, et rien n'est copié si on insiste.
+        ancienne = creer_partie(self.oeuvre, "Cor", fichier=creer_fichier(nb_pages=3))
+        for page in (1, 2):
+            Annotation(utilisateur=self.camille, partie=ancienne, page=page, type="trait", donnees=TRAIT).save()
+        nouvelle = parties.remplacer_partie(ancienne, creer_fichier(nb_pages=1), par=self.camille, via="web")
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [])
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille), {"reprises": 0, "hors_pages": 2})
+        self.assertFalse(Annotation.objets_actifs.filter(partie=nouvelle).exists())

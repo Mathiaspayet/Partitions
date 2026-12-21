@@ -1,29 +1,59 @@
 # Importer des partitions
 
-Vous pouvez donner à Partitions des **PDF**, des **photos** (JPEG, PNG, HEIC) ou des scans.
+Vous pouvez donner à Partitions des **PDF**, des **photos** (JPEG, PNG, ou HEIC, le format des photos
+d'iPhone) et des scans. Un PDF peut contenir un seul morceau ou tout un classeur : Partitions sait le
+découper.
 
-## Depuis l'ordinateur
+> Chaque fichier reçu est gardé tel quel dans le dossier **Originaux** du NAS. Rien n'est jamais
+> modifié ni perdu, même si vous écartez l'import ensuite.
 
-1. Ouvrez **Import**, puis **Déposer des fichiers**.
-2. Glissez vos fichiers dans la zone, ou cliquez pour les choisir.
-3. Plusieurs photos d'un même morceau ? Cochez « Ces photos forment une seule partition ».
+## Depuis l'ordinateur, l'iPad ou le téléphone
 
-## Depuis le dossier du NAS
+1. Cliquez sur **Import**, puis sur **Déposer des fichiers**.
+2. Glissez vos fichiers dans la zone, ou touchez-la pour les choisir.
+3. Plusieurs photos d'un même morceau ? Cochez **Ces photos forment une seule partition**.
+4. Cliquez sur **Envoyer les fichiers**.
 
-Copiez vos fichiers dans le dossier **À importer** du dossier partagé des partitions.
-Partitions les prend tout seul dans les minutes qui suivent (le NAS doit être allumé).
-Un fichier qu'il ne sait pas lire est rangé dans **À importer/_erreurs**, avec une petite note
-qui explique pourquoi.
+L'analyse prend de quelques secondes à une minute et demie selon le nombre de pages. Quand elle est
+finie, l'import passe dans **À vérifier**.
+
+## Depuis le dossier « À importer » du NAS
+
+C'est pratique pour un scanner réseau ou une grosse copie depuis l'ordinateur.
+
+1. Ouvrez le dossier partagé des partitions dans **File Station** (ou depuis l'ordinateur).
+2. Copiez vos fichiers dans le dossier **À importer** (les sous-dossiers sont acceptés).
+3. Attendez une minute : Partitions les prend tout seul, puis les range dans **Originaux**.
+
+Le NAS doit être allumé. Un fichier illisible est mis de côté dans **À importer/_erreurs**, avec une
+petite note qui explique pourquoi.
+
+## Depuis un dossier qui existe déjà sur le NAS
+
+Vous avez déjà un dossier de partitions rangé à votre façon ? Partitions peut en faire une **copie**,
+sans toucher au dossier d'origine.
+
+1. Cliquez sur **Import**, puis sur **Importer un dossier du NAS**.
+2. Ouvrez les dossiers jusqu'au bon. Vous pouvez aussi coller son chemin tel que File Station le
+   montre (par exemple « /musique/Harmonie ») dans **Aller directement à un dossier**.
+3. Cliquez sur **Importer ce dossier**.
 
 ## Depuis la tablette
 
-Utilisez le bouton **Scanner** de l'appli : la photo arrive au prochain passage en Wi-Fi.
+Dans l'appli, ouvrez **Reçues**, puis :
+
+- **Scanner** : photographiez les pages (le bouton n'apparaît que si la tablette a un appareil photo) ;
+- **Importer des fichiers** : choisissez un PDF ou une photo de la tablette ;
+- ou, depuis une autre appli (e-mail, WhatsApp…), touchez **Partager** puis **Partitions**.
+
+La partition est lisible et annotable **tout de suite**, même sans réseau. Elle part au NAS à la
+prochaine synchronisation, où vous la vérifiez comme les autres. Vos annotations la suivent.
 
 ## Et ensuite ?
 
-Chaque fichier reçu est gardé tel quel dans **Originaux** : rien n'est jamais modifié ni perdu.
-Partitions propose un découpage (quel morceau, quelles parties) que vous vérifiez :
-voir [Vérifier un import](verifier.md).
+Partitions propose un découpage (quels morceaux, quelles parties) que vous vérifiez : voir
+[Vérifier un import](verifier.md).
 
-La page **Il me manque** liste les morceaux de vos répertoires et de vos setlists à venir pour
-lesquels vous n'avez pas encore de partie : c'est votre liste de numérisation.
+La page **Il me manque** (dans **Bibliothèque**) liste les morceaux de vos répertoires et de vos
+setlists à venir pour lesquels vous n'avez pas encore de partie : c'est votre liste de choses à
+scanner.

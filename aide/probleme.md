@@ -2,24 +2,45 @@
 
 ## Une partition a disparu
 
-Regardez la **Corbeille** (dans Réglages) : tout ce qui est supprimé y va d'abord, et se restaure
-en un clic. Même après avoir vidé la corbeille, le PDF reste dans le dossier **Corbeille** du NAS,
-et le fichier reçu à l'origine reste dans **Originaux**.
+1. Ouvrez **Réglages**, puis **Corbeille** : tout ce qui est supprimé y va d'abord.
+2. Cliquez sur **Restaurer** : le morceau revient avec ses parties et ses annotations.
+
+Même après avoir vidé la corbeille, le fichier reçu à l'origine reste dans le dossier **Originaux**
+du NAS : il suffit de l'importer de nouveau.
 
 ## Qui a changé quoi ?
 
-L'**Historique** (dans Réglages) garde chaque modification : qui, quand, depuis où (web, tablette,
-Claude) et ce qui a changé.
+Ouvrez **Réglages**, puis **Historique** : chaque modification y est notée, avec qui, quand, depuis
+où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
 
 ## Le tableau de bord signale une alerte
 
-- **Tâche en erreur** : ouvrez la page **État** et cliquez sur « Relancer ».
+- **Pas de partie pour quelqu'un** dans une setlist : ouvrez la setlist, regardez la ligne en
+  orange, puis importez la partie ou choisissez-en une sur la fiche du morceau.
+- **Tâche en erreur** : ouvrez **Réglages**, puis **État du serveur**, et cliquez sur **Relancer**.
 - **Fichier manquant ou altéré** : un fichier a été déplacé ou abîmé sur le NAS. Remettez-le à sa
   place, ou remplacez la partie depuis la fiche du morceau.
-- **Sauvegarde trop ancienne** : le NAS était peut-être éteint ; ouvrez **Sauvegardes** et cliquez
-  sur « Sauvegarder maintenant ».
+- **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
+  **Sauvegardes**, et cliquez sur **Sauvegarder maintenant**.
+- **Adresse refusée** sur la page **État du serveur** : une adresse donnée aux tablettes est mal
+  écrite dans la configuration du NAS. Le message dit laquelle et quoi corriger.
 
 ## La tablette ne se synchronise plus
 
-Vérifiez qu'elle est en Wi-Fi et que le NAS est allumé (il s'éteint de 20 h à 8 h). Sur la page
-**Tablettes**, la date de dernière synchronisation de chaque tablette est affichée.
+1. Vérifiez qu'elle est en Wi-Fi et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir,
+   c'est normal).
+2. Sur l'ordinateur, ouvrez **Tablettes** : regardez la date de la dernière synchronisation réussie.
+3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
+   [Mettre à jour l'appli](mise-a-jour.md).
+4. Si la tablette a été déconnectée, reliez-la de nouveau avec un nouveau code : rien n'est perdu.
+
+## Le lecteur web dit « Reconnectez-vous »
+
+Votre session a expiré. Cliquez sur **Se reconnecter**, puis revenez au lecteur : les annotations
+pas encore envoyées partent toutes seules.
+
+## Un import reste « En cours » longtemps
+
+Un gros PDF scanné peut prendre quelques minutes. Si rien ne bouge après 10 minutes, ouvrez **État
+du serveur** : le « worker » (le programme qui analyse les imports) doit avoir donné signe de vie
+récemment. Sinon, redémarrez le projet Partitions dans **Container Manager**.

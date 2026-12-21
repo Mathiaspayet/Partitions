@@ -24,9 +24,11 @@ d'essai, sans toucher au lanceur), puis démarre le serveur web et le worker (qu
 À la fin, Playwright l'arrête : il arrête à son tour les deux programmes et efface ses dossiers. Les
 essais passent l'un après l'autre (une seule base).
 
-- `pages-web.spec.js` : pages web (recherche, setlists, livret, corbeille, petits écrans). Il utilise
+- `pages-web.spec.js` : pages web (recherche, setlists, copie d'une setlist, livret et feuille A4
+  fabriqués par le worker, corbeille, petits écrans). Il utilise
   `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
   JavaScript.
 - `lecteur.spec.js`, `lecteur-ipad.spec.js` : lecteur web sur ordinateur et en émulation d'iPad, avec
   les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
-  par `lecteur_donnees.py`).
+  par `lecteur_donnees.py`, dont une grille d'accords pour « Autres parties » et une partition reçue
+  pas encore rangée, lue dans une setlist).

@@ -28,6 +28,9 @@ module.exports = defineConfig({
     deviceScaleFactor: 1,
     locale: "fr-FR",
     acceptDownloads: true,
+    // Chromium sous Linux refuse un nom de fichier accentué (« Fête… .pdf » devient « download »)
+    // quand la langue du système n'est pas en UTF-8, ce qui arrive sur un poste ou un conteneur nu.
+    launchOptions: { env: { ...process.env, LANG: "C.UTF-8", LC_ALL: "C.UTF-8" } },
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

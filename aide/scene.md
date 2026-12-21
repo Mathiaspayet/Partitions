@@ -2,18 +2,38 @@
 
 Le mode scène est fait pour le concert : **rien ne doit vous surprendre**.
 
-- L'écran reste allumé.
-- Aucune fenêtre ne s'ouvre, aucune mise à jour ni synchronisation ne se voit.
-- Le geste « retour » d'Android est bloqué : il faut un appui long sur le bouton de sortie.
-- Les annotations sont protégées contre un trait accidentel.
+- L'écran reste allumé, en plein écran.
+- Aucune fenêtre ne s'ouvre, aucune mise à jour ni synchronisation ne démarre.
+- Les annotations sont verrouillées : pas de trait par accident.
+- Le geste « retour » d'Android est bloqué.
+- L'heure et la batterie restent affichées, discrètement.
+
+Restent actifs : tourner les pages (pédale ou toucher), les liens de saut et leur retour, et la liste
+de la setlist pour aller directement à un morceau.
 
 ## Avant le concert
 
-1. Ouvrez la setlist sur la tablette **avant de partir**, en Wi-Fi : elle vérifie que tout est là.
-2. La page de la setlist sur l'ordinateur doit dire « prête » pour votre tablette.
-3. Chargez la tablette, et gardez le livret PDF ou la liasse papier en secours.
+1. La veille ou le matin, à la maison, en Wi-Fi : ouvrez la setlist sur la tablette. Elle doit dire
+   **Prête hors ligne**. Sinon, touchez **Tout télécharger maintenant**.
+2. Sur l'ordinateur, la page de la setlist doit dire « prête » pour votre tablette.
+3. Chargez la tablette et la pédale.
+4. Gardez une solution de secours : le livret PDF sur un téléphone, ou sur papier.
 
-## Pendant le concert
+## Entrer en scène
 
-Touchez le bord droit (ou la pédale) pour avancer, le bord gauche pour reculer. En fin de morceau,
-la page suivante est le début du morceau suivant de la setlist.
+Ouvrez la setlist : si c'est un concert daté du jour, l'appli vous propose d'entrer en mode scène.
+Sinon, choisissez **Mode scène** dans le menu du lecteur.
+
+## Sortir de la scène
+
+Appuyez **2 secondes** sur la petite icône **Quitter la scène**. Un simple toucher ne suffit pas :
+c'est voulu, pour ne jamais sortir par erreur. La synchronisation reprend ensuite.
+
+## Les options
+
+Dans **Réglages**, puis **Mode scène** :
+
+- **Ne pas déranger** : coupe les notifications pendant le concert et les remet après. L'appli
+  demande cette autorisation au premier lancement (ou dans les réglages), jamais en entrant en scène.
+- **Épingler l'écran** : empêche de quitter l'appli par erreur.
+- **Pédale seulement** : les touchers sur l'écran ne tournent plus les pages.

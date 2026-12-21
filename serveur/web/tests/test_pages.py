@@ -13,6 +13,7 @@ from bibliotheque.tests.outils import (
     DossiersTemporaires,
     creer_compte,
     creer_ensemble,
+    creer_fichier,
     creer_oeuvre,
     creer_partie,
     creer_pupitre,
@@ -122,6 +123,41 @@ class FicheOeuvreTests(Base):
         self.assertGreater(self.oeuvre.revision, revision)
         ligne = Historique.objects.filter(objet_uuid=self.oeuvre.uuid, action="modifier").latest("id")
         self.assertEqual(ligne.details["avant"]["genre"], "Pop")
+
+    def test_reprendre_mes_annotations_de_l_ancienne_version(self):
+        from bibliotheque import parties
+        from bibliotheque.models import Annotation
+
+        trait = {"points": [[0.1, 0.2, 1.0], [0.3, 0.2, 0.8]], "couleur": "#C62828", "epaisseur": 0.003, "opacite": 1.0}
+        Annotation(utilisateur=self.camille, partie=self.trompette, page=0, type="trait", donnees=trait).save()
+        nouvelle = parties.remplacer_partie(self.trompette, creer_fichier(), par=self.camille, via="web")
+        page = self.client.get(self.adresse())
+        self.assertContains(page, "Reprendre mon annotation de l'ancienne version")
+        reponse = self.client.post(self.adresse(), {"action": "reprendre_annotations", "partie": str(nouvelle.uuid)}, follow=True)
+        self.assertContains(reponse, "1 annotation reprise sur la nouvelle version.")
+        self.assertEqual(Annotation.objets_actifs.filter(partie=nouvelle, utilisateur=self.camille).count(), 1)
+        self.assertNotContains(reponse, "Reprendre mes")
+        # Une seconde fois : rien n'est doublé.
+        reponse = self.client.post(self.adresse(), {"action": "reprendre_annotations", "partie": str(nouvelle.uuid)}, follow=True)
+        self.assertContains(reponse, "Rien à reprendre")
+        self.assertEqual(Annotation.objets_actifs.filter(partie=nouvelle).count(), 1)
+        # L'ancienne version n'est pas une cible possible.
+        reponse = self.client.post(self.adresse(), {"action": "reprendre_annotations", "partie": str(self.trompette.uuid)})
+        self.assertEqual(reponse.status_code, 404)
+
+    def test_reprendre_quand_les_pages_n_existent_plus(self):
+        from bibliotheque import parties
+        from bibliotheque.models import Annotation
+
+        trait = {"points": [[0.1, 0.2, 1.0], [0.3, 0.2, 0.8]], "couleur": "#C62828", "epaisseur": 0.003, "opacite": 1.0}
+        ancienne = creer_partie(self.oeuvre, "Cor", fichier=creer_fichier(nb_pages=3))
+        Annotation(utilisateur=self.camille, partie=ancienne, page=2, type="trait", donnees=trait).save()
+        nouvelle = parties.remplacer_partie(ancienne, creer_fichier(nb_pages=1), par=self.camille, via="web")
+        # La page 3 n'existe plus : pas de bouton, et un envoi forcé explique pourquoi rien n'est repris.
+        self.assertNotContains(self.client.get(self.adresse()), "de l'ancienne version</button>")
+        reponse = self.client.post(self.adresse(), {"action": "reprendre_annotations", "partie": str(nouvelle.uuid)}, follow=True)
+        self.assertContains(reponse, "repris : vos annotations sont sur des pages qui")
+        self.assertFalse(Annotation.objets_actifs.filter(partie=nouvelle).exists())
 
     def test_reordonner_les_parties(self):
         flute = creer_partie(self.oeuvre, "Flûte", ordre=5)

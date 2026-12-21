@@ -71,6 +71,13 @@
             <button type="submit" class="bouton discret petit texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
           </form>
         </details>
+        {% if partie.a_reprendre %}
+        <form method="post" class="reprendre-annotations">{% csrf_token %}
+          <input type="hidden" name="action" value="reprendre_annotations"><input type="hidden" name="partie" value="{{ partie.uuid }}">
+          <p class="discret">Vous aviez {{ partie.a_reprendre }} annotation{{ partie.a_reprendre|pluralize }} sur la version précédente.</p>
+          <button type="submit" class="bouton secondaire petit">{% icone "modifier" 18 %}{% if partie.a_reprendre == 1 %}Reprendre mon annotation{% else %}Reprendre mes {{ partie.a_reprendre }} annotations{% endif %} de l'ancienne version</button>
+        </form>
+        {% endif %}
         {% if partie.anciennes %}
         <details class="aide-repliable">
           <summary>Versions précédentes ({{ partie.anciennes|length }})</summary>

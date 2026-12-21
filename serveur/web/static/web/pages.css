@@ -334,3 +334,24 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 }
 .colonne-principale > .section { margin-top: 0; }
 .colonne-laterale .bouton { white-space: normal; text-align: left; }
+
+/* Fiche d'une œuvre : « Reprendre mes annotations de l'ancienne version » (CDC B2). */
+.reprendre-annotations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin: 0.6rem 0;
+}
+
+.reprendre-annotations p {
+  margin: 0;
+}
+
+/* Le bouton est long : il passe à la ligne plutôt que de dépasser de la carte. */
+.reprendre-annotations .bouton {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding-block: 0.45rem;
+}

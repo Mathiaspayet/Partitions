@@ -12,7 +12,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille
+from bibliotheque import corbeille, parties as versions
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire
 from importation.services import ImportRefuse
 
@@ -120,6 +120,7 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
     for partie in parties:
         partie.formulaire = formulaires_parties.get(partie.pk) or FormulairePartie(instance=partie, prefix=f"p{partie.pk}")
         partie.anciennes = _versions(partie)
+        partie.a_reprendre = len(versions.annotations_a_reprendre(partie, request.user)) if partie.anciennes else 0
         partie.est_la_mienne = ma_partie not in (None, TACET) and ma_partie.pk == partie.pk
     repertoire = {
         ligne.ensemble_id: ligne
@@ -236,6 +237,21 @@ def _action_oeuvre(request, objet, adresse):
             _enregistrer_ordre_parties(objet, actives, par)
         return retour(request, adresse + f"#partie-{actives[voisin if 0 <= voisin < len(actives) else rang].uuid}",
                       "Ordre des parties enregistré.")
+
+    if action == "reprendre_annotations":
+        partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet, remplacee_par__isnull=True)
+        bilan = versions.reprendre_annotations(partie, par=par, via="web")
+        if not bilan["reprises"] and not bilan["hors_pages"]:
+            return retour(request, adresse + f"#partie-{partie.uuid}",
+                          "Rien à reprendre : vous avez déjà annoté cette version, ou l'ancienne n'a pas d'annotation de vous.")
+        if not bilan["reprises"]:
+            return retour(request, adresse + f"#partie-{partie.uuid}",
+                          "Rien n'a été repris : vos annotations sont sur des pages qui n'existent plus dans le nouveau PDF. "
+                          "Elles restent sur l'ancienne version, dans « Versions précédentes ».")
+        message = f"{bilan['reprises']} annotation{'s' if bilan['reprises'] > 1 else ''} reprise{'s' if bilan['reprises'] > 1 else ''} sur la nouvelle version."
+        if bilan["hors_pages"]:
+            message += f" {bilan['hors_pages']} restent sur l'ancienne version : leurs pages n'existent plus dans le nouveau PDF."
+        return retour(request, adresse + f"#partie-{partie.uuid}", message)
 
     if action == "choix":
         compte = next((c for c in comptes() if str(c.pk) == request.POST.get("compte")), None)

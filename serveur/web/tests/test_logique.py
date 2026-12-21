@@ -142,14 +142,29 @@ class ManquantsTests(Donnees):
 
 
 class AideTests(SimpleTestCase):
-    def test_les_12_sujets_existent(self):
-        self.assertEqual(len(aide.SUJETS), 12)
+    def test_les_16_sujets_existent(self):
+        self.assertEqual(len(aide.SUJETS), 16)
+        self.assertEqual(len({slug for slug, _titre in aide.SUJETS}), 16)
         for sujet in aide.sujets():
             with self.subTest(sujet=sujet["slug"]):
                 self.assertTrue(sujet["existe"])
                 page = aide.page(sujet["slug"])
                 self.assertTrue(page["titre"])
                 self.assertIn("<p>", page["html"])
+        # Aucun fichier d'aide oublié dans la liste (il serait invisible sur le web).
+        fichiers = {chemin.stem for chemin in aide.dossier().glob("*.md")}
+        self.assertEqual(fichiers, {slug for slug, _titre in aide.SUJETS})
+
+    def test_liens_entre_sujets_valides(self):
+        """Chaque lien « autre-sujet.md » d'une page d'aide mène à un sujet qui existe."""
+        import re
+
+        slugs = {slug for slug, _titre in aide.SUJETS}
+        for slug in slugs:
+            texte = (aide.dossier() / f"{slug}.md").read_text(encoding="utf-8")
+            for cible in re.findall(r"\]\(([^)\s]+)\)", texte):
+                with self.subTest(sujet=slug, lien=cible):
+                    self.assertTrue(cible.endswith(".md") and cible[:-3] in slugs, cible)
 
     def test_markdown_sur(self):
         titre, html = aide.rendre(
@@ -169,6 +184,11 @@ class AideTests(SimpleTestCase):
         self.assertIn("<ol><li>premier</li><li>second</li></ol>", html)
         self.assertIn('class="alerte info"', html)
         self.assertIn("<h2>Sous-titre</h2>", html)
+
+    def test_liste_numerotee_qui_reprend(self):
+        _titre, html = aide.rendre("1. premier\n2. second\n\nUn paragraphe.\n\n3. troisième\n4. quatrième")
+        self.assertIn("<ol><li>premier</li><li>second</li></ol>", html)
+        self.assertIn('<ol start="3"><li>troisième</li><li>quatrième</li></ol>', html)
 
     def test_sujet_refuse(self):
         self.assertIsNone(aide.page("../settings"))

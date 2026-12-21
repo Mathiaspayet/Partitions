@@ -1,6 +1,7 @@
 /*
  * Pages web (architecture §8.1, §8.3) vues dans un vrai navigateur : recherche instantanée,
- * glisser-déposer d'une setlist, livret fabriqué par le worker, corbeille, petits écrans (375 px).
+ * glisser-déposer d'une setlist, livret et feuille A4 fabriqués par le worker, copie d'une setlist,
+ * corbeille, petits écrans (375 px).
  */
 "use strict";
 
@@ -9,7 +10,8 @@ const { test, expect, connecter } = require("./outils");
 
 async function ouvrirSetlist(page, titre) {
   await page.goto("/setlists/");
-  await page.locator("a.titre", { hasText: titre }).first().click();
+  // Titre exact : « Fête de la musique » ne doit pas ouvrir sa copie « Fête de la musique 2027 ».
+  await page.locator("a.titre").filter({ hasText: new RegExp(`^\\s*${titre}\\s*$`) }).first().click();
   await expect(page.locator("#elements")).toBeVisible();
 }
 
@@ -85,6 +87,33 @@ test.describe("pages web", () => {
     expect(telechargement.suggestedFilename()).toMatch(/Concert de printemps - Camille\.pdf$/);
     const debut = fs.readFileSync(await telechargement.path()).subarray(0, 5).toString();
     expect(debut).toBe("%PDF-");
+  });
+
+  test("dupliquer une setlist, puis ranger sa feuille A4 sur le NAS", async ({ page }) => {
+    await ouvrirSetlist(page, "Fête de la musique");
+    const avant = await titresSetlist(page);
+    await page.click("[data-ouvrir-dialogue=dialogue-dupliquer]");
+    await expect(page.locator("#dialogue-dupliquer[open]")).toBeVisible();
+    await expect(page.locator("#copie-titre")).toHaveValue("Fête de la musique (copie)");
+    await page.fill("#copie-titre", "Fête de la musique 2027");
+    await page.click("#dialogue-dupliquer button[type=submit]");
+    await expect(page.locator(".messages")).toContainText("créée à partir de « Fête de la musique »");
+    await expect(page.locator("h1")).toHaveText("Fête de la musique 2027");
+    expect(await titresSetlist(page), "mêmes éléments, dans le même ordre").toEqual(avant);
+
+    // « Feuille A4 » ouvre la feuille dans un nouvel onglet et en fait ranger une copie par le worker.
+    const onglet = page.waitForEvent("popup");
+    await page.click("button:has-text('Feuille A4')");
+    await (await onglet).close();
+    const lien = page.locator("a[href*='/exports/']", { hasText: "Exports/Feuilles/" });
+    await expect(async () => {
+      await page.reload();
+      await expect(lien).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 30_000 });
+    await expect(lien).toContainText("Fête de la musique 2027.pdf");
+    const [telechargement] = await Promise.all([page.waitForEvent("download"), lien.click()]);
+    expect(telechargement.suggestedFilename()).toMatch(/Fête de la musique 2027\.pdf$/);
+    expect(fs.readFileSync(await telechargement.path()).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
   test("corbeille : mettre une œuvre à la corbeille (avec confirmation) puis la restaurer", async ({ page }) => {
