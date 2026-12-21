@@ -15,6 +15,19 @@ fichiers sont copiés dans l'image Docker et dans l'APK.
 | `erreurs.json` | liste fermée des erreurs de l'API | `synchro`, `lecteur` |
 | `symboles/*.svg` | dessins des annotations « symbole » (§5.5) | export annoté |
 | `polices/NotoSans-Regular.ttf` | police des annotations « texte » | export annoté |
+| `geometrie_page.json` | repères PDF → annotations → lecture, mise en page, dessin, point touché (§5.3, §5.5) | `bibliotheque/geometrie.py` |
+| `reperes.json`, `pdf/reperes.pdf` | repère des annotations sur un vrai PDF (/Rotate, CropBox, héritage) | `bibliotheque/geometrie.py` |
+| `pdf/partie-essai.pdf`, `pdf/tailles-mixtes.pdf`, `pdf/essais.json` | PDF d'essai du lecteur et leurs réglages | `outils/generer_pdf_essai.py` |
+| `pdf/rendus/*.png`, `pdf/rendus/index.json` | rendus de référence à 100 ppp (pypdfium2) | `ci/generer_rendus.py` |
+| `modes_de_page.json` | une page, deux pages, demi-page, défilement, liens et retour (§12.6) | `bibliotheque/navigation.py` |
+| `setlist.json` | préparation des éléments et flux de setlist (§12.6) | `bibliotheque/navigation.py` |
+| `minutage.json` | tourne-page minuté T5 (§12.7) | `bibliotheque/navigation.py` |
+| `gestes_tete.json` | geste de la tête T4 (§12.7) | `bibliotheque/navigation.py` |
+| `adresses.json` | politique et normalisation des adresses (§6.6) | `bibliotheque/appairage.py` |
+| `appairage.json` | code, lien du QR, preuve d'identité (§6.6) | `bibliotheque/appairage.py` |
 
-Les autres contrats de §15 (modes de page, setlist, synchro, adresses…) sont ajoutés par les modules
-qui les utilisent. `outils/` contient les scripts qui ont produit les fichiers générés.
+Les autres contrats de §15 (synchro, réponses de l'API…) sont ajoutés par les modules qui les
+utilisent. `outils/` contient les scripts qui ont produit les fichiers générés :
+`outils/contrats_lecteur/` écrit les contrats du lecteur ci-dessus (par exemple
+`python outils/contrats_lecteur/ecrire_setlist.py setlist.json` depuis ce dossier) ; après une
+modification, relancer le script, puis les tests du serveur.

@@ -1,0 +1,348 @@
+{
+ "version": 1,
+ "description": "Repère des annotations (architecture §5.5) vérifié sur un vrai PDF : contrats/pdf/reperes.pdf (6 pages). Chaque page porte un carré noir (carre_pdf, en points PDF) qui doit apparaître dans le rendu à carre_repere ([x0, y0, x1, y1] normalisés, (0, 0) en haut à gauche), et une barre grise en haut au milieu (barre_repere). Vérifié par pypdfium2 (serveur : bibliotheque/tests/test_geometrie_pdf.py), pdf.js (lecteur web, Playwright) et le rendu réel d'Android sur émulateur (§12.12).",
+ "fichier": "pdf/reperes.pdf",
+ "verifications": [
+  "Taille : la taille de la page donnée par le moteur (pypdfium2 get_size, pdf.js getViewport({scale: 1}), PdfRenderer getWidth/getHeight) vaut taille_repere à 0,01 point près.",
+  "Rendu : à n'importe quelle échelle, la boîte englobante des pixels plus sombres que 50 % de gris, divisée par la taille de l'image, vaut carre_repere à tolerance_pixels près (en pixels de l'image) ; la barre grise est centrée en haut (barre_repere).",
+  "Calcul : pdf_vers_repere des coins de carre_pdf, avec la boîte visible et le /Rotate effectifs, donne carre_repere (c'est le calcul de l'export annoté avec pypdf, dont page.mediabox, page.cropbox et page.rotation tiennent compte de l'héritage ; une boîte peut être écrite à l'envers).",
+  "Héritage : « effectif » est ce que donne pypdf (et ce qu'utilisent PDFium et pdf.js) ; pypdfium2 get_cropbox() ne voit pas une CropBox héritée, mais son rendu en tient compte."
+ ],
+ "tolerance_points": 0.01,
+ "tolerance_pixels": 1.5,
+ "barre_repere": [
+  0.4,
+  0.03,
+  0.6,
+  0.06
+ ],
+ "pages": [
+  {
+   "index": 0,
+   "nom": "/Rotate 0, sans CropBox",
+   "pdf": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": null,
+    "rotate": null
+   },
+   "herite": null,
+   "effectif": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": null,
+    "rotate": 0
+   },
+   "boite_visible": [
+    0,
+    0,
+    600,
+    800
+   ],
+   "taille_repere": [
+    600,
+    800
+   ],
+   "carre_pdf": [
+    60,
+    640,
+    180,
+    760
+   ],
+   "carre_repere": [
+    0.1,
+    0.05,
+    0.3,
+    0.2
+   ]
+  },
+  {
+   "index": 1,
+   "nom": "/Rotate 90, CropBox décalée",
+   "pdf": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": [
+     100,
+     100,
+     500,
+     700
+    ],
+    "rotate": 90
+   },
+   "herite": null,
+   "effectif": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": [
+     100,
+     100,
+     500,
+     700
+    ],
+    "rotate": 90
+   },
+   "boite_visible": [
+    100,
+    100,
+    500,
+    700
+   ],
+   "taille_repere": [
+    600,
+    400
+   ],
+   "carre_pdf": [
+    150,
+    520,
+    250,
+    640
+   ],
+   "carre_repere": [
+    0.7,
+    0.125,
+    0.9,
+    0.375
+   ],
+   "explication": "s de 50/400 à 150/400, t de 60/600 à 180/600 ; 90° : u = 1 − t, v = s."
+  },
+  {
+   "index": 2,
+   "nom": "/Rotate 180, CropBox décalée",
+   "pdf": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": [
+     50,
+     200,
+     550,
+     800
+    ],
+    "rotate": 180
+   },
+   "herite": null,
+   "effectif": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": [
+     50,
+     200,
+     550,
+     800
+    ],
+    "rotate": 180
+   },
+   "boite_visible": [
+    50,
+    200,
+    550,
+    800
+   ],
+   "taille_repere": [
+    500,
+    600
+   ],
+   "carre_pdf": [
+    100,
+    680,
+    200,
+    740
+   ],
+   "carre_repere": [
+    0.7,
+    0.8,
+    0.9,
+    0.9
+   ]
+  },
+  {
+   "index": 3,
+   "nom": "/Rotate 270, sans CropBox",
+   "pdf": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": null,
+    "rotate": 270
+   },
+   "herite": null,
+   "effectif": {
+    "mediabox": [
+     0,
+     0,
+     600,
+     800
+    ],
+    "cropbox": null,
+    "rotate": 270
+   },
+   "boite_visible": [
+    0,
+    0,
+    600,
+    800
+   ],
+   "taille_repere": [
+    800,
+    600
+   ],
+   "carre_pdf": [
+    60,
+    560,
+    180,
+    720
+   ],
+   "carre_repere": [
+    0.1,
+    0.7,
+    0.3,
+    0.9
+   ],
+   "explication": "s de 0,1 à 0,3, t de 0,1 à 0,3 ; 270° : u = t, v = 1 − s."
+  },
+  {
+   "index": 4,
+   "nom": "MediaBox hors de l'origine, CropBox qui la dépasse",
+   "pdf": {
+    "mediabox": [
+     100,
+     50,
+     700,
+     850
+    ],
+    "cropbox": [
+     0,
+     0,
+     400,
+     500
+    ],
+    "rotate": null
+   },
+   "herite": null,
+   "effectif": {
+    "mediabox": [
+     100,
+     50,
+     700,
+     850
+    ],
+    "cropbox": [
+     0,
+     0,
+     400,
+     500
+    ],
+    "rotate": 0
+   },
+   "boite_visible": [
+    100,
+    50,
+    400,
+    500
+   ],
+   "taille_repere": [
+    300,
+    450
+   ],
+   "carre_pdf": [
+    130,
+    410,
+    190,
+    455
+   ],
+   "carre_repere": [
+    0.1,
+    0.1,
+    0.3,
+    0.2
+   ]
+  },
+  {
+   "index": 5,
+   "nom": "/Rotate et CropBox hérités d'un nœud /Pages, MediaBox écrite à l'envers",
+   "pdf": {
+    "mediabox": [
+     600,
+     800,
+     0,
+     0
+    ],
+    "cropbox": null,
+    "rotate": null
+   },
+   "herite": {
+    "rotate": 90,
+    "cropbox": [
+     0,
+     0,
+     600,
+     400
+    ]
+   },
+   "effectif": {
+    "mediabox": [
+     600,
+     800,
+     0,
+     0
+    ],
+    "cropbox": [
+     0,
+     0,
+     600,
+     400
+    ],
+    "rotate": 90
+   },
+   "boite_visible": [
+    0,
+    0,
+    600,
+    400
+   ],
+   "taille_repere": [
+    400,
+    600
+   ],
+   "carre_pdf": [
+    60,
+    300,
+    180,
+    360
+   ],
+   "carre_repere": [
+    0.75,
+    0.1,
+    0.9,
+    0.3
+   ]
+  }
+ ]
+}

@@ -18,7 +18,8 @@ Partitions/
     config/                  settings.py, urls.py, wsgi.py
     bibliotheque/            modèles partagés, révisions, échanges (synchro), corbeille, historique,
                              fichiers (écritures sur le NAS), miniatures, correspondance « ma partie »,
-                             setlists, file de tâches
+                             setlists, file de tâches ; implémentations de référence des contrats du
+                             lecteur : geometrie.py, navigation.py, appairage.py (§15)
     comptes/                 connexion, comptes, verrouillage, adresse réelle derrière le proxy
     importation/             modèle Import, réception, analyse (texte, OCR, portées, en-têtes),
                              étiquettes, découpage, validation, dossier de dépôt, pages web d'import
@@ -491,8 +492,11 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - `rognage` (choix manuel) prime sur `rognage_auto` ; tous deux dans le repère du §5.5.
 - À la validation d'un import, `rotation`, `rognage` et `coupure` de l'analyse (§5.1) deviennent
   `rotation`, `rognage_auto` et `coupure_auto`.
-- `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5 ;
-  ordonnée dans le repère du §5.5.
+- `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5
+  (une valeur hors de [0, 1] est ignorée) ; ordonnée dans le **repère de lecture** : le repère du §5.5
+  tourné de `rotation`, page entière, avant rognage (la page « à l'endroit »). C'est le même nombre que
+  dans le repère du §5.5 quand `rotation` vaut 0 ; avec 90 ou 270, une ordonnée du §5.5 serait une
+  ligne verticale à l'écran, d'où ce choix. `cible_y` des liens (§5.5) est dans le même repère.
 - Ces réglages sont communs aux deux personnes (une partie a une seule mise en page).
 
 `ordre_lecture` : liste d'index de pages, répétitions permises (`[0, 1, 2, 0, 1, 3]`), ou null (ordre
@@ -501,14 +505,21 @@ cette syntaxe sont dans `bibliotheque/ordre_lecture.py` et dans `noyau`, avec le
 `contrats/ordre_lecture.json`. Une « position » est un index dans cette liste.
 
 **Règle d'affichage** (Kotlin, lecteur web ; le livret ne rogne pas), cas de test dans
-`contrats/geometrie_page.json` :
-1. Boîte de chaque page : `rognage` sinon `rognage_auto` sinon page entière `[0, 0, 1, 1]`.
+`contrats/geometrie_page.json` (implémentation de référence `bibliotheque/geometrie.py`, dont les
+« precisions » du contrat font foi pour les cas limites) :
+1. Boîte de chaque page : `rognage` sinon `rognage_auto` sinon page entière `[0, 0, 1, 1]`. Une boîte
+   est d'abord ramenée dans [0, 1], puis ignorée si `x1 ≤ x0` ou `y1 ≤ y0`.
 2. Sauf si `rognage_independant` : pour les pages sans rognage manuel, `x0` = minimum et `x1` =
-   maximum des boîtes automatiques de la partie (les bords gauches des portées restent alignés).
-3. Échelle **commune à toutes les pages de la partie** : `min(largeur écran / plus grande largeur de
-   boîte, hauteur écran / plus grande hauteur de boîte)`, les dimensions étant prises en points PDF
-   après rotation. Avec `rognage_independant`, chaque page a sa propre échelle.
-4. Chaque page est cadrée sur sa boîte, alignée en haut et centrée horizontalement.
+   maximum des boîtes automatiques valides de la partie (les bords gauches des portées restent
+   alignés), calculés **dans le repère de lecture** ; ils s'appliquent à toutes les pages sans rognage
+   manuel, y compris celles sans `rognage_auto` (qui gardent `y0 = 0` et `y1 = 1`).
+3. Échelle **commune à toutes les pages de la partie** : `min(largeur zone / plus grande largeur de
+   boîte, hauteur zone / plus grande hauteur de boîte)`, les dimensions étant prises en points PDF
+   après rotation. En défilement continu : `largeur zone / plus grande largeur` seulement. Avec
+   `rognage_independant`, chaque page a sa propre échelle.
+4. Chaque page est cadrée sur sa boîte, alignée en haut et centrée horizontalement dans sa **zone** :
+   l'écran entier (une page, demi-page, défilement) ou une moitié de largeur (deux pages ; la page de
+   droite est décalée de la moitié de l'écran).
 
 ### 5.4 `Setlist.elements`
 
@@ -534,18 +545,23 @@ cette syntaxe sont dans `bibliotheque/ordre_lecture.py` et dans `noyau`, avec le
 `/UserUnit` ignoré ; (0, 0) en haut à gauche, (1, 1) en bas à droite ; **avant** la rotation et le
 rognage d'affichage choisis par l'utilisateur. C'est ce que rendent PDFium (Android, pypdfium2) et
 pdf.js. L'export annoté (pypdf) doit convertir dans ce repère (jamais `mediabox` seul). Contrat :
-`contrats/pdf/reperes.pdf` (4 pages en `/Rotate` 0, 90, 180, 270, dont 2 avec une CropBox décalée,
-chacune avec un carré noir) et `contrats/reperes.json` (coordonnées attendues), vérifiés par pypdfium2,
-pdf.js (Playwright) et le rendu réel Android (§12.12) ; `contrats/geometrie_page.json` donne, pour une
-taille de page, un `/Rotate`, une rotation et un rognage d'affichage et un point touché, le point
-normalisé attendu.
+`contrats/pdf/reperes.pdf` (6 pages : `/Rotate` 0, 90, 180 et 270, CropBox décalées, une MediaBox qui ne
+part pas de (0, 0), une MediaBox écrite à l'envers et une page qui hérite `/Rotate` et CropBox de son
+nœud `/Pages` ; chacune avec un carré noir et une barre grise en haut au centre) et
+`contrats/reperes.json` (boîtes effectives et coordonnées attendues), vérifiés par pypdfium2, pdf.js
+(Playwright) et le rendu réel Android (§12.12). `/Rotate` non multiple de 90 (PDF non conforme) : 0,
+comme pdf.js. `contrats/geometrie_page.json` donne, pour une taille de page, un `/Rotate`, une rotation
+et un rognage d'affichage et un point touché, le point normalisé attendu. Les PDF d'essai de
+`contrats/pdf/` (`partie-essai.pdf`, `tailles-mixtes.pdf`, décrits par `essais.json`) sont produits par
+`contrats/outils/generer_pdf_essai.py` (à l'octet près) ; leurs rendus `rendus/*.png` (100 ppp) par
+`ci/generer_rendus.py` (`--verifier` pour comparer sans écrire).
 
 | `type` | `donnees` |
 | --- | --- |
 | `trait`, `surligneur` | `{"points": [[x, y, pression], …], "couleur": "#RRGGBB", "epaisseur": 0.003, "opacite": 1.0}` ; pression de 0 à 1 (1.0 si l'appareil n'en donne pas) ; largeur dessinée = `epaisseur × (0,5 + 0,5 × pression) × largeur de page` ; surligneur : opacité 0,35 par défaut |
 | `texte` | `{"x": 0.5, "y": 0.2, "texte": "rit.", "taille": 0.025, "couleur": "#000000"}` ; (x, y) = coin haut gauche ; `taille` = hauteur de ligne en fraction de la largeur ; police unique `contrats/polices/NotoSans-Regular.ttf` (licence OFL) |
 | `symbole` | `{"x": …, "y": …, "symbole": "<nom>", "taille": 0.04, "couleur": "#000000"}` ; (x, y) = centre ; `taille` = hauteur en fraction de la largeur ; dessins dans `contrats/symboles/<nom>.svg` (viewBox 0 0 100 100), seule source pour Kotlin, web et Python ; noms : `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`, `crescendo`, `decrescendo`, `respiration`, `point_orgue`, `accent`, `regard`, `fleche_haut`, `fleche_bas`, `cercle`, `doigte_1` … `doigte_5`, `diese`, `bemol`, `becarre` |
-| `lien` | `{"x": …, "y": …, "largeur": …, "hauteur": …, "cible_page": 3, "cible_y": 0.4, "libelle": "D.S."}` ; (x, y) = coin haut gauche ; `largeur` en fraction de la largeur, `hauteur` en fraction de la hauteur |
+| `lien` | `{"x": …, "y": …, "largeur": …, "hauteur": …, "cible_page": 3, "cible_y": 0.4, "libelle": "D.S."}` ; (x, y) = coin haut gauche ; `largeur` en fraction de la largeur, `hauteur` en fraction de la hauteur ; `cible_y` est une ordonnée du repère de lecture de la page cible (§5.3), utilisée en défilement |
 
 ### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
 
@@ -653,7 +669,7 @@ tablette (§12.3).
 | Méthode et chemin | Rôle |
 | --- | --- |
 | `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` → `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). |
-| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = defi), en hexadécimal}` ; 404 si l'appareil est inconnu ou révoqué (§6.6). |
+| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat`. |
 | `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2). |
@@ -840,10 +856,16 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
 
 ### 6.6 Appairage et adresses
 
+- Fonctions pures de référence (politique des adresses, normalisation, code, lien du QR, preuve
+  d'identité) : `bibliotheque/appairage.py`, utilisées par le module `synchro` et par la validation de
+  `PARTITIONS_ADRESSES` ; mêmes règles dans le noyau Kotlin.
 - **Code** : 8 caractères Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), tirés par
-  `secrets.choice`, affichés `ABCD-EFGH`. À la saisie : majuscules, tirets et espaces retirés, O → 0,
-  I et L → 1. Seul son SHA-256 est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule
-  les codes non utilisés du même compte.
+  `secrets.choice`, affichés `ABCD-EFGH`. À la saisie : lettres ASCII mises en majuscules, retrait de la
+  liste fermée des espaces et tirets (espace, tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013,
+  U+2014, U+2212 : ceux qu'un clavier ou un correcteur automatique produit), O → 0, I et L → 1 ; il doit
+  rester exactement 8 caractères de l'alphabet. Seul son SHA-256 (hexadécimal minuscule de la forme
+  normalisée) est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule les codes non
+  utilisés du même compte.
 - **Limites** : 5 essais ratés par adresse réelle (`comptes/reseau.py`) et par 10 minutes → 429
   `trop_d_essais` ; après 20 échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont
   annulés et une ligne `Historique` `appairage_bloque` est écrite.
@@ -852,16 +874,28 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   adresses de `PARTITIONS_ADRESSES`, dans l'ordre), produit côté serveur en SVG inséré dans la page
   (bibliothèque `segno`), jamais par une URL qui contient le code. La page `synchro:ajouter_tablette`
   affiche aussi en gros l'adresse locale et le code, et un bouton « Ouvrir dans l'appli Partitions »
-  (même lien) pour appairer l'appareil sur lequel elle est ouverte. Vecteurs dans
-  `contrats/appairage.json` (format du QR, normalisation du code, calcul de la preuve d'identité).
+  (même lien) pour appairer l'appareil sur lequel elle est ouverte. Adresses encodées en pourcent
+  (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`, hexadécimal majuscule). À la lecture : préfixe
+  `partitions://appairer` sans casse (sinon `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`,
+  premier `code` invalide → `code_invalide`, paramètres inconnus ignorés, adresses normalisées, sans
+  doublon, celles que la politique refuse écartées (aucune adresse valable : saisie manuelle). Vecteurs
+  dans `contrats/appairage.json` (format du QR, normalisation du code, calcul de la preuve d'identité).
 - **Politique des adresses** (`noyau`, `PolitiqueAdresses.estAutorisee(url)`) : `https` toujours ;
   `http` seulement si l'hôte est une IPv4 littérale de 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 ou
-  169.254.0.0/16, ou un nom en `.local`. Vecteurs dans `contrats/adresses.json` ; le serveur valide
-  `PARTITIONS_ADRESSES` au démarrage avec les mêmes cas.
+  169.254.0.0/16, ou un nom en `.local`. L'adresse est analysée à la main, sans bibliothèque d'URL (elles
+  divergent sur « 192.168.1 » ou « 0x7f.0.0.1 ») : ASCII visible seulement, ni identifiants, ni
+  paramètres, ni ancre ; IPv4 stricte (sans zéro en tête), un nom dont la dernière étiquette est toute en
+  chiffres est refusé ; port de 1 à 65535 ; jamais d'IPv6 ni de boucle locale en `http`. Une adresse
+  tapée à la main est d'abord normalisée (`http://` ajouté s'il manque, schéma et hôte en minuscules,
+  `/` final retiré). Vecteurs dans `contrats/adresses.json` ; le serveur valide `PARTITIONS_ADRESSES` au
+  démarrage avec les mêmes cas.
 - **Preuve d'identité** : avant d'envoyer le jeton à une adresse `http://`, la tablette appelle
-  `POST /api/v1/identite` avec un défi aléatoire et compare la preuve à son propre calcul
-  (HMAC-SHA256 avec pour clé SHA-256(jeton) en hexadécimal). Sans concordance, l'adresse est ignorée
-  (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par adresse.
+  `POST /api/v1/identite` avec un défi aléatoire (32 octets en base64 standard : 44 caractères dont un
+  `=` final) et compare, en temps constant, la preuve à son propre calcul : HMAC-SHA256 avec pour clé
+  SHA-256(jeton) en hexadécimal minuscule (les 64 caractères ASCII, ce que le serveur garde) et pour
+  message les 32 octets du défi décodé, rendu en hexadécimal minuscule. Sans concordance, l'adresse est
+  ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
+  adresse.
 
 ### 6.7 Compatibilité des versions
 
@@ -1349,21 +1383,28 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
 ### 12.6 Lecture : navigation
 
 Règles dans `noyau`, cas dans `contrats/modes_de_page.json`, `contrats/ordre_lecture.json`,
-`contrats/setlist.json`.
+`contrats/setlist.json` ; implémentation de référence `bibliotheque/navigation.py` (dont les « regles »
+des contrats font foi pour les cas limites résumés ici).
 - Les commandes « suivante » et « précédente » (pédale, toucher, balayage) suivent l'**ordre de
   lecture** (§5.3) dans tous les modes.
 - **Une page.** **Deux pages** (paysage) : réglage « avancer d'une page / de deux pages » (une page par
-  défaut : la page de droite passe à gauche). **Défilement continu** : une pression fait défiler de la
-  hauteur visible moins 10 % (déconseillé en profil e-ink).
+  défaut : la page de droite passe à gauche ; le dernier écran montre alors les deux dernières positions,
+  jamais la dernière seule ; en avançant de deux, la dernière position peut rester seule à gauche).
+  **Défilement continu** : une pression fait défiler de la hauteur visible moins 10 % (déconseillé en
+  profil e-ink), sans dépasser le bas de la dernière page ; la position courante est celle de la page en
+  haut de l'écran (à une jonction exacte, celle qui commence).
 - **Demi-page** : pression 1 depuis la page entière i → en haut, la page suivante (de sa première ligne
   jusqu'à sa coupure, §5.3, rognée à la ligne de séparation si besoin) ; en bas, la page i sous sa propre
   coupure, à sa place ; un trait les sépare. Pression 2 → la page suivante entière. « Précédente » défait
   exactement la dernière étape. En répétition, la ligne de coupure se déplace au doigt et s'enregistre
   dans `Partie.pages`.
-- **Liens de saut** : un toucher sur un lien va à la première position, après la position courante,
-  dont la page est `cible_page` (à défaut, la première position de cette page), à la hauteur `cible_y`.
-  Un bouton « ← retour » reste affiché jusqu'au prochain changement de page ; la première pression
-  « précédente » ramène au point de départ du lien. Les liens restent actifs en mode scène.
+- **Liens de saut** : un toucher sur un lien va à la première position, après la position courante
+  (strictement : celle où le lien est dessiné), dont la page est `cible_page` (à défaut, la première
+  position de cette page ; page absente de l'ordre de lecture : rien), à la hauteur `cible_y` (en
+  défilement ; ailleurs la page est montrée entière). Un bouton « ← retour » reste affiché jusqu'au
+  prochain changement de page (en défilement : de la page du haut) ; la première pression
+  « précédente » ramène au point de départ du lien. Un seul niveau de retour ; changer de mode ou de
+  morceau l'efface. Les liens restent actifs en mode scène.
 - **Setlist** : les pages forment un seul flux. Après la dernière position d'un morceau, « suivante »
   affiche directement la première page du morceau suivant, sans écran entre les deux ; « précédente » sur
   la première position revient à la dernière position du morceau précédent. En setlist, chaque morceau
@@ -1372,7 +1413,13 @@ Règles dans `noyau`, cas dans `contrats/modes_de_page.json`, `contrats/ordre_le
   flux (titre en gros, motif : « Tacet », « Partition manquante »…), passée d'une pression. En mode deux
   pages, chaque morceau commence sur un nouvel écran. Sur la dernière page d'un morceau, un bandeau
   discret en bas : « Ensuite : 5/14 Africa – Trompette en Sib 2 » suivi de la note et de « → enchaîner »
-  en gros si `enchainer`. Un repère « n°/total » reste affiché discrètement.
+  en gros si `enchainer`. Un repère « n°/total » reste affiché discrètement. Précisions (contrat
+  `setlist.json`) : seuls les éléments `oeuvre` et `fichier` sont numérotés ; la note du bandeau est celle
+  de l'élément suivant, « → enchaîner » celui de l'élément courant ; pour un élément suivant non jouable,
+  le motif remplace le libellé ; une œuvre purgée s'affiche « Œuvre supprimée ». « Précédente » au début
+  d'un morceau ouvre le dernier écran du précédent (deux pages : `max(0, n − 2)` ou `2·⌊(n − 1)/2⌋` ;
+  demi-page : la dernière page entière ; défilement : tout en bas). « Morceau suivant / précédent » vont
+  au début de l'élément voisin.
 - **Hors setlist**, chaque partie rouvre à `Lecture.derniere_position`.
 - En répétition, un sélecteur rapide montre les autres parties qui correspondent (Trompette 2 ↔ Grille ↔
   Paroles), et la bibliothèque montre en grisé « pas sur la tablette » les parties non copiées.
@@ -1394,13 +1441,21 @@ Règles dans `noyau`, cas dans `contrats/modes_de_page.json`, `contrats/ordre_le
   « caméra active » dans le lecteur. Machine à états `DetecteurGesteTete(angleY, horodatage)` dans le
   noyau : geste reconnu si |angleY| > 25° pendant au moins 150 ms puis retour sous 10° ; droite = page
   suivante ; 1 s de pause après un geste ; aucun geste si aucun visage n'est vu depuis plus de 500 ms.
+  Précisions : le retour sous 10° doit venir au plus 2 s après le début de la rotation (au-delà, la
+  personne regarde ailleurs) ; au démarrage, après une pause, une absence ou un maintien trop long, la
+  tête doit d'abord revenir sous 10° ; les 150 ms se mesurent entre la première et une autre image
+  au-delà de 25° du même côté ; une image dont l'horodatage ne dépasse pas le précédent est ignorée.
   Vecteurs dans `contrats/gestes_tete.json`.
 - **Tourne-page minuté** (T5, option) : l'apprentissage ne se fait que sur un « filage » lancé
   explicitement en répétition et joué sans arrêt jusqu'au bout ; les durées par position sont stockées
   dans `Lecture.minutage` (`positions` = l'ordre de lecture du filage ; ignoré si l'ordre de lecture a
   changé depuis). Ensuite, l'appli tourne seule au même rythme (réglable en %), avec une barre discrète
   (10 crans en profil e-ink) ; la pédale et le toucher restent prioritaires et recalent le minutage.
-  Cas dans `contrats/minutage.json`.
+  Le temps d'un écran est attribué aux positions qui le quittent quand la première position affichée
+  avance (à parts égales en ms entières) ; un filage qui recule, saute une position, s'interrompt ou
+  s'arrête avant la fin est refusé. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
+  en demi-page, la fraction de la page au-dessus de sa coupure précède l'écran partagé ; pas de tourne-page
+  minuté en défilement. Cas dans `contrats/minutage.json`.
 
 ### 12.8 Saisie au stylet
 
@@ -1603,15 +1658,15 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | --- | --- |
 | `correspondance.json` | §7.1 et §7.2, égalités comprises, `ChoixPartie` et tacet |
 | `ordre_lecture.json` | syntaxe « 1-3, 1-2, 4 » ↔ liste, erreurs |
-| `modes_de_page.json` | une page, deux pages (avance 1 ou 2), demi-page, défilement, liens et retour |
-| `setlist.json` | flux de setlist (enchaînement, précédente, pauses, tacets, deux pages) |
-| `minutage.json`, `gestes_tete.json` | T5 et T4 |
-| `geometrie_page.json`, `reperes.json`, `pdf/` (`reperes.pdf`, PDF d'essai et `rendus/*.png`) | §5.3, §5.5 |
+| `modes_de_page.json` | une page, deux pages (avance 1 ou 2), demi-page, défilement, liens et retour, changement de mode |
+| `setlist.json` | préparation des éléments (états, motifs, numéros) et flux de setlist (enchaînement, précédente, pages spéciales, bandeau, repère, tous les modes) |
+| `minutage.json`, `gestes_tete.json` | T5 (filage, validité, délai, barre, déroulé) et T4 (machine à états) |
+| `geometrie_page.json`, `reperes.json`, `pdf/` (`reperes.pdf`, PDF d'essai décrits par `essais.json`, `rendus/*.png`) | §5.3, §5.5 |
 | `symboles/*.svg`, `polices/NotoSans-Regular.ttf` | dessin des annotations |
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
-| `adresses.json`, `appairage.json` | §6.6 |
+| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
 | `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
@@ -1625,3 +1680,13 @@ les scripts qui ont produit les fichiers générés. Corps d'une erreur de l'API
 `{"erreur": <code>, "message": <phrase>, "detail": <facultatif>}` ; `erreurs.json` donne pour chaque code
 `message` (ce qui s'est passé) et `action` (ce que la personne peut faire). Les autres contrats sont
 ajoutés par les modules qui les utilisent. `bibliotheque/tests/test_contrats.py` parcourt tous les cas.
+
+Contrats du lecteur (géométrie, navigation, setlist, tourne-page, appairage) : chaque fichier commence
+par une description et ses « regles » (qui font foi pour les cas limites), puis des listes de cas
+`{nom, entree, attendu, explication facultative}`. Ils sont écrits par les scripts de
+`contrats/outils/contrats_lecteur/` (valeurs attendues tapées à la main, ou calculées par des formules
+indépendantes de l'implémentation) ; un test vérifie que les fichiers versionnés sont exactement ce
+qu'ils produisent. Implémentations Python de référence : `bibliotheque/geometrie.py`,
+`bibliotheque/navigation.py` et `bibliotheque/appairage.py` (tests `bibliotheque/tests/test_geometrie*.py`
+et `test_navigation*.py`). Les PDF de `contrats/pdf/` viennent de `contrats/outils/generer_pdf_essai.py`
+et leurs rendus de `ci/generer_rendus.py` ; les tests vérifient les deux à l'octet ou au pixel près.

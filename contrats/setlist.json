@@ -1,0 +1,1724 @@
+{
+  "version": 1,
+  "description": "Setlist dans le lecteur (architecture §12.6) : préparation des éléments de Setlist.elements (§5.4) pour une tablette, puis un seul flux de pages avec pages spéciales, bandeau « Ensuite » et repère n°/total. Implémentation de référence : serveur/bibliotheque/navigation.py (preparer_setlist, Setlist) ; la navigation dans chaque morceau suit modes_de_page.json.",
+  "regles": [
+    "Préparation : éléments de type inconnu sautés (§6.7). Seuls les éléments « oeuvre » et « fichier » sont numérotés (numero de 1 à total) ; pause et texte n'ont pas de numéro.",
+    "État d'un élément « oeuvre » : œuvre absente des données → supprimee (titre « Œuvre supprimée ») ; œuvre à la corbeille → corbeille ; ma partie (§7.2) = \"tacet\" → tacet ; aucune partie → sans_partie ; partie présente et vérifiée sur la tablette (disponible) → partie, sinon fichier_manquant (libellé et uuid de la partie gardés).",
+    "« fichier » : import reçu sur cette tablette → recue (positions = toutes ses pages), sinon recue_absente. « pause » : titre = texte, ou « Pause » ; « texte » : titre = texte (vide si absent).",
+    "Motifs : tacet « Tacet », sans_partie « Pas de partie », fichier_manquant « Partition manquante », corbeille « À la corbeille », recue_absente « Partition reçue sur une autre tablette, pas encore rangée » ; vide pour les autres états.",
+    "Éléments jouables : partie et recue (leurs positions viennent de l'ordre de lecture, §5.3). Tous les autres deviennent une page plein écran (« special » : titre en gros et motif) passée d'une pression.",
+    "Dans un morceau, la navigation est celle d'une partie (modes_de_page.json). Au bout d'un élément, « suivante » ouvre l'élément suivant à son début (jamais d'écran partagé ni de double page entre deux morceaux) ; au début d'un élément, « précédente » ouvre l'élément précédent sur son dernier écran : une page n − 1, deux pages avance 1 max(0, n − 2), avance 2 2·⌊(n − 1)/2⌋, demi-page la page entière n − 1, défilement le décalage maximal.",
+    "Bord \"fin\" seulement au bout du dernier élément, \"debut\" seulement au début du premier. « Précédente » avec un retour de lien en attente revient d'abord au départ du lien.",
+    "Morceau suivant : début de l'élément suivant (bord \"fin\" sur le dernier). Morceau précédent : début de l'élément précédent (bord \"debut\" sur le premier, sans bouger). Aller à {element, position} : comme « aller à » dans la partie ; élément inconnu : rien. Changer d'élément efface le retour de lien.",
+    "Bandeau (dernier écran d'un élément, page spéciale comprise, quand un autre élément suit) : texte « Ensuite : » + « n/total » si l'élément suivant est numéroté + son titre + « – » et le libellé de sa partie (état partie, libellé non vide) ou son motif (autres états, motif non vide) ; note = note de l'élément suivant (null si vide) ; enchainer = « enchaîner » de l'élément courant (« → enchaîner » en gros).",
+    "Repère : « numero/total » de l'élément courant, null pour une pause ou un texte.",
+    "En setlist, chaque élément s'ouvre à sa première position : la reprise de Lecture.derniere_position (L11) ne s'applique pas."
+  ],
+  "format": {
+    "preparation": "entree {elements (§5.4), oeuvres {uuid: {titre, supprime}}, ma_partie {uuid œuvre: uuid partie | \"tacet\" | null}, parties {uuid: {libelle, nb_pages, ordre_lecture, disponible}}, recues {uuid import: {nb_pages}}} → morceaux [{cle, type, etat, titre, libelle, numero, total, note, enchainer, partie, positions, motif}].",
+    "navigation": "entree {preparation, mode, hauteur_ecran et pages_defilement {cle: pages} en défilement, depart {element, position} (null : début de la setlist), commandes} → un élément pour l'état initial puis un par commande : {element, position (null sur une page spéciale), demi, decalage (défilement seulement), retour, bord, ecran (comme modes_de_page.json), special {titre, motif} ou null, repere, bandeau {texte, note, enchainer} ou null}.",
+    "commandes": "suivante, precedente, retour, lien {depuis, cible_page, cible_y}, morceau_suivant, morceau_precedent, aller_a {element, position facultative}."
+  },
+  "tolerance": 1e-06,
+  "preparation": [
+    {
+      "nom": "tous les états d'élément",
+      "entree": {
+        "elements": [
+          {"cle": "e1", "type": "oeuvre", "oeuvre": "o1", "note": "Départ au signe", "enchainer": true},
+          {"cle": "e2", "type": "pause", "texte": "Entracte"},
+          {"cle": "e3", "type": "oeuvre", "oeuvre": "o2", "note": ""},
+          {"cle": "e4", "type": "oeuvre", "oeuvre": "o3"},
+          {"cle": "e5", "type": "oeuvre", "oeuvre": "o4"},
+          {"cle": "e6", "type": "oeuvre", "oeuvre": "o5"},
+          {"cle": "e7", "type": "oeuvre", "oeuvre": "o6"},
+          {"cle": "e8", "type": "fichier", "import": "i1", "titre": "Africa (reçue)"},
+          {"cle": "e9", "type": "fichier", "import": "i2", "titre": "Gabriel's Oboe (reçue)"},
+          {"cle": "e10", "type": "texte", "texte": "Présentation des musiciens"},
+          {"cle": "e11", "type": "video", "adresse": "inconnue"},
+          {"cle": "e12", "type": "pause"},
+          {"cle": "e13", "type": "oeuvre", "oeuvre": "o7"}
+        ],
+        "oeuvres": {
+          "o1": {"titre": "Africa", "supprime": false},
+          "o2": {"titre": "Boléro", "supprime": false},
+          "o3": {"titre": "Caravan", "supprime": false},
+          "o4": {"titre": "Duke's Place", "supprime": false},
+          "o5": {"titre": "Europa", "supprime": true},
+          "o7": {"titre": "Fly Me to the Moon", "supprime": false}
+        },
+        "ma_partie": {"o1": "p1", "o2": "tacet", "o3": null, "o4": "p4", "o5": "p5", "o6": "p6", "o7": "p7"},
+        "parties": {
+          "p1": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+          "p4": {"libelle": "Trompette en Sib 1", "nb_pages": 3, "ordre_lecture": null, "disponible": false},
+          "p5": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true},
+          "p6": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true},
+          "p7": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": [0, 1, 0, 2], "disponible": true}
+        },
+        "recues": {"i1": {"nb_pages": 1}}
+      },
+      "attendu": [
+        {
+          "cle": "e1",
+          "type": "oeuvre",
+          "etat": "partie",
+          "titre": "Africa",
+          "libelle": "Trompette en Sib 2",
+          "numero": 1,
+          "total": 9,
+          "note": "Départ au signe",
+          "enchainer": true,
+          "partie": "p1",
+          "positions": [0, 1],
+          "motif": ""
+        },
+        {
+          "cle": "e2",
+          "type": "pause",
+          "etat": "pause",
+          "titre": "Entracte",
+          "libelle": "",
+          "numero": null,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": ""
+        },
+        {
+          "cle": "e3",
+          "type": "oeuvre",
+          "etat": "tacet",
+          "titre": "Boléro",
+          "libelle": "",
+          "numero": 2,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": "Tacet"
+        },
+        {
+          "cle": "e4",
+          "type": "oeuvre",
+          "etat": "sans_partie",
+          "titre": "Caravan",
+          "libelle": "",
+          "numero": 3,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": "Pas de partie"
+        },
+        {
+          "cle": "e5",
+          "type": "oeuvre",
+          "etat": "fichier_manquant",
+          "titre": "Duke's Place",
+          "libelle": "Trompette en Sib 1",
+          "numero": 4,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": "p4",
+          "positions": null,
+          "motif": "Partition manquante"
+        },
+        {
+          "cle": "e6",
+          "type": "oeuvre",
+          "etat": "corbeille",
+          "titre": "Europa",
+          "libelle": "",
+          "numero": 5,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": "À la corbeille"
+        },
+        {
+          "cle": "e7",
+          "type": "oeuvre",
+          "etat": "supprimee",
+          "titre": "Œuvre supprimée",
+          "libelle": "",
+          "numero": 6,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": ""
+        },
+        {
+          "cle": "e8",
+          "type": "fichier",
+          "etat": "recue",
+          "titre": "Africa (reçue)",
+          "libelle": "",
+          "numero": 7,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": [0],
+          "motif": ""
+        },
+        {
+          "cle": "e9",
+          "type": "fichier",
+          "etat": "recue_absente",
+          "titre": "Gabriel's Oboe (reçue)",
+          "libelle": "",
+          "numero": 8,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": "Partition reçue sur une autre tablette, pas encore rangée"
+        },
+        {
+          "cle": "e10",
+          "type": "texte",
+          "etat": "texte",
+          "titre": "Présentation des musiciens",
+          "libelle": "",
+          "numero": null,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": ""
+        },
+        {
+          "cle": "e12",
+          "type": "pause",
+          "etat": "pause",
+          "titre": "Pause",
+          "libelle": "",
+          "numero": null,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": ""
+        },
+        {
+          "cle": "e13",
+          "type": "oeuvre",
+          "etat": "partie",
+          "titre": "Fly Me to the Moon",
+          "libelle": "Trompette en Sib 2",
+          "numero": 9,
+          "total": 9,
+          "note": "",
+          "enchainer": false,
+          "partie": "p7",
+          "positions": [0, 1, 0, 2],
+          "motif": ""
+        }
+      ],
+      "explication": "e11 (type inconnu) est sauté. Seuls les éléments « oeuvre » et « fichier » sont numérotés. Une œuvre à la corbeille l'emporte sur sa partie ; une œuvre purgée (absente) devient « Œuvre supprimée »."
+    },
+    {
+      "nom": "setlist vide",
+      "entree": {"elements": [], "oeuvres": {}, "ma_partie": {}, "parties": {}, "recues": {}},
+      "attendu": []
+    },
+    {
+      "nom": "seulement des types inconnus",
+      "entree": {
+        "elements": [{"cle": "x", "type": "video"}, {"cle": "y", "type": "pupitre"}],
+        "oeuvres": {},
+        "ma_partie": {},
+        "parties": {},
+        "recues": {}
+      },
+      "attendu": []
+    },
+    {
+      "nom": "valeurs par défaut : note vide, sans enchaîner, texte vide",
+      "entree": {
+        "elements": [{"cle": "a", "type": "oeuvre", "oeuvre": "o1", "note": null}, {"cle": "b", "type": "texte"}],
+        "oeuvres": {"o1": {"titre": "Africa", "supprime": false}},
+        "ma_partie": {"o1": "p1"},
+        "parties": {"p1": {"libelle": "", "nb_pages": 1, "ordre_lecture": [], "disponible": true}},
+        "recues": {}
+      },
+      "attendu": [
+        {
+          "cle": "a",
+          "type": "oeuvre",
+          "etat": "partie",
+          "titre": "Africa",
+          "libelle": "",
+          "numero": 1,
+          "total": 1,
+          "note": "",
+          "enchainer": false,
+          "partie": "p1",
+          "positions": [0],
+          "motif": ""
+        },
+        {
+          "cle": "b",
+          "type": "texte",
+          "etat": "texte",
+          "titre": "",
+          "libelle": "",
+          "numero": null,
+          "total": 1,
+          "note": "",
+          "enchainer": false,
+          "partie": null,
+          "positions": null,
+          "motif": ""
+        }
+      ],
+      "explication": "Un ordre de lecture vide vaut toutes les pages dans l'ordre."
+    },
+    {
+      "nom": "partie choisie absente des parties connues",
+      "entree": {
+        "elements": [{"cle": "a", "type": "oeuvre", "oeuvre": "o1"}],
+        "oeuvres": {"o1": {"titre": "Africa", "supprime": false}},
+        "ma_partie": {"o1": "p9"},
+        "parties": {},
+        "recues": {}
+      },
+      "attendu": [
+        {
+          "cle": "a",
+          "type": "oeuvre",
+          "etat": "fichier_manquant",
+          "titre": "Africa",
+          "libelle": "",
+          "numero": 1,
+          "total": 1,
+          "note": "",
+          "enchainer": false,
+          "partie": "p9",
+          "positions": null,
+          "motif": "Partition manquante"
+        }
+      ]
+    },
+    {
+      "nom": "même œuvre deux fois",
+      "entree": {
+        "elements": [
+          {"cle": "a", "type": "oeuvre", "oeuvre": "o1"},
+          {"cle": "b", "type": "oeuvre", "oeuvre": "o1", "note": "Bis"}
+        ],
+        "oeuvres": {"o1": {"titre": "Africa", "supprime": false}},
+        "ma_partie": {"o1": "p1"},
+        "parties": {"p1": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true}},
+        "recues": {}
+      },
+      "attendu": [
+        {
+          "cle": "a",
+          "type": "oeuvre",
+          "etat": "partie",
+          "titre": "Africa",
+          "libelle": "Trompette en Sib 2",
+          "numero": 1,
+          "total": 2,
+          "note": "",
+          "enchainer": false,
+          "partie": "p1",
+          "positions": [0, 1],
+          "motif": ""
+        },
+        {
+          "cle": "b",
+          "type": "oeuvre",
+          "etat": "partie",
+          "titre": "Africa",
+          "libelle": "Trompette en Sib 2",
+          "numero": 2,
+          "total": 2,
+          "note": "Bis",
+          "enchainer": false,
+          "partie": "p1",
+          "positions": [0, 1],
+          "motif": ""
+        }
+      ]
+    }
+  ],
+  "navigation": [
+    {
+      "nom": "une page : enchaînement, pages spéciales, morceau suivant et précédent",
+      "explication": "Le bandeau « Ensuite » apparaît sur le dernier écran d'un élément quand un autre suit : note de l'élément suivant, « enchaîner » de l'élément courant. Une page spéciale est passée d'une pression ; « précédente » revient au dernier écran de l'élément précédent. « Morceau précédent » va au début de l'élément précédent.",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "une_page"},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "precedente"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "morceau_precedent"},
+          {"type": "morceau_suivant"},
+          {"type": "morceau_suivant"},
+          {"type": "morceau_precedent"},
+          {"type": "aller_a", "element": "d", "position": 1},
+          {"type": "aller_a", "element": "zz"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        }
+      ]
+    },
+    {
+      "nom": "deux pages, avancer d'une page : chaque morceau commence sur un nouvel écran",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[0, 0, "gauche"]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        }
+      ]
+    },
+    {
+      "nom": "deux pages, avancer de deux pages : retour au dernier écran du morceau précédent",
+      "explication": "Dernier écran en avançant de deux pages : la position 2·⌊(n − 1)/2⌋.",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "deux_pages", "avance": 2},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        }
+      ]
+    },
+    {
+      "nom": "demi-page : jamais d'écran partagé entre deux morceaux",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "demi_page"},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "aller_a", "element": "d"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 0,
+          "demi": true,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "haut"], [0, 0, "bas"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": true,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "haut"], [1, 1, "bas"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": true,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "haut"], [1, 1, "bas"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": true,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "haut"], [0, 0, "bas"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        }
+      ]
+    },
+    {
+      "nom": "défilement : chaque morceau défile à part",
+      "explication": "pages_defilement : pour chaque élément jouable, la hauteur affichée et les bornes de chaque page (indexées par page).",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "defilement"},
+        "hauteur_ecran": 1000,
+        "pages_defilement": {
+          "a": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ],
+          "d": [{"hauteur": 600, "y0": 0.0, "y1": 1.0}, {"hauteur": 600, "y0": 0.0, "y1": 1.0}],
+          "e": [{"hauteur": 800, "y0": 0.0, "y1": 1.0}]
+        },
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 0,
+          "demi": false,
+          "decalage": 900,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -900], [1, 1, "defilement", 300]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "decalage": 1800,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -600], [2, 2, "defilement", 600]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": null
+        },
+        {
+          "element": "a",
+          "position": 2,
+          "demi": false,
+          "decalage": 2600,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "defilement", -200]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "b",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Entracte", "motif": ""},
+          "repere": null,
+          "bandeau": {"texte": "Ensuite : 2/4 Boléro – Tacet", "note": "Sourdine", "enchainer": false}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0], [1, 1, "defilement", 600]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "decalage": 200,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -200], [1, 1, "defilement", 400]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "e",
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]],
+          "special": null,
+          "repere": "4/4",
+          "bandeau": null
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "decalage": 200,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -200], [1, 1, "defilement", 400]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0], [1, 1, "defilement", 600]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        }
+      ]
+    },
+    {
+      "nom": "partition reçue, partition manquante, reçue sur une autre tablette",
+      "explication": "Dans le bandeau : le libellé de la partie pour un morceau jouable, sinon le motif de la page spéciale.",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "r", "type": "fichier", "import": "i1", "titre": "Africa (reçue)"},
+            {"cle": "m", "type": "oeuvre", "oeuvre": "ob"},
+            {"cle": "x", "type": "fichier", "import": "i2", "titre": "Caravan (reçue)"}
+          ],
+          "oeuvres": {"ob": {"titre": "Boléro", "supprime": false}},
+          "ma_partie": {"ob": "pb"},
+          "parties": {"pb": {"libelle": "Trombone 1", "nb_pages": 4, "ordre_lecture": null, "disponible": false}},
+          "recues": {"i1": {"nb_pages": 2}}
+        },
+        "mode": {"type": "une_page"},
+        "depart": {"element": null, "position": null},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}, {"type": "suivante"}, {"type": "suivante"}]
+      },
+      "attendu": [
+        {
+          "element": "r",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/3",
+          "bandeau": null
+        },
+        {
+          "element": "r",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]],
+          "special": null,
+          "repere": "1/3",
+          "bandeau": {"texte": "Ensuite : 2/3 Boléro – Partition manquante", "note": null, "enchainer": false}
+        },
+        {
+          "element": "m",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Partition manquante"},
+          "repere": "2/3",
+          "bandeau": {
+            "texte": "Ensuite : 3/3 Caravan (reçue) – Partition reçue sur une autre tablette, pas encore rangée",
+            "note": null,
+            "enchainer": false
+          }
+        },
+        {
+          "element": "x",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Caravan (reçue)", "motif": "Partition reçue sur une autre tablette, pas encore rangée"},
+          "repere": "3/3",
+          "bandeau": null
+        },
+        {
+          "element": "x",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [],
+          "special": {"titre": "Caravan (reçue)", "motif": "Partition reçue sur une autre tablette, pas encore rangée"},
+          "repere": "3/3",
+          "bandeau": null
+        }
+      ]
+    },
+    {
+      "nom": "liens de saut dans un morceau ; le retour se perd en changeant d'élément",
+      "explication": "« précédente » avec un retour en attente revient au départ du lien, pas au morceau précédent. Un lien sur une page spéciale ne fait rien.",
+      "entree": {
+        "preparation": {
+          "elements": [{"cle": "x", "type": "oeuvre", "oeuvre": "ox"}, {"cle": "p", "type": "pause"}],
+          "oeuvres": {"ox": {"titre": "Libertango", "supprime": false}},
+          "ma_partie": {"ox": "px"},
+          "parties": {"px": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true}},
+          "recues": {}
+        },
+        "mode": {"type": "une_page"},
+        "depart": {"element": "x", "position": 2},
+        "commandes": [
+          {"type": "lien", "depuis": 2, "cible_page": 0, "cible_y": 0.0},
+          {"type": "precedente"},
+          {"type": "lien", "depuis": 2, "cible_page": 0, "cible_y": 0.0},
+          {"type": "morceau_suivant"},
+          {"type": "precedente"},
+          {"type": "retour"},
+          {"type": "morceau_suivant"},
+          {"type": "lien", "depuis": 0, "cible_page": 0, "cible_y": 0.0}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "x",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": {"texte": "Ensuite : Pause", "note": null, "enchainer": false}
+        },
+        {
+          "element": "x",
+          "position": 0,
+          "demi": false,
+          "retour": {"position": 2, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "x",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": {"texte": "Ensuite : Pause", "note": null, "enchainer": false}
+        },
+        {
+          "element": "x",
+          "position": 0,
+          "demi": false,
+          "retour": {"position": 2, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[0, 0, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "p",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Pause", "motif": ""},
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": "x",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": {"texte": "Ensuite : Pause", "note": null, "enchainer": false}
+        },
+        {
+          "element": "x",
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]],
+          "special": null,
+          "repere": "1/1",
+          "bandeau": {"texte": "Ensuite : Pause", "note": null, "enchainer": false}
+        },
+        {
+          "element": "p",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Pause", "motif": ""},
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": "p",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Pause", "motif": ""},
+          "repere": null,
+          "bandeau": null
+        }
+      ]
+    },
+    {
+      "nom": "un seul élément, tacet",
+      "entree": {
+        "preparation": {
+          "elements": [{"cle": "c", "type": "oeuvre", "oeuvre": "oc"}],
+          "oeuvres": {"oc": {"titre": "Boléro", "supprime": false}},
+          "ma_partie": {"oc": "tacet"},
+          "parties": {},
+          "recues": {}
+        },
+        "mode": {"type": "une_page"},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "morceau_suivant"},
+          {"type": "morceau_precedent"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "1/1",
+          "bandeau": null
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "1/1",
+          "bandeau": null
+        }
+      ]
+    },
+    {
+      "nom": "setlist vide",
+      "explication": "Rien à afficher (element null) : on est à la fois au début et à la fin.",
+      "entree": {
+        "preparation": {"elements": [], "oeuvres": {}, "ma_partie": {}, "parties": {}, "recues": {}},
+        "mode": {"type": "une_page"},
+        "depart": {"element": null, "position": null},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "morceau_suivant"},
+          {"type": "morceau_precedent"}
+        ]
+      },
+      "attendu": [
+        {
+          "element": null,
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": null,
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": null,
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [],
+          "special": null,
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": null,
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [],
+          "special": null,
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": null,
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [],
+          "special": null,
+          "repere": null,
+          "bandeau": null
+        },
+        {
+          "element": null,
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [],
+          "special": null,
+          "repere": null,
+          "bandeau": null
+        }
+      ]
+    },
+    {
+      "nom": "ouvrir à un élément et une position",
+      "explication": "Comme « aller à » dans une partie (deux pages, avance 1 : la dernière position affiche (n − 2, n − 1)) ; la position est ignorée sur une page spéciale.",
+      "entree": {
+        "preparation": {
+          "elements": [
+            {"cle": "a", "type": "oeuvre", "oeuvre": "oa"},
+            {"cle": "b", "type": "pause", "texte": "Entracte"},
+            {"cle": "c", "type": "oeuvre", "oeuvre": "oc", "note": "Sourdine"},
+            {"cle": "d", "type": "oeuvre", "oeuvre": "od", "note": "En Fa", "enchainer": true},
+            {"cle": "e", "type": "oeuvre", "oeuvre": "oe"}
+          ],
+          "oeuvres": {
+            "oa": {"titre": "Africa", "supprime": false},
+            "oc": {"titre": "Boléro", "supprime": false},
+            "od": {"titre": "Caravan", "supprime": false},
+            "oe": {"titre": "Europa", "supprime": false}
+          },
+          "ma_partie": {"oa": "pa", "oc": "tacet", "od": "pd", "oe": "pe"},
+          "parties": {
+            "pa": {"libelle": "Trompette en Sib 2", "nb_pages": 3, "ordre_lecture": null, "disponible": true},
+            "pd": {"libelle": "Trompette en Sib 2", "nb_pages": 2, "ordre_lecture": null, "disponible": true},
+            "pe": {"libelle": "Trompette en Sib 2", "nb_pages": 1, "ordre_lecture": null, "disponible": true}
+          },
+          "recues": {}
+        },
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"element": "d", "position": 1},
+        "commandes": [
+          {"type": "aller_a", "element": "a", "position": 2},
+          {"type": "aller_a", "element": "c", "position": 1}
+        ]
+      },
+      "attendu": [
+        {
+          "element": "d",
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]],
+          "special": null,
+          "repere": "3/4",
+          "bandeau": {"texte": "Ensuite : 4/4 Europa – Trompette en Sib 2", "note": null, "enchainer": true}
+        },
+        {
+          "element": "a",
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]],
+          "special": null,
+          "repere": "1/4",
+          "bandeau": {"texte": "Ensuite : Entracte", "note": null, "enchainer": false}
+        },
+        {
+          "element": "c",
+          "position": null,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [],
+          "special": {"titre": "Boléro", "motif": "Tacet"},
+          "repere": "2/4",
+          "bandeau": {"texte": "Ensuite : 3/4 Caravan – Trompette en Sib 2", "note": "En Fa", "enchainer": false}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,98 @@
+{
+ "version": 1,
+ "description": "Rendus de référence des PDF d'essai par pypdfium2 (ci/generer_rendus.py) : <nom>-p<n>.png, n = index de la page (0 = première). Taille en pixels = arrondi supérieur de la taille du repère des annotations (points) × ppp / 72. Comparaison : un pixel diffère au-delà de 32 niveaux sur 255 ; tolérance 0,5 % des pixels pour pypdfium2, 2 % pour le rendu réel d'Android (§12.12).",
+ "ppp": 100,
+ "rendus": [
+  {
+   "pdf": "partie-essai.pdf",
+   "page": 0,
+   "png": "partie-essai-p0.png",
+   "largeur": 827,
+   "hauteur": 1170
+  },
+  {
+   "pdf": "partie-essai.pdf",
+   "page": 1,
+   "png": "partie-essai-p1.png",
+   "largeur": 827,
+   "hauteur": 1170
+  },
+  {
+   "pdf": "partie-essai.pdf",
+   "page": 2,
+   "png": "partie-essai-p2.png",
+   "largeur": 827,
+   "hauteur": 1170
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 0,
+   "png": "reperes-p0.png",
+   "largeur": 834,
+   "hauteur": 1112
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 1,
+   "png": "reperes-p1.png",
+   "largeur": 834,
+   "hauteur": 556
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 2,
+   "png": "reperes-p2.png",
+   "largeur": 695,
+   "hauteur": 834
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 3,
+   "png": "reperes-p3.png",
+   "largeur": 1112,
+   "hauteur": 834
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 4,
+   "png": "reperes-p4.png",
+   "largeur": 417,
+   "hauteur": 625
+  },
+  {
+   "pdf": "reperes.pdf",
+   "page": 5,
+   "png": "reperes-p5.png",
+   "largeur": 556,
+   "hauteur": 834
+  },
+  {
+   "pdf": "tailles-mixtes.pdf",
+   "page": 0,
+   "png": "tailles-mixtes-p0.png",
+   "largeur": 827,
+   "hauteur": 1170
+  },
+  {
+   "pdf": "tailles-mixtes.pdf",
+   "page": 1,
+   "png": "tailles-mixtes-p1.png",
+   "largeur": 1170,
+   "hauteur": 827
+  },
+  {
+   "pdf": "tailles-mixtes.pdf",
+   "page": 2,
+   "png": "tailles-mixtes-p2.png",
+   "largeur": 827,
+   "hauteur": 1170
+  },
+  {
+   "pdf": "tailles-mixtes.pdf",
+   "page": 3,
+   "png": "tailles-mixtes-p3.png",
+   "largeur": 584,
+   "hauteur": 414
+  }
+ ]
+}

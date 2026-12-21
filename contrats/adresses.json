@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "description": "Politique des adresses (architecture §6.6, PolitiqueAdresses.estAutorisee dans le noyau) et normalisation d'une adresse tapée à la main ou lue dans PARTITIONS_ADRESSES. Implémentation de référence : serveur/bibliotheque/appairage.py.",
+  "regles": [
+    "Forme : schema://hote[:port][/chemin], seulement de l'ASCII visible (ni espace ni accent), schéma http ou https (sans casse), ni identifiants (@), ni paramètres (?), ni ancre (#).",
+    "Hôte : IPv4 stricte (4 nombres de 0 à 255 sans zéro en tête), IPv6 entre crochets, ou nom DNS (étiquettes [a-z0-9-] de 1 à 63 caractères, sans tiret au bord, sans point final, 253 caractères au plus). Un nom dont la dernière étiquette est toute en chiffres est refusé (IPv4 mal écrite : « 192.168.1 », « 0x7f.0.0.1 »).",
+    "Port : 1 à 5 chiffres, de 1 à 65535 ; « : » sans port est refusé.",
+    "https : toujours autorisée si bien formée. http : seulement une IPv4 de 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 ou 169.254.0.0/16, ou un nom d'au moins deux étiquettes dont la dernière est « local ». Jamais d'IPv6 ni de boucle locale en http.",
+    "Normalisation : blancs Unicode retirés aux bords (comme str.strip, trim() de Kotlin et de JavaScript), « http:// » ajouté s'il n'y a pas de « :// », schéma et hôte en minuscules, port écrit sans zéro en tête, « / » finaux retirés ; null si l'adresse est mal formée. Une adresse normalisée peut encore être refusée par la politique.",
+    "Le serveur valide PARTITIONS_ADRESSES au démarrage avec ces mêmes règles."
+  ],
+  "politique": [
+    {"nom": "nom de domaine en https", "entree": "https://partitions.exemple.org", "attendu": true},
+    {"nom": "port et chemin", "entree": "https://partitions.exemple.org:8443/partitions", "attendu": true},
+    {"nom": "IPv4 publique en https", "entree": "https://203.0.113.7", "attendu": true},
+    {"nom": "IPv6 en https", "entree": "https://[2001:db8::1]:8050", "attendu": true},
+    {"nom": "https : toujours, quel que soit l'hôte", "entree": "https://127.0.0.1:8050", "attendu": true},
+    {"nom": "schéma et hôte sans casse", "entree": "HTTPS://Partitions.Exemple.ORG", "attendu": true},
+    {"nom": "réseau domestique", "entree": "http://192.168.1.20:8050", "attendu": true},
+    {"nom": "sans port", "entree": "http://192.168.0.1", "attendu": true},
+    {"nom": "10.0.0.0/8", "entree": "http://10.0.0.5:8050", "attendu": true},
+    {"nom": "bord haut de 10.0.0.0/8", "entree": "http://10.255.255.255", "attendu": true},
+    {"nom": "bord bas de 172.16.0.0/12", "entree": "http://172.16.0.1", "attendu": true},
+    {"nom": "bord haut de 172.16.0.0/12", "entree": "http://172.31.255.254", "attendu": true},
+    {"nom": "liaison locale", "entree": "http://169.254.12.34", "attendu": true},
+    {"nom": "nom en .local (mDNS)", "entree": "http://nas.local:8050", "attendu": true},
+    {"nom": "majuscules et « / » final", "entree": "http://DS1522.LOCAL:8050/", "attendu": true},
+    {"nom": "sous-domaine en .local", "entree": "http://mon-nas.maison.local", "attendu": true},
+    {"nom": "port avec zéro en tête", "entree": "http://192.168.1.20:08050", "attendu": true},
+    {"nom": "port maximal", "entree": "http://192.168.1.20:65535", "attendu": true},
+    {"nom": "juste sous 172.16.0.0/12", "entree": "http://172.15.255.255", "attendu": false},
+    {"nom": "juste au-dessus de 172.16.0.0/12", "entree": "http://172.32.0.1", "attendu": false},
+    {"nom": "pas 192.168", "entree": "http://192.169.1.1", "attendu": false},
+    {"nom": "pas 169.254", "entree": "http://169.253.1.1", "attendu": false},
+    {"nom": "boucle locale : pas en http", "entree": "http://127.0.0.1:8050", "attendu": false},
+    {"nom": "IPv4 publique en http", "entree": "http://8.8.8.8", "attendu": false},
+    {"nom": "nom public en http", "entree": "http://partitions.exemple.org", "attendu": false},
+    {"nom": "localhost n'est pas en .local", "entree": "http://localhost:8050", "attendu": false},
+    {"nom": "« local » seul", "entree": "http://local", "attendu": false},
+    {"nom": "étiquette vide", "entree": "http://.local", "attendu": false},
+    {"nom": "point final", "entree": "http://nas.local.", "attendu": false},
+    {"nom": "souligné interdit dans un nom", "entree": "http://nas_1.local", "attendu": false},
+    {"nom": "tiret en bord d'étiquette", "entree": "http://-nas.local", "attendu": false},
+    {"nom": "IPv6 en http", "entree": "http://[fe80::1]:8050", "attendu": false},
+    {"nom": "IPv4 incomplète", "entree": "http://192.168.1", "attendu": false},
+    {"nom": "zéro en tête dans une IPv4", "entree": "http://192.168.001.20", "attendu": false},
+    {"nom": "octet au-delà de 255", "entree": "http://192.168.1.256", "attendu": false},
+    {"nom": "IPv4 incomplète, même en https", "entree": "https://192.168.1", "attendu": false},
+    {"nom": "IPv4 en hexadécimal", "entree": "https://0x7f.0.0.1", "attendu": false},
+    {"nom": "port 0", "entree": "http://192.168.1.20:0", "attendu": false},
+    {"nom": "port trop grand", "entree": "http://192.168.1.20:65536", "attendu": false},
+    {"nom": "port vide", "entree": "http://192.168.1.20:", "attendu": false},
+    {"nom": "port non numérique", "entree": "http://192.168.1.20:80a", "attendu": false},
+    {"nom": "port de 6 chiffres", "entree": "http://192.168.1.20:080500", "attendu": false},
+    {
+      "nom": "identifiants dans l'adresse",
+      "entree": "https://utilisateur:motdepasse@partitions.exemple.org",
+      "attendu": false
+    },
+    {"nom": "paramètres", "entree": "https://partitions.exemple.org/?jeton=1", "attendu": false},
+    {"nom": "ancre", "entree": "https://partitions.exemple.org/#ancre", "attendu": false},
+    {"nom": "autre schéma", "entree": "ftp://192.168.1.20", "attendu": false},
+    {"nom": "sans schéma (voir normalisation)", "entree": "192.168.1.20:8050", "attendu": false},
+    {"nom": "schéma mal écrit", "entree": "http:/192.168.1.20", "attendu": false},
+    {"nom": "hôte vide", "entree": "http://", "attendu": false},
+    {"nom": "espace", "entree": "http:// 192.168.1.20", "attendu": false},
+    {"nom": "espace final (voir normalisation)", "entree": "http://192.168.1.20 ", "attendu": false},
+    {"nom": "caractère accentué", "entree": "https://partitions.exémple.org", "attendu": false},
+    {"nom": "crochet non fermé", "entree": "https://[2001:db8::1", "attendu": false},
+    {"nom": "texte après l'IPv6", "entree": "https://[2001:db8::1]x", "attendu": false},
+    {"nom": "vide", "entree": "", "attendu": false}
+  ],
+  "normalisation": [
+    {
+      "nom": "« http:// » ajouté, espaces et « / » final retirés",
+      "entree": " 192.168.1.20:8050/ ",
+      "attendu": "http://192.168.1.20:8050"
+    },
+    {"nom": "nas.local:8050", "entree": "nas.local:8050", "attendu": "http://nas.local:8050"},
+    {
+      "nom": "schéma et hôte en minuscules, port sans zéro en tête, « / » finaux retirés",
+      "entree": "HTTP://NAS.Local:08050//",
+      "attendu": "http://nas.local:8050"
+    },
+    {
+      "nom": "le chemin garde sa casse",
+      "entree": "https://Partitions.Exemple.org/Lecteur/",
+      "attendu": "https://partitions.exemple.org/Lecteur"
+    },
+    {
+      "nom": "https://[2001:DB8::1]:8050",
+      "entree": "https://[2001:DB8::1]:8050",
+      "attendu": "https://[2001:db8::1]:8050"
+    },
+    {
+      "nom": "normalisée mais refusée ensuite par la politique",
+      "entree": "localhost:8050",
+      "attendu": "http://localhost:8050"
+    },
+    {"nom": "schéma inconnu", "entree": "ftp://192.168.1.20", "attendu": null},
+    {"nom": "port invalide", "entree": "192.168.1.20:99999", "attendu": null},
+    {"nom": "vide", "entree": "   ", "attendu": null},
+    {"nom": "espace au milieu", "entree": "http://nas local", "attendu": null}
+  ]
+}
