@@ -1,0 +1,357 @@
+"""
+Découpage d'un import en œuvres et en parties (architecture §5.2 et §5.6.5).
+
+Les analyses sont écrites à la main au format §5.1 : ces tests ne lisent aucun PDF.
+"""
+from django.test import TestCase
+
+from importation import decoupage
+from importation.decoupage import choisir_etiquette, proposer, titres_pareils
+
+from bibliotheque.tests.outils import creer_oeuvre, creer_partie
+
+
+def etiquette(nom, transposition="", pupitre="", confiance=1.0, cle="sol"):
+    return {"nom": nom, "transposition": transposition, "pupitre": pupitre, "cle": cle,
+            "texte": f"{nom} {pupitre}".strip(), "confiance": confiance}
+
+
+def page(type_="partie", portees=6, par_systeme=1, instrument=None, titre=None, numero=None, debut=0.0,
+         source="pdf", empreinte=None, compositeur=None, arrangeur=None):
+    """Une page d'analyse §5.1 (les champs utiles au découpage)."""
+    return {
+        "source_texte": source, "type": type_, "titre": titre, "numero_page": numero,
+        "debut_probable": debut, "instrument": instrument, "compositeur": compositeur, "arrangeur": arrangeur,
+        "empreinte": empreinte,
+        "portees": {"nb": portees, "portees_par_systeme": par_systeme, "lignes_par_portee": [5] * portees}
+        if portees else None,
+    }
+
+
+def analyse(*pages, signets=None):
+    numerotees = []
+    for index, une_page in enumerate(pages):
+        numerotees.append(dict(une_page, index=index))
+    return {"version": 1, "duree_ms": 0, "signets": signets or [], "pages": numerotees}
+
+
+def resume(proposition):
+    return [(s["debut"], s["fin"], s["type"], s["instrument"], s["transposition"], s["pupitre"], s["oeuvre"])
+            for s in proposition["segments"]]
+
+
+CLARINETTE_1 = etiquette("Clarinette", "sib", "1")
+TROMPETTE_2 = etiquette("Trompette", "sib", "2")
+
+
+class FormatTests(TestCase):
+    def test_deux_parties_d_un_fichier_vectoriel(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, titre="Marche des Volontaires", compositeur="Louis Ganne", debut=0.95),
+            page(instrument=CLARINETTE_1, numero=2),
+            page(instrument=TROMPETTE_2, titre="Marche des Volontaires", compositeur="Louis Ganne", debut=0.95),
+            page(instrument=TROMPETTE_2, numero=2),
+        ), "marche.pdf")
+        self.assertEqual(set(resultat), {"oeuvres", "segments", "ensembles"})
+        self.assertEqual(resume(resultat), [
+            (0, 1, "partie", "Clarinette", "sib", "1", "o1"),
+            (2, 3, "partie", "Trompette", "sib", "2", "o1"),
+        ])
+        oeuvre = resultat["oeuvres"][0]
+        self.assertEqual((oeuvre["titre"], oeuvre["compositeur"]), ("Marche des Volontaires", "Louis Ganne"))
+        self.assertEqual(oeuvre["confiance"]["titre"], 0.95)
+        self.assertEqual(set(oeuvre), {"cle", "existante", "titre", "sous_titre", "compositeur", "arrangeur",
+                                       "parolier", "genre", "tonalite", "annee", "editeur", "confiance", "candidats"})
+        for segment in resultat["segments"]:
+            self.assertEqual(set(segment), {"debut", "fin", "oeuvre", "type", "instrument", "transposition", "cle",
+                                            "pupitre", "tonalite", "libelle", "copie_de", "ecarte", "remplace",
+                                            "confiance"})
+            self.assertGreaterEqual(segment["confiance"], 0.9)
+            self.assertEqual(segment["cle"], "sol")
+            self.assertFalse(segment["ecarte"])
+
+    def test_sans_page_de_musique(self):
+        resultat = proposer(analyse(page("garde", portees=0, titre=None), page("vide", portees=0)), "Retraite.pdf")
+        self.assertEqual(resultat["segments"], [])
+        self.assertEqual(len(resultat["oeuvres"]), 1)
+        self.assertEqual(resultat["oeuvres"][0]["titre"], "Retraite")
+        self.assertEqual(resultat["oeuvres"][0]["confiance"]["titre"], 0.4)
+
+    def test_analyse_vide(self):
+        resultat = proposer({"pages": []}, "rien.pdf")
+        self.assertEqual(resultat["segments"], [])
+
+
+class CoupuresTests(TestCase):
+    def test_page_de_garde_et_liste_non_couvertes(self):
+        resultat = proposer(analyse(
+            page("garde", portees=0, titre="Retraite aux flambeaux", compositeur="Jean Martin"),
+            page("garde", portees=0),  # liste d'instrumentation
+            page(instrument=CLARINETTE_1, debut=0.9),
+            page(instrument=TROMPETTE_2, debut=0.9),
+        ), "lot.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(2, 2), (3, 3)])
+        # Le titre vient de la page de garde (§5.6.5, point 1).
+        self.assertEqual(resultat["oeuvres"][0]["titre"], "Retraite aux flambeaux")
+        self.assertEqual(resultat["oeuvres"][0]["compositeur"], "Jean Martin")
+
+    def test_conducteur_un_seul_segment(self):
+        conducteur = dict(par_systeme=5, portees=10)
+        resultat = proposer(analyse(
+            page(titre="Marche", debut=0.9, **conducteur),
+            # Un nom d'instrument mal lu en titre sur une page numérotée ne coupe pas.
+            page(titre="ORIO NE", numero=2, debut=0.6, **conducteur),
+            page(numero=3, **conducteur),
+            page(instrument=CLARINETTE_1, titre="Marche", debut=0.9),
+        ), "marche.pdf")
+        self.assertEqual(resume(resultat), [
+            (0, 2, "conducteur", None, "", "", "o1"),
+            (3, 3, "partie", "Clarinette", "sib", "1", "o1"),
+        ])
+        self.assertEqual(len(resultat["oeuvres"]), 1)
+        # La page 2 ressemblait à un début (score 0,6) : le conducteur est à vérifier.
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.7)
+        sans_doute = proposer(analyse(
+            page(titre="Marche", debut=0.9, **conducteur),
+            page(titre="ORIO NE", numero=2, debut=0.2, **conducteur),
+        ), "marche.pdf")
+        self.assertEqual(len(sans_doute["segments"]), 1)
+        self.assertGreaterEqual(sans_doute["segments"][0]["confiance"], 0.9)
+
+    def test_conducteur_d_une_autre_oeuvre(self):
+        conducteur = dict(par_systeme=5, portees=10)
+        resultat = proposer(analyse(
+            page(titre="Marche", debut=0.9, **conducteur),
+            page(titre="Valse", debut=0.9, **conducteur),
+        ), "conducteurs.pdf")
+        self.assertEqual([(s["debut"], s["fin"], s["oeuvre"]) for s in resultat["segments"]], [(0, 0, "o1"), (1, 1, "o2")])
+        self.assertEqual([o["titre"] for o in resultat["oeuvres"]], ["Marche", "Valse"])
+
+    def test_signets(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1),
+            page(instrument=CLARINETTE_1),
+            page(instrument=TROMPETTE_2),
+            signets=[{"titre": "Clarinette", "page": 0}, {"titre": "Trompette", "page": 2}],
+        ), "Marche.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 1), (2, 2)])
+        # Coupure due au signet : 0,95.
+        self.assertEqual(resultat["segments"][0]["confiance"], 0.95)
+
+    def test_signets_titres_d_oeuvres(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1),
+            page(instrument=CLARINETTE_1),
+            signets=[{"titre": "Marche", "page": 0}, {"titre": "Valse", "page": 1}],
+        ), "lot.pdf")
+        self.assertEqual([o["titre"] for o in resultat["oeuvres"]], ["Marche", "Valse"])
+        self.assertEqual(resultat["oeuvres"][0]["confiance"]["titre"], 0.85)
+
+    def test_etiquette_d_un_autre_instrument(self):
+        # Pas de score de début, mais une étiquette nette d'un autre instrument sur une page non numérotée.
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, debut=0.9),
+            page(instrument=TROMPETTE_2, debut=0.2),
+        ), "lot.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 0), (1, 1)])
+        self.assertLessEqual(resultat["segments"][1]["confiance"], 0.75)
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.75)  # sa fin est aussi incertaine
+
+    def test_page_numerotee_garde_son_segment(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, debut=0.9),
+            page(instrument=TROMPETTE_2, numero=2, debut=0.1),  # en-tête courant mal lu
+        ), "lot.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 1)])
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.6)
+
+    def test_page_interieure_qui_ressemble_a_un_debut(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, debut=0.9),
+            page(debut=0.4),
+        ), "lot.pdf")
+        self.assertEqual(len(resultat["segments"]), 1)
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.7)
+
+    def test_copie_en_double(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, debut=0.9, empreinte="f0f0f0f0f0f0f0f0"),
+            page(instrument=CLARINETTE_1, empreinte="0f0f0f0f0f0f0f0f"),
+            page(instrument=CLARINETTE_1, debut=0.2, empreinte="f0f0f0f0f0f0f0f1"),  # même première page
+            page(instrument=CLARINETTE_1, empreinte="0f0f0f0f0f0f0f0f"),
+        ), "lot.pdf")
+        segments = resultat["segments"]
+        self.assertEqual([(s["debut"], s["fin"]) for s in segments], [(0, 1), (2, 3)])
+        self.assertIsNone(segments[0]["copie_de"])
+        self.assertEqual(segments[1]["copie_de"], 0)
+        self.assertTrue(segments[1]["ecarte"])
+        self.assertGreaterEqual(segments[1]["confiance"], 0.9)
+
+    def test_deux_pupitres_differents_ne_sont_pas_des_copies(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, debut=0.9, empreinte="f0f0f0f0f0f0f0f0"),
+            page(instrument=etiquette("Clarinette", "sib", "2"), debut=0.9, empreinte="f0f0f0f0f0f0f0f0"),
+        ), "lot.pdf")
+        self.assertEqual([s["copie_de"] for s in resultat["segments"]], [None, None])
+
+
+class TypesTests(TestCase):
+    def test_grille_et_paroles(self):
+        resultat = proposer(analyse(
+            page("grille", portees=0, titre="Summer Nights"),
+            page("grille", portees=0, titre="Summer Nights (suite)"),
+            page("paroles", portees=0, titre="Blue Moon"),
+        ), "pop.pdf")
+        self.assertEqual(resume(resultat), [
+            (0, 1, "grille", None, "", "", "o1"),
+            (2, 2, "paroles", None, "", "", "o2"),
+        ])
+        self.assertEqual([s["confiance"] for s in resultat["segments"]], [0.9, 0.9])
+        # Lu par OCR (scan) : moins sûr.
+        scan = proposer(analyse(page("grille", portees=0, titre="Summer Nights", source="ocr")), "pop.pdf")
+        self.assertEqual(scan["segments"][0]["confiance"], 0.8)
+
+    def test_type_majoritaire(self):
+        resultat = proposer(analyse(
+            page("lead_sheet", titre="Blue Moon", debut=0.9),
+            page("partie"),
+            page("lead_sheet"),
+        ), "pop.pdf")
+        self.assertEqual(resume(resultat), [(0, 2, "lead_sheet", None, "", "", "o1")])
+        # Une lead sheet sans instrument écrit est normale.
+        self.assertEqual(resultat["segments"][0]["confiance"], 0.85)
+
+    def test_partie_sans_etiquette(self):
+        resultat = proposer(analyse(page(debut=0.9, titre="Marche")), "marche.pdf")
+        self.assertIsNone(resultat["segments"][0]["instrument"])
+        self.assertEqual(resultat["segments"][0]["confiance"], 0.3)
+
+    def test_etiquette_du_nom_de_fichier(self):
+        resultat = proposer(analyse(page(debut=0.9, titre="Marche")), "Marche_Clarinette_Sib_2.pdf")
+        segment = resultat["segments"][0]
+        self.assertEqual((segment["instrument"], segment["transposition"], segment["pupitre"]), ("Clarinette", "sib", "2"))
+        self.assertLess(segment["confiance"], 0.9)  # un nom de fichier se vérifie
+
+
+class EtiquettesTests(TestCase):
+    def test_choisir_etiquette(self):
+        self.assertIsNone(choisir_etiquette([None, None]))
+        # La première page compte double.
+        choisie = choisir_etiquette([etiquette("Cor", "fa", "1", 0.9), etiquette("Trompette", "sib", "1", 0.7), None])
+        self.assertEqual(choisie["nom"], "Cor")
+        # Plusieurs pages d'un même instrument l'emportent sur une première page douteuse.
+        choisie = choisir_etiquette([etiquette("Cor", "fa", "", 0.5)] + [etiquette("Trompette", "sib", "1", 0.95)] * 3)
+        self.assertEqual(choisie["nom"], "Trompette")
+
+    def test_pupitre_repris_d_une_autre_page(self):
+        # « 1re » mal lu en tête de partie, relu correctement sur l'en-tête courant de la page 2.
+        choisie = choisir_etiquette([etiquette("Clarinette", "sib", "", 0.95), etiquette("Clarinette", "sib", "1", 0.9)])
+        self.assertEqual(choisie["pupitre"], "1")
+        # Pas repris d'une lecture peu sûre ou d'une autre transposition.
+        choisie = choisir_etiquette([etiquette("Clarinette", "sib", "", 0.95), etiquette("Clarinette", "sib", "2", 0.6)])
+        self.assertEqual(choisie["pupitre"], "")
+        choisie = choisir_etiquette([etiquette("Clarinette", "sib", "", 0.95), etiquette("Clarinette", "mib", "2", 0.9)])
+        self.assertEqual(choisie["pupitre"], "")
+
+    def test_pupitre_lu_sur_une_page_seulement(self):
+        resultat = proposer(analyse(
+            page(instrument=etiquette("Clarinette", "sib", "", 0.95), debut=0.9),
+            page(instrument=CLARINETTE_1, numero=2),
+        ), "lot.pdf")
+        segment = resultat["segments"][0]
+        self.assertEqual(segment["pupitre"], "1")
+        self.assertEqual(segment["confiance"], 0.85)  # à vérifier d'un coup d'œil, pas en masse
+
+
+class OeuvresTests(TestCase):
+    def test_titres_pareils(self):
+        self.assertTrue(titres_pareils("Summer Nights", "SUMMER NIGHTS (suite)"))
+        self.assertTrue(titres_pareils("Marche des Volontaires", "Marche des Volontalres"))  # erreur d'OCR
+        self.assertFalse(titres_pareils("Marche", "Valse"))
+        self.assertFalse(titres_pareils("", "Valse"))
+        self.assertFalse(titres_pareils("Danse hongroise n° 5", "Danse hongroise n° 6"))
+        self.assertTrue(titres_pareils("Danse hongroise n° 5", "Danse hongroise n° 5 (suite)"))
+
+    def test_un_titre_deja_vu_rejoint_son_oeuvre(self):
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, titre="Marche", debut=0.9),
+            page(instrument=CLARINETTE_1, titre="Valse", debut=0.9),
+            page(instrument=TROMPETTE_2, titre="Marche", debut=0.9, compositeur="Louis Ganne"),
+        ), "lot.pdf")
+        self.assertEqual([s["oeuvre"] for s in resultat["segments"]], ["o1", "o2", "o1"])
+        self.assertEqual(len(resultat["oeuvres"]), 2)
+        # Le compositeur lu plus loin complète l'œuvre.
+        self.assertEqual(resultat["oeuvres"][0]["compositeur"], "Louis Ganne")
+
+    def test_confiance_d_un_titre_lu_par_ocr(self):
+        def confiance(nb_pages):
+            pages = [page(instrument=CLARINETTE_1, titre="Liberty Parade", debut=0.9, source="ocr")]
+            pages += [page(instrument=TROMPETTE_2, titre="Liberty Parade", debut=0.9, source="ocr")] * (nb_pages - 1)
+            return proposer(analyse(*pages), "lot.pdf")["oeuvres"][0]["confiance"]["titre"]
+
+        self.assertEqual(confiance(1), 0.8)
+        self.assertEqual(confiance(2), 0.85)
+        self.assertEqual(confiance(3), 0.9)
+
+    def test_coupure_sur_titre_lu_par_ocr_moins_sure(self):
+        resultat = proposer(analyse(
+            page("grille", portees=0, titre="Summer Nights", source="ocr"),
+            page("grille", portees=0, titre="Blue Moon", source="ocr"),
+        ), "pop.pdf")
+        self.assertEqual(len(resultat["segments"]), 2)
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.85)
+
+    def test_classeur_une_oeuvre_par_partie(self):
+        pages = []
+        for numero in range(5):
+            pages.append(page(instrument=TROMPETTE_2, titre=f"Morceau numéro {numero}", debut=0.9))
+            pages.append(page(instrument=TROMPETTE_2, numero=2))
+        resultat = proposer(analyse(*pages), "classeur.pdf")
+        self.assertEqual(len(resultat["oeuvres"]), 5)
+        self.assertEqual(len(resultat["segments"]), 5)
+        self.assertEqual([s["oeuvre"] for s in resultat["segments"]], [f"o{n}" for n in range(1, 6)])
+
+
+class RapprochementTests(TestCase):
+    def test_oeuvres_connues_en_dictionnaires(self):
+        connues = [
+            {"uuid": "11111111-1111-4111-8111-111111111111", "titre": "Marche des volontaires", "compositeur": "Ganne",
+             "arrangeur": ""},
+            {"uuid": "22222222-2222-4222-8222-222222222222", "titre": "Valse", "compositeur": "", "arrangeur": ""},
+        ]
+        resultat = proposer(analyse(page(instrument=CLARINETTE_1, titre="Marche des Volontaires",
+                                         compositeur="Louis Ganne", debut=0.9)), "lot.pdf", oeuvres_connues=connues)
+        oeuvre = resultat["oeuvres"][0]
+        self.assertEqual([c["uuid"] for c in oeuvre["candidats"]], ["11111111-1111-4111-8111-111111111111"])
+        self.assertEqual(oeuvre["existante"], "11111111-1111-4111-8111-111111111111")
+        # Aucune partie existante à remplacer pour cette œuvre (pas dans la base).
+        self.assertIsNone(resultat["segments"][0]["remplace"])
+
+    def test_nouvelle_version_d_une_partie(self):
+        oeuvre = creer_oeuvre("Marche des Volontaires", compositeur="Louis Ganne")
+        ancienne = creer_partie(oeuvre, "Clarinette", transposition="sib", pupitre="1")
+        creer_partie(oeuvre, "Clarinette", transposition="sib", pupitre="2")
+        from bibliotheque.models import Oeuvre
+
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, titre="Marche des Volontaires", compositeur="Louis Ganne", debut=0.9),
+            page(instrument=TROMPETTE_2, titre="Marche des Volontaires", debut=0.9),
+        ), "lot.pdf", oeuvres_connues=Oeuvre.objets_actifs.all())
+        self.assertEqual(resultat["oeuvres"][0]["existante"], str(oeuvre.uuid))
+        self.assertEqual(resultat["segments"][0]["remplace"], str(ancienne.uuid))
+        self.assertIsNone(resultat["segments"][1]["remplace"])
+
+    def test_sans_oeuvres_connues(self):
+        resultat = proposer(analyse(page(instrument=CLARINETTE_1, titre="Marche", debut=0.9)), "lot.pdf")
+        self.assertEqual(resultat["oeuvres"][0]["candidats"], [])
+        self.assertIsNone(resultat["oeuvres"][0]["existante"])
+
+
+class OutilsTests(TestCase):
+    def test_distance_empreintes(self):
+        self.assertEqual(decoupage.distance_empreintes("ff", "fe"), 1)
+        self.assertEqual(decoupage.distance_empreintes(None, "fe"), 64)
+
+    def test_titre_du_fichier(self):
+        self.assertEqual(decoupage._titre_du_fichier("marche_des-volontaires.pdf"), "Marche des volontaires")
+        self.assertEqual(decoupage._titre_du_fichier(""), "")

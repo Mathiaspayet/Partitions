@@ -196,7 +196,9 @@ class OutilsImageTests(SimpleTestCase):
         image = page_portees(nb_portees=6, ecart=200, haut=200)
         binaire = analyse.binariser(image)
         coupure = analyse.coupure(binaire, analyse.detecter_portees(binaire))
-        self.assertAlmostEqual(coupure, ((200 + 2 * 200 + 40) + (200 + 3 * 200)) / 2 / HAUTEUR, delta=0.01)
+        # Portées à 200, 400… 1200 px (40 px de haut) : la bande blanche la plus proche du milieu de la
+        # page est celle entre la 4e portée (840 px) et la 5e (1000 px).
+        self.assertAlmostEqual(coupure, ((200 + 3 * 200 + 40) + (200 + 4 * 200)) / 2 / HAUTEUR, delta=0.01)
 
     def test_page_double(self):
         image = Image.new("L", (1754, 1240), 255)
@@ -208,6 +210,8 @@ class OutilsImageTests(SimpleTestCase):
                 dessin.line([(940, y + 10 * ligne), (1700, y + 10 * ligne)], fill=0)
         binaire = analyse.binariser(image)
         self.assertTrue(analyse.page_double(binaire, analyse.detecter_portees(binaire)))
+        milieu = analyse.milieu_page_double(binaire, analyse.detecter_portees(binaire))
+        self.assertAlmostEqual(milieu, 880 / 1754, delta=0.01)
         simple = analyse.binariser(page_portees())
         self.assertFalse(analyse.page_double(simple, analyse.detecter_portees(simple)))
 
@@ -235,6 +239,52 @@ class OutilsImageTests(SimpleTestCase):
         nettoyee = np.asarray(analyse.effacer_cadres(bande))
         self.assertEqual(nettoyee[10, 150], 255)  # le cadre a disparu
         self.assertEqual(nettoyee[50, 50], 0)  # la lettre est restée
+
+    def test_cadre_colle_aux_lettres(self):
+        # Scan flou : les lettres touchent le cadre, qui n'est plus une composante à part.
+        bande = Image.new("L", (600, 160), 255)
+        dessin = ImageDraw.Draw(bande)
+        dessin.rectangle([20, 20, 420, 120], outline=0, width=4)
+        for x in range(40, 380, 40):
+            dessin.rectangle([x, 22, x + 20, 90], fill=0)  # « lettres » collées au bord haut
+        nettoyee = np.asarray(analyse.effacer_cadres(bande))
+        self.assertEqual(nettoyee[21, 30], 255)  # bord haut effacé
+        self.assertEqual(nettoyee[118, 200], 255)  # bord bas effacé
+        self.assertEqual(nettoyee[70, 21], 255)  # côté gauche effacé
+        self.assertEqual(nettoyee[70, 419], 255)  # côté droit effacé
+        self.assertEqual(nettoyee[60, 50], 0)  # les lettres restent
+        # Rien à effacer : la même image revient.
+        vide = Image.new("L", (300, 80), 255)
+        ImageDraw.Draw(vide).rectangle([10, 10, 40, 60], fill=0)
+        self.assertFalse(analyse.traits_de_cadres(np.asarray(vide) < 128).any())
+
+    def test_double_barre_de_fin_ne_decide_pas_du_sens(self):
+        # Portée seule (dernière page d'une partie) : petite clé de fa à gauche, grosse double barre
+        # de fin à droite. La barre ne compte pas : la page reste dans le bon sens.
+        image = page_portees(nb_portees=1, cle=False)
+        dessin = ImageDraw.Draw(image)
+        y = 260
+        dessin.ellipse([66, y + 2, 80, y + 16], fill=0)  # clé de fa (petite)
+        dessin.ellipse([84, y + 4, 88, y + 8], fill=0)
+        dessin.ellipse([84, y + 12, 88, y + 16], fill=0)
+        dessin.rectangle([1166, y, 1168, y + 40], fill=0)  # double barre : trait fin…
+        dessin.rectangle([1172, y, 1181, y + 40], fill=0)  # … et trait épais
+        binaire = analyse.binariser(image)
+        portees = analyse.detecter_portees(binaire)
+        barres = analyse.colonnes_barres(binaire, portees.portees[0])
+        self.assertTrue(barres[1175])
+        self.assertFalse(barres[75])  # la clé dépasse de la portée : pas une barre
+        self.assertGreater(analyse.rapport_cles(binaire, portees), 1.25)
+
+    def test_page_de_cote_meme_penchee(self):
+        # Peu de portées et une inclinaison de scan : le critère tient compte de l'inclinaison.
+        image = page_portees(nb_portees=2)
+        for angle in (2.5, -2.5):
+            penchee = image.rotate(angle, resample=Image.Resampling.BILINEAR, fillcolor=255)
+            self.assertFalse(analyse.page_de_cote(analyse.binariser(penchee)), angle)
+            de_cote = penchee.rotate(90, expand=True)
+            self.assertTrue(analyse.page_de_cote(analyse.binariser(de_cote)), angle)
+        self.assertFalse(analyse.page_de_cote(np.zeros((100, 80), dtype=bool)))
 
 
 class TexteTests(SimpleTestCase):
@@ -267,7 +317,10 @@ class TexteTests(SimpleTestCase):
         caracteres.append(("\x00", True, [0.181, 0.017, 0.188, 0.029], 15.8, False))
         caracteres.append(("1", False, [0.93, 0.02, 0.94, 0.03], 11.0, False))
         lignes = analyse.lignes_pdf(caracteres, 0, 842)
-        self.assertEqual([l.texte for l in lignes], ["Clarinette Mib", "1"])
+        # Une seule ligne (même hauteur sur la page) : ce sont les blocs qui séparent l'étiquette du
+        # numéro de page, au grand blanc.
+        self.assertEqual([l.texte for l in lignes], ["Clarinette Mib 1"])
+        self.assertEqual([b.texte for b in analyse.blocs_de_ligne(lignes[0])], ["Clarinette Mib", "1"])
         self.assertAlmostEqual(lignes[0].hauteur, 11 / 842, places=4)
 
     def test_glyphe_musical_loin_du_texte_ignore(self):
@@ -291,6 +344,99 @@ class TexteTests(SimpleTestCase):
         self.assertFalse(analyse._mot_plausible("a1b"))
 
 
+def bloc(texte, x0, y0, x1, hauteur=0.012, confiance=1.0, source="pdf"):
+    """Une ligne d'en-tête (repère de lecture) pour lire_entete."""
+    return analyse.Ligne(texte=texte, boite=[x0, y0, x1, y0 + hauteur], hauteur=hauteur, confiance=confiance,
+                         source=source, mots=[(texte, [x0, y0, x1, y0 + hauteur])])
+
+
+class EnteteTests(TestCase):
+    CONTENU = [0.05, 0.03, 0.95, 0.95]
+
+    def test_titre_compositeur_etiquette(self):
+        lu = analyse.lire_entete([
+            bloc("Clarinette en Sib 1", 0.06, 0.03, 0.3),
+            bloc("Marche des Volontaires", 0.3, 0.05, 0.7, hauteur=0.022),
+            bloc("Louis Ganne", 0.8, 0.08, 0.95),
+            bloc("arr. Jean Martin", 0.8, 0.1, 0.95),
+        ], self.CONTENU)
+        self.assertEqual(lu["titre"], "Marche des Volontaires")
+        self.assertEqual(lu["compositeur"], "Louis Ganne")
+        self.assertEqual(lu["arrangeur"], "Jean Martin")
+        self.assertEqual((lu["instrument"]["instrument"], lu["instrument"]["pupitre"]), ("Clarinette", "1"))
+
+    def test_titre_lu_par_ocr_doit_etre_net(self):
+        # Au-dessus d'un conducteur, des nuances mal lues (« ORIO NE ») ne font pas un titre.
+        blocs = [bloc("Fl. 1", 0.06, 0.03, 0.12, source="ocr"),
+                 bloc("ORIO NE", 0.4, 0.05, 0.6, hauteur=0.022, confiance=0.5, source="ocr")]
+        self.assertIsNone(analyse.lire_entete(blocs, self.CONTENU)["titre"])
+        blocs[1] = bloc("Liberty Parade", 0.4, 0.05, 0.6, hauteur=0.022, confiance=0.9, source="ocr")
+        self.assertEqual(analyse.lire_entete(blocs, self.CONTENU)["titre"], "Liberty Parade")
+
+    def test_page_double_lit_chaque_moitie(self):
+        blocs = [
+            bloc("Cor en Fa 1", 0.03, 0.03, 0.15),
+            bloc("Marche", 0.2, 0.05, 0.3, hauteur=0.022),
+            bloc("Cor en Fa 1", 0.53, 0.03, 0.65),  # en-tête courant de la moitié droite
+            bloc("2", 0.93, 0.03, 0.95),
+        ]
+        lu = analyse._lire_entete_page_double(blocs, [0.02, 0.02, 0.98, 0.98], 0.5)
+        self.assertEqual(lu["titre"], "Marche")
+        self.assertEqual(lu["instrument"]["instrument"], "Cor")
+        self.assertIs(lu["instrument_bloc"], blocs[0])  # la moitié gauche gagne
+        self.assertEqual(lu["numero"], 2)  # pris à droite, absent à gauche
+
+
+class SensTests(SimpleTestCase):
+    def etat(self, rotation=0, precedente=None):
+        etat = analyse._Page(index=1, resultat={}, rotation=rotation, rotations_possibles=(0, 180))
+        if precedente is not None:
+            etat.precedente = analyse._Page(index=0, resultat={}, rotation=precedente)
+        return etat
+
+    def test_note_de_lecture(self):
+        bonne = [bloc("Trompette en Sib", 0.1, 0.1, 0.4, confiance=0.9, source="ocr")]
+        bonne[0].mots = [("Trompette", None), ("en", None), ("Sib", None)]
+        debris = [bloc("~ :i ;1", 0.1, 0.1, 0.4, confiance=0.3, source="ocr")]
+        debris[0].mots = [("~", None), (":i", None), (";1", None)]
+        self.assertGreater(analyse.note_lecture(bonne), 6)
+        self.assertEqual(analyse.note_lecture(debris), 0)
+
+    def test_choisir_sens(self):
+        lu = [bloc("Marche des Volontaires", 0.1, 0.1, 0.4, confiance=0.9, source="ocr")]
+        lu[0].mots = [("Marche", None), ("des", None), ("Volontaires", None)]
+        # Nettement mieux lu à 180° : 180°.
+        self.assertEqual(analyse.choisir_sens({0: [], 180: lu}, self.etat()), (180, 0.7))
+        # Rien de lisible : le sens de la page précédente, sinon celui de départ.
+        self.assertEqual(analyse.choisir_sens({0: [], 180: []}, self.etat(precedente=180)), (180, 0.5))
+        self.assertEqual(analyse.choisir_sens({0: [], 180: []}, self.etat()), (0, 0.4))
+        # Aussi bien lu dans les deux sens : indécis.
+        self.assertEqual(analyse.choisir_sens({0: lu, 180: lu}, self.etat(precedente=0)), (0, 0.5))
+
+
+class DebutsTests(SimpleTestCase):
+    def pages(self, retraits_premier):
+        pages = []
+        for index, retrait in enumerate(retraits_premier):
+            pages.append({"index": index, "titre": None, "numero_page": index + 1, "instrument": None,
+                          "portees": {"y_premiere": 0.1}})
+        return pages
+
+    def test_retrait_fixe_de_3_pourcents(self):
+        # Presque toutes les pages commencent une partie (retrait de 8 %) : le seuil ne monte pas pour
+        # autant ; une page sans retrait n'en a pas.
+        pages = self.pages([0.13, 0.13, 0.13, 0.05])
+        retraits = [(0.13, 0.05), (0.13, 0.05), (0.13, 0.05), (0.05, 0.05)]
+        analyse.scores_de_debut(pages, retraits)
+        scores = [p["debut_probable"] for p in pages]
+        self.assertTrue(all(s >= 0.35 for s in scores[:3]), scores)
+        self.assertLess(scores[3], 0.35)
+        # Un retrait de 2 % ne compte pas.
+        pages = self.pages([0.07, 0.05])
+        analyse.scores_de_debut(pages, [(0.07, 0.05), (0.05, 0.05)])
+        self.assertLess(pages[0]["debut_probable"], 0.35)
+
+
 class ZonesTests(SimpleTestCase):
     def test_zones_avec_et_sans_portees(self):
         zones = analyse.calculer_zones({"haut": 0.15, "bas": 0.6, "interligne": 0.006, "marge": None})
@@ -300,8 +446,9 @@ class ZonesTests(SimpleTestCase):
         # En-tête limité à 30 % de la page.
         self.assertEqual(analyse.calculer_zones({"haut": 0.5, "bas": 0.9, "interligne": 0.006})["entete"], [0.0, 0.3])
         # Page retournée : l'en-tête est au-dessus de ce qui était la dernière portée.
-        retournee = analyse.calculer_zones({"haut": 0.15, "bas": 0.6, "interligne": 0.006}, retournee=True)
-        self.assertAlmostEqual(retournee["entete"][1], 0.4 - 0.003, places=6)
+        retournee = analyse.calculer_zones({"haut": 0.15, "bas": 0.8, "interligne": 0.006}, retournee=True)
+        self.assertAlmostEqual(retournee["entete"][1], 0.2 - 0.003, places=6)
+        self.assertNotIn("marge", retournee)
         # Conducteur : marge gauche des systèmes.
         conducteur = analyse.calculer_zones({"haut": 0.1, "bas": 0.9, "interligne": 0.004, "marge": 0.12})
         self.assertEqual(conducteur["marge"], [0.1, 0.9, 0.0, 0.12])
@@ -409,11 +556,18 @@ class AnalyseVectorielleTests(TestCase):
         self.assertGreater(page["rotation_confiance"], 0.5)
 
     def test_scan_de_cote_sans_tesseract(self):
-        image = page_portees().rotate(90, expand=True)  # posée de côté : il faut tourner de 270° pour lire
+        # Pillow tourne dans le sens inverse des aiguilles d'une montre : la clé se retrouve en bas,
+        # il faut tourner de 90° dans le sens des aiguilles d'une montre pour lire.
+        image = page_portees().rotate(90, expand=True)
         chemin = ecrire(self.dossier.name, "cote.pdf", pdf_d_image(image))
         with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
             page = analyser(chemin)["pages"][0]
-        self.assertEqual(page["rotation"], 270)
+        self.assertEqual(page["rotation"], 90)
+        self.assertGreater(page["rotation_confiance"], 0.5)
+        # Et dans l'autre sens : 270°.
+        chemin = ecrire(self.dossier.name, "cote2.pdf", pdf_d_image(page_portees().rotate(-90, expand=True)))
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            self.assertEqual(analyser(chemin)["pages"][0]["rotation"], 270)
         self.assertEqual(page["portees"]["nb"], 6)
 
 

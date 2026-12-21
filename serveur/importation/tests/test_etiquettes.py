@@ -114,3 +114,22 @@ class OutilsTests(TestCase):
         self.assertEqual(normaliser_pupitre("Solo"), "solo")
         self.assertEqual(normaliser_pupitre(""), "")
         self.assertEqual(normaliser_pupitre("3"), "3")
+
+
+class DecollageTests(TestCase):
+    """Étiquette lue par l'OCR sans espaces : « HorninF1&2 »."""
+
+    def setUp(self):
+        etiquettes.oublier_dictionnaire()
+
+    def test_mots_colles(self):
+        lu = lire_etiquette("HorninF1&2")
+        self.assertEqual((lu["instrument"], lu["transposition"], lu["pupitre"]), ("Cor", "fa", "1 & 2"))
+        # Un peu moins sûr qu'une étiquette bien espacée.
+        self.assertLess(lu["confiance"], lire_etiquette("Horn in F 1 & 2")["confiance"])
+
+    def test_decoupage(self):
+        dictionnaire = etiquettes._charger_dictionnaire()
+        self.assertEqual(etiquettes.decoller("horninf1", dictionnaire), ["horn", "in", "f", "1"])
+        self.assertIsNone(etiquettes.decoller("allegro", dictionnaire))
+        self.assertIsNone(etiquettes.decoller("horn", dictionnaire))  # trop court, rien à décoller

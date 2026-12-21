@@ -62,10 +62,21 @@ def chemin_variante(dossier, nom, variante):
     rotations_cible = cible.with_suffix(".json")
     if not cible.exists() or not rotations_cible.exists():
         resultat, rotations = degrader.degrader(octets, variante, degrader.graine_de(nom, variante))
+        # Écrit à côté puis lié sous son nom (jamais d'écrasement : un autre processus a pu le faire).
         temporaire = CACHE / f"{cible.name}.{os.getpid()}.partiel"
         temporaire.write_bytes(resultat)
-        os.replace(temporaire, cible)
-        rotations_cible.write_text(json.dumps(rotations), encoding="utf-8")
+        try:
+            os.link(temporaire, cible)
+        except FileExistsError:
+            pass
+        temporaire.unlink()
+        rotations_temporaire = CACHE / f"{rotations_cible.name}.{os.getpid()}.partiel"
+        rotations_temporaire.write_text(json.dumps(rotations), encoding="utf-8")
+        try:
+            os.link(rotations_temporaire, rotations_cible)
+        except FileExistsError:
+            pass
+        rotations_temporaire.unlink()
     return cible, json.loads(rotations_cible.read_text(encoding="utf-8"))
 
 
@@ -94,6 +105,8 @@ def evaluer_jeu_essai(dossier, variantes, processus=None):
     # Les gros fichiers d'abord : la durée totale dépend surtout d'eux.
     taches.sort(key=lambda t: -(Path(dossier) / "pdf" / f"{t[1]}.pdf").stat().st_size * (2 if t[2] != "vectoriel" else 1))
     processus = processus or max(1, min(4, os.cpu_count() or 1))
+    if multiprocessing.current_process().daemon:
+        processus = 1  # déjà dans un processus de « manage.py test --parallel » : pas de sous-processus
     if processus == 1:
         resultats = [_evaluer(t) for t in taches]
     else:

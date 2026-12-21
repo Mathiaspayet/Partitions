@@ -47,6 +47,8 @@ VERSION = 1
 PPP_ANALYSE = 150
 PPP_OCR = ocr.PPP_OCR
 LONGUEUR_TEXTE_MAX = 4000
+SEUIL_RETRAIT = 0.03  # retrait du premier système (fraction de la largeur) qui signale un début (§5.6.5)
+CONFIANCE_TITRE_OCR = 0.75  # confiance d'OCR minimale d'un bloc pour en faire un titre
 PAGES_PAR_APPEL_OCR = 8  # bandes de plusieurs pages envoyées ensemble à Tesseract…
 PIXELS_PAR_APPEL_OCR = 6_000_000  # … dans la limite de 6 millions de pixels par appel
 
@@ -87,9 +89,11 @@ class AnalyseImpossible(Exception):
 # ---------------------------------------------------------------------------------------------
 
 
-def seuil_otsu(gris):
+def seuil_otsu(gris, histogramme=None):
     """Seuil d'Otsu d'une image en niveaux de gris (tableau uint8) ; None si l'image est presque unie."""
-    histogramme = np.bincount(gris.ravel(), minlength=256).astype(np.float64)
+    if histogramme is None:
+        histogramme = np.bincount(gris.ravel(), minlength=256)
+    histogramme = histogramme.astype(np.float64)
     total = histogramme.sum()
     if total == 0:
         return None
@@ -111,19 +115,45 @@ def seuil_otsu(gris):
     return seuil
 
 
+def _mediane_histogramme(valeurs, poids):
+    """Médiane pondérée (valeurs triées, poids positifs)."""
+    cumul = np.cumsum(poids)
+    if cumul[-1] <= 0:
+        return 0.0
+    return float(valeurs[int(np.searchsorted(cumul, cumul[-1] / 2))])
+
+
+def seuil_binarisation(tableau):
+    """
+    Seuil de l'encre (pixels ≤ seuil) d'un tableau uint8, ou None pour une image presque unie.
+
+    Le seuil d'Otsu sépare l'encre franche du papier, mais un trait fin et pâle (ligne de portée d'un
+    scan flou) peut rester au-dessus. On le remonte donc vers le papier : au moins à mi-chemin de sa
+    teinte (la médiane), et jusqu'à 4,5 fois son grain (écart absolu médian des pixels clairs) sous
+    cette teinte. Le grain du papier reste ainsi au-dessus du seuil. Tout est calculé sur
+    l'histogramme (256 cases) : c'est rapide, même sur une page entière.
+    """
+    histogramme = np.bincount(tableau.ravel(), minlength=256)
+    seuil = seuil_otsu(tableau, histogramme)
+    if seuil is None:
+        return None
+    niveaux = np.arange(256)
+    fond = _mediane_histogramme(niveaux, histogramme)
+    if fond <= seuil:
+        return float(seuil)
+    clairs = niveaux > seuil
+    ecarts = np.abs(niveaux[clairs] - fond)
+    ordre = np.argsort(ecarts, kind="stable")
+    grain = 1.4826 * _mediane_histogramme(ecarts[ordre], histogramme[clairs][ordre])
+    return max(seuil + 0.5 * (fond - seuil), fond - max(4.5 * grain, 0.2 * (fond - seuil)))
+
+
 def binariser(gris):
-    """
-    Image Pillow « L » -> tableau booléen (True = encre). Seuil d'Otsu, remonté à mi-chemin du fond du
-    papier (sa médiane) : les traits fins et pâles d'un scan flou (lignes de portée) restent entiers,
-    alors que le grain du papier reste bien au-dessus du seuil.
-    """
+    """Image Pillow « L » -> tableau booléen (True = encre), par seuil_binarisation()."""
     tableau = np.asarray(gris, dtype=np.uint8)
-    seuil = seuil_otsu(tableau)
+    seuil = seuil_binarisation(tableau)
     if seuil is None:
         return np.zeros(tableau.shape, dtype=bool)
-    fond = float(np.median(tableau))
-    if fond > seuil:
-        seuil = int(seuil + 0.5 * (fond - seuil))
     return tableau <= seuil
 
 
@@ -190,11 +220,52 @@ def blanchir_bords(image, bords):
     return image
 
 
+def _points_encre(binaire):
+    """Coordonnées (ys, xs) d'un échantillon des points d'encre (une ligne et une colonne sur deux)."""
+    petit = binaire[::2, ::2]
+    ys, xs = np.nonzero(petit)
+    if len(ys) > 400_000:
+        pas = len(ys) // 400_000 + 1
+        ys, xs = ys[::pas], xs[::pas]
+    return ys, xs, petit.shape
+
+
+def _meilleur_angle(ys, xs, hauteur, largeur):
+    """
+    Angle entre −3° et +3° (pas de 0,25°, puis affiné au 0,05° près) qui maximise la variance du profil
+    des rangées ; renvoie (angle, netteté) où la netteté est la somme des carrés de ce profil rapportée
+    au carré du nombre de points (comparable entre les deux sens d'une même page).
+    """
+    marge = int(largeur * math.tan(math.radians(3.2))) + 2
+
+    def profil(angle):
+        decalees = np.round(ys + xs * math.tan(math.radians(angle))).astype(np.int64) + marge
+        return np.bincount(decalees, minlength=hauteur + 2 * marge).astype(np.float64)
+
+    def variance(angle):
+        return float(np.var(profil(angle)))
+
+    # Recherche par pas de 0,25° (§5.6.1), puis affinage au 0,05° près autour du meilleur angle :
+    # sur une page de 20 cm, 0,1° d'erreur décale déjà une ligne de portée d'un tiers d'interligne.
+    meilleur = max(np.arange(-3.0, 3.0001, 0.25), key=lambda a: (variance(a), -abs(a)))
+    meilleur = float(max(np.arange(meilleur - 0.2, meilleur + 0.2001, 0.05), key=lambda a: (variance(a), -abs(a))))
+    valeurs = profil(meilleur)
+    return round(meilleur, 2), float((valeurs ** 2).sum() / max(1.0, float(len(ys))) ** 2)
+
+
 def page_de_cote(binaire):
-    """§5.6.1 (2) : vrai si les 40 colonnes les plus noires dépassent les 40 lignes les plus noires."""
-    colonnes = np.sort(binaire.sum(axis=0))[-40:].sum()
-    lignes = np.sort(binaire.sum(axis=1))[-40:].sum()
-    return colonnes > lignes
+    """
+    §5.6.1 (2) : vrai si la page est posée de côté (lignes de portée ou de texte verticales). On compare
+    la netteté du profil des rangées et celle du profil des colonnes, chacune au meilleur angle entre
+    −3° et +3° : contrairement aux « 40 colonnes contre 40 lignes les plus noires », une page penchée
+    de 2° (scan de travers) n'est pas prise pour une page de côté.
+    """
+    ys, xs, (hauteur, largeur) = _points_encre(binaire)
+    if len(ys) < 200:
+        return False
+    _angle, rangees = _meilleur_angle(ys, xs, hauteur, largeur)
+    _angle, colonnes = _meilleur_angle(xs, ys, largeur, hauteur)
+    return colonnes > rangees
 
 
 def inclinaison(binaire):
@@ -202,26 +273,10 @@ def inclinaison(binaire):
     §5.6.1 (1) : angle entre −3° et +3° (pas de 0,25°) qui maximise la variance du profil horizontal.
     Angle positif : le contenu monte vers la droite (tourné dans le sens inverse des aiguilles).
     """
-    petit = binaire[::2, ::2]
-    ys, xs = np.nonzero(petit)
+    ys, xs, (hauteur, largeur) = _points_encre(binaire)
     if len(ys) < 200:
         return 0.0
-    if len(ys) > 400_000:
-        pas = len(ys) // 400_000 + 1
-        ys, xs = ys[::pas], xs[::pas]
-    hauteur = petit.shape[0]
-    marge = int(petit.shape[1] * math.tan(math.radians(3.2))) + 2
-
-    def variance(angle):
-        decalees = np.round(ys + xs * math.tan(math.radians(angle))).astype(np.int64) + marge
-        return float(np.var(np.bincount(decalees, minlength=hauteur + 2 * marge).astype(np.float64)))
-
-    # Recherche par pas de 0,25° (§5.6.1), puis affinage au 0,05° près autour du meilleur angle :
-    # sur une page de 20 cm, 0,1° d'erreur décale déjà une ligne de portée d'un tiers d'interligne.
-    meilleur = max(np.arange(-3.0, 3.0001, 0.25), key=lambda a: (variance(a), -abs(a)))
-    meilleur = max(np.arange(meilleur - 0.2, meilleur + 0.2001, 0.05), key=lambda a: (variance(a), -abs(a)))
-    meilleur = float(meilleur)
-    return round(meilleur, 2)
+    return _meilleur_angle(ys, xs, hauteur, largeur)[0]
 
 
 def tourner(image, rotation):
@@ -347,7 +402,10 @@ def detecter_portees(binaire):
         centre = float((rangees * poids).sum() / poids.sum())
         xs0 = x_min[debut:y][poids > 0]
         xs1 = x_max[debut:y][poids > 0]
-        centres.append((centre, float(np.median(xs0)), float(np.median(xs1)), float(lisse[debut:y].max())))
+        # Longueur couverte par le trait (colonnes encrées de la bande) : une ligne de portée court sur
+        # toute la portée, une ligure épaisse ou une barre de nuance non, même si elle pèse autant.
+        couverture = float(np.count_nonzero(binaire[debut:y].any(axis=0)))
+        centres.append((centre, float(np.median(xs0)), float(np.median(xs1)), couverture))
 
     ecart_max = max(4.0, hauteur * 0.022)
     portees = []
@@ -371,7 +429,8 @@ def detecter_portees(binaire):
                 break
         if len(groupe) >= 3:
             # Une ligure (barre de croches) ou une ligne supplémentaire collée à la portée peut
-            # s'ajouter au groupe : on retire aux deux bouts les « lignes » nettement plus courtes.
+            # s'ajouter au groupe : on retire aux deux bouts les « lignes » nettement plus courtes
+            # (moins de la moitié de la longueur médiane).
             reference = statistics.median(g[3] for g in groupe)
             debut_groupe, fin_groupe = 0, len(groupe)
             while debut_groupe < fin_groupe and groupe[debut_groupe][3] < 0.5 * reference:
@@ -444,10 +503,39 @@ def _reliees(binaire, dessus, dessous):
     return bool(double.max() >= 0.97)
 
 
+def colonnes_barres(binaire, portee):
+    """
+    Colonnes des barres de mesure d'une portée (tableau booléen de la largeur de la page) : encre sur
+    toute la hauteur de la portée, sans dépasser au-dessus ni au-dessous (une hampe ou la clé de sol
+    dépassent). Les colonnes voisines sont comprises (bords adoucis d'un scan).
+    """
+    hauteur, largeur = binaire.shape
+    interligne = max(portee.interligne, 2.0)
+    y0, y1 = int(round(portee.haut)), int(round(portee.bas)) + 1
+    if y1 - y0 < 3:
+        return np.zeros(largeur, dtype=bool)
+    coeur = binaire[y0:y1].mean(axis=0) >= 0.9
+    proche, loin = max(2, int(round(0.35 * interligne))), max(3, int(round(0.9 * interligne)))
+    dessus = binaire[max(0, y0 - loin): max(0, y0 - proche)]
+    dessous = binaire[min(hauteur, y1 + proche): min(hauteur, y1 + loin)]
+    depasse = np.zeros(largeur, dtype=bool)
+    if dessus.size:
+        depasse |= dessus.mean(axis=0) > 0.5
+    if dessous.size:
+        depasse |= dessous.mean(axis=0) > 0.5
+    barres = coeur & ~depasse
+    elargies = barres.copy()
+    elargies[1:] |= barres[:-1]
+    elargies[:-1] |= barres[1:]
+    return elargies
+
+
 def rapport_cles(binaire, portees):
     """
     §5.6.1 (3) : encre des 4 premiers interlignes de chaque portée (clé, armure) / encre des 4 derniers,
     dans la bande de 2 interlignes au-dessus à 2 interlignes au-dessous. None sans portée.
+    Les lignes de portée et les barres de mesure (la double barre de fin pèse plus lourd qu'une clé
+    de fa) ne comptent pas : elles sont des deux côtés, ou n'indiquent pas le sens.
     """
     gauche = droite = 0.0
     hauteur, largeur = binaire.shape
@@ -461,42 +549,54 @@ def rapport_cles(binaire, portees):
         if xb - xa < 3 * largeur_cle:
             continue
         bande = binaire[y0:y1].copy()
-        # Les lignes de portée elles-mêmes (présentes aux deux bouts) ne comptent pas.
         for ligne in portee.lignes:
             rang = int(round(ligne)) - y0
             bande[max(0, rang - 1): rang + 2] = False
+        bande[:, colonnes_barres(binaire, portee)] = False
         gauche += bande[:, xa: xa + largeur_cle].sum()
-        droite += bande[:, xb - largeur_cle: xb].sum()
+        droite += bande[:, max(0, xb - largeur_cle): xb].sum()
     if gauche + droite == 0:
         return None
     return float(gauche / max(droite, 1.0))
 
 
-def page_double(binaire, portees):
-    """§5.6.8 : page en paysage dont les lignes de portée sont coupées par une bande blanche au milieu."""
+def milieu_page_double(binaire, portees):
+    """
+    §5.6.8 : pour une page en paysage dont les lignes de portée sont coupées par une bande blanche
+    verticale entre 40 % et 60 % de la largeur, abscisse (fraction) du milieu de cette bande ; sinon None.
+    """
     hauteur, largeur = binaire.shape
     if largeur <= hauteur or not portees.portees:
-        return False
+        return None
     rangees = []
     for portee in portees.portees:
         for ligne in portee.lignes:
             rangees.extend([int(ligne) - 1, int(ligne), int(ligne) + 1])
     rangees = [r for r in rangees if 0 <= r < hauteur]
     if not rangees:
-        return False
+        return None
     encre = binaire[rangees, :].sum(axis=0)
     debut, fin = int(largeur * 0.4), int(largeur * 0.6)
     milieu = encre[debut:fin] == 0
     if not milieu.any():
-        return False
-    # Une bande blanche d'au moins 0,5 % de la largeur, avec des lignes de portée de part et d'autre.
-    meilleure = courante = 0
-    for vide in milieu:
+        return None
+    # La plus longue bande blanche : au moins 0,5 % de la largeur, avec des lignes de portée de part
+    # et d'autre.
+    meilleure, debut_meilleure, courante = 0, 0, 0
+    for rang, vide in enumerate(milieu):
         courante = courante + 1 if vide else 0
-        meilleure = max(meilleure, courante)
+        if courante > meilleure:
+            meilleure, debut_meilleure = courante, rang - courante + 1
     lignes_gauche = (encre[: debut] > 0).mean()
     lignes_droite = (encre[fin:] > 0).mean()
-    return meilleure >= largeur * 0.005 and lignes_gauche > 0.5 and lignes_droite > 0.5
+    if meilleure >= largeur * 0.005 and lignes_gauche > 0.5 and lignes_droite > 0.5:
+        return round((debut + debut_meilleure + meilleure / 2) / largeur, 4)
+    return None
+
+
+def page_double(binaire, portees):
+    """§5.6.8 : page en paysage dont les lignes de portée sont coupées par une bande blanche au milieu."""
+    return milieu_page_double(binaire, portees) is not None
 
 
 def rognage_auto(binaire):
@@ -848,9 +948,10 @@ def blocs_de_ligne(ligne):
 # ---------------------------------------------------------------------------------------------
 
 _RE_NOMBRE = re.compile(r"^[-–(]?\s*(\d{1,3})\s*[-–)]?$")
+# « arr. », « arrangement », « bearb. »… en début de bloc, suivis d'un nom (« Arrivée » n'en est pas un).
 _RE_ARRANGEUR = re.compile(
-    r"^\s*(?:arr(?:\.|angement|anged|angiert|angiamento)?|bearb(?:\.|eitung)?|transcription|transcr\.|orch\.|"
-    r"orchestration|adapt\.|adaptation)\s*(?:by|par|von|di|de|:)?\s*[:.]?\s*",
+    r"^\s*(?:arr(?:angement|anged|angiert|angiamento|\.|\b)|bearb(?:eitung|\.|\b)|transcription\b|transcr\.|"
+    r"orch\.|orchestration\b|adapt\.|adaptation\b)\s*(?:by\b|par\b|von\b|di\b|de\b|:)?\s*[:.]?\s*",
     re.IGNORECASE,
 )
 _RE_ACCORD = re.compile(
@@ -956,6 +1057,9 @@ def lire_entete(blocs, contenu, limite_numero=None):
              or (b.hauteur >= 0.98 * max(hauteurs) and b.hauteur >= 1.15 * min(hauteurs)))
         and not _etiquette_nette(lectures[id(b)])
         and not est_ligne_accords(b.texte) and sum(c.isalpha() for c in b.texte) >= 3
+        # Lu par OCR, un titre doit être lu nettement : au-dessus d'un conducteur, les nuances et
+        # les signes donnent des « mots » peu sûrs (« ORIO NE ») qui ne sont pas des titres.
+        and (b.source != "ocr" or b.confiance >= CONFIANCE_TITRE_OCR)
     ]
     if not candidats and blocs:
         # Tailles trop proches pour trancher (même police partout, ou hauteurs d'OCR imprécises) :
@@ -1056,6 +1160,8 @@ class _Page:
     retraits: tuple = (None, None)  # (x du premier système, x des autres)
     rangs_sans_portee: bool = False
     mesures: dict = None  # haut, bas, interligne (fractions) des portées, pour les zones
+    precedente: object = None  # _Page de la page précédente (sens à reprendre si l'on hésite)
+    moities: tuple = None  # page double : abscisse (fraction) de la bande blanche du milieu
 
 
 def _image_page(page, ppp):
@@ -1109,11 +1215,66 @@ def effacer_cadres(bande):
         trait = w >= 0.25 * tableau.shape[1] and w >= 60 and h <= 8
         if cadre or trait:
             a_effacer.append(numero)
-    if not a_effacer:
-        return bande
     nettoye = tableau.copy()
-    nettoye[np.isin(etiquettes, a_effacer)] = 255
+    if a_effacer:
+        nettoye[np.isin(etiquettes, a_effacer)] = 255
+    # Cadres et soulignés collés aux lettres (scan flou) : on efface seulement leurs traits.
+    traits = traits_de_cadres(encre)
+    if traits.any():
+        nettoye[traits] = 255
+    if not a_effacer and not traits.any():
+        return bande
     return Image.fromarray(nettoye)
+
+
+def _runs_longs(encre, longueur):
+    """Masque des suites horizontales d'encre d'au moins « longueur » pixels (tableau booléen)."""
+    hauteur, largeur = encre.shape
+    bord = np.zeros((hauteur, 1), dtype=np.int8)
+    differences = np.diff(np.concatenate([bord, encre.astype(np.int8), bord], axis=1), axis=1)
+    ys, x0 = np.nonzero(differences == 1)
+    _ys, x1 = np.nonzero(differences == -1)
+    garde = (x1 - x0) >= longueur
+    marques = np.zeros((hauteur, largeur + 1), dtype=np.int32)
+    np.add.at(marques, (ys[garde], x0[garde]), 1)
+    np.add.at(marques, (ys[garde], x1[garde]), -1)
+    return np.cumsum(marques, axis=1)[:, :largeur] > 0
+
+
+def traits_de_cadres(encre, longueur=100):
+    """
+    Pixels des traits à effacer d'une bande à lire (300 ppp) : traits horizontaux d'au moins 100 px
+    (8 mm : soulignés, bords haut et bas des cadres ; aucune lettre n'est si large), et côtés verticaux
+    des cadres, reconnus entre deux traits horizontaux de même étendue. Les lettres dans le cadre ne
+    sont pas touchées.
+    """
+    hauteur, largeur = encre.shape
+    if largeur < longueur:
+        return np.zeros(encre.shape, dtype=bool)
+    horizontaux = _runs_longs(encre, longueur)
+    if not horizontaux.any():
+        return horizontaux
+    traits = horizontaux.copy()
+    etiquettes, nombre = ndimage.label(horizontaux, structure=np.ones((3, 3), dtype=bool))
+    segments = []
+    for tranche in ndimage.find_objects(etiquettes):
+        if tranche is not None:
+            segments.append((tranche[0].start, tranche[0].stop, tranche[1].start, tranche[1].stop))
+    # Deux traits de même étendue horizontale, l'un au-dessus de l'autre : un cadre ; on efface ses
+    # côtés (une bande de quelques pixels à chaque bout, entre les deux traits).
+    for haut in segments:
+        for bas in segments:
+            if bas[0] <= haut[1] or bas[0] - haut[1] > 250:
+                continue
+            if abs(haut[2] - bas[2]) > 8 or abs(haut[3] - bas[3]) > 8:
+                continue
+            epaisseur = max(haut[1] - haut[0], bas[1] - bas[0]) + 4
+            y0, y1 = haut[0], bas[1]
+            for x0, x1 in ((min(haut[2], bas[2]) - 3, min(haut[2], bas[2]) + epaisseur),
+                           (max(haut[3], bas[3]) - epaisseur, max(haut[3], bas[3]) + 3)):
+                x0, x1 = max(0, x0), min(largeur, x1)
+                traits[y0:y1, x0:x1] |= encre[y0:y1, x0:x1]
+    return traits
 
 
 def _demande(page_etat, nom, image300, boite, rotation_ocr=0):
@@ -1186,6 +1347,12 @@ def _premiere_passe(document, index, rotation_precedente):
                 rotation_decidee = osd[0]
         if rotation_decidee is None:
             rotation_decidee = rotation_precedente if rotation_precedente is not None else base
+    sens_repris = False
+    if rotation_decidee is None and not (a_du_texte and qualite >= 0.7) and not ocr.tesseract_disponible() \
+            and rotation_precedente in rotations_possibles:
+        # Indécis, et pas d'OCR pour trancher : le sens de la page précédente (§5.6.1, point 5).
+        rotation_decidee = rotation_precedente
+        sens_repris = True
     if rotation_decidee is None:
         # Indécis : on garde l'orientation de base ; l'OCR des deux sens tranchera (deuxième passe).
         rotation = base
@@ -1223,9 +1390,12 @@ def _premiere_passe(document, index, rotation_precedente):
         "accords": 0.0,
         "empreinte": hachage,
     }
-    if rotation_decidee is not None and portees.portees:
+    if sens_repris:
+        resultat["rotation_confiance"] = 0.5
+    elif rotation_decidee is not None and portees.portees:
+        # Rapport nul : toute l'encre des clés est d'un seul côté, le sens est sûr.
         resultat["rotation_confiance"] = round(min(1.0, abs(math.log(max(rapport, 1e-3))) / math.log(2.5)), 2) \
-            if rapport else 0.5
+            if rapport is not None else 0.5
     elif rotation_decidee is not None:
         resultat["rotation_confiance"] = 0.9 if a_du_texte and qualite >= 0.7 else 0.6
 
@@ -1258,7 +1428,8 @@ def _premiere_passe(document, index, rotation_precedente):
         y_coupure = coupure(binaire, portees)
         if y_coupure is not None and rotation in (0, 180):
             resultat["coupure"] = round(y_coupure if rotation == 0 else 1 - y_coupure, 4)
-        resultat["page_double"] = page_double(binaire, portees)
+        etat.moities = milieu_page_double(binaire, portees)
+        resultat["page_double"] = etat.moities is not None
 
     # Zones (§5.6.2), dans le repère de lecture.
     if portees.portees:
@@ -1375,6 +1546,12 @@ def _lire_demandes(etats):
         if resultats is None:
             etat.resultat["source_texte"] = "aucun"
             etat.demandes = []
+            if len({demande["rotation"] for demande, _l in liste}) > 1:
+                # Sens indécis et rien de lisible : celui de la page précédente (§5.6.1, point 5).
+                choisie, confiance = choisir_sens({d["rotation"]: [] for d, _l in liste}, etat)
+                if choisie != etat.rotation:
+                    _retourner(etat, choisie)
+                etat.resultat["rotation_confiance"] = confiance
             continue
         par_rotation = {}
         for demande, lignes in liste:
@@ -1382,21 +1559,48 @@ def _lire_demandes(etats):
                 lignes_ocr(lignes, demande["origine"], demande["taille"])
             )
         if len(par_rotation) > 1:
-            # §5.6.1 (4) : orientation indécise, on garde le sens où l'en-tête se lit le mieux.
-            def note(lignes):
-                return sum(l.confiance * sum(c.isalpha() for c in l.texte) for l in lignes)
-
-            meilleure = max(par_rotation, key=lambda r: note(par_rotation[r]))
-            if note(par_rotation[meilleure]) > 0:
-                if meilleure != etat.rotation:
-                    _retourner(etat, meilleure)
-                etat.resultat["rotation_confiance"] = 0.6
-            choisies = par_rotation[meilleure]
+            choisie, confiance = choisir_sens(par_rotation, etat)
+            if choisie != etat.rotation:
+                _retourner(etat, choisie)
+            etat.resultat["rotation_confiance"] = confiance
+            choisies = par_rotation[choisie]
         else:
             choisies = next(iter(par_rotation.values()), [])
         etat.lignes = choisies
         etat.resultat["source_texte"] = "ocr"
         etat.demandes = []
+
+
+def note_lecture(lignes):
+    """
+    Qualité d'une lecture OCR, pour choisir le sens d'une page (§5.6.1, point 4) : lettres des mots
+    qui ont l'air de vrais mots (ou de mots du lexique), pondérées par la confiance de leur ligne. Un
+    texte lu à l'envers donne surtout des débris peu sûrs, sans vrais mots.
+    """
+    note = 0.0
+    for ligne in lignes:
+        for mot, _boite in ligne.mots:
+            propre = mot.strip(".,;:()[]'’\"-")
+            if _mot_plausible(propre) or (len(propre) >= 3 and normaliser(propre) in MOTS_COURANTS):
+                note += ligne.confiance * len(propre)
+    return note
+
+
+def choisir_sens(par_rotation, etat):
+    """
+    Page dont le sens reste indécis après les portées : on lit l'en-tête dans les deux sens et on garde
+    le sens nettement le mieux lu (§5.6.1, point 4) ; sinon celui de la page précédente du même import
+    (point 5), sinon le sens de départ. Renvoie (rotation, confiance).
+    """
+    notes = {rotation: note_lecture(lignes) for rotation, lignes in par_rotation.items()}
+    ordre = sorted(notes, key=lambda r: -notes[r])
+    meilleure, seconde = ordre[0], ordre[1]
+    if notes[meilleure] >= 6 and notes[meilleure] >= 1.8 * notes[seconde]:
+        return meilleure, 0.7 if notes[meilleure] >= 3 * notes[seconde] else 0.6
+    precedente = etat.precedente.rotation if etat.precedente is not None else None
+    if precedente in par_rotation:
+        return precedente, 0.5
+    return etat.rotation, 0.4
 
 
 def _retourner(etat, rotation):
@@ -1447,7 +1651,10 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     limite = None
     if etat.mesures is not None:
         limite = etat.mesures["haut"] - 2.5 * etat.mesures["interligne"]
-    lecture = lire_entete(blocs_entete, etat.contenu, limite)
+    if etat.moities is not None:
+        lecture = _lire_entete_page_double(blocs_entete, etat.contenu, etat.moities, limite)
+    else:
+        lecture = lire_entete(blocs_entete, etat.contenu, limite)
     if lecture["instrument"] is None:
         pied = [b for z, b in blocs if z == "pied"]
         lecture_pied = lire_entete(pied, etat.contenu)
@@ -1479,6 +1686,24 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     if resultat["type"] in ("conducteur", "garde", "vide"):
         # Un conducteur porte tous les instruments : son en-tête ne désigne pas une partie.
         resultat["instrument"] = None
+
+
+def _lire_entete_page_double(blocs, contenu, milieu, limite=None):
+    """
+    Page double (A3 plié, scanné à plat, §5.6.8) : l'en-tête de chaque moitié est lu à part, comme deux
+    pages. La moitié gauche donne la lecture de la page ; ce qu'elle n'a pas (étiquette, titre,
+    numéro…) est pris sur la moitié droite.
+    """
+    gauche = [b for b in blocs if (b.boite[0] + b.boite[2]) / 2 < milieu]
+    droite = [b for b in blocs if (b.boite[0] + b.boite[2]) / 2 >= milieu]
+    lecture = lire_entete(gauche, [contenu[0], contenu[1], milieu, contenu[3]], limite)
+    lecture_droite = lire_entete(droite, [milieu, contenu[1], contenu[2], contenu[3]], limite)
+    for cles in (("titre", "titre_bloc"), ("instrument", "instrument_bloc"), ("compositeur",), ("arrangeur",),
+                 ("numero",)):
+        if lecture.get(cles[0]) is None and lecture_droite.get(cles[0]) is not None:
+            for cle in cles:
+                lecture[cle] = lecture_droite[cle]
+    return lecture
 
 
 def _plus_grand_texte(lignes):
@@ -1583,8 +1808,10 @@ def scores_de_debut(pages, retraits):
             continue
         reference = x_autres if x_autres is not None else reference_document
         indentations[page["index"]] = None if reference is None else x_premier - reference
-    valeurs = sorted(v for v in indentations.values() if v is not None)
-    seuil_indentation = max(0.03, 1.8 * valeurs[len(valeurs) // 4]) if valeurs else 0.03
+    # Retrait net du premier système par rapport aux autres : au moins 3 % de la largeur (6 mm sur
+    # un A4 ; les logiciels de gravure en mettent 10 à 15). Le seuil ne dépend pas des autres pages :
+    # un court PDF fait presque uniquement de débuts de parties doit être lu comme un long.
+    seuil_indentation = SEUIL_RETRAIT
     precedente = None
     for page in pages:
         if not page["portees"]:
@@ -1686,6 +1913,7 @@ def analyser(chemin_pdf, *, rappel_progression=None):
                     "Vérifiez le fichier, puis importez-le de nouveau."
                 ) from erreur
             page.close()
+            etat.precedente = etats[-1] if etats else None
             etats.append(etat)
             rotation_precedente = etat.rotation
             if etat.demandes:

@@ -137,7 +137,7 @@ PUPITRES = {
     "vierte": "4", "vierter": "4",
     "primera": "1", "primer": "1", "segunda": "2", "segundo": "2", "tercera": "3", "tercero": "3",
     # Ordinaux mal lus par l'OCR : le « 1 » devient « l » ou « i ».
-    "lre": "1", "ire": "1", "ler": "1", "ier": "1", "lere": "1", "iere": "1", "lst": "1",
+    "lre": "1", "ire": "1", "ler": "1", "ier": "1", "lere": "1", "iere": "1", "lst": "1", "lire": "1",
     # … et le « 3 » devient « 8 » (il n'y a pas de 8e pupitre).
     "8e": "3", "8eme": "3",
 }
@@ -206,6 +206,8 @@ class _Dictionnaire:
                 if len(jetons) == 1 and len(jetons[0]) >= 5 and jetons[0].isalpha():
                     self.mots_simples.setdefault(jetons[0], description)
         self.liste_mots_simples = list(self.mots_simples)
+        # Mots des noms d'instruments, pour décoller une étiquette que l'OCR a lue sans espaces.
+        self.mots_instruments = {mot for forme in self.par_forme for mot in forme if len(mot) >= 3 and mot.isalpha()}
 
 
 def _charger_dictionnaire():
@@ -274,6 +276,38 @@ def jetons_etiquette(texte):
     return jetons
 
 
+# Petits mots qui peuvent suivre un nom d'instrument dans une étiquette collée.
+_MOTS_COLLES = MOTS_EN | set(NOTES_APRES_EN) | set(PUPITRES) | LIAISONS | MOTS_SOLO
+
+
+def decoller(jeton, dictionnaire):
+    """
+    Découpe un mot que l'OCR a lu sans espaces (« horninf1 » -> horn, in, f, 1) en mots connus : un mot
+    d'un nom d'instrument d'abord, puis des petits mots (en, in, notes, pupitres) ou d'autres mots
+    d'instruments. Le découpage en moins de morceaux gagne. None si le mot ne se découpe pas ainsi.
+    """
+    n = len(jeton)
+    if n < 5:
+        return None
+    # meilleur[i] = (nombre de morceaux, morceaux) pour jeton[:i], le premier étant un mot d'instrument.
+    meilleur = [None] * (n + 1)
+    for i in range(3, n + 1):
+        if jeton[:i] in dictionnaire.mots_instruments:
+            meilleur[i] = (1, [jeton[:i]])
+    for i in range(3, n):
+        if meilleur[i] is None:
+            continue
+        for j in range(i + 1, n + 1):
+            morceau = jeton[i:j]
+            if morceau in _MOTS_COLLES or morceau.isdigit() or morceau in dictionnaire.mots_instruments:
+                candidat = (meilleur[i][0] + 1, meilleur[i][1] + [morceau])
+                if meilleur[j] is None or candidat[0] < meilleur[j][0]:
+                    meilleur[j] = candidat
+    if meilleur[n] is None or meilleur[n][0] < 2:
+        return None
+    return meilleur[n][1]
+
+
 # ---------------------------------------------------------------------------------------------
 # 3 à 6. Lecture
 # ---------------------------------------------------------------------------------------------
@@ -292,10 +326,11 @@ def _chercher_cle(jetons, pris):
     return None
 
 
-def _chercher_instrument(jetons, pris, dictionnaire):
+def _chercher_instrument(jetons, pris, dictionnaire, approche_permise=True):
     """
     Plus long synonyme à la première position où un instrument est reconnu (« cor anglais » avant
     « cor », « saxophone alto » avant « alto »). Renvoie (description, début, fin, approché).
+    Sinon, avec approche_permise, un mot mal lu proche d'un synonyme.
     """
     trouves = []
     for i in range(len(jetons)):
@@ -312,6 +347,8 @@ def _chercher_instrument(jetons, pris, dictionnaire):
         # Le premier trouvé, sauf si un synonyme plus long commence dans ses jetons.
         premier = trouves[0]
         return premier, [t for t in trouves[1:] if t[0]["nom"] != premier[0]["nom"]]
+    if not approche_permise:
+        return None, []
     # Recherche approchée : un mot mal lu (« Clarinctte », « Trompctte »).
     for i, jeton in enumerate(jetons):
         if pris[i] or len(jeton) < 5:
@@ -405,9 +442,22 @@ def lire_etiquette(texte):
     pris = [None] * len(jetons)
 
     cle_ecrite = _chercher_cle(jetons, pris)
-    (trouve, autres) = _chercher_instrument(jetons, pris, dictionnaire)
+    (trouve, autres) = _chercher_instrument(jetons, pris, dictionnaire, approche_permise=False)
+    decolle = False
     if not trouve:
-        return None
+        # Pas de synonyme exact : des mots collés par l'OCR (« HorninF1 & 2 ») ? Sinon, un mot mal lu.
+        nouveaux = []
+        for i, jeton in enumerate(jetons):
+            morceaux = None if pris[i] else decoller(jeton, dictionnaire)
+            decolle = decolle or morceaux is not None
+            nouveaux.extend(morceaux or [jeton])
+        if decolle:
+            jetons = nouveaux
+            pris = [None] * len(jetons)
+            cle_ecrite = _chercher_cle(jetons, pris)
+        (trouve, autres) = _chercher_instrument(jetons, pris, dictionnaire)
+        if not trouve:
+            return None
     description, debut, fin, approche = trouve
     for j in range(debut, fin):
         pris[j] = "instrument"
@@ -463,6 +513,8 @@ def lire_etiquette(texte):
     confiance = 1.0
     if approche:
         confiance *= 0.85
+    if decolle:
+        confiance *= 0.9
     if bemol_perdu:
         confiance *= 0.7
     if cuivre_en_sib_suppose:

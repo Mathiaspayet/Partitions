@@ -445,8 +445,11 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
                      "texte": "Clarinette en Sib 1", "confiance": 0.92},   // ou null
       "type": "partie",                    // partie | conducteur | grille | lead_sheet | paroles | tablature | garde | vide
       "titre": "Marche des Volontaires",   // ou null
+      "compositeur": "Louis Ganne",        // bloc aligné à droite, ou null
+      "arrangeur": null,                   // nom lu après « arr. », « bearb. »…, ou null
       "numero_page": 1,                    // numéro imprimé lu, ou null
-      "accords": 0.0                       // part des lignes d'accords (§5.6.6)
+      "accords": 0.0,                      // part des lignes d'accords (§5.6.6)
+      "empreinte": "f0e1d2c3b4a59687"      // hachage perceptuel 64 bits de la page lue (§5.6.5, point 7)
     }
   ]
 }
@@ -549,17 +552,24 @@ normalisé attendu.
 
 ### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
 
-Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV).
+Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV), seuil
+relevé vers le fond du papier pour garder les traits pâles d'un scan flou : seuil = max(Otsu + ½ (fond −
+Otsu), fond − max(4,5 × bruit, 0,2 × (fond − Otsu))), fond et bruit étant la médiane et l'écart absolu
+médian (× 1,4826) des gris plus clairs que le seuil d'Otsu.
 Les seuils ci-dessous peuvent être ajustés sur le jeu d'essai (§13), mais les entrées et les sorties
 sont figées ici.
 
-**5.6.1 Orientation.** (1) Inclinaison = l'angle entre −3° et +3° (pas de 0,25°) qui maximise la
-variance du profil horizontal. (2) Page « de côté » si les 40 colonnes les plus noires dépassent les
-40 lignes les plus noires : essayer 90° et 270°. (3) 0° ou 180° : pour chaque portée, comparer l'encre
-des 4 premiers interlignes de largeur (clé et armure) à celle des 4 derniers, dans la bande allant de
-2 interlignes au-dessus à 2 interlignes au-dessous ; rapport > 1,25 → 0°, < 0,8 → 180°. (4) Indécis :
-OCR de la bande d'en-tête dans les deux sens, garder la meilleure confiance. (5) Sinon : rotation de la
-page précédente du même import. L'OSD de Tesseract ne sert qu'aux pages sans portée. La rotation ne se
+**5.6.1 Orientation.** (1) Inclinaison = l'angle entre −3° et +3° (pas de 0,25°, puis 0,05° autour du
+meilleur) qui maximise la variance du profil horizontal des points d'encre. (2) Page « de côté » si le
+profil des colonnes est plus net que celui des lignes (somme des carrés du profil, chacun à sa meilleure
+inclinaison, pour qu'un scan penché de 2 à 3° ne trompe pas) : essayer 90° et 270°. (3) 0° ou 180° :
+pour chaque portée, comparer l'encre des 4 premiers interlignes de largeur (clé et armure) à celle des
+4 derniers, dans la bande allant de 2 interlignes au-dessus à 2 interlignes au-dessous, sans les lignes
+de portée ni les barres de mesure (encre sur toute la hauteur de la portée sans en dépasser : une
+double barre de fin pèse plus qu'une clé de fa) ; rapport > 1,25 → 0°, < 0,8 → 180°. (4) Indécis : OCR
+de la bande d'en-tête dans les deux sens ; garder le sens nettement le mieux lu (note = lettres des mots
+d'allure normale × confiance de leur ligne ; au moins 6 et 1,8 fois la note de l'autre sens). (5) Sinon,
+ou sans Tesseract : rotation de la page précédente du même import. L'OSD de Tesseract ne sert qu'aux pages sans portée. La rotation ne se
 déduit jamais du rapport largeur/hauteur (cartes « format marche », conducteurs en paysage).
 
 **5.6.2 Zones et blocs.** Zone d'en-tête = bande au-dessus de la 1re portée, moins 0,5 interligne,
@@ -568,7 +578,11 @@ pages de conducteur : en plus, la marge gauche des systèmes. Lecture : titre = 
 haut en taille ; compositeur et arrangeur = blocs alignés à droite (« arr. », « bearb. »,
 « arrangement ») ; instrument = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; numéro de page
 = nombre seul dans un coin, ou centré en pied. OCR des bandes : `tesseract stdin stdout --psm 6
---dpi 300 tsv` (jamais `--psm 11`), langues `fra+eng+deu+ita+spa` ; texte vertical ignoré.
+--dpi 300 tsv` (jamais `--psm 11`), langues `fra+eng+deu+ita+spa` (celles qui sont installées) ; texte
+vertical ignoré. Avant l'OCR, cadres et soulignés sont effacés (composantes presque vides, traits
+horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés aux lettres. Un titre lu
+par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un conducteur, des nuances mal
+lues feraient un titre).
 
 **5.6.3 Texte des PDF.** (1) Pour chaque caractère, lire police et taille (`FPDFText_GetFontInfo`,
 `FPDFText_GetFontSize`, `get_charbox` de pypdfium2). (2) Police « musicale » si son nom contient (casse
@@ -588,7 +602,10 @@ transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
 2. Découper en jetons (espaces, `_`, `-`, ponctuation sauf le point d'abréviation) ; même traitement
    pour les noms de fichiers.
 3. Chercher le plus long synonyme sur des groupes de 1 à 4 jetons (« cor anglais » avant « cor »,
-   « saxophone alto » avant « alto », « contrebasse » avant « basse »).
+   « saxophone alto » avant « alto », « contrebasse » avant « basse »). À défaut : un jeton collé par
+   l'OCR (« HorninF1 ») est découpé en mots connus (un mot d'instrument, puis en/in, notes, pupitres),
+   confiance × 0,9 ; sinon un mot à 86 % au moins (rapidfuzz) d'un synonyme d'un seul mot, confiance
+   × 0,85.
 4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
    H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
    `transposition_defaut`, confiance × 0,8.
@@ -604,16 +621,31 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
 1. Une page sans portée n'est jamais un début de partie et n'est couverte par aucun segment `partie`
    (garde, liste d'instrumentation, blanche) ; son plus grand texte peut donner le titre.
 2. Les pages dont la médiane de `portees_par_systeme` est ≥ 4 forment un seul segment `conducteur`
-   (instrument null) ; les noms à gauche des systèmes n'y déclenchent aucune coupure.
-3. `debut_probable` = somme de : retrait du 1er système > 1,8 × celui des autres (0,35) ;
+   (instrument null) ; les noms à gauche des systèmes n'y déclenchent aucune coupure. Seul un nouveau
+   titre sur une page non numérotée (ou numérotée 1) de score ≥ 0,5 ouvre un autre conducteur.
+3. `debut_probable` = somme de : retrait du 1er système sur les autres > 3 % de la largeur (0,35) ;
    `y_premiere` > médiane des pages + 0,04 (0,25) ; bloc titre présent (0,2) ; numéro imprimé absent
    ou égal à 1 (0,1) ; étiquette différente de la page précédente (0,3 × confiance) ; titre différent
    de la page précédente (0,3 × confiance). Coupure si ≥ 0,5.
 4. Si le PDF a des signets (`signets`), ils servent de première proposition de coupures et de titres.
-5. Une page de suite sans étiquette reste dans le segment en cours.
-6. Un changement de titre crée une nouvelle œuvre dans `oeuvres` (classeur scanné, recueil, Real Book).
+5. Une page de suite sans étiquette reste dans le segment en cours. Coupent aussi : une page identique
+   à la 1re page du segment (exemplaire en double) ; une étiquette nette (≥ 0,8) d'un autre instrument
+   sur une page non numérotée ou numérotée 1. L'étiquette d'un segment est l'instrument qui pèse le
+   plus sur ses pages (somme des confiances, 1re page comptée double), puis sa lecture la plus sûre ;
+   un pupitre manquant est repris d'une autre page du même instrument (confiance ≥ 0,8).
+6. Un changement de titre crée une nouvelle œuvre dans `oeuvres` (classeur scanné, recueil, Real Book) ;
+   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par leurs
+   numéros (« n° 5 », « n° 6 ») sont deux œuvres.
 7. Deux segments consécutifs de même étiquette, même nombre de pages et vignettes identiques (hachage
    perceptuel 64 bits, distance ≤ 5) : le second reçoit `copie_de`.
+8. Confiance d'un segment = la plus faible de : lecture de l'étiquette, netteté du début, netteté de la
+   fin. Début : changement de structure 1 ; signet 0,95 ; titre 0,95 (texte du PDF) ou 0,85 (OCR) ;
+   copie 0,9 ; étiquette 0,75 ; score ≥ 0,8 → 1, ≥ 0,65 → 0,93, sinon 0,8. Fin : le début du segment
+   suivant ; une page intérieure de score ≥ 0,35 → 0,7 au plus ; une autre étiquette sûre sur une page
+   → 0,6 (0,85 si seul le pupitre manque d'un côté). Lecture : conducteur 0,95 ; grille et paroles 0,9
+   (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet, tablature 0,85) ; étiquette lue seulement
+   sur une page de suite × 0,85. Titre d'œuvre : texte du PDF 0,95, signet 0,85, OCR 0,8 (0,85 relu
+   sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
 
 **5.6.6 Type de page.** Un jeton est un accord s'il correspond, casse comprise, à
 `^(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?(?:m|min|maj|M|dim|aug|°|ø|Δ|\+|-|sus|add|alt)?\d{0,2}(?:\(?(?:[#b♯♭+-]?\d{1,2}|sus[24]?|add\d+)\)?)*(?:/(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?)?$`.
@@ -633,10 +665,12 @@ largeur ou de la hauteur, ou plus de 97 % des deux.
 **5.6.8 Page double.** `page_double` vrai si la page est en paysage et si les lignes de portée sont
 coupées par une bande blanche verticale entre 40 % et 60 % de la largeur sur toute leur hauteur.
 Première version : signalée dans « À vérifier » (« Page double : à couper ? »), pas découpée ;
-l'en-tête est lu sur chaque moitié.
+l'en-tête est lu sur chaque moitié (la moitié gauche donne la lecture, la droite complète ce qui manque).
 
 **5.6.9 Exécution.** `tesseract` en sous-processus, `OMP_THREAD_LIMIT=1`, `nice 10`, au plus 30 s par
-appel (au-delà, `source_texte: "aucun"`), pages l'une après l'autre, une seule analyse à la fois.
+appel (au-delà, `source_texte: "aucun"`), une seule analyse à la fois. Les bandes de plusieurs pages
+partent ensemble en TIFF multipage (8 pages ou 6 millions de pixels par appel) ; si un appel groupé
+échoue, ses bandes sont relues une par une.
 L'import apparaît dès sa création dans la liste avec l'état « analyse en cours ».
 
 ## 6. API v1 des tablettes (`/api/v1/…`, application `synchro`)
