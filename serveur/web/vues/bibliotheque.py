@@ -6,6 +6,7 @@ web.remplacements (§9).
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Count
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -145,6 +146,33 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
     }
 
 
+def _parties_dans_l_ordre(oeuvre):
+    """Les parties affichées sur la fiche (ni à la corbeille, ni remplacées), dans leur ordre."""
+    return list(Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True).order_by("ordre", "id"))
+
+
+def _enregistrer_ordre_parties(oeuvre, parties, par):
+    """
+    Donne à chaque partie son rang (0, 1, 2…) ; seules celles dont le rang change sont réécrites (et
+    tracées). Un fichier partagé par plusieurs parties porte le nom de la première (§10.1) : le
+    rangement des fichiers est alors planifié.
+    """
+    changees = []
+    with transaction.atomic():
+        for position, partie in enumerate(parties):
+            if partie.ordre != position:
+                ecritures.modifier(partie, {"ordre": position}, par=par,
+                                   resume=f"Ordre des parties de « {oeuvre.titre} » changé.")
+                changees.append(partie)
+    fichiers_partages = (
+        Partie.objets_actifs.filter(fichier_id__in=[partie.fichier_id for partie in changees], remplacee_par__isnull=True)
+        .values("fichier_id").annotate(nombre=Count("id")).filter(nombre__gt=1).exists()
+    )
+    if changees and fichiers_partages:
+        ecritures.planifier_rangement(f"ordre des parties de « {oeuvre.titre} » changé")
+    return changees
+
+
 def _favori(utilisateur, oeuvre):
     return Favori.objets_actifs.filter(utilisateur=utilisateur, oeuvre=oeuvre).exists()
 
@@ -190,14 +218,24 @@ def _action_oeuvre(request, objet, adresse):
         return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")
 
     if action == "ordre_parties":
-        uuids = request.POST.getlist("ordre")
-        with transaction.atomic():
-            for position, valeur in enumerate(uuids):
-                partie = Partie.objets_actifs.filter(uuid=valeur, oeuvre=objet).first()
-                if partie is not None:
-                    ecritures.modifier(partie, {"ordre": position}, par=par,
-                                       resume=f"Ordre des parties de « {objet.titre} » changé.")
-        return retour(request, adresse, "Ordre des parties enregistré.")
+        # Ordre complet envoyé (glisser-déposer) : les parties non citées gardent leur rang, à la fin.
+        actives = _parties_dans_l_ordre(objet)
+        rang = {valeur: position for position, valeur in enumerate(request.POST.getlist("ordre"))}
+        actives.sort(key=lambda partie: rang.get(str(partie.uuid), len(rang)))
+        _enregistrer_ordre_parties(objet, actives, par)
+        return retour(request, adresse + "#titre-parties", "Ordre des parties enregistré.")
+
+    if action == "deplacer_partie":
+        actives = _parties_dans_l_ordre(objet)
+        rang = next((i for i, partie in enumerate(actives) if str(partie.uuid) == request.POST.get("partie")), None)
+        if rang is None:
+            return HttpResponseBadRequest("Cette partie n'est pas (ou plus) dans l'œuvre : rechargez la page.")
+        voisin = rang - 1 if request.POST.get("sens") == "monter" else rang + 1
+        if 0 <= voisin < len(actives):
+            actives[rang], actives[voisin] = actives[voisin], actives[rang]
+            _enregistrer_ordre_parties(objet, actives, par)
+        return retour(request, adresse + f"#partie-{actives[voisin if 0 <= voisin < len(actives) else rang].uuid}",
+                      "Ordre des parties enregistré.")
 
     if action == "choix":
         compte = next((c for c in comptes() if str(c.pk) == request.POST.get("compte")), None)

@@ -417,7 +417,7 @@ class SensTests(SimpleTestCase):
 class DebutsTests(SimpleTestCase):
     def pages(self, retraits_premier):
         pages = []
-        for index, retrait in enumerate(retraits_premier):
+        for index, _retrait in enumerate(retraits_premier):
             pages.append({"index": index, "titre": None, "numero_page": index + 1, "instrument": None,
                           "portees": {"y_premiere": 0.1}})
         return pages

@@ -162,7 +162,7 @@ class RecetteScansTests(TestCase):
         faux = [
             f"{variante} {r['nom']} pages {s['debut'] + 1}-{s['fin'] + 1} ({s['instrument']}, confiance {c})"
             for variante in ("vectoriel", "scan300", "scan200_degrade") for r in resultats(self.dossier, variante)
-            for (c, juste), s in zip(r["bilan"]["segments"], r["proposition"]["segments"]) if c >= 0.9 and not juste
+            for (c, juste), s in zip(r["bilan"]["segments"], r["proposition"]["segments"], strict=False) if c >= 0.9 and not juste
         ]
         if faux:
             sys.stderr.write("  segments sûrs mais faux : " + "; ".join(faux) + "\n")

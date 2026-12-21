@@ -30,6 +30,16 @@
     {% endfor %}
   </ol></nav>
 
+  <form method="get" action="{% url 'importation:explorer' %}" class="aller-dossier">
+    <label for="chemin-tape">Aller directement à un dossier</label>
+    <div class="en-ligne">
+      <input id="chemin-tape" type="text" name="chemin" value="{{ chemin }}" placeholder="{{ partages.0 }}/…"
+             autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="submit" class="bouton secondaire">{% icone "dossier" %}Ouvrir</button>
+    </div>
+    <p class="discret petit">Tapez ou collez le chemin d'un dossier, tel que File Station le montre (par exemple « {{ partages.0 }}/Harmonie »).</p>
+  </form>
+
   {% if erreur %}
     <div class="alerte danger">{% icone "erreur" %}<p>{{ erreur }}</p></div>
     <p><a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "chevron_gauche" %}Revenir aux dossiers partagés</a></p>

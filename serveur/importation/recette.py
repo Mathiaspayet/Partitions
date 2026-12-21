@@ -114,7 +114,7 @@ def evaluer_fichier(chemin_pdf, chemin_verite, rotations=None):
     bilan = comparer(proposition, verite)
     if rotations is not None:
         bilan["rotations_justes"] = sum(
-            1 for page, attendue in zip(analyse["pages"], rotations) if page["rotation"] == attendue
+            1 for page, attendue in zip(analyse["pages"], rotations, strict=False) if page["rotation"] == attendue
         )
         bilan["rotations_attendues"] = len(rotations)
     return {"nom": Path(chemin_pdf).name, "bilan": bilan, "duree_s": duree, "nb_pages": len(analyse["pages"]),

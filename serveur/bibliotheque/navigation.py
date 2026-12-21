@@ -166,7 +166,7 @@ def ecran(contexte, etat):
     if mode == "defilement":
         resultat = []
         bas_ecran = etat["decalage"] + contexte["hauteur_ecran"]
-        for position, (haut, hauteur) in enumerate(zip(contexte["hauts"], contexte["hauteurs"])):
+        for position, (haut, hauteur) in enumerate(zip(contexte["hauts"], contexte["hauteurs"], strict=False)):
             if haut < bas_ecran and haut + hauteur > etat["decalage"]:
                 resultat.append(
                     {"position": position, "page": positions[position], "place": "defilement", "y": haut - etat["decalage"]}

@@ -25,6 +25,7 @@ l'architecture.
 """
 import ctypes
 import io
+import itertools
 import math
 import re
 import statistics
@@ -650,7 +651,7 @@ def coupure(binaire, portees):
     hauteur = binaire.shape[0]
     encre_par_rangee = binaire.sum(axis=1)
     candidats = []
-    for avant, apres in zip(portees.systemes, portees.systemes[1:]):
+    for avant, apres in itertools.pairwise(portees.systemes):
         y0 = int(portees.portees[avant[-1]].bas) + 1
         y1 = int(portees.portees[apres[0]].haut)
         if y1 - y0 < 3:
@@ -1803,7 +1804,7 @@ def scores_de_debut(pages, retraits):
     x_autres_document = [x for _p, x in retraits if x is not None]
     reference_document = statistics.median(x_autres_document) if x_autres_document else None
     indentations = {}
-    for page, (x_premier, x_autres) in zip(pages, retraits):
+    for page, (x_premier, x_autres) in zip(pages, retraits, strict=True):
         if x_premier is None:
             continue
         reference = x_autres if x_autres is not None else reference_document

@@ -34,6 +34,7 @@
       <h1 id="special-titre" class="special-titre"></h1>
       <p id="special-motif" class="special-motif"></p>
       <p id="special-note" class="special-note"></p>
+      <button id="special-parties" class="bouton-special" type="button" hidden>{% icone "partition" 20 %}Voir les parties de ce morceau</button>
     </section>
   </main>
 
@@ -80,6 +81,7 @@
       <button id="bouton-rotation" class="bouton-barre" type="button">{% icone "rafraichir" 20 %}Tourner la page</button>
       <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
       <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "setlists" 20 %}Sommaire</button>
+      <button id="bouton-parties" class="bouton-barre" type="button" hidden>{% icone "partition" 20 %}Autres parties</button>
       <button id="bouton-annoter" class="bouton-barre principal" type="button">{% icone "modifier" 20 %}Annoter</button>
     </div>
     <p class="barre-aide">Clavier et pédale : flèches, Page précédente / Page suivante, espace. R : retour après un lien. N / P : morceau suivant / précédent. F : plein écran.</p>
@@ -117,6 +119,16 @@
       <button class="bouton-barre icone-seule" value="fermer" title="Fermer">{% icone "fermer" 20 titre="Fermer" %}</button>
     </form>
     <ol id="sommaire-liste" class="sommaire-liste"></ol>
+  </dialog>
+
+  <dialog id="parties" class="sommaire" aria-labelledby="parties-titre">
+    <form method="dialog" class="sommaire-entete">
+      <h2 id="parties-titre">Autres parties</h2>
+      <button class="bouton-barre icone-seule" value="fermer" title="Fermer">{% icone "fermer" 20 titre="Fermer" %}</button>
+    </form>
+    <p id="parties-oeuvre" class="parties-oeuvre"></p>
+    <div id="parties-liste" class="sommaire-liste parties-liste"></div>
+    <p class="parties-aide">Le choix vaut pour cette lecture. Pour changer votre partie pour de bon, ouvrez la fiche du morceau.</p>
   </dialog>
 
   <noscript><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>

@@ -94,19 +94,19 @@ class ReperesPdfTests(SimpleTestCase):
             for attendu in self.contrat["pages"]:
                 with self.subTest(page=attendu["nom"], echelle=echelle):
                     taille, image = rendre_page(self.chemin, attendu["index"], echelle)
-                    for obtenu, valeur in zip(taille, attendu["taille_repere"]):
+                    for obtenu, valeur in zip(taille, attendu["taille_repere"], strict=True):
                         self.assertAlmostEqual(obtenu, valeur, delta=self.contrat["tolerance_points"])
                     largeur, hauteur = image.size
                     carre = boite_encre(image, 128)
                     x0, y0, x1, y1 = attendu["carre_repere"]
-                    for obtenu, valeur in zip(carre, (x0 * largeur, y0 * hauteur, x1 * largeur, y1 * hauteur)):
+                    for obtenu, valeur in zip(carre, (x0 * largeur, y0 * hauteur, x1 * largeur, y1 * hauteur), strict=True):
                         self.assertLessEqual(abs(obtenu - valeur), tolerance, (carre, attendu["carre_repere"]))
                     # La barre grise (seule encre entre 100 et 200) est en haut, au milieu du repère.
                     gris = numpy.asarray(image.convert("L"))
                     lignes, colonnes = numpy.nonzero((gris > 100) & (gris < 160))
                     barre = (colonnes.min(), lignes.min(), colonnes.max() + 1, lignes.max() + 1)
                     b0, b1, b2, b3 = self.contrat["barre_repere"]
-                    for obtenu, valeur in zip(barre, (b0 * largeur, b1 * hauteur, b2 * largeur, b3 * hauteur)):
+                    for obtenu, valeur in zip(barre, (b0 * largeur, b1 * hauteur, b2 * largeur, b3 * hauteur), strict=True):
                         self.assertLessEqual(abs(obtenu - valeur), tolerance + 1, (barre, self.contrat["barre_repere"]))
 
 
@@ -133,7 +133,7 @@ class PdfEssaiTests(SimpleTestCase):
     def test_le_generateur_place_les_reperes_comme_le_contrat(self):
         module = generateur()
         contrat = charger("reperes.json")
-        for page, attendu in zip(module.PAGES_REPERES, contrat["pages"]):
+        for page, attendu in zip(module.PAGES_REPERES, contrat["pages"], strict=True):
             with self.subTest(page=attendu["nom"]):
                 self.assertEqual(page["mediabox"], attendu["pdf"]["mediabox"])
                 self.assertEqual(page.get("cropbox"), attendu["pdf"]["cropbox"])

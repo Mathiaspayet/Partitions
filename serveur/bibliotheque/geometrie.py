@@ -226,16 +226,16 @@ def mise_en_page(pages, largeur_zone, hauteur_zone, *, rognage_independant=False
     "page_hauteur") et "matrice" (§ _matrice).
     """
     rotations = [verifier_rotation((page or {}).get("rotation", 0)) for page in pages]
-    tailles = [taille_lecture(page["taille"], rotation) for page, rotation in zip(pages, rotations)]
+    tailles = [taille_lecture(page["taille"], rotation) for page, rotation in zip(pages, rotations, strict=True)]
     manuelles = [boite_valide((page or {}).get("rognage")) is not None for page in pages]
-    boites = [boite_vers_lecture(boite_page(page), rotation) for page, rotation in zip(pages, rotations)]
+    boites = [boite_vers_lecture(boite_page(page), rotation) for page, rotation in zip(pages, rotations, strict=True)]
 
     # Règle 2 : les pages sans rognage manuel prennent la même largeur (min et max des boîtes
     # automatiques, dans le repère de lecture) pour que les bords des portées restent alignés.
     if not rognage_independant:
         automatiques = [
             boite_vers_lecture(boite_valide(page.get("rognage_auto")), rotation)
-            for page, rotation, manuelle in zip(pages, rotations, manuelles)
+            for page, rotation, manuelle in zip(pages, rotations, manuelles, strict=True)
             if not manuelle and boite_valide((page or {}).get("rognage_auto"))
         ]
         if automatiques:
@@ -243,11 +243,11 @@ def mise_en_page(pages, largeur_zone, hauteur_zone, *, rognage_independant=False
             droite = max(boite[2] for boite in automatiques)
             boites = [
                 boite if manuelle else (gauche, boite[1], droite, boite[3])
-                for boite, manuelle in zip(boites, manuelles)
+                for boite, manuelle in zip(boites, manuelles, strict=True)
             ]
 
     # Règle 3 : une échelle commune, calculée sur les dimensions des boîtes en points.
-    dimensions = [((b[2] - b[0]) * t[0], (b[3] - b[1]) * t[1]) for b, t in zip(boites, tailles)]
+    dimensions = [((b[2] - b[0]) * t[0], (b[3] - b[1]) * t[1]) for b, t in zip(boites, tailles, strict=True)]
 
     def echelle_pour(largeur, hauteur):
         if defilement:
@@ -263,7 +263,7 @@ def mise_en_page(pages, largeur_zone, hauteur_zone, *, rognage_independant=False
     # Règle 4 : chaque page cadrée sur sa boîte, alignée en haut, centrée horizontalement.
     resultats = []
     for page, rotation, taille, boite, (largeur, hauteur), echelle in zip(
-        pages, rotations, tailles, boites, dimensions, echelles
+        pages, rotations, tailles, boites, dimensions, echelles, strict=True
     ):
         largeur_px, hauteur_px = largeur * echelle, hauteur * echelle
         x = (largeur_zone - largeur_px) / 2
@@ -472,7 +472,7 @@ def rectangle_lien(donnees, taille_page, echelle=1.0):
 def egal(a, b, tolerance=1e-6):
     """Comparaison de nombres (ou de listes de nombres) à la tolérance des contrats."""
     if isinstance(a, (list, tuple)):
-        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(egal(x, y, tolerance) for x, y in zip(a, b))
+        return isinstance(b, (list, tuple)) and len(a) == len(b) and all(egal(x, y, tolerance) for x, y in zip(a, b, strict=True))
     if a is None or b is None:
         return a is b
     return math.isclose(float(a), float(b), rel_tol=0.0, abs_tol=tolerance)

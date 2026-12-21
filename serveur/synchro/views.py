@@ -7,18 +7,23 @@ Pages « Tablettes » (préfixe /tablettes/, architecture §8.1 et cahier des ch
                              le code n'est jamais dans une adresse) ; synchro:etat_code suit l'appairage
 - synchro:revoquer           confirmation puis révocation (la tablette garde tout, §12.3 règle 9)
 - synchro:renommer           nouveau nom (POST)
-- synchro:installer_appli    installer l'appli Android ; synchro:telecharger_appli sert l'APK (session)
+- synchro:installer_appli    installer l'appli Android ; synchro:telecharger_appli sert l'APK. Sans
+                             session, les deux ne répondent qu'à un appareil du réseau de la maison
+                             (pas à travers le proxy inversé) : la tablette télécharge l'appli sans
+                             qu'on s'y connecte au site ; depuis Internet, la connexion reste exigée.
 """
 from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.contrib.auth.views import redirect_to_login
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from bibliotheque import appairage as regles
+from comptes import reseau
 from bibliotheque.models import Historique, Setlist
 
 from . import fichiers, qr, services
@@ -135,8 +140,15 @@ def tablettes(request):
             "revoques": revoques,
             "jours_activite": JOURS_ACTIVITE,
             "apk": fichiers.version_apk(),
+            "adresse_installation": _adresse_installation(),
         },
     )
+
+
+def _adresse_installation():
+    """L'adresse à taper dans le navigateur de la tablette, à la maison, pour télécharger l'appli."""
+    adresse = services.adresse_locale()
+    return f"{adresse}{reverse('synchro:installer_appli')}" if adresse.startswith("http://") else ""
 
 
 # ---------------------------------------------------------------------------
@@ -225,9 +237,18 @@ def renommer(request, uuid):
 # ---------------------------------------------------------------------------
 
 
-@login_required
+def _appli_ouverte(request):
+    """L'APK se télécharge avec une session, ou sans depuis le réseau de la maison (§6.6, §8.1)."""
+    return request.user.is_authenticated or reseau.est_reseau_local(request)
+
+
 @require_GET
 def installer_appli(request):
+    if not _appli_ouverte(request):
+        return redirect_to_login(request.get_full_path())
+    if not request.user.is_authenticated:
+        # Sur la tablette, à la maison : seulement le téléchargement, sans rien d'autre du site.
+        return render(request, "synchro/installer_public.html", {"apk": fichiers.version_apk(), "sans_navigation": True})
     adresse = services.adresse_locale()
     adresse_page = f"{adresse}{reverse('synchro:installer_appli')}" if adresse else ""
     return render(
@@ -241,10 +262,14 @@ def installer_appli(request):
     )
 
 
-@login_required
 @require_http_methods(["GET", "HEAD"])
 def telecharger_appli(request):
-    """L'APK pour la première installation (session web) ; les mises à jour passent par l'API."""
+    """
+    L'APK pour la première installation (session web, ou réseau de la maison sans session) ; les
+    mises à jour passent ensuite par l'API, avec le jeton de la tablette.
+    """
+    if not _appli_ouverte(request):
+        return redirect_to_login(request.get_full_path())
     if fichiers.version_apk() is None:
         messages.error(
             request,

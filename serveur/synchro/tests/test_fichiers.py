@@ -280,9 +280,12 @@ class ApkTests(AvecTablette, TestCase):
 
     def test_telechargement_par_la_page_web(self):
         adresse = reverse("synchro:telecharger_appli")
-        anonyme = self.client.get(adresse)
+        # Sans session, depuis Internet (à travers le proxy inversé) : la connexion est demandée.
+        anonyme = self.client.get(adresse, HTTP_X_FORWARDED_FOR="203.0.113.7")
         self.assertEqual(anonyme.status_code, 302)
         self.assertIn("/connexion", anonyme["Location"])
+        # Sans session, à la maison : pas encore d'APK, retour à la page d'installation.
+        self.assertRedirects(self.client.get(adresse), reverse("synchro:installer_appli"), fetch_redirect_response=False)
         self.client.force_login(self.camille)
         sans = self.client.get(adresse)
         self.assertRedirects(sans, reverse("synchro:installer_appli"), fetch_redirect_response=False)

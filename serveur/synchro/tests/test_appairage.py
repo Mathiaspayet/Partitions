@@ -223,6 +223,47 @@ class AdressesTests(Silencieux, TestCase):
         self.assertEqual(services.adresses_tablettes(), ["http://192.168.1.10:8050", "https://partitions.exemple.org"])
         self.assertEqual(services.adresse_locale(), "http://192.168.1.10:8050")
 
+    def test_bilan_des_adresses(self):
+        bilan = services.bilan_adresses()
+        self.assertEqual(bilan["acceptees"], ["http://192.168.1.10:8050", "https://partitions.exemple.org"])
+        self.assertEqual(len(bilan["problemes"]), 1)
+        self.assertIn("« ftp://x »", bilan["problemes"][0])
+        self.assertIn("relancez l'installation", bilan["problemes"][0])
+        cas = {
+            "https seulement": (["https://partitions.exemple.org"], ["réseau de la maison"]),
+            "http seulement": (["http://192.168.1.10:8050"], ["Aucune adresse en https"]),
+            "nom public en http": (["http://partitions.exemple.org", "https://partitions.exemple.org", "http://10.0.0.2:8050"], ["nom public"]),
+            "les deux, en ordre": (["https://partitions.exemple.org", "http://10.0.0.2:8050"], []),
+        }
+        for nom, (adresses, attendus) in cas.items():
+            with self.subTest(nom), override_settings(PARTITIONS_ADRESSES=adresses):
+                problemes = services.bilan_adresses()["problemes"]
+                self.assertEqual(len(problemes), len(attendus), problemes)
+                for attendu, probleme in zip(attendus, problemes, strict=True):
+                    self.assertIn(attendu, probleme)
+
+    def test_sans_adresse(self):
+        with override_settings(PARTITIONS_ADRESSES=[], MODE_DEVELOPPEMENT=True):
+            self.assertEqual(services.bilan_adresses(), {"acceptees": [], "problemes": []}, "Poste de développement.")
+        with override_settings(PARTITIONS_ADRESSES=[], MODE_DEVELOPPEMENT=False):
+            (probleme,) = services.bilan_adresses()["problemes"]
+            self.assertIn("les tablettes ne peuvent pas être appairées", probleme)
+        with override_settings(PARTITIONS_ADRESSES=["pas une adresse"], MODE_DEVELOPPEMENT=True):
+            problemes = services.bilan_adresses()["problemes"]
+            self.assertEqual(len(problemes), 2, "L'adresse invalide, puis l'absence d'adresse utilisable.")
+
+    def test_relue_au_demarrage_de_l_appli(self):
+        # config/wsgi.py appelle signaler_adresses() juste après le chargement de Django (gunicorn).
+        with self.assertLogs("partitions.appairage", level="INFO") as journal:
+            import importlib
+
+            import config.wsgi
+
+            importlib.reload(config.wsgi)
+        texte = "\n".join(journal.output)
+        self.assertIn("WARNING:partitions.appairage:L'adresse « ftp://x »", texte)
+        self.assertIn("INFO:partitions.appairage:Adresses données aux tablettes, dans l'ordre : http://192.168.1.10:8050, https://partitions.exemple.org", texte)
+
     def test_adresse_locale_a_defaut_de_http(self):
         self.assertEqual(services.adresse_locale(["https://partitions.exemple.org"]), "https://partitions.exemple.org")
         self.assertEqual(services.adresse_locale([]), "")

@@ -123,6 +123,32 @@ class FicheOeuvreTests(Base):
         ligne = Historique.objects.filter(objet_uuid=self.oeuvre.uuid, action="modifier").latest("id")
         self.assertEqual(ligne.details["avant"]["genre"], "Pop")
 
+    def test_reordonner_les_parties(self):
+        flute = creer_partie(self.oeuvre, "Flûte", ordre=5)
+        page = self.client.get(self.adresse())
+        self.assertContains(page, 'value="deplacer_partie"', count=6)
+        self.assertEqual([p.pk for p in page.context["parties"]], [self.clarinette.pk, self.trompette.pk, flute.pk])
+        # Monter la flûte : elle passe avant la trompette ; seules les parties déplacées sont réécrites.
+        reponse = self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": str(flute.uuid), "sens": "monter"})
+        self.assertRedirects(reponse, self.adresse() + f"#partie-{flute.uuid}", fetch_redirect_response=False)
+        ordre = list(Partie.objets_actifs.filter(oeuvre=self.oeuvre).order_by("ordre", "id").values_list("pk", flat=True))
+        self.assertEqual(ordre, [self.clarinette.pk, flute.pk, self.trompette.pk])
+        self.assertEqual(Historique.objects.filter(action="modifier", resume__startswith="Ordre des parties").count(), 2)
+        # Déjà en tête : rien ne change.
+        self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": str(self.clarinette.uuid), "sens": "monter"})
+        self.assertEqual(Historique.objects.filter(action="modifier", resume__startswith="Ordre des parties").count(), 2)
+        # Ordre complet (glisser-déposer) ; une partie oubliée reste à la fin.
+        self.client.post(self.adresse(), {"action": "ordre_parties", "ordre": [str(self.trompette.uuid), str(self.clarinette.uuid)]})
+        ordre = list(Partie.objets_actifs.filter(oeuvre=self.oeuvre).order_by("ordre", "id").values_list("pk", flat=True))
+        self.assertEqual(ordre, [self.trompette.pk, self.clarinette.pk, flute.pk])
+        self.assertFalse(Tache.objects.filter(type="renommer_fichiers").exists(), "Aucun fichier partagé : rien à ranger.")
+        self.assertEqual(self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": "inconnue"}).status_code, 400)
+
+    def test_ordre_d_un_fichier_partage_planifie_le_rangement(self):
+        commune = creer_partie(self.oeuvre, "Trompette", fichier=self.trompette.fichier, pupitre="1", ordre=9)
+        self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": str(commune.uuid), "sens": "monter"})
+        self.assertTrue(Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists())
+
     def test_fiche_invalide_reaffichee(self):
         page = self.client.post(self.adresse(), {"action": "modifier", "titre": ""})
         self.assertEqual(page.status_code, 400)
@@ -249,6 +275,11 @@ class SetlistsTests(Base):
         self.assertContains(page, "Pas de partie")  # Libertango, pour les deux comptes
         self.assertEqual(page.context["etat"]["duree_totale"], 300)
         self.assertContains(page, reverse("web:livret", args=[setlist.uuid, self.sacha.profil.uuid]))
+        # La pause n'a pas de numéro : un pictogramme à la place (jamais un « . » seul).
+        self.assertContains(page, '<span class="numero sans-numero"><svg', count=1)
+        self.assertContains(page, "#i-pause")
+        self.assertNotContains(page, '<span class="numero">.</span>')
+        self.assertNotContains(page, '<span class="numero"></span>')
 
     def test_ajouter_ordonner_modifier_retirer(self):
         setlist = self.setlist()
@@ -284,6 +315,31 @@ class SetlistsTests(Base):
         )
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("Choisissez une œuvre", reponse.json()["message"])
+
+    def test_dupliquer_une_setlist(self):
+        setlist = self.setlist()
+        adresse = reverse("web:setlist", args=[setlist.uuid])
+        page = self.client.get(adresse)
+        self.assertContains(page, 'value="Concert de printemps (copie)"')
+        reponse = self.client.post(adresse, {"action": "dupliquer", "titre": "Concert d'été", "date": "2099-07-01"})
+        copie = Setlist.objets_actifs.get(titre="Concert d'été")
+        self.assertRedirects(reponse, reverse("web:setlist", args=[copie.uuid]))
+        self.assertNotEqual(copie.uuid, setlist.uuid)
+        self.assertEqual(copie.elements, setlist.elements)
+        self.assertEqual((copie.ensemble, copie.type, str(copie.date)), (self.harmonie, setlist.type, "2099-07-01"))
+        self.assertEqual(copie.proprietaire, self.camille)
+        setlist.refresh_from_db()
+        self.assertEqual(str(setlist.date), "2099-04-04", "L'originale ne change pas.")
+        self.assertTrue(Historique.objects.filter(objet_uuid=copie.uuid, action="creer").exists())
+        # Titre laissé vide, date vide : « (copie) », sans date.
+        self.client.post(adresse, {"action": "dupliquer", "titre": " ", "date": ""})
+        sans_date = Setlist.objets_actifs.get(titre="Concert de printemps (copie)")
+        self.assertIsNone(sans_date.date)
+        # Un très long titre reste dans la limite de 200 caractères.
+        from web.vues.setlists import titre_de_copie
+
+        self.assertEqual(len(titre_de_copie("x" * 200)), 200)
+        self.assertTrue(titre_de_copie("x" * 200).endswith(" (copie)"))
 
     def test_feuille_a4(self):
         setlist = self.setlist()

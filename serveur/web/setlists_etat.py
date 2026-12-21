@@ -144,7 +144,7 @@ def etat_setlist(setlist, *, correspondances=None, avec_tablettes=True):
             "comptes": [],
         }
         if element["type"] in ("oeuvre", "fichier"):
-            for compte, morceaux in zip(liste_comptes, par_compte):
+            for compte, morceaux in zip(liste_comptes, par_compte, strict=True):
                 morceau = morceaux[index]
                 ligne["comptes"].append(
                     {
@@ -159,7 +159,7 @@ def etat_setlist(setlist, *, correspondances=None, avec_tablettes=True):
         lignes.append(ligne)
 
     bilan_comptes = []
-    for compte, morceaux in zip(liste_comptes, par_compte):
+    for compte, morceaux in zip(liste_comptes, par_compte, strict=True):
         manques = [m for m in morceaux if m["etat"] in ETATS_MANQUE]
         bilan_comptes.append(
             {

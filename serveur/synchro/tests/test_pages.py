@@ -51,7 +51,8 @@ class PagesTests(AvecTablette, TestCase):
             ("revoquer", (uuid,)),
         ):
             with self.subTest(nom=nom):
-                reponse = self.client.get(reverse(f"synchro:{nom}", args=args))
+                # Depuis Internet (à travers le proxy inversé de DSM) : la connexion est exigée partout.
+                reponse = self.client.get(reverse(f"synchro:{nom}", args=args), HTTP_X_FORWARDED_FOR="203.0.113.7")
                 self.assertEqual(reponse.status_code, 302)
                 self.assertIn(reverse("comptes:connexion"), reponse["Location"])
         self.assertEqual(self.client.post(reverse("synchro:ajouter_tablette")).status_code, 302)
@@ -196,6 +197,29 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(self.client.get(reverse("synchro:revoquer", args=[uuid])), "déjà déconnectée")
         self.assertEqual(self.client.get(reverse("synchro:revoquer", args=["8f0c2b1e-0000-4000-8000-000000000000"])).status_code, 404)
 
+    def test_l_autre_compte_de_la_maison_renomme_et_deconnecte_trace_au_nom_de_chacun(self):
+        sacha = creer_compte("sacha")
+        _jeton, donnees = self.appairer(sacha, nom="Galaxy")
+        uuid = donnees["appareil"]["uuid"]
+        liste = texte(self.client.get(reverse("synchro:tablettes")))
+        self.assertIn("Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes", liste)
+        self.client.post(reverse("synchro:renommer", args=[uuid]), {"nom": "Liseuse"})
+        trace = Historique.objects.get(action="renommer")
+        self.assertEqual(trace.utilisateur, self.camille)
+        self.assertEqual(trace.resume, "Tablette « Galaxy » de sacha renommée « Liseuse » par camille.")
+        self.assertEqual(trace.details["proprietaire"], "sacha")
+        confirmation = texte(self.client.get(reverse("synchro:revoquer", args=[uuid])))
+        self.assertIn("C'est la tablette de sacha", confirmation)
+        self.client.post(reverse("synchro:revoquer", args=[uuid]))
+        trace = Historique.objects.get(action="revoquer")
+        self.assertEqual(trace.utilisateur, self.camille)
+        self.assertEqual(trace.resume, "Tablette « Liseuse » de sacha déconnectée du NAS par camille.")
+        # Sur sa propre tablette, la phrase reste courte.
+        _jeton, donnees = self.appairer(self.camille, nom="Pad")
+        self.assertNotIn("C'est la tablette de", texte(self.client.get(reverse("synchro:revoquer", args=[donnees["appareil"]["uuid"]]))))
+        self.client.post(reverse("synchro:revoquer", args=[donnees["appareil"]["uuid"]]))
+        self.assertEqual(Historique.objects.filter(action="revoquer").latest("pk").resume, "Tablette « Pad » déconnectée du NAS.")
+
     def test_renommer(self):
         _jeton, donnees = self.appairer(self.camille, nom="Tablette")
         uuid = donnees["appareil"]["uuid"]
@@ -227,6 +251,43 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(avec, hashlib.sha256(octets).hexdigest())
         self.assertContains(avec, "http://192.168.1.10:8050/tablettes/installer/")
         self.assertIn('class="qr-dessin"', avec.content.decode())
+
+    def test_installer_l_appli_a_la_maison_sans_se_connecter(self):
+        dossier = Path(tempfile.mkdtemp(prefix="partitions-apk-"))
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        octets = b"PK" + b"y" * 2000
+        (dossier / "partitions.apk").write_bytes(octets)
+        (dossier / "version.json").write_text(
+            json.dumps({"version_code": 58, "version_nom": "1.5.0", "sha256": hashlib.sha256(octets).hexdigest(), "taille": len(octets)}),
+            encoding="utf-8",
+        )
+        liste = texte(self.client.get(reverse("synchro:tablettes")))
+        self.assertIn("ouvrez http://192.168.1.10:8050/tablettes/installer/ dans le navigateur de la tablette", " ".join(liste.replace("<code>", "").replace("</code>", "").split()))
+        self.client.logout()
+        with override_settings(PARTITIONS_APK=str(dossier)):
+            # La tablette, sur le Wi-Fi de la maison, sans session.
+            page = self.client.get(reverse("synchro:installer_appli"), REMOTE_ADDR="192.168.1.42")
+            apk = self.client.get(reverse("synchro:telecharger_appli"), REMOTE_ADDR="192.168.1.42")
+            # Depuis Internet : à travers le proxy (en-têtes), ou une adresse publique directe.
+            dehors = [
+                self.client.get(reverse("synchro:installer_appli"), REMOTE_ADDR="172.17.0.1", HTTP_X_FORWARDED_FOR="203.0.113.7"),
+                self.client.get(reverse("synchro:telecharger_appli"), REMOTE_ADDR="172.17.0.1", HTTP_X_REAL_IP="203.0.113.7"),
+                self.client.get(reverse("synchro:telecharger_appli"), REMOTE_ADDR="203.0.113.7"),
+            ]
+        self.assertEqual(page.status_code, 200)
+        contenu = texte(page)
+        self.assertIn("Télécharger l'appli", contenu)
+        self.assertIn("1.5.0", contenu)
+        self.assertIn("Cette page ne s'ouvre qu'à la maison", contenu)
+        self.assertNotIn(reverse("synchro:tablettes") + '"', contenu, "Rien d'autre du site : ni navigation ni liste des tablettes.")
+        self.assertNotIn("192.168.1.10", contenu)
+        self.assertEqual(apk.status_code, 200)
+        self.assertEqual(b"".join(apk.streaming_content), octets)
+        for reponse in dehors:
+            self.assertEqual(reponse.status_code, 302)
+            self.assertIn(reverse("comptes:connexion"), reponse["Location"])
+        # Le reste du site demande toujours la connexion, même à la maison.
+        self.assertEqual(self.client.get(reverse("synchro:tablettes"), REMOTE_ADDR="192.168.1.42").status_code, 302)
 
     def test_texte_de_l_ecart_d_horloge(self):
         self.assertEqual(_texte_ecart(-300), "5 min d'avance")

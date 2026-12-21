@@ -295,7 +295,7 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
     """Regroupe les segments en œuvres : un nouveau titre crée une nouvelle œuvre (§5.6.5, point 6)."""
     oeuvres = []
     courante = None
-    for segment, brut in zip(segments, bruts):
+    for segment, brut in zip(segments, bruts, strict=True):
         titre = brut.get("titre")
         page_titre = None
         if titre:
@@ -407,7 +407,7 @@ def _confiances(segments, bruts, pages):
     Confiance d'un segment = la plus faible de : lecture de l'étiquette, netteté du début, netteté de
     la fin (début du segment suivant, aucune page intérieure qui ressemble à un début).
     """
-    for rang, (segment, brut) in enumerate(zip(segments, bruts)):
+    for rang, (segment, brut) in enumerate(zip(segments, bruts, strict=True)):
         premiere = pages[segment["debut"]]
         debut = _confiance_debut(brut, premiere)
         if rang + 1 < len(bruts) and bruts[rang + 1]["debut"] == segment["fin"] + 1:

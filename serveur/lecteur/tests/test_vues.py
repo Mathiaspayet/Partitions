@@ -5,7 +5,9 @@ Pages et API JSON du lecteur web (architecture §8.2, §8.4).
 - GET /lecteur/api/annotations : annotations des deux comptes au format §6.2 ;
 - POST /lecteur/api/synchro : même corps et même réponse que POST /api/v1/synchro (§6.4), par
   appliquer_changements(via="web", appareil=None) ; 401, 403 CSRF, 413, 400, 503 ;
-- miniatures, symboles et police des annotations.
+- miniatures, symboles et police des annotations ;
+- sélecteur des autres parties (CDC L10) et partitions reçues lisibles dans une setlist
+  (/fichiers/imports/<uuid>.pdf).
 """
 import json
 import shutil
@@ -17,7 +19,7 @@ from django.db import OperationalError
 from django.test import Client, TestCase
 
 from bibliotheque import echanges
-from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Lecture, Setlist
+from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Lecture, Partie, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE,
     DossiersTemporaires,
@@ -27,6 +29,7 @@ from bibliotheque.tests.outils import (
     creer_partie,
     creer_pupitre,
 )
+from importation.models import Import
 from lecteur import views
 
 
@@ -153,7 +156,43 @@ class PagesTests(TestCase):
         self.assertTrue(preparation["oeuvres"][str(corbeille.uuid)]["supprime"])
         self.assertNotIn(purgee, preparation["oeuvres"])
         self.assertEqual(preparation["parties"][str(self.partie.uuid)]["nb_pages"], 1)
+        # Partition reçue inconnue du NAS : pas lisible (« pas encore rangée »).
         self.assertEqual(preparation["recues"], {})
+        # Sélecteur : les parties de chaque œuvre ; celles qui ne sont pas « ma partie » sont décrites
+        # à part (chargées seulement si on les choisit).
+        self.assertEqual([p["uuid"] for p in preparation["autres"][str(sans_partie.uuid)]], [str(sans_partie.parties.get().uuid)])
+        self.assertIn(str(sans_partie.parties.get().uuid), preparation["infos_autres"])
+        self.assertNotIn(str(self.partie.uuid), preparation["infos_autres"])
+        self.assertNotIn(str(corbeille.uuid), preparation["autres"])  # œuvre à la corbeille : rien à proposer
+
+    def test_autres_parties_proposees(self):
+        """Menu « Autres parties » : ordre de la fiche, d'abord celles qui vont à mes pupitres (L10)."""
+        ensemble = creer_ensemble()
+        creer_pupitre(ensemble, self.compte, "Clarinette", pupitre="1")
+        deuxieme = creer_partie(self.oeuvre, "Clarinette", pupitre="2", ordre=1)
+        grille = creer_partie(self.oeuvre, type=Partie.Type.GRILLE, ordre=2)
+        trompette = creer_partie(self.oeuvre, "Trompette", ordre=3)
+        corbeille = creer_partie(self.oeuvre, "Flûte", ordre=4)
+        corbeille.supprime = True
+        corbeille.save()
+        config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/"))
+        self.assertEqual(
+            [(p["uuid"], p["correspond"]) for p in config["autres"]],
+            [
+                (str(self.partie.uuid), True),
+                (str(deuxieme.uuid), True),  # même instrument, autre pupitre
+                (str(grille.uuid), True),  # grille : va à tous les pupitres (§7.1)
+                (str(trompette.uuid), False),
+            ],
+        )
+        self.assertEqual(config["autres"][2]["libelle"], grille.libelle_affiche)
+        self.assertEqual(config["partie"]["oeuvre"], str(self.oeuvre.uuid))
+        self.assertEqual(config["adresses"]["partie"], "/lecteur/parties/__UUID__/")
+        self.assertEqual(config["adresses"]["fichier_recu"], "/fichiers/imports/__UUID__.pdf")
+        # Le compte sans pupitre : rien ne « correspond » (pas même la grille), tout reste proposé.
+        self.client.login(username=self.autre.username, password=MOT_DE_PASSE)
+        config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/"))
+        self.assertEqual([p["correspond"] for p in config["autres"]], [False, False, False, False])
 
     def test_setlist_a_la_corbeille(self):
         setlist = Setlist(titre="Ancienne", elements=[])
@@ -393,3 +432,73 @@ class PdfjsEmbarqueTests(TestCase):
             self.assertIn('"6.5.438"', (dossier / nom).read_text(encoding="utf-8"), nom)
         self.assertGreater(len(list((dossier / "standard_fonts").iterdir())), 10)
         self.assertGreater(len(list((dossier / "cmaps").glob("*.bcmap"))), 100)
+
+
+class PartitionsRecuesTests(DossiersTemporaires, TestCase):
+    """Élément « fichier » d'une setlist : la partition reçue pas encore rangée se lit sur le web."""
+
+    def setUp(self):
+        super().setUp()
+        self.compte = creer_compte()
+        self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
+        source = settings.PARTITIONS_CONTRATS / "pdf" / "partie-essai.pdf"
+        self.contenu = source.read_bytes()
+        cible = self.bibliotheque / "Originaux" / "2026" / "Scan du concert.pdf"
+        cible.parent.mkdir(parents=True)
+        cible.write_bytes(self.contenu)
+        self.recue = Import.objects.create(
+            source=Import.Source.APPLI,
+            nom_origine="Scan du concert.pdf",
+            chemin_pdf="Originaux/2026/Scan du concert.pdf",
+            nb_pages=3,
+        )
+        self.sans_pdf = Import.objects.create(source=Import.Source.APPLI, nom_origine="Pas encore envoyé.pdf")
+
+    def setlist(self):
+        setlist = Setlist(
+            titre="Concert",
+            elements=[
+                {"cle": "e1", "type": "fichier", "import": str(self.recue.uuid), "titre": "Scan du concert"},
+                {"cle": "e2", "type": "fichier", "import": str(self.sans_pdf.uuid), "titre": "Ailleurs"},
+            ],
+        )
+        setlist.save()
+        return setlist
+
+    def test_preparation_de_la_setlist(self):
+        config = config_de(self.client.get(f"/lecteur/setlists/{self.setlist().uuid}/"))
+        recues = config["preparation"]["recues"]
+        self.assertEqual(list(recues), [str(self.recue.uuid)])
+        recue = recues[str(self.recue.uuid)]
+        self.assertEqual(recue["uuid"], f"import:{self.recue.uuid}")
+        self.assertEqual(recue["sha256"], f"import:{self.recue.uuid}")
+        self.assertEqual(recue["nb_pages"], 3)
+        self.assertEqual(recue["titre"], "Scan du concert")
+        self.assertTrue(recue["recue"])
+        self.assertTrue(recue["disponible"])
+
+    def test_pdf_servi_avec_la_session(self):
+        adresse = f"/fichiers/imports/{self.recue.uuid}.pdf"
+        reponse = self.client.get(adresse)
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(reponse["Content-Type"], "application/pdf")
+        self.assertEqual(b"".join(reponse.streaming_content), self.contenu)
+        partiel = self.client.get(adresse, HTTP_RANGE="bytes=0-9")
+        self.assertEqual(partiel.status_code, 206)
+        self.assertEqual(b"".join(partiel.streaming_content), self.contenu[:10])
+        self.assertEqual(Client().get(adresse).status_code, 401)
+
+    def test_pdf_absent_ou_import_inconnu(self):
+        for adresse in (f"/fichiers/imports/{self.sans_pdf.uuid}.pdf", f"/fichiers/imports/{uuid.uuid4()}.pdf"):
+            reponse = self.client.get(adresse)
+            self.assertEqual(reponse.status_code, 404, adresse)
+            self.assertEqual(reponse.json()["erreur"], "fichier_introuvable")
+        (self.bibliotheque / self.recue.chemin_pdf).unlink()
+        self.assertEqual(self.client.get(f"/fichiers/imports/{self.recue.uuid}.pdf").status_code, 404)
+        config = config_de(self.client.get(f"/lecteur/setlists/{self.setlist().uuid}/"))
+        self.assertEqual(config["preparation"]["recues"], {})
+
+    def test_chemin_hors_de_la_bibliotheque_refuse(self):
+        self.recue.chemin_pdf = "../../etc/passwd"
+        self.recue.save()
+        self.assertEqual(self.client.get(f"/fichiers/imports/{self.recue.uuid}.pdf").status_code, 404)

@@ -399,6 +399,75 @@ test.describe("setlist enchaînée", () => {
   });
 });
 
+test.describe("autres parties et partition reçue", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.clear());
+    await connecter(page);
+  });
+
+  test("hors setlist : « Autres parties » ouvre la grille du morceau", async ({ page }, testInfo) => {
+    await ouvrirPartie(page, donnees.partie_mixte);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-parties");
+    await expect(page.locator("#parties")).toBeVisible();
+    await expect(page.locator("#parties-oeuvre")).toHaveText("Tailles mélangées");
+    await expect(page.locator("#parties-liste button[aria-current=true]")).toHaveText("Clarinette en Sib 1");
+    await capture(page, testInfo, "autres-parties");
+    await Promise.all([
+      page.waitForURL(`**/lecteur/parties/${donnees.partie_grille}/`),
+      page.locator("#parties-liste button", { hasText: "Grille" }).click(),
+    ]);
+    await attendreRendu(page, 0);
+    expect(await page.evaluate(() => window.lecteurPartitions.config.partie.libelle)).toBe("Grille");
+    // Une partie seule dans son œuvre : pas de menu « Autres parties ».
+    await ouvrirPartie(page, donnees.partie_essai);
+    await page.click("#bouton-menu");
+    await expect(page.locator("#bouton-parties")).toBeHidden();
+  });
+
+  test("setlist : autre partie pour ce morceau, puis la partition reçue, en lecture seule", async ({ page }, testInfo) => {
+    await ouvrirSetlist(page, donnees.setlist_recue);
+    await expect(page.locator("#repere")).toHaveAttribute("data-complet", "1/2 · Tailles mélangées – Clarinette en Sib 1 · p. 1/4");
+    await page.click("#bouton-menu");
+    await page.click("#bouton-parties");
+    const avant = await rendu(page);
+    await page.locator("#parties-liste button", { hasText: "Grille" }).click();
+    await attendreRendu(page, avant);
+    await expect(page.locator("#repere")).toHaveAttribute("data-complet", "1/2 · Tailles mélangées – Grille · p. 1/2");
+    await expect(page.locator("#annonce")).toContainText("Grille : affichée pour ce morceau.");
+    await page.waitForTimeout(260);
+    // Élément « fichier » : la partition reçue (pas encore rangée) s'affiche, sans menu « Autres parties ».
+    await touche(page, "n");
+    const e = await etat(page);
+    expect([e.element, e.position, e.pages]).toEqual(["r2", "0", "0"]);
+    await expect(page.locator("#special")).toBeHidden();
+    await expect(page.locator("#repere")).toHaveAttribute("data-complet", /^2\/2 · Scan du concert – Partition reçue · p\. 1\//);
+    await capture(page, testInfo, "setlist-partition-recue");
+    await page.click("#bouton-menu");
+    await expect(page.locator("#bouton-parties")).toBeHidden();
+    // Lecture seule : un trait au stylet n'écrit rien.
+    await page.click("#bouton-annoter");
+    const boite = await page.locator("#scene").boundingBox();
+    await page.mouse.move(boite.x + boite.width * 0.4, boite.y + boite.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(boite.x + boite.width * 0.6, boite.y + boite.height * 0.55, { steps: 5 });
+    await page.mouse.up();
+    await expect(page.locator("#annonce")).toContainText("lecture seule");
+    expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+    // Retour au premier morceau : la grille choisie reste affichée pendant la visite.
+    await page.click("#bouton-terminer");
+    await touche(page, "p");
+    await expect(page.locator("#repere")).toHaveAttribute("data-complet", "1/2 · Tailles mélangées – Grille · p. 1/2");
+  });
+
+  test("PDF d'une partition reçue : session obligatoire", async ({ page }) => {
+    const adresse = `/fichiers/imports/${donnees.import_recu}.pdf`;
+    expect((await page.request.get(adresse)).status()).toBe(200);
+    await page.context().clearCookies();
+    expect((await page.request.get(adresse)).status()).toBe(401);
+  });
+});
+
 test("repère des annotations : pdf.js lit reperes.pdf comme PDFium (§5.5, §12.12)", async ({ page }) => {
   await connecter(page);
   await ouvrirPartie(page, donnees.partie_reperes);

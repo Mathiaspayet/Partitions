@@ -613,6 +613,68 @@ def supprimer_arrivee(chemin, *, empreinte_verifiee):
         pass
 
 
+DOSSIERS_EXPORTS_REMPLACABLES = (DOSSIER_LIVRETS, DOSSIER_ANNOTES, DOSSIER_FEUILLES)
+
+
+def supprimer_export(chemin_rel, *, empreinte):
+    """
+    (g) Efface un PDF fabriqué par l'appli dans Exports/Livrets, Exports/Annotés ou Exports/Feuilles,
+    remplacé par une fabrication plus récente du même document (même livret, même export, même
+    feuille ; §3.6 g). « empreinte » est le SHA-256 noté par la tâche qui l'a fabriqué : un fichier
+    modifié depuis (ou remplacé à la main) n'est jamais effacé. Renvoie True s'il est effacé, False
+    s'il n'est déjà plus là ; lève EcritureInterdite sinon.
+    """
+    parties = _parties_relatives(chemin_rel)
+    dossier = "/".join(parties[:-1])
+    if dossier not in DOSSIERS_EXPORTS_REMPLACABLES or not parties[-1].lower().endswith(".pdf"):
+        raise EcritureInterdite(f"Suppression refusée : {chemin_rel} n'est pas un export de l'appli.")
+    chemin = chemin_absolu(chemin_rel)
+    if not os.path.lexists(chemin):
+        return False
+    if os.path.islink(chemin) or not os.path.isfile(chemin):
+        raise EcritureInterdite(f"Suppression refusée : {chemin_rel} n'est pas un fichier ordinaire.")
+    if not empreinte or sha256_fichier(chemin) != empreinte:
+        raise EcritureInterdite(f"Suppression refusée : {chemin_rel} a changé depuis sa fabrication, il est gardé.")
+    os.unlink(chemin)
+    _fsync_dossier(chemin.parent)
+    return True
+
+
+def retirer_dossier_vide(dossier_rel):
+    """
+    (f) Retire un dossier de Bibliothèque/ resté vide après un rangement (tâche renommer_fichiers),
+    puis ses parents devenus vides, sans jamais remonter jusqu'à Bibliothèque/ elle-même. os.rmdir
+    refuse un dossier qui contient quoi que ce soit (même un fichier caché ou un @eaDir) : un dossier
+    non vide n'est jamais touché. Renvoie la liste des dossiers retirés (chemins relatifs).
+    """
+    bibliotheque = racine_bibliotheque() / DOSSIER_BIBLIOTHEQUE
+    dossier = chemin_absolu(dossier_rel)
+    if not _est_sous(dossier, bibliotheque) or os.path.realpath(dossier) == os.path.realpath(bibliotheque):
+        raise EcritureInterdite(f"Suppression refusée : {dossier_rel} n'est pas un sous-dossier de Bibliothèque/.")
+    retires = []
+    while dossier != bibliotheque and _est_sous(dossier, bibliotheque):
+        if os.path.islink(dossier) or not os.path.isdir(dossier):
+            break
+        try:
+            os.rmdir(dossier)
+        except OSError:
+            break  # pas vide (ou verrouillé) : il reste, et ses parents aussi
+        retires.append(relatif(dossier))
+        dossier = dossier.parent
+        _fsync_dossier(dossier)
+    return retires
+
+
+def nom_pris(chemin_rel, *, racine=None):
+    """Vrai si « chemin_rel » existe déjà, sous n'importe quelle forme Unicode (comme à l'écriture)."""
+    courant = _racine(racine)
+    for nom in _parties_relatives(chemin_rel):
+        courant = _element_existant(courant, nom)
+        if courant is None:
+            return False
+    return True
+
+
 def horodatage(quand=None):
     """« 2026-12-21_08h45m03 » (noms des sauvegardes)."""
     quand = timezone.localtime(quand) if quand is not None else timezone.localtime()

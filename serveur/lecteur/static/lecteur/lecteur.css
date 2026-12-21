@@ -154,6 +154,23 @@ body[data-theme="noir"] .special {
   max-width: 40rem;
 }
 
+/* « Voir les parties de ce morceau » sur la page « Pas de partie » (tacet, partition manquante…). */
+.bouton-special {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: var(--cible);
+  margin-top: 0.8rem;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 1.1rem;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+}
+
 /* Repère discret en haut à gauche : « 3/14 · Titre – Trompette · p. 1/2 ». */
 .repere {
   position: fixed;
@@ -614,6 +631,37 @@ body[data-theme="noir"] .bouton-menu {
 .sommaire-liste button:hover,
 .sommaire-liste button[aria-current="true"] {
   background: #e3e9f1;
+}
+
+/* Menu « Autres parties » : deux groupes (pour vos pupitres, les autres). */
+.parties-oeuvre {
+  margin: 0 18px 4px;
+  color: var(--discret, #5f5a52);
+}
+
+.parties-liste h3 {
+  margin: 0.8rem 0.7rem 0.2rem;
+  font-size: 0.95rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--discret, #5f5a52);
+}
+
+.parties-liste ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.parties-liste button[aria-current="true"]::after {
+  content: " · affichée";
+  color: var(--discret, #5f5a52);
+}
+
+.parties-aide {
+  margin: 0 18px 16px;
+  font-size: 0.9rem;
+  color: var(--discret, #5f5a52);
 }
 
 .sans-javascript {

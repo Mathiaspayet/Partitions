@@ -105,7 +105,7 @@ def ecarts(reference, reel, chemin="reponse"):
     elif isinstance(reference, list):
         if len(reference) != len(reel):
             trouves.append(f"{chemin} : {len(reel)} éléments au lieu de {len(reference)}")
-        for rang, (attendu, obtenu) in enumerate(zip(reference, reel)):
+        for rang, (attendu, obtenu) in enumerate(zip(reference, reel, strict=False)):
             trouves.extend(ecarts(attendu, obtenu, f"{chemin}[{rang}]"))
     return trouves
 

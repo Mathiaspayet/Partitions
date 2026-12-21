@@ -28,6 +28,7 @@ TYPES_PREVUS = (
     "renommer_fichiers",
     "exporter_annote",
     "livret_setlist",
+    "feuille_setlist",
     "sauvegarde",
     "verification",
     "nettoyage",

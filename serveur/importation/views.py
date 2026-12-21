@@ -692,6 +692,7 @@ def explorer(request):
     if request.method == "POST":
         chemin = request.POST.get("chemin", "")
         try:
+            chemin = dossier.normaliser_chemin(chemin)
             dossier.planifier_import(chemin, utilisateur=request.user)
         except dossier.CheminRefuse as erreur:
             messages.error(request, str(erreur))

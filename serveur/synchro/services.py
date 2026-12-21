@@ -3,6 +3,8 @@ Appareils et appairage (architecture §4.3 et §6.6) : le « métier » derrièr
 
 - adresses_tablettes() : les adresses données aux tablettes (PARTITIONS_ADRESSES, normalisées et
   filtrées par la politique des adresses, dans l'ordre d'essai).
+- bilan_adresses() / signaler_adresses() : PARTITIONS_ADRESSES relue au démarrage de l'appli (message
+  clair au journal) et sur la page État (§6.6).
 - creer_code(utilisateur) : un code de 8 caractères (Crockford base32), valable 10 minutes, une seule
   fois ; seul son SHA-256 est gardé ; un nouveau code annule les codes non utilisés du même compte.
 - appairer(...) : vérifie un code saisi sur une tablette (avec les limites d'essais) et crée l'Appareil
@@ -68,6 +70,62 @@ def adresses_tablettes():
         if adresse not in adresses:
             adresses.append(adresse)
     return adresses
+
+
+def bilan_adresses():
+    """
+    Relecture complète de PARTITIONS_ADRESSES avec la même règle que les tablettes (§6.6) :
+    {"acceptees": [adresses normalisées], "problemes": [phrases à montrer telles quelles]}.
+    Chaque phrase dit ce qui ne va pas puis quoi faire. Sur un poste de développement sans adresse
+    déclarée, rien n'est signalé.
+    """
+    acceptees, problemes = [], []
+    for brute in settings.PARTITIONS_ADRESSES:
+        adresse = regles.normaliser_adresse(brute)
+        if adresse is None:
+            problemes.append(
+                f"L'adresse « {brute} » du fichier .env (PARTITIONS_ADRESSES) n'est pas valide : elle est ignorée. "
+                "Écrivez-la sous la forme http://192.168.1.10:8050 ou https://partitions.votre-domaine, "
+                "puis relancez l'installation."
+            )
+        elif not regles.adresse_autorisee(adresse):
+            problemes.append(
+                f"L'adresse « {brute} » du fichier .env (PARTITIONS_ADRESSES) est en http vers un nom public : "
+                "les tablettes la refuseraient, elle est ignorée. En http, seule l'adresse IP du NAS à la maison "
+                "est permise ; depuis l'extérieur, utilisez l'adresse en https."
+            )
+        elif adresse not in acceptees:
+            acceptees.append(adresse)
+    if not acceptees:
+        if settings.PARTITIONS_ADRESSES or not settings.MODE_DEVELOPPEMENT:
+            problemes.append(
+                "Aucune adresse utilisable n'est déclarée (PARTITIONS_ADRESSES dans le fichier .env) : "
+                "les tablettes ne peuvent pas être appairées et le connecteur Claude est indisponible. "
+                "Ajoutez l'adresse du NAS, puis relancez l'installation."
+            )
+        return {"acceptees": acceptees, "problemes": problemes}
+    if not any(adresse.startswith("https://") for adresse in acceptees):
+        problemes.append(
+            "Aucune adresse en https n'est déclarée : le connecteur Claude est indisponible et les tablettes "
+            "ne se synchronisent qu'à la maison. Pour y remédier, ajoutez https://partitions.votre-domaine "
+            "à PARTITIONS_ADRESSES (guide d'installation, accès depuis l'extérieur)."
+        )
+    if not any(adresse.startswith("http://") for adresse in acceptees):
+        problemes.append(
+            "Aucune adresse du réseau de la maison n'est déclarée : les tablettes passent toujours par "
+            "Internet, même à la maison. Ajoutez http://<adresse IP du NAS>:8050 à PARTITIONS_ADRESSES."
+        )
+    return {"acceptees": acceptees, "problemes": problemes}
+
+
+def signaler_adresses():
+    """Au démarrage de l'appli : écrit au journal les adresses retenues et chaque problème trouvé."""
+    bilan = bilan_adresses()
+    for probleme in bilan["problemes"]:
+        journal.warning("%s", probleme)
+    if bilan["acceptees"]:
+        journal.info("Adresses données aux tablettes, dans l'ordre : %s", ", ".join(bilan["acceptees"]))
+    return bilan
 
 
 def adresse_locale(adresses=None):
@@ -309,6 +367,22 @@ def version_trop_ancienne(appareil):
 # ---------------------------------------------------------------------------
 
 
+def _nom_compte(utilisateur):
+    profil = getattr(utilisateur, "profil", None)
+    return getattr(profil, "nom_affiche", "") or utilisateur.get_username()
+
+
+def _qui(appareil, par):
+    """
+    Les deux comptes de la maison peuvent renommer ou déconnecter toutes les tablettes (une tablette
+    perdue se déconnecte depuis n'importe quel compte, §6.6). Quand ce n'est pas le compte de la
+    tablette, l'historique le dit en toutes lettres : (« de Camille », « par Sacha »), sinon ("", "").
+    """
+    if par is None or par.pk == appareil.utilisateur_id:
+        return "", ""
+    return f" de {_nom_compte(appareil.utilisateur)}", f" par {_nom_compte(par)}"
+
+
 def revoquer(appareil, *, par):
     """
     La tablette ne peut plus se synchroniser (401 « jeton_invalide »). Elle garde tout ce qu'elle a et
@@ -316,6 +390,7 @@ def revoquer(appareil, *, par):
     """
     if not appareil.actif:
         return False
+    de, par_qui = _qui(appareil, par)
     with transaction.atomic():
         appareil.actif = False
         appareil.save(update_fields=["actif"])
@@ -325,7 +400,8 @@ def revoquer(appareil, *, par):
             par=par,
             via="web",
             appareil=appareil,
-            resume=f"Tablette « {appareil.nom} » déconnectée du NAS.",
+            resume=f"Tablette « {appareil.nom} »{de} déconnectée du NAS{par_qui}.",
+            details={"proprietaire": _nom_compte(appareil.utilisateur)},
         )
     return True
 
@@ -336,6 +412,7 @@ def renommer(appareil, nom, *, par, via="web"):
         raise ValueError("Le nom de la tablette ne peut pas être vide.")
     if nom == appareil.nom:
         return False
+    de, par_qui = _qui(appareil, par)
     with transaction.atomic():
         ancien = appareil.nom
         appareil.nom = nom
@@ -346,8 +423,8 @@ def renommer(appareil, nom, *, par, via="web"):
             par=par,
             via=via,
             appareil=appareil,
-            resume=f"Tablette « {ancien} » renommée « {nom} ».",
-            details={"avant": ancien, "apres": nom},
+            resume=f"Tablette « {ancien} »{de} renommée « {nom} »{par_qui}.",
+            details={"avant": ancien, "apres": nom, "proprietaire": _nom_compte(appareil.utilisateur)},
         )
     return True
 

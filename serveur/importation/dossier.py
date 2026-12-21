@@ -16,6 +16,9 @@ worker (GET /explorer?chemin=…, en-tête X-Jeton-Interne) la liste des sous-do
   analyse. Les fichiers déjà connus (même empreinte) sont sautés.
 
 Les chemins échangés sont ceux du NAS, tels que la personne les connaît (« /volume1/musique/Harmonie »).
+Ils sont toujours mis sous la forme Unicode NFC (« é » en un seul caractère) : un chemin tapé ou collé
+depuis un Mac (forme NFD, « e » suivi de l'accent) désigne le même dossier, et un dossier écrit en NFD
+sur le disque est retrouvé à partir de son nom tapé normalement.
 """
 import logging
 import os
@@ -62,18 +65,38 @@ def partages():
     """Les dossiers partagés ouverts à Partitions (« /volume1/musique »), sans doublon, dans l'ordre."""
     vus = []
     for partage in settings.PARTITIONS_PARTAGES or []:
-        propre = "/" + str(partage).strip().strip("/")
+        propre = "/" + fichiers.nfc(str(partage).strip().strip("/"))
         if propre != "/" and propre not in vus:
             vus.append(propre)
     return vus
 
 
 def normaliser_chemin(chemin):
-    """« volume1//musique/ » -> « /volume1/musique » ; « » ou « / » -> « » (la racine). Refuse « .. »."""
-    morceaux = [morceau for morceau in str(chemin or "").replace("\\", "/").split("/") if morceau not in ("", ".")]
+    """
+    « volume1//musique/ » -> « /volume1/musique » ; « » ou « / » -> « » (la racine). Refuse « .. ».
+    Le résultat est en NFC, quelle que soit la forme tapée.
+    """
+    texte = fichiers.nfc(str(chemin or "")).strip().replace("\\", "/")
+    morceaux = [morceau for morceau in texte.split("/") if morceau not in ("", ".")]
     if any(morceau == ".." for morceau in morceaux):
         raise CheminRefuse("Ce chemin n'est pas valide.")
-    return "/" + "/".join(morceaux) if morceaux else ""
+    return _completer("/" + "/".join(morceaux)) if morceaux else ""
+
+
+def _completer(chemin):
+    """
+    File Station de DSM montre les chemins sans le volume (« /musique/Harmonie ») : un chemin tapé
+    ainsi est complété par le dossier partagé du même nom (« /volume1/musique/Harmonie »), s'il n'y en
+    a qu'un. Un chemin déjà complet, ou ambigu, est rendu tel quel.
+    """
+    ouverts = partages()
+    if any(chemin == partage or chemin.startswith(partage + "/") for partage in ouverts):
+        return chemin
+    premier, _, reste = chemin.lstrip("/").partition("/")
+    candidats = [partage for partage in ouverts if partage.rsplit("/", 1)[-1] == premier]
+    if len(candidats) != 1:
+        return chemin
+    return candidats[0] + ("/" + reste if reste else "")
 
 
 def resoudre(chemin):
@@ -85,9 +108,9 @@ def resoudre(chemin):
     if not chemin:
         raise CheminRefuse("Choisissez d'abord un dossier partagé.")
     racine = racine_nas()
-    reel = os.path.realpath(racine / chemin.lstrip("/"))
+    reel = os.path.realpath(_sur_le_disque(racine, chemin))
     for partage in partages():
-        base = os.path.realpath(racine / partage.lstrip("/"))
+        base = os.path.realpath(_sur_le_disque(racine, partage))
         if reel == base or reel.startswith(base + os.sep):
             if not os.path.isdir(reel):
                 raise CheminRefuse(f"Le dossier « {chemin} » n'existe pas (ou plus) sur le NAS.")
@@ -96,6 +119,32 @@ def resoudre(chemin):
         f"Le dossier « {chemin} » n'est pas dans les dossiers partagés ouverts à Partitions. "
         "Choisissez un dossier dans la liste."
     )
+
+
+def _sur_le_disque(racine, chemin):
+    """
+    Le chemin monté de « chemin » (NFC) : chaque élément est cherché tel quel, puis sous une autre
+    forme Unicode (un dossier créé depuis un Mac est souvent écrit en NFD). Un élément introuvable est
+    gardé tel quel : resoudre() dira alors que le dossier n'existe pas.
+    """
+    courant = Path(racine)
+    for nom in chemin.strip("/").split("/"):
+        courant = _element(courant, nom) or courant / nom
+    return courant
+
+
+def _element(parent, nom):
+    """L'entrée « nom » du dossier « parent », quelle que soit sa forme Unicode, ou None."""
+    if os.path.lexists(parent / nom):
+        return parent / nom
+    try:
+        entrees = os.listdir(parent)
+    except OSError:
+        return None
+    for entree in entrees:
+        if fichiers.nfc(entree) == nom:
+            return parent / entree
+    return None
 
 
 def chemin_nas(absolu):
@@ -143,7 +192,7 @@ def explorer(chemin=""):
     if not chemin:
         dossiers = []
         for partage in partages():
-            monte = racine_nas() / partage.lstrip("/")
+            monte = _sur_le_disque(racine_nas(), partage)
             if not monte.is_dir():
                 continue
             nombre, complet = _compter(monte, LIMITE_COMPTAGE, echeance)
@@ -173,7 +222,7 @@ def explorer(chemin=""):
                     sous_dossiers.append(entree)
             elif entree.is_file() and not fichiers.est_ignore(entree.name):
                 if services.extension(entree.name) in fichiers.EXTENSIONS_IMPORT:
-                    noms.append({"nom": entree.name, "taille": entree.stat().st_size})
+                    noms.append({"nom": fichiers.nfc(entree.name), "taille": entree.stat().st_size})
         except OSError:
             continue
     dossiers = []
@@ -183,9 +232,8 @@ def explorer(chemin=""):
         nombre, complet = _compter(entree.path, LIMITE_COMPTAGE, echeance)
         complet_total = complet_total and complet
         total += nombre
-        dossiers.append(
-            {"nom": entree.name, "chemin": f"{chemin}/{entree.name}", "nb_fichiers": nombre, "complet": complet}
-        )
+        nom = fichiers.nfc(entree.name)
+        dossiers.append({"nom": nom, "chemin": f"{chemin}/{nom}", "nb_fichiers": nombre, "complet": complet})
     return {
         "chemin": chemin,
         "parent": _parent(chemin),

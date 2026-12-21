@@ -18,6 +18,13 @@
   <p class="sans-marge">Cette tablette est déjà déconnectée. Pour la relier de nouveau, <a href="{% url 'synchro:ajouter_tablette' %}">ajoutez-la avec un nouveau code</a>.</p>
 </div>
 {% else %}
+{% if appareil.utilisateur_id != request.user.pk %}
+<div class="alerte section">
+  {% icone "info" %}
+  <p class="sans-marge">C'est la tablette de {{ appareil.utilisateur.profil.nom_affiche }}. Vous pouvez la déconnecter
+     depuis votre compte ; l'historique notera que c'est vous qui l'avez fait.</p>
+</div>
+{% endif %}
 <section class="carte texte section">
   <p>La tablette ne pourra plus se synchroniser avec le NAS : elle ne recevra plus rien et n'enverra plus rien.</p>
   <ul>

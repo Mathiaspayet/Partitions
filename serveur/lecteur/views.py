@@ -12,7 +12,12 @@ API JSON (session obligatoire ; jamais de redirection : 401 « session_expiree �
 
 Fichiers (urls_fichiers.py) : /fichiers/<sha256>.pdf et /fichiers/<sha256>/pages/<n>.jpg?largeur=L,
 servis par le même service que l'API des tablettes (synchro/fichiers.py), après le contrôle de la
-session.
+session ; /fichiers/imports/<uuid>.pdf : le PDF d'une partition reçue pas encore rangée (élément
+« fichier » d'une setlist), lisible mais sans annotations ni réglages (rien n'est écrit pour elle).
+
+Sélecteur de parties : la configuration donne, pour l'œuvre ouverte, ses autres parties (« autres »),
+avec « correspond » quand la partie va à l'un de mes pupitres (§7.1) ; le lecteur les propose dans
+le menu « Autres parties ».
 
 Ressources communes (sans donnée personnelle, comme les fichiers statiques) : les dessins des
 symboles (contrats/symboles) et la police des annotations (contrats/polices).
@@ -20,8 +25,10 @@ symboles (contrats/symboles) et la police des annotations (contrats/polices).
 import functools
 import json
 import logging
+import os
 import re
 import uuid as uuidlib
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
@@ -35,13 +42,16 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
 from bibliotheque import correspondance, echanges, revisions
-from bibliotheque.models import Annotation, Fichier, Lecture, Oeuvre, Partie, Profil, Setlist
+from bibliotheque import fichiers as fichiers_nas
+from bibliotheque.models import Annotation, Fichier, Lecture, Oeuvre, Partie, Profil, Pupitre, Setlist
+from importation.models import Import
 from synchro import erreurs as erreurs_api
 from synchro import fichiers as service_fichiers
 
 journal = logging.getLogger("partitions.lecteur")
 
 DOSSIER_PDFJS = "lecteur/vendor/pdfjs/"
+UUID_MODELE = "00000000-0000-4000-8000-000000000000"  # remplacé par « __UUID__ » dans les adresses du lecteur
 NOM_SYMBOLE = re.compile(r"^[a-z0-9_]+$")
 CHEMIN_SVG = re.compile(r'<path\b[^>]*\bd="([^"]+)"')
 
@@ -188,6 +198,29 @@ def fichier_pdf(request, sha256):
     return service_fichiers.servir_fichier(request, sha256)
 
 
+def _pdf_recu(imp):
+    """Le chemin absolu du PDF d'une partition reçue (import), ou None s'il n'est pas sur le disque."""
+    if imp is None or not imp.chemin_pdf:
+        return None
+    try:
+        chemin = fichiers_nas.chemin_absolu(imp.chemin_pdf)
+    except fichiers_nas.EcritureInterdite:
+        return None
+    return chemin if chemin.is_file() else None
+
+
+@api_session("GET", "HEAD")
+def import_pdf(request, uuid):
+    """Le PDF d'une partition reçue pas encore rangée (élément « fichier » d'une setlist), avec Range."""
+    chemin = _pdf_recu(Import.objects.filter(uuid=uuid).first())
+    if chemin is None:
+        return erreurs_api.reponse_erreur("fichier_introuvable", cause=f"import {uuid} sans PDF sur le disque")
+    flux = open(chemin, "rb")
+    taille = os.fstat(flux.fileno()).st_size
+    etag = f'"import-{uuid}-{taille}-{int(os.fstat(flux.fileno()).st_mtime)}"'
+    return service_fichiers.servir(request, flux, taille, etag, service_fichiers.TYPE_PDF)
+
+
 @api_session("GET", "HEAD")
 def miniature_page(request, sha256, page):
     """Miniature JPEG d'une page (0 = première), ?largeur= 200, 400, 800 ou 1600 (400 par défaut)."""
@@ -271,6 +304,38 @@ def partie_lecteur(partie):
     }
 
 
+def autres_parties(utilisateur, oeuvre):
+    """
+    Les parties lisibles de l'œuvre (ni à la corbeille, ni remplacées), dans l'ordre de la fiche, pour
+    le sélecteur du lecteur (CDC L10) : {"uuid", "libelle", "correspond", "partie"}. « correspond »
+    si la partie va à l'un des pupitres de ce compte (§7.1 : grilles, lead sheets et paroles
+    comprises) ou si elle est du même instrument que l'un d'eux (Trompette 1 pour la Trompette 2),
+    toutes formations confondues.
+    """
+    parties = list(
+        Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
+        .select_related("oeuvre", "fichier", "instrument")
+        .order_by("ordre", "id")
+    )
+    pupitres = list(Pupitre.objets_actifs.filter(utilisateur=utilisateur).select_related("instrument"))
+    instruments = {pupitre.instrument_id for pupitre in pupitres if pupitre.instrument_id}
+    return [
+        {
+            "uuid": str(partie.uuid),
+            "libelle": partie.libelle_affiche,
+            "correspond": partie.instrument_id in instruments
+            or any(correspondance.correspond(partie, pupitre) for pupitre in pupitres),
+            "partie": partie,
+        }
+        for partie in parties
+    ]
+
+
+def _selecteur(liste):
+    """La liste d'autres_parties() sans les objets Partie (pour le JSON de la page)."""
+    return [{cle: valeur for cle, valeur in entree.items() if cle != "partie"} for entree in liste]
+
+
 def _lecture(utilisateur, partie):
     """La position de lecture mémorisée (L11), avec l'uuid déterministe de l'objet Lecture."""
     identifiant = Lecture.uuid_pour(utilisateur, partie)
@@ -299,6 +364,8 @@ def _config_commune(request):
             "annotations": reverse("lecteur:api_annotations"),
             "synchro": reverse("lecteur:api_synchro"),
             "fichier": reverse("fichiers:pdf", args=["0" * 64]).replace("0" * 64, "__SHA__"),
+            "fichier_recu": reverse("fichiers:import_pdf", args=[UUID_MODELE]).replace(UUID_MODELE, "__UUID__"),
+            "partie": reverse("lecteur:partie", args=[UUID_MODELE]).replace(UUID_MODELE, "__UUID__"),
             "symboles": reverse("lecteur:symboles"),
             "police": reverse("lecteur:police"),
             "accueil": reverse("web:accueil"),
@@ -326,6 +393,7 @@ def partie(request, uuid):
             "mode": "partie",
             "partie": partie_lecteur(ligne),
             "lecture": _lecture(request.user, ligne),
+            "autres": _selecteur(autres_parties(request.user, ligne.oeuvre)),
             "retour": reverse("web:oeuvre", args=[ligne.oeuvre.uuid]),
         }
     )
@@ -336,20 +404,29 @@ def partie(request, uuid):
 def preparation_setlist(utilisateur, setlist):
     """
     Données de preparerSetlist() (navigation.mjs) : les œuvres citées (absente = purgée), « ma
-    partie » de chacune dans le contexte de la formation de la setlist (§7.2), les parties trouvées.
-    Les partitions reçues sur une tablette et pas encore rangées ne sont pas lisibles ici.
+    partie » de chacune dans le contexte de la formation de la setlist (§7.2), les parties trouvées,
+    les partitions reçues sur une tablette et pas encore rangées dont le PDF est sur le NAS
+    (« recues », lues par /fichiers/imports/<uuid>.pdf), et pour chaque œuvre les autres parties
+    proposées par le sélecteur (« autres », leurs détails dans « infos_autres », chargés seulement
+    si on les choisit).
     """
     elements = setlist.elements if isinstance(setlist.elements, list) else []
-    identifiants = set()
+    identifiants, imports = set(), {}
     for element in elements:
-        if isinstance(element, dict) and element.get("type") == "oeuvre":
-            try:
+        if not isinstance(element, dict):
+            continue
+        try:
+            if element.get("type") == "oeuvre":
                 identifiants.add(uuidlib.UUID(str(element.get("oeuvre"))))
-            except ValueError:
-                continue
+            elif element.get("type") == "fichier":
+                imports[uuidlib.UUID(str(element.get("import")))] = element.get("titre") or ""
+        except ValueError:
+            continue
     oeuvres = {}
     ma_partie = {}
     parties = {}
+    autres = {}
+    infos_autres = {}
     for oeuvre in Oeuvre.objects.filter(uuid__in=identifiants):
         cle = str(oeuvre.uuid)
         oeuvres[cle] = {"titre": oeuvre.titre, "supprime": oeuvre.supprime}
@@ -364,7 +441,40 @@ def preparation_setlist(utilisateur, setlist):
             trouvee = Partie.objects.select_related("oeuvre", "fichier", "instrument").get(pk=trouvee.pk)
             ma_partie[cle] = str(trouvee.uuid)
             parties[str(trouvee.uuid)] = partie_lecteur(trouvee)
-    return {"oeuvres": oeuvres, "maPartie": ma_partie, "parties": parties, "recues": {}}
+        liste = autres_parties(utilisateur, oeuvre)
+        autres[cle] = _selecteur(liste)
+        for entree in liste:
+            if entree["uuid"] not in parties:
+                infos_autres[entree["uuid"]] = partie_lecteur(entree["partie"])
+    recues = {}
+    for imp in Import.objects.filter(uuid__in=imports):
+        if _pdf_recu(imp) is None or not imp.nb_pages:
+            continue
+        cle = f"import:{imp.uuid}"
+        recues[str(imp.uuid)] = {
+            "uuid": cle,
+            "sha256": cle,
+            "recue": True,
+            "revision": 0,
+            "oeuvre": None,
+            "titre": imports[imp.uuid] or Path(imp.nom_origine or "").name,
+            "compositeur": "",
+            "libelle": "Partition reçue",
+            "nb_pages": imp.nb_pages,
+            "disponible": True,
+            "etat_fichier": "ok",
+            "pages": [],
+            "ordre_lecture": None,
+            "rognage_independant": False,
+        }
+    return {
+        "oeuvres": oeuvres,
+        "maPartie": ma_partie,
+        "parties": parties,
+        "recues": recues,
+        "autres": autres,
+        "infos_autres": infos_autres,
+    }
 
 
 @login_required

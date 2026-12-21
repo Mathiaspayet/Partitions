@@ -17,7 +17,7 @@
     {% for el in etat.elements %}
     <li data-uuid="{{ el.cle }}" class="element-{{ el.type }}">
       <span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span>
-      {% if el.numero %}<span class="numero">{{ el.numero }}</span>{% else %}<span class="numero vide-numero" aria-hidden="true">·</span>{% endif %}
+      {% if el.numero %}<span class="numero">{{ el.numero }}</span>{% elif el.type == "pause" %}<span class="numero sans-numero">{% icone "pause" 18 titre="Pause" %}</span>{% else %}<span class="numero sans-numero">{% icone "texte" 18 titre="Texte" %}</span>{% endif %}
       <div class="principal">
         {% if el.type == "oeuvre" and el.oeuvre %}<a class="titre" href="{% url 'web:oeuvre' el.oeuvre.uuid %}">{{ el.titre }}</a>
         {% elif el.type == "pause" %}<span class="titre">{{ el.texte|default:"Pause" }}</span>
