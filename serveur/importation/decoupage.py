@@ -1,19 +1,16 @@
 """
-Découpage d'un import en parties (architecture §5.2, §5.6.5 et §3.5).
+Découpage d'un import en œuvres et en parties (architecture §5.2 et §5.6.5).
 
     proposer(analyse, nom_fichier, *, oeuvres_connues=None) -> dict au format §5.2
-    extraire_pages(source, index_pages) -> octets d'un PDF ne contenant que ces pages
-    controler_rendu(octets_pdf) -> None, ou DecoupageImpossible si une page ne s'affiche pas
 
-La proposition est faite à partir de l'analyse (§5.1) seule : elle ne relit pas le PDF. Chaque
-segment reçoit une confiance de 0 à 1 ; elle est calibrée sur le jeu d'essai (§13) pour qu'un
-segment proposé avec une confiance d'au moins 0,9 soit juste dans au moins 98 % des cas.
+La proposition est faite à partir de l'analyse (§5.1) seule : elle ne relit pas le PDF et n'écrit
+rien. Chaque segment reçoit une confiance de 0 à 1, calibrée sur le jeu d'essai (§13) : un segment
+proposé avec une confiance d'au moins 0,9 (seuil de la validation en masse) doit être entièrement
+juste dans au moins 98 % des cas. Dans le doute, la confiance baisse : la personne vérifie.
 
-L'extraction copie les pages sans les ré-encoder (pypdf) : la rotation et le rognage proposés ne sont
-jamais écrits dans le PDF (§3.5). Rien n'est écrit sur le disque ici : l'appelant enregistre les
-octets par les fonctions partagées (bibliotheque/fichiers.py).
+L'extraction des pages à la validation (pypdf, sans ré-encodage) est faite par
+importation/services.py (§3.5).
 """
-import io
 import re
 from pathlib import PurePath
 
@@ -28,11 +25,6 @@ SEUIL_COUPURE = 0.5
 DISTANCE_COPIE = 5  # bits de différence au plus entre deux vignettes « identiques » (§5.6.5, point 7)
 TYPES_AVEC_PORTEES = ("partie", "lead_sheet", "tablature")
 TYPES_SANS_PORTEE = ("grille", "paroles")
-
-
-class DecoupageImpossible(Exception):
-    """Les pages demandées ne peuvent pas être extraites ou affichées ; message prêt à montrer."""
-
 
 # ---------------------------------------------------------------------------------------------
 # Petits outils
@@ -58,11 +50,19 @@ def _titre_sans_suite(titre):
 
 
 def titres_pareils(a, b):
-    """Deux titres lus sont le même (à une erreur d'OCR près, « (suite) » ignoré)."""
+    """
+    Deux titres lus sont le même (à une erreur d'OCR près, « (suite) » ignoré). Deux titres qui ne
+    diffèrent que par leurs numéros (« Danse hongroise n° 5 » et « n° 6 ») sont deux œuvres.
+    """
     a, b = _titre_sans_suite(a), _titre_sans_suite(b)
     if not a or not b:
         return False
-    return a == b or fuzz.ratio(a, b) >= 85
+    if a == b:
+        return True
+    numeros_a, numeros_b = re.findall(r"\d+", a), re.findall(r"\d+", b)
+    if numeros_a and numeros_b and numeros_a != numeros_b:
+        return False
+    return fuzz.ratio(a, b) >= 85
 
 
 def _cle_etiquette(etiquette):
@@ -153,8 +153,11 @@ def _segments_bruts(pages, signets):
         elif _famille(genre) != _famille(courant["genre"]):
             raison = "structure"
         elif genre == "conducteur":
-            # Point 2 : les noms à gauche des systèmes ne coupent jamais ; seul un nouveau titre le fait.
-            if page.get("titre") and courant.get("titre") and not titres_pareils(page["titre"], courant["titre"]):
+            # Point 2 : les noms à gauche des systèmes ne coupent jamais. Seul le fait un nouveau titre
+            # sur une page qui a l'air d'une première page (score de début, pas de numéro de suite) :
+            # un mot mal lu au-dessus d'un système n'ouvre pas un nouveau conducteur.
+            if page.get("titre") and courant.get("titre") and not titres_pareils(page["titre"], courant["titre"]) \
+                    and page.get("numero_page") in (None, 1) and (page.get("debut_probable") or 0.0) >= SEUIL_COUPURE:
                 raison = "titre"
         elif genre in TYPES_SANS_PORTEE:
             if index in signets or (page.get("titre") and not titres_pareils(page["titre"], courant.get("titre"))):
@@ -213,7 +216,7 @@ def _completer_segment(brut, pages, etiquette_fichier):
     if genre == "conducteur" or genre in TYPES_SANS_PORTEE:
         # Conducteur : tous les instruments ; grille et paroles : pour tout le groupe.
         return segment
-    etiquette = brut.get("etiquette")
+    etiquette = choisir_etiquette([pages[i].get("instrument") for i in range(brut["debut"], brut["fin"] + 1)])
     origine = "page" if etiquette and pages[brut["debut"]].get("instrument") else "suite"
     if etiquette is None and etiquette_fichier is not None and genre in TYPES_AVEC_PORTEES:
         etiquette = {"nom": etiquette_fichier["instrument"], "transposition": etiquette_fichier["transposition"],
@@ -228,6 +231,31 @@ def _completer_segment(brut, pages, etiquette_fichier):
         })
         brut["confiance_etiquette"] = etiquette.get("confiance", 0.0)
     return segment
+
+
+def choisir_etiquette(etiquettes):
+    """
+    Étiquette d'un segment d'après celles lues sur ses pages (None pour une page sans étiquette) :
+    l'instrument qui pèse le plus (somme des confiances, la première page comptant double, car son
+    en-tête est le plus complet), puis la lecture la plus sûre de cet instrument. Si elle n'a pas de
+    pupitre et qu'une autre lecture sûre du même instrument, même transposition, en a un (« lre
+    Clarinette » relu « 1re » sur l'en-tête courant), ce pupitre est repris.
+    """
+    lues = [(rang, e) for rang, e in enumerate(etiquettes) if e and e.get("nom")]
+    if not lues:
+        return None
+    poids = {}
+    for rang, etiquette in lues:
+        poids[etiquette["nom"]] = poids.get(etiquette["nom"], 0.0) + etiquette.get("confiance", 0.0) * (2 if rang == 0 else 1)
+    nom = max(poids, key=lambda n: (poids[n], -min(r for r, e in lues if e["nom"] == n)))
+    memes = [e for _r, e in lues if e["nom"] == nom]
+    choisie = dict(max(memes, key=lambda e: e.get("confiance", 0.0)))
+    if not choisie.get("pupitre"):
+        avec_pupitre = [e for e in memes if e.get("pupitre") and e.get("transposition") == choisie.get("transposition")
+                        and e.get("confiance", 0.0) >= 0.8]
+        if avec_pupitre:
+            choisie["pupitre"] = max(avec_pupitre, key=lambda e: e.get("confiance", 0.0))["pupitre"]
+    return choisie
 
 
 def _marquer_copies(segments, pages):
@@ -283,6 +311,14 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
             if titre and courante and titres_pareils(titre, courante["titre"]):
                 titre = None
         if courante is None or (titre and not titres_pareils(titre, courante["titre"])):
+            # Un titre déjà rencontré dans ce fichier (conducteur puis parties, page de garde puis
+            # parties) rejoint son œuvre au lieu d'en créer une seconde.
+            deja = next((o for o in oeuvres if titre and titres_pareils(titre, o["titre"])), None)
+            if deja is not None:
+                courante = deja
+                _completer_oeuvre(courante, page_titre)
+                segment["oeuvre"] = courante["cle"]
+                continue
             source = "fichier"
             if not titre:
                 titre = _titre_du_fichier(nom_fichier)
@@ -290,21 +326,22 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
                 source = (page_titre or {}).get("source_texte") or "signet"
             compositeur = (page_titre or {}).get("compositeur") or ""
             arrangeur = (page_titre or {}).get("arrangeur") or ""
-            confiance_titre = {"pdf": 0.95, "ocr": 0.8, "signet": 0.85}.get(source, 0.4)
             courante = {
                 "cle": f"o{len(oeuvres) + 1}", "existante": None, "titre": titre, "sous_titre": "",
                 "compositeur": compositeur, "arrangeur": arrangeur, "parolier": "", "genre": "", "tonalite": "",
                 "annee": None, "editeur": "",
-                "confiance": {"titre": confiance_titre, "compositeur": 0.8 if compositeur else 0.0},
+                "confiance": {"titre": 0.0, "compositeur": 0.8 if compositeur else 0.0},
                 "candidats": [],
+                "_source": source,
             }
             oeuvres.append(courante)
         else:
             # Même œuvre : on complète ce qui manquait.
-            if page_titre:
-                courante["compositeur"] = courante["compositeur"] or page_titre.get("compositeur") or ""
-                courante["arrangeur"] = courante["arrangeur"] or page_titre.get("arrangeur") or ""
+            _completer_oeuvre(courante, page_titre)
         segment["oeuvre"] = courante["cle"]
+    for oeuvre in oeuvres:
+        oeuvre["confiance"]["titre"] = _confiance_titre(oeuvre, pages)
+        oeuvre.pop("_source", None)
     for oeuvre in oeuvres:
         oeuvre["candidats"] = proposition.candidats_oeuvre(oeuvre["titre"], oeuvre["compositeur"], oeuvres_connues)
         oeuvre["existante"] = proposition.oeuvre_existante(oeuvre["candidats"])
@@ -318,12 +355,41 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
     return oeuvres
 
 
+def _completer_oeuvre(oeuvre, page_titre):
+    """Complète le compositeur et l'arrangeur d'une œuvre avec ce qu'une autre page a lu."""
+    if page_titre:
+        oeuvre["compositeur"] = oeuvre["compositeur"] or page_titre.get("compositeur") or ""
+        oeuvre["arrangeur"] = oeuvre["arrangeur"] or page_titre.get("arrangeur") or ""
+        if oeuvre["compositeur"]:
+            oeuvre["confiance"]["compositeur"] = max(oeuvre["confiance"].get("compositeur", 0.0), 0.8)
+
+
+def _confiance_titre(oeuvre, pages):
+    """
+    Confiance du titre d'une œuvre : texte du PDF 0,95, signet 0,85, nom du fichier 0,4. Lu par OCR :
+    0,8, puis 0,85 s'il est relu à l'identique sur 2 pages et 0,9 sur 3 pages ou plus (les parties
+    d'une harmonie répètent toutes le titre).
+    """
+    source = oeuvre.get("_source")
+    if source == "pdf":
+        return 0.95
+    if source == "signet":
+        return 0.85
+    if source != "ocr":
+        return 0.4
+    relus = sum(1 for page in pages if page.get("titre") and normaliser(page["titre"]) == normaliser(oeuvre["titre"]))
+    return 0.9 if relus >= 3 else 0.85 if relus == 2 else 0.8
+
+
 def _confiance_debut(brut, page):
     raison = brut["raison"]
     if raison == "structure":
         return 1.0
-    if raison in ("signet", "titre"):
+    if raison == "signet":
         return 0.95
+    if raison == "titre":
+        # Changement de titre : sûr s'il est lu dans le texte du PDF, moins s'il vient de l'OCR.
+        return 0.95 if page.get("source_texte") == "pdf" else 0.85
     if raison == "copie":
         return 0.9
     if raison == "etiquette":
@@ -349,14 +415,20 @@ def _confiances(segments, bruts, pages):
         else:
             fin = 1.0
         cle = (segment["instrument"], segment["transposition"], segment["pupitre"])
-        for index in range(segment["debut"] + 1, segment["fin"] + 1):
+        for index in range(segment["debut"], segment["fin"] + 1):
             page = pages[index]
-            if (page.get("debut_probable") or 0.0) >= 0.35:
+            if index > segment["debut"] and (page.get("debut_probable") or 0.0) >= 0.35:
                 fin = min(fin, 0.7)  # une page intérieure ressemble à un début : coupure manquée ?
             etiquette = page.get("instrument")
-            if etiquette and etiquette.get("confiance", 0) >= 0.6 and segment["type"] != "conducteur" \
-                    and _cle_etiquette(etiquette) != cle:
-                fin = min(fin, 0.6)  # une page de suite porte une autre étiquette
+            if not etiquette or etiquette.get("confiance", 0) < 0.6 or segment["type"] == "conducteur":
+                continue
+            cle_page = _cle_etiquette(etiquette)
+            if cle_page == cle:
+                continue
+            if cle_page[:2] == cle[:2] and not (cle_page[2] and cle[2]):
+                fin = min(fin, 0.85)  # pupitre lu sur une page seulement : à vérifier d'un coup d'œil
+            else:
+                fin = min(fin, 0.6)  # une page du segment porte une autre étiquette
         if segment["type"] == "conducteur":
             lecture = 0.95
         elif segment["type"] in TYPES_SANS_PORTEE:
@@ -372,131 +444,3 @@ def _confiances(segments, bruts, pages):
             if brut.get("origine_etiquette") == "suite":
                 lecture *= 0.85
         segment["confiance"] = round(max(0.0, min(lecture, debut, fin)), 3)
-
-
-# ---------------------------------------------------------------------------------------------
-# Extraction des pages (§3.5)
-# ---------------------------------------------------------------------------------------------
-
-_NOM = rb"/([^\s/\[\]()<>{}%]+)"
-_RE_DO = re.compile(_NOM + rb"\s+Do\b")
-_RE_TF = re.compile(_NOM + rb"\s+[-+]?[\d.]+\s+Tf\b")
-
-
-def _noms_utilises(donnees):
-    """Noms des XObjects (Do) et des polices (Tf) utilisés par un flux de contenu."""
-    return ({m.decode("latin-1") for m in _RE_DO.findall(donnees)},
-            {m.decode("latin-1") for m in _RE_TF.findall(donnees)})
-
-
-def _reduire_ressources(page):
-    """
-    Remplace le dictionnaire /Resources de la page par une copie qui ne garde, dans /XObject et
-    /Font, que les noms utilisés par son contenu (et par les Form XObjects sans ressources propres).
-    """
-    from pypdf.generic import DictionaryObject, NameObject
-
-    ressources = page.get("/Resources")
-    if ressources is None:
-        return
-    ressources = ressources.get_object()
-    contenu = page.get_contents()
-    if contenu is None:
-        return
-    xobjets_vus, polices = _noms_utilises(contenu.get_data())
-    xobjets_page = ressources.get("/XObject")
-    xobjets_page = xobjets_page.get_object() if xobjets_page is not None else {}
-    a_explorer = list(xobjets_vus)
-    xobjets = set()
-    while a_explorer:
-        nom = a_explorer.pop()
-        if nom in xobjets:
-            continue
-        xobjets.add(nom)
-        objet = xobjets_page.get("/" + nom)
-        objet = objet.get_object() if objet is not None else None
-        if objet is not None and objet.get("/Subtype") == "/Form" and "/Resources" not in objet:
-            # Un formulaire sans ressources propres utilise celles de la page.
-            dedans_x, dedans_f = _noms_utilises(objet.get_data())
-            a_explorer.extend(dedans_x)
-            polices |= dedans_f
-    nouvelles = DictionaryObject()
-    for cle, valeur in ressources.items():
-        if cle in ("/XObject", "/Font"):
-            garder = xobjets if cle == "/XObject" else polices
-            dictionnaire = valeur.get_object()
-            reduit = DictionaryObject()
-            for nom, objet in dictionnaire.items():
-                if nom[1:] in garder:
-                    reduit[NameObject(nom)] = objet
-            if reduit:
-                nouvelles[NameObject(cle)] = reduit
-        else:
-            nouvelles[NameObject(cle)] = valeur
-    page[NameObject("/Resources")] = nouvelles
-
-
-def extraire_pages(source, index_pages):
-    """
-    PDF (octets) qui contient seulement les pages demandées (index à partir de 0, dans l'ordre
-    donné), copiées sans ré-encodage. source : chemin ou octets du PDF d'origine, jamais modifié.
-    """
-    from pypdf import PdfReader, PdfWriter
-    from pypdf.errors import PdfReadError
-
-    try:
-        lecteur = PdfReader(io.BytesIO(source) if isinstance(source, (bytes, bytearray)) else str(source))
-        if lecteur.is_encrypted:
-            raise DecoupageImpossible(
-                "Ce PDF est protégé par un mot de passe : ses pages ne peuvent pas être copiées. "
-                "Enregistrez-le sans mot de passe, puis importez-le de nouveau."
-            )
-        ecrivain = PdfWriter()
-        nb = len(lecteur.pages)
-        for index in index_pages:
-            if not 0 <= index < nb:
-                raise DecoupageImpossible(
-                    f"La page {index + 1} n'existe pas dans ce PDF ({nb} pages). Vérifiez le découpage."
-                )
-            page = lecteur.pages[index]
-            _reduire_ressources(page)
-            ecrivain.add_page(page)
-        sortie = io.BytesIO()
-        ecrivain.write(sortie)
-        return sortie.getvalue()
-    except DecoupageImpossible:
-        raise
-    except (PdfReadError, ValueError, KeyError, TypeError) as erreur:
-        raise DecoupageImpossible(
-            "Les pages de ce PDF n'ont pas pu être copiées : le fichier semble abîmé. "
-            "Vérifiez qu'il s'ouvre sur l'ordinateur, puis importez-le de nouveau."
-        ) from erreur
-
-
-def controler_rendu(octets_pdf, echelle=0.3):
-    """
-    Affiche chaque page une fois avec PDFium (le moteur de l'appli Android) ; lève
-    DecoupageImpossible, avec le numéro de la page, si l'une d'elles ne s'affiche pas (§3.5).
-    """
-    import pypdfium2 as pdfium
-
-    try:
-        document = pdfium.PdfDocument(octets_pdf)
-    except pdfium.PdfiumError as erreur:
-        raise DecoupageImpossible(
-            "Le PDF fabriqué pour cette partie ne s'ouvre pas. Vérifiez le fichier d'origine, puis recommencez."
-        ) from erreur
-    try:
-        for index in range(len(document)):
-            try:
-                page = document[index]
-                page.render(scale=echelle, grayscale=True).close()
-                page.close()
-            except pdfium.PdfiumError as erreur:
-                raise DecoupageImpossible(
-                    f"La page {index + 1} de cette partie ne s'affiche pas. "
-                    "Retirez-la du découpage ou vérifiez le fichier d'origine."
-                ) from erreur
-    finally:
-        document.close()
-

@@ -2988,6 +2988,55 @@
     "pupitre": "",
     "cle": "percussion"
    }
+  },
+  {
+   "texte": "lire Clarinette en Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "lire Trompette Sib",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "HorninF1&2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "TrumpetinBb2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "ClarinetteSib1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Allegromoderato",
+   "attendu": null
   }
  ]
 }

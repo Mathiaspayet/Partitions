@@ -7,6 +7,8 @@ Rapprochement d'une proposition d'import avec la bibliothèque (architecture §5
 - partie_remplacee : la partie existante dont un segment serait la nouvelle version (même œuvre,
   même instrument, même transposition, même pupitre, même type).
 
+Les œuvres connues peuvent être des objets Oeuvre (queryset ou liste) ou des dictionnaires
+{"uuid", "titre", "compositeur", "arrangeur"[, "sous_titre"]} (c'est ce que passe services.py).
 Ces fonctions ne font que lire la base : rien n'est créé ni modifié ici.
 """
 from rapidfuzz import fuzz
@@ -34,12 +36,23 @@ def _ressemblance_noms(a, b):
     return max(fuzz.token_set_ratio(a, b), fuzz.ratio(a, b)) / 100
 
 
+def _champ(oeuvre, nom):
+    """Champ d'une œuvre connue, objet Oeuvre ou dictionnaire ("" s'il manque)."""
+    if isinstance(oeuvre, dict):
+        valeur = oeuvre.get(nom)
+    else:
+        valeur = getattr(oeuvre, nom, None)
+    return "" if valeur is None else valeur
+
+
 def score_oeuvre(titre, compositeur, oeuvre):
     """Score de 0 à 1 entre un titre (et compositeur) lus et une œuvre connue."""
-    score_titre = _ressemblance(titre, oeuvre.titre)
-    if oeuvre.sous_titre:
-        score_titre = max(score_titre, _ressemblance(titre, f"{oeuvre.titre} {oeuvre.sous_titre}"))
-    score_compositeur = _ressemblance_noms(compositeur, oeuvre.compositeur)
+    titre_connu = _champ(oeuvre, "titre")
+    score_titre = _ressemblance(titre, titre_connu)
+    sous_titre = _champ(oeuvre, "sous_titre")
+    if sous_titre:
+        score_titre = max(score_titre, _ressemblance(titre, f"{titre_connu} {sous_titre}"))
+    score_compositeur = _ressemblance_noms(compositeur, _champ(oeuvre, "compositeur"))
     if score_compositeur is None:
         return round(score_titre, 3)
     return round(0.8 * score_titre + 0.2 * score_compositeur, 3)
@@ -48,18 +61,19 @@ def score_oeuvre(titre, compositeur, oeuvre):
 def candidats_oeuvre(titre, compositeur, oeuvres_connues, limite=NB_CANDIDATS):
     """
     Œuvres connues qui ressemblent au titre lu, de la plus proche à la moins proche :
-    [{"uuid", "titre", "compositeur", "score"}]. oeuvres_connues : queryset ou liste d'Oeuvre (None = aucune).
+    [{"uuid", "titre", "compositeur", "score"}]. oeuvres_connues : queryset ou liste d'Oeuvre, ou liste
+    de dictionnaires (None = aucune).
     """
     if not titre or oeuvres_connues is None:
         return []
     candidats = []
     for oeuvre in oeuvres_connues:
-        if getattr(oeuvre, "supprime", False):
+        if _champ(oeuvre, "supprime") or not _champ(oeuvre, "uuid"):
             continue
         score = score_oeuvre(titre, compositeur, oeuvre)
         if score >= SCORE_MIN_CANDIDAT:
-            candidats.append({"uuid": str(oeuvre.uuid), "titre": oeuvre.titre, "compositeur": oeuvre.compositeur,
-                              "score": score})
+            candidats.append({"uuid": str(_champ(oeuvre, "uuid")), "titre": _champ(oeuvre, "titre"),
+                              "compositeur": _champ(oeuvre, "compositeur"), "score": score})
     candidats.sort(key=lambda c: (-c["score"], normaliser(c["titre"])))
     return candidats[:limite]
 
