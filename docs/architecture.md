@@ -318,7 +318,12 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   - `Ensemble` → ses pupitres, répertoires et choix de partie ;
   - `Setlist` → rien.
 - `restaurer(objet)` : toutes les lignes du lot de l'objet repassent à `supprime=False`,
-  `lot_suppression=None`, `suppression_directe=False`, avec de nouvelles révisions.
+  `lot_suppression=None`, `suppression_directe=False`, avec de nouvelles révisions. Les parents encore
+  à la corbeille dans un **autre** lot (partie supprimée seule, puis son œuvre) sont restaurés d'abord,
+  avec leur lot. Une ligne qu'une contrainte d'unicité empêche de revenir (homonyme actif créé
+  entre-temps) reste à la corbeille, sans écraser l'autre.
+- Une setlist n'a pas de parent : sa formation n'est qu'une référence (formation à la corbeille :
+  setlist inchangée ; formation purgée : `ensemble = null`).
 - Une suppression faite par l'utilisateur sur un petit objet (annotation gommée, favori retiré, choix
   retiré) a son propre lot, `suppression_directe=True`. Ces pierres tombales ne sont **jamais purgées
   seules** : elles ne disparaissent qu'avec la ligne qu'elles désignent (ci-dessous).
@@ -330,7 +335,13 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   `seuil = max(seuil actuel, plus haute révision des lignes effacées)` dans
   `Reglage("plus_ancienne_revision_conservee")` ; on supprime les lignes, dépendants d'abord (aucun
   `PROTECT` ne doit se déclencher ; s'il se déclenche, toute la transaction est annulée). Les lignes `Fichier`
-  restent (chemin sous `Corbeille/`) et ne comptent plus comme doublons.
+  restent (chemin sous `Corbeille/`) et ne comptent plus comme doublons ; un PDF déjà absent du disque
+  est seulement marqué. Une ancienne version de partie encore active dont la version suivante est
+  purgée n'est pas effacée : son `remplacee_par` passe à la version suivante encore là, sinon `null`
+  (elle redevient la version courante, avec ses annotations).
+- Le conteneur `app` voit la bibliothèque en lecture seule : le bouton « Vider la corbeille » planifie
+  la tâche `vider_corbeille` (`{"par": <pk du compte>, "lots": corbeille.lots_a_vider()}`), exécutée
+  par le worker ; seuls les lots affichés au moment de la confirmation sont effacés.
 - Un élément de setlist qui désigne une œuvre à la corbeille reste dans la liste et s'affiche
   « (à la corbeille) » ; une œuvre purgée s'affiche « (œuvre supprimée) ».
 
@@ -720,7 +731,8 @@ Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
 3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
    (en mode `complet`, seulement les objets non supprimés).
 4. Fusionner, trier par révision, garder les `limite` premiers (`limite` ≤ 1000, défaut 500), et
-   cesser d'en ajouter dès que la réponse dépasse 2 Mo (au moins un objet).
+   cesser d'en ajouter avant qu'un objet fasse dépasser 2 Mo à la réponse (le premier objet passe
+   toujours, même plus gros). Une réponse `reinitialiser: true` a `revision: 0`.
 5. Si des objets ont été écartés à l'étape 4 : `encore = true`, `revision` = révision du dernier objet
    gardé. Sinon : `encore = false`, `revision = plafond`.
 
@@ -781,10 +793,14 @@ Limites : au plus 200 changements et 1 Mo par requête ; au-delà, 413 et la tab
 **6.4.3 Traitement** (`bibliotheque/echanges.py`), dans l'ordre, **une transaction par changement** ;
 une exception sur un changement donne `refuse` `erreur_serveur` pour ce changement seulement, jamais une
 erreur 500 pour tout le lot. La réponse contient **toujours** `objet` (version serveur finale) sauf pour
-une suppression d'objet inconnu.
+une suppression d'objet inconnu (et, forcément, pour un changement refusé sur un uuid que le serveur
+n'a pas). Chaque refus est noté dans `Historique` (`action = "rejet"`, le changement complet dans
+`details`) ; chaque écriture d'une setlist a sa ligne d'historique (avec son `id_changement`) ; chaque
+envoi a une ligne de bilan (`action = "synchro"`).
 1. Validation (type, champs, tailles, propriétaire) → sinon `refuse`.
 2. Ligne connue et `dernier_changement == id_changement` → `applique` avec la révision actuelle, rien
-   n'est écrit (renvoi idempotent).
+   n'est écrit (renvoi idempotent). Pour une setlist, un `id_changement` déjà noté dans son historique
+   compte aussi comme déjà appliqué (renvoi après l'écriture d'un autre appareil : pas de seconde copie).
 3. uuid inconnu :
    - `supprime: true` → `applique`, rien n'est créé ;
    - type `partie` → `refuse` `objet_efface` ;
@@ -793,8 +809,14 @@ une suppression d'objet inconnu.
    - un parent est à la corbeille → création avec `supprime=True`, `suppression_directe=False`, dans le
      lot du parent (la restauration du parent la rendra) ;
    - sinon création avec l'uuid fourni (y compris une setlist purgée puis modifiée hors ligne).
+   Précisions : une **modification** (`base` non vide ou `base_revision` > 0) d'un uuid inconnu est
+   refusée `objet_efface` : la recréer avec ses seuls champs modifiés perdrait les autres ; la tablette
+   la renvoie en entier comme création (§12.3 règle 4). Une création à qui manque un champ obligatoire
+   (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
+   refusée `changement_invalide`.
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
-   révision ni historique.
+   révision ni historique. Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
+   sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -814,8 +836,14 @@ une suppression d'objet inconnu.
    - Le perdant est noté dans `Historique` (`action = "conflit"`, les deux versions dans `details`).
    - **Setlist** : s'il y a eu un champ en conflit, la version perdante complète est recréée comme une
      nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
-     nouvel uuid. Rien n'est perdu et les deux tablettes la voient.
-7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée.
+     nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
+     qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
+     l'historique). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     au lieu de `parent_efface`.
+7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
+   (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu
+   sur tous ses champs n'écrit que `dernier_changement` (nouvelle révision, contenu inchangé), pour que
+   son renvoi soit reconnu à l'étape 2.
    Statut `conflit` si au moins un champ reçu a perdu ou si la suppression reçue a été refusée ; sinon
    `applique`.
 
@@ -1059,11 +1087,13 @@ noms et préfixes.
 # bibliotheque/historique.py
 tracer(action, objet, *, par, via, resume, details=None, appareil=None)
 # bibliotheque/corbeille.py
-mettre_a_la_corbeille(objet, *, par, via) ; restaurer(objet, *, par, via) ; vider_corbeille(*, par)
+mettre_a_la_corbeille(objet, *, par, via, appareil=None) -> lot ; restaurer(objet, *, par, via, appareil=None) -> n
+vider_corbeille(*, par, lots=None) -> {"lignes", "fichiers", "seuil"} ; lots_a_vider()   # tâche « vider_corbeille »
 # bibliotheque/revisions.py
 prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
 tirer(depuis, limite, complet=False) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
+serialiser(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
 # bibliotheque/fichiers.py
 ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
 deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
@@ -1077,17 +1107,17 @@ planifier(type, parametres, priorite=5)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/setlists.py
-enregistrer_setlist(donnees, *, par, via)
+enregistrer_setlist(donnees, *, par, via, appareil=None)   # lève SetlistInvalide
+remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
-remplacer_partie(ancienne, nouveau_fichier, *, par, via)
+remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
-`corbeille`, `echanges`, `setlists` et `parties` existent avec leur signature et lèvent
-`NotImplementedError` jusqu'à ce que leur module les écrive. Chaque fonction trace dans l'historique
+le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists` et `parties`. Chaque fonction trace dans l'historique
 (qui, quand, d'où). Le web, l'API, le lecteur web, le
 connecteur et le worker n'écrivent que par elles.
 
@@ -1100,7 +1130,8 @@ connecteur et le worker n'écrivent que par elles.
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
-  (`bibliotheque.taches.TYPES_PREVUS`).
+  (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire déclaré dans
+  `bibliotheque/corbeille.py`, §4.0.5).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -1260,7 +1291,12 @@ contre un vrai serveur Django lancé par `ci/serveur_de_test.sh`, avec tous les 
    localement depuis l'ancienne `donnees_base` sont réappliqués sur `objet.donnees`, puis `donnees_base`
    et `revision_base` prennent `objet` ; la ligne reste en attente. `refuse` : le changement quitte la
    file pour la table locale `rejets`, visible dans l'état de la synchro et jamais effacée sans action
-   humaine.
+   humaine. Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
+   créer (§6.4.1 ; annotations, favoris, choix, lectures : seulement les siens) : la ligne reste en
+   attente et repart **en entier** comme une création (`base_revision: null`, `base` absente, nouvel
+   `id_changement`) ; si cette création est refusée à son tour (`parent_efface`…), elle va dans `rejets`.
+   De même, une ligne en attente gardée par une réinitialisation (§6.3 étape 3) alors qu'elle est
+   absente du serveur repart comme une création.
 5. **Tirage** : pour une ligne en attente, ne toucher ni à ses données, ni à `revision_base`, ni à
    `donnees_base`, et ne pas l'effacer sur `supprime: true` ; c'est l'envoi suivant qui déclenche la
    fusion côté serveur. Une ligne non en attente n'est remplacée que si la révision reçue dépasse sa

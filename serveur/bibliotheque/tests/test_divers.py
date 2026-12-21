@@ -1,4 +1,4 @@
-"""Historique, file de tâches, miniatures, fonctions encore à écrire et filtre du journal."""
+"""Historique, file de tâches, miniatures et filtre du journal."""
 import io
 import logging
 from unittest import mock
@@ -7,7 +7,7 @@ from django.test import SimpleTestCase, TestCase
 from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas
 
-from bibliotheque import corbeille, echanges, fichiers, historique, miniatures, parties, setlists, taches
+from bibliotheque import fichiers, historique, miniatures, taches
 from bibliotheque.models import Fichier, Historique, Tache
 from config import journal
 
@@ -125,24 +125,6 @@ class MiniaturesTests(DossiersTemporaires, TestCase):
         fichiers.supprimer_technique(miniatures.dossier_cache())
         self.assertFalse(chemin.exists())
         self.assertTrue(miniatures.miniature(self.fichier.sha256, 0, 200).exists())
-
-
-class FonctionsAEcrireTests(SimpleTestCase):
-    """Le socle déclare les signatures ; les modules suivants les écrivent (et retirent ce test)."""
-
-    def test_chaque_bouchon_le_dit(self):
-        appels = [
-            lambda: corbeille.mettre_a_la_corbeille(None, par=None, via="web"),
-            lambda: corbeille.restaurer(None, par=None, via="web"),
-            lambda: corbeille.vider_corbeille(par=None),
-            lambda: echanges.tirer(0, 100),
-            lambda: echanges.appliquer_changements([], utilisateur=None, appareil=None, via="tablette", horloge_envoi=None),
-            lambda: setlists.enregistrer_setlist({}, par=None, via="web"),
-            lambda: parties.remplacer_partie(None, None, par=None, via="web"),
-        ]
-        for appel in appels:
-            with self.assertRaises(NotImplementedError):
-                appel()
 
 
 class JournalTests(SimpleTestCase):
