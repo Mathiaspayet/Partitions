@@ -646,6 +646,19 @@ et un rognage d'affichage et un point touché, le point normalisé attendu. Les 
 | `symbole` | `{"x": …, "y": …, "symbole": "<nom>", "taille": 0.04, "couleur": "#000000"}` ; (x, y) = centre ; `taille` = hauteur en fraction de la largeur ; dessins dans `contrats/symboles/<nom>.svg` (viewBox 0 0 100 100), seule source pour Kotlin, web et Python ; noms : `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`, `crescendo`, `decrescendo`, `respiration`, `point_orgue`, `accent`, `regard`, `fleche_haut`, `fleche_bas`, `cercle`, `doigte_1` … `doigte_5`, `diese`, `bemol`, `becarre` |
 | `lien` | `{"x": …, "y": …, "largeur": …, "hauteur": …, "cible_page": 3, "cible_y": 0.4, "libelle": "D.S."}` ; (x, y) = coin haut gauche ; `largeur` en fraction de la largeur, `hauteur` en fraction de la hauteur ; `cible_y` est une ordonnée du repère de lecture de la page cible (§5.3), utilisée en défilement |
 
+**Rendu à l'écran** (tablette, `annotations/Peintre.kt`, et lecteur web, `lecteur/annotations.mjs`, à
+l'identique) : chaque point d'un trait ou d'un surligneur suit la page (rotation d'affichage comprise) ;
+pour un texte ou un symbole, seul le point d'ancrage suit la page, le dessin reste droit à l'écran.
+Texte : corps de police = hauteur de ligne / 1,362 (ascendante + descendante de Noto Sans), ligne de
+base de la ligne n à (n × hauteur + 1,069 × corps) sous (x, y), lignes séparées par `\n`. Lien : cadre
+pointillé et libellé. Ordre : les annotations de l'autre compte d'abord (lecture seule, opacité × 0,45),
+puis les miennes ; dans chaque couche, les surligneurs sous le reste. Sur liseuse (§12.9), une couleur
+venue d'ailleurs est affichée en noir, ou en gris #555555 si elle est grise ou claire (luminance ≥ 0,5) ;
+un surligneur en gris ; l'annotation garde sa couleur. *Écart connu* : l'export PDF
+(`web/pdf/dessin.py`) prend corps = interligne / 1,2, ligne de base à 0,8 interligne et fait tourner le
+texte avec la page ; il devra s'aligner sur ces règles (la gomme et la sélection mesurent le texte
+avec elles).
+
 ### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
 
 Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV), seuil
@@ -1898,6 +1911,42 @@ des contrats font foi pour les cas limites résumés ici).
   `TOOL_TYPE_FINGER` tourne les pages.
 - Le SDK Onyx n'est instancié que derrière l'interface, jamais dans les tests Robolectric. En CI,
   `gradle/actions/setup-gradle` (cache) évite de casser si `repo.boox.com` est indisponible.
+- Choix de la saisie : `Fabriques.typeSaisie(Build.MANUFACTURER, Build.BRAND)` (`Appareil.estOnyx`)
+  → `SaisieOnyx` ou `SaisieJetpackInk` ; les deux posent une couche transparente sur
+  `android.R.id.content` (`SaisieParCouche`) qui ne garde que les touchers d'encre (`RoutageSaisie`) et
+  rend les autres à Compose. Paume ignorée : doigt posé moins de 600 ms après que le stylet a été vu
+  (survol ou contact), ou très grande surface de contact. Sans Jetpack Ink (échec au démarrage), la
+  couche dessine elle-même le trait (`SaisieSimple`).
+- **Contrat lecteur ↔ annotations** (`annotations/`) :
+  - `CalqueAnnotations(page, modifier, verrouille)` (signature du socle inchangée) occupe **toute la vue
+    de lecture** (même origine que `PageAffichee`) ; il dessine les annotations de sa page, rognées à
+    `rectangleEcran`. Outil fermé, il ne prend aucun toucher. Stylo et surligneur passent par la
+    saisie ; gomme, sélection (lasso, glisser le cadre), texte, symboles et lien sont des gestes
+    Compose du calque, sur la page seulement. En « stylet seulement », le doigt n'est jamais pris.
+  - Les gestes du lecteur (tourner la page, suivre un lien) sont posés sur la boîte qui contient pages
+    et calques (un **parent** du calque, qui reçoit les touchers après lui) et ignorent les touchers
+    consommés (`detectTapGestures`, `detectDragGestures` le font).
+  - Le calque gère **lui-même** la saisie au stylet par `ServiceAnnotations.de(conteneur)` (un par
+    `Conteneur`) : attachée à la vue à la première page affichée, détachée à la dernière, active
+    seulement avec un outil d'écriture, hors scène, sans menu ni formulaire ouvert ; zone = réunion des
+    pages affichées, barre d'outils en exclusion. Elle est coupée 300 ms à chaque commande de
+    `conteneur.bus` (pédale, touches). Le lecteur appelle `couper()` avant un tourne-page qu'il décide
+    lui-même (balayage, zone touchée), et `menu(cle, true/false)` autour de ses menus et dialogues.
+  - Liens de saut : `Liens.aLaPosition(annotations, page, x, y, moi, autreCompte)` → `LienTouche(uuid,
+    ciblePage, cibleY, libelle)` (le dernier dessiné l'emporte) ; `Liens.dePage(…)` les liste.
+  - Barre d'outils : affichée par le calque le plus à gauche (outil fermé : un bouton « Annoter »),
+    sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
+    bas », réglage de module `annotations.barre`), et à l'opposé d'un formulaire de texte ou de lien
+    ouvert. Ces formulaires vivent dans la barre : aucune fenêtre surgissante. Rien en scène, où
+    l'outil revient à « aucun ».
+  - Annuler / Rétablir : 100 pas, pour la partie affichée (vidé quand elle ne l'est plus) ; annuler une
+    suppression recrée l'annotation sous un **nouvel** uuid (une suppression peut déjà être partie au
+    NAS, où l'uuid est à la corbeille). Toute écriture passe par
+    `conteneur.ecritures` (un objet synchronisable par annotation) ; tablette pas appairée : rien n'est
+    écrit et `gardien.signaler()` dit quoi faire.
+  - Les dessins des symboles et la police sont copiés de `contrats/` dans les assets de l'APK
+    (`contrats/symboles/*.svg`, `contrats/polices/NotoSans-Regular.ttf`) par la tâche Gradle
+    `copierDessins` : une seule source.
 
 ### 12.9 Profil e-ink
 
@@ -1908,7 +1957,8 @@ des contrats font foi pour les cas limites résumés ici).
   `AnimatedVisibility` ni `Crossfade` (un simple `if`) ; navigation sans transition ; pas d'indicateur
   indéterminé (texte fixe « Synchronisation… ») ; horloge mise à jour une fois par minute ; palette
   #000000, #FFFFFF, #555555, #AAAAAA, élévation 0, bordures de 2 dp ; listes par pages avec boutons plutôt
-  qu'un défilement lancé ; stylo en noir et gris seulement.
+  qu'un défilement lancé ; stylo en noir et gris seulement (surligneur gris) ; annotations venues
+  d'ailleurs affichées en noir ou gris (§5.5).
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,
@@ -1968,7 +2018,10 @@ des contrats font foi pour les cas limites résumés ici).
 - **Nouvelle version d'une partie** : à la première ouverture de la nouvelle version, si l'utilisateur
   avait des annotations sur l'ancienne, le lecteur propose « Reprendre mes N annotations de l'ancienne
   version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
-  de pages sont signalées).
+  de pages sont signalées). L'ancienne version est la plus proche, en remontant les `remplacee_par`, qui
+  porte des annotations à moi. Le bandeau (`PropositionReprise`) est affiché par le calque de la première
+  page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
+  `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ».
 - **Mise à jour de l'appli** : à chaque synchro, si `version_code > BuildConfig.VERSION_CODE`, l'APK est
   téléchargé dans `filesDir/maj/partitions-<code>.apk` (reprise par `Range`) et son SHA-256 vérifié. Un
   bandeau discret « Mise à jour disponible » apparaît seulement dans l'écran Bibliothèque, jamais dans le
@@ -2018,7 +2071,7 @@ par le socle) :
 |---|---|---|
 | racine, `commun/`, `donnees/`, `reglages/`, `pdf/`, `ui/theme/`, `ui/composants/`, `ui/navigation/`, `ui/RacinePartitions.kt` | socle | `AppliPartitions`, `ActivitePrincipale`, `Conteneur`, interfaces communes, Room, DataStore, coffre du jeton, `MoteurPdf`, thème, composants, routes |
 | `lecture/` | lecture | `EcranLecture` (provisoire) |
-| `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)` (provisoire, vide), `Fabriques` (`saisie()` → `SaisieNulle`, `rafraichisseur()` → `RafraichisseurNul`) |
+| `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)`, `Fabriques` (`saisie()` → `SaisieOnyx` ou `SaisieJetpackInk`, `rafraichisseur()` → selon le profil d'écran) ; ajoutés par le module : `ServiceAnnotations`, `BarreAnnotations`, `PropositionReprise`, `Liens` (§12.8) |
 | `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) |
 | `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
 | `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
