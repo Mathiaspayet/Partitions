@@ -12,7 +12,17 @@ les pages de chaque partie (« Clarinette en Si♭ 1 : pages 3 à 4 »).
 
 Quand tout est juste, cliquez sur **Valider** : les parties sont rangées dans la bibliothèque.
 Les imports dont Partitions est très sûr peuvent être validés d'un coup (« Valider les imports sûrs ») ;
-le seuil de confiance se règle dans **Réglages**.
+le seuil de confiance se règle dans **Réglages**. Un import qui remplacerait une partie déjà dans la
+bibliothèque (« Nouvelle version d'une partie existante ? ») n'est jamais validé d'un coup : ce
+choix se vérifie toujours à l'œil.
+
+## Nouvelle version d'une partie
+
+Quand le morceau est déjà dans la bibliothèque, Partitions peut proposer que la partie importée
+remplace la partie existante (« Nouvelle version d'une partie existante ? »). Si c'est en fait un
+autre arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
+existantes ne sont alors pas touchées. Un arrangeur différent de celui du morceau connu n'est jamais
+rattaché tout seul : Partitions vous laisse choisir.
 
 ## Après coup
 

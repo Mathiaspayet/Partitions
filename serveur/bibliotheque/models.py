@@ -331,7 +331,10 @@ class Fichier(models.Model):
 
     @property
     def chemin_absolu(self):
-        return settings.PARTITIONS_BIBLIOTHEQUE / self.chemin
+        """Le chemin réel sur le disque (un dossier écrit en NFD depuis un Mac est retrouvé, §3.1)."""
+        from bibliotheque import fichiers
+
+        return fichiers.chemin_absolu(self.chemin)
 
 
 class Partie(Synchronisable):

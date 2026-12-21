@@ -46,9 +46,16 @@ from .etiquettes import corriger_alterations, lire_etiquette
 VERSION = 1
 PPP_ANALYSE = 150
 PPP_OCR = ocr.PPP_OCR
+# Plafond d'une image rendue (pixels) : une page A2 à 300 ppp (35 Mpx) passe, une page démesurée est
+# rendue moins finement (ppp_plafonne), pour que la mémoire du worker reste bornée.
+PIXELS_MAX_RENDU = 36_000_000
 LONGUEUR_TEXTE_MAX = 4000
 SEUIL_RETRAIT = 0.03  # retrait du premier système (fraction de la largeur) qui signale un début (§5.6.5)
 CONFIANCE_TITRE_OCR = 0.75  # confiance d'OCR minimale d'un bloc pour en faire un titre
+# PDFium garde en mémoire les images de chaque page lue tant que le document reste ouvert (1,7 Mo par
+# page d'un scan à 300 ppp) : le document est refermé puis rouvert toutes les PAGES_PAR_OUVERTURE pages,
+# pour que la mémoire d'un gros scan (Real Book de 400 pages) ne grandisse pas avec sa taille.
+PAGES_PAR_OUVERTURE = 20
 PAGES_PAR_APPEL_OCR = 8  # bandes de plusieurs pages envoyées ensemble à Tesseract…
 PIXELS_PAR_APPEL_OCR = 6_000_000  # … dans la limite de 6 millions de pixels par appel
 
@@ -1164,7 +1171,21 @@ class _Page:
     moities: tuple = None  # page double : abscisse (fraction) de la bande blanche du milieu
 
 
+def ppp_plafonne(largeur_pt, hauteur_pt, ppp):
+    """
+    La résolution de rendu d'une page, abaissée si l'image dépasserait PIXELS_MAX_RENDU : une page
+    démesurée (affiche, photo qui déclare une taille physique d'un mètre) est rendue moins finement
+    plutôt que de dépasser la mémoire du worker. Une page A2 à 300 ppp passe encore entière.
+    """
+    pixels = max(1.0, largeur_pt * ppp / 72) * max(1.0, hauteur_pt * ppp / 72)
+    if pixels <= PIXELS_MAX_RENDU:
+        return ppp
+    return ppp * math.sqrt(PIXELS_MAX_RENDU / pixels)
+
+
 def _image_page(page, ppp):
+    largeur_pt, hauteur_pt = page.get_size()
+    ppp = ppp_plafonne(largeur_pt, hauteur_pt, ppp)
     return page.render(scale=ppp / 72, grayscale=True).to_pil().convert("L")
 
 
@@ -1297,8 +1318,10 @@ def _premiere_passe(document, index, rotation_precedente):
     textpage = page.get_textpage()
     try:
         largeur_pt, hauteur_pt = page.get_size()
-        largeur_px = max(1, int(round(largeur_pt * PPP_ANALYSE / 72)))
-        hauteur_px = max(1, int(round(hauteur_pt * PPP_ANALYSE / 72)))
+        # Même résolution que l'image de la page (_image_page), plafond compris.
+        ppp_analyse = ppp_plafonne(largeur_pt, hauteur_pt, PPP_ANALYSE)
+        largeur_px = max(1, int(round(largeur_pt * ppp_analyse / 72)))
+        hauteur_px = max(1, int(round(hauteur_pt * ppp_analyse / 72)))
         caracteres = caracteres_pdf(page, textpage, largeur_px, hauteur_px)
     finally:
         textpage.close()
@@ -1905,6 +1928,9 @@ def analyser(chemin_pdf, *, rappel_progression=None):
         en_attente = []
         rotation_precedente = None
         for index in range(total):
+            if index and index % PAGES_PAR_OUVERTURE == 0:
+                document.close()  # vide le cache de PDFium (voir PAGES_PAR_OUVERTURE)
+                document = _ouvrir(str(chemin_pdf))
             try:
                 etat, _image300, page = _premiere_passe(document, index, rotation_precedente)
             except pdfium.PdfiumError as erreur:

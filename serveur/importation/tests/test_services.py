@@ -195,10 +195,11 @@ class ArriveeTests(ImportsDEssai, TestCase):
         from pypdf import PdfReader
 
         lecteur = PdfReader(str(fichiers.chemin_absolu(groupe.chemin_pdf)))
-        largeurs = [round(float(page.mediabox.width)) for page in lecteur.pages]
-        self.assertEqual(len(largeurs), 3)
-        self.assertLess(largeurs[0], largeurs[1])
-        self.assertLess(largeurs[1], largeurs[2])
+        # Chaque photo est posée sur une page A4 (§3.5) : l'ordre se lit à la taille de l'image insérée.
+        largeurs = [
+            int(next(iter(page["/Resources"]["/XObject"].values())).get_object()["/Width"]) for page in lecteur.pages
+        ]
+        self.assertEqual(largeurs, [10, 20, 30])
         # Les photos d'origine sont gardées telles quelles.
         for original in groupe.originaux:
             nom = Path(original["chemin"]).name
@@ -501,7 +502,9 @@ class PropositionTests(ImportsDEssai, TestCase):
 
     def test_un_doublon_ne_se_reprend_pas_et_un_import_valide_ne_s_ecarte_pas(self):
         imp = self.import_a_verifier()
-        Import.objects.filter(pk=imp.pk).update(etat=Import.Etat.ECARTE, doublon_de=Fichier.objects.create(sha256="a" * 64, chemin="x.pdf", taille=1, mtime=0, nb_pages=1))
+        # Le doublon existe toujours (même contenu dans la bibliothèque) : l'import ne se reprend pas.
+        meme_contenu = Fichier.objects.create(sha256=imp.originaux[0]["sha256"], chemin="x.pdf", taille=1, mtime=0, nb_pages=1)
+        Import.objects.filter(pk=imp.pk).update(etat=Import.Etat.ECARTE, doublon_de=meme_contenu)
         imp.refresh_from_db()
         with self.assertRaises(services.PropositionInvalide):
             services.reprendre(imp, par=None, via="web")

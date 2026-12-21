@@ -153,9 +153,20 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   ignorerait le dossier), au plus 200 octets UTF-8, nom vide → « Sans titre », noms réservés de
   Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) suivis de « - ». Un nom déjà
   pris sous une autre forme Unicode (NFD d'un Mac) compte comme pris.
+- **NFC en base, nom réel sur le disque.** Sous Linux, « é » en NFC et en NFD sont deux noms
+  différents. La base et les comparaisons gardent la forme NFC, mais un chemin qui désigne un fichier
+  ou un dossier **déjà sur le disque** n'est jamais normalisé : `fichiers.chemin_absolu(chemin_rel)`
+  suit le chemin élément par élément et prend, pour chacun, le nom tel qu'il existe (NFC ou NFD) ;
+  `fichiers.relatif()` et le dépôt notent toujours la forme NFC ; `deplacer()` prend un chemin absolu
+  tel quel. `Fichier.chemin_absolu` passe par `fichiers.chemin_absolu`. Ainsi un fichier déposé, un
+  dossier d'œuvre ou un fichier rangé à la main depuis un Mac (NFD) est importé, validé et vérifié
+  comme les autres.
 - `Bibliothèque/` est tenue par l'appli : on n'y range rien à la main. Un fichier déplacé à la main
   est retrouvé par son empreinte (§10.4), son chemin est mis à jour (tracé), et la tâche
-  `renommer_fichiers` suivante le remet à sa place standard.
+  `renommer_fichiers` suivante le remet à sa place standard, **même s'il a été retrouvé hors de
+  `Bibliothèque/`** (`Corbeille/` après une restauration de la base, `Exports/`, dossier créé à la
+  racine). Seules exceptions : un fichier retrouvé dans `Originaux/` est **copié** à sa place (un
+  fichier de `Originaux/` ne bouge jamais) et un fichier posé dans `À importer/` est laissé au dépôt.
 - `index-bibliotheque.csv` : UTF-8 avec BOM, séparateur `;`, colonnes
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
   Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
@@ -200,38 +211,67 @@ Toute exploration (dépôt, import d'un dossier, vérification, recherche par em
 cette fonction. Elle ignore : les dossiers dont le nom commence par `@`, `#`, `.` ou `_` ; les fichiers
 `._*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*`, `*.tmp`, `*.part`, `*.partitions-partiel` ; et,
 pour l'import, toute extension autre que `.pdf .jpg .jpeg .png .heic .heif` (casse indifférente).
-Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
+Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé. Paramètre facultatif
+`ignorer(dossier)` : un sous-dossier pour lequel il renvoie vrai n'est pas parcouru (l'import d'un
+dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 
 ### 3.4 Arrivée des fichiers
 
 - **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s. Un
   fichier est pris quand sa taille et sa date de modification sont identiques à deux passages de suite
-  et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`,
-  puis un `Import` (source `depot`) est créé. Le nom du sous-dossier est proposé comme titre si
+  et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`
+  et, dans la même transaction que la mise à jour de la base, l'`Import` (source `depot`) est créé
+  avec sa tâche `recevoir_arrivee` (voir plus bas). Le nom du sous-dossier est proposé comme titre si
   l'en-tête n'en donne pas. Un renommage refusé (fichier verrouillé par SMB) est réessayé au passage
   suivant. Les sous-dossiers vides restent.
 - **Envois par l'appli web ou la tablette** : l'app écrit le fichier dans `<DONNEES>/arrivees/<uuid>/<nom>`
   (elle ne voit la bibliothèque qu'en lecture), crée l'`Import` (état `recu`) et la tâche
   `recevoir_arrivee`. Le worker copie vers `Originaux/AAAA-MM/`, vérifie l'empreinte, puis efface
-  l'arrivée.
+  l'arrivée. Si le worker a été arrêté entre la copie et l'effacement, la reprise reconnaît la copie
+  déjà notée dans `Import.originaux` (même empreinte, copie intacte) : elle efface simplement l'arrivée,
+  sans deuxième copie « (2) » ni page en double ; `Import.originaux` n'a jamais deux entrées de même
+  empreinte.
 - Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
   `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
-  s'est passé puis ce que la personne peut faire.
+  s'est passé puis ce que la personne peut faire. Un PDF qui s'ouvre est aussi essayé dès la réception
+  par pypdf, l'outil de la validation (`services._copiable_par_pypdf`, extraction de sa première
+  page) : un PDF que PDFium lit mais dont pypdf ne peut pas copier les pages est refusé tout de suite,
+  avec la marche à suivre (« Imprimer → Enregistrer en PDF »), au lieu d'échouer plus tard à la
+  validation. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
     le processus ; un redémarrage refait simplement une première mesure) ;
   - un type non pris en charge (ni PDF, ni JPEG, PNG, HEIC/HEIF) va aussi dans `_erreurs/` avec son
     `.txt` ; un nom déjà présent dans `_erreurs/` reçoit le suffixe « (2) » ; trace `depot_en_erreur` ;
   - après la mise en place dans `Originaux/`, `services.preparer(imp)` fabrique le PDF (§3.5), l'ouvre
-    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). Si la
-    préparation plante après le déplacement, la tâche `recevoir_arrivee` est planifiée pour cet import :
-    elle reprend là où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux
-    essais du worker (§10.1) ;
+    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). La tâche
+    `recevoir_arrivee` de cet import est **planifiée dans la transaction qui crée l'`Import`**
+    (`services.planifier_reception`) et close dès que la préparation réussit
+    (`services.clore_reception` : état `terminee`, « Préparé dès la réception. ») : si la préparation
+    plante, ou si le worker est arrêté brutalement (coupure de courant, `docker stop`), elle reprend là
+    où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux essais du worker
+    (§10.1). Un import n'est donc jamais bloqué « reçu » sans tâche. Filet de sécurité au démarrage du
+    worker : `services.reprendre_receptions_interrompues()` planifie une réception pour tout import
+    `recu` qui a des originaux et aucune tâche `recevoir_arrivee` (hors tâches terminées), et le
+    signale dans le journal (groupes de photos encore ouverts exclus : ils n'ont pas d'originaux) ;
   - **dossier du NAS** (`importation:explorer`, tâche `importer_dossier`) : chaque PDF ou photo est
     **copié** dans `Originaux/` (empreinte vérifiée), avec un `Import` (source `dossier`,
     `nom_origine` = chemin depuis le dossier choisi, « Marche/scan.pdf ») ; les fichiers déjà connus
     (même empreinte qu'un `Fichier` ou qu'un import non écarté) sont **sautés** ; l'avancement
     `{"chemin", "total", "fait", "importes", "deja_connus", "erreurs"}` est écrit dans `Tache.resultat`.
+    Comme pour le dépôt, la tâche `recevoir_arrivee` de chaque import est planifiée avec lui et close
+    si la préparation réussit ;
+  - **la bibliothèque de Partitions n'est jamais réimportée** par « Importer un dossier » : le guide
+    d'installation propose justement un partage (`/volume1/musique`) qui la contient
+    (`/volume1/musique/Partitions`). `dossier.identites_bibliotheque()` relève l'identité
+    (`st_dev`, `st_ino`) du dossier de la bibliothèque, vu par `/bibliotheque` et, si
+    `PARTITIONS_BIBLIOTHEQUE_NAS` est connu, sous `/nas` ; un dossier qui a cette identité (montage
+    lié ou lien symbolique compris) est sauté par le parcours (`ignorer`, §3.3 : ni `Exports/`, ni
+    `Corbeille/`, ni les originaux d'imports écartés ne reviennent comme nouveaux imports). L'explorateur
+    l'affiche grisé, sans lien, « Bibliothèque de Partitions (non importable) » et `0` fichier ;
+    `resoudre()` refuse de l'importer directement (ou un de ses sous-dossiers) avec un message qui dit
+    pourquoi et ce que la personne peut faire.
 
 ### 3.5 Fabrication des PDF
 
@@ -247,6 +287,19 @@ Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
   « Ces photos forment une seule partition » donnent un seul import (pages dans l'ordre « naturel » des
   noms : IMG_2 avant IMG_10), nommé « IMG_1.jpg (+ 2 photos) ». Le PDF fabriqué est rangé à côté de la
   première photo (`Originaux/AAAA-MM/IMG_1.pdf`, suffixe « (2) » si le nom existe).
+- **Chaque photo est posée sur une page A4** (`services._mise_en_page_a4()`, `layout_fun` d'img2pdf,
+  `FitMode.into`, orientation automatique : A4 paysage pour une photo en largeur) : la taille de la
+  page ne dépend plus de la résolution notée dans la photo (72 ppp dans l'EXIF d'un téléphone, 96 ppp
+  par défaut), qui donnait des pages de plus d'un mètre. Le JPEG reste inséré octet pour octet, sans
+  ré-encodage (seule la page qui le contient change de taille).
+- **Mémoire de l'analyse** (le worker est limité à 1,5 Go) : un rendu de page ne dépasse jamais
+  `analyse.PIXELS_MAX_RENDU` (36 millions de pixels, un A3 à 300 ppp) : `analyse.ppp_plafonne()`
+  baisse la résolution des pages géantes (anciens imports, PDF venus d'ailleurs) au lieu de rendre
+  plusieurs centaines de millions de pixels. Et `analyser()` ferme puis rouvre le PDF toutes les
+  `analyse.PAGES_PAR_OUVERTURE` (20) pages : PDFium garde en cache ce qu'il a lu de chaque page tant
+  que le document est ouvert, si bien que la mémoire d'un gros scan grandissait avec le nombre de
+  pages. Mesures : photo de 12 Mpx (72 ppp) 1 613 Mo → 221 Mo ; photo de 24 Mpx 1 937 Mo → 231 Mo ;
+  scan de 160 pages (290 Mo) 767 Mo → 506 Mo, pour 8 % de temps en plus.
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
@@ -424,13 +477,35 @@ l'import reste visible dans la page Import.
 
 | Modèle | Champs |
 | --- | --- |
-| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
 non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
 le fichier est quand même gardé dans `Originaux/` (règle d'or n° 1), puis l'import passe en `ecarte`
-avec `doublon_de` et un message qui dit où est déjà ce fichier (trace `import_doublon`) ; il ne peut pas
-être repris. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+avec `doublon_de` (doublon d'un `Fichier`) ou `doublon_import` (doublon d'un autre import, le cas
+habituel : un `Fichier` est un extrait réécrit par pypdf, son empreinte n'est jamais celle de
+l'original) et un message qui dit où est déjà ce fichier puis ce que la personne peut faire (trace
+`import_doublon`) ; il ne peut pas être repris tant que l'autre copie existe, et « Reprendre » répète
+ce même message. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+
+Ce qui ne compte **pas** comme doublon, pour qu'une partition supprimée puisse toujours revenir :
+- un `Fichier` à l'état `corbeille` (corbeille vidée) ;
+- un import `valide` dont aucune partie n'existe plus en base (`services._parties_purgees` : corbeille
+  vidée). Une partie encore **à la corbeille** compte : le message invite à la restaurer depuis la
+  Corbeille plutôt qu'à l'importer de nouveau.
+
+À la validation, `_ranger_fichier()` ne reprend un `Fichier` de même empreinte que s'il est hors
+corbeille **et intact à son chemin** ; sinon (corbeille vidée, fichier manquant ou altéré) un nouveau
+PDF est écrit sous `Bibliothèque/` et `valider()` remet cette **même** ligne (`sha256` est unique) à
+l'état `ok` avec le nouveau chemin (`_retablir_fichier`, trace `fichier_retabli`). Rien n'est jamais
+lié à un fichier de `Corbeille/`.
+
+Le PDF d'une partie active glissé de `Bibliothèque/` dans « À importer » est rangé par le dépôt dans
+`Originaux/` (règle d'or n° 1) puis écarté comme doublon du `Fichier` : `preparer()` voit que la copie
+de la bibliothèque manque et la **recopie** aussitôt à sa place depuis cet original
+(`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais touché), et le
+message le dit (« sa copie y manquait, elle a été remise à sa place »). La vérification quotidienne
+fait de même pour un `Fichier` manquant dont un original intact a la même empreinte (§10.4).
 
 Compléments (module import) :
 - `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
@@ -448,7 +523,18 @@ Compléments (module import) :
   `verifier_proposition`) ; la validation est confiée au worker (`demander_validation` → tâche
   `valider_import`, seule à écrire dans la bibliothèque) ; la validation en masse prend les imports
   dont chaque partie a une confiance ≥ `Reglage("seuil_validation_masse")` (0,9) et chaque œuvre un
-  titre sûr ou une œuvre existante.
+  titre sûr ou une œuvre existante, **sauf** ceux dont un segment non écarté remplace une partie
+  existante (`remplace`) : une nouvelle version se confirme toujours à l'œil (I8, `services.est_sur`).
+- Une validation qui plante de façon inattendue (exception autre que les refus prévus) laisse sur
+  l'import un message avec un numéro de détail (« La validation n'a pas pu se faire (détail n° 3F2A)…
+  Elle est réessayée automatiquement… ») ; le même numéro est écrit dans le journal du worker avec la
+  trace complète. Le message est effacé quand la validation réussit.
+- Rattachement automatique (`decoupage._oeuvres`) : une œuvre connue n'est mise dans `existante` que
+  si la ressemblance est quasi certaine (`proposition.oeuvre_existante`) **et** que l'arrangeur lu est
+  vide ou ressemble à celui de l'œuvre connue (`proposition.arrangeur_compatible`, score ≥ 0,8). Un
+  autre arrangeur (ou un arrangeur lu alors que l'œuvre connue n'en a pas) peut être un autre
+  arrangement du même morceau : l'œuvre reste un simple candidat, et aucune partie n'est proposée en
+  remplacement.
 - Miniatures des pages d'un import (page de vérification) : `<DONNEES>/cache/imports/<uuid>/`
   `<page>-<largeur>-r<rotation>[-entete<hauteur en %>].jpg` (cache, §3.6 b), préparées à la fin de
   l'analyse (200 px pour chaque page, bande d'en-tête de 800 px au début de chaque partie).
@@ -561,7 +647,14 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
-- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1).
+- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il n'a de sens que
+  si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**
+  œuvre. `verifier_proposition` oublie un `remplace` sur un segment dont l'œuvre n'a pas d'`existante`
+  (reste d'un rattachement abandonné : « Créer plutôt une nouvelle œuvre ») et refuse (422, message
+  pour la personne) une partie qui appartient à une autre œuvre. La page de vérification
+  (`verification.js`) efface d'elle-même ces choix quand on crée une nouvelle œuvre ou qu'on change
+  l'œuvre rattachée (`oublierRemplacements`), et n'envoie jamais de `remplace` pour une œuvre sans
+  `existante` (essai de bout en bout `e2e/import-verification.spec.js`).
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
 
@@ -804,7 +897,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 | `GET /api/v1/fichiers/<sha256>` | Le PDF (voir ci-dessous). |
 | `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page (`n` à partir de 0), L ∈ {200, 400, 800, 1600}, 400 par défaut (cache serveur). `ETag: "<sha256>-<n>-<L>"`, `Cache-Control: private, max-age=604800`, 304 sur `If-None-Match`. Largeur refusée : 400 ; page hors du PDF : 404 sans code ; empreinte inconnue : 404 `fichier_introuvable` ; PDF absent ou illisible : 503 `fichier_indisponible` et une tâche `verification`. |
 | `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. Appelle `importation.services.recevoir` (source `appli`). Taille annoncée au-delà de `PARTITIONS_TAILLE_MAX_FICHIER` + 1 Mo : 413 `fichier_trop_gros` avant lecture ; `uuid` pris par l'autre compte : 400 ; refus de l'import repris tels quels (413 `fichier_trop_gros`, 415, 400). |
-| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier. |
+| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier (`importation.services.parties_du_doublon`) : celles du `Fichier` (`doublon_de`) ou, cas habituel, celles de l'import qui l'avait déjà reçu (`doublon_import`), chacune remplacée par sa version courante (`remplacee_par`) ; une partie à la corbeille n'y figure pas. |
 | `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 `fichier_introuvable` si pas d'APK ou description incomplète. Dossier : réglage ou variable `PARTITIONS_APK`, sinon `<BASE_DIR>/apk` (`/app/apk` dans l'image). |
 | `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté, `ETag` = son SHA-256 annoncé, `Content-Disposition: attachment`. |
 | `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413 `requete_trop_grosse`) → `{"enregistres": n, "ignores": n}`. `niveau` ∈ `debug`, `info`, `attention`, `erreur` (sinon `info`) ; `message` coupé à 2 000 caractères ; `details` au-delà de 8 Ko remplacés par `{"tronque", "taille", "debut"}` ; `quand` illisible : heure de réception ; au plus 5 000 événements par appareil sur 24 h (les suivants sont ignorés et comptés). |
@@ -1398,7 +1491,8 @@ Précisions (module lecteur) :
 - **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
-  identifiants fixes dans `e2e/lecteur-donnees.json`. `npx playwright test` dans `e2e/` (Chromium
+  identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
+  d'un import, `e2e/import-verification.spec.js`). `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
@@ -1444,9 +1538,13 @@ enregistrer_proposition(imp, proposition, *, par, via)                     # vé
 demander_validation(imp, proposition, *, par, via) -> Tache              # côté app : tâche valider_import
 reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
 traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
+planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
+remettre_depuis_original(fichier, original_rel, *, via, raison) -> chemin | None   # worker, §4.2 et §10.4
+parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
+identites_bibliotheque() ; est_la_bibliotheque(dossier, identites=None)  # la bibliothèque n'est jamais réimportée
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
@@ -1466,9 +1564,12 @@ connecteur et le worker n'écrivent que par elles.
   (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire déclaré dans
   `bibliotheque/corbeille.py`, §4.0.5).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
-  chaque fichier sous `Bibliothèque/`, d'état `ok`, utilisé par une partie active (ni à la corbeille, ni
-  remplacée) d'une œuvre active ; nom donné par la première de ces parties (ordre de l'œuvre). Par
-  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place, ou
+  chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
+  œuvre active, **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
+  une restauration de la base, dans `Exports/` ou dans un dossier créé à la racine) ; nom donné par la
+  première de ces parties (ordre de l'œuvre). Par `fichiers.deplacer` seulement (jamais d'écrasement,
+  suffixe « (2) ») ; un fichier retrouvé dans `Originaux/` est **copié** (`fichiers.copier`, trace avec
+  `"copie": true`), jamais déplacé ; un fichier posé dans `À importer/` est laissé au dépôt ; un fichier déjà à sa place, ou
   à sa place avec un suffixe « (n) », ne bouge pas (tâche relançable) ; les dossiers vidés restent ;
   trace `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
   modifiés, ou un champ de la partie qui change son libellé affiché ; une seule tâche en attente), par
@@ -1477,7 +1578,8 @@ connecteur et le worker n'écrivent que par elles.
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
 - Au démarrage : les tâches `en_cours` repassent en `attente` (« interrompue par un redémarrage », sans
-  compter comme une tentative) ; ses propres fichiers `*.partitions-partiel` sont supprimés sous
+  compter comme une tentative) ; `importation.services.reprendre_receptions_interrompues()` planifie
+  la réception de tout import resté `recu` sans tâche (filet de sécurité, §3.4) ; ses propres fichiers `*.partitions-partiel` sont supprimés sous
   `/bibliotheque` et `/sauvegardes` (ce motif seulement) ; contrôle que `tesseract --list-langs`
   contient fra, eng, deu, ita, spa et osd.
 - Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche.
@@ -1503,7 +1605,9 @@ connecteur et le worker n'écrivent que par elles.
   "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
   racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
   `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus) ; 403 sans
-  le bon jeton. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
+  le bon jeton. Le dossier de la bibliothèque de Partitions, s'il est dans un dossier partagé, est
+  marqué `"bibliotheque": true` avec `nb_fichiers` 0 (clé absente pour les autres dossiers) : il n'est
+  ni compté ni importable (§3.4). Côté app, `importation.dossier.demander_exploration(chemin)` passe par
   `exploitation.client_worker.explorer(chemin)` (connexion directe, jamais par un proxy ; lève
   `WorkerInjoignable` ou `RefusDuWorker`). Sur un poste de développement sans
   `PARTITIONS_JETON_INTERNE`, l'app explore directement. En développement : `manage.py worker
@@ -1541,8 +1645,13 @@ présente sur une tablette.
 Chaque `Fichier` existe et a la bonne empreinte (sinon `etat` = `manquant` ou `altere`, signalé). Un
 fichier manquant est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis comparé
 par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis à
-jour et tracé. Les originaux (`Import.originaux`) sont vérifiés de la même façon. Puis l'index CSV est
-régénéré (`remplacer_index()`, §3.2).
+jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). S'il n'est pas retrouvé ainsi mais
+qu'un original intact de `Import.originaux` a la même empreinte (le PDF de la bibliothèque glissé dans
+« À importer », que le dépôt a rangé dans `Originaux/`), il est **recopié** à sa place depuis cet
+original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
+touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus
+par `fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté
+introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2).
 
 ## 11. Conteneurs et installation
 

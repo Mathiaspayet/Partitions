@@ -9,7 +9,10 @@ Le parcours d'un fichier, de son arrivée à la bibliothèque :
      crée l'Import (état « recu ») et la tâche « recevoir_arrivee ». Le worker copie ensuite le
      fichier dans Originaux/AAAA-MM/, vérifie l'empreinte, puis efface l'arrivée (traiter_arrivee).
    - Dossier « À importer » (depot.py) et dossier du NAS (dossier.py) : le worker range lui-même le
-     fichier dans Originaux/ puis appelle preparer().
+     fichier dans Originaux/, crée l'Import et sa tâche « recevoir_arrivee » dans la même transaction
+     (planifier_reception), puis appelle preparer() tout de suite et close la tâche (clore_reception).
+     Après un arrêt brutal entre les deux, la tâche reprend la préparation : un import ne reste
+     jamais « reçu » sans suite (reprendre_receptions_interrompues sert de filet au démarrage).
 2. Préparation (preparer) : les photos deviennent un PDF rangé à côté de l'original (img2pdf, HEIC
    par pillow-heif), le PDF est ouvert une fois (illisible, vide ou protégé → état « erreur »), les
    doublons sont écartés (signalés, pas réimportés), puis la tâche « analyser_import » est planifiée.
@@ -427,26 +430,51 @@ def terminer_groupe(imp, *, par):
 
 
 def _ajouter_original(imp, chemin_rel, empreinte, taille):
-    """Mise à jour de la base faite par fichiers.deplacer() dans sa transaction courte."""
+    """
+    Mise à jour de la base faite par fichiers.deplacer() dans sa transaction courte. Un même contenu
+    n'est noté qu'une fois : si l'empreinte est déjà notée (sa copie avait disparu, sinon l'arrivée
+    n'aurait pas été recopiée, voir traiter_arrivee), la ligne pointe désormais vers la nouvelle copie.
+    """
     imp.refresh_from_db(fields=["originaux"])
     originaux = list(imp.originaux or [])
+    nouveau = {"chemin": chemin_rel, "sha256": empreinte, "taille": taille}
     if not any(original["chemin"] == chemin_rel for original in originaux):
-        originaux.append({"chemin": chemin_rel, "sha256": empreinte, "taille": taille})
+        meme_contenu = [index for index, original in enumerate(originaux) if original.get("sha256") == empreinte]
+        if meme_contenu:
+            originaux[meme_contenu[0]] = nouveau
+        else:
+            originaux.append(nouveau)
     imp.originaux = originaux
     imp.save(update_fields=["originaux"])
+
+
+def _copie_deja_notee(imp, empreinte, taille):
+    """Vrai si un original de même contenu est déjà noté pour cet import, et intact dans Originaux/."""
+    imp.refresh_from_db(fields=["originaux"])
+    return any(
+        original.get("sha256") == empreinte and _intact(original["chemin"], empreinte, taille)
+        for original in imp.originaux or []
+    )
 
 
 def traiter_arrivee(imp):
     """
     Tâche « recevoir_arrivee » : chaque fichier reçu est copié dans Originaux/AAAA-MM/ (empreinte
     vérifiée), puis l'arrivée est effacée (§3.6 c). Peut être relancée sans dégât : les fichiers déjà
-    copiés sont dans imp.originaux et n'ont plus d'arrivée.
+    copiés sont dans imp.originaux ; si l'arrivée d'un fichier déjà noté est encore là (arrêt brutal
+    juste avant son effacement), elle est seulement effacée, jamais recopiée.
     """
     if imp.etat != Import.Etat.RECU:
         return {"deja_fait": True}
     for arrivee in fichiers_arrives(imp):
         empreinte = fichiers.sha256_fichier(arrivee)
         taille = arrivee.stat().st_size
+        if _copie_deja_notee(imp, empreinte, taille):
+            # Arrêt brutal entre l'enregistrement de la copie et l'effacement de l'arrivée (ou même
+            # photo envoyée deux fois dans un groupe) : la copie est en place et vérifiée, il ne reste
+            # qu'à effacer l'arrivée (§3.6 c). Jamais de seconde copie ni de seconde ligne.
+            fichiers.supprimer_arrivee(arrivee, empreinte_verifiee=empreinte)
+            continue
         fichiers.deplacer(
             arrivee,
             fichiers.chemin_original(arrivee.name, quand=imp.cree_le),
@@ -461,6 +489,58 @@ def traiter_arrivee(imp):
         return {"originaux": 0}
     preparer(imp)
     return {"originaux": len(imp.originaux)}
+
+
+def planifier_reception(imp):
+    """
+    La tâche « recevoir_arrivee » d'un import. À appeler dans la transaction qui crée l'Import : le
+    fichier rangé, sa fiche et la suite à donner apparaissent ensemble (§10.1), si bien qu'un arrêt
+    brutal (coupure, manque de mémoire, SIGKILL après le délai d'arrêt) ne laisse jamais un import
+    « reçu » que rien ne reprend.
+    """
+    return planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=PRIORITE_RECEPTION)
+
+
+def clore_reception(tache):
+    """
+    L'import a été préparé tout de suite (dépôt, dossier du NAS) : sa tâche « recevoir_arrivee »,
+    planifiée par sécurité, n'a plus rien à faire. Elle est close si elle attend encore.
+    """
+    maintenant = timezone.now()
+    Tache.objects.filter(pk=tache.pk, etat=Tache.Etat.ATTENTE).update(
+        etat=Tache.Etat.TERMINEE,
+        debut=maintenant,
+        fin=maintenant,
+        resultat={"deja_fait": True},
+        message="Préparé dès la réception.",
+    )
+
+
+def reprendre_receptions_interrompues():
+    """
+    Filet de sécurité au démarrage du worker (§10.1) : un import « reçu » dont les originaux sont
+    rangés mais qui n'a plus aucune tâche « recevoir_arrivee » à faire (en attente, en cours ou en
+    erreur) en reçoit une. C'est le cas d'un import pris dans « À importer » ou dans un dossier du NAS
+    par une version précédente, arrêtée brutalement avant sa préparation. Les groupes de photos encore
+    ouverts (aucun original) ne sont pas touchés. Renvoie le nombre d'imports repris.
+    """
+    repris = 0
+    for imp in Import.objects.filter(etat=Import.Etat.RECU).only("uuid", "originaux", "etat").order_by("cree_le", "id"):
+        if not imp.originaux:
+            continue
+        with transaction.atomic():
+            en_cours = (
+                Tache.objects.filter(type="recevoir_arrivee", parametres__import=str(imp.uuid))
+                .exclude(etat=Tache.Etat.TERMINEE)
+                .exists()
+            )
+            if en_cours:
+                continue
+            planifier_reception(imp)
+        repris += 1
+    if repris:
+        logger.warning("%s import(s) « reçu(s) » sans suite après un arrêt brutal : leur préparation reprend.", repris)
+    return repris
 
 
 def mettre_en_erreur(imp, message, *, via=None):
@@ -481,6 +561,8 @@ def mettre_en_erreur(imp, message, *, via=None):
 def verifier_lisible(chemin):
     """
     Ouvre le fichier une fois (PDF par pypdfium2, photo par Pillow) et renvoie son nombre de pages.
+    Un PDF est aussi lu par pypdf, qui copiera ses pages à la validation (extraire_pages) : un PDF que
+    pypdf ne sait pas copier est signalé dès la réception, pas au moment de valider.
     Lève FichierIllisible avec un message clair : vide, abîmé, protégé par un mot de passe.
     """
     chemin = Path(chemin)
@@ -491,9 +573,28 @@ def verifier_lisible(chemin):
             "Recopiez le fichier, puis déposez-le de nouveau."
         )
     if extension(nom) in EXTENSIONS_PDF:
-        return _pages_pdf(chemin, nom)
+        nombre = _pages_pdf(chemin, nom)
+        _copiable_par_pypdf(chemin, nom)
+        return nombre
     _ouvrir_photo(chemin, nom)
     return 1
+
+
+def _copiable_par_pypdf(chemin, nom):
+    """
+    Copie la première page comme le fera la validation (extraire_pages, en mémoire). PDFium ouvre des
+    PDF que pypdf ne sait pas copier (chiffrement non pris en charge, structure trop abîmée) : ils
+    resteraient sinon bloqués à la validation.
+    """
+    try:
+        extraire_pages(chemin, 0, 0)
+    except Exception:  # noqa: BLE001 - toute erreur de pypdf veut dire : la validation échouerait
+        logger.warning("« %s » : pypdf ne sait pas en copier les pages", chemin, exc_info=True)
+        raise FichierIllisible(
+            f"« {nom} » s'ouvre, mais ses pages ne peuvent pas être copiées dans la bibliothèque (protection "
+            "ou format inhabituel). Ouvrez-le sur un ordinateur, enregistrez-en une copie avec « Imprimer → "
+            "Enregistrer en PDF », puis déposez cette copie."
+        ) from None
 
 
 def _pages_pdf(chemin_ou_octets, nom):
@@ -581,19 +682,34 @@ def _vers_rvb_png(octets):
         return tampon.getvalue()
 
 
-def photos_en_pdf(chemins):
-    """Un PDF (octets) d'une page par photo, dans l'ordre donné. Jamais Image.save(..., "PDF")."""
+def _mise_en_page_a4():
+    """
+    Chaque photo est posée sur une page A4 (portrait ou paysage selon la photo), sans perte : le JPEG
+    est inséré tel quel, seule la taille de la page change. Sans cela, la page prend la taille
+    physique que la photo déclare (72 ppp d'un téléphone : plus d'un mètre de large), que l'analyse
+    rendrait ensuite à 300 ppp (§3.5, §5.1).
+    """
     import img2pdf
 
+    return img2pdf.get_layout_fun(
+        (img2pdf.mm_to_pt(210), img2pdf.mm_to_pt(297)), fit=img2pdf.FitMode.into, auto_orient=True
+    )
+
+
+def photos_en_pdf(chemins):
+    """Un PDF (octets) d'une page A4 par photo, dans l'ordre donné. Jamais Image.save(..., "PDF")."""
+    import img2pdf
+
+    mise_en_page = _mise_en_page_a4()
     pages = []
     for chemin in chemins:
         octets = _octets_pour_pdf(Path(chemin))
         try:
-            img2pdf.convert([octets])
+            img2pdf.convert([octets], layout_fun=mise_en_page)
         except Exception:  # noqa: BLE001 - format qu'img2pdf ne sait pas insérer tel quel
             octets = _vers_rvb_png(octets)
         pages.append(octets)
-    return img2pdf.convert(pages, rotation=img2pdf.Rotation.ifvalid)
+    return img2pdf.convert(pages, layout_fun=mise_en_page, rotation=img2pdf.Rotation.ifvalid)
 
 
 def _fabriquer_pdf(imp):
@@ -625,10 +741,20 @@ def _fabriquer_pdf(imp):
 def chercher_doublon(imp):
     """
     Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un Fichier hors
-    corbeille ou d'un original d'un autre import non écarté (§4.2). Renvoie un dict
-    {"fichier": Fichier | None, "import": Import | None} ou None.
+    corbeille ou d'un original d'un autre import non écarté dont les parties existent encore (§4.2).
+    Renvoie un dict {"fichier": Fichier | None, "import": Import | None} ou None.
     """
     return doublon_par_empreintes({original["sha256"] for original in imp.originaux or []}, sauf=imp)
+
+
+def _parties_purgees(autre):
+    """
+    Vrai pour un import validé dont aucune partie n'existe plus en base (corbeille vidée, §4.0.5) :
+    comme les Fichier purgés, son original ne compte plus comme doublon, sinon la partition ne
+    pourrait jamais revenir (ni être redécoupée). Une partie à la corbeille compte encore : on la
+    restaure plutôt que de l'importer de nouveau.
+    """
+    return autre.etat == Import.Etat.VALIDE and not Partie.objects.filter(uuid__in=list(autre.parties or [])).exists()
 
 
 def doublon_par_empreintes(empreintes, *, sauf=None):
@@ -643,29 +769,154 @@ def doublon_par_empreintes(empreintes, *, sauf=None):
     autres = Import.objects.exclude(etat=Import.Etat.ECARTE)
     if sauf is not None:
         autres = autres.exclude(pk=sauf.pk)
-    for autre in autres.only("id", "uuid", "originaux", "nom_origine", "cree_le").order_by("cree_le", "id"):
+    for autre in autres.only("id", "uuid", "etat", "originaux", "parties", "nom_origine", "cree_le").order_by("cree_le", "id"):
         if empreintes & {original.get("sha256") for original in autre.originaux or []}:
+            if _parties_purgees(autre):
+                continue
             return {"fichier": None, "import": autre}
     return None
 
 
-def description_doublon(doublon):
-    """Phrase qui dit où est déjà ce fichier."""
+def parties_du_doublon(imp):
+    """
+    uuids des parties actives qui ont déjà le fichier d'un import écarté comme doublon (§6.1,
+    §12.11 : la tablette affiche « déjà dans la bibliothèque » et retrouve la partie rangée) :
+    - doublon d'un Fichier de la bibliothèque : les parties de ce fichier ;
+    - doublon d'un autre import (cas habituel : un Fichier rangé est un extrait réécrit, son empreinte
+      n'est jamais celle de l'original) : les parties de cet import, chacune remplacée par sa version
+      courante si elle a une nouvelle version ; celles qui sont à la corbeille ne comptent pas.
+    """
+    if imp.doublon_de_id is not None:
+        return [
+            str(valeur)
+            for valeur in Partie.objets_actifs.filter(fichier_id=imp.doublon_de_id).order_by("id").values_list("uuid", flat=True)
+        ]
+    autre = imp.doublon_import
+    if autre is None or not autre.parties:
+        return []
+    trouvees = []
+    for partie in Partie.objects.filter(uuid__in=list(autre.parties)).order_by("id"):
+        vues = set()
+        while partie.remplacee_par_id is not None and partie.pk not in vues:
+            vues.add(partie.pk)
+            partie = Partie.objects.get(pk=partie.remplacee_par_id)
+        if not partie.supprime and str(partie.uuid) not in trouvees:
+            trouvees.append(str(partie.uuid))
+    return trouvees
+
+
+def _premiere_partie(uuids, *, actives):
+    parties = Partie.objets_actifs if actives else Partie.objects.filter(supprime=True)
+    return parties.filter(uuid__in=list(uuids or [])).select_related("oeuvre", "instrument").order_by("id").first()
+
+
+def description_doublon(doublon, *, remis=False):
+    """
+    Phrase qui dit où est déjà ce fichier, puis ce que la personne peut faire. remis : la copie de la
+    bibliothèque manquait et vient d'être remise à sa place depuis ce fichier (preparer).
+    """
     fichier = doublon.get("fichier")
     if fichier is not None:
         partie = Partie.objets_actifs.filter(fichier=fichier).select_related("oeuvre", "instrument").first()
-        if partie is not None:
+        ou = f" (« {partie.oeuvre.titre} – {partie.libelle_affiche} »)" if partie is not None else ""
+        if remis:
             return (
-                f"Ce fichier est déjà dans la bibliothèque (« {partie.oeuvre.titre} – {partie.libelle_affiche} ») : "
-                "il n'a pas été importé une seconde fois."
+                f"Ce fichier est déjà dans la bibliothèque{ou} : sa copie y manquait, elle a été remise à sa "
+                "place. Il n'a pas été importé une seconde fois."
             )
-        return "Ce fichier est déjà dans la bibliothèque : il n'a pas été importé une seconde fois."
+        return f"Ce fichier est déjà dans la bibliothèque{ou} : il n'a pas été importé une seconde fois."
     autre = doublon["import"]
     quand = timezone.localtime(autre.cree_le).strftime("%d/%m/%Y")
+    if autre.etat == Import.Etat.VALIDE:
+        partie = _premiere_partie(autre.parties, actives=True)
+        if partie is not None:
+            return (
+                f"Ce fichier est déjà dans la bibliothèque (« {partie.oeuvre.titre} », importé le {quand}) : "
+                "il n'a pas été importé une seconde fois."
+            )
+        partie = _premiere_partie(autre.parties, actives=False)
+        if partie is not None:
+            return (
+                f"Ce fichier a déjà été importé le {quand} et ses parties sont à la corbeille "
+                f"(« {partie.oeuvre.titre} ») : restaurez-les depuis la Corbeille plutôt que de l'importer "
+                "une seconde fois."
+            )
     return (
         f"Ce fichier a déjà été reçu le {quand} (import « {nom_affiche(autre)} ») : "
         "il n'a pas été importé une seconde fois."
     )
+
+
+def _chemin_de_remise(fichier):
+    """Où remettre le PDF manquant d'un Fichier : son chemin s'il est sous Bibliothèque/, sinon sa place standard."""
+    if fichiers.nfc(fichier.chemin).startswith(fichiers.DOSSIER_BIBLIOTHEQUE + "/"):
+        return fichier.chemin
+    partie = (
+        Partie.objects.filter(fichier=fichier, supprime=False, remplacee_par__isnull=True)
+        .select_related("oeuvre", "instrument")
+        .order_by("oeuvre_id", "ordre", "id")
+        .first()
+    )
+    if partie is not None:
+        return fichiers.chemin_partie(partie.oeuvre.titre, partie.oeuvre.compositeur, partie.libelle_affiche)
+    return f"{fichiers.DOSSIER_BIBLIOTHEQUE}/{Path(fichier.chemin).name}"
+
+
+def remettre_depuis_original(fichier, original_rel, *, via, raison):
+    """
+    Dans le worker seulement. Le PDF d'un Fichier manque à son chemin, mais un original intact de même
+    empreinte est dans Originaux/ (le PDF de la bibliothèque a été glissé dans « À importer », puis
+    rangé là par le dépôt) : il est COPIÉ vers le chemin du Fichier (l'original ne bouge jamais ;
+    suffixe « (2) » si le nom est pris), puis la ligne Fichier est remise « présente » et tracée.
+    Renvoie le nouveau chemin relatif, ou None si l'original n'est pas intact.
+    """
+    if not _intact(original_rel, fichier.sha256, fichier.taille):
+        return None
+    final = fichiers.copier(fichiers.chemin_absolu(original_rel), _chemin_de_remise(fichier))
+    absolu = fichiers.chemin_absolu(final)
+    if fichiers.sha256_fichier(absolu) != fichier.sha256:  # pragma: no cover - disque défaillant
+        raise OSError(f"La copie de {original_rel} vers {final} n'a pas la même empreinte.")
+    etat_disque = absolu.stat()
+    with transaction.atomic():
+        ligne = Fichier.objects.select_for_update().get(pk=fichier.pk)
+        ancien = ligne.chemin
+        ligne.chemin = final
+        ligne.etat = Fichier.Etat.OK
+        ligne.taille = etat_disque.st_size
+        ligne.mtime = etat_disque.st_mtime
+        ligne.save(update_fields=["chemin", "etat", "taille", "mtime"])
+        historique.tracer(
+            "fichier_retrouve",
+            ligne,
+            par=None,
+            via=via,
+            resume=(
+                f"Le fichier « {ancien} » manquait dans la bibliothèque ({raison}) : il a été recopié à "
+                f"« {final} » depuis l'original « {original_rel} », qui reste dans Originaux."
+            ),
+            details={"ancien": ancien, "nouveau": final, "original": original_rel, "sha256": ligne.sha256},
+        )
+    fichier.refresh_from_db()
+    return final
+
+
+def _remettre_le_fichier_du_doublon(imp, fichier, via):
+    """
+    Un import doublon d'un Fichier dont le PDF n'est plus à sa place dans la bibliothèque : c'est le
+    PDF de la bibliothèque lui-même qui a été glissé dans « À importer ». Sa copie est remise à sa place
+    depuis l'original qui vient d'être rangé. Renvoie vrai si c'est fait.
+    """
+    if _intact(fichier.chemin, fichier.sha256, fichier.taille):
+        return False
+    for original in imp.originaux or []:
+        if original.get("sha256") != fichier.sha256:
+            continue
+        try:
+            if remettre_depuis_original(fichier, original["chemin"], via=via, raison="il a été déposé dans « À importer »"):
+                return True
+        except (OSError, fichiers.EcritureInterdite):
+            logger.warning("Import %s : le fichier %s n'a pas pu être remis à sa place", imp.uuid, fichier.chemin, exc_info=True)
+    return False
 
 
 def preparer(imp):
@@ -682,14 +933,18 @@ def preparer(imp):
         mettre_en_erreur(imp, str(erreur), via=via)
         return imp
     doublon = chercher_doublon(imp)
+    remis = doublon is not None and doublon["fichier"] is not None and _remettre_le_fichier_du_doublon(
+        imp, doublon["fichier"], via
+    )
     with transaction.atomic():
         imp.chemin_pdf = chemin_pdf
         imp.nb_pages = nb_pages
         if doublon is not None:
             imp.etat = Import.Etat.ECARTE
             imp.doublon_de = doublon["fichier"]
-            imp.message = description_doublon(doublon)
-            imp.save(update_fields=["chemin_pdf", "nb_pages", "etat", "doublon_de", "message"])
+            imp.doublon_import = doublon["import"]
+            imp.message = description_doublon(doublon, remis=remis)
+            imp.save(update_fields=["chemin_pdf", "nb_pages", "etat", "doublon_de", "doublon_import", "message"])
             historique.tracer(
                 "import_doublon",
                 imp,
@@ -1006,6 +1261,7 @@ def verifier_proposition(proposition, nb_pages):
         oeuvres_propres.append(propre)
 
     instruments = _instruments_par_nom()
+    existantes = {oeuvre["cle"]: oeuvre.get("existante") for oeuvre in oeuvres_propres}
     segments_propres = []
     for segment in segments:
         if not isinstance(segment, dict):
@@ -1049,6 +1305,10 @@ def verifier_proposition(proposition, nb_pages):
         except (TypeError, ValueError):
             propre["confiance"] = 0.0
         remplace = segment.get("remplace")
+        if remplace and not existantes.get(propre["oeuvre"]):
+            # Reste d'un rattachement abandonné (« Créer plutôt une nouvelle œuvre ») : une nouvelle
+            # œuvre ne remplace aucune partie, et la page ne montre plus ce choix.
+            remplace = None
         if remplace:
             try:
                 remplace = str(uuid_module.UUID(str(remplace)))
@@ -1057,6 +1317,11 @@ def verifier_proposition(proposition, nb_pages):
             if not Partie.objets_actifs.filter(uuid=remplace, remplacee_par__isnull=True).exists():
                 raise PropositionInvalide(
                     "La partie à remplacer n'existe plus ou a déjà une nouvelle version : choisissez-en une autre."
+                )
+            if not Partie.objets_actifs.filter(uuid=remplace, oeuvre__uuid=existantes[propre["oeuvre"]]).exists():
+                raise PropositionInvalide(
+                    f"La partie à remplacer (pages {debut + 1} à {fin + 1}) n'appartient pas à l'œuvre choisie : "
+                    "choisissez de nouveau « Nouvelle version d'une partie existante ? »."
                 )
             propre["remplace"] = remplace
         segments_propres.append(propre)
@@ -1169,12 +1434,16 @@ def est_sur(imp, seuil=None):
     """
     Vrai si l'import peut être validé en masse : à vérifier, une proposition dont chaque partie a une
     confiance ≥ seuil (0,9 par défaut, réglable) et chaque œuvre un titre sûr ou une œuvre existante.
+    Un import qui remplacerait une partie existante (« nouvelle version de… ») n'est jamais sûr : ce
+    choix se confirme à l'œil, sur la page de vérification (I8).
     """
     seuil = seuil_validation_masse() if seuil is None else seuil
     if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id:
         return False
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
+        return False
+    if any(segment.get("remplace") and not segment.get("ecarte") for segment in imp.proposition.get("segments") or []):
         return False
     utilisees = {segment.get("oeuvre") for segment in imp.proposition.get("segments") or [] if not segment.get("ecarte")}
     for oeuvre in imp.proposition.get("oeuvres") or []:
@@ -1216,9 +1485,13 @@ def reprendre(imp, *, par, via):
     """
     if imp.etat not in (Import.Etat.ECARTE, Import.Etat.ERREUR):
         raise PropositionInvalide("Seul un import écarté ou en erreur peut être repris.")
-    if imp.doublon_de_id or (imp.etat == Import.Etat.ECARTE and chercher_doublon(imp)):
-        raise PropositionInvalide("Ce fichier est déjà dans la bibliothèque : il ne peut pas être importé une seconde fois.")
+    doublon = chercher_doublon(imp) if imp.etat == Import.Etat.ECARTE or imp.doublon_de_id else None
+    if doublon is not None:
+        # Le message dit où est vraiment le fichier (bibliothèque, corbeille ou autre import).
+        raise PropositionInvalide(description_doublon(doublon))
     with transaction.atomic():
+        imp.doublon_de = None  # plus un doublon (l'autre copie a été purgée de la corbeille)
+        imp.doublon_import = None
         if imp.chemin_pdf and imp.nb_pages and imp.proposition:
             imp.etat = Import.Etat.A_VERIFIER
             resume = f"Import « {nom_affiche(imp)} » remis en vérification."
@@ -1229,7 +1502,7 @@ def reprendre(imp, *, par, via):
         else:
             raise PropositionInvalide("Ce fichier n'a pas pu être lu : déposez-en une copie qui s'ouvre correctement.")
         imp.message = ""
-        imp.save(update_fields=["etat", "message"])
+        imp.save(update_fields=["etat", "message", "doublon_de", "doublon_import"])
         historique.tracer("reprendre_import", imp, par=par, via=via, resume=resume)
     return imp
 
@@ -1377,28 +1650,85 @@ def _libelle(segment, instrument):
     )
 
 
+def _intact(chemin_rel, empreinte, taille):
+    """Vrai si le fichier « chemin_rel » est sur le disque avec cette taille et cette empreinte."""
+    try:
+        absolu = fichiers.chemin_absolu(chemin_rel)
+        return (
+            absolu.is_file()
+            and not absolu.is_symlink()
+            and absolu.stat().st_size == taille
+            and fichiers.sha256_fichier(absolu) == empreinte
+        )
+    except (OSError, fichiers.EcritureInterdite):
+        return False
+
+
 def _ranger_fichier(contenu, chemin_rel):
     """
     Écrit le PDF d'une partie dans la bibliothèque, ou retrouve celui d'un essai précédent interrompu
     (même empreinte, déjà rangé) : une validation relancée ne crée jamais de second fichier.
     Renvoie (chemin relatif, Fichier existant ou None, empreinte SHA-256).
+
+    Un Fichier de même empreinte n'est repris tel quel que s'il est hors corbeille et intact à son
+    chemin. Sinon (corbeille vidée : son PDF est dans Corbeille/ ou a été emporté ; fichier manquant
+    ou altéré), un nouveau PDF est écrit sous Bibliothèque/ et valider() remet cette même ligne
+    Fichier (l'empreinte est unique) sur ce chemin, à l'état « présent ».
     """
     import hashlib
 
     empreinte = hashlib.sha256(contenu).hexdigest()
     existant = Fichier.objects.filter(sha256=empreinte).first()
-    if existant is not None:
+    if existant is not None and existant.etat != Fichier.Etat.CORBEILLE and _intact(existant.chemin, empreinte, len(contenu)):
         return existant.chemin, existant, empreinte
     dossier, nom = chemin_rel.rsplit("/", 1)
     for numero in range(1, 50):
         candidat = f"{dossier}/{fichiers.nom_suffixe(nom, numero)}"
         absolu = fichiers.chemin_absolu(candidat)
+        # Un nom encore noté en base pour un autre fichier (manquant sur le disque) reste réservé :
+        # deux lignes Fichier ne partagent jamais un chemin.
+        pris_en_base = Fichier.objects.filter(chemin=candidat).exclude(sha256=empreinte).exists()
         if not absolu.exists():
-            break
-        if absolu.is_file() and absolu.stat().st_size == len(contenu) and fichiers.sha256_fichier(absolu) == empreinte:
-            if not Fichier.objects.filter(chemin=candidat).exists():
-                return candidat, None, empreinte
+            if pris_en_base:
+                continue
+            return fichiers.ecrire_nouveau(candidat, contenu), None, empreinte
+        if (
+            not pris_en_base
+            and absolu.is_file()
+            and absolu.stat().st_size == len(contenu)
+            and fichiers.sha256_fichier(absolu) == empreinte
+        ):
+            # Écrit par un essai précédent interrompu (ou par une validation qui a rétabli cette ligne).
+            return candidat, None, empreinte
     return fichiers.ecrire_nouveau(chemin_rel, contenu), None, empreinte
+
+
+def _retablir_fichier(fichier, element, *, imp, par, via):
+    """
+    Dans la transaction de valider() : la ligne Fichier de même empreinte (à la corbeille, manquante
+    ou altérée) désigne désormais le PDF qui vient d'être rangé sous Bibliothèque/, à l'état
+    « présent ». L'ancien PDF (dans Corbeille/ par exemple) n'est jamais touché. Tracé.
+    """
+    if fichier.chemin == element["chemin"] and fichier.etat == Fichier.Etat.OK:
+        return fichier
+    avant = {"chemin": fichier.chemin, "etat": fichier.etat}
+    fichier.chemin = element["chemin"]
+    fichier.etat = Fichier.Etat.OK
+    fichier.taille = element["taille"]
+    fichier.mtime = element["mtime"]
+    fichier.save(update_fields=["chemin", "etat", "taille", "mtime"])
+    historique.tracer(
+        "fichier_retabli",
+        fichier,
+        par=par,
+        via=via,
+        resume=(
+            f"Le fichier « {avant['chemin']} » ({Fichier.Etat(avant['etat']).label.lower()}) revient dans la "
+            f"bibliothèque à « {fichier.chemin} » avec l'import « {nom_affiche(imp)} »."
+        ),
+        details={"avant": avant, "apres": fichier.chemin, "sha256": fichier.sha256},
+    )
+    return fichier
 
 
 def valider(imp, proposition, *, par, via):
@@ -1510,6 +1840,8 @@ def valider(imp, proposition, *, par, via):
             segment = element["segment"]
             oeuvre = oeuvres_creees[segment["oeuvre"]]
             fichier = element["fichier"] or Fichier.objects.filter(sha256=element["sha256"]).first()
+            if fichier is not None and (fichier.etat != Fichier.Etat.OK or fichier.chemin != element["chemin"]):
+                fichier = _retablir_fichier(fichier, element, imp=imp, par=par, via=via)
             if fichier is None:
                 fichier = Fichier.objects.create(
                     sha256=element["sha256"],
@@ -1641,6 +1973,26 @@ def executer_validation(imp, *, par, via):
             imp.message = f"La validation n'a pas pu se faire : {erreur}"
             imp.save(update_fields=["message"])
         return {"erreur": str(erreur)}
+    except Exception:
+        # Erreur imprévue (bibliothèque PDF, disque…) : l'import le dit, avec le numéro qui relie le
+        # message au journal, au lieu de rester « à vérifier » sans un mot. L'exception repart vers la
+        # tâche, qui garde sa trace et réessaie (1 min, 10 min, 1 h ; §10.1).
+        numero = secrets.token_hex(2).upper()
+        logger.exception("Validation de l'import %s impossible (détail n° %s)", imp.uuid, numero)
+        try:
+            with transaction.atomic():
+                imp.refresh_from_db()
+                if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR):
+                    imp.message = (
+                        f"La validation n'a pas pu se faire (détail n° {numero}). Elle est réessayée "
+                        "automatiquement dans quelques minutes. Si cela recommence, ouvrez le PDF d'origine sur "
+                        "un ordinateur, enregistrez-en une copie avec « Imprimer → Enregistrer en PDF », puis "
+                        "déposez cette copie."
+                    )
+                    imp.save(update_fields=["message"])
+        except Exception:  # noqa: BLE001 - la base occupée ne doit pas masquer l'erreur d'origine
+            logger.warning("Message de l'import %s non écrit", imp.uuid, exc_info=True)
+        raise
 
 
 def utilisateur_par_id(identifiant):

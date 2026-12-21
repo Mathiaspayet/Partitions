@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from bibliotheque import appairage as regles
 from bibliotheque import echanges, revisions
-from bibliotheque.models import Partie, Reglage
+from bibliotheque.models import Reglage
 from importation import services as imports
 from importation.models import Import
 
@@ -336,19 +336,17 @@ def _etat_imports(request):
         return reponse_erreur("requete_trop_grosse", cause=f"{len(demandes)} uuids demandés")
     trouves = {
         imp.uuid: imp
-        for imp in Import.objects.filter(uuid__in=demandes, utilisateur=request.appareil.utilisateur).select_related("doublon_de")
+        for imp in Import.objects.filter(uuid__in=demandes, utilisateur=request.appareil.utilisateur).select_related(
+            "doublon_de", "doublon_import"
+        )
     }
     resultat = []
     for valeur in demandes:
         imp = trouves.get(valeur)
         if imp is None:
             continue
-        doublon_parties = []
-        if imp.doublon_de_id is not None:
-            doublon_parties = [
-                str(uuid)
-                for uuid in Partie.objets_actifs.filter(fichier_id=imp.doublon_de_id).order_by("id").values_list("uuid", flat=True)
-            ]
+        # Doublon d'un Fichier ou d'un autre import (le cas habituel d'un envoi de tablette).
+        doublon_parties = imports.parties_du_doublon(imp)
         resultat.append(
             {
                 "uuid": str(imp.uuid),

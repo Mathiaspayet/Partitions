@@ -40,6 +40,11 @@ class Import(models.Model):
     doublon_de = models.ForeignKey(
         "bibliotheque.Fichier", on_delete=models.SET_NULL, null=True, blank=True, related_name="doublons"
     )
+    # Import écarté parce qu'un autre import a déjà reçu le même fichier (même empreinte d'original) :
+    # ses parties sont celles que la tablette doit retrouver (doublon_parties, §12.11).
+    doublon_import = models.ForeignKey(
+        "self", on_delete=models.SET_NULL, null=True, blank=True, related_name="doublons_recus"
+    )
     # Fourni par la tablette (§12.11) : uuid de la partie à créer si l'import en donne une seule.
     uuid_partie = models.UUIDField(null=True, blank=True)
     oeuvres = models.JSONField(default=list, blank=True)  # uuids des œuvres créées ou complétées
