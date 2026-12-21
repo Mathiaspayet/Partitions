@@ -13,12 +13,20 @@ npx playwright test pages-web           # seulement les fichiers dont le nom con
 ```
 
 Variables utiles : `E2E_PORT` (8622 par défaut), `E2E_PYTHON` (l'interpréteur Python du projet, par
-défaut `python3`), `E2E_CAPTURES` (dossier où ranger des captures d'écran), `E2E_GARDER=1` (garder la
-base et les journaux du serveur d'essai pour comprendre un échec).
+défaut `python`), `E2E_CAPTURES` et `CAPTURES_LECTEUR` (dossiers où ranger des captures d'écran),
+`E2E_GARDER=1` (garder la base et les journaux du serveur d'essai pour comprendre un échec),
+`E2E_JOURNAL=1` (afficher le journal du serveur web et du worker, comme en CI).
 
-`playwright.config.js` démarre `serveur-essai.js`, qui : crée les dossiers temporaires, applique les
-migrations, crée les données de démonstration (`donnees_demo --forcer`), démarre le serveur web et le
-worker ; à la fin, Playwright l'arrête, et il arrête à son tour les deux programmes et efface ses
-dossiers. Les essais passent l'un après l'autre (une seule base). Chaque fichier `*.spec.js` utilise
-`test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
-JavaScript.
+`playwright.config.js` démarre `serveur_essai.py`, qui : crée les dossiers temporaires, applique les
+migrations, crée les données de démonstration (`donnees_demo --forcer`), lance chaque script
+`*_donnees.py` de ce dossier (par ordre alphabétique : chaque module y ajoute ses propres données
+d'essai, sans toucher au lanceur), puis démarre le serveur web et le worker (qui fabrique les livrets).
+À la fin, Playwright l'arrête : il arrête à son tour les deux programmes et efface ses dossiers. Les
+essais passent l'un après l'autre (une seule base).
+
+- `pages-web.spec.js` : pages web (recherche, setlists, livret, corbeille, petits écrans). Il utilise
+  `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
+  JavaScript.
+- `lecteur.spec.js`, `lecteur-ipad.spec.js` : lecteur web sur ordinateur et en émulation d'iPad, avec
+  les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
+  par `lecteur_donnees.py`).

@@ -1,7 +1,7 @@
 {
   "name": "partitions-e2e",
   "private": true,
-  "description": "Essais de l'interface web de Partitions dans un vrai navigateur (Playwright).",
+  "description": "Essais de bout en bout de Partitions dans un vrai navigateur (Playwright) : pages web et lecteur web (ordinateur, iPad).",
   "scripts": {
     "test": "playwright test"
   },

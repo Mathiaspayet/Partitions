@@ -1,0 +1,125 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  {# Pas de zoom par pincement : les gestes servent à tourner les pages et à annoter. #}
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <title>{{ titre }} · Partitions</title>
+  <link rel="icon" href="{% static 'web/icone.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'lecteur/lecteur.css' %}">
+  <style>
+    @font-face {
+      font-family: "Partitions Noto Sans";
+      src: url("{% url 'lecteur:police' %}") format("truetype");
+      font-display: swap;
+    }
+  </style>
+  <link rel="modulepreload" href="{% static 'lecteur/lecteur.mjs' %}">
+</head>
+<body class="lecteur" data-mode-lecteur="{{ config.mode }}">
+  {% include "web/icones.html" %}
+  {{ config|json_script:"config-lecteur" }}
+
+  <main id="scene" class="scene" aria-label="Partition : toucher à droite pour la page suivante, à gauche pour la précédente, en haut pour le menu">
+    <div id="pages" class="pages"></div>
+    <canvas id="calque-annotations" class="calque" aria-hidden="true"></canvas>
+    <canvas id="calque-encre" class="calque" aria-hidden="true"></canvas>
+    <section id="special" class="special" hidden aria-live="polite">
+      <p id="special-repere" class="special-repere"></p>
+      <h1 id="special-titre" class="special-titre"></h1>
+      <p id="special-motif" class="special-motif"></p>
+      <p id="special-note" class="special-note"></p>
+    </section>
+  </main>
+
+  <p id="repere" class="repere" aria-live="polite"></p>
+  <div id="coupure" class="coupure" hidden role="separator" aria-label="Coupure de la demi-page : faites glisser pour la déplacer"><span></span></div>
+  <button id="bouton-retour" class="bouton-retour" type="button" hidden>{% icone "chevron_gauche" 22 %}Retour</button>
+  <div id="ensuite" class="ensuite" hidden aria-live="polite">
+    <span id="ensuite-texte"></span>
+    <span id="ensuite-enchainer" class="ensuite-enchainer" hidden>→ enchaîner</span>
+    <span id="ensuite-note" class="ensuite-note"></span>
+  </div>
+  <div id="attente" class="attente" hidden aria-hidden="true"><span></span></div>
+
+  <button id="bouton-menu" class="bouton-menu" type="button" aria-controls="barre" aria-expanded="false" title="Menu">{% icone "menu" 22 titre="Menu" %}</button>
+
+  <nav id="barre" class="barre" hidden aria-label="Menu du lecteur">
+    <div class="barre-ligne">
+      <a class="bouton-barre" href="{{ config.retour }}">{% icone "chevron_gauche" 20 %}Fermer</a>
+      <strong class="barre-titre">{{ titre }}</strong>
+      <button id="bouton-fermer-barre" class="bouton-barre icone-seule" type="button" title="Cacher le menu">{% icone "fermer" 20 titre="Cacher le menu" %}</button>
+    </div>
+    <div class="barre-ligne barre-reglages">
+      <button id="bouton-precedent" class="bouton-barre" type="button">{% icone "chevron_gauche" 20 %}Page précédente</button>
+      <button id="bouton-suivant" class="bouton-barre" type="button">Page suivante{% icone "chevron_droite" 20 %}</button>
+      <label class="choix">Affichage
+        <select id="choix-mode">
+          <option value="une_page">Une page</option>
+          <option value="deux_pages:2">Deux pages</option>
+          <option value="deux_pages:1">Deux pages, avance d'une</option>
+          <option value="demi_page">Demi-page</option>
+          <option value="defilement">Défilement</option>
+        </select>
+      </label>
+      <label class="choix">Thème
+        <select id="choix-theme">
+          <option value="original">Original</option>
+          <option value="sepia">Sépia</option>
+          <option value="gris_clair">Gris clair</option>
+          <option value="anthracite">Anthracite</option>
+          <option value="noir">Noir</option>
+          <option value="contraste">Contraste élevé</option>
+        </select>
+      </label>
+      <button id="bouton-rotation" class="bouton-barre" type="button">{% icone "rafraichir" 20 %}Tourner la page</button>
+      <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
+      <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "setlists" 20 %}Sommaire</button>
+      <button id="bouton-annoter" class="bouton-barre principal" type="button">{% icone "modifier" 20 %}Annoter</button>
+    </div>
+    <p class="barre-aide">Clavier et pédale : flèches, Page précédente / Page suivante, espace. R : retour après un lien. N / P : morceau suivant / précédent. F : plein écran.</p>
+  </nav>
+
+  <div id="palette" class="palette" hidden role="toolbar" aria-label="Outils d'annotation">
+    <button class="outil" type="button" data-outil="stylo" aria-pressed="false">Stylo</button>
+    <button class="outil" type="button" data-outil="surligneur" aria-pressed="false">Surligneur</button>
+    <button class="outil" type="button" data-outil="gomme" aria-pressed="false">Gomme</button>
+    <button class="outil" type="button" data-outil="texte" aria-pressed="false">Texte</button>
+    <span class="couleurs" role="group" aria-label="Couleur">
+      <button type="button" class="couleur" data-couleur="noir" style="--couleur: #000000" title="Noir" aria-label="Noir" aria-pressed="false"></button>
+      <button type="button" class="couleur" data-couleur="rouge" style="--couleur: #C62828" title="Rouge" aria-label="Rouge" aria-pressed="false"></button>
+      <button type="button" class="couleur" data-couleur="bleu" style="--couleur: #1565C0" title="Bleu" aria-label="Bleu" aria-pressed="false"></button>
+      <button type="button" class="couleur" data-couleur="vert" style="--couleur: #2E7D32" title="Vert" aria-label="Vert" aria-pressed="false"></button>
+    </span>
+    <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
+    <label class="case"><input id="case-autres" type="checkbox"> Annotations de l'autre compte</label>
+    <button id="bouton-terminer" class="outil principal" type="button">{% icone "coche" 18 %}Terminer</button>
+  </div>
+
+  <div id="etat-envoi" class="etat-envoi" hidden role="status" aria-live="polite">
+    <span id="etat-envoi-texte"></span>
+    <a id="etat-envoi-lien" href="#" hidden>Se reconnecter</a>
+  </div>
+  <div id="annonce" class="annonce" hidden role="status" aria-live="assertive"></div>
+
+  <div id="chargement" class="chargement" hidden>
+    <p id="chargement-texte">Préparation des partitions…</p>
+  </div>
+
+  <dialog id="sommaire" class="sommaire" aria-labelledby="sommaire-titre">
+    <form method="dialog" class="sommaire-entete">
+      <h2 id="sommaire-titre">Sommaire</h2>
+      <button class="bouton-barre icone-seule" value="fermer" title="Fermer">{% icone "fermer" 20 titre="Fermer" %}</button>
+    </form>
+    <ol id="sommaire-liste" class="sommaire-liste"></ol>
+  </dialog>
+
+  <noscript><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>
+  <script type="module" src="{% static 'lecteur/lecteur.mjs' %}"></script>
+</body>
+</html>

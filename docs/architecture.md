@@ -39,7 +39,8 @@ Partitions/
     certificat-attendu.txt   empreinte SHA-256 du certificat de signature (non secrète, §12.1)
   docker/                    docker-entrypoint.sh, sante_app.py, sante_worker.py
   ci/                        essais d'intégration (faux NAS), serveur de test, generer_rendus.py
-  e2e/                       tests Playwright de l'interface web
+  e2e/                       tests Playwright de l'interface web (§8.4) : serveur d'essai jetable
+                             serveur_essai.py, données de chaque module dans <module>_donnees.py
   Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
   .gitignore, .env.exemple   modèle du .env (aucune vraie valeur)
 ```
@@ -795,15 +796,22 @@ tablette (§12.3).
 | `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté. |
 | `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413). |
 
-**Service des fichiers** (`synchro/fichiers.py`, écrit à la main : Django ne gère pas `Range`).
-Réponse avec `Accept-Ranges: bytes`, `ETag: "<sha256>"`, `Content-Length`. Une seule plage `bytes=a-`
-ou `bytes=a-b` → 206 avec `Content-Range: bytes a-b/taille` ; plage invalide → 416 avec
-`Content-Range: bytes */taille` ; `If-Range` différent de l'ETag → 200 complet. Le serveur lit
+**Service des fichiers** (`bibliotheque/http.py`, écrit à la main : Django ne gère pas `Range`) :
+`servir_fichier(request, sha256)`, appelé **après** leur propre contrôle d'accès par l'API v1 (jeton)
+et par `/fichiers/` (session, §8.4) ; `reponse_erreur(code, detail=…)` y fabrique les erreurs JSON de
+la liste fermée pour les deux. Réponse avec `Accept-Ranges: bytes`, `ETag: "<sha256>"`,
+`Content-Length`, `Cache-Control: private, max-age=86400` (le contenu d'une empreinte ne change
+jamais). Une seule plage `bytes=a-`, `bytes=a-b` ou `bytes=-n` (les n derniers octets ; espaces
+tolérés) → 206 avec `Content-Range: bytes a-b/taille` ; plage invalide, vide ou multiple → 416 avec
+`Content-Range: bytes */taille` ; autre unité que `bytes` : ignorée (200) ; `If-Range` différent de
+l'ETag → 200 complet ; `If-None-Match` égal à l'ETag (sans `Range`) → 304. Le serveur lit
 `Fichier.chemin` puis ouvre ; sur `FileNotFoundError`, il relit la ligne et réessaie une fois ; si le
 fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponible` avec
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
 Si `os.stat` donne une taille ou une date différentes de celles mémorisées, l'empreinte est recalculée ;
-si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord.
+si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord
+(`Fichier.etat = altere`, une seule ligne d'historique) ; si elle est identique (copie, restauration),
+la nouvelle date et la taille sont retenues. Aucune lecture de fichier dans une transaction.
 
 ### 6.2 Tirage (`GET /api/v1/synchro`)
 
@@ -1152,7 +1160,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   tactiles ≥ 44 px). Pages lisibles dès 375 px de large (test Playwright iPhone sur la page de dépôt).
 - `/lecteur/api/*` et `/fichiers/*` demandent une session ; toute méthode autre que GET exige
   l'en-tête `X-CSRFToken`. Ils ne redirigent jamais : sans session, 401 JSON
-  `{"erreur": "session_expiree"}` ; CSRF invalide, 403 JSON `csrf_invalide`.
+  `{"erreur": "session_expiree"}` ; CSRF invalide, 403 JSON `csrf_invalide`. Ordre des contrôles
+  (décorateur `lecteur.views.api_session`) : session (401), méthode (405), CSRF (403) ; base occupée
+  (`database is locked`) → 503 `serveur_occupe` avec `Retry-After: 5`.
 - **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
   sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
   clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
@@ -1273,6 +1283,72 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
   `/fichiers/<sha256>/pages/<n>.jpg`.
 
+Précisions (module lecteur) :
+- **Adresses** : `lecteur:partie` et `lecteur:setlist` (session ; sinon redirection vers la
+  connexion comme les autres pages ; 404 pour un objet inconnu ou à la corbeille) ; `lecteur:api_annotations`,
+  `lecteur:api_synchro` ; ressources `lecteur:symboles` (`/lecteur/ressources/symboles.json` :
+  `{"symboles": {nom: [chemins SVG « d »]}}` lus dans `contrats/symboles/`) et `lecteur:police`
+  (`contrats/polices/NotoSans-Regular.ttf`) ; `fichiers:pdf` et `fichiers:miniature`
+  (`?largeur=200|400|800|1600`, 400 par défaut ; autre largeur 400, page absente 404, fichier absent
+  du disque 503 `fichier_indisponible`). La page est autonome (pas le gabarit de base, plein écran) ;
+  sa configuration (parties, position de lecture, comptes, adresses, erreurs du contrat) est écrite en
+  JSON dans `<script id="config-lecteur">`.
+- **`GET /lecteur/api/annotations?partie=<uuid>`** → `{"partie", "revision", "objets"}` : les
+  annotations non supprimées **des deux comptes** (`echanges.serialiser`, format §6.2), par révision
+  croissante ; `revision` = compteur global lu avant les objets ; 400 uuid illisible, 404 partie
+  inconnue (`{"message"}`). **`POST /lecteur/api/synchro`** : corps de plus de 1 Mo ou plus de 200
+  changements → 413 `requete_trop_grosse` ; JSON illisible → 400 `{"message"}` ;
+  `appliquer_changements(via="web", appareil=None)`.
+- **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
+  `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
+  `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
+  `annotations.mjs`, `file_envoi.mjs`, `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
+  Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
+  `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
+- **Rendu** : chaque page est rendue par pdf.js dans un canevas à la densité de l'écran (au plus 2,
+  au plus 8 mégapixels par canevas), rognage et rotation dans la matrice de rendu (§5.3) ; cache des
+  8 derniers canevas et des 4 derniers documents ; l'écran suivant est préparé à l'avance et
+  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt.
+- **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
+  rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
+  sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
+  (43, 45, 48) / (226, 226, 226), noir (0, 0, 0) / (255, 255, 255) ; contraste élevé : seuil d'Otsu
+  sur une copie de 256 px, gain 16. Avec anthracite et noir, le calque des annotations est inversé
+  (`invert(1) hue-rotate(180deg)`), pour garder l'encre claire sur fond sombre et les teintes.
+- **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
+  point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
+  (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
+  gomme (ses propres annotations seulement), texte ; au stylet (Pointer Events, Apple Pencil,
+  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »),
+  et la paume est ignorée pendant qu'un stylet écrit. Les traits sont simplifiés (Douglas-Peucker,
+  0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
+  « Annotations de l'autre compte »), jamais modifiables.
+- **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
+  index `compte`), lots d'au plus 200 changements et 900 Kio ; `age_ms` n'est envoyé que s'il a été
+  mesuré dans la même page (`performance.now()`), sinon le serveur prend l'heure de réception ;
+  réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
+  reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
+  tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
+  (échec réseau), sondage toutes les 15 s.
+- **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
+  Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
+  Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
+  répétition automatique ignorée. Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
+  ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
+  `partie` avec `base`). Hors setlist,
+  la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
+  partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
+  titre du morceau s'y ajoute 4 s à chaque changement. L'écran reste allumé par l'API Wake Lock
+  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist devient la page
+  « Partition reçue sur une autre tablette, pas encore rangée » (le web ne lit pas les imports en
+  attente).
+- **Essais de bout en bout** : `e2e/serveur_essai.py` crée une installation jetable (dossier
+  temporaire, `donnees_demo --forcer`, puis chaque `e2e/*_donnees.py`) et la sert sur le port 8623 ;
+  identifiants fixes dans `e2e/lecteur-donnees.json`. `npx playwright test` dans `e2e/` (Chromium
+  ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
+
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
 
 ```python
@@ -1293,6 +1369,9 @@ copier(src_absolu, dst_rel) ; parcourir(racine, *, extensions=None) ; NOMS_IGNOR
 # bibliotheque/miniatures.py   cache <DONNEES>/cache/miniatures/<sha[:2]>/<sha>/<page>-<largeur>.jpg
 miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600} ; page 0 = première
                                         # lève Fichier.DoesNotExist, PageIntrouvable, ValueError
+# bibliotheque/http.py   (écrit par le module lecteur ; lecture seule du disque)
+servir_fichier(request, sha256)         # §6.1 : Range, ETag, 304, 416, 404, 409, 503 ; après le contrôle d'accès
+reponse_erreur(code, *, statut=None, message=None, detail=None)   # erreur JSON de contrats/erreurs.json
 # bibliotheque/taches.py
 planifier(type, parametres, priorite=5)
 @gestionnaire("type")                   # dans <app>/taches.py ; gestionnaire_de(type) pour le worker
