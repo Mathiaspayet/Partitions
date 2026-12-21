@@ -6,7 +6,8 @@ import kotlinx.serialization.json.JsonObject
  * Une ligne locale synchronisable (architecture §12.3, règle 3). Dans l'appli, c'est une ligne Room
  * (une table par type, mêmes colonnes) ; dans les tests, une ligne de [DepotMemoire].
  *
- * - `revisionBase` : dernière version serveur connue (null : jamais acquittée, donc une création) ;
+ * - `revisionBase` : dernière version serveur connue (null : jamais acquittée, donc une création ;
+ *   [MoteurSynchro.REVISION_INCONNUE] : numéro plus fiable après une restauration du NAS, §12.3 règle 8 b) ;
  * - `donneesBase` : les données de cette version ;
  * - `versionLocale` monte à chaque modification locale, `versionEnvoyee` à chaque accusé : la ligne
  *   est « en attente » tant que la première dépasse la seconde ;
@@ -48,12 +49,18 @@ data class Rejet(
 object ModesComplets {
     const val REINITIALISATION = "reinitialisation"
     const val RECONCILIATION = "reconciliation"
+
+    /** Réinitialisation demandée par le bouton du garde-fou ([MoteurSynchro.confirmerRetrait]) : il ne bloque plus. */
+    const val REINITIALISATION_CONFIRMEE = "reinitialisation_confirmee"
 }
 
 /**
  * État de la synchro de la tablette (une seule ligne). `utilisateur` : uuid du profil du jeton ;
  * `jetonRefuse` : le NAS a répondu 401, la synchro est suspendue jusqu'au ré-appairage (rien n'est
- * effacé) ; `modeComplet`, `depuisComplet`, `seuilComplet`, `epoqueCible` : tirage complet en cours.
+ * effacé) ; `modeComplet`, `depuisComplet`, `seuilComplet`, `epoqueCible` : tirage complet en cours ;
+ * `gardeFou` : le dernier tirage complet n'a rien retiré parce que le NAS a beaucoup moins de parties
+ * que la tablette (§6.3 étape 5) ; bandeau hors scène jusqu'à [MoteurSynchro.confirmerRetrait] ou au
+ * prochain tirage complet qui retire normalement.
  */
 data class EtatSynchro(
     val utilisateur: String? = null,

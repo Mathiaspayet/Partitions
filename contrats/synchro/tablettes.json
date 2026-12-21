@@ -2403,7 +2403,7 @@
   },
   {
    "nom": "garde_fou_de_la_reinitialisation",
-   "description": "Après une réinitialisation, la tablette retirerait plus de la moitié de ses parties : elle ne retire rien et l'écrit dans son journal.",
+   "description": "Après une réinitialisation, la tablette retirerait plus de la moitié de ses parties : elle ne retire rien, l'écrit dans son journal et lève l'indicateur du garde-fou, qui reste levé aux synchros suivantes. Quand la personne confirme (bouton des réglages), la tablette refait un tirage complet et retire alors ce qui n'existe plus sur le NAS ; l'indicateur retombe.",
    "regles": [
     "§6.3 étape 5"
    ],
@@ -2588,6 +2588,11 @@
      "action": "synchroniser"
     },
     {
+     "tablette": "A",
+     "action": "verifier",
+     "garde_fou": false
+    },
+    {
      "action": "mettre_a_la_corbeille",
      "type": "oeuvre",
      "uuid": "0e000000-0000-4000-8000-000000000001",
@@ -2624,7 +2629,56 @@
        "uuid": "9a000000-0000-4000-8000-000000000004"
       }
      ],
-     "journal_contient": "garde-fou"
+     "journal_contient": "garde-fou",
+     "garde_fou": true
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000001"
+      },
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000002"
+      },
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000003"
+      },
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000004"
+      }
+     ],
+     "garde_fou": true
+    },
+    {
+     "tablette": "A",
+     "action": "confirmer_retrait"
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "absents": [
+      "9a000000-0000-4000-8000-000000000001",
+      "9a000000-0000-4000-8000-000000000002",
+      "9a000000-0000-4000-8000-000000000003",
+      "0e000000-0000-4000-8000-000000000001",
+      "0e000000-0000-4000-8000-000000000002"
+     ],
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000004"
+      },
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001"
+      }
+     ],
+     "garde_fou": false,
+     "curseur": "serveur"
     },
     {
      "tablette": "B",
@@ -2642,7 +2696,8 @@
       {
        "uuid": "9a000000-0000-4000-8000-000000000004"
       }
-     ]
+     ],
+     "garde_fou": false
     }
    ]
   },
@@ -3233,6 +3288,1998 @@
       "donnees": {
        "lieu": "Kiosque"
       }
+     }
+    ]
+   }
+  },
+  {
+   "nom": "restauration_puis_retouche_sur_le_site",
+   "description": "La tablette renomme la setlist après la sauvegarde du matin (c'est acquitté) ; la base du NAS est restaurée, puis Mathias corrige le lieu sur le site avant que la tablette ne se synchronise (le NAS redonne à la retouche le numéro de révision que la tablette avait acquitté). Après une restauration, les numéros de révision ne permettent plus de savoir laquelle des deux versions descend de l'autre : la tablette renvoie sa version en « création rejouée » (tous ses champs, sans base, datée de sa modification), le NAS tranche champ par champ par la date (la retouche du site, plus récente, gagne), trace le conflit et garde la version de la tablette dans « (version de …) ». La liseuse, qui n'avait que la version d'avant, prend celle du NAS sans rien renvoyer. Rien n'est perdu, rien n'est défait en silence.",
+   "regles": [
+    "§6.5",
+    "§12.3 règle 8 b",
+    "§6.4.3 étape 6",
+    "règle d'or n° 5"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "action": "sauvegarder"
+    },
+    {
+     "action": "avancer",
+     "secondes": 3600
+    },
+    {
+     "tablette": "A",
+     "action": "modifier",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "titre": "Concert de Noël"
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "action": "restaurer_sauvegarde"
+    },
+    {
+     "action": "avancer",
+     "secondes": 600
+    },
+    {
+     "action": "ecrire",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "compte": "camille",
+     "donnees": {
+      "lieu": "Salle B"
+     }
+    },
+    {
+     "action": "avancer",
+     "secondes": 600
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "conflit": 1
+      },
+      "resultats": [
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000001",
+        "statut": "conflit",
+        "message_contient": "version de Tablette de Camille"
+       }
+      ]
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 0,
+     "rejets": 0,
+     "nombre": {
+      "setlist": 2
+     },
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "titre": "Concert de printemps",
+        "lieu": "Salle B"
+       }
+      }
+     ]
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {}
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "verifier",
+     "en_attente": 0,
+     "nombre": {
+      "setlist": 2
+     },
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "titre": "Concert de printemps",
+        "lieu": "Salle B"
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "supprime": false,
+      "donnees": {
+       "titre": "Concert de printemps",
+       "lieu": "Salle B"
+      }
+     }
+    ],
+    "compter": [
+     {
+      "type": "setlist",
+      "nombre": 2
+     },
+     {
+      "type": "setlist",
+      "titre_contient": "Concert de Noël (version de Tablette de Camille)",
+      "nombre": 1
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "objet_uuid": "5e000000-0000-4000-8000-000000000001",
+      "nombre": 1,
+      "details_contient": "Concert de Noël"
+     }
+    ]
+   }
+  },
+  {
+   "nom": "restauration_puis_retouche_sur_le_site_apres_des_imports",
+   "description": "La tablette renomme la setlist après la sauvegarde du matin (c'est acquitté) ; la base du NAS est restaurée, puis Mathias corrige le lieu sur le site avant que la tablette ne se synchronise ; trois imports avaient eu lieu avant le renommage, perdus eux aussi (la révision de la tablette dépasse alors celle de la retouche). Après une restauration, les numéros de révision ne permettent plus de savoir laquelle des deux versions descend de l'autre : la tablette renvoie sa version en « création rejouée » (tous ses champs, sans base, datée de sa modification), le NAS tranche champ par champ par la date (la retouche du site, plus récente, gagne), trace le conflit et garde la version de la tablette dans « (version de …) ». La liseuse, qui n'avait que la version d'avant, prend celle du NAS sans rien renvoyer. Rien n'est perdu, rien n'est défait en silence.",
+   "regles": [
+    "§6.5",
+    "§12.3 règle 8 b",
+    "§6.4.3 étape 6",
+    "règle d'or n° 5"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "action": "sauvegarder"
+    },
+    {
+     "action": "avancer",
+     "secondes": 3600
+    },
+    {
+     "action": "creer",
+     "type": "oeuvre",
+     "uuid": "0e000000-0000-4000-8000-000000000100",
+     "donnees": {
+      "titre": "Import n° 0"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "oeuvre",
+     "uuid": "0e000000-0000-4000-8000-000000000101",
+     "donnees": {
+      "titre": "Import n° 1"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "oeuvre",
+     "uuid": "0e000000-0000-4000-8000-000000000102",
+     "donnees": {
+      "titre": "Import n° 2"
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "modifier",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "titre": "Concert de Noël"
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "action": "restaurer_sauvegarde"
+    },
+    {
+     "action": "avancer",
+     "secondes": 600
+    },
+    {
+     "action": "ecrire",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "compte": "camille",
+     "donnees": {
+      "lieu": "Salle B"
+     }
+    },
+    {
+     "action": "avancer",
+     "secondes": 600
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "conflit": 1
+      },
+      "resultats": [
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000001",
+        "statut": "conflit",
+        "message_contient": "version de Tablette de Camille"
+       }
+      ]
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 0,
+     "rejets": 0,
+     "nombre": {
+      "setlist": 2
+     },
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "titre": "Concert de printemps",
+        "lieu": "Salle B"
+       }
+      }
+     ]
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {}
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "verifier",
+     "en_attente": 0,
+     "nombre": {
+      "setlist": 2
+     },
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "titre": "Concert de printemps",
+        "lieu": "Salle B"
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "supprime": false,
+      "donnees": {
+       "titre": "Concert de printemps",
+       "lieu": "Salle B"
+      }
+     }
+    ],
+    "compter": [
+     {
+      "type": "setlist",
+      "nombre": 2
+     },
+     {
+      "type": "setlist",
+      "titre_contient": "Concert de Noël (version de Tablette de Camille)",
+      "nombre": 1
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "objet_uuid": "5e000000-0000-4000-8000-000000000001",
+      "nombre": 1,
+      "details_contient": "Concert de Noël"
+     }
+    ]
+   }
+  },
+  {
+   "nom": "restauration_et_reglages_de_pages",
+   "description": "La tablette tourne une page d'une partie après la sauvegarde (c'est acquitté), puis la base du NAS est restaurée : la tablette renvoie les réglages de ses pages en « création rejouée », page par page ; sa modification, plus récente, revient sur le NAS (le remplacement est tracé) et la liseuse la reçoit.",
+   "regles": [
+    "§6.5",
+    "§12.3 règle 8 b",
+    "§6.4.2"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "action": "sauvegarder"
+    },
+    {
+     "action": "avancer",
+     "secondes": 3600
+    },
+    {
+     "tablette": "A",
+     "action": "modifier",
+     "uuid": "9a000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "pages": {
+       "1": {
+        "rotation": 90
+       }
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "action": "restaurer_sauvegarde"
+    },
+    {
+     "action": "avancer",
+     "secondes": 600
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 0,
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "pages": [
+         {
+          "rotation": 0
+         },
+         {
+          "rotation": 90
+         },
+         {
+          "rotation": 0
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {}
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "verifier",
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "pages": [
+         {
+          "rotation": 0
+         },
+         {
+          "rotation": 90
+         },
+         {
+          "rotation": 0
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "pages": [
+        {
+         "rotation": 0,
+         "rognage": null
+        },
+        {
+         "rotation": 90
+        },
+        {
+         "rotation": 0
+        }
+       ]
+      }
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "objet_uuid": "9a000000-0000-4000-8000-000000000001",
+      "nombre": 1
+     }
+    ]
+   }
+  },
+  {
+   "nom": "erreur_du_serveur_le_changement_est_renvoye",
+   "description": "Le NAS a une panne passagère sur un changement (« refuse » « erreur_serveur ») : la tablette le garde en attente, sans le mettre dans ses rejets, et le renvoie à la synchro suivante avec le même id_changement. Une réinitialisation (corbeille vidée entre-temps) ne l'efface pas.",
+   "regles": [
+    "§6.4.3",
+    "§12.3 règle 4",
+    "contrats/erreurs.json « erreur_serveur »"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "A",
+     "action": "creer",
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "utilisateur": "c0000000-0000-4000-8000-000000000001",
+      "partie": "9a000000-0000-4000-8000-000000000001",
+      "page": 0,
+      "type": "texte",
+      "donnees": {
+       "x": 0.1,
+       "y": 0.2,
+       "texte": "respirer",
+       "taille": 0.025,
+       "couleur": "#000000"
+      },
+      "cree_le_client": "2026-12-22T18:30:00Z"
+     }
+    },
+    {
+     "action": "panne",
+     "nombre": 1
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "refuse": 1
+      },
+      "resultats": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000001",
+        "statut": "refuse",
+        "erreur": "erreur_serveur"
+       }
+      ]
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 1,
+     "rejets": 0,
+     "objets": [
+      {
+       "uuid": "a0000000-0000-4000-8000-000000000001",
+       "en_attente": true
+      }
+     ]
+    },
+    {
+     "action": "mettre_a_la_corbeille",
+     "type": "oeuvre",
+     "uuid": "0e000000-0000-4000-8000-000000000003",
+     "compte": "sacha"
+    },
+    {
+     "action": "vider_corbeille",
+     "compte": "sacha"
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 0,
+     "rejets": 0,
+     "absents": [
+      "9a000000-0000-4000-8000-000000000004"
+     ],
+     "objets": [
+      {
+       "uuid": "a0000000-0000-4000-8000-000000000001",
+       "en_attente": false
+      }
+     ],
+     "curseur": "serveur"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "verifier",
+     "objets": [
+      {
+       "uuid": "a0000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "donnees": {
+         "texte": "respirer"
+        }
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "supprime": false
+     }
+    ],
+    "historique": [
+     {
+      "action": "rejet",
+      "nombre": 0
+     }
+    ]
+   }
+  },
+  {
+   "nom": "reglage_de_page_pendant_l_envoi_et_page_d_une_autre_tablette",
+   "description": "La liseuse rogne la page 2 d'une partie et se synchronise. La tablette, qui n'a pas encore tiré, tourne la page 1 ; pendant l'aller-retour de l'envoi, la personne déplace la coupure de la page 3. Le rebasage se fait page par page et réglage par réglage : le rognage de la liseuse est gardé, et seule la coupure repart au NAS. Rien n'est défait.",
+   "regles": [
+    "§12.3 règle 4",
+    "§6.4.2",
+    "§6.4.3 étape 6"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "modifier",
+     "uuid": "9a000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "pages": {
+       "1": {
+        "rognage": [
+         0.1,
+         0.1,
+         0.9,
+         0.9
+        ]
+       }
+      }
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "modifier",
+     "uuid": "9a000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "pages": {
+       "0": {
+        "rotation": 90
+       }
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "envoyer",
+     "pendant": [
+      {
+       "tablette": "A",
+       "action": "modifier",
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "pages": {
+         "2": {
+          "coupure": 0.4
+         }
+        }
+       }
+      }
+     ],
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 1,
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "en_attente": true,
+       "donnees": {
+        "pages": [
+         {
+          "rotation": 90,
+          "rognage": null,
+          "coupure": null
+         },
+         {
+          "rotation": 0,
+          "rognage": [
+           0.1,
+           0.1,
+           0.9,
+           0.9
+          ],
+          "coupure": null
+         },
+         {
+          "rotation": 0,
+          "rognage": null,
+          "coupure": 0.4
+         }
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "verifier",
+     "objets": [
+      {
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "pages": [
+         {
+          "rotation": 90
+         },
+         {
+          "rognage": [
+           0.1,
+           0.1,
+           0.9,
+           0.9
+          ]
+         },
+         {
+          "coupure": 0.4
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "pages": [
+        {
+         "rotation": 90,
+         "rognage": null,
+         "coupure": null
+        },
+        {
+         "rotation": 0,
+         "rognage": [
+          0.1,
+          0.1,
+          0.9,
+          0.9
+         ],
+         "coupure": null
+        },
+        {
+         "rotation": 0,
+         "rognage": null,
+         "coupure": 0.4
+        }
+       ]
+      }
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "nombre": 0
+     }
+    ]
+   }
+  },
+  {
+   "nom": "modification_pendant_un_envoi_qui_perd_un_conflit",
+   "description": "La tablette change le lieu ; la liseuse le change aussi, plus tard, et se synchronise la première. Pendant l'envoi de la tablette (qui perd le conflit sur le lieu), la personne écrit une note. Au rebasage, seule la note (modifiée depuis l'envoi) est gardée en attente : le lieu de la liseuse, gagnant, n'est pas défait au renvoi ; la version perdante de la tablette est dans la copie.",
+   "regles": [
+    "§12.3 règle 4",
+    "§6.4.3 étape 6"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "tablettes": [
+     {
+      "nom": "A",
+      "appareil": "Tablette de Camille",
+      "compte": "camille"
+     },
+     {
+      "nom": "B",
+      "appareil": "Liseuse de Camille",
+      "compte": "camille"
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "tablette": "A",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser"
+    },
+    {
+     "tablette": "A",
+     "action": "modifier",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "lieu": "Kiosque"
+     }
+    },
+    {
+     "action": "avancer",
+     "secondes": 300
+    },
+    {
+     "tablette": "B",
+     "action": "modifier",
+     "uuid": "5e000000-0000-4000-8000-000000000001",
+     "donnees": {
+      "lieu": "Préau"
+     }
+    },
+    {
+     "tablette": "B",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "action": "avancer",
+     "secondes": 300
+    },
+    {
+     "tablette": "A",
+     "action": "envoyer",
+     "pendant": [
+      {
+       "tablette": "A",
+       "action": "modifier",
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "notes": "Tenue noire"
+       }
+      }
+     ],
+     "attendu": {
+      "statuts": {
+       "conflit": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 1,
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "en_attente": true,
+       "donnees": {
+        "lieu": "Préau",
+        "notes": "Tenue noire"
+       }
+      }
+     ]
+    },
+    {
+     "tablette": "A",
+     "action": "synchroniser",
+     "attendu": {
+      "statuts": {
+       "applique": 1
+      }
+     }
+    },
+    {
+     "tablette": "A",
+     "action": "verifier",
+     "en_attente": 0,
+     "objets": [
+      {
+       "uuid": "5e000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "lieu": "Préau",
+        "notes": "Tenue noire"
+       }
+      }
+     ]
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "lieu": "Préau",
+       "notes": "Tenue noire"
+      }
+     }
+    ],
+    "compter": [
+     {
+      "type": "setlist",
+      "titre_contient": "(version de Tablette de Camille)",
+      "nombre": 1
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "objet_uuid": "5e000000-0000-4000-8000-000000000001",
+      "nombre": 1
      }
     ]
    }

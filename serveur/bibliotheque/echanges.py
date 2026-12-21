@@ -828,7 +828,7 @@ def _resoudre(changement, spec, ctx):
         else:
             objet = sorte.modele.objects.filter(uuid=valeur).first()
             if objet is None and not sorte.souple:
-                raise Refus("parent_efface", f"« {nom} » désigne un élément effacé définitivement")
+                raise Refus("parent_efface")  # le message du contrat dit tout ; le détail garde le changement
             resolus[nom] = objet
     return resolus
 
@@ -947,12 +947,12 @@ def _creer(changement, spec, ctx, date):
     if changement.supprime:
         return Issue(STATUT_APPLIQUE)  # suppression d'un objet inconnu : rien n'est créé
     if not spec.creation:
-        raise Refus("objet_efface", "cet élément n'existe plus sur le NAS")
+        raise Refus("objet_efface")
     if changement.base_revision or changement.base:
         # Modification (champs changés seulement) d'un objet effacé définitivement, corbeille vidée :
         # le recréer avec ces seuls champs perdrait les autres. La tablette le renvoie en entier, comme
         # une création (§6.4.3 étape 3, §12.3 règle 4), et l'uuid fourni est alors repris.
-        raise Refus("objet_efface", "il a été effacé définitivement du NAS ; la tablette va le renvoyer en entier")
+        raise Refus("objet_efface", "la tablette va le renvoyer en entier")
     manquants = [nom for nom in spec.obligatoires if nom not in changement.donnees]
     if manquants:
         raise _invalide(f"création incomplète : « {manquants[0]} » manque")

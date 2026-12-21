@@ -74,6 +74,8 @@ data class ReponseTirage(
     val encore: Boolean = false,
     val reinitialiser: Boolean = false,
     val objets: List<ObjetSynchro> = emptyList(),
+    /** Compteur de la sauvegarde restaurée en dernier (§6.5) ; absent d'un NAS qui ne le publie pas (compte pour 0). */
+    @SerialName("revision_restauration") val revisionRestauration: Long? = null,
 )
 
 /** Un changement envoyé par la tablette (§6.4.2). `base` est absente pour une création. */
