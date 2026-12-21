@@ -1,0 +1,331 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Charte graphique{% endblock %}
+{% block contenu %}
+{# Page de référence : chaque page du site réutilise ces composants tels quels (classes de partitions.css). #}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:aide' %}">Aide</a></li>
+  <li><span aria-current="page">Charte graphique</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Charte graphique</h1>
+    <p class="sous-titre">Les composants du site, à réutiliser tels quels dans chaque page : feuille de style
+      <code>web/partitions.css</code>, aides <code>web/partitions.js</code>, gabarit <code>web/base.html</code>.</p>
+  </div>
+  <div class="actions">
+    <a class="bouton secondaire" href="#icones">{% icone "etoile" %}Icônes</a>
+  </div>
+</div>
+
+<nav class="carte section sommaire" aria-label="Sommaire">
+  <ol>
+    <li><a href="#couleurs">Couleurs</a></li>
+    <li><a href="#textes">Textes</a></li>
+    <li><a href="#boutons">Boutons</a></li>
+    <li><a href="#badges">Badges</a></li>
+    <li><a href="#messages-alertes">Messages et alertes</a></li>
+    <li><a href="#formulaires">Formulaires</a></li>
+    <li><a href="#cartes">Cartes et chiffres</a></li>
+    <li><a href="#listes">Listes et tableaux</a></li>
+    <li><a href="#vides">États vides</a></li>
+    <li><a href="#dialogues">Dialogues</a></li>
+    <li><a href="#depot">Zone de dépôt</a></li>
+    <li><a href="#miniatures">Miniatures</a></li>
+    <li><a href="#navigation">Fil d'Ariane et pagination</a></li>
+    <li><a href="#icones">Icônes</a></li>
+  </ol>
+</nav>
+
+<section class="section" id="couleurs">
+  <h2>Couleurs</h2>
+  <p class="discret">Variables CSS (<code>var(--accent)</code>…), redéfinies pour le thème sombre : n'écrivez jamais une couleur en dur.</p>
+  <ul class="nuancier">
+    <li><span style="background: var(--papier)"></span><code>--papier</code>fond de page</li>
+    <li><span style="background: var(--surface)"></span><code>--surface</code>cartes, champs</li>
+    <li><span style="background: var(--surface-2)"></span><code>--surface-2</code>survols</li>
+    <li><span style="background: var(--ligne-forte)"></span><code>--ligne-forte</code>bords</li>
+    <li><span style="background: var(--encre)"></span><code>--encre</code>texte</li>
+    <li><span style="background: var(--discret)"></span><code>--discret</code>légendes</li>
+    <li><span style="background: var(--accent-fond)"></span><code>--accent</code>bleu d'encre</li>
+    <li><span style="background: var(--succes)"></span><code>--succes</code>réussite</li>
+    <li><span style="background: var(--attention)"></span><code>--attention</code>à surveiller</li>
+    <li><span style="background: var(--danger-fond)"></span><code>--danger</code>suppression, erreur</li>
+  </ul>
+</section>
+
+<section class="section" id="textes">
+  <h2>Textes</h2>
+  <div class="carte texte">
+    <h1>Titre de page (h1)</h1>
+    <h2>Titre de section (h2)</h2>
+    <h3>Sous-titre (h3)</h3>
+    <p>Texte courant en caractères du système. Les titres utilisent une police à empattements, comme
+       sur une partition imprimée. Un <a href="#textes">lien</a> est souligné ; un texte
+       <span class="discret">discret</span> sert aux légendes ; <code>code</code> et
+       <kbd>Ctrl</kbd> + <kbd>K</kbd> pour les touches.</p>
+    <p class="petit discret">Classe <code>.petit</code> pour une note de bas de carte. Messages : dire ce qui
+       s'est passé, puis ce que la personne peut faire, sans jargon.</p>
+  </div>
+</section>
+
+<section class="section" id="boutons">
+  <h2>Boutons</h2>
+  <p class="discret">Classes <code>.bouton</code>, <code>.bouton.secondaire</code>, <code>.bouton.danger</code>,
+     <code>.bouton.discret</code>, <code>.bouton.large</code>, <code>.bouton-icone</code> (rond, 44 px) ;
+     un seul bouton principal par zone.</p>
+  <div class="carte pile">
+    <div class="rangee">
+      <button type="button" class="bouton">{% icone "import" %}Importer des partitions</button>
+      <button type="button" class="bouton secondaire">{% icone "modifier" %}Modifier</button>
+      <button type="button" class="bouton danger">{% icone "corbeille" %}Mettre à la corbeille</button>
+      <button type="button" class="bouton discret">Annuler</button>
+    </div>
+    <div class="rangee">
+      <button type="button" class="bouton" disabled>Indisponible</button>
+      <button type="button" class="bouton secondaire" aria-disabled="true">En attente</button>
+      <button type="button" class="bouton-icone" title="Modifier">{% icone "modifier" titre="Modifier" %}</button>
+      <button type="button" class="bouton-icone cadre" title="Télécharger">{% icone "telecharger" titre="Télécharger" %}</button>
+      <span class="rangee"><span class="indicateur htmx-request" role="status" aria-label="Chargement"></span><span class="discret petit">Chargement (htmx)</span></span>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="badges">
+  <h2>Badges</h2>
+  <p class="discret">Classe <code>.badge</code> et une couleur : <code>.accent</code>, <code>.succes</code>,
+     <code>.attention</code>, <code>.danger</code> ; <code>.point</code> ajoute une pastille d'état.</p>
+  <div class="carte rangee">
+    <span class="badge">Brouillon</span>
+    <span class="badge accent">Au répertoire</span>
+    <span class="badge succes point">Prête</span>
+    <span class="badge attention point">À vérifier</span>
+    <span class="badge danger point">Erreur</span>
+    <span class="badge">Tacet</span>
+    <span class="pastille">3</span>
+  </div>
+</section>
+
+<section class="section" id="messages-alertes">
+  <h2>Messages et alertes</h2>
+  <p class="discret">Les messages Django (<code>messages.success(…)</code>) s'affichent en haut de page ;
+     en JavaScript : <code>Partitions.message("Texte", "success")</code>. Une alerte (<code>.alerte</code>)
+     reste dans la page.</p>
+  <div class="pile">
+    <div class="message success">{% icone "succes" %}<span class="texte-message">Les 12 parties sont rangées dans la bibliothèque.</span><button type="button" class="bouton-icone" data-fermer-message title="Fermer">{% icone "fermer" 18 titre="Fermer" %}</button></div>
+    <div class="message info">{% icone "info" %}<span class="texte-message">La synchronisation de la tablette « Pupitre » est en cours.</span><button type="button" class="bouton-icone" data-fermer-message title="Fermer">{% icone "fermer" 18 titre="Fermer" %}</button></div>
+    <div class="message warning">{% icone "attention" %}<span class="texte-message">2 pages n'ont pas pu être lues. Vérifiez-les avant de valider l'import.</span><button type="button" class="bouton-icone" data-fermer-message title="Fermer">{% icone "fermer" 18 titre="Fermer" %}</button></div>
+    <div class="message error">{% icone "erreur" %}<span class="texte-message">Le fichier n'a pas pu être enregistré : le dossier partagé est plein. Libérez de la place, puis recommencez.</span><button type="button" class="bouton-icone" data-fermer-message title="Fermer">{% icone "fermer" 18 titre="Fermer" %}</button></div>
+    <div class="rangee">
+      <button type="button" class="bouton secondaire" onclick="Partitions.message('Setlist enregistrée.', 'success')">Afficher un message</button>
+    </div>
+    <div class="alerte attention">{% icone "attention" %}<div><p><strong>Concert de samedi :</strong> pas de partie pour vous sur 2 morceaux.</p><p><a href="#messages-alertes">Voir les morceaux concernés</a></p></div></div>
+    <div class="alerte">{% icone "info" %}<p>Les tablettes reçoivent les changements dès qu'elles retrouvent le réseau.</p></div>
+  </div>
+</section>
+
+<section class="section" id="formulaires">
+  <h2>Formulaires</h2>
+  <p class="discret">Classes <code>.formulaire</code>, <code>.champ</code>, <code>.aide-champ</code>,
+     <code>.erreurs-champ</code>, <code>.case</code> ; un formulaire Django s'affiche avec
+     <code>{% templatetag openblock %} include "web/_formulaire.html" with formulaire=form {% templatetag closeblock %}</code>.</p>
+  <div class="grille deux">
+    <form class="carte formulaire" onsubmit="return false">
+      <div class="champ">
+        <label for="demo-titre">Titre</label>
+        <input id="demo-titre" type="text" value="{{ exemple.titre }}">
+      </div>
+      <div class="champ">
+        <label for="demo-compositeur">Compositeur <span class="facultatif">(facultatif)</span></label>
+        <input id="demo-compositeur" type="text" value="{{ exemple.compositeur }}" aria-describedby="demo-compositeur-aide">
+        <p class="aide-champ" id="demo-compositeur-aide">Tel qu'il est écrit sur la partition.</p>
+      </div>
+      <div class="champ en-erreur">
+        <label for="demo-ordre">Ordre de lecture</label>
+        <input id="demo-ordre" type="text" value="1-5" aria-invalid="true" aria-describedby="demo-ordre-erreur">
+        <ul class="erreurs-champ" id="demo-ordre-erreur"><li>La page 5 n'existe pas : cette partie a 4 pages.</li></ul>
+      </div>
+      <div class="champ">
+        <label for="demo-instrument">Instrument</label>
+        <select id="demo-instrument"><option>Clarinette</option><option>Trompette</option><option>Saxophone alto</option></select>
+      </div>
+    </form>
+    <form class="carte formulaire" onsubmit="return false">
+      <div class="champ">
+        <label for="demo-notes">Notes</label>
+        <textarea id="demo-notes" placeholder="Reprise au signe, coda à la fin du 2e passage…"></textarea>
+      </div>
+      <fieldset>
+        <legend>Transposition</legend>
+        <label class="case"><input type="radio" name="demo-transpo" checked> Si♭</label>
+        <label class="case"><input type="radio" name="demo-transpo"> Ut</label>
+      </fieldset>
+      <label class="case"><input type="checkbox" checked> Pupitre principal</label>
+      <div class="champ">
+        <label for="demo-couleur">Couleur</label>
+        <input id="demo-couleur" type="color" value="#1F4E79">
+      </div>
+      <div class="recherche">
+        {% icone "recherche" %}
+        <label class="visuellement-cache" for="demo-recherche">Rechercher</label>
+        <input id="demo-recherche" type="search" placeholder="Titre, compositeur, instrument…">
+      </div>
+      <div class="actions-formulaire">
+        <button type="submit" class="bouton">Enregistrer</button>
+        <button type="button" class="bouton secondaire">Annuler</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<section class="section" id="cartes">
+  <h2>Cartes et chiffres</h2>
+  <p class="discret">Classes <code>.carte</code>, <code>.carte.accent</code>, <code>.carte.lien</code>
+     (toute la carte cliquable), <code>.chiffres</code> / <code>.chiffre</code>, mise en grille avec
+     <code>.grille</code> ou <code>.grille.deux</code>.</p>
+  <div class="chiffres section">
+    <div class="chiffre"><span class="valeur">128</span><span class="libelle">œuvres</span></div>
+    <div class="chiffre"><span class="valeur">1 042</span><span class="libelle">parties</span></div>
+    <div class="chiffre"><span class="valeur">3</span><span class="libelle">formations</span></div>
+    <div class="chiffre"><span class="valeur">7</span><span class="libelle">setlists</span></div>
+  </div>
+  <div class="grille">
+    <div class="carte">
+      <h3>Harmonie municipale</h3>
+      <p class="discret">42 œuvres au répertoire · vous : clarinette 1</p>
+      <div class="rangee"><span class="badge accent">Harmonie</span><span class="badge">2 pupitres</span></div>
+    </div>
+    <div class="carte accent">
+      <h3>Concert de printemps</h3>
+      <p class="discret">Samedi 18 avril · 12 morceaux · 1 h 05</p>
+      <span class="badge succes point">Prête sur les tablettes</span>
+    </div>
+    <a class="carte lien" href="#cartes">
+      <h3>Big band du jeudi</h3>
+      <p class="discret sans-marge">Toute la carte est un lien.</p>
+    </a>
+  </div>
+</section>
+
+<section class="section" id="listes">
+  <h2>Listes et tableaux</h2>
+  <p class="discret">Classe <code>.liste</code> (<code>.principal</code>, <code>.titre</code>, <code>.meta</code>,
+     <code>.numero</code>, <code>.poignee</code>) ; <code>data-triable</code> la rend réordonnable (charger
+     Sortable). Tableau : <code>.tableau</code> dans <code>.tableau-defilant</code>.</p>
+  <div class="grille deux">
+    <ol class="liste" data-triable>
+      <li data-uuid="1"><span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span><span class="numero">1</span><div class="principal"><span class="titre">Le Beau Danube bleu</span><span class="meta">Johann Strauss II · 9 min 30</span></div><span class="badge succes">Clarinette 1</span></li>
+      <li data-uuid="2"><span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span><span class="numero">2</span><div class="principal"><span class="titre">Marche de Radetzky</span><span class="meta">Johann Strauss I · 3 min</span></div><span class="badge attention">Pas de partie</span></li>
+      <li data-uuid="3"><span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span><span class="numero">3</span><div class="principal"><span class="titre">Pause</span><span class="meta">15 min</span></div><span class="badge">Pause</span></li>
+    </ol>
+    <div class="tableau-defilant">
+      <table class="tableau">
+        <thead><tr><th>Partie</th><th class="nombre">Pages</th><th>État</th><th><span class="visuellement-cache">Actions</span></th></tr></thead>
+        <tbody>
+          <tr><td>Clarinette en Si♭ 1</td><td class="nombre">3</td><td><span class="badge succes point">Rangée</span></td><td><div class="actions"><a class="bouton-icone" href="#listes" title="Lire">{% icone "lire" titre="Lire" %}</a></div></td></tr>
+          <tr><td>Trompette en Si♭ 2</td><td class="nombre">2</td><td><span class="badge attention point">À vérifier</span></td><td><div class="actions"><a class="bouton-icone" href="#listes" title="Lire">{% icone "lire" titre="Lire" %}</a></div></td></tr>
+          <tr><td>Grille – Sol</td><td class="nombre">1</td><td><span class="badge">Grille</span></td><td><div class="actions"><a class="bouton-icone" href="#listes" title="Lire">{% icone "lire" titre="Lire" %}</a></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="vides">
+  <h2>États vides</h2>
+  <p class="discret">Classe <code>.vide</code> (ou <code>.vide.compact</code> dans une carte) : une icône, une phrase
+     accueillante, ce qu'on peut faire.</p>
+  <div class="vide">
+    <span class="medaillon">{% icone "setlists" %}</span>
+    <h3>Aucune setlist pour l'instant</h3>
+    <p>Une setlist enchaîne les morceaux d'un concert ou d'une répétition : vos tablettes tourneront
+       les pages d'un morceau à l'autre.</p>
+    <div class="actions"><button type="button" class="bouton">{% icone "plus" %}Créer une setlist</button></div>
+  </div>
+</section>
+
+<section class="section" id="dialogues">
+  <h2>Dialogues</h2>
+  <p class="discret">Élément <code>&lt;dialog class="dialogue"&gt;</code>, ouvert par un bouton
+     <code>data-ouvrir-dialogue="id"</code>. Pour confirmer un envoi : <code>data-confirmer="Texte"</code>
+     sur le formulaire (avec <code>data-danger</code> pour une action destructrice), ou
+     <code>await Partitions.confirmer(…)</code>.</p>
+  <div class="carte rangee">
+    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-demo">Ouvrir un dialogue</button>
+    <form method="get" action="#dialogues" data-confirmer="La setlist « Concert de printemps » ira à la corbeille. Vous pourrez la restaurer pendant 30 jours." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>
+      <button type="submit" class="bouton danger">{% icone "corbeille" %}Mettre à la corbeille</button>
+    </form>
+  </div>
+  <dialog class="dialogue" id="dialogue-demo" aria-labelledby="dialogue-demo-titre">
+    <div class="dialogue-entete">
+      <h2 id="dialogue-demo-titre">Renommer la setlist</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+    </div>
+    <div class="dialogue-corps formulaire">
+      <div class="champ"><label for="demo-nom">Nom</label><input id="demo-nom" type="text" value="Concert de printemps"></div>
+    </div>
+    <div class="dialogue-actions">
+      <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
+      <button type="button" class="bouton" data-fermer-dialogue>Enregistrer</button>
+    </div>
+  </dialog>
+</section>
+
+<section class="section" id="depot">
+  <h2>Zone de dépôt</h2>
+  <p class="discret"><code>&lt;label class="zone-depot" data-zone-depot&gt;</code> avec un
+     <code>&lt;input type="file"&gt;</code> dedans : on clique ou on glisse les fichiers.</p>
+  <label class="zone-depot" data-zone-depot>
+    {% icone "televerser" %}
+    <span class="titre-depot">Déposez vos partitions ici</span>
+    <span class="aide-depot">PDF, photos (JPEG, HEIC) ou scans — ou cliquez pour choisir des fichiers</span>
+    <span class="fichiers-choisis" aria-live="polite"></span>
+    <input type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.tif,.tiff">
+  </label>
+</section>
+
+<section class="section" id="miniatures">
+  <h2>Miniatures</h2>
+  <p class="discret">Classes <code>.grille-miniatures</code>, <code>.miniature</code> (lien), <code>.page</code>
+     (format A4, fond blanc), <code>.legende-titre</code>, <code>.legende-meta</code>.</p>
+  <ul class="grille-miniatures">
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre">Le Beau Danube bleu</span><span class="legende-meta">Clarinette en Si♭ 1 · 3 p.</span></a></li>
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""><span class="badge attention">À vérifier</span></div><span class="legende-titre">Marche de Radetzky</span><span class="legende-meta">Trompette en Si♭ 2 · 2 p.</span></a></li>
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre">Take the “A” Train, arrangement pour big band avec un titre très long</span><span class="legende-meta">Saxophone alto 1 · 4 p.</span></a></li>
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""><span class="badge accent">Favori</span></div><span class="legende-titre">Autumn Leaves</span><span class="legende-meta">Grille – Sol mineur · 1 p.</span></a></li>
+  </ul>
+</section>
+
+<section class="section" id="navigation">
+  <h2>Fil d'Ariane et pagination</h2>
+  <p class="discret"><code>&lt;nav class="fil"&gt;&lt;ol&gt;…</code> en haut de page, la page courante en
+     <code>aria-current="page"</code> ; <code>&lt;nav class="pagination"&gt;</code> en bas de liste.</p>
+  <div class="carte pile">
+    <nav class="fil" aria-label="Exemple de fil d'Ariane"><ol>
+      <li><a href="#navigation">Bibliothèque</a></li>
+      <li><a href="#navigation">Le Beau Danube bleu</a></li>
+      <li><span aria-current="page">Clarinette en Si♭ 1</span></li>
+    </ol></nav>
+    <nav class="pagination" aria-label="Pages de résultats">
+      <a href="#navigation" rel="prev">{% icone "chevron_gauche" 18 %}<span>Précédente</span></a>
+      <a href="#navigation">1</a>
+      <span aria-current="page">2</span>
+      <a href="#navigation">3</a>
+      <span class="ellipse">…</span>
+      <a href="#navigation">9</a>
+      <a href="#navigation" rel="next"><span>Suivante</span>{% icone "chevron_droite" 18 %}</a>
+    </nav>
+  </div>
+</section>
+
+<section class="section" id="icones">
+  <h2>Icônes</h2>
+  <p class="discret"><code>{% templatetag openblock %} icone "nom" {% templatetag closeblock %}</code> (20 px),
+     <code>{% templatetag openblock %} icone "nom" 16 titre="Texte lu" {% templatetag closeblock %}</code> pour une
+     icône seule qui doit être annoncée. Sprite : <code>web/icones.html</code>.</p>
+  <ul class="planche-icones">
+    {% for nom in icones %}<li>{% icone nom 24 %}<code>{{ nom }}</code></li>{% endfor %}
+  </ul>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'web/vendor/sortable/Sortable.min.js' %}" defer></script>{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "web/base.html" %}
+{% block titre %}Formulaire expiré{% endblock %}
+{% block classe_contenu %}conteneur contenu etroit{% endblock %}
+{% block contenu %}
+<div class="vide">
+  <span class="medaillon">{% icone "rafraichir" %}</span>
+  <h1>Le formulaire a expiré</h1>
+  <p>Par sécurité, le serveur n'a pas accepté cet envoi : la page était peut-être ouverte depuis
+     longtemps, ou vous vous êtes reconnecté entre-temps. Revenez en arrière, rechargez la page,
+     puis recommencez.</p>
+  <div class="actions">
+    <a class="bouton" href="{% url 'web:accueil' %}">{% icone "accueil" %}Revenir à l'accueil</a>
+  </div>
+</div>
+{% endblock %}

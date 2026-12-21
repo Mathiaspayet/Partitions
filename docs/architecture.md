@@ -40,7 +40,14 @@ Partitions/
   ci/                        essais d'intégration (faux NAS), serveur de test, generer_rendus.py
   e2e/                       tests Playwright de l'interface web
   Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
+  .gitignore, .env.exemple   modèle du .env (aucune vraie valeur)
 ```
+
+Développement : `cd serveur && python manage.py migrate && python manage.py donnees_demo` remplit
+`serveur/.local/` (ignoré par Git) avec deux comptes (`camille`, `sacha`, mot de passe
+`partitions-demo`), trois formations, 16 œuvres du domaine public, leurs parties en PDF et trois
+setlists. La commande refuse de tourner hors développement sans `--forcer`, ne fait rien si les données
+sont déjà là et refuse si d'autres comptes existent.
 
 Chaque application Django possède **ses** modèles, migrations, vues, `urls.py` (avec `app_name`),
 gabarits (`<app>/templates/<app>/…`), statiques (`<app>/static/<app>/…`) et tests
@@ -103,6 +110,13 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 - Pas de `SECURE_SSL_REDIRECT` ni de HSTS dans Django.
 - Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
   `refresh_token` OAuth (filtre de journal commun, testé).
+- Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
+  `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
+  `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
+  `serveur/` puis dedans, comme dans l'image) ; `PARTITIONS_RACINE_NAS` (`/nas`) ; `BUILD_VERSION`
+  (`dev` par défaut, affichée en pied de page et par `/sante/`) ; `CSRF_FAILURE_VIEW =
+  "comptes.views.formulaire_refuse"` (page claire, ou JSON `csrf_invalide` sous `/api/`, `/lecteur/api/`
+  et `/fichiers/`) ; filtre du journal `config/journal.py` (`FiltreSecrets`, `masquer()`).
 
 ## 3. Bibliothèque sur le NAS
 
@@ -128,7 +142,11 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 - Noms de fichiers : caractères interdits sous Windows (`\/:*?"<>|`) remplacés par `-`, espaces et
   points finaux retirés, longueur ≤ 120 caractères par élément, « ♭ » écrit « b », « ♯ » écrit « # »
   (`Clarinette en Sib 1`), forme Unicode NFC. Compositeur vide → `<Titre>` seul. Les comparaisons
-  de noms se font après normalisation NFC.
+  de noms se font après normalisation NFC. Précisions (`fichiers.nom_de_fichier`) : caractères de
+  contrôle retirés, espaces réduites, `.`, `@`, `#` et `_` retirés en tête (sinon le parcours §3.3
+  ignorerait le dossier), au plus 200 octets UTF-8, nom vide → « Sans titre », noms réservés de
+  Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) suivis de « - ». Un nom déjà
+  pris sous une autre forme Unicode (NFD d'un Mac) compte comme pris.
 - `Bibliothèque/` est tenue par l'appli : on n'y range rien à la main. Un fichier déplacé à la main
   est retrouvé par son empreinte (§10.4), son chemin est mis à jour (tracé), et la tâche
   `renommer_fichiers` suivante le remet à sa place standard.
@@ -157,7 +175,15 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   l'ouverture exclusive, la vérification quotidienne des empreintes (§10.4) et ce test, pas sur des
   droits de fichiers (les conteneurs tournent en root).
 - Au démarrage, le worker crée s'ils manquent `À importer/_erreurs`, `Bibliothèque`, `Originaux`,
-  `Exports` (et ses sous-dossiers) et `Corbeille`.
+  `Exports` (et ses sous-dossiers) et `Corbeille` (`fichiers.creer_arborescence()`).
+- Fonctions (toutes testées) : `ecrire_nouveau(chemin_rel, flux, *, racine=None)` (octets, objet
+  fichier ou itérable de blocs) ; `deplacer(src, dst_rel, *, racine=None, mise_a_jour=None)` où
+  `mise_a_jour(chemin_rel_final)` est la transaction courte de la base ; `copier(src_absolu, dst_rel)`
+  pour les dossiers du NAS (`/nas`, la source n'est jamais touchée) ; `nouveau_partiel()` puis
+  `publier_partiel()` pour un fichier écrit par un autre outil (sauvegarde SQLite) ;
+  `remplacer_index(contenu)` ; `creer_dossiers()`, `chemin_partie()`, `chemin_original()`,
+  `sha256_fichier()`, `horodatage()`. `racine` vaut la bibliothèque (défaut) ou le dossier des
+  sauvegardes, rien d'autre. Lève `EcritureInterdite` pour toute écriture refusée.
 
 ### 3.3 Parcours (`bibliotheque.fichiers.parcourir(racine)`)
 
@@ -208,6 +234,11 @@ la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion de plus
 d'un jour. Rien d'autre, et jamais sous `Originaux/`, `Bibliothèque/`, `Exports/` ou `Corbeille/`.
+Fonctions : (a) `supprimer_sauvegarde(chemin)`, (b) `supprimer_technique(chemin)`,
+(c) `supprimer_arrivee(chemin, *, empreinte_verifiee)` (exige le SHA-256 de la copie),
+(d) `supprimer_partiels(racine)`. Un test vérifie sur le code (arbre syntaxique) qu'aucun autre module
+n'appelle `os.unlink`, `os.remove`, `os.rmdir`, `shutil.rmtree`, `os.replace`, `os.rename` ni
+`shutil.move` ; seul `miniatures.py` remplace un JPEG dans le cache (§3.6 b).
 
 ## 4. Modèles (serveur)
 
@@ -248,6 +279,12 @@ déjà attribuées, **dans la même transaction que l'écriture de la ligne** :
 - Une migration de données qui crée ou modifie des objets synchronisables attribue elle-même les
   révisions avec le modèle historique `Compteur` (valeur + 1 par objet), jamais `revision=0`.
 - Le compteur démarre à 0 ; la première révision vaut 1.
+- `save(contenu=True)` : `contenu=False` pour un enregistrement technique (restauration, champ
+  calculé : `modifie_le_contenu` ne bouge pas), ou une date (heure calculée §6.4.4 d'une tablette).
+  Si l'écriture échoue, l'objet en mémoire retrouve sa révision d'avant. `save()` calcule aussi les
+  uuid déterministes (§4.0.4) et `titre_tri`.
+- `Model.delete()` lève une erreur hors du bloc `with revisions.effacement_autorise():`, réservé à
+  `vider_corbeille`.
 - Tests : après `migrate`, aucune ligne synchronisable n'a `revision=0`, et deux lignes (tous types
   confondus) n'ont jamais la même révision ; deux processus écrivent en parallèle 1 000 objets chacun
   pendant qu'un troisième tire en boucle (§6.2) : sans erreur, l'ensemble tiré est égal à l'ensemble
@@ -320,8 +357,15 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Annotation` (Sync.) | `utilisateur` FK, `partie` FK, `page` (int, 0 = première), `type` (`trait`, `surligneur`, `texte`, `symbole`, `lien`), `donnees` (JSON §5.5), `cree_le_client` |
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
-| `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite`, `tentatives`, `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
+| `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
 | `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`. |
+
+Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
+migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
+transposition (« Clarinette », transposition par défaut `sib`) ; les mots ambigus vont au sens le plus
+courant en harmonie, big band ou groupe pop (« alto » = saxophone alto, « ténor » = saxophone ténor,
+« basse » = guitare basse, « baryton » = saxhorn baryton ; l'alto des cordes s'appelle « Alto
+(cordes) ») et aucun synonyme n'appartient à deux instruments (testé).
 
 **Nouvelle version d'une partie.** L'action web « Remplacer le PDF », ou l'option de validation
 d'import « nouvelle version de… » (`remplace` dans un segment, §5.2), crée une **nouvelle** `Partie`
@@ -355,6 +399,12 @@ identifiant **et** par adresse (`comptes/verrouillage.py`, repris de triphotos).
 de `comptes/reseau.py` (repris de `coeur/reseau.py` de triphotos) : `adresse_ip(request)` ne croit
 `X-Real-IP` (à défaut, la dernière valeur de `X-Forwarded-For`) que si `REMOTE_ADDR` est privée ;
 `est_reseau_local(request)` est faux dès qu'un en-tête de proxy est présent.
+
+`EtatCompte(utilisateur O2O, mot_de_passe_a_changer)` : vrai après la création du second compte ou une
+réinitialisation (par l'autre compte, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
+vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page vers
+`comptes:changer_mot_de_passe` (sauf la déconnexion, `/api/`, `/lecteur/api/`, `/fichiers/`,
+`/static/`, `/sante/`, `/mcp`, `/oauth/`, `/.well-known/`).
 
 ### 4.5 `connecteur`
 
@@ -837,6 +887,14 @@ Une partie remplacée (`remplacee_par` non nul) ou à la corbeille n'est jamais 
 - **Grille, lead sheet, paroles sans instrument** : correspondent à tout pupitre si leur transposition
   est vide ou égale à celle du pupitre (`ut` pour un instrument non transpositeur).
 - Un conducteur n'est jamais « ma partie » automatiquement.
+- Précisions (inscrites aussi dans `contrats/correspondance.json`) : transposition effective d'un
+  pupitre = la sienne, sinon la `transposition_defaut` de son instrument, sinon `ut`. Un pupitre est lu
+  comme un ensemble : « 1 & 2 », « 1+2 », « 1/2 », « 1-2 », « 1, 2 », « 1 et 2 », « I-II » valent
+  {1, 2} ; « 1st », « 2e », « 1er » valent « 1 ». Exact = ensembles égaux ; combiné = celui de la
+  personne strictement contenu dans celui de la partie ; vide = l'un des deux vide ; sinon incompatible.
+- Un `ChoixPartie` qui désigne une partie remplacée mène à sa dernière version (en suivant
+  `remplacee_par`) ; s'il mène à une partie à la corbeille, il est ignoré et l'on passe à l'étape
+  suivante de §7.2.
 
 ### 7.2 Résolution de « ma partie » pour l'utilisateur U, l'œuvre O, le contexte E
 
@@ -904,6 +962,14 @@ Noms réservés (chaque module implémente les siens) :
 - `connecteur:connexions` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
+Branchement (socle) : web, connecteur et exploitation sont branchés à la racine (chaque route écrit son
+préfixe). Espaces de noms réservés sans page : `api` (`api/v1/`, `synchro/urls_api.py`) et `fichiers`
+(`fichiers/`, `lecteur/urls_fichiers.py`). Noms ajoutés par le socle : `web:styles` (`/aide/styles/`,
+référence des composants de la charte), `comptes:changer_mot_de_passe`, `comptes:reinitialiser` (pk du
+compte, POST). Chaque nom réservé mène à la page provisoire « Bientôt disponible »
+(`web.vues_socle.bientot`) jusqu'à ce que son module le remplace ; `web/tests/test_adresses.py` vérifie
+noms et préfixes.
+
 ### 8.2 Règles communes
 
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
@@ -926,6 +992,18 @@ Noms réservés (chaque module implémente les siens) :
 - **Aide intégrée** : source unique `aide/*.md` (sujets : demarrer, importer, verifier, formations,
   setlists, tablettes, pedale, scene, tablette-cassee, ipad, sauvegardes, probleme), servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne).
+- **Composants communs** (socle) : la page `/aide/styles/` montre chaque composant avec ses classes
+  (`.bouton`, `.carte`, `.liste`, `.badge`, `.alerte`, `.vide`, `.tableau`, `dialog.dialogue`,
+  `.zone-depot`, `.grille-miniatures`…). Icônes : `{% icone "nom" taille titre="…" %}` (disponible
+  sans `{% load %}`), sprite `web/icones.html` ; filtres `taille_lisible` et `duree`. Formulaires :
+  `{% include "web/_formulaire.html" with formulaire=form %}`. JavaScript `web/partitions.js` :
+  `Partitions.requete(url, {methode, donnees, formulaire})` (fetch avec `X-CSRFToken`, renvoie le JSON,
+  lève `Partitions.ErreurRequete`), `Partitions.message(texte, niveau)`,
+  `Partitions.confirmer(texte, {titre, bouton, danger})` (promesse d'un booléen) ;
+  attributs `data-confirmer` (formulaires), `data-ouvrir-dialogue`/`data-fermer-dialogue`,
+  `data-fermer-message`, `data-zone-depot`, `data-triable` (Sortable, poignée `.poignee`, événement
+  `partitions:ordre`). htmx 2.0.11 et Sortable 1.15.7 sont fournis dans `web/static/web/vendor/`
+  (aucun CDN) ; htmx envoie le jeton CSRF par `hx-headers` sur `<body>`.
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -987,12 +1065,15 @@ prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
 tirer(depuis, limite, complet=False) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
 # bibliotheque/fichiers.py
-ecrire_nouveau(chemin_rel, flux) -> chemin_rel_final ; deplacer(src, dst_rel) -> chemin_rel_final ;
-parcourir(racine) ; NOMS_IGNORES
+ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
+deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
+copier(src_absolu, dst_rel) ; parcourir(racine, *, extensions=None) ; NOMS_IGNORES ; §3.2 et §3.6
 # bibliotheque/miniatures.py   cache <DONNEES>/cache/miniatures/<sha[:2]>/<sha>/<page>-<largeur>.jpg
-miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600}
+miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600} ; page 0 = première
+                                        # lève Fichier.DoesNotExist, PageIntrouvable, ValueError
 # bibliotheque/taches.py
 planifier(type, parametres, priorite=5)
+@gestionnaire("type")                   # dans <app>/taches.py ; gestionnaire_de(type) pour le worker
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/setlists.py
@@ -1004,7 +1085,10 @@ recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=Non
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
 ```
 
-Chaque fonction trace dans l'historique (qui, quand, d'où). Le web, l'API, le lecteur web, le
+Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
+`corbeille`, `echanges`, `setlists` et `parties` existent avec leur signature et lèvent
+`NotImplementedError` jusqu'à ce que leur module les écrive. Chaque fonction trace dans l'historique
+(qui, quand, d'où). Le web, l'API, le lecteur web, le
 connecteur et le worker n'écrivent que par elles.
 
 ## 10. Worker et tâches
@@ -1015,7 +1099,8 @@ connecteur et le worker n'écrivent que par elles.
   `À importer/` (§3.4). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
-  `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`.
+  `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
+  (`bibliotheque.taches.TYPES_PREVUS`).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -1524,8 +1609,19 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `geometrie_page.json`, `reperes.json`, `pdf/` (`reperes.pdf`, PDF d'essai et `rendus/*.png`) | §5.3, §5.5 |
 | `symboles/*.svg`, `polices/NotoSans-Regular.ttf` | dessin des annotations |
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
+| `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
 | `adresses.json`, `appairage.json` | §6.6 |
 | `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
+
+Le socle livre `correspondance.json`, `normalisation.json`, `uuid.json`, `ordre_lecture.json`,
+`libelles.json`, `erreurs.json`, `symboles/` (25 dessins tirés de la police Bravura, SIL OFL 1.1 :
+nuances pp à fff et sfz, soufflets, respiration, point d'orgue, accent, regard, flèches, cercle,
+doigtés 1 à 5, dièse, bémol, bécarre ; `viewBox="0 0 100 100"`, uniquement des chemins `M L Q C Z`
+absolus, remplissage noir) et `polices/NotoSans-Regular.ttf` (SIL OFL 1.1). `contrats/outils/` contient
+les scripts qui ont produit les fichiers générés. Corps d'une erreur de l'API :
+`{"erreur": <code>, "message": <phrase>, "detail": <facultatif>}` ; `erreurs.json` donne pour chaque code
+`message` (ce qui s'est passé) et `action` (ce que la personne peut faire). Les autres contrats sont
+ajoutés par les modules qui les utilisent. `bibliotheque/tests/test_contrats.py` parcourt tous les cas.

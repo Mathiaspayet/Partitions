@@ -1,0 +1,205 @@
+{
+ "version": 1,
+ "description": "Normalisation des textes (recherche, synonymes d'instruments, Oeuvre.titre_tri). Python : bibliotheque/normalisation.py.",
+ "regles": [
+  "1. Remplacer les caractères de « remplacements » (lettres que la décomposition Unicode ne sépare pas).",
+  "2. Décomposition NFKD, puis retrait des marques combinantes (accents).",
+  "3. Minuscules.",
+  "4. Garder a-z, 0-9, « # » et toute autre lettre (grec, cyrillique…) ; tout autre caractère devient une espace.",
+  "5. Réduire les espaces (une seule entre deux mots, aucune au début ni à la fin)."
+ ],
+ "remplacements": {
+  "♭": "b",
+  "♯": "#",
+  "♮": "",
+  "œ": "oe",
+  "Œ": "oe",
+  "æ": "ae",
+  "Æ": "ae",
+  "ß": "ss",
+  "ø": "o",
+  "Ø": "o",
+  "ł": "l",
+  "Ł": "l",
+  "đ": "d",
+  "Đ": "d",
+  "ı": "i"
+ },
+ "titre_tri": {
+  "regles": [
+   "1. Normaliser.",
+   "2. Si le premier mot est un article de la liste et qu'il reste au moins un mot, le retirer.",
+   "3. Compléter chaque suite de chiffres par des zéros à gauche jusqu'à 6 chiffres (les plus longues restent telles quelles)."
+  ],
+  "articles": [
+   "le",
+   "la",
+   "les",
+   "l",
+   "un",
+   "une",
+   "des",
+   "the",
+   "a",
+   "an",
+   "der",
+   "die",
+   "das",
+   "ein",
+   "eine",
+   "il",
+   "lo",
+   "gli",
+   "uno",
+   "una",
+   "el",
+   "los",
+   "las"
+  ],
+  "longueur_nombres": 6
+ },
+ "normaliser": [
+  [
+   "Clarinette en Si♭ 1",
+   "clarinette en sib 1"
+  ],
+  [
+   "  Trompette   en SIb  ",
+   "trompette en sib"
+  ],
+  [
+   "Sax. Alto (Mi♭)",
+   "sax alto mib"
+  ],
+  [
+   "Cœur d'Œillet",
+   "coeur d oeillet"
+  ],
+  [
+   "Ça c'est Paris !",
+   "ca c est paris"
+  ],
+  [
+   "Größe",
+   "grosse"
+  ],
+  [
+   "Fa♯ mineur",
+   "fa# mineur"
+  ],
+  [
+   "Si♮",
+   "si"
+  ],
+  [
+   "C#",
+   "c#"
+  ],
+  [
+   "Ñandú – España",
+   "nandu espana"
+  ],
+  [
+   "Flügelhorn",
+   "flugelhorn"
+  ],
+  [
+   "Æolian Ø",
+   "aeolian o"
+  ],
+  [
+   "Łódź",
+   "lodz"
+  ],
+  [
+   "ﬁnale",
+   "finale"
+  ],
+  [
+   "Trp. 1/2",
+   "trp 1 2"
+  ],
+  [
+   "1st Trumpet in B♭",
+   "1st trumpet in bb"
+  ],
+  [
+   "Ελληνικά",
+   "ελληνικα"
+  ],
+  [
+   "Ünd_Sö-wéiter",
+   "und so weiter"
+  ],
+  [
+   "²",
+   "2"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   null,
+   ""
+  ]
+ ],
+ "titre_tri_cas": [
+  [
+   "Le Beau Danube bleu, op. 314",
+   "beau danube bleu op 000314"
+  ],
+  [
+   "L'Arlésienne",
+   "arlesienne"
+  ],
+  [
+   "La",
+   "la"
+  ],
+  [
+   "The Girl from Ipanema",
+   "girl from ipanema"
+  ],
+  [
+   "Symphonie n° 9",
+   "symphonie n 000009"
+  ],
+  [
+   "Symphonie n° 10",
+   "symphonie n 000010"
+  ],
+  [
+   "Die Fledermaus",
+   "fledermaus"
+  ],
+  [
+   "Un Américain à Paris",
+   "americain a paris"
+  ],
+  [
+   "A Night in Tunisia",
+   "night in tunisia"
+  ],
+  [
+   "Lascia ch'io pianga",
+   "lascia ch io pianga"
+  ],
+  [
+   "El Choclo",
+   "choclo"
+  ],
+  [
+   "1234567 nuits",
+   "1234567 nuits"
+  ],
+  [
+   "Les",
+   "les"
+  ],
+  [
+   "",
+   ""
+  ]
+ ]
+}

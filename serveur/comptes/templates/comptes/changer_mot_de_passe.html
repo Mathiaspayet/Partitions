@@ -1,0 +1,41 @@
+{% extends "web/base.html" %}
+{% block titre %}{% if oblige %}Choisir votre mot de passe{% else %}Changer mon mot de passe{% endif %}{% endblock %}
+{% block classe_contenu %}conteneur contenu etroit{% endblock %}
+{% block contenu %}
+{% if oblige %}
+<div class="entete-page">
+  <div>
+    <h1>Choisissez votre mot de passe</h1>
+    <p class="sous-titre">Vous vous êtes connecté avec un mot de passe provisoire. Choisissez-en un
+       nouveau, que vous seul connaîtrez, pour continuer.</p>
+  </div>
+</div>
+{% else %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li><a href="{% url 'comptes:comptes' %}">Comptes</a></li>
+  <li><span aria-current="page">Mot de passe</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Changer mon mot de passe</h1>
+    <p class="sous-titre">Au moins 10 caractères. Une phrase courte que vous retenez facilement fait un bon mot de passe.</p>
+  </div>
+</div>
+{% endif %}
+<div class="carte">
+  <form method="post" class="formulaire">
+    {% csrf_token %}
+    {% include "web/_formulaire.html" with formulaire=form %}
+    <div class="actions-formulaire">
+      <button type="submit" class="bouton">Enregistrer le mot de passe</button>
+      {% if oblige %}
+      <button type="submit" form="formulaire-deconnexion" class="bouton discret">Se déconnecter</button>
+      {% else %}
+      <a class="bouton secondaire" href="{% url 'comptes:comptes' %}">Annuler</a>
+      {% endif %}
+    </div>
+  </form>
+  {% if oblige %}<form method="post" action="{% url 'comptes:deconnexion' %}" id="formulaire-deconnexion">{% csrf_token %}</form>{% endif %}
+</div>
+{% endblock %}

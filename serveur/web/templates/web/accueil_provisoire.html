@@ -1,0 +1,85 @@
+{% extends "web/base.html" %}
+{% block titre %}Accueil{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Bonjour {{ profil.nom_affiche|default:user.get_username }}</h1>
+    <p class="sous-titre">Votre bibliothèque de partitions, rangée et prête à jouer.</p>
+  </div>
+  <div class="actions">
+    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a>
+    <a class="bouton secondaire" href="{% url 'web:setlists' %}">{% icone "setlists" %}Préparer une setlist</a>
+  </div>
+</div>
+
+{% if nb_a_verifier %}
+<div class="alerte attention section">
+  {% icone "attention" %}
+  <div>
+    <p class="sans-marge"><strong>{{ nb_a_verifier }} import{{ nb_a_verifier|pluralize }} attend{{ nb_a_verifier|pluralize:"ent" }} votre vérification.</strong>
+      Relisez le découpage proposé, puis validez-le pour ranger les parties dans la bibliothèque.</p>
+    <p class="sans-marge"><a href="{% url 'importation:liste' %}">Voir les imports à vérifier</a></p>
+  </div>
+</div>
+{% endif %}
+
+<section class="section" aria-labelledby="titre-chiffres">
+  <h2 id="titre-chiffres" class="visuellement-cache">En chiffres</h2>
+  <div class="chiffres">
+    <a class="chiffre" href="{% url 'web:bibliotheque' %}"><span class="valeur">{{ compteurs.oeuvres }}</span><span class="libelle">œuvre{{ compteurs.oeuvres|pluralize }}</span></a>
+    <a class="chiffre" href="{% url 'web:bibliotheque' %}"><span class="valeur">{{ compteurs.parties }}</span><span class="libelle">partie{{ compteurs.parties|pluralize }}</span></a>
+    <a class="chiffre" href="{% url 'web:ensembles' %}"><span class="valeur">{{ compteurs.ensembles }}</span><span class="libelle">formation{{ compteurs.ensembles|pluralize }}</span></a>
+    <a class="chiffre" href="{% url 'web:setlists' %}"><span class="valeur">{{ compteurs.setlists }}</span><span class="libelle">setlist{{ compteurs.setlists|pluralize }}</span></a>
+  </div>
+</section>
+
+<div class="grille deux">
+  {% if etapes_restantes %}
+  <section class="carte" aria-labelledby="titre-demarrer">
+    <div class="carte-entete">
+      <h2 id="titre-demarrer">Pour bien démarrer</h2>
+      <span class="badge accent">{{ etapes_restantes }} étape{{ etapes_restantes|pluralize }} restante{{ etapes_restantes|pluralize }}</span>
+    </div>
+    <ol class="etapes">
+      {% for etape in etapes %}
+      <li{% if etape.fait %} class="faite"{% endif %}>
+        <span class="repere" aria-hidden="true">{% if etape.fait %}{% icone "coche" 16 %}{% else %}{{ forloop.counter }}{% endif %}</span>
+        <div class="principal">
+          {% if etape.fait %}<span class="titre">{{ etape.titre }}</span><span class="visuellement-cache"> (fait)</span>
+          {% else %}<a class="titre" href="{{ etape.adresse }}">{{ etape.titre }}</a>{% endif %}
+          <span class="meta">{{ etape.texte }}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  <section class="carte" aria-labelledby="titre-ajouts">
+    <div class="carte-entete">
+      <h2 id="titre-ajouts">Derniers ajouts</h2>
+      {% if dernieres_oeuvres %}<a href="{% url 'web:bibliotheque' %}">Toute la bibliothèque</a>{% endif %}
+    </div>
+    {% if dernieres_oeuvres %}
+    <ul class="liste sans-cadre">
+      {% for oeuvre in dernieres_oeuvres %}
+      <li>
+        {% icone "note" 20 classe="discret" %}
+        <div class="principal">
+          <a class="titre" href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>
+          <span class="meta">{{ oeuvre.compositeur|default:"Compositeur inconnu" }}{% if oeuvre.arrangeur %} · arr. {{ oeuvre.arrangeur }}{% endif %}</span>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="vide compact">
+      <span class="medaillon">{% icone "bibliotheque" %}</span>
+      <h3>Votre bibliothèque est vide</h3>
+      <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.</p>
+      <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
+    </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

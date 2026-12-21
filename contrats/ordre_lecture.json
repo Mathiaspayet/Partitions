@@ -1,0 +1,169 @@
+{
+ "version": 1,
+ "description": "Ordre de lecture d'une partie (§5.3). Saisie « 1-3, 1-2, 4 » (pages à partir de 1) <-> liste d'index à partir de 0. Séparateurs : virgule, point-virgule, espace ; plages avec « - », « – » ou « — », espaces permises autour du tiret. Texte vide : null (ordre naturel). Au plus 1000 positions. Python : bibliotheque/ordre_lecture.py.",
+ "nombre_max_positions": 1000,
+ "lire": [
+  {
+   "texte": "1-3, 1-2, 4",
+   "nb_pages": 4,
+   "attendu": [
+    0,
+    1,
+    2,
+    0,
+    1,
+    3
+   ]
+  },
+  {
+   "texte": "1 - 3 ;1–2 4",
+   "nb_pages": 4,
+   "attendu": [
+    0,
+    1,
+    2,
+    0,
+    1,
+    3
+   ]
+  },
+  {
+   "texte": "1—2,,3",
+   "nb_pages": 3,
+   "attendu": [
+    0,
+    1,
+    2
+   ]
+  },
+  {
+   "texte": "2",
+   "nb_pages": 2,
+   "attendu": [
+    1
+   ]
+  },
+  {
+   "texte": "3-3",
+   "nb_pages": 3,
+   "attendu": [
+    2
+   ]
+  },
+  {
+   "texte": " 1, 2, 1, 2 ",
+   "nb_pages": 2,
+   "attendu": [
+    0,
+    1,
+    0,
+    1
+   ]
+  },
+  {
+   "texte": "",
+   "nb_pages": 3,
+   "attendu": null
+  },
+  {
+   "texte": "   ",
+   "nb_pages": 3,
+   "attendu": null
+  },
+  {
+   "texte": null,
+   "nb_pages": 3,
+   "attendu": null
+  }
+ ],
+ "erreurs": [
+  {
+   "texte": "1-5",
+   "nb_pages": 4,
+   "code": "page_hors_limites"
+  },
+  {
+   "texte": "0",
+   "nb_pages": 4,
+   "code": "page_hors_limites"
+  },
+  {
+   "texte": "3-1",
+   "nb_pages": 4,
+   "code": "plage_inversee"
+  },
+  {
+   "texte": "a",
+   "nb_pages": 4,
+   "code": "syntaxe"
+  },
+  {
+   "texte": "1--3",
+   "nb_pages": 4,
+   "code": "syntaxe"
+  },
+  {
+   "texte": "1-3-4",
+   "nb_pages": 4,
+   "code": "syntaxe"
+  },
+  {
+   "texte": "-2",
+   "nb_pages": 4,
+   "code": "syntaxe"
+  },
+  {
+   "texte": "1.5",
+   "nb_pages": 4,
+   "code": "syntaxe"
+  },
+  {
+   "texte": "1-1000, 1-1",
+   "nb_pages": 1000,
+   "code": "trop_long"
+  }
+ ],
+ "ecrire": [
+  {
+   "positions": [
+    0,
+    1,
+    2,
+    0,
+    1,
+    3
+   ],
+   "attendu": "1-3, 1-2, 4"
+  },
+  {
+   "positions": [
+    0,
+    1,
+    3,
+    2
+   ],
+   "attendu": "1-2, 4, 3"
+  },
+  {
+   "positions": [
+    4
+   ],
+   "attendu": "5"
+  },
+  {
+   "positions": [
+    0,
+    0
+   ],
+   "attendu": "1, 1"
+  },
+  {
+   "positions": [],
+   "attendu": ""
+  },
+  {
+   "positions": null,
+   "attendu": ""
+  }
+ ]
+}

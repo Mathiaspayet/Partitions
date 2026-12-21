@@ -1,0 +1,34 @@
+# Versions épinglées : l'image est construite puis installée automatiquement sur le NAS
+# (Watchtower). Une nouvelle version d'une bibliothèque ne doit jamais y arriver sans être
+# passée par les tests.
+# Mise à jour : changer une version ici, puis vérifier que les tests passent.
+# Toutes les dépendances sont écrites, y compris celles des bibliothèques (installation identique).
+
+# Django et la base SQLite
+Django==5.2.20
+asgiref==3.14.0
+sqlparse==0.6.1
+
+# Serveur web de l'appli et fichiers statiques (feuille de style, htmx, Sortable)
+gunicorn==27.0.1
+whitenoise==6.12.0
+
+# PDF : lecture et rendu des pages (PDFium, le même moteur qu'Android), découpe et assemblage
+pypdfium2==5.15.2
+pypdf==7.4.2
+# PDF produits par l'appli : pages de garde, livrets, feuilles de setlist, données de démonstration
+reportlab==5.1.3
+charset-normalizer==3.5.3
+# Photos (JPG, PNG, HEIC des iPhone) : redressement, miniatures, analyse des pages
+pillow==13.0.0
+pillow-heif==1.9.0
+numpy==2.4.6
+# Photos converties en PDF sans perte (JPEG inséré tel quel)
+img2pdf==0.6.3
+pikepdf==10.18.5
+lxml==6.2.1
+packaging==26.4
+
+# Recherche approchée (titres, synonymes d'instruments) et QR code d'appairage des tablettes
+rapidfuzz==4.0.1
+qrcode==8.3.1
