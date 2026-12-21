@@ -1,0 +1,89 @@
+{% extends "web/page.html" %}
+{% load static %}
+{% block titre %}{{ setlist.titre }}{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:setlists' %}">Setlists</a></li>
+  <li><span aria-current="page">{{ setlist.titre }}</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>{{ setlist.titre }}</h1>
+    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if setlist.ensemble %} · <a href="{% url 'web:ensemble' setlist.ensemble.uuid %}">{{ setlist.ensemble.nom }}</a>{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>
+    <a class="bouton secondaire" href="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" rel="noopener">{% icone "imprimer" %}Feuille A4</a>
+    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
+  </div>
+</div>
+{% if setlist.notes %}<p class="carte notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
+
+<div class="mise-en-page-setlist section">
+  <div class="colonne-principale">
+    {% include "web/setlists/_elements.html" %}
+    <section class="carte section" aria-labelledby="titre-ajouter">
+      <h2 id="titre-ajouter" class="petit-titre sans-marge">Ajouter</h2>
+      <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+        <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="oeuvre">
+        <label class="filtre large"><span>Une œuvre</span>
+          <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Tapez un titre…" autocomplete="off" data-choix-oeuvre>
+          <input type="hidden" name="oeuvre" data-uuid-oeuvre>
+          <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.titre }}{% if oeuvre.compositeur %} ({{ oeuvre.compositeur }}){% endif %}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
+        </label>
+        <button type="submit" class="bouton">{% icone "plus" %}Ajouter l'œuvre</button>
+      </form>
+      <div class="rangee marge-haut-petite">
+        <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+          <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="pause">
+          <label class="filtre"><span>Une pause</span><input name="texte" placeholder="Entracte" maxlength="200"></label>
+          <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Pause</button>
+        </form>
+        <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
+          <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="texte">
+          <label class="filtre"><span>Un texte</span><input name="texte" placeholder="Présentation des musiciens" maxlength="1000" required></label>
+          <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Texte</button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <aside class="colonne-laterale">
+    <section class="carte" aria-labelledby="titre-livrets">
+      <h2 id="titre-livrets" class="petit-titre sans-marge">Livrets PDF</h2>
+      <p class="discret petit">Toutes les parties dans l'ordre, avec un sommaire : pour l'iPad, ou à imprimer en secours.</p>
+      <ul class="pile sans-marge liste-boutons">
+        {% for compte in comptes %}{% if compte.profil %}<li><a class="bouton secondaire large" href="{% url 'web:livret' setlist.uuid compte.profil.uuid %}">{% icone "telecharger" 18 %}Livret de {{ compte.profil.nom_affiche|default:compte.get_username }}</a></li>{% endif %}{% endfor %}
+      </ul>
+    </section>
+    <section class="carte" aria-labelledby="titre-tablettes">
+      <h2 id="titre-tablettes" class="petit-titre sans-marge">Tablettes</h2>
+      <ul class="liste sans-cadre">
+        {% for ligne in etat.tablettes %}
+        <li><div class="principal"><span class="titre">{{ ligne.appareil.nom }}</span><span class="meta">{{ ligne.appareil.utilisateur.profil.nom_affiche|default:ligne.appareil.utilisateur.get_username }}</span></div>
+          <span class="badge {% if ligne.statut == 'prete' %}succes point{% elif ligne.statut == 'manquants' %}attention{% endif %}">{{ ligne.texte }}</span></li>
+        {% empty %}<li><span class="discret petit">Aucune tablette reliée. <a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette</a></span></li>{% endfor %}
+      </ul>
+    </section>
+    <section class="carte">
+      <form method="post" data-confirmer="La setlist « {{ setlist.titre }} » ira à la corbeille. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+        <input type="hidden" name="action" value="corbeille">
+        <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre la setlist à la corbeille</button>
+      </form>
+    </section>
+  </aside>
+</div>
+
+<dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="modifier">
+    <div class="dialogue-entete"><h2 id="dialogue-fiche-titre">Modifier la setlist</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
+    <div class="dialogue-corps formulaire">{% include "web/_formulaire.html" with formulaire=formulaire %}</div>
+    <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Enregistrer</button></div>
+  </form>
+</dialog>
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'web/vendor/sortable/Sortable.min.js' %}" defer></script>
+<script src="{% static 'web/setlist.js' %}" defer></script>
+{% endblock %}

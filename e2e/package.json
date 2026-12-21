@@ -1,0 +1,11 @@
+{
+  "name": "partitions-e2e",
+  "private": true,
+  "description": "Essais de l'interface web de Partitions dans un vrai navigateur (Playwright).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

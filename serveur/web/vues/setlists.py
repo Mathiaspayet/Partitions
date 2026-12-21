@@ -1,0 +1,191 @@
+"""
+Setlists (web:setlists, web:setlist, web:feuille_setlist), architecture §8.3.
+
+Chaque changement (ordre, ajout, note, retrait) réécrit la liste des éléments par
+bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et historique.
+"""
+import json
+
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_GET, require_http_methods
+
+from bibliotheque import corbeille
+from bibliotheque.models import Oeuvre, Setlist
+from bibliotheque.setlists import SetlistInvalide, enregistrer_setlist
+
+from .. import setlists_etat
+from ..formulaires import FormulaireSetlist
+from ..pdf import feuille
+from .outils import comptes, erreur, est_htmx, objet_ou_404, retour
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def setlists(request):
+    formulaire = FormulaireSetlist(request.POST if request.method == "POST" else None, initial={"type": Setlist.Type.CONCERT})
+    if request.method == "POST" and formulaire.is_valid():
+        try:
+            setlist = enregistrer_setlist(formulaire.donnees() | {"elements": []}, par=request.user, via="web")
+        except SetlistInvalide as refus:
+            formulaire.add_error(None, str(refus))
+        else:
+            return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
+    aujourd_hui = timezone.localdate()
+    toutes = list(Setlist.objets_actifs.select_related("ensemble").order_by("date", "heure", "titre"))
+    for setlist in toutes:
+        setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
+    a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
+    sans_date = [s for s in toutes if not s.date]
+    passees = sorted((s for s in toutes if s.date and s.date < aujourd_hui), key=lambda s: s.date, reverse=True)
+    return render(
+        request,
+        "web/setlists/liste.html",
+        {
+            "a_venir": a_venir,
+            "sans_date": sans_date,
+            "passees": passees,
+            "formulaire": formulaire,
+            "ouvrir_creation": request.method == "POST",
+            "rubrique": "setlists",
+            "sujet_aide": "setlists",
+        },
+        status=400 if request.method == "POST" else 200,
+    )
+
+
+def _contexte(request, setlist, *, formulaire=None):
+    etat = setlists_etat.etat_setlist(setlist)
+    deja = {e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"}
+    oeuvres = list(Oeuvre.objets_actifs.order_by("titre_tri").only("uuid", "titre", "compositeur"))
+    for oeuvre in oeuvres:
+        oeuvre.deja = str(oeuvre.uuid) in deja
+    return {
+        "setlist": setlist,
+        "etat": etat,
+        "oeuvres": oeuvres,
+        "comptes": comptes(),
+        "formulaire": formulaire or FormulaireSetlist(instance=setlist),
+        "rubrique": "setlists",
+        "sujet_aide": "setlists",
+    }
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def setlist(request, uuid):
+    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    adresse = reverse("web:setlist", args=[objet.uuid])
+    if request.method == "POST":
+        try:
+            reponse = _action(request, objet, adresse)
+        except SetlistInvalide as refus:
+            if est_htmx(request):
+                return JsonResponse({"message": str(refus)}, status=400)
+            return erreur(request, adresse, str(refus))
+        if reponse is not None:
+            return reponse
+        objet.refresh_from_db()
+        if est_htmx(request):
+            return render(request, "web/setlists/_elements.html", _contexte(request, objet))
+        return retour(request, adresse)
+    return render(request, "web/setlists/detail.html", _contexte(request, objet))
+
+
+def _ecrire_elements(request, objet, elements):
+    enregistrer_setlist({"uuid": str(objet.uuid), "elements": elements}, par=request.user, via="web")
+
+
+def _action(request, objet, adresse):
+    """Applique l'action demandée ; renvoie une réponse, ou None pour réafficher la liste."""
+    action = request.POST.get("action")
+    elements = [dict(e) for e in objet.elements or []]
+    par_cle = {e["cle"]: e for e in elements}
+
+    if action == "modifier":
+        formulaire = FormulaireSetlist(request.POST, instance=Setlist.objets_actifs.get(pk=objet.pk))
+        if not formulaire.is_valid():
+            contexte = _contexte(request, objet, formulaire=formulaire)
+            contexte["ouvrir_fiche"] = True
+            return render(request, "web/setlists/detail.html", contexte, status=400)
+        enregistrer_setlist({"uuid": str(objet.uuid)} | formulaire.donnees(), par=request.user, via="web")
+        return retour(request, adresse, "Setlist enregistrée.")
+
+    if action == "ordre":
+        try:
+            ordre = json.loads(request.POST.get("ordre", "[]"))
+        except ValueError:
+            return HttpResponseBadRequest("Ordre illisible.")
+        if not isinstance(ordre, list) or sorted(ordre) != sorted(par_cle):
+            return HttpResponseBadRequest("La setlist a changé entre-temps : rechargez la page.")
+        _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre])
+        return None
+
+    if action == "ajouter":
+        nature = request.POST.get("type")
+        if nature == "oeuvre":
+            try:
+                oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+            except Http404:
+                raise SetlistInvalide("Choisissez une œuvre dans la liste proposée.") from None
+            nouvel = {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
+        elif nature in ("pause", "texte"):
+            texte = (request.POST.get("texte") or "").strip() or ("Pause" if nature == "pause" else "")
+            if not texte:
+                raise SetlistInvalide("Écrivez le texte à afficher.")
+            nouvel = {"type": nature, "texte": texte}
+        else:
+            return HttpResponseBadRequest("Type d'élément inconnu.")
+        _ecrire_elements(request, objet, elements + [nouvel])
+        return None
+
+    if action in ("element", "retirer", "monter", "descendre"):
+        cle = request.POST.get("cle")
+        if cle not in par_cle:
+            raise SetlistInvalide("Cet élément n'existe plus : rechargez la page.")
+        element = par_cle[cle]
+        if action == "retirer":
+            elements = [e for e in elements if e["cle"] != cle]
+        elif action in ("monter", "descendre"):
+            i = elements.index(element)
+            j = i - 1 if action == "monter" else i + 1
+            if 0 <= j < len(elements):
+                elements[i], elements[j] = elements[j], elements[i]
+        else:
+            if element["type"] == "oeuvre":
+                note = (request.POST.get("note") or "").strip()
+                if note:
+                    element["note"] = note
+                else:
+                    element.pop("note", None)
+                if request.POST.get("enchainer") == "1":
+                    element["enchainer"] = True
+                else:
+                    element.pop("enchainer", None)
+            elif element["type"] in ("pause", "texte"):
+                texte = (request.POST.get("texte") or "").strip()
+                if not texte:
+                    raise SetlistInvalide("Le texte ne peut pas être vide : retirez l'élément s'il ne sert plus.")
+                element["texte"] = texte
+        _ecrire_elements(request, objet, elements)
+        return None
+
+    if action == "corbeille":
+        corbeille.mettre_a_la_corbeille(objet, par=request.user, via="web")
+        return retour(request, reverse("web:setlists"), f"Setlist « {objet.titre} » mise à la corbeille. Vous pouvez la restaurer depuis la corbeille.")
+    return HttpResponseBadRequest("Action inconnue.")
+
+
+@login_required
+@require_GET
+def feuille_setlist(request, uuid):
+    """La feuille A4 à poser sur le pupitre ou au sol (fabriquée à la demande, rien n'est écrit sur le NAS)."""
+    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    contenu = feuille.produire(objet)
+    reponse = HttpResponse(contenu, content_type="application/pdf")
+    nom = feuille.nom_fichier(objet)
+    reponse["Content-Disposition"] = f"inline; filename*=UTF-8''{nom}"
+    return reponse

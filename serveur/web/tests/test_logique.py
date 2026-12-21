@@ -1,0 +1,232 @@
+"""
+Logique des pages : correspondances en masse (mêmes réponses que §7.2), tableau de bord, recherche,
+« Il me manque », aide (Markdown sûr) et remplacement d'une partie par une nouvelle version.
+"""
+import datetime
+import hashlib
+import io
+import shutil
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+from pypdf import PdfReader
+
+from bibliotheque import correspondance
+from bibliotheque.models import ChoixPartie, Fichier, Partie, Repertoire, Tache
+from bibliotheque.setlists import enregistrer_setlist
+from bibliotheque.tests.outils import (
+    DossiersTemporaires,
+    creer_compte,
+    creer_ensemble,
+    creer_oeuvre,
+    creer_partie,
+    creer_pupitre,
+)
+from web import aide, ecritures, manquants, recherche, remplacements, tableau
+from web.correspondances import TACET, Correspondances
+from web.models import DemandeRemplacement
+
+CONTRATS = Path(settings.PARTITIONS_CONTRATS)
+
+
+class Donnees(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+        self.sacha = creer_compte("sacha")
+        self.harmonie = creer_ensemble("Harmonie")
+        self.bigband = creer_ensemble("Big band")
+        creer_pupitre(self.harmonie, self.camille, "Clarinette", transposition="sib", pupitre="1")
+        creer_pupitre(self.bigband, self.camille, "Saxophone alto", transposition="mib")
+        creer_pupitre(self.harmonie, self.sacha, "Trompette", transposition="sib", pupitre="2")
+        self.africa = creer_oeuvre("Africa", compositeur="Toto")
+        self.clarinette = creer_partie(self.africa, "Clarinette", transposition="sib", pupitre="1")
+        self.saxo = creer_partie(self.africa, "Saxophone alto", transposition="mib")
+        self.trompette1 = creer_partie(self.africa, "Trompette", transposition="sib", pupitre="1")
+        self.libertango = creer_oeuvre("Libertango", genre="Tango")
+        creer_partie(self.libertango, "Trompette", transposition="sib")
+
+
+class CorrespondancesTests(Donnees):
+    def test_memes_reponses_que_ma_partie(self):
+        ecritures.choisir_partie(self.sacha, self.africa, self.bigband, None, par=self.sacha)
+        ecritures.choisir_partie(self.camille, self.libertango, None, None, par=self.camille)
+        lot = Correspondances()
+        for compte in (self.camille, self.sacha):
+            for oeuvre in (self.africa, self.libertango):
+                for ensemble in (None, self.harmonie, self.bigband):
+                    with self.subTest(compte=compte.username, oeuvre=oeuvre.titre, ensemble=ensemble):
+                        attendu = correspondance.ma_partie(compte, oeuvre, ensemble)
+                        trouve = lot.partie(compte, oeuvre, ensemble)
+                        if attendu in (None, correspondance.TACET):
+                            self.assertEqual(trouve == TACET, attendu == correspondance.TACET)
+                            if attendu is None:
+                                self.assertIsNone(trouve)
+                        else:
+                            self.assertEqual(trouve.pk, attendu.pk)
+
+    def test_choix_suit_la_version_en_cours(self):
+        nouvelle = creer_partie(self.africa, "Clarinette", transposition="sib", pupitre="1")
+        self.clarinette.remplacee_par = nouvelle
+        self.clarinette.save()
+        choix = ecritures.choisir_partie(self.camille, self.africa, self.harmonie, self.clarinette, par=self.camille)
+        self.assertEqual(choix.partie, nouvelle)
+        self.assertEqual(Correspondances([self.africa]).partie(self.camille, self.africa, self.harmonie), nouvelle)
+        self.assertEqual(ChoixPartie.objects.count(), 1)
+
+
+class TableauTests(Donnees):
+    def test_alerte_pendant_les_7_jours_qui_precedent(self):
+        aujourd_hui = timezone.localdate()
+        for jours, titre in ((2, "Concert proche"), (20, "Concert lointain")):
+            enregistrer_setlist(
+                {"titre": titre, "ensemble": self.harmonie, "date": aujourd_hui + datetime.timedelta(days=jours),
+                 "elements": [{"type": "oeuvre", "oeuvre": str(self.libertango.uuid)}, {"type": "oeuvre", "oeuvre": str(self.africa.uuid)}]},
+                par=self.camille, via="web",
+            )
+        alertes = tableau.alertes_setlists(aujourd_hui=aujourd_hui)
+        textes = [a["texte"] for a in alertes]
+        # Seule la setlist des 7 prochains jours alerte : Camille n'a pas Libertango, Sacha (trompette 2) pas Africa.
+        self.assertEqual(len(alertes), 2, textes)
+        self.assertTrue(all("Concert proche" in texte for texte in textes))
+        self.assertIn("pas de partie pour camille sur 1 morceau", textes[0])
+        self.assertEqual(tableau.jour_texte(aujourd_hui, aujourd_hui), "aujourd'hui")
+        self.assertEqual(tableau.jour_texte(aujourd_hui + datetime.timedelta(days=1), aujourd_hui), "demain")
+
+    def test_etapes(self):
+        etapes = {e["cle"]: e["fait"] for e in tableau.etapes_demarrage()}
+        self.assertEqual(etapes, {"compte": True, "pupitres": True, "import": True, "tablette": False, "hyper_backup": False})
+
+
+class RechercheTests(Donnees):
+    def test_texte_sans_accents_et_filtres(self):
+        resultats = recherche.chercher(recherche.Criteres(texte="toto afri"), self.camille)
+        self.assertEqual([r.oeuvre for r in resultats], [self.africa])
+        self.assertEqual(resultats[0].ma_partie, self.clarinette)
+        self.assertEqual(resultats[0].nb_parties, 3)
+        resultats = recherche.chercher(recherche.Criteres(genre="tango"), self.camille)
+        self.assertEqual([r.oeuvre for r in resultats], [self.libertango])
+        resultats = recherche.chercher(recherche.Criteres(mes_parties=True), self.camille)
+        self.assertEqual([r.oeuvre for r in resultats], [self.africa])
+        ecritures.changer_favori(self.camille, self.libertango, True, par=self.camille)
+        resultats = recherche.chercher(recherche.Criteres(favoris=True), self.camille)
+        self.assertEqual([r.oeuvre for r in resultats], [self.libertango])
+
+    def test_formation_et_statut(self):
+        ecritures.mettre_au_repertoire(self.harmonie, self.libertango, "a_travailler", par=self.camille)
+        criteres = recherche.Criteres.depuis({"formation": str(self.harmonie.uuid), "statut": "a_travailler"})
+        self.assertEqual([r.oeuvre for r in recherche.chercher(criteres, self.camille)], [self.libertango])
+
+
+class ManquantsTests(Donnees):
+    def test_repertoire_et_setlists_a_venir(self):
+        ecritures.mettre_au_repertoire(self.harmonie, self.libertango, "actuel", par=self.camille)
+        ecritures.mettre_au_repertoire(self.harmonie, self.africa, "actuel", par=self.camille)
+        sans = creer_oeuvre("Sans parties")
+        enregistrer_setlist(
+            {"titre": "Bal", "ensemble": self.bigband, "date": timezone.localdate() + datetime.timedelta(days=3),
+             "elements": [{"type": "oeuvre", "oeuvre": str(sans.uuid)}]},
+            par=self.camille, via="web",
+        )
+        donnees = manquants.oeuvres_manquantes(self.camille)
+        titres = [ligne["oeuvre"].titre for ligne in donnees["lignes"]]
+        self.assertEqual(titres, ["Sans parties", "Libertango"])  # la setlist datée d'abord
+        self.assertFalse(donnees["sans_pupitre"])
+        ecritures.mettre_au_repertoire(self.harmonie, self.libertango, Repertoire.Statut.ARCHIVE, par=self.camille)
+        self.assertNotIn("Libertango", [ligne["oeuvre"].titre for ligne in manquants.oeuvres_manquantes(self.camille)["lignes"]])
+
+    def test_sans_pupitre(self):
+        self.assertTrue(manquants.oeuvres_manquantes(creer_compte())["sans_pupitre"])
+
+
+class AideTests(SimpleTestCase):
+    def test_les_12_sujets_existent(self):
+        self.assertEqual(len(aide.SUJETS), 12)
+        for sujet in aide.sujets():
+            with self.subTest(sujet=sujet["slug"]):
+                self.assertTrue(sujet["existe"])
+                page = aide.page(sujet["slug"])
+                self.assertTrue(page["titre"])
+                self.assertIn("<p>", page["html"])
+
+    def test_markdown_sur(self):
+        titre, html = aide.rendre(
+            "# Titre\n\nTexte **gras** et *italique* avec `code` <script>alert(1)</script>.\n\n"
+            "- un [lien](scene.md)\n- [externe](javascript:alert(1))\n- [site](https://example.org)\n\n"
+            "1. premier\n2. second\n\n> Conseil\n\n## Sous-titre"
+        )
+        self.assertEqual(titre, "Titre")
+        self.assertIn("<strong>gras</strong>", html)
+        self.assertIn("<em>italique</em>", html)
+        self.assertIn("<code>code</code>", html)
+        self.assertNotIn("<script>", html)
+        self.assertIn("&lt;script&gt;", html)
+        self.assertIn('href="/aide/scene/"', html)
+        self.assertNotIn("javascript:", html)
+        self.assertIn('href="https://example.org" rel="noopener" target="_blank"', html)
+        self.assertIn("<ol><li>premier</li><li>second</li></ol>", html)
+        self.assertIn('class="alerte info"', html)
+        self.assertIn("<h2>Sous-titre</h2>", html)
+
+    def test_sujet_refuse(self):
+        self.assertIsNone(aide.page("../settings"))
+        self.assertIsNone(aide.page("inconnu"))
+
+
+class RemplacementTests(DossiersTemporaires, TestCase):
+    """« Remplacer le PDF » : le fichier passe par l'import (original gardé), puis devient la nouvelle version."""
+
+    def setUp(self):
+        super().setUp()
+        from bibliotheque import fichiers
+
+        fichiers.creer_arborescence()
+        self.camille = creer_compte("camille")
+        self.oeuvre = creer_oeuvre("Africa")
+        contenu = (CONTRATS / "pdf" / "reperes.pdf").read_bytes()
+        chemin = fichiers.ecrire_nouveau("Bibliothèque/Africa/Africa - Clarinette en Sib 1.pdf", contenu)
+        fichier = Fichier.objects.create(
+            sha256=hashlib.sha256(contenu).hexdigest(), chemin=chemin, taille=len(contenu), mtime=0.0,
+            nb_pages=len(PdfReader(io.BytesIO(contenu)).pages),
+        )
+        self.partie = creer_partie(self.oeuvre, "Clarinette", transposition="sib", pupitre="1", fichier=fichier, libelle="Ma clarinette")
+
+    def executer_les_taches(self):
+        from exploitation.execution import executer
+
+        for _tour in range(8):
+            attente = list(Tache.objects.filter(etat=Tache.Etat.ATTENTE).order_by("id"))
+            if not attente:
+                return
+            for tache in attente:
+                tache.etat = Tache.Etat.EN_COURS
+                tache.save()
+                with self.captureOnCommitCallbacks(execute=True):
+                    executer(tache)
+
+    def test_nouvelle_version_de_bout_en_bout(self):
+        with open(CONTRATS / "pdf" / "partie-essai.pdf", "rb") as flux, self.captureOnCommitCallbacks(execute=True):
+            demande = remplacements.demander(self.partie, flux, "clarinette corrigée.pdf", par=self.camille)
+        self.assertEqual(demande.partie_uuid, self.partie.uuid)
+        self.executer_les_taches()
+        demande.refresh_from_db()
+        self.assertEqual(demande.etat, DemandeRemplacement.Etat.TERMINEE, demande.message)
+        self.partie.refresh_from_db()
+        self.assertIsNotNone(self.partie.remplacee_par)
+        self.assertFalse(self.partie.supprime)  # l'ancienne version reste, avec ses annotations
+        nouvelle = self.partie.remplacee_par
+        self.assertEqual(nouvelle.oeuvre, self.oeuvre)
+        self.assertEqual(nouvelle.libelle, "Ma clarinette")
+        originaux = list((self.bibliotheque / "Originaux").rglob("*.pdf"))
+        self.assertEqual([p.name for p in originaux], ["clarinette corrigée.pdf"])
+        self.assertEqual(list(remplacements.demandes_en_cours(self.oeuvre)), [])
+
+    def test_partie_deja_remplacee(self):
+        self.partie.remplacee_par = creer_partie(self.oeuvre, "Clarinette")
+        self.partie.save()
+        with self.assertRaises(remplacements.RemplacementRefuse):
+            remplacements.demander(self.partie, io.BytesIO(b"%PDF"), "x.pdf", par=self.camille)
+        self.assertEqual(Partie.objects.filter(oeuvre=self.oeuvre).count(), 2)
+        shutil.rmtree(self.bibliotheque / "Originaux", ignore_errors=True)
