@@ -1884,8 +1884,9 @@ des contrats font foi pour les cas limites résumés ici).
   `traitTermine(points)`. Les points partent dans le noyau (lissage, normalisation §5.5), puis dans Room.
   Le trait terminé est toujours redessiné par le calque d'annotations commun.
 - `SaisieOnyx`, choisie si `Build.MANUFACTURER.equals("ONYX", ignoreCase = true)` : dépendances
-  `com.onyx.android.sdk:onyxsdk-pen`, `onyxsdk-base`, `onyxsdk-device` avec `isTransitive = false`
-  (versions relevées sur le dépôt à la première construction puis figées) ; dépôt
+  `com.onyx.android.sdk:onyxsdk-pen`, `onyxsdk-base`, `onyxsdk-device`, transitives sauf
+  `com.tencent:mmkv` et `pub.devrel:easypermissions` (exclus ; versions relevées sur le dépôt à la
+  première construction puis figées ; voir §12.13) ; dépôt
   `https://repo.boox.com/repository/maven-public/` limité par `content { includeGroup("com.onyx.android.sdk") }`.
   `HiddenApiBypass.addHiddenApiExemptions("")` est appelé dans `Application.attachBaseContext`, seulement
   sur Onyx. Le mode « raw drawing » n'est actif que quand un outil d'écriture est sélectionné ; il est
@@ -2003,6 +2004,136 @@ des contrats font foi pour les cas limites résumés ici).
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
 - Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
   scène) est dans la liste « Essai sur appareils réels » du guide d'installation.
+
+### 12.13 Structure de l'appli (socle)
+
+Le socle (`android/app`) donne à chaque module de l'appli **son paquet, ses écrans provisoires et son
+fichier de textes**, plus des interfaces communes : plusieurs agents peuvent travailler en parallèle, chacun
+dans ses fichiers. Tout est sous `fr.partitions.lecteur`.
+
+**Paquets et propriétaires** (un module ne modifie pas les fichiers d'un autre ; un besoin commun passe
+par le socle) :
+
+| Paquet | Propriétaire | Contenu fourni par le socle |
+|---|---|---|
+| racine, `commun/`, `donnees/`, `reglages/`, `pdf/`, `ui/theme/`, `ui/composants/`, `ui/navigation/`, `ui/RacinePartitions.kt` | socle | `AppliPartitions`, `ActivitePrincipale`, `Conteneur`, interfaces communes, Room, DataStore, coffre du jeton, `MoteurPdf`, thème, composants, routes |
+| `lecture/` | lecture | `EcranLecture` (provisoire) |
+| `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)` (provisoire, vide), `Fabriques` (`saisie()` → `SaisieNulle`, `rafraichisseur()` → `RafraichisseurNul`) |
+| `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) |
+| `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
+| `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
+| `imports/`, `ui/reglages/`, `aide/` | imports, réglages, aide | `EcranRecues`, `EcranReglages`, `EcranReglagesAffichage`, `EcranReglagesPerimetre`, `EcranAide`, `EcranSujetAide` |
+
+Un écran provisoire affiche son titre, « Bientôt disponible » et des liens vers d'autres écrans
+(`EcranProvisoire`) : le module remplace le **corps** de la fonction, dans le même fichier, sans changer
+sa signature (la navigation l'appelle).
+
+**Interfaces communes** (`commun/`) :
+- `CommandeLecture(action, source)` (suivante, précédente, morceau suivant/précédent, retour de lien ;
+  `versNavigation()` donne la `Commande` du noyau) et `BusCommandes` (SharedFlow) : le tourne-page
+  **émet** (`emettre()` rend faux si aucun lecteur n'écoute : la commande est perdue, c'est voulu), le
+  lecteur **écoute** (`bus.commandes.collect`).
+- `EtatScene` : `modeScene` (StateFlow, lisible partout sans attendre), `entrer()` / `sortir()` réservés
+  au module scène, recopiés dans DataStore et relus au démarrage. `GardienScene` : `peutInterrompre()`
+  (faux en scène : ni Toast, ni Snackbar, ni dialogue, ni demande d'autorisation) et `signaler()` (hors
+  scène, message dans le bandeau ; en scène, seulement au journal).
+- `SaisieEncre` (`attacher`, `activer(zone, exclusions, outil)`, `desactiver`, rappel
+  `traitTermine(points, outil)`), `Rafraichisseur` (`pageTournee`, `menuFerme`, `nettoyer`) et leurs
+  versions nulles ; `RecepteurTouches` (appelé par `ActivitePrincipale.dispatchKeyEvent` avant Compose).
+- `PageAffichee(partie, page, position, tailleRepere, rotation, morceau)` : le contrat lecteur ↔ calque.
+  `morceau` vient de `Geometrie.mettreEnPage` puis `Geometrie.dessin` (noyau) ; `versRepere(x, y)`,
+  `versEcran(point)`, `matricePageVersEcran()` (à poser sur le Canvas pour dessiner en coordonnées 0–1),
+  `rectangleEcran` (clip). Vérifié sur `contrats/geometrie_page.json`.
+- `Partages` : l'activité **dépose** les fichiers reçus (SEND, SEND_MULTIPLE), le module imports les
+  **prend** ; `navigationDemandee` (dans le Conteneur) ouvre « Partitions reçues » ou l'appairage
+  (lien `partitions://appairer`), jamais en scène.
+- `MoteurPdf` / `DocumentPdf` (`nombrePages`, `taille(page)` = repère des annotations en points,
+  `rendre(page, bitmap, matrice)`) ; toute erreur d'ouverture devient `PdfIllisible` (texte prêt à
+  afficher).
+
+**`Conteneur`** (injection à la main, créé une fois par `AppliPartitions`, obtenu par
+`LocalConteneur.current` dans Compose) : `base`, `depot` (`DepotRoom`), `ecritures`, `bibliotheque`,
+`reglages` et `reglagesActuels`, `coffre`, `moteurPdf`, `dossiers`, `horloges`, `bus`, `etatScene`,
+`gardien`, `partages`, `navigationDemandee`, `clientApi` (noyau, avec l'en-tête `X-Version-App`),
+`recepteurTouches`, `rafraichisseur`, `nouvelleSaisie()`, `declencheursSynchro`, `journal(niveau,
+message)`, `siMemoireBasse { }`, `demarrer()`. Un service propre à un module vit dans le paquet du
+module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce qui sert à plusieurs
+modules.
+
+**Données** (`donnees/`) :
+- `BaseLecteur` (Room 3, version 1, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
+  table par type synchronisable (`utilisateur`, `instrument`, `ensemble`, `pupitre`, `oeuvre`,
+  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`), chacune avec
+  les colonnes de synchro de §12.3 (`ColonnesSynchro`) et quelques colonnes recopiées des données pour
+  les requêtes ; plus `objet_local` (index uuid → type), `etat_synchro`, `vu`, `rejet`, `envoi_import`,
+  `fichier_local`, `ouverture_partie`, `journal`.
+- `DepotRoom` : implémentation complète de `Depot` (noyau) ; `transaction {}` est une vraie transaction
+  Room (une page tirée et le curseur sont écrits ensemble). Les scénarios du noyau
+  (`ScenariosTablettesTest`) sont rejoués dessus.
+- **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
+  `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
+  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
+  `modifierOrdreLecture`, `modifierRognageIndependant`), qui applique les règles du `MoteurSynchro` du
+  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix et
+  lectures). Jamais un DAO directement.
+- **Lire** pour l'interface : `conteneur.bibliotheque` (`LectureBibliotheque`, des `Flow` : profils,
+  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, partie prête à lire,
+  setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
+- Fichiers : `Dossiers` (`filesDir/fichiers/<sha256>.pdf`, `envois/`, `miniatures/`, `maj/`).
+
+**Réglages** (`reglages/`) : `ReglagesAppareil` (classe typée de tous les réglages de l'appareil, dans
+DataStore « reglages ») lue par `reglages.flux` ou `reglagesActuels.value`, écrite par
+`reglages.modifier { it.copy(...) }` (valeurs bornées à l'écriture). Un module qui a besoin d'un réglage
+à lui sans toucher la classe : `fluxModule("module.cle", defaut)` / `ecrireModule("module.cle",
+valeur)` (clé préfixée obligatoire). Le **jeton** n'est pas dans DataStore : `CoffreJeton` le chiffre
+en AES-GCM avec une clé du Keystore Android (non exportable) dans `noBackupFilesDir/jeton.bin`.
+`EncryptedSharedPreferences` (androidx.security-crypto) est déprécié et n'est plus maintenu : on fait
+la même chose directement avec le Keystore. Clé perdue (restauration, changement d'appareil) : le jeton
+est illisible, rien n'est effacé, la tablette demande un ré-appairage.
+
+**Interface** : `ThemePartitions(profil)` (palette de la charte du site ; en `EINK`, 4 gris, bordures
+2 dp, ni ripple, ni effet de fin de défilement, cibles de 56 dp), `LocalProfilEcran` / `estEink`,
+`LocalNuancier` (couleurs de succès, d'attention, de ligne, épaisseur de bordure). Composants :
+`BarreHaut`, `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `BandeauInfo`
+(quatre tons ; en e-ink, fond blanc, gris ou noir), `ListeAdaptee` (défilement en classique, pages avec
+« Précédente / Suivante » en e-ink), `EcranVide` (titre, explication, action), `Chargement` (texte seul
+en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
+e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+
+**Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
+monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et un test
+`MigrationTestHelper` (androidTest) qui crée la version N-1, insère des lignes, migre et les relit ;
+committer le nouveau schéma de `app/schemas/`. Pour un **type synchronisable** : en plus, une entrée
+dans `tablesSynchro()` (`Conversions.kt`), et le type doit exister dans le noyau (`TypesObjet`).
+
+**Ajouter un écran** : une route `@Serializable` dans `Routes.kt`, une ligne `composable<Route…>` dans
+`NavigationPartitions`, l'écran dans le paquet du module, ses textes dans
+`res/values/textes_<module>.xml` (un fichier par module, noms préfixés par le module). Une route ou une
+ligne de navigation en plus est la seule modification permise dans les fichiers du socle ; la signaler.
+
+**Tests partagés** (`src/test`) : `ConteneurEssai.creer(profil)` (base en mémoire, DataStore
+temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 décembre 2026 à 18 h) ;
+`DonneesEssai.remplir(conteneur)` (2 comptes, Camille et Sacha ; 3 formations dont une harmonie ;
+12 œuvres avec les PDF de `contrats/pdf` ; 4 setlists dont une le jour même ; annotations des deux
+comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
+LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+`MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). Sur émulateur (androidTest) :
+migration Room, rendu PDFium comparé aux PNG (2 %), jeton chiffré par le vrai Keystore, http permis vers
+le réseau local.
+
+**Écarts assumés par rapport aux sections précédentes** :
+- SDK Onyx (§12.8) : dépendances **transitives** avec deux exclusions (`com.tencent:mmkv`,
+  `pub.devrel:easypermissions`, jamais publiés sur Maven Central) plutôt que `isTransitive = false`,
+  configuration validée par le projet d'essai ; les permissions qu'il ajoute et dont l'appli n'a pas
+  besoin (stockage externe, fenêtre par-dessus les autres applis, `DUMP`, Wi-Fi, Bluetooth) sont
+  retirées du manifeste (`tools:node="remove"`).
+- La variante **debug** ajoute `x86_64` aux `abiFilters` pour l'émulateur de la CI ; la variante
+  release reste `arm64-v8a` + `armeabi-v7a`.
+- Pas de `FileProvider` : l'installation d'une mise à jour passe par `PackageInstaller` (session), qui
+  n'en a pas besoin.
+- Les classes de test du noyau (`ScenariosTablettesTest`, `ServeurSimule`, `Contrats`) sont réutilisées
+  par les tests de l'appli au travers d'un jar (`jarTestsNoyau`) ; `ScenariosTablettesTest` est
+  `open` avec `nouveauDepot()` à redéfinir.
 
 ## 13. Jeu d'essai et recette de la reconnaissance
 

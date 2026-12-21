@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « bibliotheque ». Seul ce module modifie ce fichier (préfixe bibliotheque_). -->
+<resources>
+    <string name="bibliotheque_titre">Bibliothèque</string>
+    <string name="bibliotheque_titre_formation">Formation</string>
+    <string name="bibliotheque_titre_recherche">Rechercher</string>
+</resources>

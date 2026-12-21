@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « lecture ». Seul ce module modifie ce fichier (préfixe lecture_). -->
+<resources>
+    <string name="lecture_titre">Lecture</string>
+</resources>

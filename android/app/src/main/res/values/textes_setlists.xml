@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « setlists ». Seul ce module modifie ce fichier (préfixe setlists_). -->
+<resources>
+    <string name="setlists_titre">Setlists</string>
+    <string name="setlists_titre_setlist">Setlist</string>
+    <string name="setlists_titre_nouvelle">Nouvelle setlist</string>
+    <string name="setlists_titre_modifier">Modifier la setlist</string>
+</resources>

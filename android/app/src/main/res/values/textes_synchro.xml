@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « synchro ». Seul ce module modifie ce fichier (préfixe synchro_). -->
+<resources>
+    <string name="synchro_titre_premiere">Première synchronisation</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « oeuvre ». Seul ce module modifie ce fichier (préfixe oeuvre_). -->
+<resources>
+    <string name="oeuvre_titre">Œuvre</string>
+</resources>

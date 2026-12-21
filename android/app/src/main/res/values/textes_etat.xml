@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « etat ». Seul ce module modifie ce fichier (préfixe etat_). -->
+<resources>
+    <string name="etat_titre">État de la synchronisation</string>
+</resources>

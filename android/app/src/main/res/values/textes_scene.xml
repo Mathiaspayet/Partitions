@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « scene ». Seul ce module modifie ce fichier (préfixe scene_). -->
+<resources>
+    <string name="scene_titre_reglages">Mode scène</string>
+</resources>

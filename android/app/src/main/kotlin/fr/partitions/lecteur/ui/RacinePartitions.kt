@@ -1,0 +1,41 @@
+package fr.partitions.lecteur.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.ui.navigation.NavigationPartitions
+import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
+import fr.partitions.lecteur.ui.navigation.RoutePremierLancement
+import fr.partitions.lecteur.ui.theme.ThemePartitions
+
+/**
+ * La racine de l'interface : fournit le Conteneur, applique le thème du profil d'écran choisi et
+ * ouvre la navigation (premier lancement, ou bibliothèque).
+ */
+@Composable
+fun RacinePartitions(conteneur: Conteneur) {
+    val reglages: ReglagesAppareil? by conteneur.reglages.flux.collectAsStateWithLifecycle(initialValue = null)
+    CompositionLocalProvider(LocalConteneur provides conteneur) {
+        val r = reglages
+        if (r == null) {
+            // Le temps de lire les réglages (quelques millisecondes) : le fond papier, rien d'autre.
+            ThemePartitions { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) }
+        } else {
+            // Le point de départ est choisi une fois (il ne change pas quand les réglages changent).
+            val depart = remember { if (r.premierLancementTermine) RouteBibliotheque else RoutePremierLancement }
+            ThemePartitions(r.profilEcran) {
+                NavigationPartitions(depart = depart)
+            }
+        }
+    }
+}

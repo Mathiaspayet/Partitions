@@ -42,9 +42,15 @@ fun sousEnsemble(attendu: JsonElement?, obtenu: JsonElement?): Boolean = when (a
  * Rejoue contrats/synchro/tablettes.json : les étapes « tablette » passent par le VRAI moteur de
  * synchro du noyau ([MoteurSynchro] sur un [DepotMemoire]), les étapes « serveur » par
  * [ServeurSimule]. Les échanges passent par un aller-retour JSON, comme sur le réseau.
+ *
+ * La classe est ouverte : l'appli rejoue les mêmes scénarios sur sa base Room en remplaçant
+ * [nouveauDepot] (android/app, ScenariosTablettesRoomTest).
  */
-class ScenariosTablettesTest {
+open class ScenariosTablettesTest {
     private val contrat = Contrats.lire("synchro/tablettes.json")
+
+    /** Le dépôt de chaque tablette simulée (en mémoire ici ; Room dans les tests de l'appli). */
+    protected open fun nouveauDepot(): DepotMemoire = DepotMemoire()
 
     private fun JsonElement?.texte() = (this as? JsonPrimitive)?.contentOrNull
     private fun JsonElement?.entier() = (this as? JsonPrimitive)?.longOrNull
@@ -76,7 +82,7 @@ class ScenariosTablettesTest {
     }
 
     private inner class Tablette(val nom: String, val serveur: ServeurSimule, val profil: String, appareil: String, decalageS: Long, avecAge: Boolean, limite: Int) {
-        val depot = DepotMemoire().also { it.ecrireEtat(EtatSynchro(utilisateur = profil)) }
+        val depot = nouveauDepot().also { it.ecrireEtat(EtatSynchro(utilisateur = profil)) }
         var boot = 0L
         var debutBoot: Instant = serveur.maintenant
         val effacees = HashSet<String>()
