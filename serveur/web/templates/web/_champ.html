@@ -1,0 +1,13 @@
+{# Un champ de formulaire Django : {% include "web/_champ.html" with champ=form.identifiant %} #}
+{% if champ.is_hidden %}{{ champ }}{% else %}
+<div class="champ{% if champ.errors %} en-erreur{% endif %}">
+  {% if champ.widget_type == "checkbox" %}
+  <label class="case">{{ champ }} <span>{{ champ.label }}</span></label>
+  {% else %}
+  <label for="{{ champ.id_for_label }}">{{ champ.label }}{% if not champ.field.required %} <span class="facultatif">(facultatif)</span>{% endif %}</label>
+  {{ champ }}
+  {% endif %}
+  {% if champ.help_text %}<p class="aide-champ" id="{{ champ.auto_id }}_helptext">{{ champ.help_text|safe }}</p>{% endif %}
+  {% if champ.errors %}<ul class="erreurs-champ" id="{{ champ.auto_id }}_erreurs">{% for erreur in champ.errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}

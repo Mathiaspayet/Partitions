@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « annotations ». Seul ce module modifie ce fichier (préfixe annotations_). -->
+<resources>
+    <string name="annotations_nom">Annotations</string>
+</resources>

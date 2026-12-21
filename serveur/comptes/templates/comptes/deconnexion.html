@@ -1,0 +1,16 @@
+{% extends "web/base.html" %}
+{% block titre %}Déconnexion{% endblock %}
+{% block classe_contenu %}conteneur contenu etroit{% endblock %}
+{% block contenu %}
+<div class="vide">
+  <span class="medaillon">{% icone "deconnexion" %}</span>
+  <h1>Se déconnecter ?</h1>
+  <p>Vous devrez saisir à nouveau votre identifiant et votre mot de passe pour revenir. Les tablettes
+     reliées à votre compte continuent de fonctionner.</p>
+  <form method="post" class="actions">
+    {% csrf_token %}
+    <button type="submit" class="bouton">{% icone "deconnexion" %}Se déconnecter</button>
+    <a class="bouton secondaire" href="{% url 'web:accueil' %}">Rester connecté</a>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,50 @@
+{
+ "fichier": "pop-lead-sheet.pdf",
+ "nb_pages": 3,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Blue Avenue",
+   "compositeur": "Sam Porter",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o2",
+   "titre": "Le Vent du Large",
+   "compositeur": "Hélène Garnier",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 0,
+   "oeuvre": "o1",
+   "type": "lead_sheet",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  },
+  {
+   "debut": 1,
+   "fin": 2,
+   "oeuvre": "o2",
+   "type": "lead_sheet",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  }
+ ],
+ "types_pages": [
+  "lead_sheet",
+  "lead_sheet",
+  "lead_sheet"
+ ],
+ "pages_non_couvertes": []
+}

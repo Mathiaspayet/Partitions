@@ -1,0 +1,44 @@
+{% extends "web/page.html" %}
+{% block titre %}Historique{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li><span aria-current="page">Historique</span></li>
+</ol></nav>
+<div class="entete-page"><div>
+  <h1>Historique</h1>
+  <p class="sous-titre">Chaque changement, qui l'a fait, quand et depuis où.</p>
+</div></div>
+<form method="get" class="carte filtres">
+  <div class="recherche">{% icone "recherche" %}<label class="visuellement-cache" for="historique-q">Chercher</label>
+    <input id="historique-q" type="search" name="q" value="{{ filtres.q }}" placeholder="Un titre, un mot…"></div>
+  <div class="filtres-champs">
+    <label class="filtre"><span>Depuis</span><select name="via"><option value="">Partout</option>{% for valeur, libelle in vias %}<option value="{{ valeur }}"{% if filtres.via == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
+    <label class="filtre"><span>Qui</span><select name="compte"><option value="">Tout le monde</option>{% for c in comptes %}<option value="{{ c.pk }}"{% if filtres.compte == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.profil.nom_affiche|default:c.get_username }}</option>{% endfor %}</select></label>
+    {% if filtres.objet %}<input type="hidden" name="objet" value="{{ filtres.objet }}">{% endif %}
+    <button type="submit" class="bouton secondaire">Filtrer</button>
+    {% if filtres.objet or filtres.q or filtres.via or filtres.compte %}<a href="{% url 'web:historique' %}">Tout afficher</a>{% endif %}
+  </div>
+</form>
+{% if page.object_list %}
+<ul class="liste section">
+  {% for ligne in page.object_list %}
+  <li>
+    <div class="principal">
+      <span class="titre">{% if ligne.lien %}<a href="{{ ligne.lien }}">{{ ligne.resume }}</a>{% else %}{{ ligne.resume }}{% endif %}</span>
+      <span class="meta">{{ ligne.quand|date:"j F Y à H:i" }} · {% if ligne.utilisateur %}{{ ligne.utilisateur.profil.nom_affiche|default:ligne.utilisateur.get_username }}{% else %}Partitions{% endif %} · {{ ligne.get_via_display }}{% if ligne.appareil %} ({{ ligne.appareil.nom }}){% endif %}</span>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% if page.has_other_pages %}
+<nav class="pagination" aria-label="Pages de l'historique">
+  {% if page.has_previous %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">{% icone "chevron_gauche" 18 %}<span>Plus récent</span></a>{% endif %}
+  <span aria-current="page">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+  {% if page.has_next %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.next_page_number }}" rel="next"><span>Plus ancien</span>{% icone "chevron_droite" 18 %}</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="vide section"><span class="medaillon">{% icone "historique" %}</span><h3>Aucun changement</h3><p>Rien ne correspond à ces filtres.</p></div>
+{% endif %}
+{% endblock %}

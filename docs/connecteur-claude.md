@@ -1,0 +1,154 @@
+# Brancher Claude sur Partitions
+
+Ce guide se suit **une seule fois par personne** (chacun branche Claude avec son propre compte
+Partitions). Ensuite, depuis n'importe quelle conversation Claude (site, téléphone, ordinateur), vous
+pouvez demander par exemple :
+
+- « Qu'est-ce qui attend dans Partitions ? »
+- « Range les partitions importées hier. »
+- « Vérifie l'import *Harmonie – Printemps 2027.pdf* : les instruments sont-ils bien reconnus ? »
+- « La page 7 de cet import est une partie de cor en fa, pas de trompette. Corrige. »
+- « Prépare la setlist du concert de samedi avec *Marche des Volontaires*, *Valse lente* et *Africa*. »
+- « Qu'est-ce qui me manque pour le concert de samedi ? »
+- « Mets *Africa* à travailler dans le répertoire du big band. »
+- « Qui a modifié la fiche de *Libertango* ? »
+
+Ce que Claude **ne peut jamais faire** par ce connecteur : effacer une partition, vider la corbeille,
+toucher aux fichiers reçus (gardés tels quels dans `Originaux/`), gérer les comptes ou les tablettes.
+Chaque modification qu'il fait est notée dans l'**Historique** de Partitions avec la mention
+« Claude ».
+
+## Avant de commencer
+
+Partitions doit déjà s'ouvrir à l'adresse `https://partitions.<votre domaine>`, avec le cadenas du
+navigateur : c'est l'**étape 7** du guide [`installation-nas.md`](installation-nas.md). Claude
+n'accepte que les adresses en HTTPS.
+
+Pour vérifier : dans Partitions, ouvrez **Réglages**, puis **Connexions de Claude**. La page affiche
+l'adresse exacte à donner à Claude (elle se termine par `/mcp`). Si elle dit « Partitions n'a pas
+encore d'adresse https », reprenez l'étape 7 du guide d'installation.
+
+## Étape 1 — Ajouter le connecteur dans Claude
+
+C'est le même parcours que pour vos autres connecteurs (gestion locative, Menus famille, triphotos).
+
+1. Sur `claude.ai`, ouvrez **Paramètres**, puis **Connecteurs**.
+2. Cliquez sur **Ajouter un connecteur personnalisé**.
+3. Remplissez :
+   - **Nom** : `Partitions`
+   - **URL** : `https://partitions.<votre domaine>/mcp` (celle de la page **Connexions de Claude**)
+   - Laissez vides les **paramètres avancés** (identifiant client) : Claude s'enregistre tout seul.
+4. Cliquez sur **Ajouter**, puis sur **Se connecter** à côté de `Partitions`.
+5. Une page de Partitions s'ouvre : connectez-vous avec **votre** identifiant et votre mot de passe
+   (après 5 essais ratés, la connexion est bloquée 15 minutes, comme d'habitude).
+6. La page **« Autoriser Claude ? »** explique ce que Claude pourra faire. Cliquez sur **Autoriser**.
+7. Vous revenez dans Claude : le connecteur `Partitions` est marqué connecté.
+
+Claude reçoit un jeton valable 1 heure, qu'il renouvelle tout seul ; sans usage pendant 90 jours, il
+faudra se reconnecter. Votre mot de passe ne lui est jamais donné. Claude agit **au nom du compte qui
+l'a autorisé** : « ma partie » et « il me manque » sont ceux de ce compte.
+
+**Pour retirer l'accès** : dans Partitions, **Réglages**, puis **Connexions de Claude**, puis
+**Retirer** sur la ligne voulue. Claude devra se reconnecter (étapes 4 à 6) pour s'en servir de
+nouveau.
+
+## Étape 2 — Le projet « Partitions »
+
+Un projet garde les consignes pour toutes les conversations sur les partitions.
+
+1. Dans Claude, ouvrez **Projets**, puis **Créer un projet**.
+2. **Nom** : `Partitions`.
+3. Dans **Instructions du projet**, collez :
+
+   ```text
+   Tu m'aides à ranger et à préparer mes partitions avec le connecteur Partitions.
+   Commence toujours par etat_bibliotheque.
+   Pour vérifier un import, regarde voir_import puis voir_entetes ; n'ouvre une page entière
+   (voir_page) qu'en cas de doute.
+   N'invente jamais un titre, un compositeur ou un instrument : lis-le sur la partition ou demande-moi.
+   Ne valide, n'écarte et ne modifie rien sans mon accord explicite ; pour plusieurs imports,
+   montre-moi d'abord ce qui serait fait.
+   Après chaque modification, dis ce qui a changé.
+   ```
+
+4. Vérifiez que le connecteur `Partitions` est activé pour ce projet (le bouton des outils, sous la
+   zone de saisie).
+5. Essai : demandez « Qu'est-ce qui attend dans Partitions ? ». Claude répond avec le nombre
+   d'œuvres, les imports à vérifier, les prochaines setlists et ce qu'il reste à faire.
+
+## Comment Claude vérifie un import
+
+Quand vous déposez des PDF (page Import, dossier « À importer », scanner, tablette), Partitions les
+analyse et **propose** un découpage : quelles pages forment quelle partie, de quel instrument, de
+quelle œuvre. Avec Claude :
+
+1. `lister_imports` : la liste des fichiers à vérifier, avec pour chacun la confiance la plus basse
+   et s'il est « sûr » (toutes les étiquettes lues avec une bonne confiance).
+2. `voir_import` : la proposition complète, ce que la validation rangerait, ce que l'analyse a lu sur
+   chaque page, et les pages à regarder en priorité.
+3. `voir_entetes` : une image réduite de **l'en-tête** de ces pages (le haut de la page, là où sont
+   écrits l'instrument, le titre et le compositeur), à côté de ce que l'analyse y a lu. Claude
+   compare et repère les erreurs.
+4. Si besoin, `voir_page` (la page entière, réduite) ou `lire_texte_page` (le texte de la page, lu
+   par OCR à la demande pour un scan).
+5. `corriger_import` enregistre la proposition corrigée **sans rien ranger** et dit ce que la
+   validation fera. Claude vous le montre.
+6. Après votre accord, `valider_imports` confie le rangement au NAS, qui le fait en quelques
+   secondes. **Pour plusieurs imports**, Claude doit d'abord vous dire ce qu'il ferait ; il ne
+   confirme qu'après votre « oui ».
+
+Les pages sont numérotées **à partir de 0** dans les outils (la page 1 du document est la page 0) :
+Claude fait la conversion quand il vous parle. Seule exception : l'**ordre de lecture** d'une partie
+(« 1-3, 1-2, 4 » pour les reprises) s'écrit comme dans l'appli, avec des pages à partir de 1, sans
+conversion.
+
+## Les outils, pour mémoire
+
+| Outil | Ce qu'il fait |
+| --- | --- |
+| `etat_bibliotheque` | Vue d'ensemble : compteurs, imports à vérifier (et combien sont sûrs), prochaines setlists avec les morceaux sans partie, alertes, tâches en erreur, état du NAS, ce qu'il reste à faire. |
+| `chercher_oeuvres` | Recherche par titre ou compositeur (fautes de frappe tolérées), formation, statut au répertoire, instrument. |
+| `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. |
+| `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
+| `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
+| `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
+| `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler, archivé) ou la retire du répertoire (elle reste dans la bibliothèque ; pour l'y remettre, il suffit de l'ajouter de nouveau). |
+| `lister_imports`, `voir_import` | Les fichiers reçus à ranger et le détail de la proposition. |
+| `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
+| `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
+| `corriger_import` | Enregistre une proposition corrigée (rien n'est encore rangé). |
+| `valider_imports` | Range les imports vérifiés ; au-delà d'un import, demande d'abord votre accord. |
+| `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
+| `lister_setlists`, `voir_setlist` | Les setlists, la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
+| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. |
+| `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
+| `historique` | Les dernières actions (qui, quand, d'où). |
+
+Les tablettes reçoivent les changements faits par Claude à leur prochaine synchronisation, comme
+ceux faits dans l'appli web.
+
+## En cas de souci
+
+- **Claude dit que le connecteur n'est pas joignable** : ouvrez `https://partitions.<votre domaine>`
+  dans le navigateur. Si la page ne s'ouvre pas, vérifiez le proxy inversé (étape 7 du guide
+  d'installation). Le NAS est éteint de 20 h à 8 h : Claude ne peut rien faire pendant ce temps.
+- **La page de Partitions dit « Connexion impossible »** pendant l'étape 1 : suivez le message
+  affiché. Le plus souvent, il suffit de retirer le connecteur dans Claude (**Paramètres →
+  Connecteurs**) puis de l'ajouter à nouveau.
+- **« Connexion à Partitions nécessaire »** au bout de plusieurs mois : 90 jours sans usage sont
+  passés, ou l'accès a été retiré. Dans **Paramètres → Connecteurs**, cliquez sur **Se connecter** à
+  côté de `Partitions` et refaites les étapes 5 et 6.
+- **Une modification de Claude ne vous plaît pas** : chaque modification est dans l'**Historique**
+  de Partitions (avec les valeurs avant et après) ; corrigez la fiche dans l'appli, ou demandez à
+  Claude de remettre l'ancienne valeur. Une œuvre retirée d'un répertoire reste dans la
+  bibliothèque (elle n'est pas dans la **Corbeille**) : remettez-la depuis la fiche de la formation,
+  ou demandez à Claude de l'ajouter de nouveau au répertoire.
+- **Claude n'arrive pas à se connecter et parle de « trop d'enregistrements récents »** : Partitions
+  limite les demandes de connexion venues d'Internet (pour qu'un robot ne remplisse pas le NAS).
+  Attendez une heure, puis reconnectez le connecteur. La page **Connexions de Claude** affiche
+  aussi, s'il y en a, les « enregistrements de Claude qui n'ont jamais servi » (connexions
+  abandonnées ou essais venus d'Internet) : le bouton **Effacer les enregistrements inutilisés** les
+  efface sans toucher aux applis autorisées.
+- **Une validation reste « en cours »** : c'est le NAS (le conteneur `partitions-worker`) qui range
+  les partitions. Ouvrez la page **État** de Partitions : si le worker ne répond pas, suivez la
+  rubrique « En cas de souci » du guide d'installation.

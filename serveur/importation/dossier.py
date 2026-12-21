@@ -1,0 +1,344 @@
+"""
+Import d'un dossier du NAS (besoin I3, architecture §10.1).
+
+Les dossiers partagés ouverts à Partitions à l'installation (PARTITIONS_PARTAGES, par exemple
+« /volume1/musique ») sont montés en lecture seule dans le worker sous /nas<chemin>
+(« /nas/volume1/musique »). Le conteneur « app » ne les voit pas : il demande au serveur interne du
+worker (GET /explorer?chemin=…, en-tête X-Jeton-Interne) la liste des sous-dossiers.
+
+- explorer(chemin) : sous-dossiers et nombre de fichiers importables (dans le worker) ;
+- reponse_explorer(chemin) : (statut HTTP, dictionnaire) pour le serveur interne du worker ;
+- demander_exploration(chemin) : côté « app », appelle le worker (ou explorer() directement sur un
+  poste de développement, sans jeton interne) ;
+- planifier_import(chemin, utilisateur=…) : crée la tâche « importer_dossier » ;
+- importer(chemin, utilisateur=…, tache=…) : dans le worker, COPIE chaque PDF ou photo dans
+  Originaux/ (la source n'est jamais touchée), crée son Import (source « dossier ») puis prépare son
+  analyse. Les fichiers déjà connus (même empreinte) sont sautés.
+
+Les chemins échangés sont ceux du NAS, tels que la personne les connaît (« /volume1/musique/Harmonie »).
+"""
+import logging
+import os
+import time
+from pathlib import Path
+
+from django.conf import settings
+from django.db import transaction
+
+from bibliotheque import fichiers, historique
+from bibliotheque.taches import planifier
+
+from . import services
+from .models import Import
+
+logger = logging.getLogger(__name__)
+
+# Comptage des fichiers d'un sous-dossier : on s'arrête à ce nombre (affiché « plus de 1000 »)…
+LIMITE_COMPTAGE = 1000
+# …et au bout de ce temps pour toute la page (un dossier de 50 000 photos ne bloque pas l'affichage).
+BUDGET_COMPTAGE_S = 3.0
+# Noms de fichiers montrés dans l'explorateur.
+LIMITE_NOMS = 50
+
+
+class CheminRefuse(Exception):
+    """Le chemin demandé n'est pas dans un dossier partagé ouvert à Partitions, ou n'existe pas."""
+
+
+class ExplorationImpossible(Exception):
+    """Le worker ne répond pas : le message dit quoi faire."""
+
+
+# ---------------------------------------------------------------------------
+# Chemins
+# ---------------------------------------------------------------------------
+
+
+def racine_nas():
+    return Path(settings.PARTITIONS_RACINE_NAS)
+
+
+def partages():
+    """Les dossiers partagés ouverts à Partitions (« /volume1/musique »), sans doublon, dans l'ordre."""
+    vus = []
+    for partage in settings.PARTITIONS_PARTAGES or []:
+        propre = "/" + str(partage).strip().strip("/")
+        if propre != "/" and propre not in vus:
+            vus.append(propre)
+    return vus
+
+
+def normaliser_chemin(chemin):
+    """« volume1//musique/ » -> « /volume1/musique » ; « » ou « / » -> « » (la racine). Refuse « .. »."""
+    morceaux = [morceau for morceau in str(chemin or "").replace("\\", "/").split("/") if morceau not in ("", ".")]
+    if any(morceau == ".." for morceau in morceaux):
+        raise CheminRefuse("Ce chemin n'est pas valide.")
+    return "/" + "/".join(morceaux) if morceaux else ""
+
+
+def resoudre(chemin):
+    """
+    Le dossier monté qui correspond au chemin du NAS donné, après résolution des liens symboliques.
+    Lève CheminRefuse s'il sort des dossiers partagés ouverts à Partitions ou n'existe pas.
+    """
+    chemin = normaliser_chemin(chemin)
+    if not chemin:
+        raise CheminRefuse("Choisissez d'abord un dossier partagé.")
+    racine = racine_nas()
+    reel = os.path.realpath(racine / chemin.lstrip("/"))
+    for partage in partages():
+        base = os.path.realpath(racine / partage.lstrip("/"))
+        if reel == base or reel.startswith(base + os.sep):
+            if not os.path.isdir(reel):
+                raise CheminRefuse(f"Le dossier « {chemin} » n'existe pas (ou plus) sur le NAS.")
+            return Path(reel)
+    raise CheminRefuse(
+        f"Le dossier « {chemin} » n'est pas dans les dossiers partagés ouverts à Partitions. "
+        "Choisissez un dossier dans la liste."
+    )
+
+
+def chemin_nas(absolu):
+    """Chemin du NAS (« /volume1/musique/Harmonie ») d'un dossier monté sous la racine."""
+    relatif = os.path.relpath(absolu, os.path.realpath(racine_nas()))
+    return "/" + Path(relatif).as_posix().strip("/") if relatif != "." else ""
+
+
+def _parent(chemin):
+    """Le dossier au-dessus (None pour la racine, « » pour revenir à la liste des dossiers partagés)."""
+    if not chemin:
+        return None
+    if chemin in partages():
+        return ""
+    parent = chemin.rsplit("/", 1)[0]
+    return parent or ""
+
+
+# ---------------------------------------------------------------------------
+# Exploration (dans le worker)
+# ---------------------------------------------------------------------------
+
+
+def _compter(dossier, limite, echeance):
+    """Nombre de fichiers importables sous « dossier » ; (nombre, complet ?)."""
+    nombre = 0
+    for _chemin in fichiers.parcourir(dossier, extensions=fichiers.EXTENSIONS_IMPORT):
+        nombre += 1
+        if nombre >= limite or time.monotonic() > echeance:
+            return nombre, False
+    return nombre, True
+
+
+def explorer(chemin=""):
+    """
+    Contenu d'un dossier du NAS pour la page « Importer un dossier » :
+    {"chemin", "parent", "dossiers": [{"nom", "chemin", "nb_fichiers", "complet"}],
+     "fichiers": [{"nom", "taille"}] (au plus 50), "nb_fichiers" (directement dedans),
+     "nb_fichiers_total", "complet"}.
+    À la racine (chemin vide), les dossiers sont les dossiers partagés ouverts à Partitions.
+    Lève CheminRefuse.
+    """
+    chemin = normaliser_chemin(chemin)
+    echeance = time.monotonic() + BUDGET_COMPTAGE_S
+    if not chemin:
+        dossiers = []
+        for partage in partages():
+            monte = racine_nas() / partage.lstrip("/")
+            if not monte.is_dir():
+                continue
+            nombre, complet = _compter(monte, LIMITE_COMPTAGE, echeance)
+            dossiers.append({"nom": partage, "chemin": partage, "nb_fichiers": nombre, "complet": complet})
+        return {
+            "chemin": "",
+            "parent": None,
+            "dossiers": dossiers,
+            "fichiers": [],
+            "nb_fichiers": 0,
+            "nb_fichiers_total": sum(dossier["nb_fichiers"] for dossier in dossiers),
+            "complet": all(dossier["complet"] for dossier in dossiers),
+        }
+
+    dossier = resoudre(chemin)
+    sous_dossiers, noms = [], []
+    try:
+        entrees = sorted(os.scandir(dossier), key=lambda entree: services._cle_tri_nom(entree.name))
+    except OSError:
+        raise CheminRefuse(f"Le dossier « {chemin} » ne peut pas être lu.") from None
+    for entree in entrees:
+        try:
+            if entree.is_symlink():
+                continue
+            if entree.is_dir():
+                if not fichiers.dossier_est_ignore(entree.name):
+                    sous_dossiers.append(entree)
+            elif entree.is_file() and not fichiers.est_ignore(entree.name):
+                if services.extension(entree.name) in fichiers.EXTENSIONS_IMPORT:
+                    noms.append({"nom": entree.name, "taille": entree.stat().st_size})
+        except OSError:
+            continue
+    dossiers = []
+    complet_total = True
+    total = len(noms)
+    for entree in sous_dossiers:
+        nombre, complet = _compter(entree.path, LIMITE_COMPTAGE, echeance)
+        complet_total = complet_total and complet
+        total += nombre
+        dossiers.append(
+            {"nom": entree.name, "chemin": f"{chemin}/{entree.name}", "nb_fichiers": nombre, "complet": complet}
+        )
+    return {
+        "chemin": chemin,
+        "parent": _parent(chemin),
+        "dossiers": dossiers,
+        "fichiers": noms[:LIMITE_NOMS],
+        "nb_fichiers": len(noms),
+        "nb_fichiers_total": total,
+        "complet": complet_total,
+    }
+
+
+def reponse_explorer(chemin):
+    """Pour le serveur interne du worker (GET /explorer?chemin=) : (statut HTTP, dictionnaire JSON)."""
+    try:
+        return 200, explorer(chemin)
+    except CheminRefuse as erreur:
+        return 404, {"erreur": "introuvable", "message": str(erreur)}
+
+
+def demander_exploration(chemin):
+    """
+    Côté « app » : demande au worker le contenu d'un dossier du NAS. Sur un poste de développement
+    (pas de jeton interne), explore directement. Lève CheminRefuse ou ExplorationImpossible.
+    """
+    jeton = settings.PARTITIONS_JETON_INTERNE
+    if not jeton:
+        if settings.MODE_DEVELOPPEMENT:
+            return explorer(chemin)
+        raise ExplorationImpossible(
+            "Le jeton interne manque dans la configuration : relancez l'installation (« preparer-installation »)."
+        )
+    from exploitation import client_worker  # connexion directe au worker, jamais par un proxy
+
+    try:
+        return client_worker.explorer(chemin or "")
+    except client_worker.RefusDuWorker as erreur:
+        raise CheminRefuse(str(erreur)) from None
+    except client_worker.WorkerInjoignable as erreur:
+        if erreur.statut is not None:  # le worker a répondu, mais par un refus ou une erreur
+            raise ExplorationImpossible(
+                "Le service d'import a refusé la demande. Réessayez dans une minute ; si cela recommence, "
+                "regardez la page « État »."
+            ) from None
+        raise ExplorationImpossible(
+            "Le service d'import (worker) ne répond pas : il démarre peut-être. Réessayez dans une minute."
+        ) from None
+
+
+# ---------------------------------------------------------------------------
+# Import (tâche « importer_dossier », dans le worker)
+# ---------------------------------------------------------------------------
+
+
+def planifier_import(chemin, *, utilisateur):
+    """Crée la tâche « importer_dossier » (le chemin est vérifié par le worker). Renvoie la Tache."""
+    chemin = normaliser_chemin(chemin)
+    if not chemin:
+        raise CheminRefuse("Choisissez d'abord un dossier.")
+    with transaction.atomic():
+        tache = planifier(
+            "importer_dossier",
+            {"chemin": chemin, "utilisateur": getattr(utilisateur, "pk", None)},
+            priorite=services.PRIORITE_ANALYSE,
+        )
+        historique.tracer(
+            "importer_dossier",
+            None,
+            par=utilisateur,
+            via="web",
+            resume=f"Import du dossier « {chemin} » demandé.",
+            details={"chemin": chemin, "tache": tache.pk},
+        )
+    return tache
+
+
+def _ecrire_progression(tache, resultats, dernier, force=False):
+    if tache is None:
+        return
+    maintenant = time.monotonic()
+    if not force and maintenant - dernier[0] < 1:
+        return
+    dernier[0] = maintenant
+    tache.resultat = dict(resultats)
+    tache.save(update_fields=["resultat"])
+
+
+def importer(chemin, *, utilisateur=None, tache=None):
+    """
+    Copie dans Originaux/ chaque PDF ou photo du dossier (sous-dossiers compris) et crée un Import par
+    fichier. Renvoie {"total", "fait", "importes", "deja_connus", "erreurs", "chemin"}.
+    Lève CheminRefuse si le dossier n'est pas accessible.
+    """
+    chemin = normaliser_chemin(chemin)
+    dossier = resoudre(chemin)
+    a_importer = list(fichiers.parcourir(dossier, extensions=fichiers.EXTENSIONS_IMPORT))
+    resultats = {"chemin": chemin, "total": len(a_importer), "fait": 0, "importes": 0, "deja_connus": 0, "erreurs": 0}
+    dernier = [0.0]
+    _ecrire_progression(tache, resultats, dernier, force=True)
+    for source in a_importer:
+        # Le chemin à partir du dossier choisi : « Marche/scan.pdf » propose « Marche » comme titre.
+        relatif = source.relative_to(dossier).as_posix()
+        try:
+            empreinte = fichiers.sha256_fichier(source)
+            if services.doublon_par_empreintes({empreinte}) is not None:
+                resultats["deja_connus"] += 1
+            else:
+                _importer_fichier(source, relatif, empreinte, chemin, utilisateur)
+                resultats["importes"] += 1
+        except Exception:  # noqa: BLE001 - un fichier illisible sur le NAS ne bloque pas les autres
+            logger.exception("Import du dossier %s : « %s » n'a pas pu être copié", chemin, relatif)
+            resultats["erreurs"] += 1
+        resultats["fait"] += 1
+        _ecrire_progression(tache, resultats, dernier)
+    _ecrire_progression(tache, resultats, dernier, force=True)
+    with transaction.atomic():
+        historique.tracer(
+            "importer_dossier",
+            None,
+            par=utilisateur,
+            via="web",
+            resume=(
+                f"Dossier « {chemin} » importé : {resultats['importes']} fichier(s) copié(s), "
+                f"{resultats['deja_connus']} déjà connu(s), {resultats['erreurs']} illisible(s)."
+            ),
+            details=resultats,
+        )
+    return resultats
+
+
+def _importer_fichier(source, relatif, empreinte, chemin, utilisateur):
+    taille = source.stat().st_size
+    chemin_rel = fichiers.copier(source, fichiers.chemin_original(source.name))
+    copie = fichiers.chemin_absolu(chemin_rel)
+    if fichiers.sha256_fichier(copie) != empreinte:  # pragma: no cover - fichier modifié pendant la copie
+        raise OSError(f"« {relatif} » a changé pendant sa copie : il sera repris au prochain import du dossier.")
+    with transaction.atomic():
+        imp = Import.objects.create(
+            utilisateur=utilisateur if getattr(utilisateur, "is_authenticated", False) else None,
+            source=Import.Source.DOSSIER,
+            nom_origine=relatif[:500],
+            originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille}],
+            etat=Import.Etat.RECU,
+        )
+        historique.tracer(
+            "recevoir_import",
+            imp,
+            par=utilisateur,
+            via="web",
+            resume=f"Fichier « {relatif} » copié depuis le dossier « {chemin} » : il va être analysé.",
+        )
+    try:
+        services.preparer(imp)
+    except Exception:  # noqa: BLE001 - la copie est faite : la tâche « recevoir_arrivee » reprend la suite
+        logger.exception("Import du dossier %s : préparation de « %s » confiée au worker", chemin, relatif)
+        planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=services.PRIORITE_RECEPTION)
+    return imp

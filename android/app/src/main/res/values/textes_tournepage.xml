@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « tournepage ». Seul ce module modifie ce fichier (préfixe tournepage_). -->
+<resources>
+    <string name="tournepage_titre">Pédale et tourne-page</string>
+</resources>

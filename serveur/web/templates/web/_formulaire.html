@@ -1,0 +1,5 @@
+{# Tous les champs d'un formulaire Django, avec ses erreurs générales : {% include "web/_formulaire.html" with formulaire=form %} #}
+{% if formulaire.non_field_errors %}
+<ul class="erreurs-formulaire" role="alert">{% for erreur in formulaire.non_field_errors %}<li>{{ erreur }}</li>{% endfor %}</ul>
+{% endif %}
+{% for champ in formulaire %}{% include "web/_champ.html" with champ=champ %}{% endfor %}

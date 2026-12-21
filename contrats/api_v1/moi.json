@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "description": "Qui je suis et l'état du serveur (§6.1, §6.7).",
+ "requete": {
+  "methode": "GET",
+  "chemin": "/api/v1/moi",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "utilisateur": {
+   "uuid": "00000000-0000-4000-8000-000000000002",
+   "nom_affiche": "camille"
+  },
+  "appareil": {
+   "uuid": "00000000-0000-4000-8000-000000000001",
+   "nom": "Liseuse de Camille",
+   "modele": "Boox Note Air",
+   "perimetre": "mes_parties",
+   "inclure_autre_compte": true,
+   "version_app": "57"
+  },
+  "serveur": {
+   "version": "2026.12.21",
+   "revision": 74,
+   "seuil": 0,
+   "epoque": "00000000-0000-4000-8000-000000000003",
+   "version_app_minimale": 0
+  },
+  "adresses": [
+   "http://192.168.1.20:8050",
+   "https://partitions.exemple.org"
+  ]
+ }
+}

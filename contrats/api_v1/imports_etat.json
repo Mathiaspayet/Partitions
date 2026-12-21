@@ -1,0 +1,24 @@
+{
+ "version": 1,
+ "description": "État des imports envoyés par la tablette (uuids inconnus ou d'un autre compte ignorés).",
+ "requete": {
+  "methode": "GET",
+  "chemin": "/api/v1/imports?uuids=a0000000-0000-4000-8000-0000000000e1",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "imports": [
+   {
+    "uuid": "a0000000-0000-4000-8000-0000000000e1",
+    "etat": "recu",
+    "oeuvres": [],
+    "parties": [],
+    "doublon_parties": []
+   }
+  ]
+ }
+}

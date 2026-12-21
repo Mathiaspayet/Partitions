@@ -1,0 +1,278 @@
+"""
+Bibliothèque (web:bibliotheque), fiche d'une œuvre (web:oeuvre) et remplacement d'une partie
+(web:partie_remplacer). Toutes les écritures passent par web.ecritures, bibliotheque.corbeille ou
+web.remplacements (§9).
+"""
+from django.contrib.auth.decorators import login_required
+from django.core.paginator import Paginator
+from django.db import transaction
+from django.http import HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.views.decorators.http import require_http_methods
+
+from bibliotheque import corbeille
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire
+from importation.services import ImportRefuse
+
+from .. import ecritures, recherche, remplacements
+from ..correspondances import TACET, Correspondances
+from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour
+
+
+# ---------------------------------------------------------------------------
+# Bibliothèque
+# ---------------------------------------------------------------------------
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def bibliotheque(request):
+    if request.method == "POST":
+        formulaire = FormulaireNouvelleOeuvre(request.POST)
+        if formulaire.is_valid():
+            oeuvre = ecritures.creer_oeuvre(formulaire.cleaned_data, par=request.user)
+            return retour(request, reverse("web:oeuvre", args=[oeuvre.uuid]), f"Œuvre « {oeuvre.titre} » créée.")
+        return erreur(request, reverse("web:bibliotheque"), "Pour créer une œuvre, donnez au moins son titre.")
+    criteres = recherche.Criteres.depuis(request.GET)
+    resultats = recherche.chercher(criteres, request.user)
+    page = Paginator(resultats, recherche.PAR_PAGE).get_page(request.GET.get("page"))
+    parametres = request.GET.copy()
+    parametres.pop("page", None)
+    contexte = {
+        "criteres": criteres,
+        "page": page,
+        "nb_resultats": len(resultats),
+        "parametres": parametres.urlencode(),
+        "filtres": recherche.choix_des_filtres(),
+        "formulaire_oeuvre": FormulaireNouvelleOeuvre(),
+        "rubrique": "bibliotheque",
+        "sujet_aide": "importer",
+    }
+    if est_htmx(request):
+        return render(request, "web/bibliotheque/_resultats.html", contexte)
+    return render(request, "web/bibliotheque/liste.html", contexte)
+
+
+# ---------------------------------------------------------------------------
+# Fiche d'une œuvre
+# ---------------------------------------------------------------------------
+
+
+def _versions(partie):
+    """Les versions précédentes d'une partie (remplacées), de la plus récente à la plus ancienne."""
+    anciennes, courante = [], partie
+    while True:
+        precedente = Partie.objets_actifs.filter(remplacee_par=courante).select_related("fichier").first()
+        if precedente is None or len(anciennes) > 20:
+            return anciennes
+        anciennes.append(precedente)
+        courante = precedente
+
+
+def _choix_par_formation(oeuvre, parties, correspondances):
+    """
+    Pour chaque compte : une ligne « partout » puis une par formation où il a un pupitre, avec la
+    partie trouvée (§7.2) et le choix enregistré (s'il y en a un).
+    """
+    choix = {
+        (c.utilisateur_id, c.ensemble_id): c
+        for c in ChoixPartie.objets_actifs.filter(oeuvre=oeuvre).select_related("partie")
+    }
+    formations_par_compte = {}
+    for pupitre in Pupitre.objets_actifs.filter(ensemble__supprime=False, ensemble__archive=False).select_related("ensemble"):
+        formations_par_compte.setdefault(pupitre.utilisateur_id, {})[pupitre.ensemble_id] = pupitre.ensemble
+    resultat = []
+    for compte in comptes():
+        lignes = []
+        for ensemble in [None] + sorted(formations_par_compte.get(compte.pk, {}).values(), key=lambda e: e.nom):
+            trouvee = correspondances.partie(compte, oeuvre, ensemble)
+            enregistre = choix.get((compte.pk, ensemble.pk if ensemble else None))
+            if enregistre is None:
+                valeur = ecritures.AUTOMATIQUE
+            elif enregistre.partie_id is None:
+                valeur = "tacet"
+            else:
+                valeur = str(enregistre.partie.uuid)
+            lignes.append(
+                {
+                    "ensemble": ensemble,
+                    "trouvee": None if trouvee in (None, TACET) else trouvee,
+                    "tacet": trouvee == TACET,
+                    "valeur": valeur,
+                }
+            )
+        resultat.append({"compte": compte, "lignes": lignes})
+    return resultat
+
+
+def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=None):
+    parties = list(
+        Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
+        .select_related("fichier", "instrument")
+        .order_by("ordre", "id")
+    )
+    correspondances = Correspondances([oeuvre])
+    ma_partie = correspondances.partie(request.user, oeuvre)
+    formulaires_parties = formulaires_parties or {}
+    for partie in parties:
+        partie.formulaire = formulaires_parties.get(partie.pk) or FormulairePartie(instance=partie, prefix=f"p{partie.pk}")
+        partie.anciennes = _versions(partie)
+        partie.est_la_mienne = ma_partie not in (None, TACET) and ma_partie.pk == partie.pk
+    repertoire = {
+        ligne.ensemble_id: ligne
+        for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble")
+    }
+    formations = [
+        {"ensemble": ensemble, "ligne": repertoire.get(ensemble.pk)}
+        for ensemble in Ensemble.objets_actifs.order_by("archive", "nom")
+    ]
+    return {
+        "oeuvre": oeuvre,
+        "parties": parties,
+        "ma_partie": None if ma_partie in (None, TACET) else ma_partie,
+        "tacet": ma_partie == TACET,
+        "choix": _choix_par_formation(oeuvre, parties, correspondances),
+        "formations": formations,
+        "statuts": Repertoire.Statut.choices,
+        "favori": _favori(request.user, oeuvre),
+        "formulaire": formulaire or FormulaireOeuvre(instance=oeuvre),
+        "demandes": remplacements.demandes_en_cours(oeuvre),
+        "profil_uuid": getattr(getattr(request.user, "profil", None), "uuid", None),
+        "rubrique": "bibliotheque",
+        "sujet_aide": "verifier",
+    }
+
+
+def _favori(utilisateur, oeuvre):
+    return Favori.objets_actifs.filter(utilisateur=utilisateur, oeuvre=oeuvre).exists()
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def oeuvre(request, uuid):
+    objet = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    adresse = reverse("web:oeuvre", args=[objet.uuid])
+    if request.method == "POST":
+        try:
+            return _action_oeuvre(request, objet, adresse)
+        except EcritureRefusee as refus:
+            return erreur(request, adresse, str(refus))
+    return render(request, "web/bibliotheque/oeuvre.html", _contexte_oeuvre(request, objet))
+
+
+def _action_oeuvre(request, objet, adresse):
+    action = request.POST.get("action")
+    par = request.user
+    if action == "modifier":
+        formulaire = FormulaireOeuvre(request.POST, instance=Oeuvre.objets_actifs.get(pk=objet.pk))
+        if not formulaire.is_valid():
+            contexte = _contexte_oeuvre(request, objet, formulaire=formulaire)
+            contexte["ouvrir_fiche"] = True
+            return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
+        objet.refresh_from_db()
+        changes = ecritures.modifier(objet, formulaire.champs(), par=par, resume=f"Fiche de « {objet.titre} » modifiée ({{champs}}).")
+        if ecritures.CHAMPS_NOM_OEUVRE.intersection(changes):
+            ecritures.planifier_rangement(f"fiche de « {objet.titre} » modifiée")
+        return retour(request, adresse, "Fiche enregistrée." if changes else "Rien n'a changé.")
+
+    if action == "partie":
+        partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
+        formulaire = FormulairePartie(request.POST, instance=Partie.objets_actifs.get(pk=partie.pk), prefix=f"p{partie.pk}")
+        if not formulaire.is_valid():
+            contexte = _contexte_oeuvre(request, objet, formulaires_parties={partie.pk: formulaire})
+            contexte["partie_ouverte"] = partie.pk
+            return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
+        changes = ecritures.modifier_partie(partie, formulaire.champs(), par=par)
+        if ecritures.CHAMPS_NOM_PARTIE.intersection(changes):
+            ecritures.planifier_rangement(f"partie « {partie} » modifiée")
+        return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")
+
+    if action == "ordre_parties":
+        uuids = request.POST.getlist("ordre")
+        with transaction.atomic():
+            for position, valeur in enumerate(uuids):
+                partie = Partie.objets_actifs.filter(uuid=valeur, oeuvre=objet).first()
+                if partie is not None:
+                    ecritures.modifier(partie, {"ordre": position}, par=par,
+                                       resume=f"Ordre des parties de « {objet.titre} » changé.")
+        return retour(request, adresse, "Ordre des parties enregistré.")
+
+    if action == "choix":
+        compte = next((c for c in comptes() if str(c.pk) == request.POST.get("compte")), None)
+        if compte is None:
+            return HttpResponseBadRequest("Compte inconnu.")
+        ensemble = None
+        if request.POST.get("ensemble"):
+            ensemble = objet_ou_404(Ensemble.objets_actifs, request.POST["ensemble"])
+        valeur = request.POST.get("partie", ecritures.AUTOMATIQUE)
+        if valeur == ecritures.AUTOMATIQUE:
+            partie = ecritures.AUTOMATIQUE
+        elif valeur == "tacet":
+            partie = None
+        else:
+            partie = objet_ou_404(Partie.objets_actifs, valeur, oeuvre=objet)
+        ecritures.choisir_partie(compte, objet, ensemble, partie, par=par)
+        return retour(request, adresse + "#choix", "Choix de partie enregistré.")
+
+    if action == "favori":
+        etat = ecritures.changer_favori(request.user, objet, request.POST.get("favori") == "1", par=par)
+        return retour(request, adresse, "Ajoutée à vos favoris." if etat else "Retirée de vos favoris.")
+
+    if action == "repertoire":
+        ensemble = objet_ou_404(Ensemble.objets_actifs, request.POST.get("ensemble"))
+        statut = request.POST.get("statut", "")
+        if statut == "retirer":
+            ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=objet).first()
+            if ligne is not None:
+                ecritures.retirer_du_repertoire(ligne, par=par)
+            return retour(request, adresse + "#repertoire", f"Retirée du répertoire de « {ensemble.nom} ».")
+        ecritures.mettre_au_repertoire(ensemble, objet, statut, par=par)
+        return retour(request, adresse + "#repertoire", f"Répertoire de « {ensemble.nom} » mis à jour.")
+
+    if action == "corbeille_partie":
+        partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
+        corbeille.mettre_a_la_corbeille(partie, par=par, via="web")
+        return retour(request, adresse, f"Partie « {partie.libelle_affiche} » mise à la corbeille. Elle reste restaurable depuis la corbeille.")
+
+    if action == "corbeille":
+        corbeille.mettre_a_la_corbeille(objet, par=par, via="web")
+        return retour(
+            request, reverse("web:bibliotheque"),
+            f"« {objet.titre} » est à la corbeille, avec ses parties et leurs annotations. Vous pouvez la restaurer depuis la corbeille.",
+        )
+    return HttpResponseBadRequest("Action inconnue.")
+
+
+# ---------------------------------------------------------------------------
+# Remplacer le PDF d'une partie
+# ---------------------------------------------------------------------------
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def partie_remplacer(request, uuid):
+    partie = get_object_or_404(Partie.objets_actifs.select_related("oeuvre", "fichier", "instrument"), uuid=uuid)
+    adresse_oeuvre = reverse("web:oeuvre", args=[partie.oeuvre.uuid])
+    if partie.remplacee_par_id:
+        return erreur(request, adresse_oeuvre, "Cette version a déjà été remplacée : choisissez la version en cours.")
+    formulaire = FormulaireRemplacement(*((request.POST, request.FILES) if request.method == "POST" else ()))
+    if request.method == "POST" and formulaire.is_valid():
+        fichier = formulaire.cleaned_data["fichier"]
+        try:
+            remplacements.demander(partie, fichier, fichier.name, par=request.user)
+        except (remplacements.RemplacementRefuse, EcritureRefusee) as refus:
+            formulaire.add_error("fichier", str(refus))
+        except ImportRefuse as refus:  # format, taille, fichier illisible : message lisible
+            formulaire.add_error("fichier", str(refus))
+        else:
+            return retour(
+                request, adresse_oeuvre,
+                "Fichier reçu : la nouvelle version sera rangée dans quelques instants. L'ancienne reste disponible.",
+            )
+    return render(
+        request,
+        "web/bibliotheque/remplacer.html",
+        {"partie": partie, "formulaire": formulaire, "rubrique": "bibliotheque", "sujet_aide": "verifier"},
+    )

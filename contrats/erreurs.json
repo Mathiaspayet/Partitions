@@ -1,0 +1,116 @@
+{
+ "version": 1,
+ "description": "Liste fermée des erreurs de l'API et du lecteur (architecture §6.1, §15). Corps d'une réponse d'erreur : {\"erreur\": \"<code>\", \"message\": \"<phrase>\", \"detail\": \"<n° court>\"}. « message » dit ce qui s'est passé, « action » ce que la personne peut faire (affiché par l'appli et le lecteur web). Les codes « par changement » apparaissent dans la réponse de POST /api/v1/synchro et de POST /lecteur/api/synchro (statut_http null).",
+ "reponses": [
+  {
+   "code": "jeton_invalide",
+   "statut_http": 401,
+   "message": "Cette tablette n'est plus reconnue par le serveur.",
+   "action": "Ajoutez-la de nouveau depuis la page Tablettes du site."
+  },
+  {
+   "code": "session_expiree",
+   "statut_http": 401,
+   "message": "Votre session a expiré.",
+   "action": "Reconnectez-vous."
+  },
+  {
+   "code": "csrf_invalide",
+   "statut_http": 403,
+   "message": "Le formulaire a expiré.",
+   "action": "Rechargez la page puis recommencez."
+  },
+  {
+   "code": "code_invalide",
+   "statut_http": 422,
+   "message": "Ce code n'est pas le bon.",
+   "action": "Vérifiez le code affiché sur le site, puis saisissez-le de nouveau."
+  },
+  {
+   "code": "code_expire",
+   "statut_http": 422,
+   "message": "Ce code a expiré.",
+   "action": "Affichez un nouveau code sur la page Tablettes du site."
+  },
+  {
+   "code": "trop_d_essais",
+   "statut_http": 429,
+   "message": "Trop d'essais en peu de temps.",
+   "action": "Patientez quelques minutes avant de réessayer."
+  },
+  {
+   "code": "fichier_introuvable",
+   "statut_http": 404,
+   "message": "Ce fichier est introuvable sur le serveur.",
+   "action": "Vérifiez qu'il n'a pas été mis à la corbeille, puis relancez la synchronisation."
+  },
+  {
+   "code": "fichier_altere",
+   "statut_http": 409,
+   "message": "Ce fichier a changé sur le serveur depuis son import.",
+   "action": "Ouvrez la page État du site pour vérifier la bibliothèque."
+  },
+  {
+   "code": "fichier_trop_gros",
+   "statut_http": 413,
+   "message": "Ce fichier est trop gros pour être reçu.",
+   "action": "Découpez-le en plusieurs fichiers ou réduisez sa taille, puis recommencez."
+  },
+  {
+   "code": "requete_trop_grosse",
+   "statut_http": 413,
+   "message": "Trop de données envoyées d'un coup.",
+   "action": "Relancez la synchronisation : l'envoi se fera en plusieurs fois."
+  },
+  {
+   "code": "fichier_indisponible",
+   "statut_http": 503,
+   "message": "La bibliothèque n'est pas accessible pour le moment.",
+   "action": "Vérifiez que le NAS est allumé et que le dossier partagé est monté, puis réessayez."
+  },
+  {
+   "code": "serveur_occupe",
+   "statut_http": 503,
+   "message": "Le serveur est occupé.",
+   "action": "Réessayez dans un instant."
+  },
+  {
+   "code": "version_trop_ancienne",
+   "statut_http": 426,
+   "message": "Cette version de l'appli est trop ancienne pour ce serveur.",
+   "action": "Mettez à jour l'appli depuis la page Tablettes du site."
+  }
+ ],
+ "par_changement": [
+  {
+   "code": "changement_invalide",
+   "statut_http": null,
+   "message": "Une modification de cette tablette n'a pas été acceptée.",
+   "action": "Elle est gardée sur la tablette ; mettez l'appli à jour si le problème persiste."
+  },
+  {
+   "code": "proprietaire",
+   "statut_http": null,
+   "message": "Cet élément appartient à l'autre compte.",
+   "action": "Seul ce compte peut le modifier."
+  },
+  {
+   "code": "parent_efface",
+   "statut_http": null,
+   "message": "L'élément auquel cette modification se rattache a été mis à la corbeille.",
+   "action": "Restaurez-le depuis la corbeille du site si vous voulez garder cette modification."
+  },
+  {
+   "code": "objet_efface",
+   "statut_http": null,
+   "message": "Cet élément a été mis à la corbeille entre-temps.",
+   "action": "Restaurez-le depuis la corbeille du site si vous voulez garder cette modification."
+  },
+  {
+   "code": "erreur_serveur",
+   "statut_http": null,
+   "message": "Le serveur n'a pas pu enregistrer cette modification.",
+   "action": "Elle est gardée sur la tablette et sera renvoyée à la prochaine synchronisation."
+  }
+ ]
+}

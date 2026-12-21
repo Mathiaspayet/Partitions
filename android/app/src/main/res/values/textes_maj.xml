@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « maj ». Seul ce module modifie ce fichier (préfixe maj_). -->
+<resources>
+    <string name="maj_titre">Mise à jour de l\'appli</string>
+</resources>

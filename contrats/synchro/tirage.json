@@ -1,0 +1,1893 @@
+{
+ "version": 1,
+ "description": "Tirage (GET /api/v1/synchro) : plafond, tri global, pages, 2 Mo, pierres tombales, mode complet et réinitialisation (architecture §6.2, §6.3).",
+ "scenarios": [
+  {
+   "nom": "600_annotations_puis_100_oeuvres",
+   "description": "600 annotations puis 100 œuvres, limite 500 : les 700 objets arrivent, chacun une seule fois, en plusieurs pages ; la première page est pleine et s'arrête à la révision de son dernier objet.",
+   "regles": [
+    "§6.2"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "series": [
+     {
+      "type": "annotation",
+      "nombre": 600,
+      "uuid": "a1000000-0000-4000-8000-{n12}",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.001,
+          0.2,
+          1.0
+         ],
+         [
+          0.101,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "nombre": 100,
+      "uuid": "0e100000-0000-4000-8000-{n12}",
+      "donnees": {
+       "titre": "Œuvre n° {n}"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 500,
+     "attendu": {
+      "encore": true,
+      "reinitialiser": false,
+      "nombre": 500,
+      "revision": "dernier_objet"
+     }
+    },
+    {
+     "action": "tirer_tout",
+     "depuis": 0,
+     "limite": 500,
+     "attendu": {
+      "par_type": {
+       "annotation": 600,
+       "oeuvre": 103
+      },
+      "uuids_distincts": true
+     }
+    },
+    {
+     "action": "tirer_tout",
+     "depuis": 0,
+     "limite": 1000,
+     "attendu": {
+      "par_type": {
+       "annotation": 600,
+       "oeuvre": 103
+      },
+      "uuids_distincts": true
+     }
+    }
+   ]
+  },
+  {
+   "nom": "tri_global_et_curseur",
+   "description": "Des objets de types différents écrits en alternance sortent triés par révision, tous types confondus ; avec limite 3, « revision » est celle du 3e objet, et la page suivante repart de là.",
+   "regles": [
+    "§6.2"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "debut"
+    },
+    {
+     "action": "creer",
+     "type": "oeuvre",
+     "uuid": "0e200000-0000-4000-8000-000000000001",
+     "donnees": {
+      "titre": "Un"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-000000000201",
+     "donnees": {
+      "utilisateur": "c0000000-0000-4000-8000-000000000001",
+      "partie": "9a000000-0000-4000-8000-000000000001",
+      "page": 0,
+      "type": "trait",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.2,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#C00000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      },
+      "cree_le_client": "2026-12-22T18:30:00Z"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "oeuvre",
+     "uuid": "0e200000-0000-4000-8000-000000000002",
+     "donnees": {
+      "titre": "Deux"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-000000000202",
+     "donnees": {
+      "utilisateur": "c0000000-0000-4000-8000-000000000001",
+      "partie": "9a000000-0000-4000-8000-000000000001",
+      "page": 0,
+      "type": "trait",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.2,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#C00000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      },
+      "cree_le_client": "2026-12-22T18:30:00Z"
+     }
+    },
+    {
+     "action": "creer",
+     "type": "ensemble",
+     "uuid": "e0200000-0000-4000-8000-000000000001",
+     "donnees": {
+      "nom": "Quintette"
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:debut",
+     "limite": 3,
+     "attendu": {
+      "encore": true,
+      "nombre": 3,
+      "revision": "dernier_objet",
+      "uuids": [
+       "0e200000-0000-4000-8000-000000000001",
+       "a0000000-0000-4000-8000-000000000201",
+       "0e200000-0000-4000-8000-000000000002"
+      ]
+     }
+    },
+    {
+     "action": "tirer_tout",
+     "depuis": "marque:debut",
+     "limite": 2,
+     "attendu": {
+      "pages": 3,
+      "par_type": {
+       "oeuvre": 2,
+       "annotation": 2,
+       "ensemble": 1
+      },
+      "uuids_distincts": true
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": "actuelle:e0200000-0000-4000-8000-000000000001",
+     "limite": 500,
+     "attendu": {
+      "encore": false,
+      "nombre": 0,
+      "revision": "plafond"
+     }
+    }
+   ]
+  },
+  {
+   "nom": "ecriture_pendant_le_tirage",
+   "description": "Un objet modifié entre deux pages d'un tirage revient plus loin avec sa nouvelle révision : rien n'est raté.",
+   "regles": [
+    "§6.2",
+    "§4.0.1"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     }
+    ],
+    "series": [
+     {
+      "type": "oeuvre",
+      "nombre": 30,
+      "uuid": "0e300000-0000-4000-8000-{n12}",
+      "donnees": {
+       "titre": "Pièce {n}"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "tirer_tout",
+     "depuis": 0,
+     "limite": 50,
+     "pendant": [
+      {
+       "apres_page": 1,
+       "action": "envoyer",
+       "compte": "camille",
+       "appareil": "Tablette de Camille",
+       "corps": {
+        "horloge_envoi": "2026-12-22T19:00:00Z",
+        "changements": [
+         {
+          "type": "annotation",
+          "uuid": "a0000000-0000-4000-8000-000000000001",
+          "id_changement": "1d000000-0000-4000-8000-000000000001",
+          "supprime": false,
+          "base_revision": "actuelle:a0000000-0000-4000-8000-000000000001",
+          "modifie_le": null,
+          "age_ms": 60000,
+          "donnees": {
+           "page": 2
+          },
+          "base": {
+           "page": 0
+          }
+         }
+        ]
+       }
+      },
+      {
+       "apres_page": 1,
+       "action": "creer",
+       "type": "oeuvre",
+       "uuid": "0e300000-0000-4000-8000-000000000999",
+       "donnees": {
+        "titre": "Arrivée pendant le tirage"
+       }
+      }
+     ],
+     "attendu": {
+      "contient": [
+       "a0000000-0000-4000-8000-000000000001",
+       "0e300000-0000-4000-8000-000000000999"
+      ]
+     }
+    },
+    {
+     "action": "verifier",
+     "objets": [
+      {
+       "type": "annotation",
+       "uuid": "a0000000-0000-4000-8000-000000000001",
+       "donnees": {
+        "page": 2
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "nom": "limite_de_deux_mo",
+   "description": "Des objets lourds (300 Ko chacun) : une page s'arrête avant 2 Mo, avec « encore » ; tous finissent par arriver.",
+   "regles": [
+    "§6.2"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ],
+    "series": [
+     {
+      "type": "annotation",
+      "nombre": 12,
+      "uuid": "a4000000-0000-4000-8000-{n12}",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      },
+      "bourrage_octets": 300000
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "apres"
+    },
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 1000,
+     "attendu": {
+      "encore": true,
+      "revision": "dernier_objet"
+     }
+    },
+    {
+     "action": "tirer_tout",
+     "depuis": 0,
+     "limite": 1000,
+     "attendu": {
+      "par_type": {
+       "annotation": 12
+      },
+      "uuids_distincts": true
+     }
+    }
+   ]
+  },
+  {
+   "nom": "pierres_tombales_et_mode_complet",
+   "description": "Une annotation gommée est tirée comme pierre tombale (supprime=true, avec ses données) ; le mode complet ne renvoie que les objets non supprimés et ne demande jamais de réinitialisation.",
+   "regles": [
+    "§6.2",
+    "§6.3"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      },
+      "supprime": true,
+      "suppression_directe": true
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 1000,
+     "attendu": {
+      "encore": false,
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000002",
+        "type": "annotation",
+        "supprime": true,
+        "donnees": {
+         "partie": "9a000000-0000-4000-8000-000000000001",
+         "page": 0
+        }
+       },
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000001",
+        "supprime": false
+       }
+      ]
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 1000,
+     "complet": true,
+     "attendu": {
+      "encore": false,
+      "reinitialiser": false,
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000001"
+       }
+      ],
+      "absents": [
+       "a0000000-0000-4000-8000-000000000002"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nom": "suppression_pendant_une_reinitialisation_interrompue",
+   "description": "Une réinitialisation coupée après une page (entrée en scène, NAS éteint) reprend plus tard depuis la révision de cette page : une setlist livrée par la première page puis mise à la corbeille avant la reprise arrive comme pierre tombale, sinon la tablette la garderait pour toujours. La première page d'un tirage complet (depuis 0) n'envoie toujours aucune pierre tombale.",
+   "regles": [
+    "§6.2 étape 3",
+    "§6.3"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "avant"
+    },
+    {
+     "action": "creer",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000002",
+     "donnees": {
+      "titre": "Concert d'été",
+      "ensemble": "e0000000-0000-4000-8000-000000000001",
+      "type": "concert",
+      "date": "2027-06-21",
+      "elements": [],
+      "proprietaire": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "action": "marquer",
+     "nom": "apres_la_setlist"
+    },
+    {
+     "action": "creer",
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-000000000301",
+     "donnees": {
+      "utilisateur": "c0000000-0000-4000-8000-000000000001",
+      "partie": "9a000000-0000-4000-8000-000000000001",
+      "page": 0,
+      "type": "trait",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.2,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#C00000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      },
+      "cree_le_client": "2026-12-22T18:30:00Z"
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:avant",
+     "limite": 1,
+     "complet": true,
+     "attendu": {
+      "encore": true,
+      "reinitialiser": false,
+      "nombre": 1,
+      "revision": "dernier_objet",
+      "objets": [
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000002",
+        "supprime": false
+       }
+      ]
+     }
+    },
+    {
+     "action": "mettre_a_la_corbeille",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000002",
+     "compte": "camille"
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:apres_la_setlist",
+     "limite": 500,
+     "complet": true,
+     "attendu": {
+      "encore": false,
+      "reinitialiser": false,
+      "uuids": [
+       "a0000000-0000-4000-8000-000000000301",
+       "5e000000-0000-4000-8000-000000000002"
+      ],
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000301",
+        "supprime": false
+       },
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000002",
+        "supprime": true
+       }
+      ]
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 1000,
+     "complet": true,
+     "attendu": {
+      "encore": false,
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000301"
+       }
+      ],
+      "absents": [
+       "5e000000-0000-4000-8000-000000000002"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "nom": "reinitialisation_sous_le_seuil",
+   "description": "Vider la corbeille relève le seuil des révisions conservées : une tablette dont le curseur est sous le seuil reçoit « reinitialiser » sans objet ; depuis=0 (première synchro), le mode complet et un curseur à jour ne la reçoivent pas ; un curseur au-delà du compteur la reçoit aussi.",
+   "regles": [
+    "§6.2 étape 1",
+    "§6.3",
+    "§4.0.5"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "ancien_curseur"
+    },
+    {
+     "action": "mettre_a_la_corbeille",
+     "type": "oeuvre",
+     "uuid": "0e000000-0000-4000-8000-000000000001",
+     "compte": "camille"
+    },
+    {
+     "action": "vider_corbeille",
+     "compte": "camille"
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:ancien_curseur",
+     "limite": 500,
+     "attendu": {
+      "reinitialiser": true,
+      "nombre": 0,
+      "revision": 0
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 500,
+     "attendu": {
+      "reinitialiser": false
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:ancien_curseur",
+     "limite": 500,
+     "complet": true,
+     "attendu": {
+      "reinitialiser": false,
+      "absents": [
+       "a0000000-0000-4000-8000-000000000001",
+       "0e000000-0000-4000-8000-000000000001",
+       "9a000000-0000-4000-8000-000000000001",
+       "9a000000-0000-4000-8000-000000000002"
+      ]
+     }
+    },
+    {
+     "action": "marquer",
+     "nom": "a_jour"
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:a_jour",
+     "limite": 500,
+     "attendu": {
+      "reinitialiser": false,
+      "encore": false,
+      "nombre": 0
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": 999999999,
+     "limite": 500,
+     "attendu": {
+      "reinitialiser": true,
+      "nombre": 0
+     }
+    }
+   ],
+   "attendu_final": {
+    "seuil": "positif",
+    "absents": [
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001"
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001"
+     }
+    ]
+   }
+  }
+ ]
+}

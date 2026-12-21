@@ -1,0 +1,93 @@
+{
+ "version": 1,
+ "description": "Envoi d'une annotation créée hors ligne (§6.4) : un résultat par changement.",
+ "requete": {
+  "methode": "POST",
+  "chemin": "/api/v1/synchro",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  },
+  "corps": {
+   "horloge_envoi": "2026-12-21T19:00:00Z",
+   "changements": [
+    {
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-0000000000a1",
+     "id_changement": "a0000000-0000-4000-8000-0000000000c1",
+     "supprime": false,
+     "base_revision": null,
+     "modifie_le": "2026-12-21T19:00:00Z",
+     "age_ms": 125000,
+     "donnees": {
+      "utilisateur": "00000000-0000-4000-8000-000000000002",
+      "partie": "00000000-0000-4000-8000-000000000005",
+      "page": 0,
+      "type": "trait",
+      "cree_le_client": "2026-12-21T19:00:00Z",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.1,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#000000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      }
+     }
+    }
+   ]
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "resultats": [
+   {
+    "uuid": "a0000000-0000-4000-8000-0000000000a1",
+    "id_changement": "a0000000-0000-4000-8000-0000000000c1",
+    "statut": "applique",
+    "revision": 75,
+    "message": "",
+    "objet": {
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-0000000000a1",
+     "revision": 75,
+     "supprime": false,
+     "modifie_le_contenu": "2026-12-21T19:00:00Z",
+     "donnees": {
+      "utilisateur": "00000000-0000-4000-8000-000000000002",
+      "partie": "00000000-0000-4000-8000-000000000005",
+      "page": 0,
+      "type": "trait",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.1,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#000000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      },
+      "cree_le_client": "2026-12-21T19:00:00Z"
+     }
+    }
+   }
+  ]
+ }
+}

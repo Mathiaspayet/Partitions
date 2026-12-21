@@ -1,0 +1,2333 @@
+# Architecture technique – Partitions
+
+Ce document est **le contrat** entre les modules. Tout agent qui code un module le suit à la lettre ;
+s'il doit s'en écarter, il le modifie ici dans le même commit et le signale. Les mots « jamais »,
+« toujours », « exactement » sont à prendre au pied de la lettre : ce sont des règles testées.
+
+## 1. Arborescence du dépôt
+
+```
+Partitions/
+  CLAUDE.md
+  docs/                      cahier des charges, architecture, installation, guide (hors image)
+  aide/                      aide intégrée (Markdown, un fichier par sujet) : copiée dans l'image et l'APK
+  contrats/                  vecteurs de test et ressources partagés Python ↔ Kotlin ↔ JavaScript (§15)
+  jeu-essai/                 jeu d'essai de la reconnaissance (§13) : générateur, PDF, vérité (hors image)
+  serveur/                   projet Django (copié dans l'image sous /app)
+    manage.py
+    config/                  settings.py, urls.py, wsgi.py
+    bibliotheque/            modèles partagés, révisions, échanges (synchro), corbeille, historique,
+                             fichiers (écritures sur le NAS), miniatures, correspondance « ma partie »,
+                             setlists, file de tâches ; implémentations de référence des contrats du
+                             lecteur : geometrie.py, navigation.py, appairage.py (§15)
+    comptes/                 connexion, comptes, verrouillage, adresse réelle derrière le proxy
+    importation/             modèle Import, réception, analyse (texte, OCR, portées, en-têtes),
+                             étiquettes, découpage, validation, dossier de dépôt, pages web d'import
+    synchro/                 Appareil, appairage, API v1 des tablettes, service des fichiers et de l'APK,
+                             pages web « Tablettes »
+    web/                     tableau de bord, bibliothèque, œuvres, formations, setlists, livrets,
+                             « il me manque », réglages, corbeille, historique, aide ; gabarit de base
+    lecteur/                 lecteur web (pdf.js) et son API JSON (session), service des PDF au web
+    connecteur/              OAuth 2.1 et serveur MCP (§14)
+    exploitation/            worker, tâches planifiées, sauvegardes, vérification, index CSV, santé,
+                             serveur interne du worker, commande preparer-installation
+  android/                   projet Gradle
+    gradle/libs.versions.toml   SEULE source des versions (écrite et modifiée par le socle uniquement)
+    noyau/                   Kotlin pur (JVM) : modèles, client API, moteur de synchro, règles
+    app/                     appli Android (Compose, Room, WorkManager, PdfRenderer…)
+    app/schemas/             schémas Room exportés (versionnés)
+    certificat-attendu.txt   empreinte SHA-256 du certificat de signature (non secrète, §12.1)
+  docker/                    docker-entrypoint.sh, sante_app.py, sante_worker.py
+  ci/                        essais d'intégration (faux NAS), serveur de test, generer_rendus.py
+  e2e/                       tests Playwright de l'interface web (§8.4) : serveur d'essai jetable
+                             serveur_essai.py, données de chaque module dans <module>_donnees.py
+  Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
+  .gitignore, .env.exemple   modèle du .env (aucune vraie valeur)
+```
+
+Développement : `cd serveur && python manage.py migrate && python manage.py donnees_demo` remplit
+`serveur/.local/` (ignoré par Git) avec deux comptes (`camille`, `sacha`, mot de passe
+`partitions-demo`), trois formations, 16 œuvres du domaine public, leurs parties en PDF et trois
+setlists. La commande refuse de tourner hors développement sans `--forcer`, ne fait rien si les données
+sont déjà là et refuse si d'autres comptes existent.
+
+Chaque application Django possède **ses** modèles, migrations, vues, `urls.py` (avec `app_name`),
+gabarits (`<app>/templates/<app>/…`), statiques (`<app>/static/<app>/…`) et tests
+(`<app>/tests/`). Le socle (`config/`, `bibliotheque/`, `comptes/`, gabarit de base,
+`android/gradle/libs.versions.toml`, wrapper Gradle, `contrats/` de base) est écrit en premier ; les
+autres modules ne modifient pas les fichiers des autres, sauf pour brancher une URL déjà prévue ici.
+Toute écriture métier passe par les fonctions partagées du §9 : aucun module ne réécrit sa propre
+« mise à la corbeille » ou sa propre « validation d'import ».
+
+**Image Docker** : `.dockerignore` est une liste blanche : `serveur/`, `docker/`, `aide/`,
+`contrats/`, `requirements.txt` et l'APK produit par la CI (`/app/apk/`). `docs/`, `android/`,
+`jeu-essai/`, `e2e/` et `ci/` n'y entrent jamais. Base : `python:3.11-slim-trixie` (comme triphotos),
+avec `apt-get install --no-install-recommends tzdata tesseract-ocr tesseract-ocr-fra
+tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa` (les modèles `eng` et `osd` viennent avec
+`tesseract-ocr`). Le `Dockerfile` a deux étages : `sources` range le contexte (déjà filtré par la liste
+blanche) dans `/app` (contenu de `serveur/`, les trois scripts de `docker/` à la racine de `/app`,
+`contrats/`, `aide/` et `apk/` s'ils existent ; sans `.local`, `staticfiles` ni `__pycache__`), puis
+l'image finale le copie et lance `collectstatic`. Aucun nom de propriétaire dans le `Dockerfile` :
+l'étiquette `org.opencontainers.image.source` est ajoutée par la CI (`github.repository`).
+
+## 2. Réglages
+
+### 2.1 Variables d'environnement (`.env`, écrit par l'installation)
+
+| Variable | Exemple | Rôle |
+| --- | --- | --- |
+| `DJANGO_SECRET_KEY` | (aléatoire) | Obligatoire. Tirée par l'installation, gardée ensuite. |
+| `PARTITIONS_DONNEES` | `/donnees` | `base.sqlite3`, `cache/`, `tmp/` (envois en cours), `arrivees/` (fichiers reçus par l'app). |
+| `PARTITIONS_BIBLIOTHEQUE` | `/bibliotheque` | Racine de la bibliothèque (§3). Lecture seule dans `app`. |
+| `PARTITIONS_SAUVEGARDES` | `/sauvegardes` | Sauvegardes de la base (worker seulement). |
+| `PARTITIONS_BIBLIOTHEQUE_NAS` | `/volume1/<partage>/Partitions` | Chemin réel sur le NAS, pour l'affichage et le guide. |
+| `PARTITIONS_PARTAGES` | `/volume1/<partage1>,/volume1/<partage2>` | Dossiers du NAS montés en lecture seule dans le worker sous `/nas<chemin>` (import d'un dossier, I3). |
+| `PARTITIONS_PUID`, `PARTITIONS_PGID` | `1026`, `100` | Propriétaire des fichiers écrits (lus par l'installation sur le dossier de la bibliothèque). |
+| `PARTITIONS_ADRESSES` | `https://partitions.exemple.fr,http://192.168.1.10:8050` | Adresses données aux tablettes, dans l'ordre d'essai ; source unique des adresses absolues (OAuth, QR). |
+| `PARTITIONS_JETON_INTERNE` | (aléatoire) | Jeton entre `app` et le serveur interne du worker. |
+| `PARTITIONS_WORKER_URL` | `http://worker:8001` | Serveur interne du worker (réseau des conteneurs). |
+| `PARTITIONS_TAILLE_MAX_FICHIER` | `524288000` | Taille maximale d'un fichier reçu (500 Mo) ; au-delà, 413 `fichier_trop_gros`. |
+| `PARTITIONS_DEBUG` | `0` | `1` seulement en développement. |
+| `TZ` | `Europe/Paris` | |
+
+En développement et en test, sans variables : tout va dans `serveur/.local/` (ignoré par Git).
+Le rôle du conteneur est le **premier argument** de l'entrée Docker (`app`, `worker`,
+`preparer-installation`), comme dans triphotos ; il n'y a pas de variable de rôle.
+
+### 2.2 Réglages Django imposés (`config/settings.py`)
+
+```python
+DATABASES = {"default": {
+    "ENGINE": "django.db.backends.sqlite3",
+    "NAME": DONNEES / "base.sqlite3",
+    "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 30,
+                "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;"},
+}}
+ATOMIC_REQUESTS = False
+ALLOWED_HOSTS = ["*"]            # comme triphotos : aucune adresse absolue n'est tirée de request.get_host()
+CSRF_TRUSTED_ORIGINS = [adresses https de PARTITIONS_ADRESSES]
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False   # connexion en http à la maison ; HTTPS et HSTS = DSM
+SESSION_COOKIE_NAME = "partitions_session"         # jamais les noms par défaut de Django (voir ci-dessous)
+CSRF_COOKIE_NAME = "partitions_csrftoken"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
+FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
+```
+
+- `synchronous=FULL` : un envoi acquitté à la tablette survit à une coupure de courant.
+- Pas de `SECURE_SSL_REDIRECT` ni de HSTS dans Django.
+- Noms de cookies propres à Partitions : les cookies ne sont pas séparés par port (RFC 6265 §8.5), et
+  à la maison `http://<IP du NAS>:8050` partage ses cookies avec les autres applis du NAS ouvertes par
+  la même adresse ; avec `sessionid` et `csrftoken`, se connecter à une autre appli Django du NAS
+  déconnecterait Partitions. Le JavaScript lit le jeton CSRF dans `<meta name="csrf-token">`, et à
+  défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
+  une fois, à la mise à jour.
+- Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
+  `refresh_token` OAuth (filtre de journal commun, testé).
+- Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
+  `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
+  `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
+  `serveur/` puis dedans, comme dans l'image) ; `PARTITIONS_RACINE_NAS` (`/nas`) ; `BUILD_VERSION`
+  (`dev` par défaut, affichée en pied de page et par `/sante/`) ; `CSRF_FAILURE_VIEW =
+  "comptes.views.formulaire_refuse"` (page claire, ou JSON `csrf_invalide` sous `/api/`, `/lecteur/api/`
+  et `/fichiers/`) ; filtre du journal `config/journal.py` (`FiltreSecrets`, `masquer()`).
+
+## 3. Bibliothèque sur le NAS
+
+### 3.1 Arborescence
+
+```
+<PARTITIONS_BIBLIOTHEQUE>/          (un sous-dossier d'un dossier partagé, jamais sa racine)
+  À importer/                 dossier de dépôt (surveillé par le worker)
+    _erreurs/                 fichiers non importables, chacun avec un .txt explicatif
+  Bibliothèque/
+    <Titre> (<Compositeur>)/
+      <Titre> - <Libellé de la partie>.pdf
+  Originaux/
+    AAAA-MM/<nom d'origine>   fichier reçu, tel quel (suffixe « (2) » en cas de collision)
+  Exports/
+    Annotés/<Titre> - <Libellé> - <compte>.pdf    PDF annotés (A4)
+    Livrets/<date> <titre> - <compte>.pdf
+    Feuilles/                 réservé (la feuille de setlist est fabriquée à la demande, §8.3)
+  Corbeille/                  fichiers des parties dont la corbeille a été vidée (jamais effacés)
+  index-bibliotheque.csv
+```
+
+- Noms de fichiers : caractères interdits sous Windows (`\/:*?"<>|`) remplacés par `-`, espaces et
+  points finaux retirés, longueur ≤ 120 caractères par élément, « ♭ » écrit « b », « ♯ » écrit « # »
+  (`Clarinette en Sib 1`), forme Unicode NFC. Compositeur vide → `<Titre>` seul. Les comparaisons
+  de noms se font après normalisation NFC. Précisions (`fichiers.nom_de_fichier`) : caractères de
+  contrôle retirés, espaces réduites, `.`, `@`, `#` et `_` retirés en tête (sinon le parcours §3.3
+  ignorerait le dossier), au plus 200 octets UTF-8, nom vide → « Sans titre », noms réservés de
+  Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) suivis de « - ». Un nom déjà
+  pris sous une autre forme Unicode (NFD d'un Mac) compte comme pris.
+- `Bibliothèque/` est tenue par l'appli : on n'y range rien à la main. Un fichier déplacé à la main
+  est retrouvé par son empreinte (§10.4), son chemin est mis à jour (tracé), et la tâche
+  `renommer_fichiers` suivante le remet à sa place standard.
+- `index-bibliotheque.csv` : UTF-8 avec BOM, séparateur `;`, colonnes
+  `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
+  Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
+  ou « (archivé) » selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
+  « fichier manquant » ou « fichier altéré » (§10.4).
+
+### 3.2 Écritures (`bibliotheque/fichiers.py`, seul module qui écrit sur le NAS)
+
+- **Écriture sans écrasement** : écrire dans `.<nom>.<8 caractères aléatoires>.partitions-partiel`
+  dans le dossier final (point en tête : fichier caché), `fsync`, puis `os.link(partiel, final)`.
+  `os.link` lève `FileExistsError` si le nom existe : essayer alors ` (2)`, ` (3)`… Enfin
+  `os.unlink(partiel)`. Les dossiers se créent par `os.mkdir`.
+- **Déplacer** (même point de montage) : `os.link(ancien, nouveau)` avec la même boucle de suffixes,
+  mise à jour de la base dans une transaction courte, puis `os.unlink(ancien)` ; si la transaction
+  échoue, `os.unlink(nouveau)`. Entre deux points de montage différents (`/donnees` → `/bibliotheque`,
+  `/nas` → `/bibliotheque`) : copie vers un partiel, `fsync`, `os.link`, puis seulement ensuite effacement
+  de la source si c'est une arrivée (§3.4).
+- `os.replace` et `os.rename` vers un nom final sont interdits dans ce module (un test le vérifie),
+  avec une seule exception : `remplacer_index()`, qui écrit `index-bibliotheque.csv` en partiel puis le
+  met en place par `os.replace` (fichier régénéré, pas une donnée reçue).
+- Chaque fichier et dossier créé reçoit `os.chown(chemin, PUID, PGID)` si `os.geteuid() == 0` (copie de
+  `_approprier` de triphotos), aussi dans `/sauvegardes`. **Jamais de chmod** (un chmod fait sortir le
+  fichier des ACL Synology).
+- Toute écriture vérifie que le chemin est sous sa racine autorisée et refuse tout chemin existant de
+  `Originaux/` (test permanent, recette n° 8). La protection des originaux repose sur ce refus,
+  l'ouverture exclusive, la vérification quotidienne des empreintes (§10.4) et ce test, pas sur des
+  droits de fichiers (les conteneurs tournent en root).
+- Au démarrage, le worker crée s'ils manquent `À importer/_erreurs`, `Bibliothèque`, `Originaux`,
+  `Exports` (et ses sous-dossiers) et `Corbeille` (`fichiers.creer_arborescence()`).
+- Fonctions (toutes testées) : `ecrire_nouveau(chemin_rel, flux, *, racine=None)` (octets, objet
+  fichier ou itérable de blocs) ; `deplacer(src, dst_rel, *, racine=None, mise_a_jour=None)` où
+  `mise_a_jour(chemin_rel_final)` est la transaction courte de la base ; `copier(src_absolu, dst_rel)`
+  pour les dossiers du NAS (`/nas`, la source n'est jamais touchée) ; `nouveau_partiel()` puis
+  `publier_partiel()` pour un fichier écrit par un autre outil (sauvegarde SQLite) ;
+  `remplacer_index(contenu)` ; `creer_dossiers()`, `chemin_partie()`, `chemin_original()`,
+  `sha256_fichier()`, `horodatage()`. `racine` vaut la bibliothèque (défaut) ou le dossier des
+  sauvegardes, rien d'autre. Lève `EcritureInterdite` pour toute écriture refusée.
+
+### 3.3 Parcours (`bibliotheque.fichiers.parcourir(racine)`)
+
+Toute exploration (dépôt, import d'un dossier, vérification, recherche par empreinte, index) passe par
+cette fonction. Elle ignore : les dossiers dont le nom commence par `@`, `#`, `.` ou `_` ; les fichiers
+`._*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*`, `*.tmp`, `*.part`, `*.partitions-partiel` ; et,
+pour l'import, toute extension autre que `.pdf .jpg .jpeg .png .heic .heif` (casse indifférente).
+Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
+
+### 3.4 Arrivée des fichiers
+
+- **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s. Un
+  fichier est pris quand sa taille et sa date de modification sont identiques à deux passages de suite
+  et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`,
+  puis un `Import` (source `depot`) est créé. Le nom du sous-dossier est proposé comme titre si
+  l'en-tête n'en donne pas. Un renommage refusé (fichier verrouillé par SMB) est réessayé au passage
+  suivant. Les sous-dossiers vides restent.
+- **Envois par l'appli web ou la tablette** : l'app écrit le fichier dans `<DONNEES>/arrivees/<uuid>/<nom>`
+  (elle ne voit la bibliothèque qu'en lecture), crée l'`Import` (état `recu`) et la tâche
+  `recevoir_arrivee`. Le worker copie vers `Originaux/AAAA-MM/`, vérifie l'empreinte, puis efface
+  l'arrivée.
+- Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
+  `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
+  s'est passé puis ce que la personne peut faire.
+- Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
+  - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
+    le processus ; un redémarrage refait simplement une première mesure) ;
+  - un type non pris en charge (ni PDF, ni JPEG, PNG, HEIC/HEIF) va aussi dans `_erreurs/` avec son
+    `.txt` ; un nom déjà présent dans `_erreurs/` reçoit le suffixe « (2) » ; trace `depot_en_erreur` ;
+  - après la mise en place dans `Originaux/`, `services.preparer(imp)` fabrique le PDF (§3.5), l'ouvre
+    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). Si la
+    préparation plante après le déplacement, la tâche `recevoir_arrivee` est planifiée pour cet import :
+    elle reprend là où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux
+    essais du worker (§10.1) ;
+  - **dossier du NAS** (`importation:explorer`, tâche `importer_dossier`) : chaque PDF ou photo est
+    **copié** dans `Originaux/` (empreinte vérifiée), avec un `Import` (source `dossier`,
+    `nom_origine` = chemin depuis le dossier choisi, « Marche/scan.pdf ») ; les fichiers déjà connus
+    (même empreinte qu'un `Fichier` ou qu'un import non écarté) sont **sautés** ; l'avancement
+    `{"chemin", "total", "fait", "importes", "deja_connus", "erreurs"}` est écrit dans `Tache.resultat`.
+
+### 3.5 Fabrication des PDF
+
+- **Découpage** (proposition : `importation/decoupage.py` ; extraction des pages à la validation :
+  `importation.services.extraire_pages(chemin_pdf, debut, fin)`) : pypdf, pages copiées sans ré-encodage. Après
+  `add_page`, chaque page reçoit un dictionnaire `/Resources` réduit aux noms qu'utilise vraiment son
+  flux de contenu (opérateurs `Do` et `Tf`, récursivement dans les Form XObjects). Test : dans un PDF
+  de 6 pages à ressources partagées, une partie d'une page pèse au plus 1,3 × (taille d'origine / 6).
+- **Images** : JPEG et PNG convertis par `img2pdf` (épinglé ; JPEG inséré tel quel, orientation EXIF →
+  `/Rotate`) ; PNG avec transparence aplati sur fond blanc par Pillow d'abord. HEIC/HEIF décodé par
+  `pillow-heif` puis enregistré en JPEG qualité 92 : **seule étape avec perte**, l'original reste
+  dans `Originaux/`. Jamais `Image.save(..., "PDF")`. Plusieurs photos déposées ensemble avec la case
+  « Ces photos forment une seule partition » donnent un seul import (pages dans l'ordre « naturel » des
+  noms : IMG_2 avant IMG_10), nommé « IMG_1.jpg (+ 2 photos) ». Le PDF fabriqué est rangé à côté de la
+  première photo (`Originaux/AAAA-MM/IMG_1.pdf`, suffixe « (2) » si le nom existe).
+- La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
+  `Partie.pages` (§5.3).
+- À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
+  qu'Android) : une page qui ne se rend pas bloque la validation avec un message clair.
+
+### 3.6 Suppressions automatiques permises (liste fermée)
+
+Seules ces suppressions sont faites sans action humaine, toutes par `bibliotheque/fichiers.py` ou par
+la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
+`^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, au-delà des 14 plus récentes ;
+(b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
+dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
+des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
+essais d'appairage (`EssaiAppairage`) de plus d'un jour. Rien d'autre, et jamais sous `Originaux/`, `Bibliothèque/`, `Exports/` ou `Corbeille/`.
+Fonctions : (a) `supprimer_sauvegarde(chemin)`, (b) `supprimer_technique(chemin)`,
+(c) `supprimer_arrivee(chemin, *, empreinte_verifiee)` (exige le SHA-256 de la copie),
+(d) `supprimer_partiels(racine)`. Un test vérifie sur le code (arbre syntaxique) qu'aucun autre module
+n'appelle `os.unlink`, `os.remove`, `os.rmdir`, `shutil.rmtree`, `os.replace`, `os.rename` ni
+`shutil.move` ; seul `miniatures.py` remplace un JPEG dans le cache (§3.6 b).
+
+## 4. Modèles (serveur)
+
+### 4.0 `Synchronisable` et règles communes
+
+```python
+class Synchronisable(models.Model):
+    uuid = models.UUIDField(unique=True, default=uuid.uuid4, editable=False)
+    revision = models.BigIntegerField(default=0, db_index=True)   # §4.0.1
+    modifie_le = models.DateTimeField(auto_now=True)                # horloge serveur, technique
+    modifie_le_contenu = models.DateTimeField(null=True)            # dernier changement de contenu (§6.4.4)
+    supprime = models.BooleanField(default=False, db_index=True)   # corbeille / pierre tombale
+    supprime_le = models.DateTimeField(null=True, blank=True)
+    lot_suppression = models.UUIDField(null=True, db_index=True)   # §4.0.5
+    suppression_directe = models.BooleanField(default=False)
+    dernier_changement = models.UUIDField(null=True)               # id_changement du dernier envoi appliqué
+    class Meta: abstract = True
+```
+
+`modifie_le_contenu` ne change que sur une modification de contenu (heure serveur pour le web, Claude
+et le worker ; date calculée §6.4.4 pour une tablette), jamais sur une restauration ni un
+enregistrement technique.
+
+**4.0.1 Invariant des révisions.** Toute écriture d'un modèle synchronisable (création, modification,
+mise à la corbeille, restauration) reçoit une révision neuve, strictement supérieure à toutes celles
+déjà attribuées, **dans la même transaction que l'écriture de la ligne** :
+
+- `Synchronisable.save()` s'enveloppe dans `transaction.atomic()`, qui contient l'appel à
+  `bibliotheque.revisions.prochaine()` et l'écriture. Si `update_fields` est fourni, `save()` y ajoute
+  `revision` et `modifie_le`.
+- `prochaine()` lève `RuntimeError` si `transaction.get_connection().in_atomic_block` est faux, et
+  exécute en une seule requête `UPDATE bibliotheque_compteur SET valeur = valeur + 1 WHERE id = 1
+  RETURNING valeur`.
+- Les gestionnaires `objects` et `objets_actifs` renvoient un QuerySet dont `update()`,
+  `bulk_create()`, `bulk_update()` et `delete()` lèvent `NotImplementedError`. Les écritures en masse
+  passent par `bibliotheque.revisions.enregistrer_tous(objets)` (un `save()` par objet, une seule
+  transaction). `Model.delete()` est réservé à `bibliotheque.corbeille.vider_corbeille`.
+- Une migration de données qui crée ou modifie des objets synchronisables attribue elle-même les
+  révisions avec le modèle historique `Compteur` (valeur + 1 par objet), jamais `revision=0`.
+- Le compteur démarre à 0 ; la première révision vaut 1.
+- `save(contenu=True)` : `contenu=False` pour un enregistrement technique (restauration, champ
+  calculé : `modifie_le_contenu` ne bouge pas), ou une date (heure calculée §6.4.4 d'une tablette).
+  Si l'écriture échoue, l'objet en mémoire retrouve sa révision d'avant. `save()` calcule aussi les
+  uuid déterministes (§4.0.4) et `titre_tri`.
+- `Model.delete()` lève une erreur hors du bloc `with revisions.effacement_autorise():`, réservé à
+  `vider_corbeille`.
+- Tests : après `migrate`, aucune ligne synchronisable n'a `revision=0`, et deux lignes (tous types
+  confondus) n'ont jamais la même révision ; deux processus écrivent en parallèle 1 000 objets chacun
+  pendant qu'un troisième tire en boucle (§6.2) : sans erreur, l'ensemble tiré est égal à l'ensemble
+  écrit.
+
+**4.0.2 Transactions.** Aucune entrée/sortie de fichier, OCR, rendu ou calcul d'empreinte dans un
+`transaction.atomic()` : on prépare d'abord les fichiers, puis une transaction courte (moins d'une
+seconde) écrit les lignes. Une tâche longue enregistre ses résultats par petites transactions.
+`Appareil.vu_le` n'est réécrit qu'au plus une fois toutes les 5 minutes.
+
+**4.0.3 Clés étrangères.** Toutes les FK entre modèles synchronisables sont `on_delete=PROTECT` :
+rien n'est effacé implicitement.
+
+**4.0.4 Unicité.** Toute contrainte d'unicité métier d'un modèle synchronisable est conditionnelle :
+`UniqueConstraint(fields=[…], condition=Q(supprime=False), name=…)`. Les objets qu'une tablette peut
+créer hors ligne et qui doivent être uniques ont un **uuid déterministe** (version 5), calculé à
+l'identique en Python, Kotlin et JavaScript (constantes et vecteurs dans `contrats/uuid.json`) :
+- `Favori` : `uuid5(ESPACE_FAVORI, "<uuid utilisateur>:<uuid oeuvre>")` ;
+- `ChoixPartie` : `uuid5(ESPACE_CHOIX, "<uuid utilisateur>:<uuid oeuvre>:<uuid ensemble ou ->")` ;
+- `Lecture` : `uuid5(ESPACE_LECTURE, "<uuid utilisateur>:<uuid partie>")`.
+Remettre un favori, c'est renvoyer `supprime=false` sur ce même uuid. Côté serveur, remettre une œuvre
+au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une.
+
+**4.0.5 Corbeille** (`bibliotheque/corbeille.py`).
+- `mettre_a_la_corbeille(objet)` tire un `lot_suppression` neuf. L'objet reçoit `supprime=True`,
+  `suppression_directe=True`. Ses dépendants **non déjà supprimés** reçoivent `supprime=True`,
+  `suppression_directe=False` et le même lot :
+  - `Oeuvre` → ses parties, répertoires, favoris, choix de partie, lectures et les annotations de ses
+    parties ;
+  - `Partie` → ses annotations, choix de partie et lectures ;
+  - `Ensemble` → ses pupitres, répertoires et choix de partie ;
+  - `Setlist` → rien.
+- `restaurer(objet)` : toutes les lignes du lot de l'objet repassent à `supprime=False`,
+  `lot_suppression=None`, `suppression_directe=False`, avec de nouvelles révisions. Les parents encore
+  à la corbeille dans un **autre** lot (partie supprimée seule, puis son œuvre) sont restaurés d'abord,
+  avec leur lot. Une ligne qu'une contrainte d'unicité empêche de revenir (homonyme actif créé
+  entre-temps) reste à la corbeille, sans écraser l'autre.
+- Une setlist n'a pas de parent : sa formation n'est qu'une référence (formation à la corbeille :
+  setlist inchangée ; formation purgée : `ensemble = null`).
+- Une suppression faite par l'utilisateur sur un petit objet (annotation gommée, favori retiré, choix
+  retiré) a son propre lot, `suppression_directe=True`. Ces pierres tombales ne sont **jamais purgées
+  seules** : elles ne disparaissent qu'avec la ligne qu'elles désignent (ci-dessous).
+- `vider_corbeille()` concerne les lots des objets affichés dans la corbeille (œuvres, parties,
+  formations, setlists). D'abord, hors transaction, les fichiers des parties concernées sont déplacés
+  dans `Corbeille/` (§3.2). Puis **une seule transaction** : les setlists actives qui désignent une
+  formation purgée reçoivent `ensemble = null` ; on liste explicitement toutes les lignes de ces lots,
+  plus toutes les lignes (pierres tombales comprises) qui désignent une ligne purgée ; on écrit
+  `seuil = max(seuil actuel, plus haute révision des lignes effacées)` dans
+  `Reglage("plus_ancienne_revision_conservee")` ; on supprime les lignes, dépendants d'abord (aucun
+  `PROTECT` ne doit se déclencher ; s'il se déclenche, toute la transaction est annulée). Les lignes `Fichier`
+  restent (chemin sous `Corbeille/`) et ne comptent plus comme doublons ; un PDF déjà absent du disque
+  est seulement marqué. Une ancienne version de partie encore active dont la version suivante est
+  purgée n'est pas effacée : son `remplacee_par` passe à la version suivante encore là, sinon `null`
+  (elle redevient la version courante, avec ses annotations).
+- Le conteneur `app` voit la bibliothèque en lecture seule : le bouton « Vider la corbeille » planifie
+  la tâche `vider_corbeille` (`{"par": <pk du compte>, "lots": corbeille.lots_a_vider()}`), exécutée
+  par le worker ; seuls les lots affichés au moment de la confirmation sont effacés.
+- Un élément de setlist qui désigne une œuvre à la corbeille reste dans la liste et s'affiche
+  « (à la corbeille) » ; une œuvre purgée s'affiche « (œuvre supprimée) ».
+
+### 4.1 `bibliotheque`
+
+Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`, `mib`, `fa`, `la`,
+`re`, `sol`, `reb`, `lab`, `mi`, `autre`. Valeurs de clé : `""`, `sol`, `fa`, `ut3`, `ut4`,
+`percussion`, `tablature`.
+
+| Modèle | Champs |
+| --- | --- |
+| `Compteur` | singleton `valeur` (BigInteger) |
+| `Profil` (Sync.) | `utilisateur` (O2O User), `nom_affiche`, `couleur` (#RRGGBB) — type de synchro `utilisateur` |
+| `Instrument` (Sync.) | `nom` (unique parmi les actifs, ex. « Clarinette »), `famille` (`bois`, `cuivres`, `percussions`, `claviers`, `cordes`, `rythmique`, `voix`, `autre`), `transposition_defaut`, `cle_defaut`, `synonymes` (JSON liste de chaînes normalisées, `contrats/normalisation.json`), `ordre` (ordre de conducteur), `actif`. Liste initiale par migration de données (≥ 60 instruments, révisions attribuées §4.0.1). |
+| `Ensemble` (Sync.) | `nom`, `type` (`harmonie`, `orchestre`, `big_band`, `pop_rock`, `jazz`, `chorale`, `musique_chambre`, `autre`), `couleur`, `description`, `archive` (bool) |
+| `Pupitre` (Sync.) | `ensemble` FK, `utilisateur` FK User, `instrument` FK, `transposition`, `cle`, `pupitre` (texte : « 1 », « 2 », « 1 & 2 », « solo », vide), `principal` (bool) |
+| `Oeuvre` (Sync.) | `titre`, `sous_titre`, `compositeur`, `arrangeur`, `parolier`, `genre`, `tonalite`, `tempo`, `duree_secondes` (null), `annee` (null), `editeur`, `reference`, `niveau`, `etiquettes` (JSON liste), `notes`, `titre_tri` (titre normalisé, calculé). Une œuvre peut n'avoir aucune partie (liste de titres à numériser). |
+| `Repertoire` (Sync.) | `ensemble` FK, `oeuvre` FK, `statut` (`actuel`, `a_travailler`, `archive`), unique conditionnel (ensemble, oeuvre) |
+| `Fichier` | `sha256` (unique), `chemin` (relatif à la racine, unique), `taille`, `mtime`, `nb_pages`, `etat` (`ok`, `manquant`, `altere`, `corbeille`), `cree_le`, `import_origine` (FK `importation.Import`, null) — non synchronisé seul |
+| `Partie` (Sync.) | `oeuvre` FK, `fichier` FK (PROTECT, **ne change jamais après la création**), `type` (`partie`, `conducteur`, `grille`, `lead_sheet`, `paroles`, `tablature`, `autre`), `instrument` FK null, `transposition`, `cle`, `pupitre`, `tonalite` (texte court, ex. « Sol » ; affiché dans le libellé : « Grille – Sol »), `libelle` (calculé si vide), `ordre`, `pages` (JSON §5.3), `ordre_lecture` (JSON §5.3, null = ordre naturel), `rognage_independant` (bool, défaut faux), `remplacee_par` FK Partie null, `notes` |
+| `ChoixPartie` (Sync.) | `utilisateur` FK, `oeuvre` FK, `ensemble` FK null, `partie` FK null (null = « je ne joue pas ce morceau », tacet) ; unique conditionnel (utilisateur, oeuvre, ensemble) ; uuid déterministe |
+| `Lecture` (Sync.) | `utilisateur` FK, `partie` FK, `derniere_position` (index dans l'ordre de lecture), `minutage` (JSON null : `{"positions": [index de pages], "durees_ms": [...]}`, T5) ; uuid déterministe |
+| `Setlist` (Sync.) | `titre`, `ensemble` FK null, `type` (`concert`, `repetition`, `autre`), `date` (null), `heure` (null), `lieu`, `notes`, `elements` (JSON §5.4), `proprietaire` FK User null |
+| `Annotation` (Sync.) | `utilisateur` FK, `partie` FK, `page` (int, 0 = première), `type` (`trait`, `surligneur`, `texte`, `symbole`, `lien`), `donnees` (JSON §5.5), `cree_le_client` |
+| `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
+| `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
+| `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
+
+Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
+migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
+transposition (« Clarinette », transposition par défaut `sib`) ; les mots ambigus vont au sens le plus
+courant en harmonie, big band ou groupe pop (« alto » = saxophone alto, « ténor » = saxophone ténor,
+« basse » = guitare basse, « baryton » = saxhorn baryton ; l'alto des cordes s'appelle « Alto
+(cordes) ») et aucun synonyme n'appartient à deux instruments (testé).
+
+**Nouvelle version d'une partie.** L'action web « Remplacer le PDF », ou l'option de validation
+d'import « nouvelle version de… » (`remplace` dans un segment, §5.2), crée une **nouvelle** `Partie`
+avec les mêmes champs ; `pages` et `ordre_lecture` sont recopiés si le nombre de pages est le même,
+remis à zéro sinon. L'ancienne reçoit `remplacee_par`, et les `ChoixPartie` qui la visaient sont
+redirigés vers la nouvelle. Une partie remplacée est exclue de la correspondance (§7) ; elle reste
+lisible dans « Anciennes versions » avec ses annotations.
+
+« Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
+dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
+et note une `web.DemandeRemplacement` (§4.6) ; quand l'Import passe « à vérifier », un signal
+`post_save` (après la transaction) écrit la proposition « une partie, toutes les pages, `remplace` =
+l'ancienne partie » et la confie à `importation.services.demander_validation()` (tâche
+`valider_import`). Un doublon ou une erreur d'analyse laisse la demande en échec avec un message ;
+l'import reste visible dans la page Import.
+
+### 4.2 `importation`
+
+| Modèle | Champs |
+| --- | --- |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+
+Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
+non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
+le fichier est quand même gardé dans `Originaux/` (règle d'or n° 1), puis l'import passe en `ecarte`
+avec `doublon_de` et un message qui dit où est déjà ce fichier (trace `import_doublon`) ; il ne peut pas
+être repris. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+
+Compléments (module import) :
+- `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
+  envoi rejoué, aucune nouvelle copie) ; un import groupé est ouvert par `creer_groupe()` (état `recu`,
+  pas encore de tâche) et fermé par `terminer_groupe()` ; un groupe ouvert depuis plus d'une heure
+  s'affiche « interrompu » et peut être écarté.
+- Avancement de l'analyse : le rappel passé à `analyse.analyser()` écrit `{"fait", "total"}` dans
+  `Tache.resultat` de la tâche `analyser_import` (au plus une fois par seconde).
+- `decoupage.proposer(analyse, nom_fichier, oeuvres_connues=…)` reçoit les œuvres de la bibliothèque
+  sous la forme `[{"uuid", "titre", "compositeur", "arrangeur"}]` ; sa réponse est complétée par
+  `services.completer_proposition()` (toutes les clés du §5.2, transposition et clé de l'instrument
+  quand elles manquent, titre tiré du sous-dossier du dépôt ou du nom du fichier s'il manque ou s'il
+  ressemble à un nom de scan, candidats parmi les œuvres existantes).
+- La vérification enregistre la proposition corrigée (`enregistrer_proposition`, contrôlée par
+  `verifier_proposition`) ; la validation est confiée au worker (`demander_validation` → tâche
+  `valider_import`, seule à écrire dans la bibliothèque) ; la validation en masse prend les imports
+  dont chaque partie a une confiance ≥ `Reglage("seuil_validation_masse")` (0,9) et chaque œuvre un
+  titre sûr ou une œuvre existante.
+- Miniatures des pages d'un import (page de vérification) : `<DONNEES>/cache/imports/<uuid>/`
+  `<page>-<largeur>-r<rotation>[-entete<hauteur en %>].jpg` (cache, §3.6 b), préparées à la fin de
+  l'analyse (200 px pour chaque page, bande d'en-tête de 800 px au début de chaque partie).
+
+### 4.3 `synchro`
+
+| Modèle | Champs |
+| --- | --- |
+| `Appareil` | `uuid`, `utilisateur` FK, `nom`, `modele`, `jeton_empreinte` (SHA-256 hexadécimal du jeton, unique), `cree_le`, `vu_le`, `version_app`, `perimetre` (`tout`, `mes_ensembles`, `mes_parties`, `aucun`), `inclure_autre_compte` (bool, défaut vrai), `revision_vue`, `etat` (JSON, envoyé par la tablette : §6.1 `PATCH /moi`), `decalage_horloge_s` (int), `derniere_synchro_reussie`, `actif` |
+| `CodeAppairage` | `code_empreinte` (SHA-256), `utilisateur` FK, `expire_le` (10 min), `utilise` |
+| `EssaiAppairage` | `ip`, `quand`, `reussi` |
+| `JournalAppareil` | `appareil` FK, `quand`, `niveau`, `message` (≤ 2 000 caractères), `details` (JSON ≤ 8 Ko), `recu_le` ; purgé après 30 jours |
+
+### 4.4 `comptes`
+
+`EchecConnexion(identifiant, ip, quand)`. Verrouillage 15 minutes après 5 échecs en 15 minutes, par
+identifiant **et** par adresse (`comptes/verrouillage.py`, repris de triphotos). L'adresse réelle vient
+de `comptes/reseau.py` (repris de `coeur/reseau.py` de triphotos) : `adresse_ip(request)` ne croit
+`X-Real-IP` (à défaut, la dernière valeur de `X-Forwarded-For`) que si `REMOTE_ADDR` est privée ;
+`est_reseau_local(request)` est faux dès qu'un en-tête de proxy est présent.
+
+`EtatCompte(utilisateur O2O, mot_de_passe_a_changer)` : vrai après la création du second compte ou une
+réinitialisation (par l'autre compte, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
+vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page vers
+`comptes:changer_mot_de_passe` (sauf la déconnexion, `/api/`, `/lecteur/api/`, `/fichiers/`,
+`/static/`, `/sante/`, `/mcp`, `/oauth/`, `/.well-known/`).
+
+### 4.5 `connecteur`
+
+`ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs, plus
+`ClientOAuth.ip` (adresse d'où l'enregistrement est venu, vraie adresse derrière le proxy de DSM,
+`comptes.reseau.adresse_ip`). Différences de comportement avec triphotos, pour la règle d'or 2 : un
+code utilisé est **rendu expiré** (jamais effacé à l'échange ; la tâche de nettoyage l'efface,
+§3.6 e) ; les enregistrements de clients ne sont jamais effacés automatiquement (seul le retrait d'un
+accès par la personne, page `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son
+client). Seules des empreintes SHA-256 des codes et des jetons sont gardées.
+
+**Enregistrement borné.** `POST /oauth/enregistrer/` est ouvert sur Internet sans authentification
+(RFC 7591) : un robot ne doit pas pouvoir remplir la base et ses sauvegardes. Le nom est tronqué à
+100 caractères, 5 adresses de retour au plus (500 caractères chacune). Un enregistrement identique
+(même nom, mêmes adresses) encore sans jeton est **réutilisé** (même `client_id`, aucune ligne
+créée). Sinon, seuls comptent les clients **sans jeton** (qu'aucune personne n'a autorisés) : au plus
+5 par heure depuis une même adresse, 20 par heure et 100 par 24 h en tout ; au-delà, réponse 429
+`{"error": "temporarily_unavailable"}` avec `Retry-After: 3600`. Ces clients ne sont pas effacés
+d'office (ce cas n'est pas dans la liste fermée du §3.6) : la page `connecteur:connexions` les compte
+(« N enregistrements de Claude n'ont jamais servi », ceux de plus d'une heure, pour ne pas casser une
+connexion en cours) et un bouton les efface à la demande de la personne (trace
+`effacer_enregistrements_claude`).
+
+### 4.6 `web`
+
+`DemandeRemplacement(import_uuid unique, partie_uuid, oeuvre_uuid, par FK User null, etat (attente,
+validation, terminee, echec), message, cree_le, modifie_le)` : suivi d'un « Remplacer le PDF » (§4.1),
+non synchronisé ; la fiche de l'œuvre affiche les demandes en cours.
+
+## 5. Formats JSON
+
+### 5.1 `Import.analyse`
+
+Coordonnées et tailles en fractions de la page, dans le repère du §5.5. Pas d'OCR pleine page à
+l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
+
+```json
+{
+  "version": 1,
+  "duree_ms": 5321,
+  "signets": [{"titre": "Marche 1", "page": 0}],      // table des matières du PDF (pypdf), ou []
+  "pages": [
+    {
+      "index": 0,
+      "source_texte": "pdf",               // "pdf" | "ocr" | "aucun" ("ocr_page" si OCR pleine page demandé)
+      "qualite_texte_pdf": 0.94,           // §5.6.3
+      "blocs": [{"zone": "entete", "texte": "Clarinette en Sib 1", "boite": [0.06, 0.04, 0.31, 0.06],
+                 "hauteur": 0.011, "confiance": 0.93, "source": "pdf"}],   // une entrée par ligne
+      "entete": "Clarinette en Sib 1 | Marche des Volontaires | Louis Ganne", // concaténation des blocs
+      "texte": "…",                        // texte de la page s'il existe dans le PDF (≤ 4000 caractères)
+      "rotation": 0,                       // rotation horaire à appliquer pour lire (0/90/180/270)
+      "rotation_confiance": 0.95,
+      "inclinaison": -0.5,                 // degrés, pour information (rien n'est redressé)
+      "portees": {"nb": 11, "lignes_par_portee": [5, 5], "portees_par_systeme": 1,
+                  "interligne": 0.0105, "y_premiere": 0.124, "y_derniere": 0.93,
+                  "retrait_premier_systeme": 0.12},   // ou null si aucune portée
+      "rognage": [0.04, 0.03, 0.97, 0.95], // §5.6.7, ou null
+      "coupure": 0.53,                     // milieu de la bande blanche entre systèmes la plus proche de 0,5, ou null
+      "page_double": false,                // §5.6.8
+      "debut_probable": 0.85,              // score de début de partie (§5.6.5)
+      "instrument": {"nom": "Clarinette", "transposition": "sib", "pupitre": "1", "cle": "sol",
+                     "texte": "Clarinette en Sib 1", "confiance": 0.92},   // ou null
+      "type": "partie",                    // partie | conducteur | grille | lead_sheet | paroles | tablature | garde | vide
+      "titre": "Marche des Volontaires",   // ou null
+      "compositeur": "Louis Ganne",        // bloc aligné à droite, ou null
+      "arrangeur": null,                   // nom lu après « arr. », « bearb. »…, ou null
+      "numero_page": 1,                    // numéro imprimé lu, ou null
+      "accords": 0.0,                      // part des lignes d'accords (§5.6.6)
+      "empreinte": "f0e1d2c3b4a59687"      // hachage perceptuel 64 bits de la page lue (§5.6.5, point 7)
+    }
+  ]
+}
+```
+
+### 5.2 `Import.proposition`
+
+```json
+{
+  "oeuvres": [
+    {"cle": "o1", "existante": null,          // uuid d'une Oeuvre existante ou null
+     "titre": "Marche des Volontaires", "sous_titre": "", "compositeur": "Louis Ganne", "arrangeur": "",
+     "parolier": "", "genre": "", "tonalite": "", "annee": null, "editeur": "",
+     "confiance": {"titre": 0.9, "compositeur": 0.7},
+     "candidats": [{"uuid": "…", "titre": "Marche des volontaires", "compositeur": "Ganne", "score": 0.88}]}
+  ],
+  "segments": [
+    {"debut": 0, "fin": 1, "oeuvre": "o1", "type": "partie", "instrument": "Clarinette",
+     "transposition": "sib", "cle": "sol", "pupitre": "1", "tonalite": "", "libelle": "",
+     "copie_de": null, "ecarte": false, "remplace": null, "confiance": 0.92}
+  ],
+  "ensembles": []                             // uuids d'ensembles où ajouter les œuvres au répertoire
+}
+```
+
+- `debut`/`fin` : index de pages **inclus** (0 = première page). Les segments couvrent des pages
+  distinctes ; une page non couverte est ignorée (page de garde, liste d'instrumentation, page blanche).
+- La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
+  Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
+- `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
+- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1).
+- Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
+  partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
+
+### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage
+
+`pages` : liste de longueur `nb_pages`, un objet par page :
+`{"rotation": 0, "rognage": null, "rognage_auto": [x0, y0, x1, y1] | null, "coupure": null, "coupure_auto": 0.53 | null}`.
+
+- `rotation` : degrés dans le sens horaire (0/90/180/270), appliquée à l'affichage **après** le rognage
+  (« afficher = rogner puis tourner »).
+- `rognage` (choix manuel) prime sur `rognage_auto` ; tous deux dans le repère du §5.5.
+- À la validation d'un import, `rotation`, `rognage` et `coupure` de l'analyse (§5.1) deviennent
+  `rotation`, `rognage_auto` et `coupure_auto`.
+- `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5
+  (une valeur hors de [0, 1] est ignorée) ; ordonnée dans le **repère de lecture** : le repère du §5.5
+  tourné de `rotation`, page entière, avant rognage (la page « à l'endroit »). C'est le même nombre que
+  dans le repère du §5.5 quand `rotation` vaut 0 ; avec 90 ou 270, une ordonnée du §5.5 serait une
+  ligne verticale à l'écran, d'où ce choix. `cible_y` des liens (§5.5) est dans le même repère.
+- Ces réglages sont communs aux deux personnes (une partie a une seule mise en page).
+
+`ordre_lecture` : liste d'index de pages, répétitions permises (`[0, 1, 2, 0, 1, 3]`), ou null (ordre
+naturel). Saisi sous la forme « 1-3, 1-2, 4 » (numéros à partir de 1) ; la lecture et l'écriture de
+cette syntaxe sont dans `bibliotheque/ordre_lecture.py` et dans `noyau`, avec les cas de
+`contrats/ordre_lecture.json`. Une « position » est un index dans cette liste.
+
+**Règle d'affichage** (Kotlin, lecteur web ; le livret ne rogne pas), cas de test dans
+`contrats/geometrie_page.json` (implémentation de référence `bibliotheque/geometrie.py`, dont les
+« precisions » du contrat font foi pour les cas limites) :
+1. Boîte de chaque page : `rognage` sinon `rognage_auto` sinon page entière `[0, 0, 1, 1]`. Une boîte
+   est d'abord ramenée dans [0, 1], puis ignorée si `x1 ≤ x0` ou `y1 ≤ y0`.
+2. Sauf si `rognage_independant` : pour les pages sans rognage manuel, `x0` = minimum et `x1` =
+   maximum des boîtes automatiques valides de la partie (les bords gauches des portées restent
+   alignés), calculés **dans le repère de lecture** ; ils s'appliquent à toutes les pages sans rognage
+   manuel, y compris celles sans `rognage_auto` (qui gardent `y0 = 0` et `y1 = 1`).
+3. Échelle **commune à toutes les pages de la partie** : `min(largeur zone / plus grande largeur de
+   boîte, hauteur zone / plus grande hauteur de boîte)`, les dimensions étant prises en points PDF
+   après rotation. En défilement continu : `largeur zone / plus grande largeur` seulement. Avec
+   `rognage_independant`, chaque page a sa propre échelle.
+4. Chaque page est cadrée sur sa boîte, alignée en haut et centrée horizontalement dans sa **zone** :
+   l'écran entier (une page, demi-page, défilement) ou une moitié de largeur (deux pages ; la page de
+   droite est décalée de la moitié de l'écran).
+
+### 5.4 `Setlist.elements`
+
+```json
+[
+  {"cle": "e1", "type": "oeuvre", "oeuvre": "<uuid>", "note": "", "enchainer": true},
+  {"cle": "e2", "type": "pause", "texte": "Entracte"},
+  {"cle": "e3", "type": "texte", "texte": "Présentation des musiciens"},
+  {"cle": "e4", "type": "fichier", "import": "<uuid de l'Import>", "titre": "Africa (reçue)"}
+]
+```
+
+- `cle` : identifiant stable de l'élément (chaîne unique dans la setlist).
+- `enchainer` (facultatif, défaut faux) : affiché « → enchaîner » dans le bandeau du lecteur.
+- `fichier` : partition reçue sur une tablette et pas encore rangée (§12.11). Quand l'import est
+  validé et a produit exactement une œuvre, le serveur remplace l'élément par
+  `{"cle": <même cle>, "type": "oeuvre", "oeuvre": <uuid>}` (via `enregistrer_setlist`, `via=systeme`).
+  Une tablette qui n'a pas ce fichier affiche « Partition reçue sur une autre tablette, pas encore rangée ».
+
+### 5.5 `Annotation.donnees` et géométrie
+
+**Repère** = la CropBox (intersectée avec la MediaBox), après application du `/Rotate` propre au PDF,
+`/UserUnit` ignoré ; (0, 0) en haut à gauche, (1, 1) en bas à droite ; **avant** la rotation et le
+rognage d'affichage choisis par l'utilisateur. C'est ce que rendent PDFium (Android, pypdfium2) et
+pdf.js. L'export annoté (pypdf) doit convertir dans ce repère (jamais `mediabox` seul). Contrat :
+`contrats/pdf/reperes.pdf` (6 pages : `/Rotate` 0, 90, 180 et 270, CropBox décalées, une MediaBox qui ne
+part pas de (0, 0), une MediaBox écrite à l'envers et une page qui hérite `/Rotate` et CropBox de son
+nœud `/Pages` ; chacune avec un carré noir et une barre grise en haut au centre) et
+`contrats/reperes.json` (boîtes effectives et coordonnées attendues), vérifiés par pypdfium2, pdf.js
+(Playwright) et le rendu réel Android (§12.12). `/Rotate` non multiple de 90 (PDF non conforme) : 0,
+comme pdf.js. `contrats/geometrie_page.json` donne, pour une taille de page, un `/Rotate`, une rotation
+et un rognage d'affichage et un point touché, le point normalisé attendu. Les PDF d'essai de
+`contrats/pdf/` (`partie-essai.pdf`, `tailles-mixtes.pdf`, décrits par `essais.json`) sont produits par
+`contrats/outils/generer_pdf_essai.py` (à l'octet près) ; leurs rendus `rendus/*.png` (100 ppp) par
+`ci/generer_rendus.py` (`--verifier` pour comparer sans écrire).
+
+| `type` | `donnees` |
+| --- | --- |
+| `trait`, `surligneur` | `{"points": [[x, y, pression], …], "couleur": "#RRGGBB", "epaisseur": 0.003, "opacite": 1.0}` ; pression de 0 à 1 (1.0 si l'appareil n'en donne pas) ; largeur dessinée = `epaisseur × (0,5 + 0,5 × pression) × largeur de page` ; surligneur : opacité 0,35 par défaut |
+| `texte` | `{"x": 0.5, "y": 0.2, "texte": "rit.", "taille": 0.025, "couleur": "#000000"}` ; (x, y) = coin haut gauche ; `taille` = hauteur de ligne en fraction de la largeur ; police unique `contrats/polices/NotoSans-Regular.ttf` (licence OFL) |
+| `symbole` | `{"x": …, "y": …, "symbole": "<nom>", "taille": 0.04, "couleur": "#000000"}` ; (x, y) = centre ; `taille` = hauteur en fraction de la largeur ; dessins dans `contrats/symboles/<nom>.svg` (viewBox 0 0 100 100), seule source pour Kotlin, web et Python ; noms : `pp`, `p`, `mp`, `mf`, `f`, `ff`, `fff`, `sfz`, `crescendo`, `decrescendo`, `respiration`, `point_orgue`, `accent`, `regard`, `fleche_haut`, `fleche_bas`, `cercle`, `doigte_1` … `doigte_5`, `diese`, `bemol`, `becarre` |
+| `lien` | `{"x": …, "y": …, "largeur": …, "hauteur": …, "cible_page": 3, "cible_y": 0.4, "libelle": "D.S."}` ; (x, y) = coin haut gauche ; `largeur` en fraction de la largeur, `hauteur` en fraction de la hauteur ; `cible_y` est une ordonnée du repère de lecture de la page cible (§5.3), utilisée en défilement |
+
+### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
+
+Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV), seuil
+relevé vers le fond du papier pour garder les traits pâles d'un scan flou : seuil = max(Otsu + ½ (fond −
+Otsu), fond − max(4,5 × bruit, 0,2 × (fond − Otsu))), fond et bruit étant la médiane et l'écart absolu
+médian (× 1,4826) des gris plus clairs que le seuil d'Otsu.
+Les seuils ci-dessous peuvent être ajustés sur le jeu d'essai (§13), mais les entrées et les sorties
+sont figées ici.
+
+**5.6.1 Orientation.** (1) Inclinaison = l'angle entre −3° et +3° (pas de 0,25°, puis 0,05° autour du
+meilleur) qui maximise la variance du profil horizontal des points d'encre. (2) Page « de côté » si le
+profil des colonnes est plus net que celui des lignes (somme des carrés du profil, chacun à sa meilleure
+inclinaison, pour qu'un scan penché de 2 à 3° ne trompe pas) : essayer 90° et 270°. (3) 0° ou 180° :
+pour chaque portée, comparer l'encre des 4 premiers interlignes de largeur (clé et armure) à celle des
+4 derniers, dans la bande allant de 2 interlignes au-dessus à 2 interlignes au-dessous, sans les lignes
+de portée ni les barres de mesure (encre sur toute la hauteur de la portée sans en dépasser : une
+double barre de fin pèse plus qu'une clé de fa) ; rapport > 1,25 → 0°, < 0,8 → 180°. (4) Indécis : OCR
+de la bande d'en-tête dans les deux sens ; garder le sens nettement le mieux lu (note = lettres des mots
+d'allure normale × confiance de leur ligne ; au moins 6 et 1,8 fois la note de l'autre sens). (5) Sinon,
+ou sans Tesseract : rotation de la page précédente du même import. L'OSD de Tesseract ne sert qu'aux pages sans portée. La rotation ne se
+déduit jamais du rapport largeur/hauteur (cartes « format marche », conducteurs en paysage).
+
+**5.6.2 Zones et blocs.** Zone d'en-tête = bande au-dessus de la 1re portée, moins 0,5 interligne,
+au plus 30 % de la page (20 % s'il n'y a aucune portée) ; zone de pied = bande sous la dernière portée ;
+pages de conducteur : en plus, la marge gauche des systèmes. Lecture : titre = bloc centré le plus
+haut en taille ; compositeur et arrangeur = blocs alignés à droite (« arr. », « bearb. »,
+« arrangement ») ; instrument = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; numéro de page
+= nombre seul dans un coin, ou centré en pied. OCR des bandes : `tesseract stdin stdout --psm 6
+--dpi 300 tsv` (jamais `--psm 11`), langues `fra+eng+deu+ita+spa` (celles qui sont installées) ; texte
+vertical ignoré. Avant l'OCR, cadres et soulignés sont effacés (composantes presque vides, traits
+horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés aux lettres. Un titre lu
+par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un conducteur, des nuances mal
+lues feraient un titre).
+
+**5.6.3 Texte des PDF.** (1) Pour chaque caractère, lire police et taille (`FPDFText_GetFontInfo`,
+`FPDFText_GetFontSize`, `get_charbox` de pypdfium2). (2) Police « musicale » si son nom contient (casse
+indifférente) : emmentaler, bravura, leland, petaluma, maestro, opus, helsinki, reprise, inkpen,
+norfolk, engraver, sebastian, gonville, november, sonata, petrucci, mscore, finale, smufl ; ses
+caractères sont retirés. (3) Exception dans un bloc d'en-tête : un glyphe musical, U+0000, U+266D,
+U+E260 ou U+F062 collé à un nom de note (B, E, A, D, G, Si, Mi, La, Ré, Sol, Do, Fa) devient « b » ;
+U+266F et U+E262 deviennent « # ». (4) Retirer les caractères sous U+0020 et le reste de la zone
+privée. (5) `qualite_texte_pdf` = part des caractères non blancs qui sont lettres, chiffres ou
+ponctuation courante ; il faut aussi au moins un mot de 3 lettres ou plus du lexique dans l'en-tête.
+(6) Qualité < 0,7 ou en-tête vide : OCR des bandes (`source_texte: "ocr"`), même si le PDF a du texte.
+
+**5.6.4 Étiquettes** (`importation/etiquettes.py`, `lire_etiquette(texte) -> {instrument,
+transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
+1. Normaliser (`contrats/normalisation.json` : minuscules, sans accents, ponctuation → espace, espaces
+   réduites), bémols selon 5.6.3 ; « Si} / Sih / Si| » après un nom de note → « sib ».
+2. Découper en jetons (espaces, `_`, `-`, ponctuation sauf le point d'abréviation) ; même traitement
+   pour les noms de fichiers.
+3. Chercher le plus long synonyme sur des groupes de 1 à 4 jetons (« cor anglais » avant « cor »,
+   « saxophone alto » avant « alto », « contrebasse » avant « basse »). À défaut : un jeton collé par
+   l'OCR (« HorninF1 ») est découpé en mots connus (un mot d'instrument, puis en/in, notes, pupitres),
+   confiance × 0,9 ; sinon un mot à 86 % au moins (rapidfuzz) d'un synonyme d'un seul mot, confiance
+   × 0,85.
+4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
+   H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
+   `transposition_defaut`, confiance × 0,8.
+5. Pupitre : chiffres arabes ou romains de 1 à 4 ; ordinaux 1st, 2nd, 3rd, 1., 1er, 1re, 2e, 2ème,
+   prima ; combinaisons par &, +, /, -, et, and, und, normalisées en « 1 & 2 ». Ne sont pas des
+   pupitres : un nombre entre parenthèses suivi de mots, ou un nombre seul en fin de ligne.
+6. Clé : « T.C. », treble, « clé de sol » → `sol` ; « B.C. », bass clef, « clé de fa » → `fa` ; sinon
+   trombone, euphonium ou tuba en Sib → `sol`, en Ut → `fa` ; sinon `cle_defaut`.
+Cas dans `importation/tests/donnees/etiquettes.json` (≥ 200 cas : fr, en, de, it, es, abréviations,
+sorties OCR bruitées), à 100 %, sans Tesseract.
+
+**5.6.5 Découpage.**
+1. Une page sans portée n'est jamais un début de partie et n'est couverte par aucun segment `partie`
+   (garde, liste d'instrumentation, blanche) ; son plus grand texte peut donner le titre.
+2. Les pages dont la médiane de `portees_par_systeme` est ≥ 4 forment un seul segment `conducteur`
+   (instrument null) ; les noms à gauche des systèmes n'y déclenchent aucune coupure. Seul un nouveau
+   titre sur une page non numérotée (ou numérotée 1) de score ≥ 0,5 ouvre un autre conducteur.
+3. `debut_probable` = somme de : retrait du 1er système sur les autres > 3 % de la largeur (0,35) ;
+   `y_premiere` > médiane des pages + 0,04 (0,25) ; bloc titre présent (0,2) ; numéro imprimé absent
+   ou égal à 1 (0,1) ; étiquette différente de la page précédente (0,3 × confiance) ; titre différent
+   de la page précédente (0,3 × confiance). Coupure si ≥ 0,5.
+4. Si le PDF a des signets (`signets`), ils servent de première proposition de coupures et de titres.
+5. Une page de suite sans étiquette reste dans le segment en cours. Coupent aussi : une page identique
+   à la 1re page du segment (exemplaire en double) ; une étiquette nette (≥ 0,8) d'un autre instrument
+   sur une page non numérotée ou numérotée 1. L'étiquette d'un segment est l'instrument qui pèse le
+   plus sur ses pages (somme des confiances, 1re page comptée double), puis sa lecture la plus sûre ;
+   un pupitre manquant est repris d'une autre page du même instrument (confiance ≥ 0,8).
+6. Un changement de titre crée une nouvelle œuvre dans `oeuvres` (classeur scanné, recueil, Real Book) ;
+   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par leurs
+   numéros (« n° 5 », « n° 6 ») sont deux œuvres.
+7. Deux segments consécutifs de même étiquette, même nombre de pages et vignettes identiques (hachage
+   perceptuel 64 bits, distance ≤ 5) : le second reçoit `copie_de`.
+8. Confiance d'un segment = la plus faible de : lecture de l'étiquette, netteté du début, netteté de la
+   fin. Début : changement de structure 1 ; signet 0,95 ; titre 0,95 (texte du PDF) ou 0,85 (OCR) ;
+   copie 0,9 ; étiquette 0,75 ; score ≥ 0,8 → 1, ≥ 0,65 → 0,93, sinon 0,8. Fin : le début du segment
+   suivant ; une page intérieure de score ≥ 0,35 → 0,7 au plus ; une autre étiquette sûre sur une page
+   → 0,6 (0,85 si seul le pupitre manque d'un côté). Lecture : conducteur 0,95 ; grille et paroles 0,9
+   (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet, tablature 0,85) ; étiquette lue seulement
+   sur une page de suite × 0,85. Titre d'œuvre : texte du PDF 0,95, signet 0,85, OCR 0,8 (0,85 relu
+   sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
+
+**5.6.6 Type de page.** Un jeton est un accord s'il correspond, casse comprise, à
+`^(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?(?:m|min|maj|M|dim|aug|°|ø|Δ|\+|-|sus|add|alt)?\d{0,2}(?:\(?(?:[#b♯♭+-]?\d{1,2}|sus[24]?|add\d+)\)?)*(?:/(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?)?$`.
+Une ligne est une « ligne d'accords » si elle a au moins 2 jetons dont au moins 60 % d'accords, ou au
+moins 3 barres `|` avec des accords entre elles ; `accords` = lignes d'accords / lignes de texte. Type :
+aucune portée et accords ≥ 0,3 → `grille` ; aucune portée, accords < 0,1 et au moins 5 lignes de texte
+→ `paroles` ; portées de 6 ou 4 lignes, ou jeton « TAB » au début d'une portée → `tablature` ; portées
+de 5 lignes, une portée par système et au moins une ligne d'accords au-dessus → `lead_sheet` ; au moins
+4 portées par système → `conducteur` ; sinon `partie`.
+
+**5.6.7 Rognage automatique.** Retirer les composantes connexes qui touchent le bord (bords de scan,
+ombres ; `scipy.ndimage.label`), celles de moins de 3 × 3 px, et les taches à peu près rondes de 4 à
+8 mm situées à moins de 15 % d'un bord (perforations) ; boîte englobante du reste, plus une marge de
+2 % de chaque côté, convertie dans le repère du §5.5 ; `null` si la boîte couvre moins de 30 % de la
+largeur ou de la hauteur, ou plus de 97 % des deux.
+
+**5.6.8 Page double.** `page_double` vrai si la page est en paysage et si les lignes de portée sont
+coupées par une bande blanche verticale entre 40 % et 60 % de la largeur sur toute leur hauteur.
+Première version : signalée dans « À vérifier » (« Page double : à couper ? »), pas découpée ;
+l'en-tête est lu sur chaque moitié (la moitié gauche donne la lecture, la droite complète ce qui manque).
+
+**5.6.9 Exécution.** `tesseract` en sous-processus, `OMP_THREAD_LIMIT=1`, `nice 10`, au plus 30 s par
+appel (au-delà, `source_texte: "aucun"`), une seule analyse à la fois. Les bandes de plusieurs pages
+partent ensemble en TIFF multipage (8 pages ou 6 millions de pixels par appel) ; si un appel groupé
+échoue, ses bandes sont relues une par une.
+L'import apparaît dès sa création dans la liste avec l'état « analyse en cours ».
+
+## 6. API v1 des tablettes (`/api/v1/…`, application `synchro`)
+
+### 6.1 Points d'accès
+
+Authentification : en-tête `Authorization: Bearer <jeton d'appareil>` (sauf `appairage` et
+`identite`), par le décorateur `@jeton_appareil` qui remplit `request.appareil` ; la session est
+ignorée ; vues `csrf_exempt`. Réponses JSON UTF-8 avec `Cache-Control: no-store`. Erreurs :
+`{"erreur": "<code>", "message": "<phrase en français>", "detail": "<n° court>"}`, codes de la liste
+fermée `contrats/erreurs.json` (§15). Un 401 `jeton_invalide` ne fait jamais rien effacer sur la
+tablette (§12.3).
+
+Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.py`) :
+- Une requête mal formée n'a pas de code dans la liste fermée : réponse `{"message", "detail"}` sans
+  `erreur` (comme les réponses JSON de l'import, §8.2) — 400 (corps illisible, champ manquant,
+  paramètre qui n'est pas un entier positif, défi mal formé), 404 (`identite` d'un appareil inconnu,
+  page de miniature hors du PDF, adresse inconnue sous `/api/v1/`), 405 (avec `Allow`), 500 (erreur
+  imprévue ; la cause et le numéro de détail vont au journal du conteneur, jamais dans la réponse).
+  L'appli n'a rien à décider sur ces cas : c'est un défaut de l'appli ou de la requête.
+- Base occupée (SQLite verrouillé au-delà de l'attente) : 503 `serveur_occupe`, `Retry-After: 5`.
+- `HEAD` est accepté partout où `GET` l'est.
+- En-tête facultatif `X-Version-App: <versionCode>` sur chaque requête authentifiée : met à jour
+  `Appareil.version_app` (§6.7). `Appareil.vu_le` est réécrit au plus toutes les 5 minutes.
+- Le jeton, l'en-tête `Authorization` et les codes d'appairage n'apparaissent jamais dans le journal.
+
+| Méthode et chemin | Rôle |
+| --- | --- |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
+| `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
+| `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
+| `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2) ; `depuis` et `limite` entiers positifs (sinon 400). La révision rendue est notée dans `Appareil.revision_vue` (sauf réinitialisation). |
+| `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4) : `{"horloge_envoi", "changements": [...]}` ; corps au-delà de 1 Mo ou plus de 200 changements → 413 `requete_trop_grosse`. |
+| `GET /api/v1/fichiers/<sha256>` | Le PDF (voir ci-dessous). |
+| `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page (`n` à partir de 0), L ∈ {200, 400, 800, 1600}, 400 par défaut (cache serveur). `ETag: "<sha256>-<n>-<L>"`, `Cache-Control: private, max-age=604800`, 304 sur `If-None-Match`. Largeur refusée : 400 ; page hors du PDF : 404 sans code ; empreinte inconnue : 404 `fichier_introuvable` ; PDF absent ou illisible : 503 `fichier_indisponible` et une tâche `verification`. |
+| `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. Appelle `importation.services.recevoir` (source `appli`). Taille annoncée au-delà de `PARTITIONS_TAILLE_MAX_FICHIER` + 1 Mo : 413 `fichier_trop_gros` avant lecture ; `uuid` pris par l'autre compte : 400 ; refus de l'import repris tels quels (413 `fichier_trop_gros`, 415, 400). |
+| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier. |
+| `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 `fichier_introuvable` si pas d'APK ou description incomplète. Dossier : réglage ou variable `PARTITIONS_APK`, sinon `<BASE_DIR>/apk` (`/app/apk` dans l'image). |
+| `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté, `ETag` = son SHA-256 annoncé, `Content-Disposition: attachment`. |
+| `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413 `requete_trop_grosse`) → `{"enregistres": n, "ignores": n}`. `niveau` ∈ `debug`, `info`, `attention`, `erreur` (sinon `info`) ; `message` coupé à 2 000 caractères ; `details` au-delà de 8 Ko remplacés par `{"tronque", "taille", "debut"}` ; `quand` illisible : heure de réception ; au plus 5 000 événements par appareil sur 24 h (les suivants sont ignorés et comptés). |
+
+**Service des fichiers** (`synchro/fichiers.py`, écrit à la main : Django ne gère pas `Range`). C'est
+le **seul** service des fichiers : l'API v1 l'appelle après le contrôle du jeton, le lecteur web
+(`/fichiers/`, §8.4) après celui de la session ; les erreurs JSON de la liste fermée viennent de
+`synchro/erreurs.py` (`reponse_erreur(code, cause=…, entetes=…)`, `erreurs_contrat()` pour afficher les
+messages) pour les deux. Réponse avec `Accept-Ranges: bytes`, `ETag: "<sha256>"`, `Content-Length`,
+`Cache-Control: private, no-cache` (le navigateur revalide : 304). Une seule plage `bytes=a-`,
+`bytes=a-b` ou `bytes=-n` (les n derniers octets ; espaces tolérés) → 206 avec
+`Content-Range: bytes a-b/taille` ; plage invalide → 416 avec `Content-Range: bytes */taille` ;
+`If-Range` différent de l'ETag → 200 complet ; plusieurs plages ou une autre unité : en-tête ignoré
+(200 complet, permis par la RFC 9110) ; `If-None-Match` égal à l'ETag (ou `*`) → 304 ; empreinte en
+majuscules acceptée (le lecteur web), empreinte mal formée → 404 `fichier_introuvable`. Fonctions :
+`servir_fichier(request, sha256)`, `servir_miniature(request, sha256, page)`, et le cœur
+`servir(request, flux, taille, etag, type_contenu)` (aussi pour l'APK) ; `ouvrir_fichier(sha256)` lève
+`FichierIntrouvable`, `FichierIndisponible` ou `FichierAltere`, que `reponse_probleme_fichier(erreur)`
+traduit. Le serveur lit
+`Fichier.chemin` puis ouvre ; sur `FileNotFoundError`, il relit la ligne et réessaie une fois ; si le
+fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponible` avec
+`Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
+Si `os.stat` donne une taille ou une date différentes de celles mémorisées, l'empreinte est recalculée ;
+si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord
+(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; si
+elle est identique (copie, restauration), la taille et la date mémorisées sont mises à jour (et un
+fichier marqué `manquant` ou `altere` redevient `ok`, ligne `fichier_retabli`). Aucune lecture de
+fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
+
+### 6.2 Tirage (`GET /api/v1/synchro`)
+
+```json
+{
+  "revision": 1250,              // prochain « depuis » à utiliser
+  "revision_serveur": 1400,      // pour afficher la progression seulement
+  "seuil": 900,                  // Reglage plus_ancienne_revision_conservee
+  "epoque": "<uuid>",            // §6.5
+  "encore": true,
+  "reinitialiser": false,
+  "objets": [
+    {"type": "oeuvre", "uuid": "…", "revision": 1201, "supprime": false,
+     "modifie_le_contenu": "2026-12-21T19:15:03Z", "donnees": { … }}
+  ]
+}
+```
+
+Types et `donnees` (les références sont des **uuid** ; un utilisateur est désigné par l'uuid de son
+`Profil`) :
+
+| `type` | `donnees` |
+| --- | --- |
+| `utilisateur` | `nom_affiche`, `couleur` (uuid = uuid du `Profil`) |
+| `instrument` | `nom`, `famille`, `transposition_defaut`, `cle_defaut`, `synonymes`, `ordre`, `actif` |
+| `ensemble` | `nom`, `type`, `couleur`, `description`, `archive` |
+| `pupitre` | `ensemble`, `utilisateur`, `instrument`, `transposition`, `cle`, `pupitre`, `principal` |
+| `oeuvre` | tous les champs de §4.1 sauf `titre_tri` |
+| `repertoire` | `ensemble`, `oeuvre`, `statut` |
+| `partie` | `oeuvre`, `type`, `instrument`, `transposition`, `cle`, `pupitre`, `tonalite`, `libelle`, `ordre`, `pages`, `ordre_lecture`, `rognage_independant`, `remplacee_par`, `notes`, `fichier`: `{"sha256", "taille", "nb_pages"}` |
+| `choix_partie` | `utilisateur`, `oeuvre`, `ensemble`, `partie` |
+| `lecture` | `utilisateur`, `partie`, `derniere_position`, `minutage` |
+| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements`, `proprietaire` |
+| `annotation` | `utilisateur`, `partie`, `page`, `type`, `donnees`, `cree_le_client` |
+| `favori` | `utilisateur`, `oeuvre` |
+
+Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
+
+**Algorithme imposé** (`bibliotheque/echanges.py`, `tirer(depuis, limite, complet)`) :
+1. Si `complet` est faux et (`0 < depuis < seuil` ou `depuis > Compteur.valeur`) : répondre
+   `reinitialiser: true`, `objets: []`.
+2. Lire d'abord `plafond = Compteur.valeur`.
+3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
+   (en mode `complet`, la **première page** (`depuis=0`) ne prend que les objets non supprimés ; les
+   pages suivantes prennent aussi les pierres tombales, car une réinitialisation interrompue (entrée en
+   scène, NAS éteint) reprend parfois des heures après : un objet livré par une page déjà tirée puis mis
+   à la corbeille avant la reprise doit arriver comme pierre tombale, sinon la tablette le garderait
+   pour toujours. Scénario `suppression_pendant_une_reinitialisation_interrompue`).
+4. Fusionner, trier par révision, garder les `limite` premiers (`limite` ≤ 1000, défaut 500), et
+   cesser d'en ajouter avant qu'un objet fasse dépasser 2 Mo à la réponse (le premier objet passe
+   toujours, même plus gros). Une réponse `reinitialiser: true` a `revision: 0`.
+5. Si des objets ont été écartés à l'étape 4 : `encore = true`, `revision` = révision du dernier objet
+   gardé. Sinon : `encore = false`, `revision = plafond`.
+6. Relire le seuil **après** les requêtes de l'étape 3 : le worker a pu vider la corbeille entre-temps
+   (plafond, seuil et requêtes sont des lectures séparées) et effacer des pierres tombales que la
+   tablette n'avait pas vues. La réponse donne toujours ce nouveau seuil. Hors mode complet, si
+   `0 < depuis < nouveau seuil`, répondre `reinitialiser: true` (comme à l'étape 1) au lieu de la
+   page ; en mode complet, la page est gardée et la tablette, voyant le seuil changer, recommence à 0
+   (§6.3 étape 4). Pas de transaction de lecture autour du tirage : avec `transaction_mode`
+   IMMEDIATE, elle bloquerait le worker.
+
+Pourquoi c'est sûr : la révision et la ligne sont écrites dans la même transaction (§4.0.1), donc toute
+révision ≤ compteur lu est déjà visible ; un objet modifié pendant le tirage reviendra plus loin avec sa
+nouvelle révision. Le tirage n'est **jamais** filtré par périmètre ni par utilisateur : le périmètre
+(§7.3) choisit seulement les PDF à télécharger. La tablette prend toujours `revision` comme prochain
+`depuis`, jamais `revision_serveur`. Cas de test dans `contrats/synchro/` : 600 annotations puis
+100 œuvres, `limite=500` : les 700 objets arrivent.
+
+### 6.3 Pierres tombales et réinitialisation
+
+Le seuil (`Reglage("plus_ancienne_revision_conservee")`) ne diminue jamais et s'écrit dans la même
+transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser: true` (même époque) :
+1. Elle passe en **mode complet**, mémorisé dans sa base : `reinit_en_cours = true`, table `vus` vidée,
+   puis `GET /api/v1/synchro?depuis=0&complet=1`, page après page. En mode complet, le serveur ne
+   répond jamais `reinitialiser`.
+2. Chaque uuid reçu entre dans `vus`, dans la même transaction Room que la page. Après une coupure, la
+   reprise se fait au dernier `revision` reçu, sans vider `vus`. Les pages de la reprise peuvent
+   contenir des pierres tombales (§6.2 étape 3) : elles sont prises comme dans un tirage normal (objet
+   retiré, sauf changement en attente d'envoi, qui part ensuite comme modification).
+3. Seulement quand `encore = false` : elle supprime les objets locaux absents de `vus`, **sauf** ceux qui
+   ont un changement en attente d'envoi, puis met `reinit_en_cours = false`.
+4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
+5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
+   au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
+   été retiré » avec un bouton de confirmation dans les réglages.
+
+### 6.4 Envoi (`POST /api/v1/synchro`)
+
+```json
+{"horloge_envoi": "2026-12-22T09:02:11Z",
+ "changements": [
+  {"type": "annotation", "uuid": "…", "id_changement": "<uuid>", "supprime": false,
+   "base_revision": null, "modifie_le": "2026-12-21T20:15:03Z", "age_ms": 45678000,
+   "donnees": {"utilisateur": "…", "partie": "…", "page": 2, "type": "trait", "donnees": {…},
+               "cree_le_client": "2026-12-21T20:15:03Z"}},
+  {"type": "setlist", "uuid": "…", "id_changement": "<uuid>", "supprime": false,
+   "base_revision": 1400, "modifie_le": "2026-12-21T20:40:00Z", "age_ms": 44000000,
+   "donnees": {"lieu": "Salle B"}, "base": {"lieu": "Salle A"}}
+ ]}
+```
+→ `{"resultats": [{"uuid": "…", "id_changement": "…", "statut": "applique" | "conflit" | "refuse",
+"erreur": "<code>"?, "revision": 1401, "message": "", "objet": { … objet serveur final au format §6.2 }}]}`
+
+**6.4.1 Ce qu'une tablette peut écrire** (seulement avec le jeton de l'utilisateur concerné) :
+`annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
+`setlist` (toutes : création, modification, suppression), `partie` (seulement `pages`, `ordre_lecture`,
+`rognage_independant`). Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
+vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
+`refuse` `proprietaire`.
+
+**6.4.2 Forme d'un changement.** `id_changement` : uuid tiré par la tablette pour chaque nouvelle
+version locale. Une création envoie tous les champs dans `donnees`, sans `base`. Une modification
+n'envoie que les champs modifiés, chacun avec sa valeur de base dans `base` (la dernière version serveur
+connue de la tablette). Pour une partie, `pages` s'envoie page par page :
+`{"pages": {"2": {"rotation": 90}}}` avec `{"base": {"pages": {"2": {"rotation": 0}}}}`.
+Limites : au plus 200 changements et 1 Mo par requête ; au-delà, 413 et la tablette coupe le lot en deux.
+
+**6.4.3 Traitement** (`bibliotheque/echanges.py`), dans l'ordre, **une transaction par changement** ;
+une exception sur un changement donne `refuse` `erreur_serveur` pour ce changement seulement, jamais une
+erreur 500 pour tout le lot. La réponse contient **toujours** `objet` (version serveur finale) sauf pour
+une suppression d'objet inconnu (et, forcément, pour un changement refusé sur un uuid que le serveur
+n'a pas). Chaque refus est noté dans `Historique` (`action = "rejet"`, le changement complet dans
+`details`) ; chaque écriture d'une setlist a sa ligne d'historique (avec son `id_changement`) ; chaque
+envoi a une ligne de bilan (`action = "synchro"`).
+1. Validation (type, champs, tailles, propriétaire) → sinon `refuse`.
+2. Ligne connue et `dernier_changement == id_changement` → `applique` avec la révision actuelle, rien
+   n'est écrit (renvoi idempotent). Pour une setlist, un `id_changement` déjà noté dans son historique
+   compte aussi comme déjà appliqué (renvoi après l'écriture d'un autre appareil : pas de seconde copie).
+3. uuid inconnu :
+   - `supprime: true` → `applique`, rien n'est créé ;
+   - type `partie` → `refuse` `objet_efface` ;
+   - un parent référencé n'existe plus (purgé) → `refuse` `parent_efface`, les `donnees` reçues sont
+     copiées dans `Historique.details` ;
+   - un parent est à la corbeille → création avec `supprime=True`, `suppression_directe=False`, dans le
+     lot du parent (la restauration du parent la rendra) ;
+   - sinon création avec l'uuid fourni (y compris une setlist purgée puis modifiée hors ligne).
+   Précisions : une **modification** (`base` non vide ou `base_revision` > 0) d'un uuid inconnu est
+   refusée `objet_efface` : la recréer avec ses seuls champs modifiés perdrait les autres ; la tablette
+   la renvoie en entier comme création (§12.3 règle 4). Une création à qui manque un champ obligatoire
+   (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
+   refusée `changement_invalide`.
+4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
+   révision ni historique. Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
+   sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
+5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
+6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
+   - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
+     modification serveur gagne (`conflit`, la tablette récupère la setlist) ; favori → l'état reçu
+     s'applique ; choix de partie et lecture → la date la plus récente gagne.
+   - **Modification reçue sur une ligne supprimée** : si la suppression était en cascade
+     (`suppression_directe=False`), la modification s'applique et la ligne reste dans la corbeille avec
+     son lot ; si elle était directe : annotation → la suppression gagne (`conflit`) ; setlist → la
+     setlist sort de la corbeille avec la ligne d'historique « restaurée par une modification de
+     <appareil> » ; favori, choix, lecture → l'état reçu s'applique ; **partie → comme une cascade** :
+     les réglages reçus sont fusionnés (par page) sur la ligne supprimée et la partie reste à la
+     corbeille avec tout son lot. Une tablette ou le lecteur web ne sort jamais une partie de la
+     corbeille (§6.4.1) : la sortir seule laisserait ses annotations dans un lot sans tête, introuvables ;
+     seule `corbeille.restaurer()` la rend, avec ses annotations et les réglages gardés. La réponse est
+     alors `applique`, avec l'objet `supprime: true` et le message « La partie … est à la corbeille : la
+     modification est gardée avec elle et reviendra si on la restaure. » ; le lecteur web ne doit pas
+     reprendre la révision d'une pierre tombale comme base d'un nouvel envoi (il annonce que la partie a
+     été mise à la corbeille). `corbeille.tete_du_lot(lot)` donne la ligne supprimée directement d'un lot ;
+     le banc vérifie qu'une annotation supprimée en cascade a toujours une tête de lot à la corbeille.
+   - **Modification contre modification : fusion par champ** (par page pour `pages`). Pour chaque champ
+     reçu : si la valeur serveur est égale à la base → appliquer ; si elle est égale à la valeur reçue →
+     rien ; sinon (y compris un champ reçu sans base, création rejouée) conflit sur ce champ : la date
+     la plus récente (§6.4.4, comparée à `modifie_le_contenu`) gagne ; égalité → le serveur garde la
+     sienne. Favori : pas de conflit, l'état
+     reçu s'applique.
+   - Le perdant est noté dans `Historique` (`action = "conflit"`, les deux versions dans `details`).
+   - **Setlist** : s'il y a eu un champ en conflit, la version perdante complète est recréée comme une
+     nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
+     nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
+     qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
+     la dernière ligne « creer » ou « modifier » de l'historique, lue avant toute trace du changement
+     en cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
+     l'auteur d'une version ; `setlists.auteur_version`). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     au lieu de `parent_efface`.
+7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
+   (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu
+   sur tous ses champs n'écrit que `dernier_changement` (nouvelle révision, contenu inchangé), pour que
+   son renvoi soit reconnu à l'étape 2.
+   Statut `conflit` si au moins un champ reçu a perdu ou si la suppression reçue a été refusée ; sinon
+   `applique`.
+
+**6.4.4 Date d'un changement.** La tablette envoie `age_ms` = `SystemClock.elapsedRealtime()` à l'envoi
+moins sa valeur au moment de la modification, seulement si `Settings.Global.BOOT_COUNT` n'a pas changé
+entre les deux. Date = `maintenant_serveur − age_ms`. Sans `age_ms` : `modifie_le + (maintenant_serveur −
+horloge_envoi)`. Résultat plafonné à `maintenant_serveur`. Chaque envoi enregistre
+`Appareil.decalage_horloge_s = maintenant_serveur − horloge_envoi` ; la page Tablettes avertit au-delà
+de 120 s.
+
+Cas de test (`contrats/synchro/`) : renvoi d'un changement déjà appliqué ; modification locale pendant
+l'envoi ; version d'un autre appareil tirée sur une ligne en attente (le serveur fusionne ou répond
+« conflit ») ; deux setlists modifiées hors ligne sur deux tablettes ; annotation créée sur une partie
+mise à la corbeille entre-temps ; annotation sur une partie purgée.
+
+### 6.5 Époque (restauration de la base)
+
+`Reglage("epoque")` (uuid4) est tiré à l'installation et **remplacé** par chaque restauration de
+sauvegarde (§10.3). Il figure dans `GET /moi`, l'appairage et chaque tirage. Si la tablette voit une
+époque différente de celle qu'elle a gardée, ou un `revision_serveur` inférieur à son curseur, elle fait
+une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
+
+### 6.6 Appairage et adresses
+
+- Fonctions pures de référence (politique des adresses, normalisation, code, lien du QR, preuve
+  d'identité) : `bibliotheque/appairage.py`, utilisées par le module `synchro` et par la validation de
+  `PARTITIONS_ADRESSES` ; mêmes règles dans le noyau Kotlin.
+- **Code** : 8 caractères Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), tirés par
+  `secrets.choice`, affichés `ABCD-EFGH`. À la saisie : lettres ASCII mises en majuscules, retrait de la
+  liste fermée des espaces et tirets (espace, tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013,
+  U+2014, U+2212 : ceux qu'un clavier ou un correcteur automatique produit), O → 0, I et L → 1 ; il doit
+  rester exactement 8 caractères de l'alphabet. Seul son SHA-256 (hexadécimal minuscule de la forme
+  normalisée) est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule les codes non
+  utilisés du même compte (leur `expire_le` passe à maintenant). Deux tablettes qui envoient le même
+  code en même temps : une seule l'emporte (mise à jour conditionnelle de `utilise`).
+- **Limites** : 5 essais ratés par adresse réelle (`comptes/reseau.py`) et par 10 minutes → 429
+  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés) ; après 20
+  échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés (`expire_le` =
+  maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas une par
+  échec).
+- **Jeton** : `secrets.token_urlsafe(32)`, renvoyé une seule fois ; seul son SHA-256 est gardé.
+- **QR** : `partitions://appairer?v=1&code=ABCDEFGH&adresse=<url encodée>&adresse=<…>` (toutes les
+  adresses de `PARTITIONS_ADRESSES`, dans l'ordre), produit côté serveur en SVG inséré dans la page
+  (bibliothèque `qrcode`, déjà épinglée dans `requirements.txt`, sortie `SvgPathImage`, correction M),
+  jamais par une URL qui contient le code. Le code n'est créé que par un POST (bouton « Afficher un
+  code ») ; la session ne garde que la clé du `CodeAppairage`, jamais le code. La page
+  `synchro:ajouter_tablette` affiche aussi en gros l'adresse locale (la première en `http`) et le
+  code, et un bouton « Ouvrir dans l'appli Partitions » (même lien) pour appairer l'appareil sur lequel
+  elle est ouverte ; elle suit l'appairage en rechargeant `synchro:etat_code` toutes les 3 s (htmx), qui
+  répond 286 (fin du suivi) dès que le code est utilisé ou n'est plus valable. Adresses encodées en pourcent
+  (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`, hexadécimal majuscule). À la lecture : préfixe
+  `partitions://appairer` sans casse (sinon `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`,
+  premier `code` invalide → `code_invalide`, paramètres inconnus ignorés, adresses normalisées, sans
+  doublon, celles que la politique refuse écartées (aucune adresse valable : saisie manuelle). Vecteurs
+  dans `contrats/appairage.json` (format du QR, normalisation du code, calcul de la preuve d'identité).
+- **Politique des adresses** (`noyau`, `PolitiqueAdresses.estAutorisee(url)`) : `https` toujours ;
+  `http` seulement si l'hôte est une IPv4 littérale de 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 ou
+  169.254.0.0/16, ou un nom en `.local`. L'adresse est analysée à la main, sans bibliothèque d'URL (elles
+  divergent sur « 192.168.1 » ou « 0x7f.0.0.1 ») : ASCII visible seulement, ni identifiants, ni
+  paramètres, ni ancre ; IPv4 stricte (sans zéro en tête), un nom dont la dernière étiquette est toute en
+  chiffres est refusé ; port de 1 à 65535 ; jamais d'IPv6 ni de boucle locale en `http`. Une adresse
+  tapée à la main est d'abord normalisée (`http://` ajouté s'il manque, schéma et hôte en minuscules,
+  `/` final retiré). Vecteurs dans `contrats/adresses.json` ; le serveur valide `PARTITIONS_ADRESSES` au
+  démarrage avec les mêmes cas.
+- **Preuve d'identité** : avant d'envoyer le jeton à une adresse `http://`, la tablette appelle
+  `POST /api/v1/identite` avec un défi aléatoire (32 octets en base64 standard : 44 caractères dont un
+  `=` final) et compare, en temps constant, la preuve à son propre calcul : HMAC-SHA256 avec pour clé
+  SHA-256(jeton) en hexadécimal minuscule (les 64 caractères ASCII, ce que le serveur garde) et pour
+  message les 32 octets du défi décodé, rendu en hexadécimal minuscule. Sans concordance, l'adresse est
+  ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
+  adresse **et par réseau** (identifiant du réseau Android actif dans la clé du cache) : en changeant
+  de réseau, la tablette refait la preuve avant d'envoyer le jeton en http, et l'adresse active
+  (`ChoixAdresse`, gardée 15 minutes) est choisie de nouveau.
+- **`/identite` ne répond qu'au réseau de la maison** (`comptes.reseau.est_reseau_local` : demande
+  directe d'une adresse locale, sans aucun en-tête de proxy `X-Forwarded-For`, `X-Real-IP`,
+  `Forwarded`, `X-Forwarded-Proto`) ; sinon 404 « Cet appareil n'est pas connu de ce serveur. », comme
+  un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
+  travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
+  au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
+
+### 6.7 Compatibilité des versions
+
+L'API v1 n'évolue que par **ajouts**. La tablette ignore les champs et les types inconnus
+(`Json { ignoreUnknownKeys = true }`, objet de type inconnu sauté). `version_app_minimale` (dans
+`GET /moi`) : en dessous, la tablette continue de lire hors ligne, suspend la synchro et affiche, hors
+scène, « Mettez à jour l'appli ». `version_app` est le `versionCode` de l'appli (entier, envoyé à
+l'appairage, par `PATCH /moi` et par l'en-tête `X-Version-App`) ; `Reglage("version_app_minimale")`
+vaut 0 par défaut (pas de minimum). En dessous du minimum, le serveur répond 426
+`version_trop_ancienne` sur `GET`/`POST /api/v1/synchro` et `GET`/`POST /api/v1/imports` ; `moi`,
+`application`, les fichiers et le journal restent permis (la tablette peut se mettre à jour et
+signaler ses ennuis). Des réponses de référence figées dans `contrats/api_v1/*.json` sont vérifiées
+par les tests Python (`synchro/tests/test_contrats_api.py` : chaque réponse réelle contient toutes les
+clés de sa référence, avec le même type JSON ; des clés nouvelles sont permises) et `noyau`
+(`reseau/ReponsesApiContratTest.kt` : chaque réponse et chaque corps de requête se lit avec les modèles
+du client, sans qu'aucune valeur ait à être corrigée, et chaque objet du tirage avec sa fiche typée) ;
+le tirage de référence a un objet de chaque type.
+
+## 7. « Ma partie » et périmètre
+
+Fonctions partagées : Python `bibliotheque/correspondance.py`, Kotlin `noyau`, mêmes cas dans
+`contrats/correspondance.json` (égalités comprises).
+
+### 7.1 Correspondance d'une partie et d'un pupitre
+
+Une partie remplacée (`remplacee_par` non nul) ou à la corbeille n'est jamais candidate.
+- **Partie d'instrument** (`partie`, `tablature`, ou tout type avec instrument) : (1) même instrument ;
+  (2) transposition compatible (une transposition vide côté pupitre vaut la `transposition_defaut` de
+  l'instrument ; vide côté partie ou égale) ; (3) pupitre compatible : vide d'un côté, égal, ou contenu
+  dans une partie combinée (« 1 & 2 », « 1+2 », « 1/2 », « I-II » contiennent « 1 » et « 2 ») ;
+  (4) clé compatible (vide d'un côté ou égale).
+- **Grille, lead sheet, paroles sans instrument** : correspondent à tout pupitre si leur transposition
+  est vide ou égale à celle du pupitre (`ut` pour un instrument non transpositeur).
+- Un conducteur n'est jamais « ma partie » automatiquement.
+- Précisions (inscrites aussi dans `contrats/correspondance.json`) : transposition effective d'un
+  pupitre = la sienne, sinon la `transposition_defaut` de son instrument, sinon `ut`. Un pupitre est lu
+  comme un ensemble : « 1 & 2 », « 1+2 », « 1/2 », « 1-2 », « 1, 2 », « 1 et 2 », « I-II » valent
+  {1, 2} ; « 1st », « 2e », « 1er » valent « 1 ». Exact = ensembles égaux ; combiné = celui de la
+  personne strictement contenu dans celui de la partie ; vide = l'un des deux vide ; sinon incompatible.
+- Un `ChoixPartie` qui désigne une partie remplacée mène à sa dernière version (en suivant
+  `remplacee_par`) ; s'il mène à une partie à la corbeille, il est ignoré et l'on passe à l'étape
+  suivante de §7.2.
+
+### 7.2 Résolution de « ma partie » pour l'utilisateur U, l'œuvre O, le contexte E
+
+E = l'ensemble de la setlist, ou du répertoire qu'on parcourt ; null sinon.
+1. `ChoixPartie(U, O, E)` non supprimé → sa partie, ou tacet si `partie` est null.
+2. Sinon, si E n'est pas null, `ChoixPartie(U, O, null)` → idem.
+3. Sinon les règles : pupitres de U dans E ; si E est null, ceux des ensembles de U dont le répertoire
+   contient O, ou à défaut tous ses pupitres. On classe les couples (pupitre, partie) qui correspondent,
+   selon cet ordre (le premier critère qui départage décide) :
+   1. pupitre principal avant les autres ;
+   2. partie d'instrument avant grille, lead sheet et paroles ;
+   3. pupitre exact, puis combiné, puis vide ;
+   4. transposition égale avant vide ;
+   5. clé égale avant vide ;
+   6. `Partie.ordre` croissant ;
+   7. `instrument.ordre` du pupitre croissant, puis uuid du pupitre croissant ;
+   8. uuid de la partie croissant (texte hexadécimal minuscule).
+4. Rien ne correspond : le lecteur n'ouvre **jamais** une autre partie de lui-même. Il affiche « Pas de
+   partie pour <pupitre> » avec la liste des parties de l'œuvre ; un toucher ouvre la partie choisie,
+   « Toujours celle-ci pour ce morceau » crée le `ChoixPartie` (contexte E), « Je ne joue pas ce
+   morceau » crée le `ChoixPartie` tacet.
+
+### 7.3 Périmètre d'une tablette (PDF à télécharger ; `noyau` seulement)
+
+Les **données** (fiches, annotations, setlists…) sont toujours toutes tirées ; seul le téléchargement
+des PDF dépend du périmètre.
+- Œuvres retenues : œuvres au répertoire (statut ≠ `archive`) des ensembles où l'utilisateur a un
+  pupitre ; œuvres des setlists retenues ; favoris. Setlists retenues : non supprimées, dont
+  l'utilisateur est propriétaire, ou d'un ensemble où il a un pupitre, ou sans ensemble ; et parmi
+  elles, celles à venir, sans date, ou datées de moins de 30 jours.
+- `aucun` : rien (téléphone qui sert seulement à scanner).
+- `tout` : toutes les parties non supprimées.
+- `mes_ensembles` : toutes les parties des œuvres retenues.
+- `mes_parties` : dans les œuvres retenues, les parties résolues (§7.2) dans chaque contexte utile
+  (chaque ensemble concerné, chaque setlist retenue, contexte null) ; toutes les autres parties des
+  mêmes instruments que ses pupitres (tous pupitres, toutes transpositions) ; les grilles, lead sheets et
+  paroles ; les parties de ses `ChoixPartie` ; les anciennes versions où il a des annotations ; si
+  `inclure_autre_compte` (défaut vrai), la même chose pour l'autre compte. Si rien ne résulte pour une
+  œuvre : toutes ses parties.
+- Toujours en plus : les partitions « Reçues » de la tablette et les parties ouvertes depuis moins de
+  30 jours.
+
+Le périmètre n'est recalculé qu'après un tirage terminé (`encore = false`), jamais pendant une
+réinitialisation ou une réconciliation. Retrait d'un PDF sorti du périmètre : §12.4.
+
+## 8. Pages web et lecteur web
+
+### 8.1 Préfixes et noms d'URL
+
+Préfixes dans `config/urls.py` : `''` (web), `comptes/`, `import/` (importation), `tablettes/`
+(synchro, pages), `api/v1/` (synchro, API), `lecteur/` et `fichiers/` (lecteur), `mcp`, `oauth/` et
+`.well-known/` (connecteur), `etat/` et `sante/` (exploitation), `aide/` (web).
+
+Noms réservés (chaque module implémente les siens) :
+- `web:accueil`, `web:bibliotheque`, `web:oeuvre` (uuid), `web:partie_remplacer` (uuid),
+  `web:ensembles`, `web:ensemble`, `web:setlists`, `web:setlist`, `web:livret` (uuid setlist, uuid
+  utilisateur), `web:livret_oeuvre` (uuid œuvre, uuid utilisateur), `web:exporter_annote` (uuid partie),
+  `web:feuille_setlist` (uuid), `web:manquants`, `web:reglages`, `web:corbeille`,
+  `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
+  `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist` ou
+  `exporter_annote` terminée, seulement sous `Exports/`) ;
+- `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
+- `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
+  (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
+  `importation:sections` (contenu de la liste, rechargé par htmx), `importation:groupe`,
+  `importation:groupe_terminer` (uuid), `importation:etats` (`?uuid=…`), `importation:page` (uuid,
+  page : `<uuid>/pages/<n>.jpg?largeur=200|400|800|1600[&bande=entete]`), `importation:pdf` (uuid),
+  `importation:enregistrer`, `importation:valider`, `importation:ecarter`, `importation:reprendre`
+  (uuid, POST), `importation:valider_sures` (POST), `importation:chercher_oeuvres` (`?q=`),
+  `importation:parties_oeuvre` (uuid d'œuvre) ;
+- `synchro:tablettes`, `synchro:ajouter_tablette`, `synchro:revoquer` (uuid), `synchro:installer_appli` ;
+  ajoutés par le module synchro : `synchro:etat_code` (`ajouter/etat/`, fragment htmx du suivi de
+  l'appairage), `synchro:renommer` (uuid, POST), `synchro:telecharger_appli` (`installer/partitions.apk`,
+  l'APK pour la première installation, avec la session) ;
+- `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
+- `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
+  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:autoriser`, `connecteur:jeton` ;
+- `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
+
+Branchement (socle) : web, connecteur et exploitation sont branchés à la racine (chaque route écrit son
+préfixe). Espaces de noms réservés sans page : `api` (`api/v1/`, `synchro/urls_api.py`) et `fichiers`
+(`fichiers/`, `lecteur/urls_fichiers.py`). Noms ajoutés par le socle : `web:styles` (`/aide/styles/`,
+référence des composants de la charte), `comptes:changer_mot_de_passe`, `comptes:reinitialiser` (pk du
+compte, POST). Chaque nom réservé mène à la page provisoire « Bientôt disponible »
+(`web.vues_socle.bientot`) jusqu'à ce que son module le remplace ; `web/tests/test_adresses.py` vérifie
+noms et préfixes (la page provisoire n'est attendue que pour les noms encore branchés sur `bientot`).
+
+### 8.2 Règles communes
+
+- Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
+  Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
+  `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
+  tactiles ≥ 44 px). Pages lisibles dès 375 px de large (test Playwright iPhone sur la page de dépôt).
+- `/lecteur/api/*` et `/fichiers/*` demandent une session ; toute méthode autre que GET exige
+  l'en-tête `X-CSRFToken`. Ils ne redirigent jamais : sans session, 401 JSON
+  `{"erreur": "session_expiree"}` ; CSRF invalide, 403 JSON `csrf_invalide`. Ordre des contrôles
+  (décorateur `lecteur.views.api_session`) : session (401), méthode (405), CSRF (403) ; base occupée
+  (`database is locked`) → 503 `serveur_occupe` avec `Retry-After: 5`.
+- **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
+  sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
+  clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
+  n'existe). `comptes:comptes` ajoute le second compte (identifiant, nom affiché, couleur, mot de passe
+  provisoire à changer à la première connexion) ; deux comptes au maximum, mêmes droits. Mot de passe
+  oublié : l'autre compte le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
+  <identifiant>` lancé par le Planificateur de tâches (documenté).
+- **Dépôt web** : la page envoie un fichier par requête (au plus 3 à la fois, en JavaScript), avec la
+  case « Ces photos forment une seule partition » (import groupé : `POST import/groupe/` → uuid, puis
+  chaque fichier avec `groupe=<uuid>`, puis `POST import/groupe/<uuid>/terminer`). Les adresses de
+  l'import appelées en JavaScript (`Accept: application/json`) répondent `{"import": {...}}` (201 à la
+  création, 200 pour un envoi rejoué ou ajouté à un groupe) ou `{"message": "…"}` avec le statut (415
+  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
+  422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
+  JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
+- **Aide intégrée** : source unique `aide/*.md` (sujets : demarrer, importer, verifier, formations,
+  setlists, tablettes, pedale, scene, tablette-cassee, ipad, sauvegardes, probleme), servie par
+  `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne).
+- **Composants communs** (socle) : la page `/aide/styles/` montre chaque composant avec ses classes
+  (`.bouton`, `.carte`, `.liste`, `.badge`, `.alerte`, `.vide`, `.tableau`, `dialog.dialogue`,
+  `.zone-depot`, `.grille-miniatures`…). Icônes : `{% icone "nom" taille titre="…" %}` (disponible
+  sans `{% load %}`), sprite `web/icones.html` ; filtres `taille_lisible` et `duree`. Formulaires :
+  `{% include "web/_formulaire.html" with formulaire=form %}`. JavaScript `web/partitions.js` :
+  `Partitions.requete(url, {methode, donnees, formulaire})` (fetch avec `X-CSRFToken`, renvoie le JSON,
+  lève `Partitions.ErreurRequete`), `Partitions.message(texte, niveau)`,
+  `Partitions.confirmer(texte, {titre, bouton, danger})` (promesse d'un booléen) ;
+  attributs `data-confirmer` (formulaires), `data-ouvrir-dialogue`/`data-fermer-dialogue`,
+  `data-fermer-message`, `data-zone-depot`, `data-triable` (Sortable, poignée `.poignee`, événement
+  `partitions:ordre`). htmx 2.0.11 et Sortable 1.15.7 sont fournis dans `web/static/web/vendor/`
+  (aucun CDN) ; htmx envoie le jeton CSRF par `hx-headers` sur `<body>`.
+- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
+  qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
+  les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
+  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris), relus avec
+  `formulaire[nom].initial` / `changed_data`. La fonction partagée n'écrit que les champs que la personne
+  a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et `parties.modifier_partie(partie,
+  champs, …, base=…)` (§9). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
+  personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
+  (attribut `version_gardee` de la setlist renvoyée, à annoncer : « La setlist avait été modifiée
+  entre-temps ; l'autre version est gardée dans « … » ») ; pour une partie, elle est notée dans
+  l'historique (« conflit »). Seuls les champs modifiés sont enregistrés (`save(update_fields=…)`),
+  jamais `pages`.
+- **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
+  technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
+  `.txt` de `_erreurs/`.
+
+### 8.3 Pages particulières
+
+- **Tableau de bord** (`web:accueil`) : carte « Pour bien démarrer », calculée et cachée quand tout est
+  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la tablette
+  ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette ;
+  5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
+  (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
+  la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
+- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre ; pour chacun des deux comptes, la partie
+  trouvée (§7.2) de chaque élément et les manques ; l'état de chaque tablette (« prête » ou « N fichiers
+  manquants », d'après `Appareil.etat`) ; durée totale et durée cumulée (somme des `duree_secondes`).
+- **Livret** (`web:livret`, tâche `livret_setlist`) : pour un compte, dans l'ordre de la setlist : une
+  page sommaire (avec liens), puis la partie trouvée de chaque élément, avec la rotation appliquée mais
+  pas le rognage, et ses annotations (case cochée par défaut ; liens de saut exclus). Dans la marge haute
+  de chaque page, l'en-tête « 3/14 · Titre · Trompette en Sib 2 · p. 1/2 ». Une page « Tacet : Titre »,
+  « Pas de partie : Titre » ou « Entracte » pour chaque élément sans partie. Rangé dans
+  `Exports/Livrets/<date> <titre> - <compte>.pdf` et téléchargeable. Le livret est aussi la solution
+  hors ligne de l'iPad et de l'iPhone (ouvert dans Fichiers ou Livres) et la liasse papier de secours.
+  Même bouton sur une œuvre (ma partie de l'œuvre).
+  Les pages `web:livret`, `web:livret_oeuvre` et `web:exporter_annote` montrent les dernières
+  fabrications (rechargées par htmx tant qu'une tâche avance) ; `POST` planifie la tâche (priorité 3,
+  pas de doublon tant qu'une tâche du même objet et du même compte attend). Paramètres :
+  `livret_setlist` `{"setlist"|"oeuvre": uuid, "utilisateur": pk, "annotations": bool, "par": pk}`,
+  `exporter_annote` `{"partie": uuid, "utilisateur": pk, "par": pk}` ; résultat
+  `{"chemin": "Exports/…", "resume": "…"}`, écrit par `fichiers.ecrire_nouveau` (jamais d'écrasement).
+  Mise en page (`web/pdf/`) : chaque page copiée sans perte (`merge_transformed_page` de pypdf, liens
+  et annotations PDF d'origine retirés), dans l'ordre naturel des pages, rotation appliquée, mise à
+  l'échelle dans une feuille A4 portrait (paysage si la page tournée est plus large que haute) ; les
+  annotations du compte sont dessinées par-dessus (reportlab), dans le repère du §5.5. Un fichier
+  absent donne une page « Partition manquante : Titre » ; un élément `pause` ou `texte` une page avec
+  son texte. **Export annoté** : même mise en page pour une seule partie, sans sommaire, dans
+  `Exports/Annotés/`.
+- **Feuille de setlist** (`web:feuille_setlist`) : une seule page A4, police d'au moins 24 pt : n°,
+  titre, tonalité, tempo, durée, « → enchaîner », notes. Fabriquée à la demande et envoyée au
+  navigateur (rien n'est écrit sur le NAS) ; une longue setlist passe sur deux colonnes, puis une ligne
+  par morceau, sans descendre sous 24 pt (au-delà : « … et N de plus »).
+- **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
+  étiquettes, sans accents), filtres formation, statut au répertoire, instrument, genre, « où j'ai une
+  partie », favoris, corbeille exclue ; tris titre, compositeur, derniers ajouts, durée ; 48 œuvres par
+  page ; vignette de la première page de ma partie (`/fichiers/<sha256>/pages/0.jpg?largeur=400`,
+  servie par le module lecteur).
+- **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
+  sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
+  liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est
+  échappé.
+- **Il me manque** (`web:manquants`) : œuvres du répertoire actuel et des setlists à venir sans partie
+  qui corresponde à un pupitre de la personne connectée : c'est la liste de numérisation.
+- **État** (`exploitation:etat`) : dernière sauvegarde et sa vérification, dernière vérification de la
+  bibliothèque, âge du signe de vie du worker, tâches en erreur, espace libre du volume
+  (`shutil.disk_usage('/bibliotheque')`). Ses boutons envoient un `POST` à la même adresse :
+  `action=verifier` (tâche `verification`, priorité 3), `action=sauvegarder` (tâche `sauvegarde`,
+  priorité 8), `action=relancer` avec `tache=<pk>` (tâche en erreur) ; une tâche déjà en attente ou en
+  cours du même type n'est pas dédoublée. Pas de nom d'URL supplémentaire.
+- **Sauvegardes** (`exploitation:sauvegardes`) : liste des sauvegardes (lue dans
+  `Reglage("inventaire_sauvegardes")`, l'app ne voyant pas `/sauvegardes`) et la commande exacte à copier
+  dans le Planificateur de tâches pour en restaurer une (§10.3) ; `POST action=sauvegarder` comme
+  ci-dessus.
+- **Imports** (`importation:liste`) : sections « À vérifier » (avec « Valider les imports sûrs (N) »),
+  « En cours » (avancement de l'analyse, copies de dossiers), « Erreurs » (vérifier à la main si le
+  PDF s'ouvre, relancer l'analyse, écarter) et « Derniers imports traités » (30 jours) ; rechargée
+  toutes les 3 s tant que quelque chose avance.
+- **Vérification** (`importation:verifier`, `importation/static/importation/verification.js`) : les
+  pages dans l'ordre, regroupées par partie ; une bande d'en-tête agrandie au début de chaque partie,
+  les miniatures de toutes les pages, un bouton ✂ entre deux pages pour couper ou réunir, les pages
+  ignorées en bandeau ; pour chaque partie : instrument (liste filtrable, synonymes compris), pupitre,
+  transposition, clé, type, tonalité, œuvre (existante, proposée ou nouvelle), libellé (le libellé
+  automatique en exemple, `importation/static/importation/libelles.js` passe `contrats/libelles.json`),
+  « nouvelle version d'une partie existante » ; enregistrement automatique ; raccourcis J/K, N, I, P,
+  T, X, R, C, ?, Ctrl+Entrée (valider et passer au suivant).
+
+### 8.4 Lecteur web
+
+- Lecture en ligne seulement (iPad, ordinateur) : mêmes thèmes, mêmes règles d'affichage (§5.3), ordre
+  de lecture, demi-page, pédale/clavier, annotations des deux comptes affichées, annotation simple au
+  stylet ou à la souris. Le mode hors ligne est assuré par le **livret** (§8.3), pas par un service
+  worker (qui exigerait HTTPS et que Safari efface).
+- Lecture des annotations : `GET /lecteur/api/annotations?partie=<uuid>` (objets au format §6.2,
+  révision comprise). Écriture : `POST /lecteur/api/synchro` accepte **exactement** le corps et renvoie
+  exactement la réponse de `POST /api/v1/synchro` (§6.4), et appelle la même fonction. Le JavaScript
+  ne tient un changement pour enregistré qu'après avoir lu le statut `applique` ou `conflit` ; les
+  changements non acquittés restent dans IndexedDB, repartent au retour du réseau, et un bandeau en
+  affiche le nombre. Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
+  seule »).
+- PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
+  `/fichiers/<sha256>/pages/<n>.jpg`.
+
+Précisions (module lecteur) :
+- **Adresses** : `lecteur:partie` et `lecteur:setlist` (session ; sinon redirection vers la
+  connexion comme les autres pages ; 404 pour un objet inconnu ou à la corbeille) ; `lecteur:api_annotations`,
+  `lecteur:api_synchro` ; ressources `lecteur:symboles` (`/lecteur/ressources/symboles.json` :
+  `{"symboles": {nom: [chemins SVG « d »]}}` lus dans `contrats/symboles/`) et `lecteur:police`
+  (`contrats/polices/NotoSans-Regular.ttf`) ; `fichiers:pdf` et `fichiers:miniature`
+  (`?largeur=200|400|800|1600`, 400 par défaut ; autre largeur 400, page absente 404, fichier absent
+  du disque 503 `fichier_indisponible`). La page est autonome (pas le gabarit de base, plein écran) ;
+  sa configuration (parties, position de lecture, comptes, adresses, erreurs du contrat) est écrite en
+  JSON dans `<script id="config-lecteur">`.
+- **`GET /lecteur/api/annotations?partie=<uuid>`** → `{"partie", "revision", "objets"}` : les
+  annotations non supprimées **des deux comptes** (`echanges.serialiser`, format §6.2), par révision
+  croissante ; `revision` = compteur global lu avant les objets ; 400 uuid illisible, 404 partie
+  inconnue (`{"message"}`). **`POST /lecteur/api/synchro`** : corps de plus de 1 Mo ou plus de 200
+  changements → 413 `requete_trop_grosse` ; JSON illisible → 400 `{"message"}` ;
+  `appliquer_changements(via="web", appareil=None)`.
+- **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
+  `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
+  `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
+  `annotations.mjs`, `file_envoi.mjs`, `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
+  Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
+  `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
+- **Rendu** : chaque page est rendue par pdf.js dans un canevas à la densité de l'écran (au plus 2,
+  au plus 8 mégapixels par canevas), rognage et rotation dans la matrice de rendu (§5.3) ; cache des
+  8 derniers canevas et des 4 derniers documents ; l'écran suivant est préparé à l'avance et
+  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt.
+- **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
+  rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
+  sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
+  (43, 45, 48) / (226, 226, 226), noir (0, 0, 0) / (255, 255, 255) ; contraste élevé : seuil d'Otsu
+  sur une copie de 256 px, gain 16. Avec anthracite et noir, le calque des annotations est inversé
+  (`invert(1) hue-rotate(180deg)`), pour garder l'encre claire sur fond sombre et les teintes.
+- **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
+  point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
+  (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
+  gomme (ses propres annotations seulement), texte ; au stylet (Pointer Events, Apple Pencil,
+  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »),
+  et la paume est ignorée pendant qu'un stylet écrit. Les traits sont simplifiés (Douglas-Peucker,
+  0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
+  « Annotations de l'autre compte »), jamais modifiables.
+- **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
+  index `compte`), lots d'au plus 200 changements et 900 Kio ; `age_ms` n'est envoyé que s'il a été
+  mesuré dans la même page (`performance.now()`), sinon le serveur prend l'heure de réception ;
+  réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
+  reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
+  tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
+  (échec réseau), sondage toutes les 15 s.
+- **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
+  Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
+  Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
+  répétition automatique ignorée. Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
+  ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
+  `partie` avec `base`). Hors setlist,
+  la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
+  partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
+  titre du morceau s'y ajoute 4 s à chaque changement. L'écran reste allumé par l'API Wake Lock
+  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist devient la page
+  « Partition reçue sur une autre tablette, pas encore rangée » (le web ne lit pas les imports en
+  attente).
+- **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
+  lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
+  `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
+  identifiants fixes dans `e2e/lecteur-donnees.json`. `npx playwright test` dans `e2e/` (Chromium
+  ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
+
+## 9. Fonctions partagées (seul point d'entrée des écritures)
+
+```python
+# bibliotheque/historique.py
+tracer(action, objet, *, par, via, resume, details=None, appareil=None)
+# bibliotheque/corbeille.py
+mettre_a_la_corbeille(objet, *, par, via, appareil=None) -> lot ; restaurer(objet, *, par, via, appareil=None) -> n
+vider_corbeille(*, par, lots=None) -> {"lignes", "fichiers", "seuil"} ; lots_a_vider()   # tâche « vider_corbeille »
+tete_du_lot(lot) -> objet ou None   # la ligne mise directement à la corbeille (celle que restaurer() reçoit)
+# bibliotheque/revisions.py
+prochaine() ; enregistrer_tous(objets)
+# bibliotheque/echanges.py
+tirer(depuis, limite, complet=False) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
+serialiser(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
+# bibliotheque/fichiers.py
+ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
+deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
+copier(src_absolu, dst_rel) ; parcourir(racine, *, extensions=None) ; NOMS_IGNORES ; §3.2 et §3.6
+# bibliotheque/miniatures.py   cache <DONNEES>/cache/miniatures/<sha[:2]>/<sha>/<page>-<largeur>.jpg
+miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600} ; page 0 = première
+                                        # lève Fichier.DoesNotExist, PageIntrouvable, ValueError
+# synchro/fichiers.py   (seul service des fichiers, lecture seule du disque ; API v1 et lecteur web)
+servir_fichier(request, sha256) ; servir_miniature(request, sha256, page)   # §6.1, après le contrôle d'accès
+# synchro/erreurs.py
+reponse_erreur(code, *, cause="", entetes=None, niveau=INFO)   # erreur JSON de contrats/erreurs.json
+erreurs_contrat()                       # toute la liste fermée (réponses et refus par changement)
+# bibliotheque/taches.py
+planifier(type, parametres, priorite=5)
+@gestionnaire("type")                   # dans <app>/taches.py ; gestionnaire_de(type) pour le worker
+# bibliotheque/correspondance.py
+correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
+# bibliotheque/setlists.py
+enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
+instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
+remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
+# bibliotheque/parties.py
+remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
+modifier_partie(partie, champs, *, par, via, base=None, appareil=None) -> [champs modifiés]   # fiche ; §8.2
+# importation/services.py
+recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
+valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
+creer_groupe(*, source, utilisateur) ; terminer_groupe(imp, *, par)       # import groupé de photos
+enregistrer_proposition(imp, proposition, *, par, via)                     # vérification (web, Claude)
+demander_validation(imp, proposition, *, par, via) -> Tache              # côté app : tâche valider_import
+reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
+traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
+# importation/depot.py et importation/dossier.py (worker)
+examiner_depot() ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
+planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
+```
+
+Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
+le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists` et `parties`. Chaque fonction trace dans l'historique
+(qui, quand, d'où). Le web, l'API, le lecteur web, le
+connecteur et le worker n'écrivent que par elles.
+
+## 10. Worker et tâches
+
+### 10.1 Boucle (`exploitation/worker.py`)
+
+- Toutes les 5 s, prend la `Tache` en attente de plus haute priorité ; toutes les 10 s, regarde
+  `À importer/` (§3.4, `importation.depot.examiner_depot()`). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
+  à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
+- Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
+  `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
+  (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire déclaré dans
+  `bibliotheque/corbeille.py`, §4.0.5).
+- `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
+  chaque fichier sous `Bibliothèque/`, d'état `ok`, utilisé par une partie active (ni à la corbeille, ni
+  remplacée) d'une œuvre active ; nom donné par la première de ces parties (ordre de l'œuvre). Par
+  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place, ou
+  à sa place avec un suffixe « (n) », ne bouge pas (tâche relançable) ; les dossiers vidés restent ;
+  trace `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
+  modifiés, ou un champ de la partie qui change son libellé affiché ; une seule tâche en attente), par
+  le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé (§10.4).
+- Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
+  visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
+  d'abord si un `Fichier` de même empreinte existe déjà).
+- Au démarrage : les tâches `en_cours` repassent en `attente` (« interrompue par un redémarrage », sans
+  compter comme une tentative) ; ses propres fichiers `*.partitions-partiel` sont supprimés sous
+  `/bibliotheque` et `/sauvegardes` (ce motif seulement) ; contrôle que `tesseract --list-langs`
+  contient fra, eng, deu, ita, spa et osd.
+- Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche.
+- À chaque tour, si la base contient une migration inconnue de son code (base plus récente que le
+  worker), il ne prend plus de tâche et attend d'être remplacé.
+- Signe de vie : il touche `/tmp/partitions-signe-de-vie` toutes les 30 s (chemin modifiable par
+  `PARTITIONS_FICHIER_SIGNE_DE_VIE`, pour les essais) et écrit son état dans la base.
+- Réglages tenus par le worker (`Reglage`, JSON, lus par la page État) : `etat_worker` (démarrage,
+  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations),
+  `planification_worker` (dernier lancement de chaque tâche du jour), `inventaire_sauvegardes` (liste des
+  sauvegardes et résultat de leur vérification), `etat_verification` (problèmes déjà signalés).
+- Dossier de dépôt : la boucle appelle `importation.depot.examiner_depot()` (§3.4), qui déplace chaque
+  fichier stable dans `Originaux/` (ou dans `_erreurs/` avec son `.txt`) et crée l'`Import`. Un fichier
+  qui a provoqué une erreur imprévue est mis de côté jusqu'à ce qu'il change (ou jusqu'au redémarrage du
+  worker) : il n'est pas réessayé toutes les 10 s.
+- **Serveur interne** (port 8001, réseau des conteneurs seulement, aucun `ports:`) :
+  `GET /explorer?chemin=` (sous-dossiers et nombre de PDF, refus en dehors de `/nas`), appelé par l'app
+  avec l'en-tête `X-Jeton-Interne` (repris de `coeur/serveur_interne.py` et `coeur/worker_client.py` de
+  triphotos). `importer_dossier` lit sous `/nas/…` et **copie** dans `Originaux/`. Le serveur interne
+  (`exploitation/serveur_interne.py`) vérifie le jeton puis répond avec
+  `importation.dossier.reponse_explorer(chemin)` : 200 `{"chemin", "parent", "dossiers":
+  [{"nom", "chemin", "nb_fichiers", "complet"}], "fichiers": [{"nom", "taille"}] (50 au plus),
+  "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
+  racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
+  `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus) ; 403 sans
+  le bon jeton. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
+  `exploitation.client_worker.explorer(chemin)` (connexion directe, jamais par un proxy ; lève
+  `WorkerInjoignable` ou `RefusDuWorker`). Sur un poste de développement sans
+  `PARTITIONS_JETON_INTERNE`, l'app explore directement. En développement : `manage.py worker
+  --port-interne <port>`.
+
+### 10.2 Sauvegarde
+
+`sqlite3.connect(base).backup(copie)` (une seule transaction de lecture pour le comptage et la copie) vers
+un fichier de `<DONNEES>/tmp/`, passé en `journal_mode=DELETE` ; puis `PRAGMA integrity_check` doit
+répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement la copie est écrite par
+`fichiers.ecrire_nouveau` (partiel caché, `fsync`, `os.link`, §3.2) sous
+`partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`, avec à côté `partitions_base_….json` (`sauvegarde`,
+`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; les
+14 plus récentes sont gardées (§3.6). La sauvegarde est aussitôt restaurée à l'essai dans
+`<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
+Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
+
+### 10.3 Restauration
+
+Uniquement par la commande `python manage.py restaurer_sauvegarde <fichier> [--forcer]`, conteneurs
+arrêtés, lancée depuis le Planificateur de tâches ; la page `exploitation:sauvegardes` donne la ligne
+exacte (`sauvegardes.commande_restauration(nom)`) : `cd /volume1/docker/partitions && { docker compose
+stop app worker && docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde
+"<fichier>" ; docker compose up -d ; } > restauration.log 2>&1`. Elle attend d'abord que le worker soit
+arrêté (`etat_worker.arrete_le`), vérifie la sauvegarde choisie (restauration d'essai), refuse une
+sauvegarde qui contient une migration inconnue du code, sauvegarde d'abord la base actuelle (§10.2 ;
+`--forcer` passe outre si la base actuelle est illisible), puis **recopie la sauvegarde dans la base par
+l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
+son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
+l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
+présente sur une tablette.
+
+### 10.4 Vérification quotidienne
+
+Chaque `Fichier` existe et a la bonne empreinte (sinon `etat` = `manquant` ou `altere`, signalé). Un
+fichier manquant est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis comparé
+par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis à
+jour et tracé. Les originaux (`Import.originaux`) sont vérifiés de la même façon. Puis l'index CSV est
+régénéré (`remplacer_index()`, §3.2).
+
+## 11. Conteneurs et installation
+
+### 11.1 Sur le NAS
+
+`/volume1/docker/partitions/` contient `docker-compose.yml`, `.env` (droits 0600), `installation.log`,
+`donnees/` (base SQLite, sur le disque local, jamais sur un partage réseau) et `sauvegardes/`.
+
+Commande du Planificateur de tâches (utilisateur root), à blanc puis réelle (avec `--appliquer && docker
+compose up -d`) :
+
+```
+mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "<dossier>" --partages "<p1>,<p2>" --adresses "https://partitions.<domaine>,http://<IP du NAS>:8050" ; } > installation.log 2>&1
+```
+
+`preparer-installation` (`serveur/exploitation/preparer_installation.py`, sans Django, sur le modèle de
+triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que les dossiers existent
+(NFC/NFD acceptés) ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
+(`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
+bibliothèque ou dans le dossier de l'appli (un partage absent n'est qu'une remarque) ; refuse les
+chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les
+tablettes refuseraient (§6.6 : la fonction `bibliotheque.appairage.adresse_autorisee`, sans Django, est
+appelée telle quelle, et un test passe `contrats/adresses.json`) ; lit PUID/PGID sur le dossier
+de la bibliothèque (`stat().st_uid/st_gid`) ; tire les secrets (gardés s'ils existent, comme les clés
+inconnues du `.env`) ; écrit `.env` (créé en 0600) et `docker-compose.yml` ; crée `donnees/` et
+`sauvegardes/` (ce dernier redonné à PUID:PGID). Une erreur sort par « ERREUR : … » et le code 2.
+
+### 11.2 `docker-compose.yml` (écrit par l'installation)
+
+Services `app` (`container_name: partitions-app`) et `worker` (`container_name: partitions-worker`) :
+même image, `restart: unless-stopped`, `env_file: .env`, étiquette
+`com.centurylinklabs.watchtower.scope=gestion-locative`, `user: "0:0"` (ils partagent la même base
+SQLite : même utilisateur obligatoire ; les fichiers écrits sont redonnés à PUID:PGID, §3.2).
+
+| | `partitions-app` | `partitions-worker` |
+| --- | --- | --- |
+| `command` | `["app"]` | `["worker"]` |
+| ports | `8050:8000` | aucun (8001 interne) |
+| volumes | `./donnees:/donnees`, `"<bibliothèque>:/bibliotheque:ro"` | `./donnees:/donnees`, `"<bibliothèque>:/bibliotheque"`, `./sauvegardes:/sauvegardes`, chaque partage `"<p>:/nas<p>:ro"` |
+| santé | `python /app/sante_app.py` (`GET http://127.0.0.1:8000/sante/`) | `python /app/sante_worker.py` (signe de vie < 180 s) |
+| ressources | `mem_limit: 768m` | `mem_limit: 1536m`, `cpu_shares: 256`, `environment: OMP_THREAD_LIMIT=1` |
+
+Les deux montent le **même dossier** `donnees/` (pas le seul fichier), pour partager `base.sqlite3-wal`
+et `-shm`. Clés du `.env` : celles du §2.1.
+
+### 11.3 Entrée Docker (`docker/docker-entrypoint.sh`)
+
+- `app` : `python manage.py migrate --noinput`, puis
+  `gunicorn config.wsgi:application --no-control-socket --bind 0.0.0.0:8000 --worker-class gthread
+  --workers 2 --threads 8 --timeout 120 --access-logfile - --error-logfile -`.
+- `worker` : `python manage.py attendre_base --migrations` (boucle tant que le plan de migrations n'est
+  pas vide ; copie de triphotos ; jamais de `migrate`), puis `ionice -c3 nice -n10 python manage.py
+  worker` (sans `ionice` s'il n'est pas permis).
+- `preparer-installation` : `python /app/exploitation/preparer_installation.py "$@"`.
+- Tout autre premier argument est exécuté tel quel (`exec "$@"`), ce qui permet
+  `docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde …`.
+- `/sante/` (`exploitation:sante`, sans connexion) : `{"base": "ok", "version": BUILD_VERSION}`, 200 ou 503.
+
+### 11.4 Essai sur « faux NAS » (CI)
+
+`ci/essai_integration.sh` lance l'installation à blanc puis réelle dans un faux `/volume1`, démarre les
+conteneurs, et vérifie : santé des deux ; une écriture de l'app dans `/bibliotheque` échoue ; une
+écriture sous `/nas` échoue ; l'app ne voit pas `/nas` ; un fichier créé par le worker appartient à
+PUID:PGID ; un PDF déposé dans `À importer/` arrive dans « À vérifier ». En plus : contenu de l'image
+(dossiers interdits absents, langues de Tesseract, APK), refus d'une racine de partage, étiquettes
+Watchtower, explorateur avec et sans jeton, rattrapage des tâches du jour, sauvegarde manuelle,
+restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation.
+
+## 12. Appli Android
+
+### 12.1 Identité, versions, structure (définitives)
+
+- `namespace` et `applicationId` = `fr.partitions.lecteur` (ne change jamais).
+- **Signature** : une clé de publication unique, créée une fois par Mathias (`keytool -genkeypair -v
+  -keystore partitions.jks -alias partitions -keyalg RSA -keysize 4096 -validity 36500`, étapes dans
+  `docs/installation`), stockée dans les secrets GitHub `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_MDP`,
+  `ANDROID_CLE_ALIAS`, `ANDROID_CLE_MDP`, avec une copie dans son gestionnaire de mots de passe.
+  `signingConfigs.release` lit ces variables. Sur `main`, la CI échoue si l'une manque : jamais d'APK
+  signé debug dans l'image. Sur les autres branches : build debug avec `applicationIdSuffix = ".essai"`.
+  La CI vérifie par `apksigner verify --print-certs` que l'empreinte SHA-256 du certificat est celle de
+  `android/certificat-attendu.txt` (ajouté une fois la clé créée ; la ligne `SHA256: …` de `keytool -list
+  -v` ou l'empreinte seule, deux-points et casse indifférents ; s'il manque, simple avertissement).
+  Contrat d'environnement entre la CI et Gradle : `ANDROID_KEYSTORE_FICHIER` (chemin du fichier de clés
+  décodé dans `$RUNNER_TEMP`), `ANDROID_KEYSTORE_MDP`, `ANDROID_CLE_ALIAS`, `ANDROID_CLE_MDP`,
+  `PARTITIONS_VERSION_CODE`, `PARTITIONS_VERSION_NOM` ; sans les secrets (hors `main`), la CI construit
+  `assembleDebug`. La CI refuse aussi `fallbackToDestructiveMigration` dans `android/`.
+- `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
+  produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
+  dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.
+- Versions figées dans `android/gradle/libs.versions.toml` (validées par un projet d'essai complet :
+  compilation, tests Robolectric et Roborazzi, APK signé) : Gradle 9.9.4 (wrapper avec
+  `distributionSha256Sum`), AGP 9.5.3, Kotlin 2.5.0, KSP 2.3.16, Room 3.0.3 (`androidx.room3`,
+  `room3-runtime`, plugin `androidx.room3`), OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
+  1.11.0, Robolectric 4.18.1. `minSdk = 28`, `targetSdk = 36`, **`compileSdk` 37.2** écrit
+  `compileSdk { version = release(37) { minorApiLevel = 2 } }` (obligatoire pour Compose BOM 2026.12,
+  core 1.20, lifecycle 2.11, navigation 2.10 et OkHttp 5.5 ; les tests Robolectric tournent sur
+  l'API 36). Monter `targetSdk` seulement quand l'AGP et le Robolectric figés prennent en charge la
+  version suivante. JDK 21 ; le module `noyau` produit du bytecode 17. `local.properties` n'est jamais
+  commité. Bibliothèques : Jetpack Compose (Material 3), Room, WorkManager, DataStore, OkHttp,
+  kotlinx.serialization, `android.graphics.pdf.PdfRenderer`, CameraX, ML Kit `barcode-scanning` et
+  `face-detection` (modèles embarqués, sans services Google), `play-services-mlkit-document-scanner`
+  (utilisé seulement si les services Google sont là), `androidx.ink:ink-authoring` 1.0.0, SDK Onyx (§12.8),
+  `org.lsposed.hiddenapibypass:hiddenapibypass`.
+- **Une seule activité**, déclarée avec `android:configChanges="orientation|screenSize|screenLayout|
+  smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"` (la connexion d'une pédale
+  Bluetooth ne recrée rien). La `SessionLecture` (MoteurPdf, caches, position) vit dans le scope de
+  l'application. Aucun `android:screenOrientation` : le mode deux pages se choisit selon la largeur. Bord
+  à bord : barres d'outils dans `WindowInsets.safeDrawing`.
+- `res/xml/network_security_config.xml` = `<network-security-config><base-config
+  cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors>
+  </base-config></network-security-config>`, référencé par `android:networkSecurityConfig` ; la sécurité
+  vient de `PolitiqueAdresses` et de la preuve d'identité (§6.6).
+
+### 12.2 `noyau` (Kotlin JVM, sans Android)
+
+Modèles §6.2 ; client API (OkHttp) ; `PolitiqueAdresses` et choix d'adresse (d'abord la dernière qui a
+marché, `connectTimeout` 3 s pour une adresse locale, 10 s pour https, adresse active gardée 15 min) ;
+moteur de synchro (§12.3) ; interface `Depot` (stockage) ; correspondance « ma partie » et périmètre
+(§7) ; ordre de lecture ; navigation (modes de page, demi-page, setlist, liens et retour) ; géométrie
+des annotations (lissage, gomme, sélection, normalisation §5.5) ; correspondance des touches de pédale ;
+détecteur de geste de tête (T4) ; minutage (T5) ; uuid5 ; normalisation. Testé sur JVM, y compris
+contre un vrai serveur Django lancé par `ci/serveur_de_test.sh`, avec tous les cas de `contrats/`.
+
+Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
+- `reseau` : `ClientApi` (tous les points du §6.1 ; erreurs lues en `ErreurApi` avec les textes de
+  `contrats/erreurs.json`, copié dans les ressources du noyau ; `NasInjoignable` quand aucune adresse ne
+  répond), `ChoixAdresse` (l'adresse active passe en tête tant qu'elle a moins de 15 min, puis on revient
+  à l'ordre donné par le NAS), `Telechargeur` (§12.4 ; la place libre lui est donnée par une fonction,
+  `StatFs` côté Android ; le `.partiel` vérifié est installé par un lien dur, jamais par écrasement).
+  Sur une adresse `http://`, une tablette **révoquée** dont la preuve d'identité n'est plus en cache
+  reçoit 404 à `/identite` : l'adresse est écartée comme le veut §6.6, la tablette affiche donc « NAS
+  injoignable » ; elle ne voit « Tablette déconnectée » (401) que si la preuve est encore en cache ou en
+  https. Rien n'est effacé dans les deux cas.
+- `synchro` : `MoteurSynchro`, `Depot` et `DepotMemoire` ; `MoteurSynchro` est le portage de
+  `TabletteSimulee` (banc Python). Les modifications de `Partie.pages` ne portent que sur `rotation`,
+  `rognage` et `coupure` (les valeurs `*_auto` sont calculées par le NAS).
+- `perimetre` : `Correspondance`, `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
+  pour les protections du retrait, une setlist ou un favori de **n'importe quel** compte présent sur la
+  tablette protège le fichier) et `LignesPerimetre` (lignes de la synchro → données du périmètre). Avec
+  `inclure_autre_compte`, tout le calcul « mes parties » (œuvres retenues comprises) est refait pour
+  l'autre compte.
+- `annotations` : `Encre` (lissage, simplification, normalisation à 5 décimales) et `Selection`
+  (emprise, gomme, lasso, déplacement). La gomme efface l'annotation entière qu'elle touche (pas de
+  découpe d'un trait) : un seul objet supprimé, donc une seule ligne d'historique.
+- `tournepage` : `TouchesPedale` (seul l'appui initial déclenche, sans répétition ; anti-rebond par
+  touche ; une touche apprise est toujours consommée ; les touches système Accueil, Retour, Marche et
+  Applis récentes ne s'apprennent pas ; les touches de volume ne s'apprennent pas non plus, elles passent
+  par le réglage T3), `DetecteurGesteTete`, `TourneMinute`.
+- Tests : rejeu de tous les fichiers de `contrats/` ; `contrats/synchro/tablettes.json` est rejoué sur le
+  vrai `MoteurSynchro` face à un serveur en mémoire (`ServeurSimule`, test seulement, qui reprend les
+  règles de `echanges.py` et de `corbeille.py`) ; les corps d'envoi et les objets de `tirage.json`,
+  `envoi.json` et `corbeille.json` sont relus et réécrits avec les modèles typés. Le comportement exact du
+  serveur est vérifié par l'essai d'intégration : `./gradlew :noyau:test -Pintegration
+  -Ppython=<python du serveur> [-Pserveur=<dossier serveur/>]` lance `ci/serveur_de_test.sh` (base neuve
+  dans un dossier temporaire, migrations, `donnees_demo --forcer`, codes d'appairage connus, `runserver`
+  sur un port libre) puis enchaîne appairage, synchro complète, périmètre et téléchargements, annotation
+  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage. Sans
+  `-Pintegration`, cet essai est exclu ; avec, il échoue (jamais sauté) si le serveur ne démarre pas.
+
+### 12.3 Règles du moteur de synchro
+
+1. **Une seule synchro à la fois** : `Mutex` global du noyau ; une synchro lancée pendant qu'une autre
+   tourne s'arrête aussitôt (« déjà en cours »). Le moteur relit `modeScene` (DataStore) avant chaque lot
+   et chaque fichier, et s'arrête proprement s'il est vrai.
+2. **Ordre** : `GET /moi` (époque, adresses, version minimale) ; envoi de toute la file (changements,
+   puis fichiers reçus, §12.11) ; tirage jusqu'à `encore = false` ; état des imports envoyés (§12.11) ;
+   recalcul du périmètre ; téléchargements ; `PATCH /moi` avec `etat`.
+3. Chaque ligne locale synchronisable porte `revision_base` (dernière version serveur connue),
+   `donnees_base` (JSON de cette version), `version_locale` (incrémentée à chaque modification locale),
+   `version_envoyee`, et l'uuid de son auteur. Elle est « en attente » si `version_locale >
+   version_envoyee`. Un changement envoyé = les champs où la donnée locale diffère de `donnees_base`, avec
+   `base` = les valeurs de `donnees_base` (création : tous les champs).
+4. **Accusé** (`applique` ou `conflit`) : si `version_locale` n'a pas bougé depuis l'envoi, la ligne
+   prend `objet`, `revision_base = objet.revision`, `donnees_base = objet.donnees`, `version_envoyee =
+   version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — les champs modifiés
+   localement depuis l'ancienne `donnees_base` sont réappliqués sur `objet.donnees`, puis `donnees_base`
+   et `revision_base` prennent `objet` ; la ligne reste en attente. `refuse` : le changement quitte la
+   file pour la table locale `rejets`, visible dans l'état de la synchro et jamais effacée sans action
+   humaine. Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
+   créer (§6.4.1 ; annotations, favoris, choix, lectures : seulement les siens) : la ligne reste en
+   attente et repart **en entier** comme une création (`base_revision: null`, `base` absente, nouvel
+   `id_changement`) ; si cette création est refusée à son tour (`parent_efface`…), elle va dans `rejets`.
+   De même, une ligne en attente gardée par une réinitialisation (§6.3 étape 3) alors qu'elle est
+   absente du serveur repart comme une création.
+5. **Tirage** : pour une ligne en attente, ne toucher ni à ses données, ni à `revision_base`, ni à
+   `donnees_base`, et ne pas l'effacer sur `supprime: true` ; c'est l'envoi suivant qui déclenche la
+   fusion côté serveur. Une ligne non en attente n'est remplacée que si la révision reçue dépasse sa
+   `revision_base`. Une page tirée et le nouveau curseur (`max(curseur, revision)`) s'écrivent dans une
+   seule transaction Room.
+6. **Room** : aucune contrainte `FOREIGN KEY` ni `CASCADE` entre tables synchronisées ; les références
+   sont des uuid en texte et l'interface fait des jointures internes : un objet dont le parent n'est pas
+   encore arrivé reste invisible.
+7. Réinitialisation : §6.3.
+8. **Réconciliation** (époque différente ou `revision_serveur` < curseur) : (a) tirage complet (mode
+   complet du §6.3) **sans rien supprimer** ; les objets que la tablette ne peut pas écrire (§6.4.1)
+   prennent la version reçue quelle que soit sa révision ; (b) pour ceux qu'elle peut écrire et dont
+   l'auteur est l'utilisateur du jeton (setlists : toutes) : renvoi comme créations (`base_revision:
+   null`, nouvel `id_changement`) de ceux qui sont absents du serveur et non supprimés localement, et
+   comme modifications de ceux (et des `pages`/`ordre_lecture` des parties) dont la `revision_base`
+   locale dépasse la révision reçue (version acquittée puis perdue), avec pour base la version reçue ; (c) seulement ensuite, retrait des objets
+   qu'elle ne peut pas créer (œuvres, parties…) absents de la liste, avec le garde-fou des 50 % (§6.3) ;
+   (d) nouvelle époque mémorisée.
+9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée
+   du NAS : la ré-appairer ». Ré-appairer garde la base locale, la file d'envoi et les fichiers. Même
+   utilisateur et même époque : le curseur est gardé ; sinon tirage complet sans supprimer les lignes en
+   attente. Un changement en attente n'est envoyé qu'avec un jeton de son auteur ; sinon il reste dans la
+   file, affiché « N annotations de <nom> en attente ». Seul le bouton « Effacer les données de la
+   tablette » vide la base, après avoir affiché le nombre de changements non envoyés et demandé une
+   confirmation.
+10. Une synchro est aussi tentée à la sortie du mode scène et à la fermeture d'une partie annotée.
+    L'écran Bibliothèque affiche « N annotations pas encore envoyées au NAS » quand il en reste depuis
+    plus de 24 h. NAS injoignable = « NAS éteint ou hors de portée : tout est disponible hors ligne »,
+    jamais en rouge ; en mode scène, aucun message.
+
+**Déclencheurs** : `ProcessLifecycleOwner` ON_START (appli au premier plan) ; une boucle toutes les
+15 min dans le scope de l'application tant qu'elle est au premier plan et hors scène ; la sortie du mode
+scène ; le bouton « Synchroniser » ; en plus `enqueueUniquePeriodicWork("synchro",
+ExistingPeriodicWorkPolicy.UPDATE, 15 min, NetworkType.CONNECTED)` (un bonus : les liseuses gèlent
+souvent les applis en arrière-plan). Jamais de travail expedited, jamais de `setForeground`, aucune
+notification. Le premier remplissage se fait dans un écran « Première synchronisation » au premier plan
+(`FLAG_KEEP_SCREEN_ON`, progression).
+
+### 12.4 Stockage local et fichiers
+
+- PDF dans `filesDir/fichiers/<sha256>.pdf`, jamais dans `cacheDir`. Téléchargement dans
+  `<sha256>.partiel`, reprise avec `Range: bytes=<taille du partiel>-` et `If-Range: "<sha256>"` ; sur
+  200, on tronque et on repart de zéro ; sur 416, on efface le partiel ; sur 503, on garde le partiel.
+  À la fin : taille attendue, puis SHA-256, puis renommage atomique en `<sha256>.pdf`. Empreinte fausse :
+  partiel effacé, au plus 3 essais, puis erreur visible « fichier abîmé sur le NAS ». Sur 409
+  `fichier_altere` : aucun nouvel essai avant la synchro suivante. Un fichier n'est utilisé qu'une fois
+  son empreinte vérifiée ; le worker teste `isStopped` entre deux fichiers.
+- Avant chaque fichier : `StatFs(filesDir).availableBytes ≥ taille restante + 500 Mo`, sinon arrêt avec
+  l'erreur visible « Place insuffisante : il manque X Go ».
+- Ordre des téléchargements : setlists à venir (par date, ma partie d'abord), puis ma partie du
+  répertoire, puis le reste.
+- **Retrait** d'un PDF sorti du périmètre : colonne `hors_perimetre_depuis` ; le fichier n'est supprimé
+  que si elle date de plus de 7 jours, que la partie n'est pas ouverte, que l'appli n'est pas en mode
+  scène, que la partie n'appartient à aucune setlist datée d'aujourd'hui ou plus tard, n'est pas un
+  favori et n'a pas été ouverte depuis moins de 30 jours. Une passe qui retirerait plus de 50 % des
+  parties locales est ignorée et notée au journal. Les annotations restent dans Room.
+- Miniatures de la bibliothèque : téléchargées à la synchro (`/api/v1/fichiers/<sha>/pages/0.jpg?
+  largeur=400`) dans `filesDir/miniatures`, jamais calculées pendant la lecture.
+- **Room** : `exportSchema = true`, `room.schemaLocation = android/app/schemas` (versionné), une
+  `Migration` explicite par version, testée par `MigrationTestHelper`. `fallbackToDestructiveMigration`
+  est interdit (une vérification CI par recherche de texte échoue s'il apparaît).
+- Données propres à l'appareil, non synchronisées et perdues avec lui : pédale, zones tactiles, thème,
+  profil d'écran, réglages de lecture.
+
+### 12.5 `MoteurPdf` et rendu
+
+- Interface `MoteurPdf` ; implémentation `MoteurPdfAndroid` (PdfRenderer) et, pour les tests,
+  `MoteurPdfImages` (PNG de référence).
+- **Un seul thread de rendu** (`Executors.newSingleThreadExecutor()` utilisé comme dispatcher) et une
+  file à priorités : pages visibles > suivantes > précédentes ; une requête devenue inutile est annulée
+  avant de démarrer. Au plus 2 `PdfRenderer` ouverts : la partie courante et le premier morceau suivant de
+  la setlist.
+- Rendu : `bitmap.eraseColor(Color.WHITE)`, puis `page.render(bitmap, null, matrice,
+  RENDER_MODE_FOR_DISPLAY)`, la matrice combinant rognage, rotation et échelle (§5.3) pour que la zone
+  affichée remplisse un bitmap à la taille de l'écran en pixels (jamais plus, sauf zoom).
+- Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé sur
+  `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`.
+- Tourner une page : l'ancienne page reste affichée jusqu'à ce que le bitmap suivant soit prêt, sans
+  état intermédiaire (un seul rafraîchissement e-ink).
+- `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.
+- Thèmes par `ColorMatrix` ; contraste élevé = seuil global par page : histogramme de luminance sur une
+  copie de 256 px de large, seuil `t` par la méthode d'Otsu, gardé en cache par (sha256, page), appliqué
+  par `ColorMatrix` (luminance 0,299 R + 0,587 G + 0,114 B, gain 16, décalage −16·t, même valeur sur R,
+  G et B).
+
+### 12.6 Lecture : navigation
+
+Règles dans `noyau`, cas dans `contrats/modes_de_page.json`, `contrats/ordre_lecture.json`,
+`contrats/setlist.json` ; implémentation de référence `bibliotheque/navigation.py` (dont les « regles »
+des contrats font foi pour les cas limites résumés ici).
+- Les commandes « suivante » et « précédente » (pédale, toucher, balayage) suivent l'**ordre de
+  lecture** (§5.3) dans tous les modes.
+- **Une page.** **Deux pages** (paysage) : réglage « avancer d'une page / de deux pages » (une page par
+  défaut : la page de droite passe à gauche ; le dernier écran montre alors les deux dernières positions,
+  jamais la dernière seule ; en avançant de deux, la dernière position peut rester seule à gauche).
+  **Défilement continu** : une pression fait défiler de la hauteur visible moins 10 % (déconseillé en
+  profil e-ink), sans dépasser le bas de la dernière page ; la position courante est celle de la page en
+  haut de l'écran (à une jonction exacte, celle qui commence).
+- **Demi-page** : pression 1 depuis la page entière i → en haut, la page suivante (de sa première ligne
+  jusqu'à sa coupure, §5.3, rognée à la ligne de séparation si besoin) ; en bas, la page i sous sa propre
+  coupure, à sa place ; un trait les sépare. Pression 2 → la page suivante entière. « Précédente » défait
+  exactement la dernière étape. En répétition, la ligne de coupure se déplace au doigt et s'enregistre
+  dans `Partie.pages`.
+- **Liens de saut** : un toucher sur un lien va à la première position, après la position courante
+  (strictement : celle où le lien est dessiné), dont la page est `cible_page` (à défaut, la première
+  position de cette page ; page absente de l'ordre de lecture : rien), à la hauteur `cible_y` (en
+  défilement ; ailleurs la page est montrée entière). Un bouton « ← retour » reste affiché jusqu'au
+  prochain changement de page (en défilement : de la page du haut) ; la première pression
+  « précédente » ramène au point de départ du lien. Un seul niveau de retour ; changer de mode ou de
+  morceau l'efface. Les liens restent actifs en mode scène.
+- **Setlist** : les pages forment un seul flux. Après la dernière position d'un morceau, « suivante »
+  affiche directement la première page du morceau suivant, sans écran entre les deux ; « précédente » sur
+  la première position revient à la dernière position du morceau précédent. En setlist, chaque morceau
+  commence à sa première position (la reprise L11 ne s'applique pas). Un élément `pause` ou `texte`, un
+  morceau tacet, sans partie, à la corbeille ou reçu non disponible devient une page plein écran dans le
+  flux (titre en gros, motif : « Tacet », « Partition manquante »…), passée d'une pression. En mode deux
+  pages, chaque morceau commence sur un nouvel écran. Sur la dernière page d'un morceau, un bandeau
+  discret en bas : « Ensuite : 5/14 Africa – Trompette en Sib 2 » suivi de la note et de « → enchaîner »
+  en gros si `enchainer`. Un repère « n°/total » reste affiché discrètement. Précisions (contrat
+  `setlist.json`) : seuls les éléments `oeuvre` et `fichier` sont numérotés ; la note du bandeau est celle
+  de l'élément suivant, « → enchaîner » celui de l'élément courant ; pour un élément suivant non jouable,
+  le motif remplace le libellé ; une œuvre purgée s'affiche « Œuvre supprimée ». « Précédente » au début
+  d'un morceau ouvre le dernier écran du précédent (deux pages : `max(0, n − 2)` ou `2·⌊(n − 1)/2⌋` ;
+  demi-page : la dernière page entière ; défilement : tout en bas). « Morceau suivant / précédent » vont
+  au début de l'élément voisin.
+- **Hors setlist**, chaque partie rouvre à `Lecture.derniere_position`.
+- En répétition, un sélecteur rapide montre les autres parties qui correspondent (Trompette 2 ↔ Grille ↔
+  Paroles), et la bibliothèque montre en grisé « pas sur la tablette » les parties non copiées.
+
+### 12.7 Tourne-page
+
+- **Touches** : captées par `Activity.dispatchKeyEvent`, avant Compose, dans tous les écrans de
+  lecture ; on ne garde que `ACTION_DOWN` avec `repeatCount == 0`, avec un anti-rebond de 300 ms par
+  touche (réglable) ; on ne consomme (`return true`) que les touches apprises. Actions affectables :
+  suivante, précédente, morceau suivant, morceau précédent, retour de lien. `KEYCODE_VOLUME_*` n'est
+  consommé que si T3 est activé ; `KEYCODE_PAGE_UP/PAGE_DOWN` (boutons de certaines liseuses) s'apprend
+  comme une pédale. Indicateur discret « pédale déconnectée » (rouge) dès que la pédale apprise n'est plus
+  connectée.
+- **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page.
+- **Geste de tête** (T4, option désactivée par défaut, seulement si `FEATURE_CAMERA_FRONT`) : ML Kit
+  `face-detection` embarqué, `PERFORMANCE_MODE_FAST`, sans repères ni classification ; CameraX
+  `ImageAnalysis` 640 × 480, `STRATEGY_KEEP_ONLY_LATEST`, au plus 10 images par seconde ; aucune image
+  écrite ; permission CAMERA demandée à l'activation dans les réglages, jamais en scène ; pastille
+  « caméra active » dans le lecteur. Machine à états `DetecteurGesteTete(angleY, horodatage)` dans le
+  noyau : geste reconnu si |angleY| > 25° pendant au moins 150 ms puis retour sous 10° ; droite = page
+  suivante ; 1 s de pause après un geste ; aucun geste si aucun visage n'est vu depuis plus de 500 ms.
+  Précisions : le retour sous 10° doit venir au plus 2 s après le début de la rotation (au-delà, la
+  personne regarde ailleurs) ; au démarrage, après une pause, une absence ou un maintien trop long, la
+  tête doit d'abord revenir sous 10° ; les 150 ms se mesurent entre la première et une autre image
+  au-delà de 25° du même côté ; une image dont l'horodatage ne dépasse pas le précédent est ignorée.
+  Vecteurs dans `contrats/gestes_tete.json`.
+- **Tourne-page minuté** (T5, option) : l'apprentissage ne se fait que sur un « filage » lancé
+  explicitement en répétition et joué sans arrêt jusqu'au bout ; les durées par position sont stockées
+  dans `Lecture.minutage` (`positions` = l'ordre de lecture du filage ; ignoré si l'ordre de lecture a
+  changé depuis). Ensuite, l'appli tourne seule au même rythme (réglable en %), avec une barre discrète
+  (10 crans en profil e-ink) ; la pédale et le toucher restent prioritaires et recalent le minutage.
+  Le temps d'un écran est attribué aux positions qui le quittent quand la première position affichée
+  avance (à parts égales en ms entières) ; un filage qui recule, saute une position, s'interrompt ou
+  s'arrête avant la fin est refusé. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
+  en demi-page, la fraction de la page au-dessus de sa coupure précède l'écran partagé ; pas de tourne-page
+  minuté en défilement. Cas dans `contrats/minutage.json`.
+
+### 12.8 Saisie au stylet
+
+- Interface `SaisieEncre` : `activer(zone: RectF, exclusions: List<RectF>)`, `desactiver()`, rappel
+  `traitTermine(points)`. Les points partent dans le noyau (lissage, normalisation §5.5), puis dans Room.
+  Le trait terminé est toujours redessiné par le calque d'annotations commun.
+- `SaisieOnyx`, choisie si `Build.MANUFACTURER.equals("ONYX", ignoreCase = true)` : dépendances
+  `com.onyx.android.sdk:onyxsdk-pen`, `onyxsdk-base`, `onyxsdk-device`, transitives sauf
+  `com.tencent:mmkv` et `pub.devrel:easypermissions` (exclus ; versions relevées sur le dépôt à la
+  première construction puis figées ; voir §12.13) ; dépôt
+  `https://repo.boox.com/repository/maven-public/` limité par `content { includeGroup("com.onyx.android.sdk") }`.
+  `HiddenApiBypass.addHiddenApiExemptions("")` est appelé dans `Application.attachBaseContext`, seulement
+  sur Onyx. Le mode « raw drawing » n'est actif que quand un outil d'écriture est sélectionné ; il est
+  coupé (`setRawDrawingEnabled(false)`) avant tout tourne-page, menu ou dialogue, et la barre d'outils est
+  déclarée en zone d'exclusion.
+- `SaisieJetpackInk` sur les autres appareils : `androidx.ink:ink-authoring` 1.0.0,
+  `InProgressStrokesView`, pinceaux `StockBrushes`.
+- Mode « stylet seulement » (A2) : `TOOL_TYPE_STYLUS` écrit, `TOOL_TYPE_ERASER` gomme,
+  `TOOL_TYPE_FINGER` tourne les pages.
+- Le SDK Onyx n'est instancié que derrière l'interface, jamais dans les tests Robolectric. En CI,
+  `gradle/actions/setup-gradle` (cache) évite de casser si `repo.boox.com` est indisponible.
+
+### 12.9 Profil e-ink
+
+- Réglage `ProfilEcran {CLASSIQUE, EINK}`, choisi au premier lancement avec une présélection : `EINK` si
+  `Build.MANUFACTURER` vaut ONYX, Bigme ou Meebook (casse indifférente) ; toujours modifiable.
+- En `EINK` : aucun ripple (`LocalRippleConfiguration provides null`) ; aucun effet de fin de défilement
+  (`LocalOverscrollFactory provides null`, ou l'équivalent de la version de Compose figée) ; ni
+  `AnimatedVisibility` ni `Crossfade` (un simple `if`) ; navigation sans transition ; pas d'indicateur
+  indéterminé (texte fixe « Synchronisation… ») ; horloge mise à jour une fois par minute ; palette
+  #000000, #FFFFFF, #555555, #AAAAAA, élévation 0, bordures de 2 dp ; listes par pages avec boutons plutôt
+  qu'un défilement lancé ; stylo en noir et gris seulement.
+- Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
+  (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
+  menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,
+  une trame chacune ; classique : rien. L'appli fonctionne sans le SDK Onyx.
+
+### 12.10 Mode scène
+
+- À l'entrée : `FLAG_KEEP_SCREEN_ON` ; `WindowInsetsControllerCompat.hide(systemBars())` avec
+  `BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE` ; geste et bouton retour interceptés (`BackHandler`) ; sortie
+  par un appui long de 2 s sur une icône discrète « Quitter la scène » ; épinglage d'écran
+  (`startLockTask`) proposé en option ; `modeScene = true` dans DataStore.
+- Restent actifs : tourner les pages, les liens de saut et le retour, la liste de la setlist (« aller
+  à »). Annotations verrouillées. Heure (une fois par minute) et batterie discrètes.
+- « Ne pas déranger » : optionnel ; l'accès (`ACCESS_NOTIFICATION_POLICY`) est demandé au premier
+  lancement ou dans les réglages (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`), **jamais** à
+  l'entrée en scène. S'il est accordé : on mémorise le filtre courant dans DataStore, puis
+  `setInterruptionFilter(INTERRUPTION_FILTER_NONE)`, et on le restaure en sortant ; au démarrage de
+  l'appli, si `modeScene` était resté vrai (plantage), on restaure le filtre. S'il manque, on entre quand
+  même en scène, sans aucune fenêtre.
+- `GardienScene` : en scène, aucun Toast, Snackbar ni dialogue ; les erreurs vont au journal. Aucune
+  synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
+- Écran toujours allumé dès qu'une partition est ouverte, en répétition comme en scène.
+- Ouvrir une setlist de type `concert` datée du jour propose d'entrer en mode scène.
+
+### 12.11 Premier lancement, appairage, imports, mise à jour
+
+- **Premier lancement**, dans cet ordre : bienvenue ; appairage ; « Est-ce une liseuse ? » (présélection
+  §12.9) ; périmètre (avec estimation de taille et place libre) ; accès « Ne pas déranger » ; exemption
+  d'optimisation de batterie (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`,
+  `Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`) ; apprentissage de la pédale (passable) ;
+  première synchronisation avec progression. Chaque étape (sauf l'appairage) se retrouve dans les
+  réglages.
+- **Appairage** : champ « Adresse du NAS » (pré-rempli `http://`, clavier URL ; `192.168.1.10:8050` est
+  complété en `http://192.168.1.10:8050`) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
+  que si `FEATURE_CAMERA_ANY` (ML Kit `barcode-scanning` embarqué et CameraX) ; le lien
+  `partitions://appairer?…` ouvre directement l'écran pré-rempli.
+- **Recevoir une partition** : filtres d'intent `ACTION_SEND` et `ACTION_SEND_MULTIPLE` pour
+  `application/pdf`, `image/jpeg`, `image/png`, `image/heic` ; bouton « Importer des fichiers »
+  (`ActivityResultContracts.OpenMultipleDocuments`, PDF et images) ; bouton « Scanner » seulement si
+  `GoogleApiAvailability…isGooglePlayServicesAvailable(ctx) == SUCCESS` et `FEATURE_CAMERA_ANY` (ML Kit
+  Document Scanner, `SCANNER_MODE_BASE_WITH_FILTER`, `RESULT_FORMAT_PDF`, `setGalleryImportAllowed(true)` ;
+  pas besoin de la permission CAMERA). À la réception, le fichier est copié aussitôt dans
+  `filesDir/envois/<uuid>.<ext>` et une ligne Room `EnvoiImport(uuid, uuid_partie, nom, type, taille,
+  sha256, etat)` est créée.
+- **Reçues (non rangées)** : une rubrique de la bibliothèque de la tablette. Une partition reçue s'y lit,
+  s'annote et s'ajoute à une setlist (élément `fichier`, §5.4) tout de suite, hors ligne ; une image y est
+  affichée via un PDF d'une page fabriqué pour l'affichage seulement (orientation EXIF appliquée), c'est
+  l'original qui part au NAS. Ses annotations portent `partie = uuid_partie` et restent **en suspens**
+  dans la file tant que la tablette n'a pas tiré de partie de cet uuid ; elles partent alors normalement.
+  L'envoi au NAS (`POST /api/v1/imports`, un fichier par requête, avec `uuid` et `uuid_partie`) est fait
+  par le moteur de synchro, réessayé à chaque synchro. À chaque synchro, `GET /api/v1/imports?uuids=…` :
+  si l'import est validé et que ses `parties` contiennent `uuid_partie`, la reçue disparaît une fois le PDF
+  rangé téléchargé ; s'il est validé autrement, écarté ou doublon, elle reste avec un message (« rangée
+  en plusieurs parties », « écartée sur le NAS », « déjà dans la bibliothèque » avec un lien) et ses
+  annotations restent locales jusqu'à ce que la personne la supprime (confirmation avec le nombre
+  d'annotations).
+- **Nouvelle version d'une partie** : à la première ouverture de la nouvelle version, si l'utilisateur
+  avait des annotations sur l'ancienne, le lecteur propose « Reprendre mes N annotations de l'ancienne
+  version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
+  de pages sont signalées).
+- **Mise à jour de l'appli** : à chaque synchro, si `version_code > BuildConfig.VERSION_CODE`, l'APK est
+  téléchargé dans `filesDir/maj/partitions-<code>.apk` (reprise par `Range`) et son SHA-256 vérifié. Un
+  bandeau discret « Mise à jour disponible » apparaît seulement dans l'écran Bibliothèque, jamais dans le
+  lecteur ni en scène. Au toucher : d'abord envoyer la file au NAS (si l'envoi échoue, ne pas installer
+  et dire pourquoi) ; si `!packageManager.canRequestPackageInstalls()`, ouvrir
+  `Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES` avec `package:fr.partitions.lecteur` et une explication ;
+  sinon `PackageInstaller.createSession(MODE_FULL_INSTALL)`, `setRequireUserAction(USER_ACTION_NOT_REQUIRED)`
+  à partir d'Android 12 (au mieux), puis `commit` vers un `BroadcastReceiver` (`PendingIntent.getBroadcast`
+  avec `FLAG_UPDATE_CURRENT or FLAG_MUTABLE`) qui traite `STATUS_PENDING_USER_ACTION` (lancer
+  `EXTRA_INTENT`), `STATUS_SUCCESS` et les échecs (journalisés par `/api/v1/journal`).
+- **État d'une setlist** : en ouvrant une setlist, une ligne d'état « Prête hors ligne » ou
+  « N problèmes » ; chaque élément porte une marque : ✓ (ma partie trouvée et fichier vérifié), « pas de
+  partie pour moi », « tacet », « fichier pas encore téléchargé », « reçue, pas encore rangée ». Un bouton
+  « Tout télécharger maintenant » lance une synchro prioritaire pour cette setlist.
+- **Édition des setlists sur la tablette**, hors ligne, en mode répétition : créer, dupliquer, ajouter
+  un morceau (recherche dans les données locales) ou une partition reçue, retirer, réordonner par
+  glisser, insérer une pause ou un texte, cocher « enchaîner ». En scène : seulement « aller à ».
+
+### 12.12 Tests Android
+
+- `./gradlew test` : noyau (tous les cas de `contrats/`) et appli (Robolectric). Fichier
+  `src/test/resources/robolectric.properties` avec la plus haute `sdk` prise en charge par le Robolectric
+  figé ; tests de captures Roborazzi annotés `@GraphicsMode(NATIVE)`, avec deux profils d'écran
+  (tablette classique paysage, liseuse portrait). Le lecteur y utilise `MoteurPdfImages`, qui dessine les
+  PNG de référence `contrats/pdf/rendus/<nom>-p<n>.png` produits par `ci/generer_rendus.py`
+  (pypdfium2) et versionnés. Références enregistrées et vérifiées uniquement sous Linux
+  (`verifyRoborazziDebug` en CI).
+- Tâche CI « android-appareil » sur `ubuntu-24.04` : activer KVM (règle udev), puis
+  `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
+  rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (tolérance de 2 % des pixels),
+  `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
+  `dispatchKeyEvent` de la pédale.
+- CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
+- Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
+  scène) est dans la liste « Essai sur appareils réels » du guide d'installation.
+
+### 12.13 Structure de l'appli (socle)
+
+Le socle (`android/app`) donne à chaque module de l'appli **son paquet, ses écrans provisoires et son
+fichier de textes**, plus des interfaces communes : plusieurs agents peuvent travailler en parallèle, chacun
+dans ses fichiers. Tout est sous `fr.partitions.lecteur`.
+
+**Paquets et propriétaires** (un module ne modifie pas les fichiers d'un autre ; un besoin commun passe
+par le socle) :
+
+| Paquet | Propriétaire | Contenu fourni par le socle |
+|---|---|---|
+| racine, `commun/`, `donnees/`, `reglages/`, `pdf/`, `ui/theme/`, `ui/composants/`, `ui/navigation/`, `ui/RacinePartitions.kt` | socle | `AppliPartitions`, `ActivitePrincipale`, `Conteneur`, interfaces communes, Room, DataStore, coffre du jeton, `MoteurPdf`, thème, composants, routes |
+| `lecture/` | lecture | `EcranLecture` (provisoire) |
+| `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)` (provisoire, vide), `Fabriques` (`saisie()` → `SaisieNulle`, `rafraichisseur()` → `RafraichisseurNul`) |
+| `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) |
+| `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
+| `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
+| `imports/`, `ui/reglages/`, `aide/` | imports, réglages, aide | `EcranRecues`, `EcranReglages`, `EcranReglagesAffichage`, `EcranReglagesPerimetre`, `EcranAide`, `EcranSujetAide` |
+
+Un écran provisoire affiche son titre, « Bientôt disponible » et des liens vers d'autres écrans
+(`EcranProvisoire`) : le module remplace le **corps** de la fonction, dans le même fichier, sans changer
+sa signature (la navigation l'appelle).
+
+**Interfaces communes** (`commun/`) :
+- `CommandeLecture(action, source)` (suivante, précédente, morceau suivant/précédent, retour de lien ;
+  `versNavigation()` donne la `Commande` du noyau) et `BusCommandes` (SharedFlow) : le tourne-page
+  **émet** (`emettre()` rend faux si aucun lecteur n'écoute : la commande est perdue, c'est voulu), le
+  lecteur **écoute** (`bus.commandes.collect`).
+- `EtatScene` : `modeScene` (StateFlow, lisible partout sans attendre), `entrer()` / `sortir()` réservés
+  au module scène, recopiés dans DataStore et relus au démarrage. `GardienScene` : `peutInterrompre()`
+  (faux en scène : ni Toast, ni Snackbar, ni dialogue, ni demande d'autorisation) et `signaler()` (hors
+  scène, message dans le bandeau ; en scène, seulement au journal).
+- `SaisieEncre` (`attacher`, `activer(zone, exclusions, outil)`, `desactiver`, rappel
+  `traitTermine(points, outil)`), `Rafraichisseur` (`pageTournee`, `menuFerme`, `nettoyer`) et leurs
+  versions nulles ; `RecepteurTouches` (appelé par `ActivitePrincipale.dispatchKeyEvent` avant Compose).
+- `PageAffichee(partie, page, position, tailleRepere, rotation, morceau)` : le contrat lecteur ↔ calque.
+  `morceau` vient de `Geometrie.mettreEnPage` puis `Geometrie.dessin` (noyau) ; `versRepere(x, y)`,
+  `versEcran(point)`, `matricePageVersEcran()` (à poser sur le Canvas pour dessiner en coordonnées 0–1),
+  `rectangleEcran` (clip). Vérifié sur `contrats/geometrie_page.json`.
+- `Partages` : l'activité **dépose** les fichiers reçus (SEND, SEND_MULTIPLE), le module imports les
+  **prend** ; `navigationDemandee` (dans le Conteneur) ouvre « Partitions reçues » ou l'appairage
+  (lien `partitions://appairer`), jamais en scène.
+- `MoteurPdf` / `DocumentPdf` (`nombrePages`, `taille(page)` = repère des annotations en points,
+  `rendre(page, bitmap, matrice)`) ; toute erreur d'ouverture devient `PdfIllisible` (texte prêt à
+  afficher).
+
+**`Conteneur`** (injection à la main, créé une fois par `AppliPartitions`, obtenu par
+`LocalConteneur.current` dans Compose) : `base`, `depot` (`DepotRoom`), `ecritures`, `bibliotheque`,
+`reglages` et `reglagesActuels`, `coffre`, `moteurPdf`, `dossiers`, `horloges`, `bus`, `etatScene`,
+`gardien`, `partages`, `navigationDemandee`, `clientApi` (noyau, avec l'en-tête `X-Version-App`),
+`recepteurTouches`, `rafraichisseur`, `nouvelleSaisie()`, `declencheursSynchro`, `journal(niveau,
+message)`, `siMemoireBasse { }`, `demarrer()`. Un service propre à un module vit dans le paquet du
+module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce qui sert à plusieurs
+modules.
+
+**Données** (`donnees/`) :
+- `BaseLecteur` (Room 3, version 1, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
+  table par type synchronisable (`utilisateur`, `instrument`, `ensemble`, `pupitre`, `oeuvre`,
+  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`), chacune avec
+  les colonnes de synchro de §12.3 (`ColonnesSynchro`) et quelques colonnes recopiées des données pour
+  les requêtes ; plus `objet_local` (index uuid → type), `etat_synchro`, `vu`, `rejet`, `envoi_import`,
+  `fichier_local`, `ouverture_partie`, `journal`.
+- `DepotRoom` : implémentation complète de `Depot` (noyau) ; `transaction {}` est une vraie transaction
+  Room (une page tirée et le curseur sont écrits ensemble). Les scénarios du noyau
+  (`ScenariosTablettesTest`) sont rejoués dessus.
+- **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
+  `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
+  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
+  `modifierOrdreLecture`, `modifierRognageIndependant`), qui applique les règles du `MoteurSynchro` du
+  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix et
+  lectures). Jamais un DAO directement.
+- **Lire** pour l'interface : `conteneur.bibliotheque` (`LectureBibliotheque`, des `Flow` : profils,
+  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, partie prête à lire,
+  setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
+- Fichiers : `Dossiers` (`filesDir/fichiers/<sha256>.pdf`, `envois/`, `miniatures/`, `maj/`).
+
+**Réglages** (`reglages/`) : `ReglagesAppareil` (classe typée de tous les réglages de l'appareil, dans
+DataStore « reglages ») lue par `reglages.flux` ou `reglagesActuels.value`, écrite par
+`reglages.modifier { it.copy(...) }` (valeurs bornées à l'écriture). Un module qui a besoin d'un réglage
+à lui sans toucher la classe : `fluxModule("module.cle", defaut)` / `ecrireModule("module.cle",
+valeur)` (clé préfixée obligatoire). Le **jeton** n'est pas dans DataStore : `CoffreJeton` le chiffre
+en AES-GCM avec une clé du Keystore Android (non exportable) dans `noBackupFilesDir/jeton.bin`.
+`EncryptedSharedPreferences` (androidx.security-crypto) est déprécié et n'est plus maintenu : on fait
+la même chose directement avec le Keystore. Clé perdue (restauration, changement d'appareil) : le jeton
+est illisible, rien n'est effacé, la tablette demande un ré-appairage.
+
+**Interface** : `ThemePartitions(profil)` (palette de la charte du site ; en `EINK`, 4 gris, bordures
+2 dp, ni ripple, ni effet de fin de défilement, cibles de 56 dp), `LocalProfilEcran` / `estEink`,
+`LocalNuancier` (couleurs de succès, d'attention, de ligne, épaisseur de bordure). Composants :
+`BarreHaut`, `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `BandeauInfo`
+(quatre tons ; en e-ink, fond blanc, gris ou noir), `ListeAdaptee` (défilement en classique, pages avec
+« Précédente / Suivante » en e-ink), `EcranVide` (titre, explication, action), `Chargement` (texte seul
+en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
+e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+
+**Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
+monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et un test
+`MigrationTestHelper` (androidTest) qui crée la version N-1, insère des lignes, migre et les relit ;
+committer le nouveau schéma de `app/schemas/`. Pour un **type synchronisable** : en plus, une entrée
+dans `tablesSynchro()` (`Conversions.kt`), et le type doit exister dans le noyau (`TypesObjet`).
+
+**Ajouter un écran** : une route `@Serializable` dans `Routes.kt`, une ligne `composable<Route…>` dans
+`NavigationPartitions`, l'écran dans le paquet du module, ses textes dans
+`res/values/textes_<module>.xml` (un fichier par module, noms préfixés par le module). Une route ou une
+ligne de navigation en plus est la seule modification permise dans les fichiers du socle ; la signaler.
+
+**Tests partagés** (`src/test`) : `ConteneurEssai.creer(profil)` (base en mémoire, DataStore
+temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 décembre 2026 à 18 h) ;
+`DonneesEssai.remplir(conteneur)` (2 comptes, Camille et Sacha ; 3 formations dont une harmonie ;
+12 œuvres avec les PDF de `contrats/pdf` ; 4 setlists dont une le jour même ; annotations des deux
+comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
+LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+`MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). Sur émulateur (androidTest) :
+migration Room, rendu PDFium comparé aux PNG (2 %), jeton chiffré par le vrai Keystore, http permis vers
+le réseau local.
+
+**Écarts assumés par rapport aux sections précédentes** :
+- SDK Onyx (§12.8) : dépendances **transitives** avec deux exclusions (`com.tencent:mmkv`,
+  `pub.devrel:easypermissions`, jamais publiés sur Maven Central) plutôt que `isTransitive = false`,
+  configuration validée par le projet d'essai ; les permissions qu'il ajoute et dont l'appli n'a pas
+  besoin (stockage externe, fenêtre par-dessus les autres applis, `DUMP`, Wi-Fi, Bluetooth) sont
+  retirées du manifeste (`tools:node="remove"`).
+- La variante **debug** ajoute `x86_64` aux `abiFilters` pour l'émulateur de la CI ; la variante
+  release reste `arm64-v8a` + `armeabi-v7a`.
+- Pas de `FileProvider` : l'installation d'une mise à jour passe par `PackageInstaller` (session), qui
+  n'en a pas besoin.
+- Les classes de test du noyau (`ScenariosTablettesTest`, `ServeurSimule`, `Contrats`) sont réutilisées
+  par les tests de l'appli au travers d'un jar (`jarTestsNoyau`) ; `ScenariosTablettesTest` est
+  `open` avec `nouveauDepot()` à redéfinir.
+
+## 13. Jeu d'essai et recette de la reconnaissance
+
+- `jeu-essai/` (hors image) : `generer.py` (LilyPond 2.24 pour les partitions : instrument en haut à
+  gauche, titre au centre, compositeur et arrangeur à droite, en-tête courant « instrument … numéro » sur
+  les pages suivantes, bémol écrit `\flat` dans la police musicale, notes tirées au hasard avec une graine
+  fixe ; reportlab pour les pages de garde, listes d'instrumentation, grilles, paroles) ; `pdf/` (PDF
+  vectoriels générés, commités, moins de 5 Mo au total) ; `verite/<nom>.json` (format des segments du
+  §5.2, plus le type de chaque page non couverte) ; `degrader.py` (variantes calculées pendant le test,
+  graine fixe : `scan300` = 300 ppp en gris, inclinaison ±1°, bruit σ 6, JPEG qualité 85 ;
+  `scan200_degrade` = 200 ppp, inclinaison ±2,5°, flou 0,8, bruit σ 15, JPEG qualité 60, bord noir de
+  scanner, 3 pages à 180° et 1 à 90°) ; `LICENCES.md`.
+- Fichiers obligatoires : `harmonie-40p` (page de garde, liste d'instrumentation, conducteur de 4 pages à
+  6 portées ou plus par système, puis 20 parties de 1 à 3 pages ; deux parties d'une page se suivent, une
+  partie est en double, la moitié repart à la page 1 et l'autre suit la numérotation) ; `classeur-30`
+  (30 morceaux différents pour la même partie, Trompette en Sib 2) ; `harmonie-mono` ; `pop-grille` ;
+  `pop-lead-sheet` ; `pop-paroles` (paroles françaises avec « la », « si », « mi » en début de ligne) ;
+  `pop-tablature` ; `scan-couche-ocr-fausse` (texte invisible erroné via reportlab
+  `setTextRenderMode(3)`) ; `etiquette-illisible` (attendu : `instrument: null`, confiance < 0,6) ; une
+  photo HEIC ; un PDF corrompu ; un PDF protégé par mot de passe.
+- Les étiquettes viennent d'une liste écrite à la main, distincte des synonymes de la migration, avec au
+  moins 30 formes absentes du dictionnaire (« 1st B♭ Clarinet », « 1. Klarinette in B », « Clarinetto I
+  in Si♭ », « Sax. A. Mib 2 », « Altsaxophon in Es », « Cor en Fa 1 & 3 », « Euphonium B♭ T.C. »,
+  « Trombone 2 (Ut) clé de Fa », « Basse Sib », « Bass in E♭ T.C. », « Trompa en Fa », « Timbales /
+  Timpani »…).
+- Facultatif et non bloquant : 2 ou 3 vrais jeux de parties du domaine public dans `jeu-essai/reels/`,
+  avec leur source dans `LICENCES.md`.
+- **Score** (`importation/tests/test_recette_decoupage.py`) : une partie attendue est juste si un
+  segment proposé a exactement le même début, la même fin, le même instrument, la même transposition et
+  le même pupitre (pupitres normalisés : « 1+2 » = « 1/2 » = « 1 & 2 »). Score = parties justes /
+  parties attendues, par variante. Seuils bloquants : PDF vectoriels ≥ 95 %, `scan300` ≥ 90 % ;
+  `scan200_degrade` mesuré et affiché. La clé est mesurée à part (≥ 90 %, non bloquant). Aucun segment
+  `partie` ne couvre une page de garde, une liste d'instrumentation ou le conducteur. `classeur-30` donne
+  30 œuvres d'une partie chacune.
+- **Calibration** : sur toutes les variantes, au moins 98 % des segments de confiance ≥
+  `seuil_validation_masse` (0,9) sont entièrement justes. Si le test échoue, on corrige la formule de
+  confiance, pas le seuil du test.
+- **Durées** (tests marqués `@tag("lent")`) : un scan de 40 pages s'analyse en 90 s au plus sur le
+  runner ; un scan de 2 pages passe de son arrivée dans `À importer/` à l'état `a_verifier` en 60 s au
+  plus.
+- En CI, les tests de `importation` tournent **dans l'image construite** : `docker run --rm -v
+  $PWD/jeu-essai:/jeu-essai:ro -e PARTITIONS_JEU_ESSAI=/jeu-essai <image> python manage.py test
+  importation`. Quand `CI=true`, un test qui a besoin de Tesseract ou du jeu d'essai **échoue** au lieu de
+  sauter. `python manage.py evaluer_import <dossier> <verite>` affiche le score de chaque fichier (pour
+  mesurer ses propres PDF, non commités).
+
+## 14. Connecteur Claude (MCP)
+
+Adresse `https://<domaine>/mcp`, OAuth 2.1 repris de triphotos ; `/mcp` est `csrf_exempt` et n'accepte
+que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
+
+| Outil | Rôle |
+| --- | --- |
+| `etat_bibliotheque()` | Compteurs, imports à vérifier, prochaines setlists, alertes, tâches en erreur. |
+| `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?)` | Recherche. |
+| `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. |
+| `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres, répertoire. |
+| `lister_imports(etat?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. |
+| `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
+| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
+| `corriger_import(uuid, proposition)` | Même format que §5.2. |
+| `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
+| `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
+| `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
+| `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
+
+Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
+`debut`/`fin` des segments), **sauf** `ordre_lecture` (`voir_oeuvre`, `modifier_partie`), écrit comme
+dans l'appli avec des pages à partir de 1, sans conversion (les consignes du serveur MCP le disent, et
+`voir_oeuvre` l'accompagne d'un champ `ordre_lecture_pages` qui le rappelle) ; un objet se désigne par
+son uuid (une formation aussi par son nom exact) ; `manquants` couvre le répertoire « actuel » et « à
+travailler » des formations du compte (sauf archivées) et les setlists à venir ou sans date qui le
+concernent (même liste que la page « Il me manque »). `enregistrer_setlist` : « elements » accepte la liste de
+`voir_setlist` telle quelle (champs de lecture `numero`, `duree`, `duree_cumulee`, `parties`, `etat`
+ignorés, `oeuvre` ramenée à son uuid ; une œuvre à la corbeille ou effacée déjà présente dans la setlist
+y reste) ; « oeuvres » remplace toute la liste : sur une setlist existante, chaque morceau déjà présent
+garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamais prise dans cette setlist,
+les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
+un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
+Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
+Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`
+de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 (sur un poste de
+développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête
+`Origin` n'est ni une adresse de `PARTITIONS_ADRESSES` ni une appli Claude. Mode d'emploi :
+[`connecteur-claude.md`](connecteur-claude.md) ; essai de bout en bout : `connecteur/tests/faux_claude.py`.
+
+## 15. Contrats partagés (`contrats/`)
+
+Copiés dans l'image (aucune donnée personnelle) et dans l'APK quand l'appli en a besoin. Chaque fichier
+est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
+
+| Fichier | Contenu |
+| --- | --- |
+| `correspondance.json` | §7.1 et §7.2, égalités comprises, `ChoixPartie` et tacet |
+| `ordre_lecture.json` | syntaxe « 1-3, 1-2, 4 » ↔ liste, erreurs |
+| `modes_de_page.json` | une page, deux pages (avance 1 ou 2), demi-page, défilement, liens et retour, changement de mode |
+| `setlist.json` | préparation des éléments (états, motifs, numéros) et flux de setlist (enchaînement, précédente, pages spéciales, bandeau, repère, tous les modes) |
+| `minutage.json`, `gestes_tete.json` | T5 (filage, validité, délai, barre, déroulé) et T4 (machine à états) |
+| `geometrie_page.json`, `reperes.json`, `pdf/` (`reperes.pdf`, PDF d'essai décrits par `essais.json`, `rendus/*.png`) | §5.3, §5.5 |
+| `symboles/*.svg`, `polices/NotoSans-Regular.ttf` | dessin des annotations |
+| `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
+| `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
+| `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
+| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
+| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
+| `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
+| `api_v1/*.json` | réponses de référence (§6.7) |
+
+Le socle livre `correspondance.json`, `normalisation.json`, `uuid.json`, `ordre_lecture.json`,
+`libelles.json`, `erreurs.json`, `symboles/` (25 dessins tirés de la police Bravura, SIL OFL 1.1 :
+nuances pp à fff et sfz, soufflets, respiration, point d'orgue, accent, regard, flèches, cercle,
+doigtés 1 à 5, dièse, bémol, bécarre ; `viewBox="0 0 100 100"`, uniquement des chemins `M L Q C Z`
+absolus, remplissage noir) et `polices/NotoSans-Regular.ttf` (SIL OFL 1.1). `contrats/outils/` contient
+les scripts qui ont produit les fichiers générés. Corps d'une erreur de l'API :
+`{"erreur": <code>, "message": <phrase>, "detail": <facultatif>}` ; `erreurs.json` donne pour chaque code
+`message` (ce qui s'est passé) et `action` (ce que la personne peut faire). Les autres contrats sont
+ajoutés par les modules qui les utilisent. `bibliotheque/tests/test_contrats.py` parcourt tous les cas.
+
+Contrats du lecteur (géométrie, navigation, setlist, tourne-page, appairage) : chaque fichier commence
+par une description et ses « regles » (qui font foi pour les cas limites), puis des listes de cas
+`{nom, entree, attendu, explication facultative}`. Ils sont écrits par les scripts de
+`contrats/outils/contrats_lecteur/` (valeurs attendues tapées à la main, ou calculées par des formules
+indépendantes de l'implémentation) ; un test vérifie que les fichiers versionnés sont exactement ce
+qu'ils produisent. Implémentations Python de référence : `bibliotheque/geometrie.py`,
+`bibliotheque/navigation.py` et `bibliotheque/appairage.py` (tests `bibliotheque/tests/test_geometrie*.py`
+et `test_navigation*.py`). Les PDF de `contrats/pdf/` viennent de `contrats/outils/generer_pdf_essai.py`
+et leurs rendus de `ci/generer_rendus.py` ; les tests vérifient les deux à l'octet ou au pixel près.

@@ -1,0 +1,756 @@
+{
+  "version": 1,
+  "description": "Tourne-page minuté (T5, architecture §12.7) : apprentissage d'un filage, validité du minutage enregistré (Lecture.minutage), délai avant la prochaine page, barre de progression, et déroulé avec pressions manuelles. Implémentation de référence : serveur/bibliotheque/navigation.py.",
+  "regles": [
+    "Filage : évènements {t en ms, type debut | ecran | fin | interruption, premiere et derniere = première et dernière positions affichées}. « debut » une seule fois et en premier, sur la position 0 ; t ne décroît jamais.",
+    "Le temps passé depuis le dernier changement est attribué quand la première position affichée avance : partagé à parts égales (en ms entières) entre les positions qui quittent l'écran ; le reste de la division va aux premières. « fin » partage de même le temps du dernier écran entre ses positions.",
+    "Erreurs (le filage est refusé, rien n'est enregistré) : sequence (pas de debut, ou deux), debut (ne commence pas en position 0), horloge (t qui recule), retour_en_arriere (première position qui recule), saut (première position > dernière position déjà affichée + 1), incomplet (fin avant d'avoir affiché la dernière position, ou pas de fin), interrompu.",
+    "Validité : minutage.positions identique à l'ordre de lecture actuel, autant de durées que de positions, durées entières ≥ 0. Sinon le minutage est ignoré.",
+    "Délai depuis l'arrivée sur un écran = durée × 100 / vitesse, vitesse en % ramenée dans [50, 200]. Une page : durée de la position. Deux pages : somme des durées des positions qui quittent l'écran (avance 1 : la gauche ; avance 2 : les deux). Demi-page : page entière p → fraction × durée(p) ; écran partagé (p, demi) → (1 − fraction) × durée(p), fraction = part de la boîte de la page p au-dessus de sa coupure (0,5 si inconnue). Aucun délai sur le dernier écran, en défilement, ou sans minutage valable.",
+    "fraction_coupure (demi-page) = (coupure ramenée dans [y0, y1] − y0) / (y1 − y0), avec la boîte et la coupure de la page dans le repère de lecture (geometrie_page.json, coupure_page).",
+    "Barre : classique = écoulé / délai ramené dans [0, 1] ; e-ink = ⌊écoulé × 10 / délai⌋ / 10 ramené dans [0, 1] (10 crans). Pas de barre sans délai.",
+    "Déroulé : à t = 0 l'écran de départ s'affiche. Une pression manuelle (pédale, toucher) passe toujours avant l'automatique, même au même instant, et relance le délai depuis la pression, même si l'écran n'a pas changé."
+  ],
+  "tolerance": 1e-06,
+  "apprentissage": [
+    {
+      "nom": "une page",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 1000, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 13000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 20500, "type": "ecran", "premiere": 2, "derniere": 2},
+          {"t": 31000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [12000, 7500, 10500]}
+    },
+    {
+      "nom": "deux pages, avancer d'une page",
+      "explication": "Le dernier écran (2, 3) est partagé à parts égales ; la milliseconde en trop va à la première position.",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 1},
+          {"t": 8000, "type": "ecran", "premiere": 1, "derniere": 2},
+          {"t": 15000, "type": "ecran", "premiere": 2, "derniere": 3},
+          {"t": 30001, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [8000, 7000, 7501, 7500]}
+    },
+    {
+      "nom": "deux pages, avancer de deux pages",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 1},
+          {"t": 20001, "type": "ecran", "premiere": 2, "derniere": 3},
+          {"t": 40000, "type": "ecran", "premiere": 4, "derniere": 4},
+          {"t": 50000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [10001, 10000, 10000, 9999, 10000]}
+    },
+    {
+      "nom": "demi-page",
+      "explication": "L'écran partagé (0, 1) garde 0 comme première position : son temps compte encore pour la position 0.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 6000, "type": "ecran", "premiere": 0, "derniere": 1},
+          {"t": 10000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 15000, "type": "ecran", "premiere": 1, "derniere": 2},
+          {"t": 18000, "type": "ecran", "premiere": 2, "derniere": 2},
+          {"t": 25000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [10000, 8000, 7000]}
+    },
+    {
+      "nom": "ordre de lecture avec reprise",
+      "explication": "Les durées sont par position : la page 0 a deux durées.",
+      "entree": {
+        "positions": [0, 1, 0, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 9000, "type": "ecran", "premiere": 2, "derniere": 2},
+          {"t": 14000, "type": "ecran", "premiere": 3, "derniere": 3},
+          {"t": 20000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [5000, 4000, 5000, 6000]}
+    },
+    {
+      "nom": "défilement",
+      "explication": "Le temps change de position quand la page du haut change.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 1},
+          {"t": 3000, "type": "ecran", "premiere": 0, "derniere": 1},
+          {"t": 7000, "type": "ecran", "premiere": 1, "derniere": 2},
+          {"t": 9000, "type": "ecran", "premiere": 1, "derniere": 2},
+          {"t": 12000, "type": "ecran", "premiere": 2, "derniere": 2},
+          {"t": 15000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [7000, 5000, 3000]}
+    },
+    {
+      "nom": "une seule page",
+      "entree": {
+        "positions": [0],
+        "evenements": [{"t": 0, "type": "debut", "premiere": 0, "derniere": 0}, {"t": 4000, "type": "fin"}]
+      },
+      "attendu": {"durees_ms": [4000]}
+    },
+    {
+      "nom": "pressions sans changement de page",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 1000, "type": "ecran", "premiere": 0, "derniere": 0},
+          {"t": 3000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 4000, "type": "fin"}
+        ]
+      },
+      "attendu": {"durees_ms": [3000, 1000]}
+    },
+    {
+      "nom": "retour en arrière",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 8000, "type": "ecran", "premiere": 0, "derniere": 0}
+        ]
+      },
+      "attendu": {"erreur": "retour_en_arriere"}
+    },
+    {
+      "nom": "page sautée",
+      "explication": "La position 1 n'a jamais été affichée : sa durée serait inconnue.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 2, "derniere": 2}
+        ]
+      },
+      "attendu": {"erreur": "saut"}
+    },
+    {
+      "nom": "page sautée par un lien",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 3000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 5000, "type": "ecran", "premiere": 3, "derniere": 3}
+        ]
+      },
+      "attendu": {"erreur": "saut"}
+    },
+    {
+      "nom": "arrêté avant la dernière page",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 9000, "type": "fin"}
+        ]
+      },
+      "attendu": {"erreur": "incomplet"}
+    },
+    {
+      "nom": "jamais terminé",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 1, "derniere": 1}
+        ]
+      },
+      "attendu": {"erreur": "incomplet"}
+    },
+    {
+      "nom": "interrompu",
+      "explication": "Sortie du lecteur, mise en veille, appel… pendant le filage.",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 6000, "type": "interruption"}
+        ]
+      },
+      "attendu": {"erreur": "interrompu"}
+    },
+    {
+      "nom": "horloge qui recule",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [
+          {"t": 1000, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 500, "type": "ecran", "premiere": 1, "derniere": 1},
+          {"t": 2000, "type": "fin"}
+        ]
+      },
+      "attendu": {"erreur": "horloge"}
+    },
+    {
+      "nom": "filage commencé ailleurs qu'au début",
+      "entree": {
+        "positions": [0, 1, 2],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 1, "derniere": 1},
+          {"t": 5000, "type": "ecran", "premiere": 2, "derniere": 2},
+          {"t": 9000, "type": "fin"}
+        ]
+      },
+      "attendu": {"erreur": "debut"}
+    },
+    {
+      "nom": "filage pas lancé",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [{"t": 0, "type": "ecran", "premiere": 1, "derniere": 1}, {"t": 5000, "type": "fin"}]
+      },
+      "attendu": {"erreur": "sequence"}
+    },
+    {
+      "nom": "filage lancé deux fois",
+      "entree": {
+        "positions": [0, 1],
+        "evenements": [
+          {"t": 0, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 10, "type": "debut", "premiere": 0, "derniere": 0},
+          {"t": 5000, "type": "fin"}
+        ]
+      },
+      "attendu": {"erreur": "sequence"}
+    }
+  ],
+  "validite": [
+    {
+      "nom": "même ordre de lecture",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3]
+      },
+      "attendu": true
+    },
+    {
+      "nom": "ordre de lecture changé",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3, 2]
+      },
+      "attendu": false
+    },
+    {
+      "nom": "même longueur, autre ordre",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 3, 2]
+      },
+      "attendu": false
+    },
+    {"nom": "pas de minutage", "entree": {"minutage": null, "positions": [0, 1, 2, 3]}, "attendu": false},
+    {
+      "nom": "durées en nombre différent",
+      "entree": {"minutage": {"positions": [0, 1], "durees_ms": [1000]}, "positions": [0, 1]},
+      "attendu": false
+    },
+    {
+      "nom": "durée négative",
+      "entree": {"minutage": {"positions": [0, 1], "durees_ms": [1000, -1]}, "positions": [0, 1]},
+      "attendu": false
+    },
+    {
+      "nom": "durée qui n'est pas un nombre",
+      "entree": {"minutage": {"positions": [0, 1], "durees_ms": [1000, "2000"]}, "positions": [0, 1]},
+      "attendu": false
+    },
+    {
+      "nom": "durée nulle acceptée",
+      "entree": {"minutage": {"positions": [0, 1], "durees_ms": [0, 2000]}, "positions": [0, 1]},
+      "attendu": true
+    }
+  ],
+  "delai": [
+    {
+      "nom": "une page, première position",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": 8000
+    },
+    {
+      "nom": "une page, deuxième position",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 1, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": 6000
+    },
+    {
+      "nom": "une page, dernière position : rien",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 3, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": null
+    },
+    {
+      "nom": "vitesse 125 %",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 125
+      },
+      "attendu": 6400
+    },
+    {
+      "nom": "vitesse 50 %",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 50
+      },
+      "attendu": 16000
+    },
+    {
+      "nom": "vitesse 30 % ramenée à 50 %",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 30
+      },
+      "attendu": 16000
+    },
+    {
+      "nom": "vitesse 250 % ramenée à 200 %",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 250
+      },
+      "attendu": 4000
+    },
+    {
+      "nom": "deux pages, avance 1",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "etat": {"position": 1, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": 6000
+    },
+    {
+      "nom": "deux pages, avance 1, dernier écran : rien",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "etat": {"position": 2, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": null
+    },
+    {
+      "nom": "deux pages, avance 2 : les deux positions qui partent",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": 14000
+    },
+    {
+      "nom": "deux pages, avance 2, dernier écran : rien",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "etat": {"position": 2, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": null
+    },
+    {
+      "nom": "demi-page, page entière : jusqu'à la coupure",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "demi_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100,
+        "fraction_coupure": 0.4
+      },
+      "attendu": 3200
+    },
+    {
+      "nom": "demi-page, écran partagé : le reste de la page",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "demi_page"},
+        "etat": {"position": 0, "demi": true},
+        "vitesse": 100,
+        "fraction_coupure": 0.4
+      },
+      "attendu": 4800
+    },
+    {
+      "nom": "demi-page sans coupure connue : moitié",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "demi_page"},
+        "etat": {"position": 1, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": 3000
+    },
+    {
+      "nom": "demi-page, dernière position : rien",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "demi_page"},
+        "etat": {"position": 3, "demi": false},
+        "vitesse": 100,
+        "fraction_coupure": 0.4
+      },
+      "attendu": null
+    },
+    {
+      "nom": "défilement : pas de tourne-page minuté",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "defilement"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100,
+        "defilement": {
+          "hauteur_ecran": 1000,
+          "pages": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ]
+        }
+      },
+      "attendu": null
+    },
+    {
+      "nom": "minutage d'un autre ordre de lecture : rien",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3, 2],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": null
+    },
+    {
+      "nom": "sans minutage : rien",
+      "entree": {
+        "minutage": null,
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "etat": {"position": 0, "demi": false},
+        "vitesse": 100
+      },
+      "attendu": null
+    }
+  ],
+  "barre": [
+    {
+      "nom": "classique, 0 ms sur 8000",
+      "entree": {"ecoule": 0, "delai": 8000, "profil": "classique"},
+      "attendu": 0.0
+    },
+    {
+      "nom": "classique, 2000 ms sur 8000",
+      "entree": {"ecoule": 2000, "delai": 8000, "profil": "classique"},
+      "attendu": 0.25
+    },
+    {
+      "nom": "classique, 9000 ms sur 8000",
+      "entree": {"ecoule": 9000, "delai": 8000, "profil": "classique"},
+      "attendu": 1.0
+    },
+    {
+      "nom": "classique, -5 ms sur 8000",
+      "entree": {"ecoule": -5, "delai": 8000, "profil": "classique"},
+      "attendu": 0.0
+    },
+    {
+      "nom": "classique, 100 ms sur None",
+      "entree": {"ecoule": 100, "delai": null, "profil": "classique"},
+      "attendu": null
+    },
+    {
+      "nom": "classique, 100 ms sur 0",
+      "entree": {"ecoule": 100, "delai": 0, "profil": "classique"},
+      "attendu": null
+    },
+    {"nom": "eink, 0 ms sur 8000", "entree": {"ecoule": 0, "delai": 8000, "profil": "eink"}, "attendu": 0.0},
+    {
+      "nom": "eink, 799 ms sur 8000",
+      "entree": {"ecoule": 799, "delai": 8000, "profil": "eink"},
+      "attendu": 0.0
+    },
+    {
+      "nom": "eink, 800 ms sur 8000",
+      "entree": {"ecoule": 800, "delai": 8000, "profil": "eink"},
+      "attendu": 0.1
+    },
+    {
+      "nom": "eink, 7999 ms sur 8000",
+      "entree": {"ecoule": 7999, "delai": 8000, "profil": "eink"},
+      "attendu": 0.9
+    },
+    {
+      "nom": "eink, 8000 ms sur 8000",
+      "entree": {"ecoule": 8000, "delai": 8000, "profil": "eink"},
+      "attendu": 1.0
+    },
+    {
+      "nom": "eink, 12000 ms sur 8000",
+      "entree": {"ecoule": 12000, "delai": 8000, "profil": "eink"},
+      "attendu": 1.0
+    },
+    {
+      "nom": "eink, 100 ms sur None",
+      "entree": {"ecoule": 100, "delai": null, "profil": "eink"},
+      "attendu": null
+    }
+  ],
+  "simulation": [
+    {
+      "nom": "sans intervention",
+      "explication": "Chaque écran lance son délai ; rien après la dernière position.",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 8000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 14000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 24000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "pression en avance : le minutage se recale",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [{"t": 5000, "commande": "suivante"}],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 5000, "origine": "manuel", "position": 1, "demi": false},
+        {"t": 11000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 21000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "retour en arrière à la pédale",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [{"t": 10000, "commande": "precedente"}],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 8000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 10000, "origine": "manuel", "position": 0, "demi": false},
+        {"t": 18000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 24000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 34000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "pression sans effet : le délai repart quand même",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [{"t": 3000, "commande": "precedente"}],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 3000, "origine": "manuel", "position": 0, "demi": false},
+        {"t": 11000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 17000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 27000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "vitesse 200 %",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 200,
+        "evenements": [],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 4000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 7000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 12000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "demi-page avec coupures",
+      "explication": "fractions_coupure est indexé par page (null : 0,5).",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2], "durees_ms": [10000, 8000, 7000]},
+        "positions": [0, 1, 2],
+        "mode": {"type": "demi_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [],
+        "jusqu_a": 60000,
+        "fractions_coupure": [0.6, 0.25, null]
+      },
+      "attendu": [
+        {"t": 6000, "origine": "auto", "position": 0, "demi": true},
+        {"t": 10000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 12000, "origine": "auto", "position": 1, "demi": true},
+        {"t": 18000, "origine": "auto", "position": 2, "demi": false}
+      ]
+    },
+    {
+      "nom": "arrêt de l'observation",
+      "explication": "Une pression à l'instant jusqu_a est encore comptée.",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [],
+        "jusqu_a": 14000
+      },
+      "attendu": [
+        {"t": 8000, "origine": "auto", "position": 1, "demi": false},
+        {"t": 14000, "origine": "auto", "position": 2, "demi": false}
+      ]
+    },
+    {
+      "nom": "deux pages, avance 2",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3, 4], "durees_ms": [5000, 5000, 6000, 4000, 3000]},
+        "positions": [0, 1, 2, 3, 4],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 10000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 20000, "origine": "auto", "position": 4, "demi": false}
+      ]
+    },
+    {
+      "nom": "pression manuelle au même instant que l'automatique : la pression gagne",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "vitesse": 100,
+        "evenements": [{"t": 8000, "commande": "suivante"}],
+        "jusqu_a": 60000
+      },
+      "attendu": [
+        {"t": 8000, "origine": "manuel", "position": 1, "demi": false},
+        {"t": 14000, "origine": "auto", "position": 2, "demi": false},
+        {"t": 24000, "origine": "auto", "position": 3, "demi": false}
+      ]
+    },
+    {
+      "nom": "départ au milieu",
+      "entree": {
+        "minutage": {"positions": [0, 1, 2, 3], "durees_ms": [8000, 6000, 10000, 4000]},
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 2},
+        "vitesse": 100,
+        "evenements": [],
+        "jusqu_a": 60000
+      },
+      "attendu": [{"t": 10000, "origine": "auto", "position": 3, "demi": false}]
+    }
+  ],
+  "fraction_coupure": [
+    {"nom": "page entière", "entree": {"boite_lecture": [0.0, 0.0, 1.0, 1.0], "coupure": 0.4}, "attendu": 0.4},
+    {"nom": "boîte rognée", "entree": {"boite_lecture": [0.1, 0.2, 0.9, 0.8], "coupure": 0.5}, "attendu": 0.5},
+    {
+      "nom": "coupure au-dessus de la boîte",
+      "entree": {"boite_lecture": [0.0, 0.2, 1.0, 0.8], "coupure": 0.1},
+      "attendu": 0.0
+    },
+    {
+      "nom": "coupure sous la boîte",
+      "entree": {"boite_lecture": [0.0, 0.2, 1.0, 0.8], "coupure": 0.95},
+      "attendu": 1.0
+    },
+    {
+      "nom": "boîte de la moitié haute",
+      "entree": {"boite_lecture": [0.0, 0.0, 1.0, 0.5], "coupure": 0.25},
+      "attendu": 0.5
+    }
+  ]
+}

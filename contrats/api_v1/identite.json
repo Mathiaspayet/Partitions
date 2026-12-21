@@ -1,0 +1,16 @@
+{
+ "version": 1,
+ "description": "Preuve d'identité du NAS avant d'envoyer le jeton en http (§6.6) ; vecteur « jeton 1, défi 1 » de contrats/appairage.json.",
+ "requete": {
+  "methode": "POST",
+  "chemin": "/api/v1/identite",
+  "corps": {
+   "appareil": "00000000-0000-4000-8000-000000000004",
+   "defi": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "preuve": "db0681f4ec7026c03993f84e9ba34dac15b81c5a4f0b96041ed87513a5e2125b"
+ }
+}

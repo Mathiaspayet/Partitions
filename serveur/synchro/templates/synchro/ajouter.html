@@ -1,0 +1,113 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Ajouter une tablette{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'synchro:tablettes' %}">Tablettes</a></li>
+  <li><span aria-current="page">Ajouter une tablette</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Ajouter une tablette</h1>
+    <p class="sous-titre">Reliez une tablette au NAS : elle recevra vos partitions et les gardera pour jouer sans réseau.</p>
+  </div>
+</div>
+
+{% if not adresses %}
+<div class="alerte attention section">
+  {% icone "attention" %}
+  <div>
+    <p class="sans-marge"><strong>Aucune adresse du NAS n'est enregistrée pour les tablettes.</strong>
+      Sans elle, l'appli ne saura pas où joindre le NAS.</p>
+    <p class="sans-marge">Relancez l'installation avec l'option <code>--adresses</code> (voir le guide d'installation),
+      ou saisissez l'adresse du NAS à la main dans l'appli.</p>
+  </div>
+</div>
+{% endif %}
+
+{% if code %}
+<div class="grille deux section appairage">
+  <section class="carte" aria-labelledby="titre-saisie">
+    <h2 id="titre-saisie">Dans l'appli Partitions</h2>
+    <p class="discret">Saisissez ces deux informations sur la tablette, ou scannez le QR code.</p>
+    <dl class="saisie">
+      {% if adresse_locale %}
+      <div>
+        <dt>Adresse du NAS</dt>
+        <dd class="valeur-saisie adresse">{{ adresse_locale }}</dd>
+      </div>
+      {% endif %}
+      <div>
+        <dt>Code</dt>
+        <dd class="valeur-saisie code" aria-label="Code : {{ code|make_list|join:' ' }}">{{ code }}</dd>
+      </div>
+    </dl>
+    <p class="petit discret">Ce code sert une seule fois et reste valable jusqu'à {{ objet_code.expire_le|time:"H \h i" }} (10 minutes).
+      Afficher un nouveau code annule le précédent.</p>
+    <div id="etat-appairage" hx-get="{% url 'synchro:etat_code' %}" hx-trigger="every 3s" hx-swap="innerHTML">
+      {% include "synchro/_etat_code.html" with etat="valable" %}
+    </div>
+    <div class="rangee marge-haut">
+      <a class="bouton" href="{{ lien }}">{% icone "lien" %}Ouvrir dans l'appli Partitions</a>
+      <form method="post" action="{% url 'synchro:ajouter_tablette' %}">
+        {% csrf_token %}
+        <button type="submit" class="bouton secondaire">{% icone "rafraichir" %}Afficher un autre code</button>
+      </form>
+    </div>
+    <p class="petit discret marge-haut">« Ouvrir dans l'appli » relie l'appareil sur lequel cette page est ouverte, si l'appli y est installée.</p>
+  </section>
+
+  <section class="carte centre" aria-labelledby="titre-qr">
+    <h2 id="titre-qr">QR code</h2>
+    <div class="qr">{{ qr }}</div>
+    <p class="petit discret">Dans l'appli, touchez « Scanner le QR code » (seulement sur les tablettes qui ont une caméra).</p>
+    {% if adresses|length > 1 %}
+    <p class="petit discret sans-marge">Adresses données à la tablette, essayées dans cet ordre :</p>
+    <ul class="adresses petit">{% for adresse in adresses %}<li><code>{{ adresse }}</code></li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+</div>
+{% else %}
+<div class="grille deux section">
+  <section class="carte" aria-labelledby="titre-etapes">
+    <h2 id="titre-etapes">En trois étapes</h2>
+    <ol class="etapes">
+      <li>
+        <span class="repere" aria-hidden="true">1</span>
+        <div class="principal">
+          <a class="titre" href="{% url 'synchro:installer_appli' %}">Installer l'appli sur la tablette</a>
+          <span class="meta">Une seule fois : les mises à jour arrivent ensuite toutes seules depuis le NAS.</span>
+        </div>
+      </li>
+      <li>
+        <span class="repere" aria-hidden="true">2</span>
+        <div class="principal">
+          <span class="titre">Afficher un code ici</span>
+          <span class="meta">8 caractères, valables 10 minutes, avec l'adresse du NAS et un QR code.</span>
+        </div>
+      </li>
+      <li>
+        <span class="repere" aria-hidden="true">3</span>
+        <div class="principal">
+          <span class="titre">Saisir l'adresse et le code dans l'appli</span>
+          <span class="meta">Ou scanner le QR code si la tablette a une caméra. La première synchronisation commence aussitôt.</span>
+        </div>
+      </li>
+    </ol>
+    <form method="post" action="{% url 'synchro:ajouter_tablette' %}" class="marge-haut">
+      {% csrf_token %}
+      <button type="submit" class="bouton large">{% icone "cadenas" %}Afficher un code</button>
+    </form>
+  </section>
+  <section class="carte" aria-labelledby="titre-bon-a-savoir">
+    <h2 id="titre-bon-a-savoir">Bon à savoir</h2>
+    <ul class="texte">
+      <li>La tablette est reliée à votre compte : vos annotations et vos choix de partie la suivent.</li>
+      <li>À la maison, elle joint le NAS sur le réseau local{% if adresse_locale %} (<code>{{ adresse_locale }}</code>){% endif %} ; ailleurs, par l'adresse extérieure, si elle est configurée.</li>
+      <li>Une tablette perdue se déconnecte depuis la page Tablettes : elle ne peut plus rien recevoir ni envoyer.</li>
+    </ul>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

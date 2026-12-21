@@ -1,0 +1,40 @@
+<div id="resultats" class="section">
+  <p class="discret" aria-live="polite">{{ nb_resultats }} œuvre{{ nb_resultats|pluralize }}{% if criteres.actifs %} trouvée{{ nb_resultats|pluralize }}{% endif %}{% if criteres.actifs %} · <a href="{% url 'web:bibliotheque' %}">Tout afficher</a>{% endif %}</p>
+  {% if page.object_list %}
+  <ul class="grille-miniatures">
+    {% for resultat in page.object_list %}
+    <li>
+      <a class="miniature" href="{% url 'web:oeuvre' resultat.oeuvre.uuid %}">
+        <div class="page">
+          {% if resultat.vignette %}<img src="{% vignette resultat.vignette.fichier.sha256 0 400 %}" alt="" loading="lazy" width="200" height="283">{% else %}<span class="sans-vignette">{% icone "partition" 36 %}</span>{% endif %}
+          {% if resultat.favori %}<span class="badge accent">Favori</span>{% elif resultat.tacet %}<span class="badge">Tacet</span>{% endif %}
+        </div>
+        <span class="legende-titre">{{ resultat.oeuvre.titre }}</span>
+        <span class="legende-meta">{% if resultat.ma_partie %}{{ resultat.ma_partie.libelle_affiche }}{% elif resultat.nb_parties %}{{ resultat.nb_parties }} partie{{ resultat.nb_parties|pluralize }}{% else %}Pas encore de partie{% endif %}{% if resultat.oeuvre.compositeur %} · {{ resultat.oeuvre.compositeur }}{% endif %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% if page.has_other_pages %}
+  <nav class="pagination" aria-label="Pages de résultats">
+    {% if page.has_previous %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">{% icone "chevron_gauche" 18 %}<span>Précédente</span></a>{% endif %}
+    <span aria-current="page">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.next_page_number }}" rel="next"><span>Suivante</span>{% icone "chevron_droite" 18 %}</a>{% endif %}
+  </nav>
+  {% endif %}
+  {% elif criteres.actifs %}
+  <div class="vide compact">
+    <span class="medaillon">{% icone "recherche" %}</span>
+    <h3>Aucune œuvre ne correspond</h3>
+    <p>Essayez un autre mot, ou retirez un filtre.</p>
+    <div class="actions"><a class="bouton secondaire" href="{% url 'web:bibliotheque' %}">Tout afficher</a></div>
+  </div>
+  {% else %}
+  <div class="vide">
+    <span class="medaillon">{% icone "bibliotheque" %}</span>
+    <h3>Votre bibliothèque est vide</h3>
+    <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.</p>
+    <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
+  </div>
+  {% endif %}
+</div>

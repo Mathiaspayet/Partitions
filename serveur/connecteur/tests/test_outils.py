@@ -1,0 +1,847 @@
+"""
+Chaque outil MCP (architecture §14), appelé comme Claude l'appelle (mcp_outils.appeler), sur une
+petite bibliothèque d'essai : deux comptes, une harmonie, une œuvre avec une partie de clarinette
+(un vrai PDF dans une bibliothèque temporaire) et des imports à vérifier.
+"""
+import ast
+import datetime
+import hashlib
+import inspect
+import io
+import json
+from pathlib import Path
+from unittest import mock
+
+from django.test import TestCase
+from django.utils import timezone
+from PIL import Image
+
+from bibliotheque import fichiers, setlists
+from bibliotheque.models import Fichier, Historique, Oeuvre, Partie, Repertoire, Setlist, Tache
+from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from importation import services
+from importation.models import Import
+from importation.tests.outils_recette import exiger_tesseract
+from importation.tests.test_services_outils import (
+    ImportsDEssai,
+    analyse_ecrite,
+    oeuvre_proposee,
+    pdf_partie,
+    proposition,
+    segment_propose,
+)
+
+from .. import images, lectures, mcp_outils
+from .aides import AppelOutils
+
+JPEG = b"\xff\xd8\xff"
+
+
+class BibliothequeDEssai(ImportsDEssai, AppelOutils):
+    """Mixin : la petite bibliothèque d'essai."""
+
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+        self.sacha = creer_compte("sacha")
+        self.compte = self.camille
+        self.harmonie = creer_ensemble("Harmonie municipale")
+        creer_pupitre(self.harmonie, self.camille, "Clarinette", transposition="sib", pupitre="1")
+        creer_pupitre(self.harmonie, self.sacha, "Trompette", transposition="sib")
+        self.marche = creer_oeuvre("Marche des Volontaires", compositeur="Louis Ganne", duree_secondes=275)
+        self.fichier = self.fichier_reel(pdf_partie(2))
+        self.clarinette = creer_partie(
+            self.marche, "Clarinette", fichier=self.fichier, transposition="sib", cle="sol", pupitre="1"
+        )
+        Repertoire(ensemble=self.harmonie, oeuvre=self.marche, statut=Repertoire.Statut.ACTUEL).save()
+        self.valse = creer_oeuvre("Valse lente", compositeur="Léo Delibes")
+
+    def fichier_reel(self, contenu, nom="Essai.pdf"):
+        """Un PDF écrit dans la bibliothèque temporaire, avec sa ligne Fichier."""
+        chemin = fichiers.ecrire_nouveau(f"Bibliothèque/Essai/{nom}", contenu)
+        return Fichier.objects.create(
+            sha256=hashlib.sha256(contenu).hexdigest(),
+            chemin=chemin,
+            taille=len(contenu),
+            mtime=0.0,
+            nb_pages=services.verifier_lisible(fichiers.chemin_absolu(chemin)),
+        )
+
+    def setlist(self, titre="Concert de printemps", jours=3, **champs):
+        donnees = {
+            "titre": titre,
+            "ensemble": self.harmonie,
+            "date": timezone.localdate() + datetime.timedelta(days=jours),
+            "elements": [{"type": "oeuvre", "oeuvre": str(self.marche.uuid)}],
+            **champs,
+        }
+        return setlists.enregistrer_setlist(donnees, par=self.camille, via="web")
+
+    def lignes_claude(self, action=None):
+        lignes = Historique.objects.filter(via="claude")
+        return lignes.filter(action=action) if action else lignes
+
+
+# ---------------------------------------------------------------------------
+# Vue d'ensemble, œuvres, parties
+# ---------------------------------------------------------------------------
+
+
+class EtatBibliothequeTests(BibliothequeDEssai, TestCase):
+    def test_vue_d_ensemble(self):
+        self.import_a_verifier()  # proposition sûre (confiance 0,95)
+        self.import_a_verifier(
+            pdf_partie(2, graine=7), nom="Douteux.pdf", proposition_=proposition(segments=[segment_propose(0, 1, confiance=0.4)])
+        )
+        self.setlist()
+        etat = self.outil("etat_bibliotheque")
+        self.assertEqual(etat["connecte"], "camille")
+        self.assertEqual(etat["comptes"], ["camille", "sacha"])
+        self.assertEqual(etat["compteurs"]["oeuvres"], 2)
+        self.assertEqual(etat["compteurs"]["parties"], 1)
+        self.assertEqual(etat["compteurs"]["oeuvres_sans_partie"], 1)
+        self.assertEqual(etat["imports"]["a_verifier"], 2)
+        self.assertEqual(etat["imports"]["surs"], 1)
+        self.assertEqual(etat["prochaines_setlists"][0]["titre"], "Concert de printemps")
+        self.assertEqual(etat["prochaines_setlists"][0]["sans_partie"], {"camille": 0, "sacha": 1})
+        self.assertTrue(any("pas de partie pour sacha sur 1 morceau" in alerte for alerte in etat["alertes"]))
+        self.assertTrue(any("2 import(s) à vérifier" in ligne and "1 sûr(s)" in ligne for ligne in etat["a_faire"]))
+
+    def test_compte_sans_pupitre_et_fichier_altere(self):
+        creer_compte("troisieme")
+        Fichier.objects.filter(pk=self.fichier.pk).update(etat=Fichier.Etat.ALTERE)
+        etat = self.outil("etat_bibliotheque")
+        self.assertTrue(any("troisieme n'a aucun pupitre" in ligne for ligne in etat["a_faire"]))
+        self.assertTrue(any("altéré" in alerte for alerte in etat["alertes"]))
+
+
+class ChercherOeuvresTests(BibliothequeDEssai, TestCase):
+    def test_par_texte_tolerant(self):
+        for texte in ("marche", "Volontaires", "volontiares", "ganne", "MARCHE DES"):
+            with self.subTest(texte=texte):
+                trouvees = self.outil("chercher_oeuvres", texte=texte)["oeuvres"]
+                self.assertEqual(trouvees[0]["titre"], "Marche des Volontaires")
+        resultat = self.outil("chercher_oeuvres", texte="zzz introuvable")
+        self.assertEqual(resultat["total"], 0)
+        self.assertIn("Aucune œuvre", resultat["remarque"])
+
+    def test_sans_critere_par_ordre_alphabetique_avec_limite(self):
+        resultat = self.outil("chercher_oeuvres", limite=1)
+        self.assertEqual(resultat["total"], 2)
+        self.assertEqual([o["titre"] for o in resultat["oeuvres"]], ["Marche des Volontaires"])
+        self.assertIn("Seules les 1", resultat["remarque"])
+        self.assertEqual(resultat["oeuvres"][0]["parties"], 1)
+        self.assertEqual(resultat["oeuvres"][0]["formations"], [{"nom": "Harmonie municipale", "statut": "actuel"}])
+        self.assertIn("limite", self.erreur("chercher_oeuvres", limite=0))
+
+    def test_par_formation_statut_et_instrument(self):
+        par_nom = self.outil("chercher_oeuvres", ensemble="harmonie municipale")
+        par_uuid = self.outil("chercher_oeuvres", ensemble=str(self.harmonie.uuid))
+        self.assertEqual([o["titre"] for o in par_nom["oeuvres"]], ["Marche des Volontaires"])
+        self.assertEqual(par_nom["oeuvres"], par_uuid["oeuvres"])
+        self.assertEqual(self.outil("chercher_oeuvres", statut="archive")["total"], 0)
+        self.assertEqual(self.outil("chercher_oeuvres", statut="actuel")["total"], 1)
+        self.assertEqual(self.outil("chercher_oeuvres", instrument="clarinettes")["total"], 1)
+        self.assertEqual(self.outil("chercher_oeuvres", instrument="Trompette")["total"], 0)
+        self.assertIn("inconnu", self.erreur("chercher_oeuvres", instrument="Hélicon à pistons"))
+        self.assertIn("inconnue", self.erreur("chercher_oeuvres", ensemble="Big band fantôme"))
+        self.assertIn("valeurs permises", self.erreur("chercher_oeuvres", statut="joue"))
+
+    def test_les_oeuvres_a_la_corbeille_sont_exclues(self):
+        from bibliotheque import corbeille
+
+        corbeille.mettre_a_la_corbeille(self.valse, par=self.camille, via="web")
+        self.assertEqual(self.outil("chercher_oeuvres", texte="valse")["total"], 0)
+
+
+class VoirOeuvreTests(BibliothequeDEssai, TestCase):
+    def test_fiche_complete(self):
+        self.setlist()
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        self.assertEqual(fiche["titre"], "Marche des Volontaires")
+        self.assertEqual(fiche["duree"], "4 min 35")
+        self.assertEqual(len(fiche["parties"]), 1)
+        partie = fiche["parties"][0]
+        self.assertEqual(partie["uuid"], str(self.clarinette.uuid))
+        self.assertEqual(partie["instrument"], "Clarinette")
+        self.assertEqual(partie["pages"], 2)
+        self.assertEqual(fiche["formations"][0]["statut"], "actuel")
+        self.assertEqual(fiche["setlists"][0]["titre"], "Concert de printemps")
+        par_compte = {ligne["compte"]: ligne for ligne in fiche["ma_partie"]}
+        self.assertEqual(par_compte["camille"]["contextes"][0]["partie"]["uuid"], str(self.clarinette.uuid))
+        self.assertIsNone(par_compte["sacha"]["contextes"][0]["partie"])
+        self.assertEqual(par_compte["sacha"]["contextes"][1]["formation"], "Harmonie municipale")
+
+    def test_oeuvre_sans_partie_et_uuid_invente(self):
+        fiche = self.outil("voir_oeuvre", uuid=str(self.valse.uuid))
+        self.assertIn("à numériser", fiche["remarque"])
+        self.assertIn("n'est pas un uuid", self.erreur("voir_oeuvre", uuid="marche-des-volontaires"))
+        self.assertIn("Aucune œuvre", self.erreur("voir_oeuvre", uuid="00000000-0000-4000-8000-000000000000"))
+
+
+class ModifierOeuvreTests(BibliothequeDEssai, TestCase):
+    def test_modification_tracee(self):
+        revision = self.marche.revision
+        resultat = self.outil(
+            "modifier_oeuvre",
+            uuid=str(self.marche.uuid),
+            champs={"arrangeur": "  Jean   Dupont ", "duree_secondes": "3:05", "etiquettes": ["marche", "défilé", "marche"]},
+        )
+        self.assertIn("arrangeur", resultat["fait"])
+        self.marche.refresh_from_db()
+        self.assertEqual(self.marche.arrangeur, "Jean Dupont")
+        self.assertEqual(self.marche.duree_secondes, 185)
+        self.assertEqual(self.marche.etiquettes, ["marche", "défilé"])
+        self.assertGreater(self.marche.revision, revision)  # la tablette recevra le changement
+        ligne = self.lignes_claude("modifier").get()
+        self.assertEqual(ligne.utilisateur, self.camille)
+        self.assertEqual(ligne.objet_uuid, self.marche.uuid)
+        self.assertEqual(ligne.details["avant"]["duree_secondes"], 275)
+        self.assertEqual(ligne.details["apres"]["duree_secondes"], 185)
+
+    def test_rien_ne_change(self):
+        revision = self.marche.revision
+        resultat = self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"compositeur": "Louis Ganne"})
+        self.assertIn("Rien n'a changé", resultat["fait"])
+        self.marche.refresh_from_db()
+        self.assertEqual(self.marche.revision, revision)
+        self.assertFalse(self.lignes_claude().exists())
+
+    def test_refus(self):
+        uuid = str(self.marche.uuid)
+        self.assertIn("non modifiable", self.erreur("modifier_oeuvre", uuid=uuid, champs={"supprime": True}))
+        self.assertIn("vide", self.erreur("modifier_oeuvre", uuid=uuid, champs={"titre": "  "}))
+        self.assertIn("annee", self.erreur("modifier_oeuvre", uuid=uuid, champs={"annee": "vers 1900"}))
+        self.assertIn("duree", self.erreur("modifier_oeuvre", uuid=uuid, champs={"duree_secondes": "long"}))
+        self.assertIn("champs", self.erreur("modifier_oeuvre", uuid=uuid, champs={}))
+        self.assertIn("300", self.erreur("modifier_oeuvre", uuid=uuid, champs={"titre": "x" * 301}))
+        self.marche.refresh_from_db()
+        self.assertEqual(self.marche.titre, "Marche des Volontaires")
+
+    def test_titre_change_planifie_le_rangement_si_le_worker_sait_le_faire(self):
+        with mock.patch.object(mcp_outils, "gestionnaires", return_value={"renommer_fichiers": object()}):
+            self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
+        self.assertTrue(Tache.objects.filter(type="renommer_fichiers").exists())
+
+
+class ModifierPartieTests(BibliothequeDEssai, TestCase):
+    def test_modification_tracee(self):
+        uuid = str(self.clarinette.uuid)
+        resultat = self.outil(
+            "modifier_partie", uuid=uuid, champs={"instrument": "sax alto", "transposition": "mib", "pupitre": "2", "ordre_lecture": "1-2, 1"}
+        )
+        self.assertEqual(resultat["partie"]["instrument"], "Saxophone alto")
+        self.assertEqual(resultat["partie"]["ordre_lecture"], "1-2, 1")
+        self.clarinette.refresh_from_db()
+        self.assertEqual(self.clarinette.instrument.nom, "Saxophone alto")
+        self.assertEqual(self.clarinette.ordre_lecture, [0, 1, 0])
+        ligne = self.lignes_claude("modifier").get()
+        self.assertEqual(ligne.details["avant"]["instrument"], "Clarinette")
+        self.assertEqual(ligne.details["apres"]["ordre_lecture"], "1-2, 1")
+        # Retour à l'ordre naturel et au libellé automatique.
+        self.outil("modifier_partie", uuid=uuid, champs={"ordre_lecture": "", "libelle": ""})
+        self.clarinette.refresh_from_db()
+        self.assertIsNone(self.clarinette.ordre_lecture)
+
+    def test_refus(self):
+        uuid = str(self.clarinette.uuid)
+        self.assertIn("inconnue", self.erreur("modifier_partie", uuid=uuid, champs={"transposition": "si bémol"}))
+        self.assertIn("inconnu", self.erreur("modifier_partie", uuid=uuid, champs={"type": "symphonie"}))
+        self.assertIn("inconnu", self.erreur("modifier_partie", uuid=uuid, champs={"instrument": "Thérémine magique"}))
+        self.assertIn("3", self.erreur("modifier_partie", uuid=uuid, champs={"ordre_lecture": "1-3"}))
+        self.assertIn("non modifiable", self.erreur("modifier_partie", uuid=uuid, champs={"fichier": "x.pdf"}))
+        self.assertFalse(self.lignes_claude().exists())
+
+    def test_ordre_de_lecture_en_pages_a_partir_de_1(self):
+        """
+        Les consignes disent « pages à partir de 0 dans les outils » : ordre_lecture fait exception (il
+        s'écrit comme dans l'appli, pages à partir de 1). Sans le dire, Claude annoncerait des pages
+        décalées, ou décalerait un ordre de lecture à l'écriture (les reprises tomberaient faux sur scène).
+        """
+        from connecteur import mcp
+
+        consigne = " ".join(mcp.INSTRUCTIONS.split())
+        self.assertIn("sauf ordre_lecture", consigne)
+        self.assertIn("pages à partir de 1, sans conversion", consigne)
+        self.outil("modifier_partie", uuid=str(self.clarinette.uuid), champs={"ordre_lecture": "1-2, 1-2"})
+        partie = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))["parties"][0]
+        self.assertEqual(partie["ordre_lecture"], "1-2, 1-2")
+        self.assertIn("à partir de 1", partie["ordre_lecture_pages"])
+
+
+# ---------------------------------------------------------------------------
+# Formations et répertoires
+# ---------------------------------------------------------------------------
+
+
+class EnsemblesTests(BibliothequeDEssai, TestCase):
+    def test_lister_ensembles(self):
+        formations = self.outil("lister_ensembles")["formations"]
+        self.assertEqual(len(formations), 1)
+        harmonie = formations[0]
+        self.assertEqual(harmonie["nom"], "Harmonie municipale")
+        self.assertEqual({m["compte"] for m in harmonie["membres"]}, {"camille", "sacha"})
+        self.assertEqual(harmonie["repertoire"], {"actuel": 1, "a_travailler": 0, "archive": 0})
+
+    def test_voir_ensemble(self):
+        self.setlist()
+        fiche = self.outil("voir_ensemble", uuid=str(self.harmonie.uuid))
+        self.assertEqual(fiche["repertoire"][0]["titre"], "Marche des Volontaires")
+        self.assertEqual(fiche["repertoire"][0]["sans_partie_pour"], ["sacha"])
+        self.assertEqual(fiche["setlists_a_venir"][0]["titre"], "Concert de printemps")
+        self.assertEqual(self.outil("voir_ensemble", uuid="Harmonie municipale")["uuid"], str(self.harmonie.uuid))
+
+
+class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
+    def test_ajouter_changer_retirer_remettre(self):
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.valse.uuid)}
+        self.assertIn("ajoutée", self.outil("modifier_repertoire", statut="a_travailler", **arguments)["fait"])
+        ligne = Repertoire.objets_actifs.get(ensemble=self.harmonie, oeuvre=self.valse)
+        self.assertEqual(ligne.statut, "a_travailler")
+        self.assertIn("Rien n'a changé", self.outil("modifier_repertoire", statut="a_travailler", **arguments)["fait"])
+        self.assertIn("passe à", self.outil("modifier_repertoire", statut="actuel", **arguments)["fait"])
+        fait = self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"]
+        self.assertIn("retirée", fait)
+        # La page Corbeille ne montre pas les lignes de répertoire : la réponse ne doit pas y envoyer.
+        self.assertNotIn("corbeille", fait)
+        self.assertIn("reste dans la bibliothèque", fait)
+        self.assertIn("modifier_repertoire", fait)
+        description = mcp_outils.OUTILS["modifier_repertoire"][0]["description"]
+        self.assertNotIn("restaurable", description)
+        ligne.refresh_from_db()
+        self.assertTrue(ligne.supprime)  # mise à la corbeille, jamais effacée
+        self.assertIn("rien à retirer", self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"])
+        # Remettre l'œuvre réactive la même ligne (§4.0.4).
+        self.outil("modifier_repertoire", statut="archive", **arguments)
+        self.assertEqual(Repertoire.objects.filter(ensemble=self.harmonie, oeuvre=self.valse).count(), 1)
+        ligne.refresh_from_db()
+        self.assertFalse(ligne.supprime)
+        self.assertEqual(ligne.statut, "archive")
+        actions = list(self.lignes_claude().order_by("id").values_list("action", flat=True))
+        self.assertEqual(actions[0], "ajouter_repertoire")
+        self.assertEqual(actions[-1], "ajouter_repertoire")
+        self.assertEqual(len(actions), 4)
+
+    def test_refus(self):
+        self.assertIn(
+            "valeurs permises",
+            self.erreur("modifier_repertoire", ensemble="Harmonie municipale", oeuvre=str(self.valse.uuid), statut="joue"),
+        )
+        self.assertIn(
+            "inconnue", self.erreur("modifier_repertoire", ensemble="Fanfare", oeuvre=str(self.valse.uuid), statut="actuel")
+        )
+
+
+# ---------------------------------------------------------------------------
+# Imports
+# ---------------------------------------------------------------------------
+
+
+def analyse_douteuse(nb_pages=2):
+    """Page 0 bien lue ; page 1 : instrument lu avec une confiance basse (à regarder)."""
+    return analyse_ecrite(
+        nb_pages,
+        {
+            0: {
+                "instrument": {"nom": "Clarinette", "transposition": "sib", "pupitre": "1", "cle": "sol", "texte": "Clarinette en Sib 1", "confiance": 0.92},
+                "entete": "Clarinette en Sib 1 | Marche des Volontaires | Louis Ganne",
+                "blocs": [{"zone": "entete", "texte": "Clarinette en Sib 1", "boite": [0.06, 0.04, 0.3, 0.06], "hauteur": 0.01, "confiance": 0.93, "source": "pdf"}],
+                "titre": "Marche des Volontaires",
+                "debut_probable": 0.9,
+            },
+            1: {"instrument": {"nom": "Clarinette", "texte": "Cl", "confiance": 0.3}},
+        },
+    )
+
+
+class ImportsTests(BibliothequeDEssai, TestCase):
+    def test_lister_imports(self):
+        imp = self.import_a_verifier()
+        valide = self.import_a_verifier(pdf_partie(2, graine=3), nom="Ancien.pdf", etat=Import.Etat.VALIDE)
+        liste = self.outil("lister_imports")
+        self.assertEqual(liste["total"], 1)
+        resume = liste["imports"][0]
+        self.assertEqual(resume["uuid"], str(imp.uuid))
+        self.assertTrue(resume["sur"])
+        self.assertEqual(self.outil("lister_imports", etat="valide")["imports"][0]["uuid"], str(valide.uuid))
+        self.assertEqual(self.outil("lister_imports", etat="erreur")["total"], 0)
+        self.assertIn("valeurs permises", self.erreur("lister_imports", etat="perdu"))
+
+    def test_voir_import(self):
+        imp = self.import_a_verifier(analyse=analyse_douteuse())
+        detail = self.outil("voir_import", uuid=str(imp.uuid))
+        self.assertEqual(detail["proposition"]["segments"][0]["debut"], 0)
+        self.assertEqual(detail["a_regarder"], [0, 1])
+        self.assertEqual(detail["lecture_des_pages"][0]["instrument_lu"]["texte"], "Clarinette en Sib 1")
+        self.assertEqual(detail["lecture_des_pages"][0]["titre"], "Marche des Volontaires")
+        ferait = detail["ce_que_ferait_la_validation"]
+        self.assertEqual(ferait["parties"], 1)
+        self.assertEqual(ferait["oeuvres"][0]["parties"][0]["pages"], "p. 1 à 2")
+        self.assertEqual(ferait["oeuvres"][0]["parties"][0]["libelle"], "Clarinette en Si♭ 1")
+        # Aucun chemin du NAS ni de la bibliothèque dans la réponse.
+        self.assertNotIn(str(self.dossier_temporaire), json.dumps(detail, ensure_ascii=False))
+
+
+class VoirEntetesTests(BibliothequeDEssai, TestCase):
+    def test_debuts_et_pages_douteuses(self):
+        imp = self.import_a_verifier(analyse=analyse_douteuse())
+        resultat = self.appel("voir_entetes", uuid=str(imp.uuid))
+        self.assertFalse(resultat["isError"])
+        donnees = json.loads(resultat["content"][0]["text"])
+        self.assertEqual([page["page"] for page in donnees["pages"]], [0, 1])
+        self.assertEqual(donnees["pages"][0]["debut_du_segment"]["libelle_propose"], "Clarinette en Si♭ 1")
+        self.assertEqual(donnees["pages"][0]["blocs_lus"][0]["texte"], "Clarinette en Sib 1")
+        octets = self.images(resultat)
+        self.assertEqual(len(octets), 2)
+        for image in octets:
+            self.assertTrue(image.startswith(JPEG))
+            self.assertLessEqual(len(image), images.OCTETS_MAX_ENTETE)
+        # Une légende avant chaque image.
+        self.assertEqual([c["type"] for c in resultat["content"]], ["text", "text", "image", "text", "image"])
+        # Bande calculée une fois, puis lue dans le cache.
+        cache = list((Path(self.donnees) / "cache" / "entetes").glob("*/*.jpg"))
+        self.assertEqual(len(cache), 2)
+        self.assertEqual(self.images(self.appel("voir_entetes", uuid=str(imp.uuid))), octets)
+
+    def test_bande_d_en_tete_de_1000_pixels(self):
+        imp = self.import_a_verifier()
+        image = Image.open(io.BytesIO(self.images(self.appel("voir_entetes", uuid=str(imp.uuid), pages=[0]))[0]))
+        self.assertEqual(image.width, images.LARGEUR_ENTETE)
+        self.assertLess(image.height, image.width / 2)  # une bande, pas la page entière
+
+    def test_pages_choisies_et_limite(self):
+        imp = self.import_a_verifier(pdf_partie(14), nom="Long.pdf")
+        resultat = self.appel("voir_entetes", uuid=str(imp.uuid), pages=list(range(14)))
+        donnees = json.loads(resultat["content"][0]["text"])
+        self.assertEqual(len(self.images(resultat)), mcp_outils.ENTETES_MAX)
+        self.assertEqual(donnees["pages_restantes"], [12, 13])
+        self.assertIn("hors du document", self.erreur("voir_entetes", uuid=str(imp.uuid), pages=[14]))
+        self.assertIn("debuts", self.erreur("voir_entetes", uuid=str(imp.uuid), pages="toutes"))
+
+    def test_import_illisible(self):
+        imp = Import.objects.create(source=Import.Source.WEB, nom_origine="Casse.pdf", etat=Import.Etat.ERREUR)
+        self.assertIn("pas encore lisible", self.erreur("voir_entetes", uuid=str(imp.uuid)))
+
+
+class VoirPageTests(BibliothequeDEssai, TestCase):
+    def test_page_d_un_import_et_d_une_partie(self):
+        imp = self.import_a_verifier()
+        resultat = self.appel("voir_page", uuid=str(imp.uuid), page=1)
+        self.assertFalse(resultat["isError"])
+        image = self.images(resultat)[0]
+        self.assertLessEqual(len(image), images.OCTETS_MAX_PAGE)
+        self.assertEqual(Image.open(io.BytesIO(image)).width, 800)
+        resultat = self.appel("voir_page", uuid=str(self.clarinette.uuid), page=0, largeur=400)
+        donnees = json.loads(resultat["content"][0]["text"])
+        self.assertEqual(donnees["libelle"], "Marche des Volontaires – Clarinette en Si♭ 1")
+        self.assertEqual(Image.open(io.BytesIO(self.images(resultat)[0])).width, 400)
+
+    def test_refus(self):
+        Fichier.objects.filter(pk=self.fichier.pk).update(etat=Fichier.Etat.MANQUANT)
+        self.assertIn("ne peut pas être lu", self.erreur("voir_page", uuid=str(self.clarinette.uuid), page=0))
+        self.assertIn("ne peut pas être lu", self.erreur("lire_texte_page", uuid=str(self.clarinette.uuid), page=0))
+        Fichier.objects.filter(pk=self.fichier.pk).update(etat=Fichier.Etat.OK)
+        self.assertIn("valeurs permises", self.erreur("voir_page", uuid=str(self.clarinette.uuid), page=0, largeur=5000))
+        self.assertIn("hors du document", self.erreur("voir_page", uuid=str(self.clarinette.uuid), page=2))
+        self.assertIn("Ni import ni partie", self.erreur("voir_page", uuid=str(self.marche.uuid), page=0))
+
+
+class LireTextePageTests(BibliothequeDEssai, TestCase):
+    def test_texte_du_pdf(self):
+        imp = self.import_a_verifier(analyse=analyse_douteuse())
+        texte = self.outil("lire_texte_page", uuid=str(imp.uuid), page=0)
+        self.assertEqual(texte["source_texte"], "pdf")
+        self.assertIn("Marche des Volontaires", texte["texte"])
+        self.assertIn("Louis Ganne", texte["texte"])
+        self.assertEqual(texte["entete_lu_par_l_analyse"], "Clarinette en Sib 1 | Marche des Volontaires | Louis Ganne")
+        texte = self.outil("lire_texte_page", uuid=str(self.clarinette.uuid), page=1)
+        self.assertIn("Clarinette en Sib 1", texte["texte"])
+
+    def test_ocr_pleine_page_a_la_demande(self):
+        exiger_tesseract(self)
+        imp = self.import_a_verifier()
+        texte = self.outil("lire_texte_page", uuid=str(imp.uuid), page=0, forcer_ocr=True)
+        self.assertEqual(texte["source_texte"], "ocr_page")
+        self.assertIn("Volontaires", texte["texte"])
+        self.assertTrue(list((Path(self.donnees) / "cache" / "textes").glob("*/0-r0.json")))
+
+    def test_couche_de_texte_jugee_fausse_par_l_analyse(self):
+        from importation import ocr
+
+        analyse = analyse_ecrite(2, {0: {"source_texte": "ocr", "qualite_texte_pdf": 0.2}})
+        imp = self.import_a_verifier(analyse=analyse)
+        # Le texte du PDF n'est pas repris : la page est relue (ici sans Tesseract, d'où le refus).
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            self.assertIn("Tesseract", self.erreur("lire_texte_page", uuid=str(imp.uuid), page=0))
+        self.assertEqual(self.outil("lire_texte_page", uuid=str(imp.uuid), page=1)["source_texte"], "pdf")
+
+    def test_sans_tesseract(self):
+        from importation import ocr
+
+        imp = self.import_a_verifier()
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            self.assertIn("Tesseract", self.erreur("lire_texte_page", uuid=str(imp.uuid), page=0, forcer_ocr=True))
+
+
+class CorrigerImportTests(BibliothequeDEssai, TestCase):
+    def test_correction_enregistree_et_tracee(self):
+        imp = self.import_a_verifier(pdf_partie(3), nom="Deux parties.pdf")
+        nouvelle = proposition(
+            oeuvres=[oeuvre_proposee(existante=str(self.marche.uuid))],
+            segments=[segment_propose(0, 0, instrument="Trompette", transposition="sib", pupitre=""), segment_propose(2, 2)],
+        )
+        resultat = self.outil("corriger_import", uuid=str(imp.uuid), proposition=nouvelle)
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)  # rien n'est encore rangé
+        self.assertEqual(imp.proposition["segments"][0]["instrument"], "Trompette")
+        ferait = resultat["ce_que_ferait_la_validation"]
+        self.assertEqual(ferait["oeuvres"][0]["action"], "complète l'œuvre existante")
+        self.assertEqual([p["pages"] for p in ferait["oeuvres"][0]["parties"]], ["p. 1", "p. 3"])
+        self.assertEqual(ferait["oeuvres"][0]["parties"][0]["libelle"], "Trompette en Si♭")
+        self.assertEqual(ferait["pages_ignorees"], ["p. 2"])
+        self.assertTrue(self.lignes_claude("corriger_import").filter(objet_uuid=imp.uuid).exists())
+        self.assertFalse(Partie.objects.filter(oeuvre=self.marche).exclude(pk=self.clarinette.pk).exists())
+
+    def test_proposition_invalide(self):
+        imp = self.import_a_verifier()
+        message = self.erreur("corriger_import", uuid=str(imp.uuid), proposition=proposition(segments=[segment_propose(0, 5)]))
+        self.assertTrue(message)
+        imp.refresh_from_db()
+        self.assertEqual(imp.proposition["segments"][0]["fin"], 1)
+        self.assertFalse(self.lignes_claude().exists())
+
+
+class ValiderImportsTests(BibliothequeDEssai, TestCase):
+    def test_un_seul_import_est_confie_au_worker(self):
+        imp = self.import_a_verifier()
+        resultat = self.outil("valider_imports", uuids=[str(imp.uuid)])
+        self.assertIn("confié", resultat["fait"])
+        tache = Tache.objects.get(type="valider_import")
+        self.assertEqual(tache.parametres, {"import": str(imp.uuid), "par": self.camille.pk, "via": "claude"})
+        # Le worker range la partie ; la validation est tracée « via Claude ».
+        services.executer_validation(imp, par=self.camille, via="claude")
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.VALIDE)
+        self.assertTrue(self.lignes_claude("valider_import").exists())
+
+    def test_au_dela_d_un_import_il_faut_confirmer(self):
+        premier = self.import_a_verifier()
+        second = self.import_a_verifier(pdf_partie(2, graine=9), nom="Autre.pdf")
+        ecarte = self.import_a_verifier(pdf_partie(2, graine=11), nom="Ecarte.pdf", etat=Import.Etat.ECARTE)
+        uuids = [str(premier.uuid), str(second.uuid), str(ecarte.uuid)]
+        resultat = self.outil("valider_imports", uuids=uuids)
+        self.assertTrue(resultat["a_confirmer"])
+        self.assertEqual(len(resultat["imports"]), 2)
+        self.assertEqual(resultat["refuses"][0]["nom"], "Ecarte.pdf")
+        self.assertFalse(Tache.objects.filter(type="valider_import").exists())  # rien n'a été fait
+        resultat = self.outil("valider_imports", uuids=uuids, confirmer=True)
+        self.assertEqual(len(resultat["imports"]), 2)
+        self.assertEqual(Tache.objects.filter(type="valider_import").count(), 2)
+        self.assertIn("raison", resultat["refuses"][0])
+
+    def test_refus(self):
+        self.assertIn("au moins un", self.erreur("valider_imports", uuids=[]))
+        self.assertIn("Aucun import", self.erreur("valider_imports", uuids=["00000000-0000-4000-8000-000000000000"]))
+        self.assertIn("chaque élément", self.erreur("valider_imports", uuids=[1, 2]))
+        tout_ecarte = self.import_a_verifier(proposition_=proposition(segments=[segment_propose(0, 1, ecarte=True)]))
+        resultat = self.outil("valider_imports", uuids=[str(tout_ecarte.uuid)])
+        self.assertIn("Aucun import n'a pu", resultat["fait"])
+        self.assertIn("Aucune partie à ranger", resultat["refuses"][0]["raison"])
+
+
+class EcarterImportTests(BibliothequeDEssai, TestCase):
+    def test_ecarter(self):
+        imp = self.import_a_verifier()
+        original = fichiers.chemin_absolu(imp.originaux[0]["chemin"])
+        self.assertIn("écarté", self.outil("ecarter_import", uuid=str(imp.uuid))["fait"])
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.ECARTE)
+        self.assertTrue(original.exists())  # l'original reste dans Originaux/
+        self.assertTrue(self.lignes_claude("ecarter_import").exists())
+        self.assertIn("déjà écarté", self.outil("ecarter_import", uuid=str(imp.uuid))["fait"])
+
+    def test_pendant_la_validation(self):
+        imp = self.import_a_verifier()
+        services.demander_validation(imp, None, par=self.camille, via="web")
+        self.assertIn("en cours", self.erreur("ecarter_import", uuid=str(imp.uuid)))
+
+
+# ---------------------------------------------------------------------------
+# Setlists
+# ---------------------------------------------------------------------------
+
+
+class SetlistsTests(BibliothequeDEssai, TestCase):
+    def test_lister_et_voir(self):
+        passee = self.setlist("Concert d'hiver", jours=-30)
+        prochaine = self.setlist(heure="20:30", lieu="Salle des fêtes")
+        a_venir = self.outil("lister_setlists")["setlists"]
+        self.assertEqual([s["titre"] for s in a_venir], ["Concert de printemps"])
+        self.assertEqual(a_venir[0]["heure"], "20:30")
+        toutes = self.outil("lister_setlists", a_venir=False)["setlists"]
+        self.assertEqual({s["uuid"] for s in toutes}, {str(passee.uuid), str(prochaine.uuid)})
+        fiche = self.outil("voir_setlist", uuid=str(prochaine.uuid))
+        element = fiche["elements"][0]
+        self.assertEqual(element["oeuvre"]["titre"], "Marche des Volontaires")
+        self.assertEqual(element["parties"], {"camille": "Clarinette en Si♭ 1", "sacha": "pas de partie"})
+        self.assertEqual(element["duree_cumulee"], "4 min 35")
+        self.assertEqual(fiche["sans_partie"], {"camille": 0, "sacha": 1})
+        self.assertEqual(fiche["tablettes"], [])
+
+    def test_creer_puis_modifier(self):
+        resultat = self.outil(
+            "enregistrer_setlist",
+            titre="Répétition de jeudi",
+            ensemble="Harmonie municipale",
+            type="repetition",
+            date="2027-01-14",
+            heure="20:00",
+            oeuvres=[str(self.marche.uuid), str(self.valse.uuid)],
+        )
+        self.assertIn("créée", resultat["fait"])
+        setlist = Setlist.objects.get(titre="Répétition de jeudi")
+        self.assertEqual(setlist.proprietaire, self.camille)
+        self.assertEqual(setlist.ensemble, self.harmonie)
+        self.assertEqual([e["oeuvre"] for e in setlist.elements], [str(self.marche.uuid), str(self.valse.uuid)])
+        self.assertTrue(all(e.get("cle") for e in setlist.elements))
+        self.assertTrue(self.lignes_claude("creer").filter(objet_uuid=setlist.uuid).exists())
+        # Modifier seulement la date, en gardant les éléments.
+        resultat = self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")
+        self.assertIn("modifiée", resultat["fait"])
+        setlist.refresh_from_db()
+        self.assertEqual(setlist.date, datetime.date(2027, 1, 21))
+        self.assertEqual(len(setlist.elements), 2)
+        # Remettre les éléments dans l'autre ordre, au format complet, avec une pause.
+        elements = [setlist.elements[1], {"type": "pause", "texte": "Pause"}, setlist.elements[0]]
+        self.outil("enregistrer_setlist", uuid=str(setlist.uuid), elements=elements)
+        setlist.refresh_from_db()
+        self.assertEqual([e["type"] for e in setlist.elements], ["oeuvre", "pause", "oeuvre"])
+        self.assertIn("Rien n'a changé", self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")["fait"])
+
+    def test_refus(self):
+        self.assertIn("titre", self.erreur("enregistrer_setlist", oeuvres=[str(self.marche.uuid)]))
+        self.assertIn(
+            "aucune œuvre active",
+            self.erreur("enregistrer_setlist", titre="X", oeuvres=["00000000-0000-4000-8000-000000000000"]),
+        )
+        self.assertIn("pas un uuid", self.erreur("enregistrer_setlist", titre="X", oeuvres=["Marche des Volontaires"]))
+        self.assertIn("AAAA-MM-JJ", self.erreur("enregistrer_setlist", titre="X", date="samedi"))
+        self.assertIn("pas les deux", self.erreur("enregistrer_setlist", titre="X", oeuvres=[], elements=[]))
+        setlist = self.setlist()
+        self.assertIn("Rien à modifier", self.erreur("enregistrer_setlist", uuid=str(setlist.uuid)))
+        self.assertIn("Aucune setlist", self.erreur("voir_setlist", uuid="00000000-0000-4000-8000-000000000000"))
+        self.assertFalse(Setlist.objects.filter(titre="X").exists())
+
+
+class SetlistExistanteTests(BibliothequeDEssai, TestCase):
+    """
+    Modifier une setlist qui existe déjà ne perd rien : « oeuvres » garde la clé, la note et
+    « enchaîner » des morceaux déjà là et refuse d'effacer pauses, textes et partitions reçues ; la
+    liste de voir_setlist se renvoie telle quelle dans « elements » (aller-retour sans perte).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.recue = self.import_a_verifier()
+        self.complete = setlists.enregistrer_setlist(
+            {
+                "titre": "Concert",
+                "ensemble": self.harmonie,
+                "date": timezone.localdate() + datetime.timedelta(days=3),
+                "elements": [
+                    {"cle": "a", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise au signe", "enchainer": True},
+                    {"cle": "b", "type": "pause", "texte": "Entracte"},
+                    {"cle": "c", "type": "texte", "texte": "Présentation des musiciens"},
+                    {"cle": "d", "type": "fichier", "import": str(self.recue.uuid), "titre": "Africa (reçue)"},
+                ],
+            },
+            par=self.camille,
+            via="web",
+        )
+
+    def test_oeuvres_refuse_d_effacer_pauses_textes_et_partitions_recues(self):
+        message = self.erreur(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), oeuvres=[str(self.marche.uuid), str(self.valse.uuid)]
+        )
+        self.assertIn("elements", message)
+        self.assertIn("voir_setlist", message)
+        self.complete.refresh_from_db()
+        self.assertEqual([e["cle"] for e in self.complete.elements], ["a", "b", "c", "d"])
+
+    def test_oeuvres_garde_cle_note_et_enchainer(self):
+        setlist = setlists.enregistrer_setlist(
+            {
+                "titre": "Répétition",
+                "elements": [
+                    {"cle": "m", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise", "enchainer": True},
+                    {"cle": "e1", "type": "oeuvre", "oeuvre": str(self.valse.uuid)},
+                ],
+            },
+            par=self.camille,
+            via="web",
+        )
+        africa = creer_oeuvre("Africa")
+        resultat = self.outil(
+            "enregistrer_setlist", uuid=str(setlist.uuid), oeuvres=[str(africa.uuid), str(self.marche.uuid)]
+        )
+        self.assertIn("Valse lente", resultat["fait"])  # le morceau retiré est annoncé
+        setlist.refresh_from_db()
+        marche = setlist.elements[1]
+        self.assertEqual(
+            (marche["cle"], marche["note"], marche["enchainer"], marche["oeuvre"]), ("m", "reprise", True, str(self.marche.uuid))
+        )
+        nouvelle = setlist.elements[0]
+        self.assertEqual(nouvelle["oeuvre"], str(africa.uuid))
+        self.assertNotIn(nouvelle["cle"], ("m", "e1"))  # jamais la clé d'un élément retiré
+
+    def test_aller_retour_de_voir_setlist(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        elements = vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), elements=elements)
+        self.complete.refresh_from_db()
+        self.assertEqual([e["cle"] for e in self.complete.elements][:4], ["a", "b", "c", "d"])
+        self.assertEqual(
+            self.complete.elements[0],
+            {"cle": "a", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise au signe", "enchainer": True},
+        )
+        self.assertEqual(self.complete.elements[3], {"cle": "d", "type": "fichier", "import": str(self.recue.uuid), "titre": "Africa (reçue)"})
+        self.assertEqual(self.complete.elements[4]["oeuvre"], str(self.valse.uuid))
+
+    def test_une_oeuvre_effacee_deja_dans_la_setlist_reste_acceptee(self):
+        fantome = "11111111-1111-4111-8111-111111111111"  # œuvre purgée de la corbeille
+        setlist = setlists.enregistrer_setlist(
+            {"titre": "Ancien programme", "elements": [{"cle": "a", "type": "oeuvre", "oeuvre": fantome},
+                                                      {"cle": "b", "type": "oeuvre", "oeuvre": str(self.marche.uuid)}]},
+            par=self.camille,
+            via="web",
+        )
+        vue = self.outil("voir_setlist", uuid=str(setlist.uuid))
+        self.assertEqual(vue["elements"][0]["oeuvre"]["titre"], "(œuvre supprimée)")
+        self.outil(
+            "enregistrer_setlist", uuid=str(setlist.uuid), elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        )
+        setlist.refresh_from_db()
+        self.assertEqual([e["oeuvre"] for e in setlist.elements], [fantome, str(self.marche.uuid), str(self.valse.uuid)])
+        # Une œuvre inconnue qui n'y était pas reste refusée.
+        self.assertIn(
+            "aucune œuvre active",
+            self.erreur("enregistrer_setlist", uuid=str(setlist.uuid), elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}]),
+        )
+
+
+# ---------------------------------------------------------------------------
+# Il me manque, historique
+# ---------------------------------------------------------------------------
+
+
+class ManquantsTests(BibliothequeDEssai, TestCase):
+    def test_il_me_manque(self):
+        self.setlist()
+        self.assertEqual(self.outil("manquants")["oeuvres"], [])  # camille a sa partie
+        resultat = self.outil("manquants", utilisateur="sacha")
+        self.assertEqual(resultat["compte"], "sacha")
+        self.assertEqual(resultat["total"], 1)
+        manque = resultat["oeuvres"][0]
+        self.assertEqual(manque["titre"], "Marche des Volontaires")
+        self.assertEqual(manque["formations"], ["Harmonie municipale"])
+        self.assertEqual(manque["parties_existantes"], ["Clarinette en Si♭ 1"])
+        self.assertTrue(manque["setlists"][0].startswith("Concert de printemps"))
+
+    def test_compte_sans_pupitre_ou_inconnu(self):
+        creer_compte("troisieme")
+        self.assertIn("aucun pupitre", self.outil("manquants", utilisateur="troisieme")["remarque"])
+        self.assertIn("Comptes : camille, sacha", self.erreur("manquants", utilisateur="dominique"))
+
+    def test_meme_liste_que_la_page_il_me_manque(self):
+        """Une seule liste de numérisation : l'outil et la page web disent la même chose (§14, W8)."""
+        from web import manquants as page
+
+        # Formation archivée : son répertoire ne compte plus.
+        ancien = creer_ensemble("Ancien big band", archive=True)
+        creer_pupitre(ancien, self.camille, "Clarinette", transposition="sib")
+        Repertoire(ensemble=ancien, oeuvre=creer_oeuvre("Vieux standard"), statut=Repertoire.Statut.ACTUEL).save()
+        # Setlist sans formation d'un autre compte : ne concerne que lui.
+        setlists.enregistrer_setlist(
+            {"titre": "Récital de Sacha", "date": timezone.localdate() + datetime.timedelta(days=2),
+             "proprietaire": self.sacha, "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Morceau de Sacha").uuid)}]},
+            par=self.sacha, via="web",
+        )
+        # Setlist sans date de la formation : comptée, comme dans lister_setlists.
+        setlists.enregistrer_setlist(
+            {"titre": "Projet", "ensemble": self.harmonie,
+             "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Morceau sans date").uuid)}]},
+            par=self.camille, via="web",
+        )
+        # Setlist sans formation ni propriétaire : concerne tout le monde.
+        setlists.enregistrer_setlist(
+            {"titre": "Fête de la musique", "date": timezone.localdate() + datetime.timedelta(days=5), "proprietaire": None,
+             "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Pour tous").uuid)}]},
+            par=self.camille, via="web",
+        )
+        for compte, attendus in (
+            (self.camille, ["Pour tous", "Morceau sans date"]),
+            (self.sacha, ["Morceau de Sacha", "Pour tous", "Marche des Volontaires", "Morceau sans date"]),
+        ):
+            with self.subTest(compte=compte.username):
+                outil = [ligne["titre"] for ligne in self.outil("manquants", utilisateur=compte.username)["oeuvres"]]
+                web = [ligne["oeuvre"].titre for ligne in page.oeuvres_manquantes(compte)["lignes"]]
+                self.assertEqual(outil, web)
+                self.assertEqual(outil, attendus)
+        projet = next(
+            ligne for ligne in self.outil("manquants", utilisateur="sacha")["oeuvres"] if ligne["titre"] == "Morceau sans date"
+        )
+        self.assertEqual(projet["setlists"], ["Projet"])
+        self.assertEqual(projet["formations"], ["Harmonie municipale"])
+
+
+class HistoriqueTests(BibliothequeDEssai, TestCase):
+    def test_historique(self):
+        self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"genre": "Marche"})
+        self.outil("modifier_oeuvre", uuid=str(self.valse.uuid), champs={"genre": "Valse"})
+        actions = self.outil("historique")["actions"]
+        self.assertEqual(actions[0]["via"], "Claude")
+        self.assertEqual(actions[0]["qui"], "camille")
+        self.assertIn("Valse lente", actions[0]["resume"])
+        seule = self.outil("historique", objet=str(self.marche.uuid))
+        self.assertEqual(seule["total"], 1)
+        self.assertEqual(self.outil("historique", limite=1)["remarque"][:9], "Seules le")
+        demain = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+        self.assertEqual(self.outil("historique", depuis=demain)["total"], 0)
+        self.assertIn("limite", self.erreur("historique", limite=500))
+        self.assertIn("AAAA-MM-JJ", self.erreur("historique", depuis="hier"))
+
+
+# ---------------------------------------------------------------------------
+# Règles d'or
+# ---------------------------------------------------------------------------
+
+
+class ReglesTests(TestCase):
+    def test_aucune_ecriture_directe_ni_suppression(self):
+        """Les outils n'écrivent que par les fonctions partagées (§9) : jamais update(), bulk_create(), delete()."""
+        interdits = {"bulk_create", "bulk_update", "delete", "unlink", "remove", "rmtree", "rename"}
+        for module in (mcp_outils, lectures, images):
+            arbre = ast.parse(inspect.getsource(module))
+            appels = set()
+            for noeud in ast.walk(arbre):
+                if isinstance(noeud, ast.Call) and isinstance(noeud.func, ast.Attribute):
+                    nom = noeud.func.attr
+                    # « x.update(...) » sur un dictionnaire ou un ensemble est permis ; sur une requête
+                    # (« ....filter(...).update(...) », « Modele.objects.update(...) »), jamais.
+                    sur_requete = isinstance(noeud.func.value, ast.Call) or (
+                        isinstance(noeud.func.value, ast.Attribute) and noeud.func.value.attr in ("objects", "objets_actifs")
+                    )
+                    if nom in interdits or (nom == "update" and sur_requete):
+                        appels.add(nom)
+            with self.subTest(module=module.__name__):
+                self.assertFalse(appels)
+                self.assertNotIn("os.replace", inspect.getsource(module))
+
+    def test_aucun_outil_ne_vide_la_corbeille_ni_n_efface(self):
+        noms = set(mcp_outils.OUTILS)
+        for mot in ("supprimer", "effacer", "vider", "purger", "corbeille", "compte", "tablette", "appareil"):
+            self.assertFalse([nom for nom in noms if mot in nom], mot)
+
+    def test_les_oeuvres_creees_par_les_tests_sont_synchronisables(self):
+        # Garde-fou : Oeuvre et Partie restent des modèles synchronisables (révision à chaque écriture).
+        self.assertTrue(hasattr(Oeuvre, "revision") and hasattr(Partie, "revision"))

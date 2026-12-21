@@ -1,0 +1,627 @@
+/*
+ * Lecteur web — plein écran, sans en-tête du site : la partition prend toute la place.
+ *
+ * Couleurs du menu reprises de la charte (web/partitions.css) ; le fond de la scène suit le thème de
+ * lecture (couleur « papier » de themes.mjs, posée par le JavaScript). Zones tactiles ≥ 44 px.
+ */
+
+:root {
+  --encre: #1d1b17;
+  --surface: #fffdf8;
+  --surface-2: #f0eadd;
+  --ligne: #e4dccc;
+  --ligne-forte: #c9bea9;
+  --accent: #1f3a5f;
+  --accent-fond: #1f3a5f;
+  --sur-accent: #ffffff;
+  --attention-doux: #f7ebd2;
+  --attention: #7f5300;
+  --danger-doux: #f7e5e1;
+  --danger: #9b2c2c;
+  --focus: #3d73b8;
+  --cible: 44px;
+  --rayon: 12px;
+  --police-texte: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial, sans-serif;
+  --police-titre: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --ombre: 0 2px 6px rgba(20, 15, 5, 0.12), 0 12px 32px rgba(20, 15, 5, 0.18);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body.lecteur {
+  font-family: var(--police-texte);
+  color: var(--encre);
+  background: #ffffff;
+  -webkit-text-size-adjust: 100%;
+}
+
+.icone {
+  flex: none;
+  vertical-align: middle;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* La scène : la partition, les annotations, le trait en cours. */
+.scene {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #ffffff;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pages,
+.couche-pages {
+  position: absolute;
+  inset: 0;
+}
+
+.cadre-page {
+  position: absolute;
+  overflow: hidden;
+}
+
+.page-rendue {
+  position: absolute;
+  display: block;
+}
+
+.calque {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+/* Thèmes inversés (anthracite, noir) : l'encre des annotations s'éclaircit avec la partition. */
+.calque.inverse {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+body[data-outil="stylo"] .scene,
+body[data-outil="surligneur"] .scene {
+  cursor: crosshair;
+}
+
+body[data-outil="gomme"] .scene {
+  cursor: cell;
+}
+
+body[data-outil="texte"] .scene {
+  cursor: text;
+}
+
+/* Page plein écran d'une setlist : pause, texte, tacet, partie manquante. */
+.special {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 2rem;
+  text-align: center;
+  color: #1d1b17;
+}
+
+body[data-theme="anthracite"] .special,
+body[data-theme="noir"] .special {
+  color: #e2e2e2;
+}
+
+.special-repere {
+  margin: 0;
+  font-size: 1.4rem;
+  opacity: 0.7;
+}
+
+.special-titre {
+  margin: 0;
+  font-family: var(--police-titre);
+  font-size: clamp(2rem, 6vw, 4rem);
+  line-height: 1.15;
+}
+
+.special-motif {
+  margin: 0;
+  font-size: clamp(1.3rem, 3.5vw, 2.2rem);
+  font-weight: 600;
+}
+
+.special-note {
+  margin: 0;
+  font-size: 1.2rem;
+  font-style: italic;
+  max-width: 40rem;
+}
+
+/* Repère discret en haut à gauche : « 3/14 · Titre – Trompette · p. 1/2 ». */
+.repere {
+  position: fixed;
+  left: max(8px, env(safe-area-inset-left));
+  top: max(6px, env(safe-area-inset-top));
+  margin: 0;
+  padding: 2px 8px;
+  max-width: calc(100vw - 80px);
+  border-radius: 6px;
+  font-size: 0.8rem;
+  color: rgba(30, 30, 30, 0.75);
+  background: rgba(255, 255, 255, 0.55);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.6;
+  transition: opacity 0.6s ease;
+}
+
+.repere.visible {
+  opacity: 1;
+  transition: none;
+}
+
+body[data-theme="anthracite"] .repere,
+body[data-theme="noir"] .repere {
+  color: rgba(230, 230, 230, 0.8);
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.repere:empty {
+  display: none;
+}
+
+/* Bandeau « Ensuite : … » en fin de morceau (§12.6). */
+.ensuite {
+  position: fixed;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.2rem 0.8rem;
+  max-width: calc(100vw - 24px);
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #ffffff;
+  background: rgba(31, 58, 95, 0.9);
+  box-shadow: var(--ombre);
+  pointer-events: none;
+}
+
+/* « → enchaîner » en gros (§12.6) : il faut le voir d'un coup d'œil. */
+.ensuite-enchainer {
+  padding: 0 0.6rem;
+  font-size: 1.35em;
+  line-height: 1.3;
+  border-radius: 999px;
+  background: #ffd400;
+  color: #1d1b17;
+}
+
+.ensuite-note {
+  font-weight: 400;
+  font-style: italic;
+}
+
+.ensuite-note:empty {
+  display: none;
+}
+
+/* « ← Retour » après un lien de saut. */
+.bouton-retour {
+  position: fixed;
+  left: max(10px, env(safe-area-inset-left));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: var(--cible);
+  padding: 0 1rem 0 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  font: 600 1rem var(--police-texte);
+  color: var(--sur-accent);
+  background: var(--accent-fond);
+  box-shadow: var(--ombre);
+  cursor: pointer;
+}
+
+/* Coupure déplaçable de la demi-page. */
+.coupure {
+  position: fixed;
+  left: 0;
+  right: 0;
+  height: 28px;
+  margin-top: -14px;
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.coupure span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 13px;
+  height: 2px;
+  background: rgba(31, 58, 95, 0.35);
+}
+
+.coupure.active span,
+.coupure:hover span {
+  background: rgba(31, 58, 95, 0.9);
+  height: 3px;
+}
+
+/* Rendu en cours (affiché seulement si une page n'est pas prête). */
+.attente {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  width: 22px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.attente span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 3px solid rgba(31, 58, 95, 0.25);
+  border-top-color: rgba(31, 58, 95, 0.9);
+  border-radius: 50%;
+  animation: tourne 0.9s linear infinite;
+}
+
+@keyframes tourne {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attente span {
+    animation: none;
+  }
+}
+
+/* Bouton du menu, discret en haut à droite. */
+.bouton-menu {
+  position: fixed;
+  right: max(6px, env(safe-area-inset-right));
+  top: max(4px, env(safe-area-inset-top));
+  display: grid;
+  place-items: center;
+  width: var(--cible);
+  height: var(--cible);
+  border: 0;
+  border-radius: 50%;
+  color: rgba(30, 30, 30, 0.7);
+  background: rgba(255, 255, 255, 0.45);
+  cursor: pointer;
+}
+
+body[data-theme="anthracite"] .bouton-menu,
+body[data-theme="noir"] .bouton-menu {
+  color: rgba(230, 230, 230, 0.8);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.bouton-menu:hover,
+.bouton-menu[aria-expanded="true"] {
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--accent);
+}
+
+/* Menu */
+.barre {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+  color: var(--encre);
+  background: rgba(255, 253, 248, 0.97);
+  border-bottom: 1px solid var(--ligne);
+  box-shadow: var(--ombre);
+}
+
+.barre-ligne {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.barre-ligne + .barre-ligne {
+  margin-top: 8px;
+}
+
+.barre-titre {
+  flex: 1;
+  min-width: 8rem;
+  font-family: var(--police-titre);
+  font-size: 1.15rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.barre-aide {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: #6a6255;
+}
+
+.bouton-barre,
+.outil {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--cible);
+  padding: 0 0.9rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 10px;
+  font: 500 0.95rem var(--police-texte);
+  color: var(--encre);
+  background: var(--surface);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.bouton-barre.icone-seule {
+  padding: 0;
+  width: var(--cible);
+  justify-content: center;
+}
+
+.bouton-barre.principal,
+.outil.principal {
+  border-color: var(--accent-fond);
+  color: var(--sur-accent);
+  background: var(--accent-fond);
+}
+
+.bouton-barre:disabled,
+.outil:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.choix {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+}
+
+.choix select {
+  min-height: var(--cible);
+  padding: 0 0.6rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 10px;
+  font: inherit;
+  color: var(--encre);
+  background: var(--surface);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Palette des outils d'annotation */
+.palette {
+  position: fixed;
+  left: 50%;
+  top: max(6px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: calc(100vw - 70px);
+  padding: 6px 8px;
+  border: 1px solid var(--ligne);
+  border-radius: 14px;
+  color: var(--encre);
+  background: rgba(255, 253, 248, 0.97);
+  box-shadow: var(--ombre);
+}
+
+.outil[aria-pressed="true"] {
+  border-color: var(--accent-fond);
+  background: #e3e9f1;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.couleurs {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.couleur {
+  width: var(--cible);
+  height: var(--cible);
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background: var(--couleur);
+  background-clip: content-box;
+  padding: 6px;
+  cursor: pointer;
+}
+
+.couleur[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.case {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: var(--cible);
+  padding: 0 0.3rem;
+  font-size: 0.9rem;
+}
+
+.case input {
+  width: 22px;
+  height: 22px;
+}
+
+/* Saisie d'une annotation texte */
+.saisie-texte {
+  position: absolute;
+  min-width: 8rem;
+  margin: 0;
+  padding: 0 2px;
+  border: 1px dashed rgba(31, 58, 95, 0.8);
+  border-radius: 3px;
+  font-family: "Partitions Noto Sans", var(--police-texte);
+  background: rgba(255, 255, 255, 0.85);
+  resize: none;
+  overflow: hidden;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* Bandeau d'état : hors ligne, modifications en attente, session expirée */
+.etat-envoi {
+  position: fixed;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  max-width: min(32rem, calc(100vw - 20px));
+  padding: 0.5rem 0.9rem;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  color: #1d1b17;
+  background: rgba(227, 233, 241, 0.97);
+  box-shadow: var(--ombre);
+}
+
+.etat-envoi[data-niveau="attention"] {
+  color: var(--attention);
+  background: rgba(247, 235, 210, 0.97);
+}
+
+.etat-envoi[data-niveau="erreur"] {
+  color: var(--danger);
+  background: rgba(247, 229, 225, 0.98);
+}
+
+.etat-envoi a {
+  font-weight: 700;
+  color: inherit;
+}
+
+.annonce {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 40px);
+  padding: 0.7rem 1.2rem;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  color: #ffffff;
+  background: rgba(29, 27, 23, 0.86);
+  box-shadow: var(--ombre);
+  pointer-events: none;
+  text-align: center;
+}
+
+.chargement {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 253, 248, 0.92);
+  font-size: 1.2rem;
+}
+
+.sommaire {
+  width: min(36rem, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  border: 0;
+  border-radius: var(--rayon);
+  box-shadow: var(--ombre);
+}
+
+.sommaire::backdrop {
+  background: rgba(29, 24, 16, 0.45);
+}
+
+.sommaire-entete {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px 18px;
+}
+
+.sommaire-entete h2 {
+  margin: 0;
+  font-family: var(--police-titre);
+}
+
+.sommaire-liste {
+  margin: 0;
+  padding: 0 12px 14px;
+  list-style: none;
+}
+
+.sommaire-liste button {
+  display: block;
+  width: 100%;
+  min-height: var(--cible);
+  padding: 0.5rem 0.7rem;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--encre);
+  background: none;
+  cursor: pointer;
+}
+
+.sommaire-liste button:hover,
+.sommaire-liste button[aria-current="true"] {
+  background: #e3e9f1;
+}
+
+.sans-javascript {
+  position: fixed;
+  inset: 2rem;
+  font-size: 1.2rem;
+}
+
+[hidden] {
+  display: none !important;
+}

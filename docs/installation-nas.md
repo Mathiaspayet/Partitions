@@ -1,0 +1,469 @@
+# Installer Partitions sur le NAS
+
+Ce guide se suit **une seule fois**. Ensuite, chaque nouvelle version arrive toute seule sur le NAS
+(Watchtower), environ 5 minutes après la fusion d'une pull request dans `main`. Il n'y a jamais de
+commande à relancer pour une mise à jour.
+
+Durée : une heure environ, dont 20 minutes pour la clé de l'appli Android. Pas de SSH : tout se fait
+dans DSM, sur GitHub et, une seule fois, dans le terminal de votre ordinateur (étape 1).
+
+Dans les commandes, remplacez :
+
+- `<votre domaine>` par votre domaine DDNS Synology (celui de vos autres applis, par exemple
+  `monnas.synology.me`) ;
+- `<IP du NAS>` par l'adresse du NAS à la maison (étape 3), par exemple `192.168.1.10`.
+
+> **Ce que l'installation touche sur le NAS**
+> - Elle crée le dossier `/volume1/docker/partitions` : fichiers de l'appli, mots de passe internes
+>   (`.env`), base de données (`donnees/`) et sauvegardes de la base (`sauvegardes/`).
+> - Elle écrit dans le **dossier de la bibliothèque**, que vous créez à l'étape 4 : vos partitions
+>   rangées, les fichiers reçus tels quels (`Originaux/`) et l'index CSV.
+> - Les dossiers partagés que vous lui indiquez (pour « importer un dossier ») lui sont montrés **en
+>   lecture seule** : l'appli ne peut rien y modifier.
+> - Elle n'efface jamais une partition : « Supprimer » met à la corbeille, et le fichier reçu reste
+>   toujours dans `Originaux/`.
+
+---
+
+## Étape 1 — Créer la clé de signature de l'appli Android (une seule fois, sur l'ordinateur)
+
+L'appli Android est « signée » par une clé qui prouve aux tablettes que chaque mise à jour vient bien
+de vous. **Cette clé ne doit jamais changer ni se perdre** : sans elle, une mise à jour de l'appli
+serait refusée par la tablette, et il faudrait la désinstaller, donc perdre les annotations pas encore
+synchronisées.
+
+### 1a. Installer Java (si `keytool` n'est pas déjà là)
+
+1. Sur l'ordinateur, ouvrez `https://adoptium.net`, puis téléchargez **Temurin 21 (LTS)** pour votre
+   système (Windows : fichier `.msi` ; Mac : fichier `.pkg`).
+2. Installez-le en gardant les choix proposés (sous Windows, laissez cochée l'option **Set JAVA_HOME
+   variable** et **Add to PATH**).
+
+### 1b. Créer la clé
+
+1. Ouvrez le **Terminal** (Mac : Applications, puis Utilitaires) ou **PowerShell** (Windows : menu
+   Démarrer, tapez « PowerShell »).
+2. Allez dans vos documents :
+
+   ```
+   cd ~/Documents
+   ```
+
+3. Copiez-collez cette commande, puis Entrée :
+
+   ```
+   keytool -genkeypair -v -keystore partitions.jks -alias partitions -keyalg RSA -keysize 4096 -validity 36500
+   ```
+
+4. `keytool` pose des questions :
+   - **mot de passe du fichier de clés** : choisissez un mot de passe long (au moins 12 caractères),
+     tapez-le deux fois (rien ne s'affiche pendant la saisie, c'est normal) ;
+   - **prénom et nom**, **unité**, **organisation**, **ville**, **région**, **code pays** : tapez
+     `Partitions` à la première question et appuyez sur Entrée pour les autres (ces informations
+     ne servent à rien d'autre) ;
+   - à la question « Est-ce … correct ? », tapez `oui` (ou `yes`).
+   Le fichier `partitions.jks` est créé dans vos documents. Le mot de passe de la clé est le même
+   que celui du fichier.
+
+5. **Mettez tout de suite à l'abri** le fichier `partitions.jks` **et** son mot de passe dans votre
+   gestionnaire de mots de passe (en pièce jointe), et si possible une copie sur une clé USB rangée
+   à part.
+
+### 1c. Donner la clé à GitHub (secrets)
+
+GitHub construit l'appli : il a besoin de la clé, mais la garde secrète (personne ne peut la relire,
+pas même vous).
+
+1. Transformez le fichier en texte et copiez-le dans le presse-papiers :
+   - Mac (Terminal) :
+
+     ```
+     base64 -i partitions.jks | pbcopy
+     ```
+
+   - Windows (PowerShell) :
+
+     ```
+     [Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\partitions.jks")) | Set-Clipboard
+     ```
+
+2. Sur github.com, ouvrez le dépôt `partitions`, puis **Settings** (onglet en haut), puis dans la
+   colonne de gauche **Secrets and variables**, puis **Actions**.
+3. Cliquez **New repository secret** et créez ces quatre secrets, un par un (**Name**, puis
+   **Secret**, puis **Add secret**) :
+
+   | Name | Secret |
+   | --- | --- |
+   | `ANDROID_KEYSTORE_B64` | le texte copié au point 1 (collez-le) |
+   | `ANDROID_KEYSTORE_MDP` | le mot de passe choisi en 1b |
+   | `ANDROID_CLE_ALIAS` | `partitions` |
+   | `ANDROID_CLE_MDP` | le même mot de passe |
+
+Sur `main`, GitHub **refuse** de publier une version si l'un de ces secrets manque : une appli
+signée avec une autre clé ne doit jamais arriver sur les tablettes.
+
+### 1d. Noter l'empreinte de la clé
+
+Cette empreinte (non secrète) permet à GitHub de vérifier, à chaque version, que l'appli est bien
+signée par **votre** clé.
+
+1. Dans le terminal, toujours dans vos documents :
+
+   ```
+   keytool -list -v -keystore partitions.jks -alias partitions
+   ```
+
+   Tapez le mot de passe. Repérez la ligne qui commence par `SHA256:` et copiez-la en entier.
+2. Sur github.com, dans le dépôt, ouvrez le dossier `android`, puis **Add file**, puis **Create new
+   file**.
+3. Nom du fichier : `certificat-attendu.txt`. Contenu : collez la ligne `SHA256: …`.
+4. **Commit changes…**, laissez **Commit directly to the main branch**, puis **Commit changes**.
+
+## Étape 2 — Rendre l'image publique sur GitHub (une seule fois)
+
+L'image est le « paquet » qui contient l'appli (le serveur et la dernière version de l'appli
+Android). Elle ne contient aucune donnée personnelle : ni partition, ni chemin du NAS, ni mot de
+passe, ni domaine. Elle doit être publique pour que le NAS puisse la télécharger sans identifiant.
+
+Elle n'existe qu'**après la première fusion** d'une pull request dans `main`, une fois la coche verte
+apparue dans l'onglet **Actions** du dépôt (15 minutes environ : GitHub teste tout, construit l'appli
+Android, puis l'image).
+
+1. Sur github.com, cliquez sur votre photo de profil (en haut à droite), puis **Your profile**.
+2. Onglet **Packages**, puis cliquez sur **partitions**.
+3. À droite, **Package settings**.
+4. Tout en bas, zone **Danger Zone**, puis **Change visibility**.
+5. Choisissez **Public**, tapez `partitions` pour confirmer, puis **I understand the consequences,
+   change package visibility**.
+
+Le dépôt de code, lui, reste **privé**.
+
+## Étape 3 — Fixer l'adresse IP du NAS (box)
+
+Les tablettes retrouvent le NAS à la maison par son adresse IP : elle ne doit plus changer.
+
+1. Dans DSM : **Panneau de configuration**, puis **Réseau**, puis **Interface réseau**. Cliquez sur
+   **LAN 1** (celle qui est « Connecté ») pour la déplier : notez son **adresse IP** et son **adresse
+   MAC** (six groupes de deux caractères, par exemple `00:11:32:AB:CD:EF`).
+2. Ouvrez l'interface de votre box (Freebox : `mafreebox.freebox.fr` ; Livebox :
+   `192.168.1.1` ; Bbox : `mabbox.bytel.fr` ; SFR : `192.168.1.1`), puis la partie **DHCP**.
+3. Ajoutez un **bail statique** (ou « réservation d'adresse », « adresse IP fixe ») avec l'adresse MAC
+   du NAS et l'adresse IP notée au point 1. Enregistrez.
+
+C'est cette adresse qui remplace `<IP du NAS>` dans la suite.
+
+## Étape 4 — Le dossier de la bibliothèque (File Station)
+
+La bibliothèque est un **sous-dossier** d'un dossier partagé (jamais le dossier partagé entier), par
+exemple `Partitions` dans le dossier partagé `musique` : `/volume1/musique/Partitions`.
+
+1. Ouvrez **File Station**, puis le dossier partagé choisi.
+2. **Créer**, puis **Créer un dossier**, nom `Partitions`, puis **OK**.
+3. Créez-le avec **votre compte habituel** : tous les fichiers rangés par l'appli appartiendront à ce
+   compte, vous pourrez donc les ouvrir et les copier dans File Station.
+
+L'appli y crée elle-même ses sous-dossiers au premier démarrage :
+
+- `À importer/` : tout ce que vous y déposez (ou que le scanner y écrit) est importé tout seul ;
+- `Bibliothèque/` : les partitions rangées, un dossier par œuvre (tenu par l'appli : n'y rangez rien
+  à la main) ;
+- `Originaux/` : chaque fichier reçu, tel quel ;
+- `Exports/`, `Corbeille/` et `index-bibliotheque.csv` (la liste de toutes les parties, lisible dans
+  un tableur, refaite chaque jour).
+
+Accents, espaces et apostrophes dans les noms ne posent pas de problème (c'est vérifié par les tests
+automatiques, avec un nom encore plus piégé).
+
+## Étape 5 — La tâche d'installation (Planificateur de tâches)
+
+### 5a. Créer la tâche
+
+1. **Panneau de configuration**, puis **Planificateur de tâches**.
+2. **Créer**, puis **Tâche planifiée**, puis **Script défini par l'utilisateur**.
+3. Onglet **Général** :
+   - **Tâche** : `Partitions – installation`
+   - **Utilisateur** : `root`
+   - **Décochez** la case **Activé** : la tâche ne doit pas tourner toute seule, on la lance à la
+     main.
+4. Onglet **Paramètres de tâche**, champ **Script défini par l'utilisateur** : collez la commande
+   ci-dessous, après y avoir remplacé le dossier de la bibliothèque, `<votre domaine>` et
+   `<IP du NAS>`.
+
+```bash
+mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "/volume1/musique/Partitions" --partages "/volume1/musique" --adresses "https://partitions.<votre domaine>,http://<IP du NAS>:8050" ; } > installation.log 2>&1
+```
+
+   - `--bibliotheque` : le dossier créé à l'étape 4, entre guillemets.
+   - `--partages` (facultatif) : les dossiers partagés où vous avez déjà des partitions, séparés par
+     des virgules, pour pouvoir les « importer d'un dossier » depuis l'appli. Ils sont montrés en
+     **lecture seule**. Pour n'en mettre aucun, retirez `--partages "…"`.
+   - `--adresses` : l'adresse extérieure (étape 7) d'abord, puis l'adresse à la maison. Les
+     tablettes les essaient dans cet ordre.
+
+5. **OK**. DSM peut afficher un avertissement sur les scripts lancés en `root` : c'est normal,
+   confirmez.
+
+Cette première version est **à blanc** : elle vérifie tout et montre ce qu'elle ferait, sans rien
+écrire. Seul le compte rendu `installation.log` est créé.
+
+### 5b. Essai à blanc
+
+1. Sélectionnez la tâche, puis **Exécuter**, et confirmez.
+2. Attendez une minute (le premier téléchargement de l'image prend du temps).
+3. Dans **File Station**, ouvrez `docker`, puis `partitions`, puis `installation.log` (clic droit,
+   puis **Ouvrir avec l'éditeur de texte**).
+4. Vous devez y lire « À BLANC : rien n'a été écrit », le dossier de la bibliothèque, les dossiers
+   partagés montrés en lecture seule et les adresses. Si vous lisez « ERREUR », le message dit quoi
+   corriger (par exemple : la bibliothèque est un dossier partagé entier, ou elle n'existe pas).
+   Une « Remarque : le dossier partagé … n'existe pas sur ce NAS, il est ignoré » est sans gravité.
+
+### 5c. Installation pour de vrai
+
+1. Sélectionnez la tâche, puis **Modifier**, onglet **Paramètres de tâche**.
+2. Remplacez la fin de la commande : juste avant ` ; } > installation.log 2>&1`, ajoutez
+   ` --appliquer && docker compose up -d`. Elle devient :
+
+```bash
+mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "/volume1/musique/Partitions" --partages "/volume1/musique" --adresses "https://partitions.<votre domaine>,http://<IP du NAS>:8050" --appliquer && docker compose up -d ; } > installation.log 2>&1
+```
+
+3. **OK**, puis **Exécuter**.
+4. Après 2 minutes environ, ouvrez **Container Manager**, puis **Conteneur**. Deux conteneurs
+   tournent : `partitions-app` (le site) et `partitions-worker` (le travail de fond : imports,
+   sauvegardes, vérifications). Leur état passe à « Sain » au bout d'une minute ou deux.
+
+C'est fini pour l'installation. Gardez la tâche (désactivée) : la relancer est sans danger (les mots
+de passe internes et la base sont conservés). Elle sert seulement à changer les dossiers partagés ou
+les adresses.
+
+## Étape 6 — Créer les comptes
+
+### Le premier compte (le vôtre)
+
+1. Depuis un ordinateur ou un téléphone **à la maison** (même réseau que le NAS), ouvrez
+   `http://<IP du NAS>:8050`.
+2. La page « Création du premier compte » s'affiche : choisissez un **identifiant**, le **nom
+   affiché** (le prénom qui apparaîtra sur les tablettes) et un **mot de passe** d'au moins
+   10 caractères, puis **Créer mon compte**.
+
+Si la page ne s'ouvre pas et que le pare-feu de DSM est activé : **Panneau de configuration**, puis
+**Sécurité**, puis **Pare-feu**, puis **Modifier les règles**, et autorisez le port `8050` pour le
+réseau de la maison.
+
+**Si vous n'êtes pas à la maison**, créez-le par l'adresse en `https://` (étape 7). La page demande
+alors en plus un **code de création**, qui prouve que vous êtes bien l'administrateur du NAS :
+
+1. Ouvrez `https://partitions.<votre domaine>`.
+2. Dans DSM : **Container Manager**, puis **Conteneur**, puis `partitions-app`, puis **Détails**,
+   onglet **Journal**. Cherchez la ligne « Code pour créer le compte depuis l'extérieur » et notez le
+   code.
+3. Recopiez-le dans la page avec votre identifiant et votre mot de passe, puis **Créer mon compte**.
+
+### Le second compte
+
+1. Dans l'appli, cliquez sur votre nom (en haut à droite), puis **Comptes**.
+2. Partie **Ajouter le second compte** : identifiant, couleur des annotations, **mot de passe
+   provisoire**, puis **Créer le compte**.
+3. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un autre à sa
+   première connexion.
+
+Deux comptes au plus, avec les mêmes droits. Après 5 mots de passe faux, la connexion est bloquée
+15 minutes pour cet identifiant et pour l'appareil qui s'est trompé.
+
+Ensuite, la carte **Pour bien démarrer** de l'accueil vous guide : formations et pupitres, premier
+import, première tablette.
+
+## Étape 7 — Accès depuis l'extérieur : proxy inversé et certificat
+
+Pour ouvrir l'appli à l'adresse `https://partitions.<votre domaine>`, depuis la maison comme de
+l'extérieur (et pour que les tablettes se synchronisent hors de la maison). C'est aussi l'adresse du
+connecteur Claude.
+
+1. **Panneau de configuration**, puis **Portail de connexion**, onglet **Avancé**, puis **Proxy
+   inversé**, puis **Créer**.
+2. Onglet **Général** :
+   - **Nom du proxy inversé** : `partitions`
+   - **Source** : protocole **HTTPS**, nom d'hôte `partitions.<votre domaine>`, port **443**,
+     cochez **Activer HSTS**.
+   - **Destination** : protocole **HTTP**, nom d'hôte `localhost`, port **8050**.
+   - Rien à ajouter dans **En-tête personnalisé** : DSM transmet déjà l'adresse de l'appareil et le
+     fait que la page est en HTTPS.
+3. **Enregistrer**.
+4. **Panneau de configuration**, puis **Sécurité**, puis **Certificat** : comme pour vos autres
+   applis, le nom `partitions.<votre domaine>` doit être couvert par un certificat Let's Encrypt.
+   - Si votre certificat couvre déjà tous les sous-domaines (`*.<votre domaine>`), il n'y a rien à
+     créer.
+   - Sinon : **Ajouter**, **Ajouter un nouveau certificat**, **Obtenir un certificat auprès de
+     Let's Encrypt**, nom de domaine `partitions.<votre domaine>`, votre adresse e-mail, puis
+     **Terminé**.
+   Puis **Paramètres** : pour le service `partitions.<votre domaine>`, choisissez ce certificat,
+   puis **OK**.
+5. Box : **rien à ouvrir de plus** que le port 443, déjà utilisé par vos autres applis. **N'ouvrez
+   jamais le port 8050** sur Internet : sans HTTPS, les mots de passe circuleraient en clair.
+6. Ouvrez `https://partitions.<votre domaine>` : la page de connexion s'affiche avec le cadenas du
+   navigateur.
+
+Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez que l'adresse en
+`https://` de `--adresses` (étape 5) est exactement celle-ci, puis relancez la tâche d'installation.
+
+Une fois cette adresse en place, vous pouvez brancher Claude sur Partitions : le pas à pas est dans
+[`connecteur-claude.md`](connecteur-claude.md) (adresse à donner à Claude dans **Réglages**, puis
+**Connexions de Claude**).
+
+## Étape 8 — Ajouter Partitions à Hyper Backup
+
+Chaque jour à 8 h 45, l'appli copie proprement sa base dans `docker/partitions/sauvegardes`, la
+restaure à l'essai pour s'assurer qu'elle est bonne, et garde les 14 plus récentes. Si le NAS était
+éteint à 8 h 45, la sauvegarde est faite dès son démarrage. Ces sauvegardes sont sur le NAS lui-même :
+pour survivre à une panne de disque, Hyper Backup doit les copier ailleurs.
+
+1. Ouvrez **Hyper Backup**, sélectionnez votre tâche de sauvegarde habituelle, puis **Modifier**.
+2. Partie **Dossier** :
+   - cochez le dossier de la bibliothèque (par exemple `musique`, puis `Partitions`) ;
+   - cochez `docker`, puis `partitions`, puis **décochez** son sous-dossier `donnees`.
+3. Partie **Paramètres de sauvegarde** (ou **Planification**) : la sauvegarde doit se faire **entre
+   9 h et 19 h** (le NAS est éteint de 20 h à 8 h), par exemple à 12 h 15.
+4. **Appliquer**.
+
+Pourquoi sans `donnees` : c'est la base « vivante », qui change pendant la copie ; copiée telle
+quelle, elle peut être incohérente. Ce sont les fichiers de `sauvegardes/` qui la protègent. Le fichier
+`.env` (dans `docker/partitions`) est bien sauvegardé : ses mots de passe internes servent en cas de
+réinstallation.
+
+## Étape 9 — Le scanner réseau
+
+Le scanner (ou le copieur) peut déposer ses PDF directement dans `À importer/` : ils sont importés
+tout seuls, en moins d'une minute.
+
+### 9a. Un compte pour le scanner
+
+1. **Panneau de configuration**, puis **Services de fichiers**, onglet **SMB** : la case **Activer
+   le service SMB** doit être cochée (c'est le partage de fichiers de Windows, qu'utilisent les
+   scanners).
+2. **Panneau de configuration**, puis **Utilisateur et groupe**, onglet **Utilisateur**, puis
+   **Créer** : nom `scanner`, un mot de passe, puis **Suivant**.
+3. Groupes : laissez **users** seulement. **Suivant**.
+4. Permissions des dossiers partagés : cochez **Lecture seule** pour le dossier partagé de la
+   bibliothèque (par exemple `musique`) et **Pas d'accès** pour les autres. Passez les écrans
+   suivants (**Suivant**), puis **Terminé**.
+
+### 9b. Le droit d'écrire dans « À importer » seulement
+
+1. Dans **File Station**, ouvrez le dossier de la bibliothèque, clic droit sur `À importer`, puis
+   **Propriétés**, onglet **Permission**, puis **Créer**.
+2. **Utilisateur ou groupe** : `scanner`. **Type** : Autoriser. **S'applique à** : Ce dossier, les
+   sous-dossiers et les fichiers. Cochez **Lecture** et **Écriture** (toutes les cases de ces deux
+   parties).
+3. **Terminé**, puis **Enregistrer**.
+
+### 9c. Régler le scanner
+
+Dans l'interface web du scanner (ouverte depuis l'ordinateur, plus pratique que son écran pour taper
+« À »), créez une destination **Numériser vers un dossier réseau** (« Scan to Network Folder »,
+« SMB ») :
+
+- **Hôte** : `<IP du NAS>` ;
+- **Chemin** : le dossier partagé, puis le chemin jusqu'à `À importer`, par exemple
+  `\\<IP du NAS>\musique\Partitions\À importer` (copiez-collez le « À ») ;
+- **Utilisateur** : `scanner`, et son mot de passe ;
+- **Format** : PDF, plusieurs pages dans un seul fichier ; **300 ppp** ; gris ou noir et blanc.
+
+Faites un essai : la page apparaît dans **Import** de l'appli, puis passe « À vérifier ».
+
+Écrivez directement dans `À importer`, pas dans un sous-dossier : le nom d'un sous-dossier est proposé
+comme titre de l'œuvre (pratique quand on copie à la main un dossier `Sous le ciel de Paris`, gênant
+pour un dossier `Scanner`).
+
+## Étape 10 — Vérifier que tout va bien
+
+Dans l'appli : **Réglages**, puis **État** (ou directement `http://<IP du NAS>:8050/etat/`).
+
+- Le bandeau du haut est **vert** : « Tout va bien ».
+- **Worker** : « En marche ».
+- **Dernière sauvegarde** : faite aujourd'hui, « À jour » (la première est faite juste après
+  l'installation).
+- **Vérification de la bibliothèque** : « En ordre ».
+- **Place sur le NAS** : « Suffisante ».
+
+Le tableau **Chaque jour** rappelle les horaires : sauvegarde de la base à 8 h 45, vérification de la
+bibliothèque et index CSV à 13 h, nettoyage des fichiers techniques à 13 h 30. Ce qui n'a pas pu se
+faire à l'heure (NAS éteint) se fait dès le démarrage.
+
+L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
+**Tablettes**, puis **Ajouter une tablette**.
+
+---
+
+## En cas de souci
+
+- **Compte rendu de l'installation** : `docker/partitions/installation.log` dans File Station.
+- **Journal d'un conteneur** : **Container Manager**, puis **Conteneur**, puis `partitions-worker`
+  (ou `partitions-app`), puis **Détails**, onglet **Journal**.
+- **« Le worker ne répond pas »** sur la page État : il redémarre peut-être après une mise à jour.
+  Attendez deux minutes. Sinon, dans **Container Manager**, `partitions-worker` doit être « En cours
+  d'exécution » ; sinon sélectionnez-le, puis **Action**, puis **Démarrer**.
+- **Un fichier « introuvable » ou « modifié »** sur la page État : un fichier de `Bibliothèque/` a
+  été déplacé, renommé ou abîmé. Un fichier simplement déplacé dans la bibliothèque est retrouvé tout
+  seul à la vérification suivante (bouton **Vérifier maintenant**). Un fichier abîmé se remplace par
+  son original, toujours intact dans `Originaux/`.
+- **Place insuffisante** : libérez de la place sur le volume (la page État dit combien il reste).
+
+### Mot de passe oublié
+
+L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**, puis
+**Réinitialiser**. Si personne ne peut se connecter :
+
+1. **Panneau de configuration**, puis **Planificateur de tâches**, puis **Créer**, puis **Tâche
+   planifiée**, puis **Script défini par l'utilisateur**.
+2. Onglet **Général** : tâche `Partitions – mot de passe`, utilisateur `root`, décochez **Activé**.
+3. Onglet **Paramètres de tâche** (remplacez `<identifiant>`) :
+
+   ```bash
+   cd /volume1/docker/partitions && docker compose exec -T app python manage.py reinitialiser_mot_de_passe "<identifiant>" > mot-de-passe.log 2>&1
+   ```
+
+4. **OK**, sélectionnez la tâche, **Exécuter**. Le mot de passe provisoire est dans
+   `docker/partitions/mot-de-passe.log` (File Station). Connectez-vous avec, choisissez-en un nouveau,
+   puis supprimez le fichier `mot-de-passe.log` et la tâche.
+
+### Restaurer une sauvegarde de la base
+
+À faire seulement si la base a un vrai problème (erreur de manipulation importante, base abîmée).
+Les fichiers PDF ne sont jamais touchés par une restauration, et **rien n'est effacé sur les
+tablettes** : leurs annotations reviennent toutes seules à la synchronisation suivante.
+
+1. Dans l'appli : **Réglages**, puis **État**, puis **Sauvegardes**.
+2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
+   étapes du Planificateur de tâches (tâche `root`, désactivée, exécutée une fois).
+3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit finir par « RESTAURATION
+   TERMINÉE ». La base d'avant a d'abord été sauvegardée : on peut revenir en arrière de la même façon.
+
+### Après une panne de disque
+
+1. Réparez le volume, puis restaurez avec **Hyper Backup** le dossier de la bibliothèque et
+   `docker/partitions`.
+2. Relancez la tâche d'installation (étape 5c) : elle garde le fichier `.env` restauré.
+3. Arrêtez les conteneurs et restaurez la dernière sauvegarde de la base : créez une tâche comme pour
+   le mot de passe, avec cette commande (le nom du fichier se lit dans File Station, dossier
+   `docker/partitions/sauvegardes`, le plus récent) :
+
+   ```bash
+   cd /volume1/docker/partitions && { docker compose stop app worker && docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde "partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3" ; docker compose up -d ; } > restauration.log 2>&1
+   ```
+
+## Les mises à jour
+
+Rien à faire. Quand une pull request est fusionnée dans `main`, GitHub teste la nouvelle version
+(dont une installation complète sur un « faux NAS »), construit l'appli Android signée avec votre
+clé, publie l'image, et le **Watchtower partagé** du NAS l'installe en 5 minutes environ. C'est le
+même Watchtower que pour vos autres applis (celui de la gestion locative) : les deux conteneurs de
+Partitions portent son étiquette. **Ne créez jamais un second Watchtower** : deux Watchtower se
+disputeraient les mêmes conteneurs.
+
+Pendant une mise à jour, le worker ne prend plus de nouvelle tâche ; une tâche interrompue reprend
+toute seule au redémarrage, rien ne se perd. Les tablettes téléchargent la nouvelle version de l'appli
+Android à leur synchronisation suivante et l'annoncent par un bandeau discret dans l'écran
+Bibliothèque, jamais en mode scène.
+
+Le numéro de version, en bas de chaque page de l'appli, correspond au début du numéro du dernier
+commit de `main` sur GitHub.

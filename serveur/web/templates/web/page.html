@@ -1,0 +1,4 @@
+{% extends "web/base.html" %}
+{# Gabarit des pages du module web : la charte commune plus quelques styles propres (pages.css). #}
+{% load static %}
+{% block tete %}<link rel="stylesheet" href="{% static 'web/pages.css' %}">{% block tete_page %}{% endblock %}{% endblock %}
