@@ -606,6 +606,9 @@ class Reglage(models.Model):
     EPOQUE = "epoque"
     SEUIL_VALIDATION_MASSE = "seuil_validation_masse"
     VERSION_APP_MINIMALE = "version_app_minimale"
+    # Compteur des révisions de la sauvegarde restaurée en dernier (§6.5) : toute révision plus grande
+    # donnée avant la restauration a été perdue par elle. 0 : jamais de restauration.
+    REVISION_RESTAURATION = "revision_restauration"
 
     # Valeur par défaut de chaque clé réservée (l'époque est tirée à l'installation).
     RESERVES = {
@@ -613,6 +616,7 @@ class Reglage(models.Model):
         EPOQUE: None,
         SEUIL_VALIDATION_MASSE: 0.9,
         VERSION_APP_MINIMALE: 0,
+        REVISION_RESTAURATION: 0,
     }
 
     cle = models.CharField(max_length=100, unique=True)

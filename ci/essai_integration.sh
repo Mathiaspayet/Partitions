@@ -19,7 +19,9 @@
 #   - la vérification de la bibliothèque et l'index CSV ;
 #   - l'explorateur des dossiers du NAS (app -> worker, avec jeton ; refus sans jeton) ;
 #   - un PDF déposé dans « À importer » arrive dans « À vérifier », et son original est gardé ;
-#   - relancer l'installation garde les secrets.
+#   - relancer l'installation garde les secrets ;
+#   - le pas à pas « Après une panne de disque » du guide (base perdue, réinstallation sans démarrage,
+#     restauration par la ligne exacte : le compte revient, aucune sauvegarde vide).
 #
 # Variable : IMAGE (image à essayer, par défaut partitions:essai).
 # ============================================================================
@@ -306,6 +308,43 @@ installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --
 compose up -d
 attendre "l'appli web répond toujours" 120 curl --noproxy '*' -fsS "http://127.0.0.1:$PORT/sante/"
 ok "installation relancée sans perte"
+
+# ---------------------------------------------------------------------------
+etape "Panne de disque : le pas à pas du guide (docs/installation-nas.md)"
+# Une base avec un compte, sauvegardée ; puis le disque « meurt » : donnees/ n'est pas dans Hyper Backup,
+# seuls .env, docker-compose.yml et sauvegardes/ reviennent.
+shell_app "
+from django.contrib.auth import get_user_model
+get_user_model().objects.create_user('essai-panne', password='essai-panne-0123456789')
+"
+sleep 1
+dans_worker python manage.py sauvegarder_base
+BONNE="$($SUDO ls "$DOSSIER_APPLI/sauvegardes" | grep '\.sqlite3$' | sort | tail -n 1)"
+COMMANDE="$(shell_app "from exploitation.sauvegardes import commande_restauration; print(commande_restauration('$BONNE'))" | tail -n 1)"
+compose down
+$SUDO mv "$DOSSIER_APPLI/donnees" /volume1/donnees-perdues
+# Étape 3 du guide : l'installation relancée avec --appliquer, SANS « docker compose up -d ».
+installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer
+[ -z "$(compose ps -q)" ] || echec "l'installation a démarré les conteneurs"
+# Étape 5 du guide : la ligne exacte de la page Sauvegardes, conteneurs absents.
+$SUDO bash -c "$COMMANDE" || echec "la commande de restauration a échoué"
+$SUDO cat "$DOSSIER_APPLI/restauration.log"
+$SUDO grep -q "RESTAURATION TERMINÉE" "$DOSSIER_APPLI/restauration.log" || echec "restauration non terminée"
+attendre "l'appli web répond après la panne" 180 curl --noproxy '*' -fsS "http://127.0.0.1:$PORT/sante/"
+attendre "le worker donne signe de vie après la panne" 180 dans_worker python /app/sante_worker.py
+shell_app "
+from django.contrib.auth import get_user_model
+assert get_user_model().objects.filter(username='essai-panne').exists(), 'compte perdu'
+" || echec "le compte n'est pas revenu"
+attendre "le worker a fini ses tâches automatiques" 300 taches_finies
+dans_worker python manage.py shell -c "
+from exploitation import sauvegardes
+for chemin in sauvegardes.lister_sauvegardes():
+    manifeste = sauvegardes.lire_manifeste(chemin)
+    if chemin.name > '$BONNE':
+        assert manifeste and not sauvegardes.sans_contenu(manifeste['lignes']), f'sauvegarde vide : {chemin.name}'
+" || echec "une sauvegarde de la base vide a été écrite"
+ok "base restaurée après la panne, compte revenu, aucune sauvegarde vide"
 
 echo
 echo "TOUT EST BON."

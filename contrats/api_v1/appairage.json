@@ -27,6 +27,7 @@
    "http://192.168.1.20:8050",
    "https://partitions.exemple.org"
   ],
-  "epoque": "00000000-0000-4000-8000-000000000003"
+  "epoque": "00000000-0000-4000-8000-000000000003",
+  "revision_restauration": 0
  }
 }

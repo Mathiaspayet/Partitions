@@ -110,6 +110,11 @@ def _epoque():
     return Reglage.lire(Reglage.EPOQUE)
 
 
+def _revision_restauration():
+    """Compteur de la dernière sauvegarde restaurée (§6.5), publié avec l'époque ; 0 sans restauration."""
+    return int(Reglage.lire(Reglage.REVISION_RESTAURATION) or 0)
+
+
 # ---------------------------------------------------------------------------
 # Appairage et preuve d'identité (§6.6), sans jeton
 # ---------------------------------------------------------------------------
@@ -118,7 +123,10 @@ def _epoque():
 @vue_api("POST")
 @_avec_corps(taille_max=16 * 1024)
 def appairage(request):
-    """{"code", "nom", "modele", "version_app"} -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque"}."""
+    """
+    {"code", "nom", "modele", "version_app"}
+    -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque", "revision_restauration"}.
+    """
     from comptes.reseau import adresse_ip
 
     donnees = request.donnees
@@ -140,6 +148,7 @@ def appairage(request):
             "utilisateur": _utilisateur(appareil.utilisateur),
             "adresses": services.adresses_tablettes(),
             "epoque": _epoque(),
+            "revision_restauration": _revision_restauration(),
         },
         statut=201,
     )
@@ -176,6 +185,7 @@ def _moi(appareil):
             "revision": revisions.valeur_actuelle(),
             "seuil": int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0),
             "epoque": _epoque(),
+            "revision_restauration": _revision_restauration(),
             "version_app_minimale": services.version_minimale(),
         },
         "adresses": services.adresses_tablettes(),

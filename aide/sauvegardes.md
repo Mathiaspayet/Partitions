@@ -19,3 +19,9 @@ il faut aussi une copie ailleurs, avec **Hyper Backup**.
 La page **Sauvegardes** (dans Réglages) liste les sauvegardes et donne la commande exacte à
 coller dans le **Planificateur de tâches** de DSM pour en restaurer une.
 Les annotations présentes sur les tablettes ne sont jamais perdues par une restauration.
+
+## Après une panne de disque
+
+La page Sauvegardes n'est plus accessible (la base est perdue, et votre compte avec elle) : suivez le
+guide d'installation, partie **Après une panne de disque**. Restaurez la sauvegarde la plus récente
+**datée d'avant la panne**, et ne créez pas de compte avant : votre compte revient avec la base.

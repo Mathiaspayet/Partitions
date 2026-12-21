@@ -296,8 +296,14 @@ class MoiTests(AvecTablette, TestCase):
 
     def test_etat_du_serveur(self):
         serveur = self.api("GET", "moi", self.jeton).json()["serveur"]
-        self.assertEqual(set(serveur), {"version", "revision", "seuil", "epoque", "version_app_minimale"})
+        self.assertEqual(
+            set(serveur), {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}
+        )
         self.assertEqual(serveur["epoque"], Reglage.lire(Reglage.EPOQUE))
+        # Compteur de la dernière sauvegarde restaurée (§6.5), publié avec l'époque : 0 sans restauration.
+        self.assertEqual(serveur["revision_restauration"], 0)
+        Reglage.ecrire(Reglage.REVISION_RESTAURATION, 236)
+        self.assertEqual(self.api("GET", "moi", self.jeton).json()["serveur"]["revision_restauration"], 236)
 
 
 class EnveloppeTests(AvecTablette, TestCase):

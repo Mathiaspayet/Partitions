@@ -8,8 +8,12 @@ Gestionnaires des tâches de l'application « importation » (exécutées par le
 
 Chaque gestionnaire reçoit la Tache et renvoie un dictionnaire (rangé dans tache.resultat). Tous
 peuvent être relancés sans dégât (le worker réessaie une tâche en échec).
+
+Si l'analyse fait tomber le worker (page géante rendue en mémoire, plantage de PDFium), son « except »
+ne tourne jamais : analyse_plantee() met alors l'import « en erreur » avec un message clair, comme
+services.analyser() le fait pour une erreur ordinaire (§10.1).
 """
-from bibliotheque.taches import gestionnaire
+from bibliotheque.taches import apres_plantage, gestionnaire
 
 from . import dossier, services
 from .models import Import
@@ -34,6 +38,26 @@ def analyser_import(tache):
     if imp is None:
         return {"introuvable": True}
     return services.analyser(imp, tache=tache)
+
+
+@apres_plantage("analyser_import")
+def analyse_plantee(tache, definitif):
+    imp = _import_de(tache)
+    if imp is None or imp.etat not in (Import.Etat.ANALYSE, Import.Etat.ERREUR):
+        return
+    if definitif:
+        message = (
+            "L'analyse de ce fichier a fait s'arrêter le service d'import à chaque essai (fichier sans doute "
+            "trop gros pour la mémoire du NAS, ou abîmé). Vérifiez l'import à la main, ou supprimez-le et "
+            "envoyez une version plus légère (par exemple un scan à 300 ppp)."
+        )
+    else:
+        message = (
+            "L'analyse de ce fichier a fait s'arrêter le service d'import (fichier sans doute trop gros pour "
+            "la mémoire du NAS, ou abîmé). Elle sera réessayée ; si l'erreur revient, vérifiez quand même "
+            "l'import à la main."
+        )
+    services.mettre_en_erreur(imp, message)
 
 
 @gestionnaire("valider_import")
