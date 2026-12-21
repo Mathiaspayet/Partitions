@@ -173,9 +173,11 @@ class TirageTests(TestCase):
         Reglage.ecrire(Reglage.EPOQUE, "epoque-des-essais")
         reponse = echanges.tirer(0)
         self.assertEqual(
-            set(reponse), {"revision", "revision_serveur", "seuil", "epoque", "encore", "reinitialiser", "objets"}
+            set(reponse),
+            {"revision", "revision_serveur", "seuil", "epoque", "revision_restauration", "encore", "reinitialiser", "objets"},
         )
         self.assertEqual(reponse["epoque"], "epoque-des-essais")
+        self.assertEqual(reponse["revision_restauration"], 0)  # §6.5 : jamais de restauration
         self.assertFalse(reponse["encore"])
         self.assertEqual(reponse["revision"], reponse["revision_serveur"])
         uuids = [objet["uuid"] for objet in reponse["objets"]]

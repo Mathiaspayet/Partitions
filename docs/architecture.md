@@ -457,7 +457,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
-| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
@@ -909,9 +909,9 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
-| `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
+| `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
 | `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2) ; `depuis` et `limite` entiers positifs (sinon 400). La révision rendue est notée dans `Appareil.revision_vue` (sauf réinitialisation). |
 | `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4) : `{"horloge_envoi", "changements": [...]}` ; corps au-delà de 1 Mo ou plus de 200 changements → 413 `requete_trop_grosse`. |
@@ -956,6 +956,7 @@ fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
   "revision_serveur": 1400,      // pour afficher la progression seulement
   "seuil": 900,                  // Reglage plus_ancienne_revision_conservee
   "epoque": "<uuid>",            // §6.5
+  "revision_restauration": 1180, // §6.5 (0 : jamais de restauration)
   "encore": true,
   "reinitialiser": false,
   "objets": [
@@ -1161,6 +1162,35 @@ mise à la corbeille entre-temps ; annotation sur une partie purgée.
 sauvegarde (§10.3). Il figure dans `GET /moi`, l'appairage et chaque tirage. Si la tablette voit une
 époque différente de celle qu'elle a gardée, ou un `revision_serveur` inférieur à son curseur, elle fait
 une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
+
+**Le compteur des révisions ne recule jamais.** Une restauration recopie le `Compteur` de la sauvegarde
+(M), puis le remonte au plus grand de M et du compteur de la base remplacée, lu avant la recopie ; si
+celui-ci est inconnu (base absente, illisible ou sans contenu, §10.2), il saute à M + 10⁹
+(`sauvegardes.SAUT_COMPTEUR_INCONNU`). Ainsi un numéro déjà donné à une tablette n'est jamais redonné à
+une autre écriture : une révision reçue après la restauration est toujours plus grande que toutes celles
+d'avant. M est gardé dans `Reglage("revision_restauration")` et publié à côté de l'époque (`GET /moi` :
+`serveur.revision_restauration` ; appairage et tirage : `revision_restauration` ; 0 sans restauration) :
+une version que la tablette avait fait acquitter avec une révision > M a été perdue par la restauration.
+D'où le critère de la règle 8 b du §12.3 (qui fait foi et donne le détail, lignes en attente
+comprises), pour une ligne écrivable de `revision_base` b et la version reçue de révision r :
+
+- même contenu que la tablette (champs qu'elle écrit, `pages` réglage par réglage), ou b ≤ M (la
+  version acquittée est dans la sauvegarde, ou plus ancienne) : la version reçue est prise ;
+- b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée comme
+  modification avec `base_revision` = r et pour base la version reçue (appliqué sans conflit) ;
+- b > M et r > M (objet modifié sur le serveur après la restauration ; alors r > b, puisque le compteur
+  ne recule pas) : si la ligne porte la dernière version que cette tablette a fait accepter, renvoi
+  avec `base_revision` = `REVISION_INCONNUE` (**0**) et **sans** base, daté de sa vraie modification :
+  le serveur voit un conflit (`revision` > 0), tranche champ par champ par la date et le trace (copie
+  « (version de …) » pour une setlist) ; sinon (version tirée d'un autre appareil), la version reçue
+  est prise.
+
+Pourquoi 0 et pas M dans le troisième cas : le serveur décide pareil (r > M ≥ 0, donc conflit et
+arbitrage par la date dans les deux cas), et la même valeur sert quand M est inconnu (NAS qui ne le
+publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.REVISION_INCONNUE`),
+vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
+d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
+en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
 
 ### 6.6 Appairage et adresses
 
@@ -1589,6 +1619,7 @@ erreurs_contrat()                       # toute la liste fermée (réponses et r
 # bibliotheque/taches.py
 planifier(type, parametres, priorite=5)
 @gestionnaire("type")                   # dans <app>/taches.py ; gestionnaire_de(type) pour le worker
+@apres_plantage("type")                 # facultatif : fonction(tache, definitif) si la tâche a fait tomber le worker (§10.1)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/setlists.py
@@ -1610,7 +1641,7 @@ planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_reception
 remettre_depuis_original(fichier, original_rel, *, via, raison) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/depot.py et importation/dossier.py (worker)
-examiner_depot() ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
+examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
 identites_bibliotheque() ; est_la_bibliotheque(dossier, identites=None)  # la bibliothèque n'est jamais réimportée
 ```
@@ -1645,24 +1676,49 @@ connecteur et le worker n'écrivent que par elles.
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
-- Au démarrage : les tâches `en_cours` repassent en `attente` (« interrompue par un redémarrage », sans
-  compter comme une tentative) ; `importation.services.reprendre_receptions_interrompues()` planifie
-  la réception de tout import resté `recu` sans tâche (filet de sécurité, §3.4) ; ses propres fichiers `*.partitions-partiel` sont supprimés sous
-  `/bibliotheque` et `/sauvegardes` (ce motif seulement) ; contrôle que `tesseract --list-langs`
-  contient fra, eng, deu, ita, spa et osd.
-- Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche.
+- Au démarrage, les tâches `en_cours` repassent en `attente` (`execution.remettre_interrompues`). Deux
+  cas, lus dans le dernier `etat_worker` du worker précédent (`sante.arret_brutal_precedent()`) :
+  - **arrêt demandé** (`arrete_le` ≥ `vu_le` : NAS éteint à 20 h, mise à jour, `docker compose stop`,
+    restauration) : « interrompue par un redémarrage », **sans compter** comme une tentative, même si
+    Docker a coupé la tâche net à la fin du délai de grâce ;
+  - **arrêt brutal** (pas d'`arrete_le` : processus tué par le noyau pour mémoire dépassée —
+    `mem_limit` 1536m —, plantage de PDFium, qui tourne dans le processus, ou coupure de courant) : la
+    tâche coupée **compte un échec** (message « Le worker s'est arrêté brutalement pendant cette
+    tâche… », mêmes nouveaux essais 1 min, 10 min, 1 h, puis `erreur`). Sans cela, une tâche qui fait
+    tomber le worker serait reprise la première à chaque redémarrage (`restart: unless-stopped`), pour
+    toujours, et bloquerait toute la file (vérification et index CSV compris). Pendant ses délais, les
+    autres tâches passent. La fonction `@apres_plantage(type)` du gestionnaire est alors appelée
+    (`definitif` vrai au dernier échec), car son propre `except` n'a jamais tourné : pour
+    `analyser_import`, l'import passe « en erreur » avec un message qui dit quoi faire (sinon il
+    resterait « en analyse »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
+    tâches coupées, fichier du dépôt mis de côté) : la page État le signale dans son bandeau pendant 24 h,
+    puis dans la carte du worker jusqu'au démarrage suivant.
+- Toujours au démarrage : `importation.services.reprendre_receptions_interrompues()` planifie la
+  réception de tout import resté `recu` sans tâche (filet de sécurité, §3.4) ; ses propres fichiers
+  `*.partitions-partiel` sont supprimés sous `/bibliotheque` et `/sauvegardes` (ce motif seulement) ;
+  contrôle que `tesseract --list-langs` contient fra, eng, deu, ita, spa et osd.
+- Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche, et le fil du signe de vie
+  écrit **aussitôt** `arrete_le` dans la base, même si une tâche tourne encore (c'est ce qui distingue
+  ensuite un arrêt demandé d'un arrêt brutal) ; la fin de la boucle l'écrit de nouveau en sortant.
 - À chaque tour, si la base contient une migration inconnue de son code (base plus récente que le
   worker), il ne prend plus de tâche et attend d'être remplacé.
 - Signe de vie : il touche `/tmp/partitions-signe-de-vie` toutes les 30 s (chemin modifiable par
   `PARTITIONS_FICHIER_SIGNE_DE_VIE`, pour les essais) et écrit son état dans la base.
 - Réglages tenus par le worker (`Reglage`, JSON, lus par la page État) : `etat_worker` (démarrage,
-  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations),
+  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations,
+  `arret_brutal`), `depot_prise_en_cours` (fichier du dépôt en train d'être pris),
   `planification_worker` (dernier lancement de chaque tâche du jour), `inventaire_sauvegardes` (liste des
   sauvegardes et résultat de leur vérification), `etat_verification` (problèmes déjà signalés).
 - Dossier de dépôt : la boucle appelle `importation.depot.examiner_depot()` (§3.4), qui déplace chaque
   fichier stable dans `Originaux/` (ou dans `_erreurs/` avec son `.txt`) et crée l'`Import`. Un fichier
   qui a provoqué une erreur imprévue est mis de côté jusqu'à ce qu'il change (ou jusqu'au redémarrage du
-  worker) : il n'est pas réessayé toutes les 10 s.
+  worker) : il n'est pas réessayé toutes les 10 s. Un fichier qui fait **tomber** le worker (PDFium
+  appelé dans le processus par `verifier_lisible`) ne lève aucune exception : juste avant de le prendre,
+  le réglage `depot_prise_en_cours` (`{"relatif", "mesure", "le"}`) est écrit, puis remis à `null` après.
+  Au démarrage, `depot.reprendre_apres_arret(plantage)` : après un arrêt brutal, si ce fichier est
+  toujours là et n'a pas changé, il va dans `_erreurs/` avec un `.txt` (« le service d'import s'est
+  arrêté brutalement pendant qu'il ouvrait ce fichier… ») ; après un arrêt demandé, il est simplement
+  repris.
 - **Serveur interne** (port 8001, réseau des conteneurs seulement, aucun `ports:`) :
   `GET /explorer?chemin=` (sous-dossiers et nombre de PDF, refus en dehors de `/nas`), appelé par l'app
   avec l'en-tête `X-Jeton-Interne` (repris de `coeur/serveur_interne.py` et `coeur/worker_client.py` de
@@ -1693,6 +1749,16 @@ répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement
 `<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
 Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
 
+**Base perdue.** `donnees/` n'est pas dans Hyper Backup : après une panne de disque, la base repart vide
+et attend sa restauration. Une base « sans contenu » n'a aucune ligne dans `TABLES_DU_CONTENU`
+(`auth_user`, `bibliotheque_oeuvre`, `importation_import`). La tâche `sauvegarde` du worker appelle
+`sauvegarder(refuser_base_perdue=True)` : si la copie est sans contenu alors qu'une sauvegarde du dossier
+en a (d'après son `.json` ; sans `.json`, elle compte comme pleine), rien n'est écrit (`BasePerdue`) et la
+tâche se termine `{"ignoree": true, "resume": "… restaurez …"}`. Sinon cette base vide deviendrait la
+sauvegarde « la plus récente », celle qu'on restaurerait par erreur, et pousserait les bonnes hors des 14
+gardées. Une installation neuve (aucune sauvegarde avec contenu) est sauvegardée normalement, et la
+commande `sauvegarder_base` sauvegarde toujours.
+
 ### 10.3 Restauration
 
 Uniquement par la commande `python manage.py restaurer_sauvegarde <fichier> [--forcer]`, conteneurs
@@ -1702,11 +1768,21 @@ stop app worker && docker compose run --rm --no-deps worker python manage.py res
 "<fichier>" ; docker compose up -d ; } > restauration.log 2>&1`. Elle attend d'abord que le worker soit
 arrêté (`etat_worker.arrete_le`), vérifie la sauvegarde choisie (restauration d'essai), refuse une
 sauvegarde qui contient une migration inconnue du code, sauvegarde d'abord la base actuelle (§10.2 ;
-`--forcer` passe outre si la base actuelle est illisible), puis **recopie la sauvegarde dans la base par
+`--forcer` passe outre si la base actuelle est illisible : le refus donne alors la ligne complète,
+`commande_restauration(nom, forcer=True)`, avec ` --forcer` juste après le nom du fichier, dans les
+accolades ; avec `--forcer`, la base illisible est d'abord copiée octet pour octet (et son `-wal`) dans
+`donnees/base-abimee_AAAA-MM-JJ_HHhMMmSS.sqlite3`, sans jamais rien écraser ; une base actuelle sans contenu, §10.2, n'est
+pas sauvegardée : la sortie le dit, « La base actuelle est vide »), puis **recopie la sauvegarde dans la base par
 l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
 son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
 l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
 présente sur une tablette.
+
+Après une panne de disque (`docs/installation-nas.md`), l'ordre est imposé : fichiers remis par Hyper
+Backup, installation relancée avec `--appliquer` **sans** `&& docker compose up -d`, puis la ligne de
+restauration ci-dessus (qui démarre les conteneurs) avec la plus récente sauvegarde **d'avant la
+panne**. Un test du guide (`test_docker.GuideInstallationTests.test_panne_de_disque_pas_a_pas`) et
+l'étape « panne de disque » du faux NAS (§11.4) le vérifient.
 
 ### 10.4 Vérification quotidienne
 
@@ -1719,7 +1795,10 @@ qu'un original intact de `Import.originaux` a la même empreinte (le PDF de la b
 original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
 touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus
 par `fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté
-introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2).
+introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
+sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
+est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
+dit (« index CSV gardé tel quel … restaurez »).
 
 ## 11. Conteneurs et installation
 
@@ -1737,9 +1816,13 @@ mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker
 
 `preparer-installation` (`serveur/exploitation/preparer_installation.py`, sans Django, sur le modèle de
 triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que les dossiers existent
-(NFC/NFD acceptés) ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
+(NFC/NFD acceptés) ; la commande ne montre que `/volume1` : un dossier (bibliothèque ou partage) d'un
+autre volume (`/volume2`, `/volumeUSB1`…) non monté sous `/hote` est refusé avec la ligne exacte à
+ajouter à la commande (« -v /volumeN:/hote/volumeN:ro » juste après celle de `/volume1`,
+`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
 (`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
-bibliothèque ou dans le dossier de l'appli (un partage absent n'est qu'une remarque) ; refuse les
+bibliothèque ou dans le dossier de l'appli (un partage absent d'un volume montré n'est qu'une
+remarque) ; refuse les
 chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les
 tablettes refuseraient (§6.6 : la fonction `bibliotheque.appairage.adresse_autorisee`, sans Django, est
 appelée telle quelle, et un test passe `contrats/adresses.json`) ; lit PUID/PGID sur le dossier
@@ -1786,7 +1869,9 @@ conteneurs, et vérifie : santé des deux ; une écriture de l'app dans `/biblio
 PUID:PGID ; un PDF déposé dans `À importer/` arrive dans « À vérifier ». En plus : contenu de l'image
 (dossiers interdits absents, langues de Tesseract, APK), refus d'une racine de partage, étiquettes
 Watchtower, explorateur avec et sans jeton, rattrapage des tâches du jour, sauvegarde manuelle,
-restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation.
+restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation, et la
+panne de disque du guide (base perdue, réinstallation sans démarrage, restauration : le compte revient
+et aucune sauvegarde vide n'est créée).
 
 ## 12. Appli Android
 
@@ -1932,8 +2017,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
    `revision_base` locale b et la révision reçue r** : une restauration recopie le compteur de la
    sauvegarde, et le NAS redonne alors des numéros déjà vus par la tablette (b ≥ r ne prouve rien dès
    qu'un objet est retouché entre la restauration et la synchro). Avec M = `revision_restauration` du
-   tirage (compteur de la sauvegarde restaurée, §6.5 ; absent ou 0 : inconnu, tout b compte comme
-   « peut-être perdu ») :
+   tirage (compteur de la sauvegarde restaurée, §6.5, qui résume la même règle ; absent ou 0 : inconnu,
+   tout b compte comme « peut-être perdu ») :
    - même contenu (champs que la tablette écrit, `pages` sur les trois réglages) : version reçue prise ;
    - b ≤ M : la sauvegarde contient la version de la tablette ou sa suite : version reçue prise ;
    - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée en b

@@ -14,6 +14,11 @@ File de tâches du worker (architecture §9 et §10.1).
           return {"pages": 12}      # rangé dans tache.resultat
 
 - Le worker (exploitation) retrouve la fonction par gestionnaire_de(tache.type).
+- Facultatif : @apres_plantage("analyser_import") déclare fonction(tache, definitif), appelée quand une
+  tâche de ce type a fait tomber le worker (processus tué : mémoire dépassée, plantage de PDFium...).
+  Le gestionnaire n'a alors pas pu noter l'échec lui-même (son « except » n'a jamais tourné) : cette
+  fonction met à jour ce qu'il aurait mis à jour (par exemple l'import « en erreur »). « definitif » est
+  vrai quand la tâche ne sera plus réessayée (§10.1).
 """
 from django.utils import timezone
 
@@ -37,6 +42,8 @@ PRIORITE_NORMALE = 5
 
 # type -> fonction(tache) ; rempli par le décorateur @gestionnaire au démarrage.
 _gestionnaires = {}
+# type -> fonction(tache, definitif) ; rempli par le décorateur @apres_plantage.
+_apres_plantage = {}
 
 
 class TacheInconnue(KeyError):
@@ -70,6 +77,24 @@ def gestionnaire_de(type_tache):
 def gestionnaires():
     """Copie du registre (type -> fonction)."""
     return dict(_gestionnaires)
+
+
+def apres_plantage(type_tache):
+    """Décorateur : enregistre la fonction(tache, definitif) appelée quand ce type de tâche a fait tomber le worker."""
+
+    def enregistrer(fonction):
+        deja = _apres_plantage.get(type_tache)
+        if deja is not None and deja is not fonction:
+            raise ValueError(f"Deux fonctions « après plantage » pour la tâche « {type_tache} ».")
+        _apres_plantage[type_tache] = fonction
+        return fonction
+
+    return enregistrer
+
+
+def apres_plantage_de(type_tache):
+    """La fonction « après plantage » de ce type de tâche, ou None."""
+    return _apres_plantage.get(type_tache)
 
 
 def planifier(type, parametres=None, priorite=PRIORITE_NORMALE):  # noqa: A002 - nom imposé (§9)

@@ -320,6 +320,7 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         "revision_serveur": plafond,
         "seuil": seuil,
         "epoque": Reglage.lire(Reglage.EPOQUE),
+        "revision_restauration": int(Reglage.lire(Reglage.REVISION_RESTAURATION) or 0),
         "encore": False,
         "reinitialiser": False,
         "objets": [],

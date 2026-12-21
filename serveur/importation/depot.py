@@ -16,7 +16,12 @@ Le worker appelle examiner_depot() toutes les 10 secondes. À chaque passage :
 - un déplacement refusé (fichier encore ouvert, verrouillé par le partage Windows) est réessayé au
   passage suivant. Les sous-dossiers vides restent ;
 - un fichier qui provoque une erreur imprévue est mis de côté : il n'est réessayé que s'il change (ou
-  au redémarrage du worker), pour ne pas remplir le journal de la même erreur toutes les 10 secondes.
+  au redémarrage du worker), pour ne pas remplir le journal de la même erreur toutes les 10 secondes ;
+- un fichier qui fait TOMBER le worker (processus tué pour mémoire dépassée, plantage de PDFium : aucune
+  exception à attraper) est noté dans la base juste avant d'être pris (réglage « depot_prise_en_cours »,
+  effacé juste après). Au démarrage suivant, si l'arrêt n'avait pas été demandé, ce fichier est déplacé
+  dans « _erreurs/ » avec son .txt (reprendre_apres_arret) : sinon il referait tomber le worker à chaque
+  démarrage, et plus rien ne serait importé.
 
 Le nom du sous-dossier (« À importer/Marche des volontaires/scan.pdf ») est gardé dans
 Import.nom_origine : services.completer_proposition() le propose comme titre si l'en-tête n'en
@@ -30,6 +35,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import fichiers, historique
+from bibliotheque.models import Reglage
 
 from . import services
 from .models import Import
@@ -38,6 +44,14 @@ logger = logging.getLogger(__name__)
 
 # Un fichier n'est pris que si sa dernière modification date d'au moins ce nombre de secondes.
 DELAI_STABILITE = 10
+# Réglage tenu par le worker : le fichier en train d'être pris ({"relatif", "mesure", "le"}), ou None.
+CLE_PRISE_EN_COURS = "depot_prise_en_cours"
+EXPLICATION_PLANTAGE = (
+    "Le service d'import (worker) s'est arrêté brutalement pendant qu'il ouvrait ce fichier : il est sans "
+    "doute abîmé, ou trop gros pour la mémoire du NAS. Ouvrez-le sur un ordinateur : s'il s'affiche bien, "
+    "enregistrez-en une nouvelle copie (par exemple avec « Imprimer → Enregistrer en PDF », ou un scan à "
+    "300 ppp) et déposez-la dans « À importer »."
+)
 
 
 def racine_depot():
@@ -85,6 +99,11 @@ class Surveillance:
 
         crees = []
         for chemin, relatif in a_prendre:
+            # Noté AVANT : si ce fichier fait tomber le worker, le prochain démarrage le met de côté.
+            Reglage.ecrire(
+                CLE_PRISE_EN_COURS,
+                {"relatif": relatif, "mesure": list(mesures[relatif]), "le": timezone.now().isoformat()},
+            )
             try:
                 imp = prendre(chemin, relatif)
             except OSError:
@@ -95,6 +114,8 @@ class Surveillance:
                 logger.exception("Dépôt : erreur imprévue sur « %s » (mis de côté jusqu'à ce qu'il change)", relatif)
                 self.ecartes[relatif] = mesures[relatif]
                 continue
+            finally:
+                Reglage.ecrire(CLE_PRISE_EN_COURS, None)
             self.vus.pop(relatif, None)
             if imp is not None:
                 crees.append(imp)
@@ -107,6 +128,32 @@ _surveillance = Surveillance()
 def examiner_depot(maintenant=None):
     """Appelée par la boucle du worker toutes les 10 s (§10.1). Renvoie les imports créés."""
     return _surveillance.passage(maintenant)
+
+
+def reprendre_apres_arret(plantage):
+    """
+    Au démarrage du worker (§10.1). Si le worker précédent est tombé (plantage=True) pendant qu'il prenait
+    un fichier de « À importer », et que ce fichier est toujours là sans avoir changé, il est mis dans
+    « _erreurs/ » avec son .txt. Après un arrêt demandé, il sera simplement repris. Renvoie le nom
+    (relatif à « À importer ») du fichier mis de côté, ou None.
+    """
+    note = Reglage.lire(CLE_PRISE_EN_COURS)
+    if not note:
+        return None
+    Reglage.ecrire(CLE_PRISE_EN_COURS, None)
+    relatif = str(note.get("relatif") or "") if isinstance(note, dict) else ""
+    if not plantage or not relatif:
+        return None
+    chemin = racine_depot() / relatif
+    try:
+        mesure = _mesure(chemin)
+    except OSError:
+        return None  # déjà rangé dans Originaux/ (ou retiré) : rien à mettre de côté
+    if list(mesure) != list(note.get("mesure") or []):
+        return None  # remplacé par une nouvelle version depuis : elle sera essayée normalement
+    logger.error("Dépôt : « %s » a fait tomber le worker, il est mis de côté dans _erreurs", relatif)
+    mettre_en_erreur(chemin, relatif, EXPLICATION_PLANTAGE)
+    return relatif
 
 
 def prendre(chemin, relatif):
