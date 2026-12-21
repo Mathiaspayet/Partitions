@@ -1937,6 +1937,35 @@ des contrats font foi pour les cas limites résumés ici).
   en demi-page, la fraction de la page au-dessus de sa coupure précède l'écran partagé ; pas de tourne-page
   minuté en défilement. Cas dans `contrats/minutage.json`.
 
+**Mise en œuvre dans l'appli** (paquet `tournepage/`) :
+- `RecepteurPedale` (`conteneur.recepteurTouches`) applique `TouchesPedale` du noyau avec les réglages
+  à jour (`reglagesActuels`) et émet sur le bus (source `PEDALE`). Une touche apprise n'est consommée
+  **que si un lecteur écoute le bus** (`bus.ecoute`) : hors lecture, les flèches et les boutons de page
+  gardent leur rôle habituel (listes, champs). Pendant un apprentissage (`commencerApprentissage(action)`,
+  observé par `apprentissageEnCours`), la première touche acceptable est retenue, écrite dans
+  `ReglagesAppareil.pedale` avec l'appareil (`InputDevice.descriptor`, périphérique externe seulement),
+  et ses rebonds sont avalés ; retour, accueil, alimentation, changement d'appli et volume ne
+  s'apprennent pas (le volume a son propre réglage, T3).
+- Indicateur « Pédale déconnectée » (`IndicateurPedale`, `InputManager.InputDeviceListener`) : seulement
+  si l'appareil appris est connu (pas pour les boutons intégrés des liseuses).
+- Zones tactiles : `Modifier.zonesTourneePage(actif)` posé sur la page par le lecteur (sources `TOUCHER`
+  et `BALAYAGE`) ; règles pures dans `ZonesTourneePage` ; le milieu de l'écran et les éléments
+  cliquables de la page (liens de saut) restent au lecteur. Sens (gauche/droite ou haut/bas) : clé de
+  module `tournepage.zones_sens`.
+- Geste de tête : `GesteTeteLecteur` (dans `EffetsScene`) démarre la caméra tant que le lecteur est
+  affiché ; inversion droite/gauche : clé de module `tournepage.tete_inverse`. ML Kit et CameraX ne
+  tournent pas sous Robolectric : la machine à états et le débit (≤ 10 images/s) sont testés seuls.
+- Tourne-page minuté : `TourneMinuteLecteur(partie, contexte, etat, …)` placé par le lecteur par-dessus
+  la page. Le filage commence par un bouton « Filage » (depuis la première position) et se termine en
+  quittant la dernière position ; le minutage est écrit par `conteneur.ecritures.enregistrerLecture`.
+  La lecture minutée commence « armée » : elle démarre au premier appui (pédale, toucher) ou par
+  « Démarrer le minuté » ; une commande venue d'ailleurs relance le délai de l'écran affiché.
+- Réglages publics (réutilisables par le premier lancement et les réglages) : `AssistantPedale`
+  (passable), `EssaiPedale`, `SectionPedale`, `SectionVolume`, `SectionZonesTactiles`, `ApercuZones`,
+  `SectionGesteTete` (l'autorisation CAMERA est demandée là, jamais en scène), `SectionTourneMinute` ;
+  l'écran `EcranPedale` les regroupe en quatre onglets. Les écritures de réglages partent dans
+  `conteneur.portee` (elles survivent à l'écran qui les lance).
+
 ### 12.8 Saisie au stylet
 
 - Interface `SaisieEncre` : `activer(zone: RectF, exclusions: List<RectF>)`, `desactiver()`, rappel
@@ -2029,6 +2058,28 @@ des contrats font foi pour les cas limites résumés ici).
 - Écran toujours allumé dès qu'une partition est ouverte, en répétition comme en scène.
 - Ouvrir une setlist de type `concert` datée du jour propose d'entrer en mode scène.
 
+**Mise en œuvre dans l'appli** (paquet `scene/`) :
+- `ControleurScene` (`conteneur.scene`, le seul à faire entrer et sortir de scène) : `entrer()` écrit
+  `modeScene`, l'heure d'entrée (clé de module `scene.entree_ms`) puis coupe les notifications (filtre
+  mémorisé dans `ReglagesAppareil.filtreNePasDeranger`) si `nePasDerangerEnScene` et l'accès sont là ;
+  `sortir()` remet le filtre puis `modeScene = false`. Un appel direct à `etatScene.entrer()/sortir()`
+  par un autre module a les mêmes effets (le contrôleur suit `modeScene`).
+- Au démarrage (`Conteneur.demarrer()` → `scene.demarrer()`) après un arrêt en pleine scène : le filtre
+  est toujours remis ; la scène **continue** si elle a commencé il y a moins de 6 heures (le lecteur
+  coupe de nouveau les notifications), sinon on en sort pour que la synchro ne reste pas arrêtée.
+- L'épinglage (`startLockTask`, option `epinglageEnScene`) n'est demandé qu'à une entrée explicite en
+  scène, jamais après une relance (Android afficherait sa confirmation) ; il est retiré à la sortie.
+- `EffetsScene()` : appelé **une fois** par le lecteur dans la Box plein écran de la page (il se dessine
+  par-dessus, `zIndex` 1000) ; il porte l'écran allumé, les barres, `BackHandler`, l'icône « Quitter la
+  scène » (appui long de 2 s ; un appui court ou un « retour » affiche seulement « Maintenez 2 secondes
+  pour quitter la scène »), l'heure et la batterie (`HeureBatterie`, une fois par minute), l'indicateur
+  de pédale et le geste de tête.
+- Pour entrer : `BoutonEntrerScene` (barre d'outils du lecteur, en répétition) et `BandeauProposerScene`
+  (setlist de concert du jour). Réglages publics : `SectionNePasDeranger` (lien vers l'accès Android, hors
+  scène), `SectionPedaleEnScene`, `SectionEpinglage` ; écran `EcranReglagesScene`.
+- Garde : `GardienScene.toast(contexte, texte)`, `GardienScene.erreur(texte, cause, journal)` et
+  `DialogueHorsScene` (un dialogue qui ne s'affiche jamais en scène) pour les autres modules.
+
 ### 12.11 Premier lancement, appairage, imports, mise à jour
 
 - **Premier lancement**, dans cet ordre : bienvenue ; appairage ; « Est-ce une liseuse ? » (présélection
@@ -2118,7 +2169,7 @@ par le socle) :
 | racine, `commun/`, `donnees/`, `reglages/`, `pdf/`, `ui/theme/`, `ui/composants/`, `ui/navigation/`, `ui/RacinePartitions.kt` | socle | `AppliPartitions`, `ActivitePrincipale`, `Conteneur`, interfaces communes, Room, DataStore, coffre du jeton, `MoteurPdf`, thème, composants, routes |
 | `lecture/` | lecture | `EcranLecture` (provisoire) |
 | `annotations/` | annotations | `CalqueAnnotations(page: PageAffichee, modifier, verrouille)`, `Fabriques` (`saisie()` → `SaisieOnyx` ou `SaisieJetpackInk`, `rafraichisseur()` → selon le profil d'écran) ; ajoutés par le module : `ServiceAnnotations`, `BarreAnnotations`, `PropositionReprise`, `Liens` (§12.8) |
-| `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) |
+| `tournepage/`, `scene/` | tourne-page et scène | `RecepteurPedale` (ne consomme rien), `EcranPedale`, `EcranReglagesScene`, `EffetsScene` (vide) ; remplis par le module (§12.7, §12.10), qui ajoute `ControleurScene` (`conteneur.scene`) |
 | `ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/` | bibliothèque | `EcranBibliotheque`, `EcranFormation`, `EcranRecherche`, `EcranOeuvre`, `EcranSetlists`, `EcranSetlist`, `EcranEditionSetlist` |
 | `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
 | `imports/`, `ui/reglages/`, `aide/` | imports, réglages, aide | `EcranRecues`, `EcranReglages`, `EcranReglagesAffichage`, `EcranReglagesPerimetre`, `EcranAide`, `EcranSujetAide` |
@@ -2154,7 +2205,7 @@ sa signature (la navigation l'appelle).
 `LocalConteneur.current` dans Compose) : `base`, `depot` (`DepotRoom`), `ecritures`, `bibliotheque`,
 `reglages` et `reglagesActuels`, `coffre`, `moteurPdf`, `dossiers`, `horloges`, `bus`, `etatScene`,
 `gardien`, `partages`, `navigationDemandee`, `clientApi` (noyau, avec l'en-tête `X-Version-App`),
-`recepteurTouches`, `rafraichisseur`, `nouvelleSaisie()`, `declencheursSynchro`, `journal(niveau,
+`recepteurTouches`, `scene` (`ControleurScene`, §12.10), `rafraichisseur`, `nouvelleSaisie()`, `declencheursSynchro`, `journal(niveau,
 message)`, `siMemoireBasse { }`, `demarrer()`. Un service propre à un module vit dans le paquet du
 module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce qui sert à plusieurs
 modules.

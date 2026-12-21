@@ -24,6 +24,7 @@ import fr.partitions.lecteur.pdf.MoteurPdfAndroid
 import fr.partitions.lecteur.reglages.CoffreJeton
 import fr.partitions.lecteur.reglages.Reglages
 import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.scene.ControleurScene
 import fr.partitions.lecteur.synchro.DeclencheursSynchro
 import fr.partitions.lecteur.tournepage.RecepteurPedale
 import fr.partitions.noyau.reseau.ClientApi
@@ -86,6 +87,9 @@ class Conteneur(
 
     /** Mode scène : le module `scene` écrit, tout le monde lit. */
     val etatScene = EtatScene(reglages)
+
+    /** Entrée et sortie de scène, « Ne pas déranger » (module `scene`) ; le lecteur et les setlists s'en servent. */
+    val scene: ControleurScene by lazy { ControleurScene(this) }
 
     /** Messages et fenêtres : retenus en scène. */
     val gardien = GardienScene(etatScene) { niveau, message -> journal(niveau, message) }
@@ -150,11 +154,12 @@ class Conteneur(
 
     private val demarre = AtomicBoolean(false)
 
-    /** Une seule fois au lancement : dossiers, état de la scène, déclencheurs de la synchro. */
+    /** Une seule fois au lancement : dossiers, état de la scène (et sa reprise), déclencheurs de la synchro. */
     suspend fun demarrer() {
         if (!demarre.compareAndSet(false, true)) return
         dossiers.creer()
         etatScene.charger()
+        scene.demarrer() // « Ne pas déranger » remis après un arrêt en pleine scène (§12.10)
         declencheursSynchro.demarrer()
     }
 
