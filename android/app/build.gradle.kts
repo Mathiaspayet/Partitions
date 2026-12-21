@@ -162,6 +162,44 @@ androidComponents {
     }
 }
 
+// --- Dessin des annotations (module annotations, §5.5) : ../contrats/symboles/*.svg et la police
+// ../contrats/polices/NotoSans-Regular.ttf copiés tels quels dans les assets, sous assets/contrats/ :
+// une seule source pour la tablette, le lecteur web et l'export PDF. ---
+abstract class CopierDessins : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val symboles: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val polices: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val sortie: DirectoryProperty
+
+    @TaskAction
+    fun copier() {
+        val racine = sortie.get().asFile
+        racine.deleteRecursively()
+        val dossierSymboles = File(racine, "contrats/symboles").apply { mkdirs() }
+        symboles.files.filter { it.isFile }.forEach { it.copyTo(File(dossierSymboles, it.name), overwrite = true) }
+        val dossierPolices = File(racine, "contrats/polices").apply { mkdirs() }
+        polices.files.filter { it.isFile }.forEach { it.copyTo(File(dossierPolices, it.name), overwrite = true) }
+    }
+}
+
+val copierDessins = tasks.register<CopierDessins>("copierDessins") {
+    symboles.from(dossierContrats.dir("symboles").asFileTree.matching { include("*.svg") })
+    polices.from(dossierContrats.dir("polices").asFileTree.matching { include("NotoSans-Regular.ttf") })
+    sortie.set(layout.buildDirectory.dir("generated/dessins"))
+}
+
+androidComponents {
+    onVariants { variante ->
+        variante.sources.assets?.addGeneratedSourceDirectory(copierDessins, CopierDessins::sortie)
+    }
+}
+
 // --- Robolectric hors ligne : son jar android-all est résolu par Gradle (cache, reprises) ---
 val robolectricAndroidAll: Configuration = configurations.create("robolectricAndroidAll") { isTransitive = false }
 

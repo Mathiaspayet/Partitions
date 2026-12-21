@@ -2,4 +2,95 @@
 <!-- Textes du module « annotations ». Seul ce module modifie ce fichier (préfixe annotations_). -->
 <resources>
     <string name="annotations_nom">Annotations</string>
+
+    <!-- Messages (bandeau discret de l'appli ; retenus en scène) -->
+    <string name="annotations_non_appairee">Annotation non enregistrée : la tablette n\'est pas encore reliée au NAS. Reliez-la dans les réglages, puis recommencez.</string>
+    <string name="annotations_erreur">L\'annotation n\'a pas pu être enregistrée. Réessayez ; si cela se reproduit, redémarrez l\'appli.</string>
+
+    <!-- Barre d'outils -->
+    <string name="annotations_annoter">Annoter</string>
+    <string name="annotations_outil_stylo">Stylo</string>
+    <string name="annotations_outil_surligneur">Surligneur</string>
+    <string name="annotations_outil_gomme">Gomme</string>
+    <string name="annotations_outil_selection">Sélection</string>
+    <string name="annotations_outil_texte">Texte</string>
+    <string name="annotations_outil_symbole">Symboles</string>
+    <string name="annotations_outil_lien">Lien</string>
+    <string name="annotations_annuler">Annuler</string>
+    <string name="annotations_retablir">Rétablir</string>
+    <string name="annotations_terminer">Terminer</string>
+    <string name="annotations_autre_compte">Annotations de %1$s</string>
+    <string name="annotations_barre_bas">Barre en bas</string>
+    <string name="annotations_barre_haut">Barre en haut</string>
+    <string name="annotations_pas_appairee">Tablette pas encore reliée au NAS : vous pourrez annoter après la liaison (Réglages).</string>
+
+    <!-- Aide de chaque outil -->
+    <string name="annotations_aide_stylo">Écrivez sur la page.</string>
+    <string name="annotations_aide_stylo_stylet">Écrivez avec le stylet ; le doigt tourne les pages.</string>
+    <string name="annotations_aide_surligneur">Passez sur les mesures à mettre en valeur.</string>
+    <string name="annotations_aide_gomme">Passez sur une annotation : elle est effacée en entier.</string>
+    <string name="annotations_aide_selection">Entourez des annotations pour les déplacer ou les supprimer.</string>
+    <string name="annotations_aide_texte">Touchez la page à l\'endroit du texte, ou un texte à modifier.</string>
+    <string name="annotations_aide_symbole">Touchez la page pour poser le symbole choisi.</string>
+    <string name="annotations_aide_lien">Tracez un rectangle (sur « D.S. », « Coda »…), puis choisissez où il mène.</string>
+
+    <!-- Sélection -->
+    <plurals name="annotations_selection_nombre">
+        <item quantity="one">%d annotation sélectionnée</item>
+        <item quantity="many">%d annotations sélectionnées</item>
+        <item quantity="other">%d annotations sélectionnées</item>
+    </plurals>
+    <string name="annotations_selection_aide">Faites glisser le cadre pour déplacer.</string>
+    <string name="annotations_supprimer">Supprimer</string>
+    <string name="annotations_deselectionner">Désélectionner</string>
+
+    <!-- Formulaire de texte -->
+    <string name="annotations_texte_titre">Texte sur la page</string>
+    <string name="annotations_texte_modifier_titre">Modifier le texte</string>
+    <string name="annotations_texte_champ">Texte</string>
+    <string name="annotations_texte_poser">Poser</string>
+    <string name="annotations_enregistrer">Enregistrer</string>
+    <string name="annotations_fermer">Fermer</string>
+    <string name="annotations_texte_vide">Un texte vidé est supprimé.</string>
+
+    <!-- Formulaire de lien -->
+    <string name="annotations_lien_titre">Lien de saut</string>
+    <string name="annotations_lien_modifier_titre">Modifier le lien</string>
+    <string name="annotations_lien_mene">Mène à la page</string>
+    <string name="annotations_lien_page">Page %1$d</string>
+    <string name="annotations_lien_page_sur">Page %1$d sur %2$d</string>
+    <string name="annotations_lien_moins">Page précédente</string>
+    <string name="annotations_lien_plus">Page suivante</string>
+    <string name="annotations_lien_arrivee">Arrivée sur la page</string>
+    <string name="annotations_lien_haut">En haut</string>
+    <string name="annotations_lien_milieu">Au milieu</string>
+    <string name="annotations_lien_bas">En bas</string>
+    <string name="annotations_lien_libelle">Libellé (facultatif)</string>
+    <string name="annotations_lien_exemple">Par exemple « D.S. », « Coda », « Au signe ».</string>
+    <string name="annotations_lien_creer">Créer le lien</string>
+    <string name="annotations_lien_supprimer">Supprimer le lien</string>
+
+    <!-- Reprise des annotations d'une ancienne version (§12.11) -->
+    <plurals name="annotations_reprise_question">
+        <item quantity="one">Vous aviez %d annotation sur l\'ancienne version de cette partie.</item>
+        <item quantity="many">Vous aviez %d annotations sur l\'ancienne version de cette partie.</item>
+        <item quantity="other">Vous aviez %d annotations sur l\'ancienne version de cette partie.</item>
+    </plurals>
+    <plurals name="annotations_reprise_bouton">
+        <item quantity="one">Reprendre mon annotation de l\'ancienne version</item>
+        <item quantity="many">Reprendre mes %d annotations de l\'ancienne version</item>
+        <item quantity="other">Reprendre mes %d annotations de l\'ancienne version</item>
+    </plurals>
+    <plurals name="annotations_reprise_hors_pages">
+        <item quantity="one">%d est sur une page qui n\'existe plus dans la nouvelle version : elle ne sera pas reprise.</item>
+        <item quantity="many">%d sont sur des pages qui n\'existent plus dans la nouvelle version : elles ne seront pas reprises.</item>
+        <item quantity="other">%d sont sur des pages qui n\'existent plus dans la nouvelle version : elles ne seront pas reprises.</item>
+    </plurals>
+    <string name="annotations_reprise_non">Non merci</string>
+    <plurals name="annotations_reprise_faite">
+        <item quantity="one">%d annotation reprise. Vous pouvez l\'annuler avec « Annuler » dans la barre d\'annotations.</item>
+        <item quantity="many">%d annotations reprises. Vous pouvez les annuler avec « Annuler » dans la barre d\'annotations.</item>
+        <item quantity="other">%d annotations reprises. Vous pouvez les annuler avec « Annuler » dans la barre d\'annotations.</item>
+    </plurals>
+    <string name="annotations_reprise_ok">Compris</string>
 </resources>

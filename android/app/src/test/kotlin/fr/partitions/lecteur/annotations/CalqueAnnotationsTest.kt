@@ -1,0 +1,230 @@
+package fr.partitions.lecteur.annotations
+
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.commun.PageAffichee
+import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
+import fr.partitions.lecteur.essai.DonneesEssai.uuid
+import fr.partitions.lecteur.ui.theme.ThemePartitions
+import fr.partitions.noyau.geometrie.Point
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Le calque d'annotations dans un lecteur minimal : ce qu'il dessine, quand il prend les touchers
+ * (outils gomme, symboles, texte), quand il les laisse au lecteur (lecture, stylet seulement,
+ * verrouillé), et la saisie au stylet qu'il active.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+class CalqueAnnotationsTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val essai = ConteneurEssai.creer().also { DonneesEssai.remplir(it.conteneur) }
+    private val conteneur get() = essai.conteneur
+    private val service get() = ServiceAnnotations.de(conteneur)
+    private val fausse = SaisieFactice()
+    private var page: PageAffichee? = null
+    private var tapesDuLecteur = 0
+
+    @After
+    fun fermer() = essai.fermer()
+
+    private fun afficher(verrouille: Boolean = false) {
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides conteneur, LocalFabriqueSaisie provides { fausse }) {
+                ThemePartitions {
+                    LecteurEssai(
+                        RADETZKY_CLARINETTE, "partie-essai.pdf", 0, verrouille = verrouille,
+                        gestes = Modifier.pointerInput(Unit) { detectTapGestures { tapesDuLecteur++ } },
+                        pageVue = { page = it },
+                    )
+                }
+            }
+        }
+        attendreNombre(2)
+    }
+
+    private fun attendreNombre(n: Int) {
+        compose.waitUntil(5_000) {
+            runCatching { compose.onNodeWithTag("calque-annotations").fetchSemanticsNode().config[NombreAnnotations] == n }.getOrDefault(false)
+        }
+    }
+
+    /** Position dans la boîte des touchers du calque (partie visible de la page) d'un point du repère. */
+    private fun local(u: Double, v: Double): Offset {
+        val p = page!!
+        val e = p.versEcran(Point(u, v))
+        return Offset((e.x - p.rectangleEcran.left).toFloat(), (e.y - p.rectangleEcran.top).toFloat())
+    }
+
+    private fun lignes() = runBlocking { conteneur.bibliotheque.annotations(RADETZKY_CLARINETTE).first() }
+
+    @Test
+    fun `en lecture, le calque dessine sans prendre les touchers, Annoter ouvre la barre et active la saisie`() {
+        afficher()
+        compose.onNodeWithTag("calque-entree").assertDoesNotExist()
+        compose.onNodeWithTag("annoter").assertExists()
+        assertFalse(fausse.estActive)
+
+        compose.onNodeWithTag("annoter").performClick()
+        compose.waitForIdle()
+        assertEquals(Outil.STYLO, service.choix.value.outil)
+        compose.onNodeWithTag("barre-annotations").assertExists()
+        assertTrue("saisie active sur la page", fausse.estActive)
+        assertEquals(page!!.rectangleEcran, fausse.zone)
+        assertTrue("la barre est une zone laissée au doigt", fausse.exclusions.any { it.height() > 0 && it.top <= 1f })
+        // Stylo : les touchers de la page sont pour la saisie ; le calque ne garde que le bout gomme du stylet.
+
+        compose.onNodeWithTag("terminer").performClick()
+        compose.waitForIdle()
+        assertEquals(Outil.AUCUN, service.choix.value.outil)
+        assertFalse(fausse.estActive)
+        assertEquals("un bouton de la barre ne tourne pas la page", 0, tapesDuLecteur)
+        // Outil fermé : un toucher sur la page est pour le lecteur.
+        compose.onNodeWithTag("calque-annotations").performTouchInput { click(center) }
+        compose.waitForIdle()
+        assertEquals(1, tapesDuLecteur)
+    }
+
+    @Test
+    fun `gomme au doigt - l'annotation touchee disparait, le lecteur ne recoit pas le geste`() {
+        afficher()
+        service.choisirOutil(Outil.GOMME)
+        compose.waitForIdle()
+        compose.onNodeWithTag("calque-entree").performTouchInput {
+            down(local(0.10, 0.318))
+            moveTo(local(0.20, 0.318))
+            moveTo(local(0.30, 0.318))
+            up()
+        }
+        compose.waitUntil(5_000) { runBlocking { conteneur.depot.ligne(uuid("annotation:camille-texte"))!!.supprime } }
+        attendreNombre(1)
+        assertEquals(0, tapesDuLecteur)
+    }
+
+    @Test
+    fun `symbole pose d'un toucher, puis texte ecrit dans le formulaire`() {
+        afficher()
+        service.choisirOutil(Outil.SYMBOLE)
+        compose.waitForIdle()
+        compose.onNodeWithTag("symbole-point_orgue").performClick()
+        compose.onNodeWithTag("calque-entree").performTouchInput { click(local(0.7, 0.55)) }
+        compose.waitUntil(5_000) { lignes().any { it.dessin["symbole"]?.jsonPrimitive?.content == "point_orgue" } }
+        val s = lignes().single { it.dessin["symbole"]?.jsonPrimitive?.content == "point_orgue" }
+        assertEquals(0.7, s.dessin["x"]!!.jsonPrimitive.content.toDouble(), 2e-3)
+        assertEquals(0.55, s.dessin["y"]!!.jsonPrimitive.content.toDouble(), 2e-3)
+        assertEquals(0, tapesDuLecteur)
+
+        compose.onNodeWithTag("outil-texte").performClick()
+        compose.onNodeWithTag("calque-entree").performTouchInput { click(local(0.3, 0.9)) }
+        compose.onNodeWithTag("formulaire-texte").assertExists()
+        compose.onNodeWithTag("champ-texte").performTextInput("Plus fort")
+        compose.onNodeWithTag("valider-texte").performClick()
+        compose.waitUntil(5_000) { lignes().any { it.dessin["texte"]?.jsonPrimitive?.content == "Plus fort" } }
+        compose.onNodeWithTag("formulaire-texte").assertDoesNotExist()
+    }
+
+    @Test
+    fun `stylet seulement - le doigt reste au lecteur, meme avec la gomme`() {
+        runBlocking { conteneur.reglages.modifier { it.copy(styletSeulement = true) } }
+        attendre { conteneur.reglagesActuels.value.styletSeulement }
+        afficher()
+        service.choisirOutil(Outil.GOMME)
+        compose.waitForIdle()
+        compose.onNodeWithTag("calque-entree").performTouchInput { click(local(0.15, 0.318)) }
+        compose.waitForIdle()
+        assertEquals("le toucher du doigt est passé au lecteur", 1, tapesDuLecteur)
+        assertFalse(conteneur.depot.ligne(uuid("annotation:camille-texte"))!!.supprime)
+    }
+
+    @Test
+    fun `verrouille (scene) - dessin seul, ni barre, ni outil, ni saisie`() {
+        service.choisirOutil(Outil.GOMME)
+        afficher(verrouille = true)
+        compose.onNodeWithTag("annoter").assertDoesNotExist()
+        compose.onNodeWithTag("barre-annotations").assertDoesNotExist()
+        compose.onNodeWithTag("calque-entree").assertDoesNotExist()
+        service.choisirOutil(Outil.STYLO)
+        compose.waitForIdle()
+        assertFalse(fausse.estActive)
+        compose.onNodeWithTag("calque-annotations").assert(SemanticsMatcher.expectValue(NombreAnnotations, 2))
+    }
+
+    @Test
+    fun `l'autre compte se montre en lecture seule quand le reglage le demande`() {
+        EssaiAnnotations.annotationRecue(
+            conteneur, "sacha-p0", DonneesEssai.SACHA, RADETZKY_CLARINETTE, 0, "texte",
+            kotlinx.serialization.json.buildJsonObject {
+                put("x", kotlinx.serialization.json.JsonPrimitive(0.5)); put("y", kotlinx.serialization.json.JsonPrimitive(0.9))
+                put("texte", kotlinx.serialization.json.JsonPrimitive("Sacha")); put("taille", kotlinx.serialization.json.JsonPrimitive(0.03))
+            },
+        )
+        afficher()
+        runBlocking { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = true) } }
+        attendreNombre(3)
+        // La gomme ne touche pas l'annotation de l'autre compte.
+        service.choisirOutil(Outil.GOMME)
+        compose.waitForIdle()
+        compose.onNodeWithTag("calque-entree").performTouchInput {
+            down(local(0.48, 0.915))
+            moveTo(local(0.6, 0.915))
+            up()
+        }
+        compose.waitForIdle()
+        Thread.sleep(200)
+        assertFalse(conteneur.depot.ligne(uuid("annotation:sacha-p0"))!!.supprime)
+        attendreNombre(3)
+    }
+
+    @Test
+    fun `la barre passe en bas sur demande, et s'ecarte du formulaire ouvert`() {
+        afficher()
+        compose.onNodeWithTag("annoter").performClick()
+        compose.waitForIdle()
+        val hauteur = compose.onNodeWithTag("calque-annotations").fetchSemanticsNode().boundsInRoot.height
+        fun hautDeLaBarre() = compose.onNodeWithTag("barre-annotations").fetchSemanticsNode().boundsInRoot.top
+        assertTrue("barre en haut par défaut", hautDeLaBarre() < 1f)
+
+        compose.onNodeWithTag("deplacer-barre").performClick()
+        compose.waitUntil(5_000) { hautDeLaBarre() > hauteur / 2 }
+        assertEquals("bas", runBlocking { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_BARRE, "").first() })
+        assertTrue("la saisie laisse la barre au doigt", fausse.exclusions.any { it.bottom > hauteur - 2f })
+
+        // Un texte demandé en bas de la page : la barre remonte pour ne pas le cacher, puis redescend.
+        service.choisirOutil(Outil.TEXTE)
+        compose.waitForIdle()
+        compose.onNodeWithTag("calque-entree").performTouchInput { click(local(0.5, 0.7)) }
+        compose.waitUntil(5_000) { hautDeLaBarre() < 1f }
+        compose.onNodeWithTag("formulaire-texte").assertExists()
+        service.fermerDemande()
+        compose.waitUntil(5_000) { hautDeLaBarre() > hauteur / 2 }
+    }
+}
