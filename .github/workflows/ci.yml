@@ -270,7 +270,16 @@ jobs:
           api-level: 34
           arch: x86_64
           working-directory: android
-          script: ./gradlew --no-daemon connectedDebugAndroidTest
+          script: ./gradlew --no-daemon connectedDebugAndroidTest || (../ci/afficher_echecs_android.sh . ; exit 1)
+      - name: Rapport des tests sur émulateur
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-tests-emulateur
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
 
   # -------------------------------------------------------------------------------------------
   image:
