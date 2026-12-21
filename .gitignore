@@ -45,3 +45,6 @@ playwright-report/
 .DS_Store
 Thumbs.db
 @eaDir/
+
+# Copies de travail des agents (jamais dans Git)
+.claude/
