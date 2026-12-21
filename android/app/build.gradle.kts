@@ -26,6 +26,8 @@ val signatureDisponible = fichierCle != null
 val dossierDepot = rootProject.layout.projectDirectory.dir("..")
 val dossierContrats = dossierDepot.dir("contrats")
 val dossierAide = dossierDepot.dir("aide")
+// Essai contre un vrai serveur Django (ci/serveur_de_test.sh) : seulement avec « -Pintegration ».
+val avecIntegration = providers.gradleProperty("integration").isPresent
 
 android {
     namespace = "fr.partitions.lecteur"
@@ -107,6 +109,18 @@ android {
                 test.systemProperty("partitions.contrats", dossierContrats.asFile.absolutePath)
                 test.systemProperty("partitions.aide", dossierAide.asFile.absolutePath)
                 test.inputs.dir(dossierContrats).withPropertyName("contrats").withPathSensitivity(PathSensitivity.RELATIVE)
+                // Essai de bout en bout contre un vrai serveur Django (ci/serveur_de_test.sh), comme dans
+                // le noyau : seulement avec « -Pintegration » ; sinon les tests `integration/` sont écartés.
+                if (avecIntegration) {
+                    test.systemProperty("partitions.integration", "1")
+                    test.systemProperty("partitions.depot", dossierDepot.asFile.absolutePath)
+                    providers.gradleProperty("python").orNull?.let { test.systemProperty("partitions.python", it) }
+                    providers.gradleProperty("serveur").orNull?.let { test.systemProperty("partitions.serveur", it) }
+                    test.environment("LC_ALL", "C.UTF-8")
+                    test.outputs.upToDateWhen { false }
+                } else {
+                    test.exclude("**/integration/**")
+                }
             }
         }
     }

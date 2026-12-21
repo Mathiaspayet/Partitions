@@ -194,6 +194,11 @@ object Perimetre {
      * setlist datée d'aujourd'hui ou plus tard, n'est pas un favori et n'a pas été ouverte depuis moins
      * de 30 jours. Une passe qui retirerait plus de 50 % des fichiers locaux ne retire rien. Les
      * annotations, elles, ne sont jamais touchées.
+     *
+     * `liberation` : action « Libérer de la place » demandée par la personne (après une confirmation qui
+     * montre le nombre de partitions et la place gagnée). Les mêmes protections s'appliquent, sauf le
+     * délai de 7 jours (un fichier qui vient de sortir du périmètre peut partir) ; le garde-fou des
+     * 50 % ne s'applique pas, puisque c'est une personne qui a vu la liste et décidé.
      */
     fun planifierRetrait(
         d: Donnees,
@@ -201,6 +206,7 @@ object Perimetre {
         locaux: List<FichierLocal>,
         partiesOuvertes: Set<String>,
         modeScene: Boolean,
+        liberation: Boolean = false,
     ): PlanRetrait {
         val dedans = parties(d, ctx).mapNotNull { d.fichiers[it]?.sha256 }.toSet()
         val sortis = locaux.filter { it.sha256 !in dedans && it.horsPerimetreDepuis == null }.map { it.sha256 }.toSet()
@@ -223,10 +229,10 @@ object Perimetre {
 
         val aSupprimer = locaux.filter { f ->
             val depuis = f.horsPerimetreDepuis
-            f.sha256 !in dedans && depuis != null && depuis.isBefore(limiteSortie) &&
-                (partiesDuFichier[f.sha256] ?: emptyList()).none { protegee(it) }
+            val delaiEcoule = liberation || (depuis != null && depuis.isBefore(limiteSortie))
+            f.sha256 !in dedans && delaiEcoule && (partiesDuFichier[f.sha256] ?: emptyList()).none { protegee(it) }
         }.map { it.sha256 }
-        if (locaux.isNotEmpty() && aSupprimer.size * 2 > locaux.size) return PlanRetrait(sortis, revenus, emptyList(), true)
+        if (!liberation && locaux.isNotEmpty() && aSupprimer.size * 2 > locaux.size) return PlanRetrait(sortis, revenus, emptyList(), true)
         return PlanRetrait(sortis, revenus, aSupprimer, false)
     }
 }

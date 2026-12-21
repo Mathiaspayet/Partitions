@@ -1696,9 +1696,13 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 1. **Une seule synchro à la fois** : `Mutex` global du noyau ; une synchro lancée pendant qu'une autre
    tourne s'arrête aussitôt (« déjà en cours »). Le moteur relit `modeScene` (DataStore) avant chaque lot
    et chaque fichier, et s'arrête proprement s'il est vrai.
-2. **Ordre** : `GET /moi` (époque, adresses, version minimale) ; envoi de toute la file (changements,
-   puis fichiers reçus, §12.11) ; tirage jusqu'à `encore = false` ; état des imports envoyés (§12.11) ;
-   recalcul du périmètre ; téléchargements ; `PATCH /moi` avec `etat`.
+2. **Ordre** : `GET /moi` (époque, adresses, version minimale) ; envoi de toute la file de changements ;
+   tirage jusqu'à `encore = false` ; puis la suite propre à l'appli (`SuiteAppli`, branchée sur la
+   `SuiteSynchro` du moteur) : envoi des fichiers reçus (§12.11), état des imports envoyés, recalcul du
+   périmètre et passe de retrait, téléchargements, vignettes ; enfin `PATCH /moi` avec `etat`. Les
+   fichiers reçus partent donc **après** le tirage (le moteur du noyau n'a pas de point d'accroche entre
+   l'envoi et le tirage) : c'est sans conséquence, la partie rangée n'arrivant de toute façon qu'à un
+   tirage ultérieur, une fois l'import validé par le worker.
 3. Chaque ligne locale synchronisable porte `revision_base` (dernière version serveur connue),
    `donnees_base` (JSON de cette version), `version_locale` (incrémentée à chaque modification locale),
    `version_envoyee`, et l'uuid de son auteur. Elle est « en attente » si `version_locale >
@@ -1771,7 +1775,16 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   que si elle date de plus de 7 jours, que la partie n'est pas ouverte, que l'appli n'est pas en mode
   scène, que la partie n'appartient à aucune setlist datée d'aujourd'hui ou plus tard, n'est pas un
   favori et n'a pas été ouverte depuis moins de 30 jours. Une passe qui retirerait plus de 50 % des
-  parties locales est ignorée et notée au journal. Les annotations restent dans Room.
+  parties locales est ignorée et notée au journal. Les annotations restent dans Room. Les vignettes des
+  PDF retirés restent (quelques Ko, utiles si la partie revient dans le périmètre).
+- **« Libérer de la place »** (écran État de la synchronisation, hors scène, après une confirmation qui
+  donne le nombre de partitions et la place gagnée) : même plan de retrait, mais **sans** le délai de
+  7 jours ni le garde-fou des 50 % (`Perimetre.planifierRetrait(…, liberation = true)` du noyau) ; toutes
+  les autres protections restent (partie ouverte, setlist à venir, favori, ouverture depuis moins de 30
+  jours, mode scène). Seuls des PDF sortis du périmètre peuvent partir.
+- La place manquante d'une synchro arrêtée faute de place est gardée dans DataStore
+  (`synchro.place_manquante`, réglage du module) pour le bandeau de la bibliothèque, et effacée à la
+  synchro suivante qui va au bout.
 - Miniatures de la bibliothèque : téléchargées à la synchro (`/api/v1/fichiers/<sha>/pages/0.jpg?
   largeur=400`) dans `filesDir/miniatures`, jamais calculées pendant la lecture.
 - **Room** : `exportSchema = true`, `room.schemaLocation = android/app/schemas` (versionné), une
@@ -1979,6 +1992,34 @@ des contrats font foi pour les cas limites résumés ici).
   à partir d'Android 12 (au mieux), puis `commit` vers un `BroadcastReceiver` (`PendingIntent.getBroadcast`
   avec `FLAG_UPDATE_CURRENT or FLAG_MUTABLE`) qui traite `STATUS_PENDING_USER_ACTION` (lancer
   `EXTRA_INTENT`), `STATUS_SUCCESS` et les échecs (journalisés par `/api/v1/journal`).
+- **Ce que le module synchro a fixé** (paquets `synchro/`, `appairage/`, `premierlancement/`, `maj/`,
+  `ui/etat/`) :
+  - **Point d'entrée** : `conteneur.declencheursSynchro` porte `orchestrateur` (une synchro complète,
+    `progression` et `dernier` en StateFlow, `enAttente()`, `calculerPerimetre()`, `apercuLiberation()`,
+    `libererPlace()`), `appairage` (`ServiceAppairage`), `miseAJour` (`MiseAJour`) et `effacement`.
+    Pour les autres modules : `demander()` lance une synchro silencieuse si elle est permise (lecture :
+    à la fermeture d'une partie annotée, §12.3 règle 10) ; `orchestrateur.partiesOuvertes` est le crochet
+    où le lecteur donne les parties ouvertes (jamais retirées) ; `BandeauEtat()` et `BandeauMiseAJour()`
+    se posent en haut de la Bibliothèque (ils ne montrent rien en scène).
+  - **Appairage** : le QR code scanné relie aussitôt la tablette (le code est dedans) ; le lien
+    `partitions://appairer` ne fait que **pré-remplir** le formulaire (une personne confirme). L'adresse
+    tapée est essayée d'abord, puis les autres adresses du lien. Un jeton n'est enregistré (coffre, puis
+    `apresAppairage` du noyau) qu'après la réponse du NAS ; la preuve d'identité des adresses `http` est
+    celle du noyau.
+  - **Premier lancement** : juste après l'appairage, une synchro « données seulement » (fiches, sans
+    PDF) donne l'estimation de taille de chaque périmètre ; la première synchronisation complète vient à la
+    dernière étape. L'accès « Ne pas déranger » et l'exemption de batterie se demandent ici, jamais en
+    scène. Si le NAS est injoignable à la première synchronisation, on peut terminer quand même : la
+    synchro reprendra seule.
+  - **État de la synchronisation** : les confirmations (« Libérer de la place », « Effacer les données »)
+    s'affichent **dans la page**, sans fenêtre surgissante. Un rejet marqué « J'ai compris » reste en base
+    (`ecarte_le` renseigné) et se retrouve dans la liste repliée des rejets déjà lus : rien n'est effacé.
+  - **« Effacer les données de la tablette »** vide la base, les PDF, les envois, les vignettes, la mise à
+    jour téléchargée **et le jeton** (`CoffreJeton.effacer()`), oublie l'appareil (`appareilUuid`) et
+    relance le premier lancement ; les réglages de l'appareil (écran, pédale, zones) restent.
+  - **Mise à jour** : l'installation ne commence que si l'envoi de la file s'est terminé (`TERMINEE`) ;
+    sinon un message dit pourquoi. Un APK plus ancien ou égal à la version installée est effacé à la
+    relecture du dossier `maj/` (liste fermée §3.6 : fichier temporaire de l'appli).
 - **État d'une setlist** : en ouvrant une setlist, une ligne d'état « Prête hors ligne » ou
   « N problèmes » ; chaque élément porte une marque : ✓ (ma partie trouvée et fichier vérifié), « pas de
   partie pour moi », « tacet », « fichier pas encore téléchargé », « reçue, pas encore rangée ». Un bouton
@@ -2001,6 +2042,11 @@ des contrats font foi pour les cas limites résumés ici).
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (tolérance de 2 % des pixels),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
   `dispatchKeyEvent` de la pédale.
+- Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
+  `-Pintegration` (et `-Ppython=…`) : `:noyau:test` (moteur seul, deux tablettes) et
+  `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF
+  vérifiés par SHA-256, vignettes, annotation créée par `EcrituresLocales` puis envoyée). Sans cette
+  option, les tests `integration/` sont écartés.
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
 - Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
   scène) est dans la liste « Essai sur appareils réels » du guide d'installation.

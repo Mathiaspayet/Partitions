@@ -2,4 +2,66 @@
 <!-- Textes du module « premierlancement ». Seul ce module modifie ce fichier (préfixe premierlancement_). -->
 <resources>
     <string name="premierlancement_titre">Bienvenue</string>
+    <string name="premierlancement_numero">Étape %1$d sur %2$d</string>
+    <string name="premierlancement_etape_appairage">Relier la tablette au NAS</string>
+    <string name="premierlancement_etape_ecran">Type d\'écran</string>
+    <string name="premierlancement_etape_perimetre">Partitions gardées sur la tablette</string>
+    <string name="premierlancement_etape_npd">Ne pas déranger</string>
+    <string name="premierlancement_etape_batterie">Batterie</string>
+    <string name="premierlancement_etape_pedale">Pédale tourne-page</string>
+    <string name="premierlancement_continuer">Continuer</string>
+    <string name="premierlancement_plus_tard">Plus tard</string>
+    <string name="premierlancement_ecran_introuvable">Cet écran d\'Android n\'existe pas sur cet appareil : vous pouvez continuer sans.</string>
+
+    <string name="premierlancement_bienvenue_titre">Bienvenue dans Partitions</string>
+    <string name="premierlancement_bienvenue_1">La tablette garde une copie de vos partitions : vous les lisez, tournez les pages et les annotez même sans réseau, en répétition comme sur scène.</string>
+    <string name="premierlancement_bienvenue_2">En quelques étapes : relier la tablette au NAS de la maison, dire quel écran elle a, choisir les partitions à garder, puis régler la pédale si vous en avez une.</string>
+    <string name="premierlancement_bienvenue_3">Gardez à portée de main un ordinateur ou un téléphone ouvert sur le site de Partitions, page Tablettes.</string>
+    <string name="premierlancement_commencer">Commencer</string>
+
+    <string name="premierlancement_deja_relie">Cette tablette est reliée au NAS.</string>
+    <string name="premierlancement_relier_autrement">Relier avec un autre code</string>
+
+    <string name="premierlancement_liseuse_question">Est-ce une liseuse ?</string>
+    <string name="premierlancement_liseuse_explication">Les liseuses à encre électronique (écran e-ink, en noir et blanc) affichent mieux une appli sans animation, avec des contrastes francs. Vous pourrez changer ce choix dans les réglages.</string>
+    <string name="premierlancement_liseuse_oui">Oui, c\'est une liseuse</string>
+    <string name="premierlancement_liseuse_oui_detail">Écran e-ink : pas d\'animation, quatre niveaux de gris, gros boutons.</string>
+    <string name="premierlancement_liseuse_non">Non, c\'est une tablette classique</string>
+    <string name="premierlancement_liseuse_non_detail">Écran couleur : affichage habituel.</string>
+
+    <string name="premierlancement_perimetre_question">Quelles partitions garder sur la tablette ?</string>
+    <string name="premierlancement_perimetre_explication">Ces partitions sont copiées sur la tablette et restent lisibles sans réseau. Les fiches, setlists et annotations arrivent toujours toutes.</string>
+    <string name="premierlancement_perimetre_mes_parties">Mes parties (conseillé)</string>
+    <string name="premierlancement_perimetre_mes_parties_detail">Vos parties dans vos formations, avec les autres parties de votre instrument, les grilles et les paroles.</string>
+    <string name="premierlancement_perimetre_mes_ensembles">Mes formations</string>
+    <string name="premierlancement_perimetre_mes_ensembles_detail">Toutes les parties des œuvres jouées par vos formations.</string>
+    <string name="premierlancement_perimetre_tout">Toute la bibliothèque</string>
+    <string name="premierlancement_perimetre_tout_detail">Toutes les partitions du NAS : c\'est ce qui demande le plus de place.</string>
+    <string name="premierlancement_perimetre_aucun">Aucune partition</string>
+    <string name="premierlancement_perimetre_aucun_detail">Pour un téléphone qui sert seulement à scanner des partitions.</string>
+    <string name="premierlancement_perimetre_aucun_quand_meme">Restent quand même les partitions reçues sur la tablette et celles ouvertes ce mois-ci : %1$s</string>
+    <string name="premierlancement_perimetre_rien">Aucune partition pour l\'instant</string>
+    <string name="premierlancement_perimetre_autre_compte">Garder aussi les parties de l\'autre compte</string>
+    <string name="premierlancement_perimetre_autre_compte_detail">Pour dépanner si l\'autre tablette tombe en panne.</string>
+    <string name="premierlancement_perimetre_calcul">Calcul de la taille de chaque choix…</string>
+    <string name="premierlancement_perimetre_inconnu">La taille de chaque choix sera connue après la première synchronisation.</string>
+    <string name="premierlancement_place_libre">Place libre sur la tablette : %1$s.</string>
+
+    <string name="premierlancement_npd_question">Couper les notifications sur scène ?</string>
+    <string name="premierlancement_npd_explication">En mode scène, l\'appli peut activer « Ne pas déranger » pour que rien ne s\'affiche pendant que vous jouez, puis le remettre comme avant. Android demande votre accord une seule fois, maintenant : jamais au moment de monter sur scène.</string>
+    <string name="premierlancement_npd_bouton">Autoriser « Ne pas déranger »</string>
+    <string name="premierlancement_npd_accorde">Accès accordé : les notifications seront coupées en mode scène.</string>
+    <string name="premierlancement_npd_non_accorde">Dans l\'écran d\'Android qui va s\'ouvrir, activez Partitions, puis revenez ici.</string>
+
+    <string name="premierlancement_batterie_question">Synchroniser aussi en arrière-plan ?</string>
+    <string name="premierlancement_batterie_explication">Pour économiser la batterie, Android endort souvent les applis en arrière-plan. En exemptant Partitions, la tablette récupère les nouveautés du NAS même quand l\'appli n\'est pas ouverte.</string>
+    <string name="premierlancement_batterie_bouton">Autoriser en arrière-plan</string>
+    <string name="premierlancement_batterie_accorde">C\'est fait : Partitions n\'est plus endormie par l\'économie de batterie.</string>
+    <string name="premierlancement_batterie_non_accorde">Sans cette autorisation, la synchronisation se fait quand l\'appli est ouverte, ce qui suffit le plus souvent.</string>
+
+    <string name="premierlancement_pedale_question">Vous avez une pédale tourne-page ?</string>
+    <string name="premierlancement_pedale_explication">Appairez-la d\'abord dans les réglages Bluetooth d\'Android, puis apprenez-la à l\'appli : appuyez sur chaque pédale quand l\'écran le demande.</string>
+    <string name="premierlancement_pedale_apprendre">Apprendre ma pédale</string>
+    <string name="premierlancement_pedale_ensuite">Pas de pédale ? Passez simplement à la suite : vous pourrez l\'apprendre plus tard dans les réglages.</string>
+    <string name="premierlancement_vers_synchro">Lancer la première synchronisation</string>
 </resources>

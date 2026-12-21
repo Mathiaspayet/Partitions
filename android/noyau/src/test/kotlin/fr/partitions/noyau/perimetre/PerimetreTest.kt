@@ -174,6 +174,26 @@ class PerimetreTest {
         assertTrue(plan.gardeFou)
         assertTrue(plan.aSupprimer.isEmpty())
     }
+
+    @Test
+    fun `liberer de la place, sans delai de 7 jours mais avec les autres protections`() {
+        val locaux = listOf(
+            FichierLocal("sha_p_o1_clar1", null), // dans le périmètre : gardé
+            FichierLocal("sha_p_o1_sax", null), // vient d'en sortir : retiré quand même
+            FichierLocal("sha_p_o3_basse", ilYa(8)),
+            FichierLocal("sha_p_o3_piano", ilYa(2)), // trop récent pour la passe automatique, pas ici
+            FichierLocal("sha_p_o7_clar", ilYa(10)), // setlist datée d'aujourd'hui : protégée
+            FichierLocal("sha_p_o1_sax_v0", ilYa(10)), // ouverte en ce moment : protégée
+            FichierLocal("sha_p_o2_clar", ilYa(10)), // favori : protégé
+            FichierLocal("sha_p_o4_tromp", ilYa(10)), // setlist à venir : protégée
+        )
+        val plan = Perimetre.planifierRetrait(donnees(), ctx(Perimetres.MES_PARTIES), locaux, setOf("p_o1_sax_v0"), modeScene = false, liberation = true)
+        assertEquals(listOf("sha_p_o1_sax", "sha_p_o3_basse", "sha_p_o3_piano"), plan.aSupprimer)
+        assertFalse("une personne a décidé : pas de garde-fou", plan.gardeFou)
+
+        val scene = Perimetre.planifierRetrait(donnees(), ctx(Perimetres.MES_PARTIES), locaux, setOf("p_o1_sax_v0"), modeScene = true, liberation = true)
+        assertTrue("jamais de retrait en mode scène", scene.aSupprimer.isEmpty())
+    }
 }
 
 /** Lecture des lignes de la synchro pour le périmètre. */

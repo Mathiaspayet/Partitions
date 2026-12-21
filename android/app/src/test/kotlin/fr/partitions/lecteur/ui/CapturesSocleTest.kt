@@ -172,7 +172,10 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
     }
 
     @Test
-    fun premierLancement() = capture.capturer("socle-premier-lancement") { EcranPremierLancement(NavigateurInerte) }
+    fun premierLancement() = capture.capturer("socle-premier-lancement") {
+        // Le vrai écran (module premierlancement) lit le Conteneur : on le lui donne.
+        CompositionLocalProvider(LocalConteneur provides essai.conteneur) { EcranPremierLancement(NavigateurInerte) }
+    }
 
     @Test
     fun icone() {
