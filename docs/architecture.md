@@ -209,10 +209,26 @@ Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
 - Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
   `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
   s'est passé puis ce que la personne peut faire.
+- Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
+  - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
+    le processus ; un redémarrage refait simplement une première mesure) ;
+  - un type non pris en charge (ni PDF, ni JPEG, PNG, HEIC/HEIF) va aussi dans `_erreurs/` avec son
+    `.txt` ; un nom déjà présent dans `_erreurs/` reçoit le suffixe « (2) » ; trace `depot_en_erreur` ;
+  - après la mise en place dans `Originaux/`, `services.preparer(imp)` fabrique le PDF (§3.5), l'ouvre
+    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). Si la
+    préparation plante après le déplacement, la tâche `recevoir_arrivee` est planifiée pour cet import :
+    elle reprend là où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux
+    essais du worker (§10.1) ;
+  - **dossier du NAS** (`importation:explorer`, tâche `importer_dossier`) : chaque PDF ou photo est
+    **copié** dans `Originaux/` (empreinte vérifiée), avec un `Import` (source `dossier`,
+    `nom_origine` = chemin depuis le dossier choisi, « Marche/scan.pdf ») ; les fichiers déjà connus
+    (même empreinte qu'un `Fichier` ou qu'un import non écarté) sont **sautés** ; l'avancement
+    `{"chemin", "total", "fait", "importes", "deja_connus", "erreurs"}` est écrit dans `Tache.resultat`.
 
 ### 3.5 Fabrication des PDF
 
-- **Découpage** (`importation/decoupage.py`) : pypdf, pages copiées sans ré-encodage. Après
+- **Découpage** (proposition : `importation/decoupage.py` ; extraction des pages à la validation :
+  `importation.services.extraire_pages(chemin_pdf, debut, fin)`) : pypdf, pages copiées sans ré-encodage. Après
   `add_page`, chaque page reçoit un dictionnaire `/Resources` réduit aux noms qu'utilise vraiment son
   flux de contenu (opérateurs `Do` et `Tf`, récursivement dans les Form XObjects). Test : dans un PDF
   de 6 pages à ressources partagées, une partie d'une page pèse au plus 1,3 × (taille d'origine / 6).
@@ -220,7 +236,9 @@ Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
   `/Rotate`) ; PNG avec transparence aplati sur fond blanc par Pillow d'abord. HEIC/HEIF décodé par
   `pillow-heif` puis enregistré en JPEG qualité 92 : **seule étape avec perte**, l'original reste
   dans `Originaux/`. Jamais `Image.save(..., "PDF")`. Plusieurs photos déposées ensemble avec la case
-  « Ces photos forment une seule partition » donnent un seul import (pages dans l'ordre des noms).
+  « Ces photos forment une seule partition » donnent un seul import (pages dans l'ordre « naturel » des
+  noms : IMG_2 avant IMG_10), nommé « IMG_1.jpg (+ 2 photos) ». Le PDF fabriqué est rangé à côté de la
+  première photo (`Originaux/AAAA-MM/IMG_1.pdf`, suffixe « (2) » si le nom existe).
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
@@ -393,7 +411,31 @@ lisible dans « Anciennes versions » avec ses annotations.
 | `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
-non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté.
+non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
+le fichier est quand même gardé dans `Originaux/` (règle d'or n° 1), puis l'import passe en `ecarte`
+avec `doublon_de` et un message qui dit où est déjà ce fichier (trace `import_doublon`) ; il ne peut pas
+être repris. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+
+Compléments (module import) :
+- `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
+  envoi rejoué, aucune nouvelle copie) ; un import groupé est ouvert par `creer_groupe()` (état `recu`,
+  pas encore de tâche) et fermé par `terminer_groupe()` ; un groupe ouvert depuis plus d'une heure
+  s'affiche « interrompu » et peut être écarté.
+- Avancement de l'analyse : le rappel passé à `analyse.analyser()` écrit `{"fait", "total"}` dans
+  `Tache.resultat` de la tâche `analyser_import` (au plus une fois par seconde).
+- `decoupage.proposer(analyse, nom_fichier, oeuvres_connues=…)` reçoit les œuvres de la bibliothèque
+  sous la forme `[{"uuid", "titre", "compositeur", "arrangeur"}]` ; sa réponse est complétée par
+  `services.completer_proposition()` (toutes les clés du §5.2, transposition et clé de l'instrument
+  quand elles manquent, titre tiré du sous-dossier du dépôt ou du nom du fichier s'il manque ou s'il
+  ressemble à un nom de scan, candidats parmi les œuvres existantes).
+- La vérification enregistre la proposition corrigée (`enregistrer_proposition`, contrôlée par
+  `verifier_proposition`) ; la validation est confiée au worker (`demander_validation` → tâche
+  `valider_import`, seule à écrire dans la bibliothèque) ; la validation en masse prend les imports
+  dont chaque partie a une confiance ≥ `Reglage("seuil_validation_masse")` (0,9) et chaque œuvre un
+  titre sûr ou une œuvre existante.
+- Miniatures des pages d'un import (page de vérification) : `<DONNEES>/cache/imports/<uuid>/`
+  `<page>-<largeur>-r<rotation>[-entete<hauteur en %>].jpg` (cache, §3.6 b), préparées à la fin de
+  l'analyse (200 px pour chaque page, bande d'en-tête de 800 px au début de chaque partie).
 
 ### 4.3 `synchro`
 
@@ -1052,7 +1094,13 @@ Noms réservés (chaque module implémente les siens) :
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
-  (dossiers du NAS, par le serveur interne du worker) ;
+  (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
+  `importation:sections` (contenu de la liste, rechargé par htmx), `importation:groupe`,
+  `importation:groupe_terminer` (uuid), `importation:etats` (`?uuid=…`), `importation:page` (uuid,
+  page : `<uuid>/pages/<n>.jpg?largeur=200|400|800|1600[&bande=entete]`), `importation:pdf` (uuid),
+  `importation:enregistrer`, `importation:valider`, `importation:ecarter`, `importation:reprendre`
+  (uuid, POST), `importation:valider_sures` (POST), `importation:chercher_oeuvres` (`?q=`),
+  `importation:parties_oeuvre` (uuid d'œuvre) ;
 - `synchro:tablettes`, `synchro:ajouter_tablette`, `synchro:revoquer` (uuid), `synchro:installer_appli` ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ;
@@ -1064,7 +1112,7 @@ préfixe). Espaces de noms réservés sans page : `api` (`api/v1/`, `synchro/url
 référence des composants de la charte), `comptes:changer_mot_de_passe`, `comptes:reinitialiser` (pk du
 compte, POST). Chaque nom réservé mène à la page provisoire « Bientôt disponible »
 (`web.vues_socle.bientot`) jusqu'à ce que son module le remplace ; `web/tests/test_adresses.py` vérifie
-noms et préfixes.
+noms et préfixes (la page provisoire n'est attendue que pour les noms encore branchés sur `bientot`).
 
 ### 8.2 Règles communes
 
@@ -1084,7 +1132,12 @@ noms et préfixes.
   <identifiant>` lancé par le Planificateur de tâches (documenté).
 - **Dépôt web** : la page envoie un fichier par requête (au plus 3 à la fois, en JavaScript), avec la
   case « Ces photos forment une seule partition » (import groupé : `POST import/groupe/` → uuid, puis
-  chaque fichier avec `groupe=<uuid>`, puis `POST import/groupe/<uuid>/terminer`).
+  chaque fichier avec `groupe=<uuid>`, puis `POST import/groupe/<uuid>/terminer`). Les adresses de
+  l'import appelées en JavaScript (`Accept: application/json`) répondent `{"import": {...}}` (201 à la
+  création, 200 pour un envoi rejoué ou ajouté à un groupe) ou `{"message": "…"}` avec le statut (415
+  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
+  422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
+  JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
 - **Aide intégrée** : source unique `aide/*.md` (sujets : demarrer, importer, verifier, formations,
   setlists, tablettes, pedale, scene, tablette-cassee, ipad, sauvegardes, probleme), servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne).
@@ -1132,6 +1185,18 @@ noms et préfixes.
   (`shutil.disk_usage('/bibliotheque')`).
 - **Sauvegardes** (`exploitation:sauvegardes`) : liste des sauvegardes et la commande exacte à copier
   dans le Planificateur de tâches pour en restaurer une (§10.3).
+- **Imports** (`importation:liste`) : sections « À vérifier » (avec « Valider les imports sûrs (N) »),
+  « En cours » (avancement de l'analyse, copies de dossiers), « Erreurs » (vérifier à la main si le
+  PDF s'ouvre, relancer l'analyse, écarter) et « Derniers imports traités » (30 jours) ; rechargée
+  toutes les 3 s tant que quelque chose avance.
+- **Vérification** (`importation:verifier`, `importation/static/importation/verification.js`) : les
+  pages dans l'ordre, regroupées par partie ; une bande d'en-tête agrandie au début de chaque partie,
+  les miniatures de toutes les pages, un bouton ✂ entre deux pages pour couper ou réunir, les pages
+  ignorées en bandeau ; pour chaque partie : instrument (liste filtrable, synonymes compris), pupitre,
+  transposition, clé, type, tonalité, œuvre (existante, proposée ou nouvelle), libellé (le libellé
+  automatique en exemple, `importation/static/importation/libelles.js` passe `contrats/libelles.json`),
+  « nouvelle version d'une partie existante » ; enregistrement automatique ; raccourcis J/K, N, I, P,
+  T, X, R, C, ?, Ctrl+Entrée (valider et passer au suivant).
 
 ### 8.4 Lecteur web
 
@@ -1182,6 +1247,14 @@ remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, 
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
+creer_groupe(*, source, utilisateur) ; terminer_groupe(imp, *, par)       # import groupé de photos
+enregistrer_proposition(imp, proposition, *, par, via)                     # vérification (web, Claude)
+demander_validation(imp, proposition, *, par, via) -> Tache              # côté app : tâche valider_import
+reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
+traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
+# importation/depot.py et importation/dossier.py (worker)
+examiner_depot() ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
+planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
@@ -1194,7 +1267,7 @@ connecteur et le worker n'écrivent que par elles.
 ### 10.1 Boucle (`exploitation/worker.py`)
 
 - Toutes les 5 s, prend la `Tache` en attente de plus haute priorité ; toutes les 10 s, regarde
-  `À importer/` (§3.4). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
+  `À importer/` (§3.4, `importation.depot.examiner_depot()`). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
@@ -1214,7 +1287,13 @@ connecteur et le worker n'écrivent que par elles.
 - **Serveur interne** (port 8001, réseau des conteneurs seulement, aucun `ports:`) :
   `GET /explorer?chemin=` (sous-dossiers et nombre de PDF, refus en dehors de `/nas`), appelé par l'app
   avec l'en-tête `X-Jeton-Interne` (repris de `coeur/serveur_interne.py` et `coeur/worker_client.py` de
-  triphotos). `importer_dossier` lit sous `/nas/…` et **copie** dans `Originaux/`.
+  triphotos). `importer_dossier` lit sous `/nas/…` et **copie** dans `Originaux/`. Le serveur interne
+  répond avec `importation.dossier.reponse_explorer(chemin)` : 200 `{"chemin", "parent", "dossiers":
+  [{"nom", "chemin", "nb_fichiers", "complet"}], "fichiers": [{"nom", "taille"}] (50 au plus),
+  "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
+  racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
+  `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus). Sur un
+  poste de développement sans `PARTITIONS_JETON_INTERNE`, l'app explore directement.
 
 ### 10.2 Sauvegarde
 

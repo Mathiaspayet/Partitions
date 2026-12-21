@@ -1,0 +1,90 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Importer un dossier du NAS{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'importation/importation.css' %}">{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><span aria-current="page">Dossier du NAS</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Importer un dossier du NAS</h1>
+    <p class="sous-titre">Choisissez un dossier : ses PDF et ses photos (sous-dossiers compris) sont <strong>copiés</strong> dans Partitions. Le dossier d'origine n'est jamais modifié ; les fichiers déjà importés sont sautés.</p>
+  </div>
+</div>
+
+{% if not partages %}
+  <div class="vide">
+    <span class="medaillon">{% icone "dossier" %}</span>
+    <h3>Aucun dossier partagé n'est ouvert à Partitions</h3>
+    <p>Pour importer un dossier existant, ajoutez son dossier partagé à la ligne <code>PARTITIONS_PARTAGES</code> du fichier <code>.env</code> (par exemple <code>/volume1/musique</code>), puis relancez l'installation depuis le Planificateur de tâches de DSM. Le guide d'installation explique chaque étape.</p>
+    <div class="actions"><a class="bouton secondaire" href="{% url 'web:aide_sujet' 'importer' %}">{% icone "aide" %}Lire l'aide</a></div>
+  </div>
+{% else %}
+  <nav class="fil chemin-nas" aria-label="Dossier affiché"><ol>
+    {% for libelle, lien in fil %}
+      {% if forloop.last %}<li><span>{{ libelle }}</span></li>
+      {% else %}<li><a href="{% url 'importation:explorer' %}?chemin={{ lien|urlencode }}">{{ libelle }}</a></li>{% endif %}
+    {% endfor %}
+  </ol></nav>
+
+  {% if erreur %}
+    <div class="alerte danger">{% icone "erreur" %}<p>{{ erreur }}</p></div>
+    <p><a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "chevron_gauche" %}Revenir aux dossiers partagés</a></p>
+  {% elif contenu %}
+    {% if contenu.chemin %}
+    <div class="carte accent importer-dossier">
+      <div>
+        <h2 class="sans-marge">{{ fil|last|first }}</h2>
+        <p class="discret sans-marge">{{ contenu.nb_fichiers_total }}{% if not contenu.complet %} et plus{% endif %} PDF ou photo{{ contenu.nb_fichiers_total|pluralize }} dans ce dossier et ses sous-dossiers.</p>
+      </div>
+      {% if contenu.nb_fichiers_total %}
+      <form method="post" action="{% url 'importation:explorer' %}" class="en-ligne"
+            data-confirmer="Les {{ contenu.nb_fichiers_total }}{% if not contenu.complet %} fichiers ou plus{% else %} fichier{{ contenu.nb_fichiers_total|pluralize }}{% endif %} de « {{ contenu.chemin }} » vont être copiés puis analysés. Le dossier d'origine n'est pas modifié."
+            data-confirmer-titre="Importer ce dossier ?" data-confirmer-bouton="Importer">
+        {% csrf_token %}
+        <input type="hidden" name="chemin" value="{{ contenu.chemin }}">
+        <button type="submit" class="bouton">{% icone "import" %}Importer ce dossier</button>
+      </form>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    {% if contenu.dossiers %}
+    <section class="section" aria-labelledby="titre-sous-dossiers">
+      <h2 id="titre-sous-dossiers">{% if contenu.chemin %}Sous-dossiers{% else %}Dossiers partagés{% endif %}</h2>
+      <ul class="liste liste-dossiers">
+        {% for sous in contenu.dossiers %}
+        <li>
+          <span class="icone-dossier" aria-hidden="true">{% icone "dossier" 22 %}</span>
+          <div class="principal">
+            <a class="titre" href="{% url 'importation:explorer' %}?chemin={{ sous.chemin|urlencode }}">{{ sous.nom }}</a>
+            <span class="meta">{% if sous.nb_fichiers %}{{ sous.nb_fichiers }}{% if not sous.complet %} et plus{% endif %} PDF ou photo{{ sous.nb_fichiers|pluralize }}{% else %}Aucun PDF ni photo{% endif %}</span>
+          </div>
+          {% icone "chevron_droite" 18 %}
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% elif not contenu.chemin %}
+      <div class="alerte attention">{% icone "attention" %}<p>Les dossiers partagés déclarés ne sont pas visibles par le service d'import. Vérifiez qu'ils existent toujours sur le NAS, puis relancez l'installation.</p></div>
+    {% endif %}
+
+    {% if contenu.fichiers %}
+    <section class="section" aria-labelledby="titre-fichiers">
+      <h2 id="titre-fichiers">Fichiers de ce dossier <span class="compte">{{ contenu.nb_fichiers }}</span></h2>
+      <ul class="liste liste-fichiers">
+        {% for fichier in contenu.fichiers %}
+        <li><span class="icone-dossier" aria-hidden="true">{% icone "partition" 20 %}</span><div class="principal"><span>{{ fichier.nom }}</span></div><span class="meta discret">{{ fichier.taille|taille_lisible }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if contenu.nb_fichiers > contenu.fichiers|length %}<p class="petit discret">… et {{ contenu.nb_fichiers|add:"-50" }} autres.</p>{% endif %}
+    </section>
+    {% elif contenu.chemin and not contenu.dossiers %}
+      <div class="vide compact"><h3>Dossier vide</h3><p>Ce dossier ne contient ni PDF ni photo.</p></div>
+    {% endif %}
+  {% endif %}
+{% endif %}
+{% endblock %}

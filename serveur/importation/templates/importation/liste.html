@@ -1,0 +1,17 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Import{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'importation/importation.css' %}">{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Import</h1>
+    <p class="sous-titre">Les partitions reçues sont analysées, puis attendent votre vérification avant d'entrer dans la bibliothèque.</p>
+  </div>
+  <div class="actions">
+    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
+    <a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>
+  </div>
+</div>
+{% include "importation/_sections.html" %}
+{% endblock %}
