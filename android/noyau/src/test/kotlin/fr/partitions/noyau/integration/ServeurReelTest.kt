@@ -49,7 +49,9 @@ import java.util.concurrent.TimeUnit
  * Parcours : appairage, synchro complète, périmètre et téléchargements, annotation créée hors ligne
  * puis envoyée, conflit entre deux tablettes, révocation (rien n'est effacé), ré-appairage. Second
  * essai : réglages de pages pendant un envoi, puis vraie sauvegarde et vraie restauration de la base
- * (§10.3, §12.3 règle 8) sans rien perdre de ce que les tablettes avaient écrit.
+ * (§10.3, §12.3 règle 8) sans rien perdre de ce que les tablettes avaient écrit. La restauration est
+ * celle du vrai `sauvegardes.restaurer()` : le compteur ne recule pas et M (`revision_restauration`)
+ * est publié ; l'essai vérifie que les tablettes le lisent et s'en servent (§6.5).
  */
 class ServeurReelTest {
     companion object {
@@ -149,8 +151,11 @@ class ServeurReelTest {
     private class DelegationApi(val client: () -> ClientApi) : fr.partitions.noyau.synchro.ApiSynchro {
         /** Geste de la personne pendant l'aller-retour du prochain envoi (après la réponse du NAS). */
         var pendant: (() -> Unit)? = null
+        /** Les `revision_restauration` publiées par les tirages (null : champ absent). */
+        val restaurations = ArrayList<Long?>()
         override fun moi() = client().moi()
-        override fun tirer(depuis: Long, limite: Int, complet: Boolean) = client().tirer(depuis, limite, complet)
+        override fun tirer(depuis: Long, limite: Int, complet: Boolean) =
+            client().tirer(depuis, limite, complet).also { restaurations += it.revisionRestauration }
         override fun envoyer(requete: fr.partitions.noyau.modeles.RequeteEnvoi) =
             client().envoyer(requete).also { pendant?.invoke(); pendant = null }
         override fun modifierMoi(requete: fr.partitions.noyau.modeles.RequeteMoi) = client().modifierMoi(requete)
@@ -316,11 +321,14 @@ class ServeurReelTest {
 
         // 2. Sauvegarde du NAS ; ensuite C fait acquitter un nouveau titre (que la restauration va perdre)
         //    et D, hors ligne, écrit des notes sur cette version (base que la restauration va perdre aussi).
+        //    C fait aussi acquitter une rotation de la page 1 de la partie, que personne ne retouchera.
         val setlist = c.depot.lignes().first { it.type == TypesObjet.SETLIST && !it.supprime }.uuid
         val titreAvant = texte(c, setlist, "titre")
         val sauvegarde = python("from exploitation import sauvegardes; print(sauvegardes.sauvegarder(raison='essai')['fichier'])").lines().last()
         c.moteur.modifier(setlist, JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))))
-        assertEquals(mapOf(Statuts.APPLIQUE to 1), c.synchroniser().statuts)
+        c.moteur.modifier(partie, pages("0", "rotation" to JsonPrimitive(180)))
+        assertEquals(mapOf(Statuts.APPLIQUE to 2), c.synchroniser().statuts)
+        val revisionTitre = c.depot.ligne(setlist)!!.revisionBase!! // b : révision acquittée que la restauration va perdre
         assertEquals(IssueSynchro.TERMINEE, d.synchroniser().issue)
         assertEquals("Concert de Noël", texte(d, setlist, "titre"))
         d.horsLigne = true
@@ -329,21 +337,38 @@ class ServeurReelTest {
 
         // 3. Vraie restauration de la sauvegarde (nouvelle époque, §10.3), puis le lieu est retouché sur le
         //    site avant que les tablettes se synchronisent (le NAS redonne alors des numéros déjà vus).
+        val compteurAvant = python("from bibliotheque import revisions; print(revisions.valeur_actuelle())").lines().last().toLong()
         val epoque = python("from exploitation import sauvegardes; print(sauvegardes.restaurer('$sauvegarde', sortie=lambda *a: None)['epoque'])").lines().last()
+        // Le vrai restaurer() publie M (compteur de la sauvegarde) et ne fait jamais reculer le compteur (§6.5).
+        val (m, compteurApres, conflitsPartieAvant) = (
+            Json.parseToJsonElement(
+                python(
+                    "import json; from bibliotheque import revisions; from bibliotheque.models import Reglage, Historique; " +
+                        "print(json.dumps([Reglage.lire('revision_restauration'), revisions.valeur_actuelle(), " +
+                        "Historique.objects.filter(action='conflit', objet_uuid='$partie').count()]))",
+                ).lines().last(),
+            ) as JsonArray
+            ).map { it.jsonPrimitive.content.toLong() }
+        assertTrue("M publié après la restauration : $m", m > 0 && m < revisionTitre)
+        assertTrue("le compteur ne recule pas : $compteurAvant puis $compteurApres", compteurApres >= compteurAvant)
         python(
             "from django.contrib.auth import get_user_model; from bibliotheque import setlists; " +
                 "setlists.enregistrer_setlist({'uuid': '$setlist', 'lieu': 'Salle B'}, par=get_user_model().objects.get(username='camille'), via='web')",
         )
+        val revisionRetouche = python("from bibliotheque.models import Setlist; print(Setlist.objects.get(uuid='$setlist').revision)").lines().last().toLong()
+        assertTrue("la retouche reçoit un numéro jamais donné ($revisionRetouche > $revisionTitre)", revisionRetouche > revisionTitre)
 
         // 4. Les deux tablettes se réconcilient. Le lieu du site, plus récent, l'emporte sur les versions
         //    perdues ; le titre de C perd donc, mais il est gardé dans une copie « (version de …) » et le
         //    conflit est tracé (règle d'or 5) ; les notes de D, que personne d'autre n'a touchées, passent.
         d.horsLigne = false
         d.client = d.nouveauClient()
+        c.api.restaurations.clear()
         for (t in listOf(c, d, c, d)) {
             val bilan = t.synchroniser()
             assertEquals(bilan.message, IssueSynchro.TERMINEE, bilan.issue)
         }
+        assertTrue("C a lu M dans ses tirages : ${c.api.restaurations}", c.api.restaurations.isNotEmpty() && c.api.restaurations.all { it == m })
         val nas = python(
             "import json; from bibliotheque.models import Setlist, Historique; s = Setlist.objects.get(uuid='$setlist'); " +
                 "print(json.dumps([s.titre, s.lieu, s.notes, " +
@@ -351,6 +376,19 @@ class ServeurReelTest {
                 "Setlist.objects.filter(titre__startswith='Concert de Noël (version de', supprime=False).count()]))",
         ).lines().last()
         val (titre, lieu, notes, conflits, copies) = (Json.parseToJsonElement(nas) as JsonArray).map { it.jsonPrimitive.content }
+        // La partie n'a pas été retouchée depuis la restauration (b > M, r ≤ M) : C renvoie sa rotation avec pour
+        // base la version reçue, appliquée SANS faux conflit (c'est M qui le permet ; sans M, conflit tracé).
+        val (rotation, conflitsPartie) = (
+            Json.parseToJsonElement(
+                python(
+                    "import json; from bibliotheque.models import Partie, Historique; p = Partie.objects.get(uuid='$partie'); " +
+                        "print(json.dumps([p.pages[0].get('rotation'), Historique.objects.filter(action='conflit', objet_uuid='$partie').count()]))",
+                ).lines().last(),
+            ) as JsonArray
+            ).map { it.jsonPrimitive.content.toLong() }
+        assertEquals("la rotation acquittée puis perdue revient sur le NAS", 180L, rotation)
+        assertEquals("aucun faux conflit sur la partie pas retouchée", conflitsPartieAvant, conflitsPartie)
+        for (t in listOf(c, d)) assertEquals("180", ((t.donnees(partie)["pages"] as JsonArray)[0] as JsonObject)["rotation"]!!.jsonPrimitive.content)
         assertEquals(titreAvant, titre)
         assertEquals("Salle B", lieu)
         assertEquals("Apporter les pupitres", notes)

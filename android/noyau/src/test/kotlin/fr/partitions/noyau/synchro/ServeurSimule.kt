@@ -20,8 +20,14 @@ import java.util.UUID
  * Serveur de test en mémoire : les règles du NAS qui comptent pour le moteur de la tablette, portées
  * de `serveur/bibliotheque/echanges.py` (tirage §6.2, envoi §6.4.3 avec fusion par champ, dates
  * §6.4.4 et copie des setlists perdantes) et de `corbeille.py` (corbeille par lot, restauration,
- * vidage et seuil §4.0.5). Il sert à rejouer `contrats/synchro/tablettes.json` sans Django ; le vrai
- * serveur est essayé par le test d'intégration (`-Pintegration`).
+ * vidage et seuil §4.0.5) et de `exploitation/sauvegardes.py` (restauration : le compteur ne recule
+ * jamais, `revision_restauration` publié, §6.5). Il sert à rejouer `contrats/synchro/tablettes.json`
+ * sans Django ; le vrai serveur est essayé par le test d'intégration (`-Pintegration`).
+ *
+ * À garder en miroir exact de echanges.py : une modification ne sort jamais seule de la corbeille une
+ * partie mise à la corbeille directement ; en mode complet, seule la première page (depuis = 0) écarte
+ * les pierres tombales. (Le seuil relu après les requêtes, étape 6 du tirage, n'a pas d'objet ici :
+ * rien ne vide la corbeille pendant un tirage simulé.)
  */
 class ServeurSimule(var maintenant: Instant) {
     class Objet(
@@ -44,6 +50,8 @@ class ServeurSimule(var maintenant: Instant) {
     var compteur = 0L
     var seuil = 0L
     var epoque: String = UUID.randomUUID().toString()
+    /** Compteur de la dernière sauvegarde restaurée (§6.5) : 0 sans restauration ; null pour un NAS d'avant ce champ. */
+    var revisionRestauration: Long? = 0
     val historique = ArrayList<Trace>()
     private var sauvegarde: Triple<List<Objet>, Long, Long>? = null
 
@@ -152,14 +160,17 @@ class ServeurSimule(var maintenant: Instant) {
     fun tirer(depuis: Long, limite: Int, complet: Boolean): ReponseTirage {
         val plafond = compteur
         if (!complet && (depuis in 1 until seuil || depuis > plafond)) {
-            return ReponseTirage(revision = 0, revisionServeur = plafond, seuil = seuil, epoque = epoque, reinitialiser = true)
+            return ReponseTirage(revision = 0, revisionServeur = plafond, seuil = seuil, epoque = epoque, reinitialiser = true, revisionRestauration = revisionRestauration)
         }
-        val candidats = objets.values.filter { it.revision > depuis && it.revision <= plafond && (!complet || !it.supprime) }.sortedBy { it.revision }
+        // Mode complet : seule la première page (depuis = 0) écarte les pierres tombales ; une page de reprise
+        // les envoie, pour retirer un objet livré par une page déjà tirée puis mis à la corbeille (§6.2 étape 3).
+        val sansPierres = complet && depuis == 0L
+        val candidats = objets.values.filter { it.revision > depuis && it.revision <= plafond && (!sansPierres || !it.supprime) }.sortedBy { it.revision }
         val gardes = candidats.take(limite)
         val ecartes = candidats.size > limite
         return ReponseTirage(
             revision = if (ecartes) gardes.last().revision else plafond, revisionServeur = plafond, seuil = seuil, epoque = epoque,
-            encore = ecartes, objets = gardes.map { serialiser(it) },
+            encore = ecartes, objets = gardes.map { serialiser(it) }, revisionRestauration = revisionRestauration,
         )
     }
 
@@ -264,11 +275,22 @@ class ServeurSimule(var maintenant: Instant) {
         sauvegarde = Triple(objets.values.map { it.copie() }, compteur, seuil)
     }
 
-    fun restaurerSauvegarde() {
+    /**
+     * Comme sauvegardes.restaurer() : données de la sauvegarde, nouvelle époque, et le compteur reprend au
+     * plus grand des deux (jamais un numéro redonné), avec M = celui de la sauvegarde publié (§6.5).
+     * `ancienNas` : un NAS d'avant ce correctif, qui recopiait le compteur tel quel et ne publiait pas M.
+     */
+    fun restaurerSauvegarde(ancienNas: Boolean = false) {
         val (copies, c, _) = sauvegarde ?: error("aucune sauvegarde")
         objets.clear()
         copies.forEach { objets[it.uuid] = it.copie() }
-        compteur = c
+        if (ancienNas) {
+            compteur = c
+            revisionRestauration = null
+        } else {
+            compteur = maxOf(c, compteur)
+            revisionRestauration = c
+        }
         epoque = UUID.randomUUID().toString()
     }
 
@@ -467,7 +489,10 @@ class ServeurSimule(var maintenant: Instant) {
                 nouvelEtat = "directe"
             }
         } else if (etat == "directe") {
-            if (!conflit || type in setOf("setlist", "favori", "choix_partie", "lecture")) {
+            if (type == "partie") {
+                // Jamais sortie seule de la corbeille par une modification (echanges._modifier) : la
+                // modification est fusionnée sur la ligne supprimée, comme pour une cascade.
+            } else if (!conflit || type in setOf("setlist", "favori", "choix_partie", "lecture")) {
                 nouvelEtat = "actif"; restauree = true
             } else {
                 perteTotale = true
@@ -518,11 +543,14 @@ class ServeurSimule(var maintenant: Instant) {
         }
         val titreCopie = copie?.let { texte(objets[it]?.donnees?.get("titre")) }
         val message = when {
-            perteTotale -> "Cette annotation avait été effacée entre-temps : la modification n'a pas été gardée."
+            perteTotale && type == "annotation" -> "Cette annotation avait été effacée entre-temps : la modification n'a pas été gardée."
+            perteTotale -> "Cet élément avait été supprimé entre-temps : la modification n'a pas été gardée."
             suppressionRefusee -> "Cet élément a été modifié ailleurs entre-temps : il n'a pas été supprimé."
             titreCopie != null && perdues.isNotEmpty() -> "Une version plus récente était déjà sur le NAS ; la vôtre est gardée dans la setlist « $titreCopie »."
             titreCopie != null -> "Votre version a été gardée ; l'autre est gardée dans la setlist « $titreCopie »."
             perdues.isNotEmpty() -> "Une version plus récente était déjà sur le NAS : elle a été gardée."
+            appliquees.isNotEmpty() && o.supprime && !supprimeRecu ->
+                "Cet élément est à la corbeille : la modification est gardée avec elle et reviendra si on la restaure."
             else -> ""
         }
         return (if (estConflit) "conflit" else "applique") to message

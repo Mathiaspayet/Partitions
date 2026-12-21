@@ -34,13 +34,19 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Choix de l'adresse du NAS (architecture §12.2, §6.6) : d'abord la dernière qui a marché, gardée
- * 15 minutes ; délai de connexion de 3 s pour une adresse locale (http), 10 s pour https. Les adresses
- * que la politique refuse ne sont jamais essayées.
+ * 15 minutes **sur le même réseau** ; délai de connexion de 3 s pour une adresse locale (http), 10 s
+ * pour https. Les adresses que la politique refuse ne sont jamais essayées.
+ *
+ * [reseau] donne l'identifiant du réseau actuel (Wi-Fi de la maison, données mobiles, Wi-Fi d'une salle
+ * de répétition…), ou null s'il est inconnu. Quand il change, l'adresse active est oubliée : la même
+ * adresse privée (192.168.1.x) peut désigner un tout autre appareil sur un autre Wi-Fi. Par défaut
+ * (`{ null }`), le réseau n'est jamais vu changer : comportement d'avant, pour les essais.
  */
 class ChoixAdresse(
     private val horloge: () -> Long = System::currentTimeMillis,
     /** La règle des adresses permises ; seuls les tests d'intégration la remplacent (boucle locale). */
     private val permise: (String) -> Boolean = PolitiqueAdresses::estAutorisee,
+    reseau: () -> String? = { null },
 ) {
     companion object {
         const val GARDE_MS = 15 * 60 * 1000L
@@ -48,13 +54,19 @@ class ChoixAdresse(
         const val DELAI_HTTPS_MS = 10_000L
     }
 
+    /** L'identifiant du réseau actuel ; [ClientApi] y installe le sien s'il en reçoit un. */
+    @Volatile var reseau: () -> String? = reseau
+
     @Volatile var active: String? = null
         private set
     @Volatile private var depuis = 0L
+    /** Le réseau sur lequel [active] a répondu. */
+    @Volatile private var reseauActif: String? = null
 
     /**
      * Les adresses à essayer, dans l'ordre : l'adresse active d'abord tant qu'elle a moins de
-     * 15 minutes, puis les autres dans l'ordre donné par le NAS (le réseau local en premier).
+     * 15 minutes et que le réseau n'a pas changé, puis les autres dans l'ordre donné par le NAS (le
+     * réseau local en premier).
      */
     fun ordre(adresses: List<String>): List<String> {
         val permises = adresses.mapNotNull { PolitiqueAdresses.normaliser(it) }.filter(permise).distinct()
@@ -64,11 +76,12 @@ class ChoixAdresse(
 
     fun estPermise(adresse: String): Boolean = permise(adresse)
 
-    /** L'adresse active encore valable (moins de 15 min), sans rien essayer d'autre. */
-    fun encoreValable(): String? = active?.takeIf { horloge() - depuis < GARDE_MS }
+    /** L'adresse active encore valable (moins de 15 min, même réseau), sans rien essayer d'autre. */
+    fun encoreValable(): String? = active?.takeIf { horloge() - depuis < GARDE_MS && reseau() == reseauActif }
 
     fun reussie(adresse: String) {
         if (active != adresse || encoreValable() == null) depuis = horloge()
+        reseauActif = reseau()
         active = adresse
     }
 
@@ -86,6 +99,10 @@ class ChoixAdresse(
  *
  * Erreurs : [ErreurApi] (le NAS a répondu une erreur ; un 401 ne fait rien effacer) ou
  * [NasInjoignable] (aucune adresse ne répond).
+ *
+ * `reseau` (facultatif) : l'identifiant du réseau actuel, fourni par l'appli (ConnectivityManager). Il
+ * entre dans la clé du cache des preuves d'identité et est installé dans [choix] : sur un autre réseau,
+ * la preuve est refaite et l'adresse active oubliée (§6.6). Sans lui, c'est celui que [choix] connaît.
  */
 class ClientApi(
     private val adresses: () -> List<String>,
@@ -95,15 +112,21 @@ class ClientApi(
     val choix: ChoixAdresse = ChoixAdresse(),
     private val horloge: () -> Long = System::currentTimeMillis,
     private val aleatoire: SecureRandom = SecureRandom(),
+    reseau: (() -> String?)? = null,
 ) : ApiSynchro, SourceFichiers {
+    init {
+        if (reseau != null) choix.reseau = reseau
+    }
+
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
         const val PREFIXE = "/api/v1"
     }
 
     /**
-     * Résultat de la preuve d'identité par adresse et par jeton (un ré-appairage refait la preuve) :
-     * (concorde, quand). Gardé 15 minutes.
+     * Résultat de la preuve d'identité par adresse, par jeton (un ré-appairage refait la preuve) et par
+     * réseau (la même adresse privée sur un autre Wi-Fi est un autre appareil) : (concorde, quand).
+     * Gardé 15 minutes.
      */
     private val identites = ConcurrentHashMap<String, Pair<Boolean, Long>>()
 
@@ -133,7 +156,7 @@ class ClientApi(
         if (!PolitiqueAdresses.estLocale(adresse)) return true // https : le certificat suffit
         val j = jeton() ?: return false
         val a = appareil() ?: return false
-        val cle = adresse + " " + Appairage.empreinte(j)
+        val cle = adresse + " " + Appairage.empreinte(j) + " " + (choix.reseau() ?: "?")
         val maintenant = horloge()
         identites[cle]?.let { (ok, quand) -> if (maintenant - quand < ChoixAdresse.GARDE_MS) return ok }
         val defi = Appairage.nouveauDefi(aleatoire)

@@ -12,6 +12,7 @@ import fr.partitions.lecteur.commun.GardienScene
 import fr.partitions.lecteur.commun.HorlogesAndroid
 import fr.partitions.lecteur.commun.Partages
 import fr.partitions.lecteur.commun.Rafraichisseur
+import fr.partitions.lecteur.commun.ReseauActuel
 import fr.partitions.lecteur.commun.RecepteurTouches
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.donnees.BaseLecteur
@@ -99,14 +100,19 @@ class Conteneur(
     /** Les réglages, toujours disponibles sans attendre (valeurs par défaut le temps de la première lecture). */
     val reglagesActuels: StateFlow<ReglagesAppareil> = reglages.flux.stateIn(portee, SharingStarted.Eagerly, ReglagesAppareil())
 
-    /** Client de l'API du NAS (noyau). L'en-tête X-Version-App part avec chaque requête authentifiée (§6.1). */
+    /**
+     * Client de l'API du NAS (noyau). L'en-tête X-Version-App part avec chaque requête authentifiée (§6.1) ;
+     * l'identifiant du réseau actif refait la preuve d'identité quand la tablette change de réseau (§6.6).
+     */
     val clientApi: ClientApi by lazy {
         val http = OkHttpClient.Builder().addInterceptor(EnTeteVersionApp(versionCode)).build()
+        val reseau = ReseauActuel(contexte)
         ClientApi(
             adresses = { depot.etat().adresses },
             jeton = { coffre.jeton() },
             appareil = { reglagesActuels.value.appareilUuid ?: runBlocking { reglages.actuels().appareilUuid } },
             base = http,
+            reseau = reseau::identifiant,
         )
     }
 

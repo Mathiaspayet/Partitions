@@ -1219,11 +1219,11 @@ TABLETTES = [
         {"objets": [{"type": "setlist", "uuid": S2, "supprime": False,
                      "donnees": {"titre": "Bal du 14 juillet", "lieu": "Place de la mairie"}}]},
     ),
-    scenario(
-        "restauration_de_la_sauvegarde_du_matin",
+    *[scenario(
+        "restauration_de_la_sauvegarde_du_matin" + suffixe,
         "La base du NAS est restaurée depuis la sauvegarde du matin (nouvelle époque) : la tablette se "
         "réconcilie et renvoie ses annotations et sa setlist acquittées entre-temps ; l'autre appareil les "
-        "retrouve. Aucune annotation présente sur une tablette n'est perdue.",
+        "retrouve. Aucune annotation présente sur une tablette n'est perdue" + explication + ".",
         ["§6.5", "§12.3 règle 8", "recette n° 11"],
         etat(tablettes=TABLETTES_DEUX),
         [
@@ -1234,7 +1234,7 @@ TABLETTES = [
             t("A", "modifier", uuid=S1, donnees={"lieu": "Kiosque"}),
             t("A", "synchroniser", attendu={"statuts": {"applique": 2}}),
             t("A", "creer", type="annotation", uuid=A(2), donnees=ann_donnees(x=0.6)),
-            {"action": "restaurer_sauvegarde"},
+            {"action": "restaurer_sauvegarde", **ancien},
             {"action": "avancer", "secondes": 600},
             t("A", "synchroniser"),
             t("A", "verifier", en_attente=0, objets=[{"uuid": A(1)}, {"uuid": A(2)}, {"uuid": S1, "donnees": {"lieu": "Kiosque"}}]),
@@ -1243,17 +1243,21 @@ TABLETTES = [
         ],
         {"objets": [{"type": "annotation", "uuid": A(1), "supprime": False}, {"type": "annotation", "uuid": A(2), "supprime": False},
                     {"type": "setlist", "uuid": S1, "donnees": {"lieu": "Kiosque"}}]},
-    ),
+    ) for suffixe, ancien, explication in (
+        ("", {}, " (le NAS publie le compteur de la sauvegarde, revision_restauration)"),
+        ("_ancien_nas", {"ancien_nas": True}, " (NAS d'avant revision_restauration : compteur recopié tel quel)"),
+    )],
     *[scenario(
-        "restauration_puis_retouche_sur_le_site" + suffixe,
+        "restauration_puis_retouche_sur_le_site" + suffixe + suffixe_nas,
         "La tablette renomme la setlist après la sauvegarde du matin (c'est acquitté) ; la base du NAS est "
         "restaurée, puis Mathias corrige le lieu sur le site avant que la tablette ne se synchronise"
-        + explication + ". Après une restauration, les numéros de révision ne permettent plus de savoir "
-        "laquelle des deux versions descend de l'autre : la tablette renvoie sa version en « création "
-        "rejouée » (tous ses champs, sans base, datée de sa modification), le NAS tranche champ par champ par "
-        "la date (la retouche du site, plus récente, gagne), trace le conflit et garde la version de la "
-        "tablette dans « (version de …) ». La liseuse, qui n'avait que la version d'avant, prend celle du NAS "
-        "sans rien renvoyer. Rien n'est perdu, rien n'est défait en silence.",
+        + explication + explication_nas + ". Après une restauration, la tablette ne compare jamais sa révision "
+        "à celle reçue : la version qu'elle avait fait acquitter (b > M) et que le site a retouchée depuis "
+        "(r > M) est renvoyée en « création rejouée » (tous ses champs, base_revision = REVISION_INCONNUE (0), "
+        "sans base, datée de sa modification), le NAS tranche champ par champ par la date (la retouche du site, "
+        "plus récente, gagne), trace le conflit et garde la version de la tablette dans « (version de …) ». La "
+        "liseuse, qui n'avait que la version d'avant, prend celle du NAS sans rien renvoyer. Rien n'est perdu, "
+        "rien n'est défait en silence.",
         ["§6.5", "§12.3 règle 8 b", "§6.4.3 étape 6", "règle d'or n° 5"],
         etat(tablettes=TABLETTES_DEUX),
         [
@@ -1264,7 +1268,7 @@ TABLETTES = [
                "donnees": {"titre": f"Import n° {n}"}} for n in range(imports)],
             t("A", "modifier", uuid=S1, donnees={"titre": "Concert de Noël"}),
             t("A", "synchroniser", attendu={"statuts": {"applique": 1}}),
-            {"action": "restaurer_sauvegarde"},
+            {"action": "restaurer_sauvegarde", **ancien},
             {"action": "avancer", "secondes": 600},
             {"action": "ecrire", "type": "setlist", "uuid": S1, "compte": "camille", "donnees": {"lieu": "Salle B"}},
             {"action": "avancer", "secondes": 600},
@@ -1282,15 +1286,20 @@ TABLETTES = [
                      {"type": "setlist", "titre_contient": "Concert de Noël (version de Tablette de Camille)", "nombre": 1}],
          "historique": [{"action": "conflit", "objet_uuid": S1, "nombre": 1, "details_contient": "Concert de Noël"}]},
     ) for suffixe, imports, explication in (
-        ("", 0, " (le NAS redonne à la retouche le numéro de révision que la tablette avait acquitté)"),
-        ("_apres_des_imports", 3, " ; trois imports avaient eu lieu avant le renommage, perdus eux aussi (la "
-                                  "révision de la tablette dépasse alors celle de la retouche)"),
+        ("", 0, ""),
+        ("_apres_des_imports", 3, " ; trois imports avaient eu lieu avant le renommage, perdus eux aussi"),
+    ) for suffixe_nas, ancien, explication_nas in (
+        ("", {}, " (le NAS publie M = revision_restauration et son compteur ne recule pas : la retouche reçoit "
+                 "une révision neuve)"),
+        ("_ancien_nas", {"ancien_nas": True}, " (NAS d'avant revision_restauration : il redonne à la retouche un "
+                                              "numéro de révision que la tablette avait déjà vu)"),
     )],
     scenario(
         "restauration_et_reglages_de_pages",
         "La tablette tourne une page d'une partie après la sauvegarde (c'est acquitté), puis la base du NAS est "
-        "restaurée : la tablette renvoie les réglages de ses pages en « création rejouée », page par page ; sa "
-        "modification, plus récente, revient sur le NAS (le remplacement est tracé) et la liseuse la reçoit.",
+        "restaurée ; le NAS publie M = revision_restauration. La partie n'a pas été retouchée depuis (b > M et "
+        "r ≤ M) : la tablette renvoie sa version acquittée avec pour base la version reçue, que le NAS applique "
+        "sans conflit (aucun faux conflit tracé) ; la liseuse la reçoit.",
         ["§6.5", "§12.3 règle 8 b", "§6.4.2"],
         etat(tablettes=TABLETTES_DEUX),
         [
@@ -1308,7 +1317,66 @@ TABLETTES = [
         ],
         {"objets": [{"type": "partie", "uuid": PA1,
                      "donnees": {"pages": [{"rotation": 0, "rognage": None}, {"rotation": 90}, {"rotation": 0}]}}],
+         "historique": [{"action": "conflit", "objet_uuid": PA1, "nombre": 0}]},
+    ),
+    scenario(
+        "restauration_et_reglages_de_pages_ancien_nas",
+        "La tablette tourne une page d'une partie après la sauvegarde (c'est acquitté), puis la base du NAS est "
+        "restaurée par un NAS d'avant revision_restauration (M inconnu) : la tablette renvoie les réglages de "
+        "ses pages en « création rejouée », page par page ; sa modification, plus récente, revient sur le NAS "
+        "(le remplacement est tracé) et la liseuse la reçoit.",
+        ["§6.5", "§12.3 règle 8 b", "§6.4.2"],
+        etat(tablettes=TABLETTES_DEUX),
+        [
+            t("A", "synchroniser"), t("B", "synchroniser"),
+            {"action": "sauvegarder"},
+            {"action": "avancer", "secondes": 3600},
+            t("A", "modifier", uuid=PA1, donnees={"pages": {"1": {"rotation": 90}}}),
+            t("A", "synchroniser", attendu={"statuts": {"applique": 1}}),
+            {"action": "restaurer_sauvegarde", "ancien_nas": True},
+            {"action": "avancer", "secondes": 600},
+            t("A", "synchroniser", attendu={"statuts": {"applique": 1}}),
+            t("A", "verifier", en_attente=0, objets=[{"uuid": PA1, "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}}]),
+            t("B", "synchroniser", attendu={"statuts": {}}),
+            t("B", "verifier", objets=[{"uuid": PA1, "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}}]),
+        ],
+        {"objets": [{"type": "partie", "uuid": PA1,
+                     "donnees": {"pages": [{"rotation": 0, "rognage": None}, {"rotation": 90}, {"rotation": 0}]}}],
          "historique": [{"action": "conflit", "objet_uuid": PA1, "nombre": 1}]},
+    ),
+    scenario(
+        "reglage_d_une_partie_mise_seule_a_la_corbeille_sur_le_site",
+        "Sacha met une partie à la corbeille sur le site pendant que la tablette, hors ligne, tourne une de "
+        "ses pages. La modification ne sort jamais la partie de la corbeille (sinon ses annotations, restées "
+        "dans le lot, deviendraient introuvables) : elle est gardée avec elle, la tablette retire la partie, "
+        "et tout revient, rotation comprise, quand Sacha la restaure.",
+        ["§6.4.3", "§4.0.5", "§9 corbeille"],
+        etat(tablettes=TABLETTES_DEUX),
+        [
+            t("A", "synchroniser"), t("B", "synchroniser"),
+            t("A", "creer", type="annotation", uuid=A(1), donnees=ann_donnees(type_="texte", texte="doux")),
+            t("A", "synchroniser", attendu={"statuts": {"applique": 1}}),
+            {"action": "avancer", "secondes": 60},
+            {"action": "mettre_a_la_corbeille", "type": "partie", "uuid": PA1, "compte": "sacha"},
+            {"action": "avancer", "secondes": 60},
+            t("A", "modifier", uuid=PA1, donnees={"pages": {"1": {"rotation": 90}}}),
+            t("A", "synchroniser", attendu={"statuts": {"applique": 1},
+                                            "resultats": [{"uuid": PA1, "statut": "applique", "message_contient": "corbeille"}]}),
+            {"action": "verifier", "objets": [{"type": "partie", "uuid": PA1, "supprime": True, "suppression_directe": True,
+                                               "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}},
+                                              {"type": "annotation", "uuid": A(1), "supprime": True}]},
+            t("A", "verifier", en_attente=0, rejets=0, absents=[PA1, A(1)]),
+            {"action": "restaurer", "type": "partie", "uuid": PA1, "compte": "sacha"},
+            t("A", "synchroniser"),
+            t("A", "verifier", en_attente=0, objets=[{"uuid": PA1, "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}},
+                                                      {"uuid": A(1)}]),
+            t("B", "synchroniser"),
+            t("B", "verifier", objets=[{"uuid": PA1, "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}},
+                                       {"uuid": A(1)}]),
+        ],
+        {"objets": [{"type": "partie", "uuid": PA1, "supprime": False,
+                     "donnees": {"pages": [{"rotation": 0}, {"rotation": 90}, {"rotation": 0}]}},
+                    {"type": "annotation", "uuid": A(1), "supprime": False}]},
     ),
     scenario(
         "erreur_du_serveur_le_changement_est_renvoye",

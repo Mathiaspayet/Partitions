@@ -1032,7 +1032,9 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
-   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`) avec un bouton de confirmation dans les réglages ;
+   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`) avec un bouton « Retirer quand même… » en tête de
+   l'écran d'état de la synchro (`ui/etat/BandeauGardeFou.kt`, branché sur `synchro/GardeFou.kt` ; la
+   question est posée dans l'écran, jamais par une fenêtre surgissante, et rien ne s'affiche en scène) ;
    l'indicateur `gardeFou` de l'état local reste levé tant que la personne n'a pas tranché, même après
    des synchros normales. Le bouton appelle `MoteurSynchro.confirmerRetrait()` (sous le verrou ; rien à
    faire si `gardeFou` est baissé) : `GET /moi` et envoi de la file comme une synchro, puis un nouveau
@@ -1242,7 +1244,9 @@ en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
   ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
   adresse **et par réseau** (identifiant du réseau Android actif dans la clé du cache) : en changeant
   de réseau, la tablette refait la preuve avant d'envoyer le jeton en http, et l'adresse active
-  (`ChoixAdresse`, gardée 15 minutes) est choisie de nouveau.
+  (`ChoixAdresse`, gardée 15 minutes) est choisie de nouveau. L'identifiant vient du paramètre
+  `reseau` de `ClientApi` (repris par son `ChoixAdresse`) ; l'appli le lit dans `ConnectivityManager`
+  (`commun/ReseauActuel.kt` : `activeNetwork.networkHandle`, null hors réseau), le noyau seul n'en a pas.
 - **`/identite` ne répond qu'au réseau de la maison** (`comptes.reseau.est_reseau_local` : demande
   directe d'une adresse locale, sans aucun en-tête de proxy `X-Forwarded-For`, `X-Real-IP`,
   `Forwarded`, `X-Forwarded-Proto`) ; sinon 404 « Cet appareil n'est pas connu de ce serveur. », comme

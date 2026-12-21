@@ -24,7 +24,7 @@ from unittest import mock
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import serializers
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, echanges, parties, revisions, setlists
@@ -860,7 +860,7 @@ class Banc:
         elif action == "sauvegarder":
             self.sauvegarde = self._sauvegarder()
         elif action == "restaurer_sauvegarde":
-            self._restaurer_sauvegarde()
+            self._restaurer_sauvegarde(ancien_nas=etape.get("ancien_nas", False))
         elif action == "verifier":
             self.verifier_final(etape)
         else:  # pragma: no cover - faute de frappe dans un scénario
@@ -1162,11 +1162,18 @@ class Banc:
             objets.extend(modele.objects.all())
         return serializers.serialize("json", objets)
 
-    def _restaurer_sauvegarde(self):
+    def _restaurer_sauvegarde(self, ancien_nas=False):
         """
         Remet la base dans l'état de la sauvegarde, avec une nouvelle époque (§6.5, §10.3). Les comptes
         et leurs profils, les appareils et l'historique ne bougent pas (simplification du banc).
+        Comme sauvegardes.restaurer(), avec sa vraie fonction _reprendre_compteur : le compteur reprend au
+        plus grand des deux (jamais un numéro redonné) et M, celui de la sauvegarde, est publié
+        (Reglage « revision_restauration »). ancien_nas : un NAS d'avant ce correctif, qui recopiait le
+        compteur tel quel et ne publiait pas M (la tablette doit s'en sortir aussi).
         """
+        from exploitation import sauvegardes  # le banc rejoue la vraie reprise du compteur
+
+        ancien_compteur = revisions.valeur_actuelle()
         with transaction.atomic(), revisions.effacement_autorise():
             for modele in reversed(MODELES_SYNCHRONISABLES):
                 if modele is Profil:
@@ -1185,3 +1192,8 @@ class Banc:
                     continue
                 objet.save()
             Reglage.ecrire(Reglage.EPOQUE, str(uuidlib.uuid4()))
+            if ancien_nas:
+                Reglage.ecrire(Reglage.REVISION_RESTAURATION, 0)
+            else:
+                connection.ensure_connection()
+                sauvegardes._reprendre_compteur(connection.connection, ancien_compteur)

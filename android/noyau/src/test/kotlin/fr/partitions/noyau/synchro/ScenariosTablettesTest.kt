@@ -168,7 +168,7 @@ open class ScenariosTablettesTest {
                 "restaurer" -> serveur.restaurer(etape["uuid"].texte()!!, etape["compte"].texte())
                 "vider_corbeille" -> serveur.viderCorbeille()
                 "sauvegarder" -> serveur.sauvegarder()
-                "restaurer_sauvegarde" -> serveur.restaurerSauvegarde()
+                "restaurer_sauvegarde" -> serveur.restaurerSauvegarde(ancienNas = (etape["ancien_nas"] as? JsonPrimitive)?.booleanOrNull == true)
                 "ecrire" -> serveur.ecrire(etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject)
                 "panne" -> serveur.pannes = etape["nombre"].entier()!!.toInt()
                 "verifier" -> verifierFinal(ou, etape)

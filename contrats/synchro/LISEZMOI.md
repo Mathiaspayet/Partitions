@@ -71,7 +71,7 @@ bien dans les rejets de la tablette avec ses données copiées dans l'historique
 | `mettre_a_la_corbeille`, `restaurer` | `type`, `uuid`, `compte` | §4.0.5, depuis le site |
 | `vider_corbeille` | `compte`, `attendu`? (`{"lignes": {type: nombre}}`) | §4.0.5 |
 | `remplacer_partie` | `uuid`, `nouvel_uuid`, `fichier`, `compte` | nouvelle version d'une partie (§4.1) |
-| `sauvegarder`, `restaurer_sauvegarde` | — | sauvegarde de la base, puis restauration avec une nouvelle époque (§6.5) |
+| `sauvegarder`, `restaurer_sauvegarde` | `ancien_nas` (facultatif) | sauvegarde de la base, puis restauration avec une nouvelle époque (§6.5) comme `sauvegardes.restaurer()` : le compteur reprend au plus grand des deux et `revision_restauration` (M) publie celui de la sauvegarde ; avec `"ancien_nas": true`, un NAS d'avant ce champ (compteur recopié tel quel, M non publié) |
 | `panne` | `nombre` | les `nombre` prochains changements reçus lèvent une exception imprévue : `refuse` `erreur_serveur`, rien d'écrit ni de tracé (§6.4.3) |
 | `verifier` | comme `attendu_final` | vérification en cours de route |
 

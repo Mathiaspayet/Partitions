@@ -177,6 +177,71 @@ class ClientApiTest {
     }
 
     @Test
+    fun `sur un autre reseau, la preuve d'identite est refaite et l'adresse active oubliee`() {
+        reponses = { json(200, moi) }
+        var reseau: String? = "wifi-maison"
+        val choix = ChoixAdresse({ maintenant }, { true })
+        val c = ClientApi({ listOf(adresse()) }, { jeton }, { appareil }, choix = choix, horloge = { maintenant }, reseau = { reseau })
+        c.moi()
+        c.moi()
+        assertEquals(listOf("/api/v1/identite", "/api/v1/moi", "/api/v1/moi"), chemins())
+        assertEquals(adresse(), choix.encoreValable())
+        // Wi-Fi d'une salle de répétition : la même adresse privée peut y être un tout autre appareil.
+        reseau = "wifi-salle"
+        assertNull("l'adresse active est oubliée sur un autre réseau", choix.encoreValable())
+        c.moi()
+        assertEquals(listOf("/api/v1/identite", "/api/v1/moi", "/api/v1/moi", "/api/v1/identite", "/api/v1/moi"), chemins())
+        assertEquals("Bearer $jeton", recues.last().headers["Authorization"])
+        assertEquals(adresse(), choix.encoreValable())
+        // Plus de réseau connu (null) : encore un autre « réseau », la preuve est refaite.
+        reseau = null
+        c.moi()
+        assertEquals("/api/v1/identite", chemins()[5])
+    }
+
+    @Test
+    fun `sur un autre reseau, un appareil qui ne prouve rien ne recoit pas le jeton`() {
+        reponses = { json(200, moi) }
+        var reseau: String? = "wifi-maison"
+        val c = ClientApi({ listOf(adresse()) }, { jeton }, { appareil }, choix = ChoixAdresse({ maintenant }, { true }), horloge = { maintenant }, reseau = { reseau })
+        c.moi()
+        val avant = recues.size
+        // Même adresse, autre Wi-Fi, et l'appareil qui y répond ne connaît pas notre jeton.
+        reseau = "wifi-etranger"
+        preuveFausse = true
+        echoue<NasInjoignable> { c.moi() }
+        assertEquals(listOf("/api/v1/identite"), chemins().drop(avant))
+        assertNull(recues.last().headers["Authorization"])
+    }
+
+    @Test
+    fun `l'ordre des adresses revient a celui du NAS quand le reseau change`() {
+        var reseau: String? = "wifi-maison"
+        val choix = ChoixAdresse({ maintenant }, { true }, { reseau })
+        val locale = "http://192.168.1.2:8050"
+        val externe = "https://partitions.exemple.org"
+        choix.reussie(externe)
+        assertEquals(listOf(externe, locale), choix.ordre(listOf(locale, externe)))
+        reseau = "donnees-mobiles"
+        assertEquals(listOf(locale, externe), choix.ordre(listOf(locale, externe)))
+        choix.reussie(externe)
+        assertEquals("gardée 15 minutes sur le nouveau réseau", listOf(externe, locale), choix.ordre(listOf(locale, externe)))
+        maintenant += ChoixAdresse.GARDE_MS
+        assertEquals(listOf(locale, externe), choix.ordre(listOf(locale, externe)))
+    }
+
+    @Test
+    fun `sans identifiant de reseau, le client garde celui de son choix d'adresse`() {
+        val propre = ChoixAdresse({ maintenant }, { true }, { "wifi-du-choix" })
+        ClientApi({ emptyList() }, { null }, { null }, choix = propre)
+        assertEquals("wifi-du-choix", propre.reseau())
+        val installe = ChoixAdresse({ maintenant }, { true })
+        ClientApi({ emptyList() }, { null }, { null }, choix = installe, reseau = { "wifi-du-client" })
+        assertEquals("wifi-du-client", installe.reseau())
+        assertNull("par défaut : réseau inconnu, jamais vu changer", ChoixAdresse().reseau())
+    }
+
+    @Test
     fun `toutes les adresses eteintes donnent NasInjoignable, avec le texte rassurant`() {
         val eteint = MockWebServer().apply { start() }
         val adresseEteinte = eteint.url("/").toString().trimEnd('/')
