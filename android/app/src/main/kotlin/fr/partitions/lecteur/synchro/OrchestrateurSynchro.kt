@@ -1,0 +1,255 @@
+package fr.partitions.lecteur.synchro
+
+import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.noyau.modeles.EvenementJournal
+import fr.partitions.noyau.modeles.JsonApi
+import fr.partitions.noyau.modeles.RequeteJournal
+import fr.partitions.noyau.modeles.TypesObjet
+import fr.partitions.noyau.reseau.ClientApi
+import fr.partitions.noyau.reseau.NasInjoignable
+import fr.partitions.noyau.reseau.Telechargeur
+import fr.partitions.noyau.synchro.BilanSynchro
+import fr.partitions.noyau.synchro.IssueSynchro
+import fr.partitions.noyau.synchro.LigneLocale
+import fr.partitions.noyau.synchro.MoteurSynchro
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
+/**
+ * Le chef d'orchestre d'une synchro (§12.3) : il prépare le moteur du noyau ([MoteurSynchro]) sur la
+ * base Room ([Conteneur.depot]) et le client du NAS, avec la suite propre à l'appli ([SuiteAppli] :
+ * reçues, périmètre, téléchargements, vignettes), puis envoie le journal et vérifie la mise à jour.
+ *
+ * Les règles de la synchro (file d'envoi, accusés, conflits, rejets, 401, réconciliation…) sont
+ * TOUTES dans le moteur du noyau : on ne les réécrit pas ici.
+ *
+ * - Une seule synchro à la fois : une demande pendant qu'une autre tourne s'arrête aussitôt
+ *   (« déjà en cours »).
+ * - En scène, rien ne part : le moteur relit le mode scène avant chaque lot et chaque fichier.
+ * - Tablette pas encore reliée au NAS : rien n'est tenté.
+ */
+class OrchestrateurSynchro(
+    private val conteneur: Conteneur,
+    private val client: () -> ClientApi,
+    private val placeLibre: () -> Long,
+) {
+    private val verrou = Mutex()
+
+    private val etatProgression = MutableStateFlow(Progression())
+
+    /** La synchro en cours (étape, avancement). */
+    val progression: StateFlow<Progression> = etatProgression.asStateFlow()
+
+    private val etatDernier = MutableStateFlow<ResultatSynchro?>(null)
+
+    /** Le résultat de la dernière synchro de cette session de l'appli (null : aucune encore). */
+    val dernier: StateFlow<ResultatSynchro?> = etatDernier.asStateFlow()
+
+    /** Les parties ouvertes en ce moment dans le lecteur (jamais retirées) ; le module lecture peut s'y brancher. */
+    @Volatile var partiesOuvertes: () -> Set<String> = { emptySet() }
+
+    /** Appelé après une synchro où le NAS a répondu (la mise à jour de l'appli s'y branche). */
+    @Volatile var apresSynchro: (suspend (ResultatSynchro) -> Unit)? = null
+
+    private val depot get() = conteneur.depot
+    private val base get() = conteneur.base
+
+    /** Vrai si la tablette a un jeton lisible et connaît son compte. */
+    fun estAppairee(): Boolean = conteneur.coffre.jeton() != null && depot.etat().utilisateur != null
+
+    /** Une synchro tourne-t-elle en ce moment ? */
+    val occupee: Boolean get() = verrou.isLocked
+
+    private fun avancer(etape: EtapeSynchro, faits: Long, total: Long) {
+        etatProgression.value = Progression(enCours = true, etape = etape, faits = faits, total = total)
+    }
+
+    /**
+     * Une synchro complète. `telecharger = false` : données seulement (fiches, setlists, annotations),
+     * pour estimer la taille du périmètre au premier lancement. `arreter` : le `isStopped` du travail en
+     * arrière-plan, consulté entre deux fichiers.
+     */
+    suspend fun synchroniser(telecharger: Boolean = true, arreter: () -> Boolean = { false }): ResultatSynchro {
+        val debut = conteneur.horloges.maintenant()
+        if (conteneur.etatScene.enScene) return ResultatSynchro(IssueSynchro.SCENE, debut)
+        if (!withContext(conteneur.io) { estAppairee() }) {
+            return ResultatSynchro(IssueSynchro.ERREUR, debut, TEXTE_PAS_APPAIREE, appairee = false)
+        }
+        if (!verrou.tryLock()) return ResultatSynchro(IssueSynchro.DEJA_EN_COURS, debut)
+        try {
+            avancer(EtapeSynchro.CONNEXION, 0, 0)
+            val reglages = conteneur.reglages.actuels()
+            val c = client()
+            val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter) }
+            if (resultat.issue == IssueSynchro.TERMINEE) {
+                conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
+            }
+            etatDernier.value = resultat
+            if (resultat.issue in setOf(IssueSynchro.TERMINEE, IssueSynchro.MAJ_REQUISE, IssueSynchro.ERREUR) && !conteneur.etatScene.enScene) {
+                withContext(conteneur.io) { envoyerJournal(c) }
+                try {
+                    apresSynchro?.invoke(resultat)
+                } catch (e: Exception) {
+                    depot.journal("erreur", "Vérification de la mise à jour impossible : ${e.message}")
+                }
+            }
+            return resultat
+        } finally {
+            etatProgression.value = Progression()
+            verrou.unlock()
+        }
+    }
+
+    private fun moteur(c: ClientApi, perimetre: String, inclure: Boolean, suite: SuiteAppli?, suspens: Set<String>): MoteurSynchro = MoteurSynchro(
+        depot = depot,
+        api = ApiSynchroAppli(c, perimetre, inclure, conteneur.versionCode, ::avancer),
+        horloges = conteneur.horloges,
+        modeScene = { conteneur.etatScene.enScene },
+        versionCode = conteneur.versionCode,
+        suite = suite,
+        // Annotations d'une partition reçue : elles attendent que la partie existe sur le NAS (§12.11).
+        enSuspens = { ligne -> ligne.type == TypesObjet.ANNOTATION && partieDe(ligne) in suspens },
+    )
+
+    /** Les parties des reçues que la tablette n'a pas encore tirées. */
+    private fun partiesEnSuspens(): Set<String> = base.envois().tous()
+        .filter { it.etat != EtatsEnvoi.RANGEE }
+        .map { it.uuidPartie }
+        .filter { depot.ligne(it) == null }
+        .toSet()
+
+    private fun cycle(c: ClientApi, perimetre: String, inclure: Boolean, telecharger: Boolean, arreter: () -> Boolean): ResultatSynchro {
+        var moteur: MoteurSynchro? = null
+        val suite = SuiteAppli(
+            base = base, depot = depot, dossiers = conteneur.dossiers, horloges = conteneur.horloges, client = c,
+            perimetre = perimetre, inclureAutreCompte = inclure, placeLibre = placeLibre, telecharger = telecharger,
+            partiesOuvertes = { partiesOuvertes() }, enScene = { conteneur.etatScene.enScene }, arreter = arreter,
+            enAttente = { moteur?.file()?.size ?: 0 }, avancer = ::avancer,
+        )
+        moteur = moteur(c, perimetre, inclure, suite, partiesEnSuspens())
+        val bilan = moteur.synchroniser()
+        return ResultatSynchro(
+            issue = bilan.issue,
+            quand = conteneur.horloges.maintenant(),
+            message = message(bilan, suite.placeManquante),
+            fichiersManquants = suite.fichiersManquants,
+            placeManquante = suite.placeManquante,
+        )
+    }
+
+    private fun message(bilan: BilanSynchro, placeManquante: Long?): String? = when (bilan.issue) {
+        IssueSynchro.TERMINEE -> placeManquante?.let { Telechargeur.Issue.PlaceInsuffisante(it).message + " " + TEXTE_LIBERER }
+        IssueSynchro.JETON_REFUSE -> TEXTE_JETON_REFUSE
+        IssueSynchro.MAJ_REQUISE -> TEXTE_MAJ_REQUISE
+        IssueSynchro.NAS_INJOIGNABLE -> NasInjoignable.TEXTE
+        IssueSynchro.ERREUR -> bilan.message ?: TEXTE_ERREUR
+        IssueSynchro.SCENE, IssueSynchro.DEJA_EN_COURS -> null
+    }
+
+    /** Le journal local part au NAS (`POST /api/v1/journal`), par paquets de 500 ; un échec ne gêne rien. */
+    private fun envoyerJournal(c: ClientApi) {
+        val dao = base.journal()
+        try {
+            repeat(4) {
+                val lignes = dao.aEnvoyer(500)
+                if (lignes.isEmpty()) return
+                val evenements = lignes.map { l ->
+                    val details = l.details?.let { runCatching { JsonApi.parseToJsonElement(it) as? JsonObject }.getOrNull() }
+                    EvenementJournal(quand = l.quand, niveau = l.niveau, message = l.message, details = details)
+                }
+                c.journal(RequeteJournal(evenements))
+                dao.marquerEnvoyes(lignes.map { it.id })
+            }
+        } catch (e: Exception) {
+            // Le journal repartira à la prochaine synchro.
+        }
+    }
+
+    /**
+     * Envoie la file d'attente seule (avant d'installer une mise à jour, §12.11). Vrai si l'envoi s'est
+     * fait sans erreur (les changements refusés vont dans les rejets, gardés sur la tablette).
+     */
+    suspend fun envoyerFile(): BilanSynchro {
+        if (conteneur.etatScene.enScene) return BilanSynchro(IssueSynchro.SCENE)
+        if (!withContext(conteneur.io) { estAppairee() }) return BilanSynchro(IssueSynchro.ERREUR, message = TEXTE_PAS_APPAIREE)
+        return verrou.withLock {
+            val reglages = conteneur.reglages.actuels()
+            val c = client()
+            withContext(conteneur.io) { moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, partiesEnSuspens()).envoyer() }
+        }
+    }
+
+    /** Ce qui attend d'être envoyé au NAS (écran « État de la synchronisation »). */
+    data class EnAttente(
+        /** Changements que ce compte peut envoyer. */
+        val file: Int,
+        /** Changements d'un autre compte (uuid du profil → nombre), §12.3 règle 9. */
+        val autres: Map<String, Int>,
+        /** Partitions reçues sur la tablette, pas encore envoyées. */
+        val recues: Int,
+    )
+
+    /** Le compte de la file d'attente, avec les règles du moteur (rien n'est envoyé). */
+    suspend fun enAttente(): EnAttente = withContext(conteneur.io) {
+        val m = MoteurSynchro(depot, client(), conteneur.horloges)
+        EnAttente(m.file().size, m.enAttenteDAutres(), base.envois().parEtat(EtatsEnvoi.A_ENVOYER).size)
+    }
+
+    /** Exécute `bloc` quand aucune synchro ne tourne (effacement, libération de place). */
+    suspend fun <T> horsSynchro(bloc: suspend () -> T): T = verrou.withLock { bloc() }
+
+    /** Le calcul du périmètre actuel (null si la tablette n'est reliée à aucun compte). */
+    suspend fun calculerPerimetre(): PerimetreLocal.Calcul? {
+        val reglages = conteneur.reglages.actuels()
+        return withContext(conteneur.io) {
+            val utilisateur = depot.etat().utilisateur ?: return@withContext null
+            PerimetreLocal(base, depot).calculer(utilisateur, reglages.perimetre, reglages.inclureAutreCompte, conteneur.horloges.maintenant())
+        }
+    }
+
+    /** Ce que « Libérer de la place » retirerait (pour la confirmation). */
+    suspend fun apercuLiberation(): RetraitFichiers.Bilan? {
+        val calcul = calculerPerimetre() ?: return null
+        return withContext(conteneur.io) {
+            RetraitFichiers(base, conteneur.dossiers, depot).apercu(calcul, partiesOuvertes(), conteneur.etatScene.enScene)
+        }
+    }
+
+    /**
+     * « Libérer de la place », après confirmation : retire les PDF sortis du périmètre sans attendre
+     * 7 jours, avec toutes les autres protections. Null si une synchro tourne (réessayer après).
+     */
+    suspend fun libererPlace(): RetraitFichiers.Bilan? {
+        if (conteneur.etatScene.enScene || !verrou.tryLock()) return null
+        try {
+            val calcul = calculerPerimetre() ?: return null
+            return withContext(conteneur.io) {
+                RetraitFichiers(base, conteneur.dossiers, depot)
+                    .appliquer(calcul, partiesOuvertes(), conteneur.etatScene.enScene, conteneur.horloges.maintenant(), liberation = true)
+            }
+        } finally {
+            verrou.unlock()
+        }
+    }
+
+    companion object {
+        /** Réglage du module : place qui manquait à la dernière synchro (octets), vide sinon. */
+        const val CLE_PLACE_MANQUANTE = "synchro.place_manquante"
+
+        const val TEXTE_PAS_APPAIREE = "La tablette n'est pas encore reliée au NAS. Reliez-la pour recevoir vos partitions."
+        const val TEXTE_JETON_REFUSE = "Tablette déconnectée du NAS : la ré-appairer."
+        const val TEXTE_MAJ_REQUISE = "Mettez à jour l'appli pour synchroniser de nouveau. La lecture continue normalement."
+        const val TEXTE_ERREUR = "La synchronisation n'a pas abouti. Elle sera retentée automatiquement."
+        const val TEXTE_LIBERER = "Libérez de la place sur la tablette ou gardez moins de partitions."
+
+        private fun partieDe(ligne: LigneLocale): String? = (ligne.donnees["partie"] as? JsonPrimitive)?.contentOrNull
+    }
+}

@@ -2,4 +2,23 @@
 <!-- Textes du module « synchro ». Seul ce module modifie ce fichier (préfixe synchro_). -->
 <resources>
     <string name="synchro_titre_premiere">Première synchronisation</string>
+    <string name="synchro_en_cours_titre">La tablette reçoit vos partitions</string>
+    <string name="synchro_en_cours_explication">Laissez l\'appli ouverte, la tablette branchée si possible : l\'écran reste allumé jusqu\'à la fin. La première fois, cela peut prendre plusieurs minutes.</string>
+    <string name="synchro_sur">(%1$d sur %2$d)</string>
+    <string name="synchro_terminee_titre">C\'est prêt</string>
+    <string name="synchro_terminee">Vos partitions sont sur la tablette : elles restent lisibles même sans réseau.</string>
+    <plurals name="synchro_manquants_plus_tard">
+        <item quantity="one">%1$d partition arrivera à la prochaine synchronisation.</item>
+        <item quantity="many">%1$d partitions arriveront à la prochaine synchronisation.</item>
+        <item quantity="other">%1$d partitions arriveront à la prochaine synchronisation.</item>
+    </plurals>
+    <string name="synchro_ouvrir_bibliotheque">Ouvrir la bibliothèque</string>
+    <string name="synchro_pas_appairee">La tablette n\'est pas encore reliée au NAS : elle ne peut pas recevoir de partitions.</string>
+    <string name="synchro_relier">Relier la tablette</string>
+    <string name="synchro_relier_de_nouveau">Relier de nouveau</string>
+    <string name="synchro_mettre_a_jour">Mettre à jour l\'appli</string>
+    <string name="synchro_nas_injoignable">Le NAS ne répond pas. Vérifiez que la tablette est sur le Wi-Fi de la maison et que le NAS est allumé.</string>
+    <string name="synchro_reprise_seule">Vous pouvez réessayer, ou continuer sans attendre : la synchronisation se fera toute seule dès que le NAS répondra.</string>
+    <string name="synchro_reessayer">Réessayer</string>
+    <string name="synchro_continuer_sans_attendre">Continuer sans attendre</string>
 </resources>

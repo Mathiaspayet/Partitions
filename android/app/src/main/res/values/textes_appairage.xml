@@ -2,4 +2,19 @@
 <!-- Textes du module « appairage ». Seul ce module modifie ce fichier (préfixe appairage_). -->
 <resources>
     <string name="appairage_titre">Relier la tablette au NAS</string>
+    <string name="appairage_explication">Sur le site de Partitions, ouvrez la page Tablettes et touchez « Afficher un code ». Tapez ici l\'adresse et le code affichés, ou scannez le QR code.</string>
+    <string name="appairage_explication_sans_camera">Sur le site de Partitions, ouvrez la page Tablettes et touchez « Afficher un code ». Tapez ici l\'adresse et le code affichés.</string>
+    <string name="appairage_deja">Cette tablette est déjà reliée au NAS. La relier de nouveau (avec un nouveau code) ne fait rien perdre : partitions, annotations et modifications en attente restent sur la tablette.</string>
+    <string name="appairage_adresse">Adresse du NAS</string>
+    <string name="appairage_adresse_aide">Par exemple 192.168.1.10:8050</string>
+    <string name="appairage_code">Code</string>
+    <string name="appairage_code_aide">8 caractères, comme ABCD-EFGH</string>
+    <string name="appairage_relier">Relier la tablette</string>
+    <string name="appairage_en_cours">Connexion au NAS…</string>
+    <string name="appairage_scanner">Scanner le QR code</string>
+    <string name="appairage_scanner_fermer">Fermer l\'appareil photo</string>
+    <string name="appairage_scanner_aide">Visez le QR code affiché sur la page Tablettes du site.</string>
+    <string name="appairage_camera_refusee">Sans accès à l\'appareil photo, le QR code ne peut pas être lu : tapez l\'adresse et le code à la main.</string>
+    <string name="appairage_reussi">Tablette reliée au compte de %1$s.</string>
+    <string name="appairage_votre_compte">votre compte</string>
 </resources>

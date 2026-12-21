@@ -75,6 +75,16 @@ class CoffreJeton(
         lu = true
     }
 
+    /**
+     * Oublie le jeton : seulement pour le bouton « Effacer les données de la tablette » (action humaine,
+     * après confirmation). Jamais sur un 401 ni sur une erreur : là, on garde tout et on ré-appaire.
+     */
+    fun effacer() = synchronized(verrou) {
+        fichierAtomique.delete()
+        memoire = null
+        lu = true
+    }
+
     private fun lire(): String? {
         if (!fichierAtomique.baseFile.exists()) return null
         return try {
