@@ -5,4 +5,130 @@
     <string name="setlists_titre_setlist">Setlist</string>
     <string name="setlists_titre_nouvelle">Nouvelle setlist</string>
     <string name="setlists_titre_modifier">Modifier la setlist</string>
+
+    <!-- État hors ligne (§12.11) -->
+    <string name="setlists_prete">Prête hors ligne</string>
+    <plurals name="setlists_problemes">
+        <item quantity="one">%1$d problème</item>
+        <item quantity="many">%1$d problèmes</item>
+        <item quantity="other">%1$d problèmes</item>
+    </plurals>
+    <plurals name="setlists_morceaux">
+        <item quantity="one">%1$d morceau</item>
+        <item quantity="many">%1$d morceaux</item>
+        <item quantity="other">%1$d morceaux</item>
+    </plurals>
+    <string name="setlists_sans_titre">Setlist sans titre</string>
+
+    <!-- Liste des setlists -->
+    <string name="setlists_nouvelle">Nouvelle setlist</string>
+    <string name="setlists_groupe_aujourdhui">Aujourd\'hui</string>
+    <string name="setlists_groupe_a_venir">À venir</string>
+    <string name="setlists_groupe_sans_date">Sans date</string>
+    <string name="setlists_groupe_passees">Passées</string>
+    <string name="setlists_vide_titre">Aucune setlist pour l\'instant</string>
+    <string name="setlists_vide_message">Créez-en une ici ou sur le site : elle sera copiée sur toutes les tablettes à la prochaine synchronisation.</string>
+
+    <!-- Une setlist -->
+    <string name="setlists_modifier">Modifier</string>
+    <string name="setlists_dupliquer">Dupliquer</string>
+    <string name="setlists_jouer">Jouer la setlist</string>
+    <string name="setlists_prete_explication">Tout est sur la tablette : la setlist se joue sans réseau.</string>
+    <string name="setlists_problemes_explication">Ce qui manque est indiqué en face de chaque morceau.</string>
+    <string name="setlists_tout_telecharger">Tout télécharger maintenant</string>
+    <plurals name="setlists_a_telecharger">
+        <item quantity="one">%1$d partition pas encore copiée sur la tablette.</item>
+        <item quantity="many">%1$d partitions pas encore copiées sur la tablette.</item>
+        <item quantity="other">%1$d partitions pas encore copiées sur la tablette.</item>
+    </plurals>
+    <string name="setlists_telechargement_lance">Téléchargement demandé : les partitions arrivent dès que le NAS répond.</string>
+    <string name="setlists_telechargement_impossible">Le NAS ne répond pas pour l\'instant. Les partitions seront copiées à la prochaine synchronisation ; vérifiez que la tablette est sur le Wi-Fi de la maison.</string>
+    <string name="setlists_absente_titre">Cette setlist n\'est plus sur la tablette</string>
+    <string name="setlists_absente_message">Elle a peut-être été supprimée. Revenez à la liste des setlists pour en choisir une autre.</string>
+    <string name="setlists_retour">Revenir en arrière</string>
+    <string name="setlists_vide_elements">Cette setlist est vide</string>
+    <string name="setlists_vide_elements_message">Touchez « Modifier » pour y ajouter des morceaux.</string>
+    <string name="setlists_vide_elements_scene">Quittez le mode scène pour y ajouter des morceaux.</string>
+    <string name="setlists_pause">Pause : %1$s</string>
+    <string name="setlists_pause_seule">Pause</string>
+    <string name="setlists_enchainer_suivant">enchaîner avec le suivant</string>
+    <string name="setlists_choisir_partie">Choisir ma partie</string>
+
+    <!-- Marques des morceaux (§12.11) -->
+    <string name="setlists_marque_prete">Prête sur la tablette</string>
+    <string name="setlists_marque_pas_de_partie">Pas de partie pour moi</string>
+    <string name="setlists_marque_tacet">Tacet</string>
+    <string name="setlists_marque_a_telecharger">Fichier pas encore téléchargé</string>
+    <string name="setlists_marque_recue">Reçue, pas encore rangée</string>
+    <string name="setlists_marque_recue_ailleurs">Reçue sur une autre tablette</string>
+    <string name="setlists_marque_supprimee">Œuvre supprimée</string>
+
+    <!-- Éditeur -->
+    <string name="setlists_enregistrer">Enregistrer</string>
+    <string name="setlists_scene_titre">Pas de modification en mode scène</string>
+    <string name="setlists_scene_message">Quittez le mode scène pour modifier la setlist. En scène, vous pouvez toujours aller directement à un morceau depuis la setlist.</string>
+    <string name="setlists_onglet_informations">Informations</string>
+    <plurals name="setlists_onglet_morceaux">
+        <item quantity="one">Morceaux (%1$d)</item>
+        <item quantity="many">Morceaux (%1$d)</item>
+        <item quantity="other">Morceaux (%1$d)</item>
+    </plurals>
+    <string name="setlists_champ_titre">Titre</string>
+    <string name="setlists_titre_obligatoire">Obligatoire pour enregistrer la setlist.</string>
+    <string name="setlists_champ_formation">Formation</string>
+    <string name="setlists_aucune_formation">Aucune</string>
+    <string name="setlists_champ_type">Type</string>
+    <string name="setlists_type_concert">Concert</string>
+    <string name="setlists_type_repetition">Répétition</string>
+    <string name="setlists_type_autre">Autre</string>
+    <string name="setlists_champ_date">Date</string>
+    <string name="setlists_exemple_date">21/12/2026</string>
+    <string name="setlists_date_aide">Laissez vide si la date n\'est pas fixée.</string>
+    <string name="setlists_date_invalide">Date pas comprise : écrivez-la comme 21/12/2026.</string>
+    <string name="setlists_champ_heure">Heure</string>
+    <string name="setlists_exemple_heure">20 h 30</string>
+    <string name="setlists_heure_aide">Facultative.</string>
+    <string name="setlists_heure_invalide">Heure pas comprise : écrivez-la comme 20 h 30.</string>
+    <string name="setlists_champ_lieu">Lieu</string>
+    <string name="setlists_champ_notes">Notes</string>
+    <string name="setlists_trop_d_elements">Une setlist compte au plus %1$d éléments : retirez-en quelques-uns pour l\'enregistrer.</string>
+    <string name="setlists_erreur_enregistrement">La setlist n\'a pas pu être enregistrée sur la tablette (%1$s). Réessayez ; vos changements sont toujours là.</string>
+    <string name="setlists_abandon_titre">Abandonner les changements ?</string>
+    <string name="setlists_abandon_message">Vos changements de cette setlist ne sont pas enregistrés. Si vous quittez maintenant, ils seront perdus.</string>
+    <string name="setlists_abandonner">Quitter sans enregistrer</string>
+    <string name="setlists_continuer">Continuer à modifier</string>
+
+    <string name="setlists_vide_elements_edition">Ajoutez des morceaux, des pauses ou des textes avec les boutons ci-dessus.</string>
+    <string name="setlists_ajouter_morceau">Ajouter un morceau</string>
+    <string name="setlists_ajouter_recue">Ajouter une partition reçue</string>
+    <string name="setlists_ajouter_pause">Ajouter une pause</string>
+    <string name="setlists_ajouter_texte">Ajouter un texte</string>
+    <string name="setlists_insertion_apres">Les ajouts se placent après « %1$s ». Touchez-le à nouveau pour ajouter à la fin.</string>
+    <string name="setlists_insertion_fin">Les ajouts se placent à la fin. Touchez un élément pour ajouter juste après.</string>
+    <string name="setlists_glisser">Faire glisser « %1$s » pour le déplacer</string>
+    <string name="setlists_monter">Monter « %1$s »</string>
+    <string name="setlists_descendre">Descendre « %1$s »</string>
+    <string name="setlists_enchainer">Enchaîner</string>
+    <string name="setlists_modifier_note">Écrire une note pour « %1$s »</string>
+    <string name="setlists_modifier_texte">Modifier « %1$s »</string>
+    <string name="setlists_retirer">Retirer « %1$s » de la setlist</string>
+    <string name="setlists_partition_recue">Partition reçue</string>
+    <string name="setlists_termine">Terminé</string>
+    <string name="setlists_ajouter">Ajouter</string>
+    <string name="setlists_ajoute">« %1$s » ajouté à la setlist. Continuez, ou touchez « Terminé ».</string>
+    <string name="setlists_ajout_explication">Touchez un morceau pour l\'ajouter ; vous pouvez en ajouter plusieurs à la suite.</string>
+    <string name="setlists_repertoire_de">Répertoire : %1$s</string>
+    <string name="setlists_toute_bibliotheque">Toute la bibliothèque</string>
+    <string name="setlists_aucune_oeuvre">Aucune œuvre sur la tablette</string>
+    <string name="setlists_deja_dans_setlist">déjà dans la setlist</string>
+    <string name="setlists_recue_explication">Une partition reçue se lit tout de suite dans la setlist, avant même d\'être rangée sur le NAS.</string>
+    <string name="setlists_champ_pause">Texte de la pause (facultatif, par exemple « Entracte »)</string>
+    <string name="setlists_champ_texte">Texte affiché entre deux morceaux</string>
+    <string name="setlists_champ_note">Note (par exemple « reprise au signe »)</string>
+    <string name="setlists_note_de">Note pour « %1$s »</string>
+    <string name="setlists_modifier_pause">Modifier la pause</string>
+    <string name="setlists_modifier_le_texte">Modifier le texte</string>
+    <string name="setlists_caracteres">%1$d / %2$d caractères</string>
+    <string name="setlists_valider">Valider</string>
+    <string name="setlists_annuler">Annuler</string>
 </resources>

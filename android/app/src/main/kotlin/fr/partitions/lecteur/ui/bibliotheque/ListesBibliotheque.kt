@@ -1,0 +1,176 @@
+package fr.partitions.lecteur.ui.bibliotheque
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.R
+import fr.partitions.lecteur.commun.Signalement
+import fr.partitions.lecteur.donnees.EnvoiImport
+import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.lecteur.donnees.MaPartie
+import fr.partitions.lecteur.donnees.OeuvreResume
+import fr.partitions.lecteur.donnees.PartieResume
+import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteLecture
+import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/**
+ * Ajoute ou retire un favori par l'API d'écriture locale (hors ligne ; la synchro l'enverra).
+ * En cas d'échec (tablette pas encore appairée…), un message discret, jamais en scène.
+ */
+fun basculerFavori(conteneur: Conteneur, portee: CoroutineScope, oeuvre: String, favori: Boolean) {
+    portee.launch {
+        try {
+            conteneur.ecritures.definirFavori(oeuvre, favori)
+        } catch (e: Exception) {
+            conteneur.gardien.signaler(Signalement("Favori non enregistré : ${e.message ?: "erreur inconnue"} Réessayez plus tard."))
+        }
+    }
+}
+
+/**
+ * La partie dont on montre la miniature : ma partie, sinon la première partie de l'œuvre présente
+ * sur la tablette, sinon la première tout court.
+ */
+fun partieVitrine(oeuvre: OeuvreResume, parParOeuvre: Map<String?, List<PartieResume>>, parties: Map<String, PartieResume>): PartieResume? {
+    (oeuvre.maPartie as? MaPartie.Partie)?.let { m -> parties[m.uuid]?.let { return it } }
+    val liste = parParOeuvre[oeuvre.uuid].orEmpty().sortedBy { it.ordre }
+    return liste.firstOrNull { it.presente } ?: liste.firstOrNull()
+}
+
+/**
+ * Une liste d'œuvres (répertoire d'une formation, favoris, toutes, résultats de recherche) :
+ * défilement sur tablette classique, pages avec boutons sur liseuse. `ensemble` : la formation d'où
+ * l'on vient (« ma partie » de cette formation), null ailleurs.
+ */
+@Composable
+fun ListeOeuvres(
+    oeuvres: List<OeuvreResume>,
+    parties: Map<String, PartieResume>,
+    ensemble: String?,
+    navigateur: Navigateur,
+    modifier: Modifier = Modifier,
+    vide: @Composable () -> Unit = {},
+) {
+    val conteneur = LocalConteneur.current
+    val portee = rememberCoroutineScope()
+    val parOeuvre = remember(parties) { parties.values.groupBy { it.oeuvre } }
+    if (oeuvres.isEmpty()) {
+        vide()
+        return
+    }
+    BoxWithConstraints(modifier) {
+        val parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)
+        ListeAdaptee(oeuvres, cle = { it.uuid }, parPage = parPage) { o ->
+            LigneOeuvre(
+                oeuvre = o,
+                partie = partieVitrine(o, parOeuvre, parties),
+                surOuvrir = { ouvrirOeuvre(navigateur, o, ensemble) },
+                surFiche = { navigateur.aller(RouteOeuvre(o.uuid, ensemble)) },
+                surFavori = { basculerFavori(conteneur, portee, o.uuid, !o.favori) },
+            )
+        }
+    }
+}
+
+/** Ce qu'on dit d'une partition reçue : quand elle est arrivée, et où en est son rangement sur le NAS. */
+@Composable
+fun detailRecue(recue: EnvoiImport, maintenant: Instant): String {
+    val quand = Formats.instant(recue.creeLe)?.let { stringResource(R.string.bibliotheque_recue_le, Formats.moment(it, maintenant)) }
+    val etat = when (recue.etat) {
+        EtatsEnvoi.A_ENVOYER -> stringResource(R.string.bibliotheque_recue_a_envoyer)
+        EtatsEnvoi.ENVOYEE -> stringResource(R.string.bibliotheque_recue_envoyee)
+        else -> recue.message?.takeIf { it.isNotBlank() } ?: stringResource(R.string.bibliotheque_recue_a_revoir)
+    }
+    return listOfNotNull(quand, etat).joinToString(" · ")
+}
+
+/** Une partition reçue (pas encore rangée) : la toucher l'ouvre dans le lecteur, hors ligne. */
+@Composable
+fun LigneRecue(recue: EnvoiImport, maintenant: Instant, navigateur: Navigateur, modifier: Modifier = Modifier) {
+    LigneSimple(
+        titre = recue.nom.substringBeforeLast('.').ifBlank { recue.nom },
+        detail = detailRecue(recue, maintenant),
+        surClic = { navigateur.aller(RouteLecture(recue = recue.uuid)) },
+        modifier = modifier.testTag("recue:${recue.uuid}"),
+        debut = { Miniature(null) },
+    )
+}
+
+/** Une partie ouverte récemment : titre de l'œuvre, partie, quand. */
+@Composable
+fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, modifier: Modifier = Modifier) {
+    val absente = !recente.partie.presente
+    val detail = listOfNotNull(
+        recente.partie.libelle,
+        if (absente) stringResource(R.string.bibliotheque_pas_sur_tablette) else null,
+        stringResource(R.string.bibliotheque_ouverte, Formats.moment(recente.derniere, maintenant)),
+    ).joinToString(" · ")
+    LigneSimple(
+        titre = recente.titreOeuvre,
+        detail = detail,
+        estompee = absente,
+        surClic = {
+            if (absente) navigateur.aller(RouteOeuvre(recente.partie.oeuvre ?: "", null)) else navigateur.aller(RouteLecture(partie = recente.partie.uuid))
+        },
+        modifier = modifier.testTag("recente:${recente.partie.uuid}"),
+        debut = { Miniature(recente.partie.sha256, Modifier.padding(0.dp)) },
+    )
+}
+
+/**
+ * Le champ de recherche instantanée (la liste se filtre à chaque lettre, sans réseau).
+ */
+@Composable
+fun ChampRecherche(texte: String, surChangement: (String) -> Unit, modifier: Modifier = Modifier, indication: String? = null) {
+    OutlinedTextField(
+        value = texte,
+        onValueChange = surChangement,
+        modifier = modifier.fillMaxWidth().testTag("recherche"),
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge,
+        placeholder = { Text(indication ?: stringResource(R.string.bibliotheque_recherche_indication), maxLines = 1) },
+        leadingIcon = { Icon(painterResource(R.drawable.ic_recherche), contentDescription = null) },
+        trailingIcon = if (texte.isNotEmpty()) {
+            {
+                IconButton(onClick = { surChangement("") }) {
+                    Icon(painterResource(R.drawable.setlists_retirer), contentDescription = stringResource(R.string.bibliotheque_recherche_effacer))
+                }
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        shape = MaterialTheme.shapes.small,
+    )
+}
+
+/** « 3 résultats pour « jesus » » (au-dessus des résultats). */
+@Composable
+fun LigneCompte(texte: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(texte, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

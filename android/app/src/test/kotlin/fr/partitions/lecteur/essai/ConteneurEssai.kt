@@ -35,6 +35,10 @@ class HorlogesEssai(var maintenant: Instant = Instant.parse("2026-12-21T18:00:00
 class ConteneurEssai private constructor(val conteneur: Conteneur, private val dossier: File, private val portee: CoroutineScope) {
     fun fermer() {
         portee.cancel()
+        // Un écran encore affiché peut avoir une lecture Room en cours sur un autre fil (les flux de
+        // LectureBibliotheque tournent sur Dispatchers.Default) : on lui laisse le temps de finir,
+        // sinon fermer la base fait échouer le test (« connection pool has been closed »).
+        Thread.sleep(100)
         conteneur.base.close()
         dossier.deleteRecursively()
     }
