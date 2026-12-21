@@ -1,0 +1,80 @@
+{% extends "web/page.html" %}
+{% block titre %}Bibliothèque{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Bibliothèque</h1>
+    <p class="sous-titre">Toutes vos œuvres. Votre partie est mise en avant quand Partitions la connaît.</p>
+  </div>
+  <div class="actions">
+    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a>
+    <a class="bouton secondaire" href="{% url 'web:manquants' %}">{% icone "attention" %}Il me manque</a>
+    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-oeuvre">{% icone "plus" %}Nouvelle œuvre</button>
+  </div>
+</div>
+
+<form class="filtres carte" method="get" action="{% url 'web:bibliotheque' %}" role="search"
+      hx-get="{% url 'web:bibliotheque' %}" hx-target="#resultats" hx-push-url="true"
+      hx-trigger="input changed delay:250ms from:input[name=q], change">
+  <div class="recherche">
+    {% icone "recherche" %}
+    <label class="visuellement-cache" for="recherche-q">Rechercher</label>
+    <input id="recherche-q" type="search" name="q" value="{{ criteres.texte }}" placeholder="Titre, compositeur, genre, étiquette…" autocomplete="off">
+  </div>
+  <div class="filtres-champs">
+    <label class="filtre"><span>Formation</span>
+      <select name="formation">
+        <option value="">Toutes</option>
+        {% for ensemble in filtres.formations %}<option value="{{ ensemble.uuid }}"{% if criteres.formation == ensemble.uuid|stringformat:"s" %} selected{% endif %}>{{ ensemble.nom }}{% if ensemble.archive %} (archivée){% endif %}</option>{% endfor %}
+      </select>
+    </label>
+    {% if criteres.formation %}
+    <label class="filtre"><span>Statut</span>
+      <select name="statut">
+        <option value="">Tous</option>
+        {% for valeur, libelle in filtres.statuts %}<option value="{{ valeur }}"{% if criteres.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <label class="filtre"><span>Genre</span>
+      <select name="genre">
+        <option value="">Tous</option>
+        {% for genre in filtres.genres %}<option value="{{ genre }}"{% if criteres.genre|lower == genre|lower %} selected{% endif %}>{{ genre }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="filtre"><span>Instrument</span>
+      <select name="instrument">
+        <option value="">Tous</option>
+        {% for instrument in filtres.instruments %}<option value="{{ instrument.uuid }}"{% if criteres.instrument == instrument.uuid|stringformat:"s" %} selected{% endif %}>{{ instrument.nom }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="filtre"><span>Trier par</span>
+      <select name="tri">
+        {% for valeur, libelle in filtres.tris.items %}<option value="{{ valeur }}"{% if criteres.tri == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="case"><input type="checkbox" name="mes_parties" value="1"{% if criteres.mes_parties %} checked{% endif %}> <span>Où j'ai une partie</span></label>
+    <label class="case"><input type="checkbox" name="favoris" value="1"{% if criteres.favoris %} checked{% endif %}> <span>Mes favoris</span></label>
+    <noscript><button type="submit" class="bouton secondaire">Filtrer</button></noscript>
+  </div>
+</form>
+
+{% include "web/bibliotheque/_resultats.html" %}
+
+<dialog class="dialogue" id="dialogue-oeuvre" aria-labelledby="dialogue-oeuvre-titre">
+  <form method="post" action="{% url 'web:bibliotheque' %}">{% csrf_token %}
+    <div class="dialogue-entete">
+      <h2 id="dialogue-oeuvre-titre">Nouvelle œuvre</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+    </div>
+    <div class="dialogue-corps formulaire">
+      <p class="discret sans-marge">Pour préparer une setlist avant d'avoir la partition. Le plus simple reste d'importer le PDF : l'œuvre est créée toute seule.</p>
+      {% include "web/_formulaire.html" with formulaire=formulaire_oeuvre %}
+    </div>
+    <div class="dialogue-actions">
+      <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
+      <button type="submit" class="bouton">Créer l'œuvre</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

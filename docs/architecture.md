@@ -137,9 +137,9 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   Originaux/
     AAAA-MM/<nom d'origine>   fichier reçu, tel quel (suffixe « (2) » en cas de collision)
   Exports/
-    Annotés/                  PDF annotés (A4)
+    Annotés/<Titre> - <Libellé> - <compte>.pdf    PDF annotés (A4)
     Livrets/<date> <titre> - <compte>.pdf
-    Feuilles/                 feuilles de setlist A4
+    Feuilles/                 réservé (la feuille de setlist est fabriquée à la demande, §8.3)
   Corbeille/                  fichiers des parties dont la corbeille a été vidée (jamais effacés)
   index-bibliotheque.csv
 ```
@@ -395,7 +395,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
-| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`. |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
@@ -410,6 +410,14 @@ avec les mêmes champs ; `pages` et `ordre_lecture` sont recopiés si le nombre 
 remis à zéro sinon. L'ancienne reçoit `remplacee_par`, et les `ChoixPartie` qui la visaient sont
 redirigés vers la nouvelle. Une partie remplacée est exclue de la correspondance (§7) ; elle reste
 lisible dans « Anciennes versions » avec ses annotations.
+
+« Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
+dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
+et note une `web.DemandeRemplacement` (§4.6) ; quand l'Import passe « à vérifier », un signal
+`post_save` (après la transaction) écrit la proposition « une partie, toutes les pages, `remplace` =
+l'ancienne partie » et la confie à `importation.services.demander_validation()` (tâche
+`valider_import`). Un doublon ou une erreur d'analyse laisse la demande en échec avec un message ;
+l'import reste visible dans la page Import.
 
 ### 4.2 `importation`
 
@@ -475,6 +483,12 @@ Différences de comportement avec triphotos, pour la règle d'or 2 : un code uti
 ne sont jamais effacés automatiquement (seul le retrait d'un accès par la personne, page
 `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son client). Seules des empreintes
 SHA-256 des codes et des jetons sont gardées.
+
+### 4.6 `web`
+
+`DemandeRemplacement(import_uuid unique, partie_uuid, oeuvre_uuid, par FK User null, etat (attente,
+validation, terminee, echec), message, cree_le, modifie_le)` : suivi d'un « Remplacer le PDF » (§4.1),
+non synchronisé ; la fiche de l'œuvre affiche les demandes en cours.
 
 ## 5. Formats JSON
 
@@ -1103,7 +1117,9 @@ Noms réservés (chaque module implémente les siens) :
   `web:ensembles`, `web:ensemble`, `web:setlists`, `web:setlist`, `web:livret` (uuid setlist, uuid
   utilisateur), `web:livret_oeuvre` (uuid œuvre, uuid utilisateur), `web:exporter_annote` (uuid partie),
   `web:feuille_setlist` (uuid), `web:manquants`, `web:reglages`, `web:corbeille`,
-  `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ;
+  `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
+  `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist` ou
+  `exporter_annote` terminée, seulement sous `Exports/`) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -1190,8 +1206,32 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `Exports/Livrets/<date> <titre> - <compte>.pdf` et téléchargeable. Le livret est aussi la solution
   hors ligne de l'iPad et de l'iPhone (ouvert dans Fichiers ou Livres) et la liasse papier de secours.
   Même bouton sur une œuvre (ma partie de l'œuvre).
+  Les pages `web:livret`, `web:livret_oeuvre` et `web:exporter_annote` montrent les dernières
+  fabrications (rechargées par htmx tant qu'une tâche avance) ; `POST` planifie la tâche (priorité 3,
+  pas de doublon tant qu'une tâche du même objet et du même compte attend). Paramètres :
+  `livret_setlist` `{"setlist"|"oeuvre": uuid, "utilisateur": pk, "annotations": bool, "par": pk}`,
+  `exporter_annote` `{"partie": uuid, "utilisateur": pk, "par": pk}` ; résultat
+  `{"chemin": "Exports/…", "resume": "…"}`, écrit par `fichiers.ecrire_nouveau` (jamais d'écrasement).
+  Mise en page (`web/pdf/`) : chaque page copiée sans perte (`merge_transformed_page` de pypdf, liens
+  et annotations PDF d'origine retirés), dans l'ordre naturel des pages, rotation appliquée, mise à
+  l'échelle dans une feuille A4 portrait (paysage si la page tournée est plus large que haute) ; les
+  annotations du compte sont dessinées par-dessus (reportlab), dans le repère du §5.5. Un fichier
+  absent donne une page « Partition manquante : Titre » ; un élément `pause` ou `texte` une page avec
+  son texte. **Export annoté** : même mise en page pour une seule partie, sans sommaire, dans
+  `Exports/Annotés/`.
 - **Feuille de setlist** (`web:feuille_setlist`) : une seule page A4, police d'au moins 24 pt : n°,
-  titre, tonalité, tempo, durée, « → enchaîner », notes.
+  titre, tonalité, tempo, durée, « → enchaîner », notes. Fabriquée à la demande et envoyée au
+  navigateur (rien n'est écrit sur le NAS) ; une longue setlist passe sur deux colonnes, puis une ligne
+  par morceau, sans descendre sous 24 pt (au-delà : « … et N de plus »).
+- **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
+  étiquettes, sans accents), filtres formation, statut au répertoire, instrument, genre, « où j'ai une
+  partie », favoris, corbeille exclue ; tris titre, compositeur, derniers ajouts, durée ; 48 œuvres par
+  page ; vignette de la première page de ma partie (`/fichiers/<sha256>/pages/0.jpg?largeur=400`,
+  servie par le module lecteur).
+- **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
+  sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
+  liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est
+  échappé.
 - **Il me manque** (`web:manquants`) : œuvres du répertoire actuel et des setlists à venir sans partie
   qui corresponde à un pupitre de la personne connectée : c'est la liste de numérisation.
 - **État** (`exploitation:etat`) : dernière sauvegarde et sa vérification, dernière vérification de la

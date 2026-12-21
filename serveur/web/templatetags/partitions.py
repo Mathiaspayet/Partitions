@@ -54,3 +54,9 @@ def duree(secondes):
     if minutes:
         return f"{minutes} min {secondes:02d}" if secondes else f"{minutes} min"
     return f"{secondes} s"
+
+
+@register.simple_tag
+def vignette(sha256, page=0, largeur=200):
+    """Adresse de la miniature d'une page (0 = première) servie par /fichiers/ (§8.4) ; largeur 200, 400, 800 ou 1600."""
+    return f"/fichiers/{sha256}/pages/{int(page)}.jpg?largeur={int(largeur)}"

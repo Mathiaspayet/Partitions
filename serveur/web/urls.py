@@ -1,35 +1,36 @@
 """
 Pages de l'application « web » (préfixes '' et 'aide/', architecture §8.1).
 
-Les noms réservés sont tous déclarés ici dès le socle, pour que reverse() marche partout ;
-ceux qui ne sont pas encore écrits mènent à la page provisoire « Bientôt disponible »
-(vues_socle.bientot). Le module web remplace chaque vue provisoire par la sienne.
+Noms réservés de §8.1, plus un nom propre au module : web:telecharger (le PDF d'un livret ou d'un
+export annoté fabriqué par le worker).
 """
 from django.urls import path
 
 from . import vues_socle
+from .vues import accueil, bibliotheque, divers, exports, formations, setlists
 
 app_name = "web"
 
 urlpatterns = [
-    path("", vues_socle.accueil_provisoire, name="accueil"),
-    path("bibliotheque/", vues_socle.bientot, name="bibliotheque"),
-    path("oeuvres/<uuid:uuid>/", vues_socle.bientot, name="oeuvre"),
-    path("oeuvres/<uuid:uuid>/livret/<uuid:utilisateur>/", vues_socle.bientot, name="livret_oeuvre"),
-    path("parties/<uuid:uuid>/remplacer/", vues_socle.bientot, name="partie_remplacer"),
-    path("parties/<uuid:uuid>/exporter-annote/", vues_socle.bientot, name="exporter_annote"),
-    path("formations/", vues_socle.bientot, name="ensembles"),
-    path("formations/<uuid:uuid>/", vues_socle.bientot, name="ensemble"),
-    path("setlists/", vues_socle.bientot, name="setlists"),
-    path("setlists/<uuid:uuid>/", vues_socle.bientot, name="setlist"),
-    path("setlists/<uuid:uuid>/livret/<uuid:utilisateur>/", vues_socle.bientot, name="livret"),
-    path("setlists/<uuid:uuid>/feuille/", vues_socle.bientot, name="feuille_setlist"),
-    path("il-me-manque/", vues_socle.bientot, name="manquants"),
-    path("reglages/", vues_socle.bientot, name="reglages"),
-    path("corbeille/", vues_socle.bientot, name="corbeille"),
-    path("historique/", vues_socle.bientot, name="historique"),
-    path("aide/", vues_socle.bientot, name="aide"),
+    path("", accueil.accueil, name="accueil"),
+    path("bibliotheque/", bibliotheque.bibliotheque, name="bibliotheque"),
+    path("oeuvres/<uuid:uuid>/", bibliotheque.oeuvre, name="oeuvre"),
+    path("oeuvres/<uuid:uuid>/livret/<uuid:utilisateur>/", exports.livret_oeuvre, name="livret_oeuvre"),
+    path("parties/<uuid:uuid>/remplacer/", bibliotheque.partie_remplacer, name="partie_remplacer"),
+    path("parties/<uuid:uuid>/exporter-annote/", exports.exporter_annote, name="exporter_annote"),
+    path("exports/<int:pk>/", exports.telecharger, name="telecharger"),
+    path("formations/", formations.ensembles, name="ensembles"),
+    path("formations/<uuid:uuid>/", formations.ensemble, name="ensemble"),
+    path("setlists/", setlists.setlists, name="setlists"),
+    path("setlists/<uuid:uuid>/", setlists.setlist, name="setlist"),
+    path("setlists/<uuid:uuid>/livret/<uuid:utilisateur>/", exports.livret, name="livret"),
+    path("setlists/<uuid:uuid>/feuille/", setlists.feuille_setlist, name="feuille_setlist"),
+    path("il-me-manque/", divers.manquants, name="manquants"),
+    path("reglages/", divers.reglages, name="reglages"),
+    path("corbeille/", divers.page_corbeille, name="corbeille"),
+    path("historique/", divers.historique, name="historique"),
+    path("aide/", divers.aide, name="aide"),
     # Référence des composants de la charte graphique (socle) : avant aide/<sujet>/.
     path("aide/styles/", vues_socle.styles, name="styles"),
-    path("aide/<slug:sujet>/", vues_socle.bientot, name="aide_sujet"),
+    path("aide/<slug:sujet>/", divers.aide_sujet, name="aide_sujet"),
 ]

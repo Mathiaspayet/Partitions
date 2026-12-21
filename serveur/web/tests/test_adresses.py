@@ -11,7 +11,7 @@ from django.template import Context, Template
 from django.test import TestCase
 from django.urls import resolve, reverse
 
-from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_pupitre
+from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 
 U1 = uuid.UUID("11111111-1111-4111-8111-111111111111")
 U2 = uuid.UUID("22222222-2222-4222-8222-222222222222")
@@ -56,8 +56,10 @@ NOMS_RESERVES = {
     "exploitation:sauvegardes": ((), "/etat/"),
 }
 
-# Pages réelles du socle (les autres mènent à « Bientôt disponible »).
-PAGES_REELLES = {"web:accueil", "exploitation:sante"} | {nom for nom in NOMS_RESERVES if nom.startswith("comptes:")}
+# Pages ouvertes sans connexion (santé, connexion et comptes) : les autres renvoient vers la connexion.
+PAGES_PUBLIQUES = {"exploitation:sante"} | {nom for nom in NOMS_RESERVES if nom.startswith("comptes:")}
+# Pages réelles (les autres mènent à « Bientôt disponible » tant que leur module ne les a pas écrites).
+PAGES_REELLES = PAGES_PUBLIQUES | {nom for nom in NOMS_RESERVES if nom.startswith("web:")}
 
 
 def est_provisoire(nom, arguments):
@@ -103,7 +105,7 @@ class NomsReservesTests(TestCase):
         creer_compte("camille")
         connexion = reverse("comptes:connexion")
         for nom, (arguments, _prefixe) in NOMS_RESERVES.items():
-            if nom in PAGES_REELLES:
+            if nom in PAGES_PUBLIQUES:
                 continue
             with self.subTest(nom=nom):
                 adresse = reverse(nom, args=arguments)
@@ -128,13 +130,17 @@ class PagesDuSocleTests(TestCase):
         self.assertContains(page, "Pour bien démarrer")
         self.assertContains(page, "Ajouter le second compte")
         self.assertContains(page, reverse("importation:deposer"))
-        self.assertEqual(page.context["etapes_restantes"], 4)
+        self.assertContains(page, "Ajouter le dossier à Hyper Backup")
+        self.assertEqual(page.context["etapes_restantes"], 5)
         sacha = creer_compte("sacha")
         creer_pupitre(creer_ensemble("Harmonie"), sacha, "Trompette")
-        creer_oeuvre("Africa")
+        creer_partie(creer_oeuvre("Africa"), "Trompette")
         page = self.client.get(reverse("web:accueil"))
-        self.assertEqual(page.context["etapes_restantes"], 1)
+        self.assertEqual(page.context["etapes_restantes"], 2)  # tablette et Hyper Backup
         self.assertContains(page, "Africa")
+        # « C'est fait » coche l'étape Hyper Backup (rien ne permet de le vérifier depuis l'appli).
+        self.client.post(reverse("web:accueil"), {"action": "hyper_backup"})
+        self.assertEqual(self.client.get(reverse("web:accueil")).context["etapes_restantes"], 1)
 
     def test_gabarit_de_base(self):
         page = self.client.get(reverse("web:accueil"))

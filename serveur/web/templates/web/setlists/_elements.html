@@ -1,0 +1,66 @@
+<section id="elements" class="carte" aria-labelledby="titre-elements" data-adresse="{% url 'web:setlist' setlist.uuid %}">
+  <div class="carte-entete">
+    <h2 id="titre-elements">{{ etat.nb_morceaux }} morceau{{ etat.nb_morceaux|pluralize:"x" }}</h2>
+    <span class="discret">{% if etat.duree_totale %}Durée : {{ etat.duree_totale|duree }}{% if etat.nb_sans_duree %} (+ {{ etat.nb_sans_duree }} sans durée){% endif %}{% elif etat.nb_morceaux %}Durées inconnues{% endif %}</span>
+  </div>
+  {% for bilan in etat.comptes %}
+  {% if bilan.nb_manques %}
+  <div class="alerte attention">{% icone "attention" %}
+    <p class="sans-marge"><strong>Pas de partie pour {{ bilan.compte.profil.nom_affiche|default:bilan.compte.get_username }} sur {{ bilan.nb_manques }} morceau{{ bilan.nb_manques|pluralize:"x" }} :</strong>
+      {% for m in bilan.manques %}{{ m.titre }}{% if not forloop.last %}, {% endif %}{% endfor %}.
+      Choisissez une partie sur la fiche du morceau, ou importez-la.</p>
+  </div>
+  {% endif %}
+  {% endfor %}
+  {% if etat.elements %}
+  <ol class="liste liste-setlist" data-triable aria-label="Éléments de la setlist (faites glisser la poignée pour changer l'ordre)">
+    {% for el in etat.elements %}
+    <li data-uuid="{{ el.cle }}" class="element-{{ el.type }}">
+      <span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span>
+      {% if el.numero %}<span class="numero">{{ el.numero }}</span>{% else %}<span class="numero vide-numero" aria-hidden="true">·</span>{% endif %}
+      <div class="principal">
+        {% if el.type == "oeuvre" and el.oeuvre %}<a class="titre" href="{% url 'web:oeuvre' el.oeuvre.uuid %}">{{ el.titre }}</a>
+        {% elif el.type == "pause" %}<span class="titre">{{ el.texte|default:"Pause" }}</span>
+        {% elif el.type == "texte" %}<span class="titre texte-element">{{ el.texte }}</span>
+        {% else %}<span class="titre">{{ el.titre }}</span>{% endif %}
+        <span class="meta">
+          {% if el.oeuvre_etat == "corbeille" %}<span class="badge attention">À la corbeille</span> {% elif el.oeuvre_etat == "supprimee" %}<span class="badge danger">Supprimée</span> {% endif %}
+          {% if el.type == "oeuvre" %}{% if el.duree %}{{ el.duree|duree }} · cumul {{ el.cumul|duree }}{% else %}durée inconnue{% endif %}{% endif %}
+          {% if el.type == "fichier" %}Partition reçue sur une tablette, pas encore rangée{% endif %}
+          {% if el.enchainer %} · <strong>→ enchaîner</strong>{% endif %}
+          {% if el.note %} · {{ el.note }}{% endif %}
+        </span>
+        {% if el.comptes %}
+        <span class="parties-comptes">
+          {% for c in el.comptes %}<span class="badge {{ c.classe }}" title="{{ c.compte.profil.nom_affiche|default:c.compte.get_username }}">{{ c.compte.profil.nom_affiche|default:c.compte.get_username|slice:":1"|upper }} · {% if c.etat == "partie" %}{{ c.libelle }}{% else %}{{ c.motif|default:c.libelle }}{% endif %}</span> {% endfor %}
+        </span>
+        {% endif %}
+        <details class="aide-repliable">
+          <summary>Modifier</summary>
+          <form method="post" class="rangee marge-haut-petite" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}
+            <input type="hidden" name="action" value="element"><input type="hidden" name="cle" value="{{ el.cle }}">
+            {% if el.type == "oeuvre" %}
+            <label class="filtre large"><span>Note</span><input name="note" value="{{ el.note }}" maxlength="500" placeholder="Reprise au signe, solo de Camille…"></label>
+            <label class="case"><input type="checkbox" name="enchainer" value="1"{% if el.enchainer %} checked{% endif %}> <span>Enchaîner avec le suivant</span></label>
+            {% elif el.type == "pause" or el.type == "texte" %}
+            <label class="filtre large"><span>Texte</span><input name="texte" value="{{ el.texte }}" maxlength="{% if el.type == 'pause' %}200{% else %}1000{% endif %}" required></label>
+            {% endif %}
+            {% if el.type != "fichier" %}<button type="submit" class="bouton secondaire petit">Enregistrer</button>{% endif %}
+          </form>
+        </details>
+      </div>
+      <div class="actions-element">
+        <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="monter"><input type="hidden" name="cle" value="{{ el.cle }}">
+          <button type="submit" class="bouton-icone" title="Monter"{% if forloop.first %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Monter" classe="retourne" %}</button></form>
+        <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="descendre"><input type="hidden" name="cle" value="{{ el.cle }}">
+          <button type="submit" class="bouton-icone" title="Descendre"{% if forloop.last %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Descendre" %}</button></form>
+        <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="retirer"><input type="hidden" name="cle" value="{{ el.cle }}">
+          <button type="submit" class="bouton-icone" title="Retirer de la setlist">{% icone "fermer" 18 titre="Retirer de la setlist" %}</button></form>
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Setlist vide</h3><p>Ajoutez des œuvres, des pauses ou des textes ci-dessous.</p></div>
+  {% endif %}
+</section>
