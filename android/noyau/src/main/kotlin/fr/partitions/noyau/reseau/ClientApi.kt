@@ -2,7 +2,6 @@ package fr.partitions.noyau.reseau
 
 import fr.partitions.noyau.appairage.Appairage
 import fr.partitions.noyau.appairage.PolitiqueAdresses
-import fr.partitions.noyau.modeles.CorpsErreur
 import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.ReponseAppairage
 import fr.partitions.noyau.modeles.ReponseEnvoi
@@ -30,6 +29,7 @@ import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -37,7 +37,11 @@ import java.util.concurrent.TimeUnit
  * 15 minutes ; délai de connexion de 3 s pour une adresse locale (http), 10 s pour https. Les adresses
  * que la politique refuse ne sont jamais essayées.
  */
-class ChoixAdresse(private val horloge: () -> Long = System::currentTimeMillis) {
+class ChoixAdresse(
+    private val horloge: () -> Long = System::currentTimeMillis,
+    /** La règle des adresses permises ; seuls les tests d'intégration la remplacent (boucle locale). */
+    private val permise: (String) -> Boolean = PolitiqueAdresses::estAutorisee,
+) {
     companion object {
         const val GARDE_MS = 15 * 60 * 1000L
         const val DELAI_LOCAL_MS = 3_000L
@@ -48,18 +52,23 @@ class ChoixAdresse(private val horloge: () -> Long = System::currentTimeMillis) 
         private set
     @Volatile private var depuis = 0L
 
-    /** Les adresses à essayer, dans l'ordre. */
+    /**
+     * Les adresses à essayer, dans l'ordre : l'adresse active d'abord tant qu'elle a moins de
+     * 15 minutes, puis les autres dans l'ordre donné par le NAS (le réseau local en premier).
+     */
     fun ordre(adresses: List<String>): List<String> {
-        val permises = adresses.mapNotNull { PolitiqueAdresses.normaliser(it) }.filter { PolitiqueAdresses.estAutorisee(it) }.distinct()
-        val derniere = active?.takeIf { it in permises } ?: return permises
+        val permises = adresses.mapNotNull { PolitiqueAdresses.normaliser(it) }.filter(permise).distinct()
+        val derniere = encoreValable()?.takeIf { it in permises } ?: return permises
         return listOf(derniere) + (permises - derniere)
     }
+
+    fun estPermise(adresse: String): Boolean = permise(adresse)
 
     /** L'adresse active encore valable (moins de 15 min), sans rien essayer d'autre. */
     fun encoreValable(): String? = active?.takeIf { horloge() - depuis < GARDE_MS }
 
     fun reussie(adresse: String) {
-        if (active != adresse) depuis = horloge()
+        if (active != adresse || encoreValable() == null) depuis = horloge()
         active = adresse
     }
 
@@ -86,14 +95,14 @@ class ClientApi(
     val choix: ChoixAdresse = ChoixAdresse(),
     private val horloge: () -> Long = System::currentTimeMillis,
     private val aleatoire: SecureRandom = SecureRandom(),
-) : ApiSynchro {
+) : ApiSynchro, SourceFichiers {
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
         const val PREFIXE = "/api/v1"
     }
 
     /** Résultat de la preuve d'identité par adresse : (concorde, quand). Gardé 15 minutes. */
-    private val identites = HashMap<String, Pair<Boolean, Long>>()
+    private val identites = ConcurrentHashMap<String, Pair<Boolean, Long>>()
 
     private fun client(adresse: String): OkHttpClient {
         val delai = choix.delaiConnexion(adresse)
@@ -108,12 +117,9 @@ class ClientApi(
     /** Lève [ErreurApi] si la réponse n'est pas un succès. */
     private fun verifier(reponse: Response) {
         if (reponse.isSuccessful) return
-        val texte = runCatching { reponse.body.string() }.getOrDefault("")
-        val corps = runCatching { JsonApi.decodeFromString(CorpsErreur.serializer(), texte) }.getOrNull()
-        val code = corps?.erreur?.takeIf { it.isNotEmpty() } ?: ErreurApi.codeDuStatut(reponse.code)
-        val retry = reponse.header("Retry-After")?.toLongOrNull()
+        val erreur = ErreurApi.depuis(reponse)
         reponse.close()
-        throw ErreurApi(reponse.code, code, corps?.message ?: texte.take(200), retry)
+        throw erreur
     }
 
     /** La preuve d'identité (§6.6) : le NAS à cette adresse connaît-il notre jeton ? */
@@ -125,17 +131,14 @@ class ClientApi(
         val a = appareil() ?: return false
         val defi = Appairage.nouveauDefi(aleatoire)
         val corps = JsonApi.encodeToString(RequeteIdentite.serializer(), RequeteIdentite(a, defi)).toRequestBody(JSON)
-        val ok = try {
-            client(adresse).newCall(Request.Builder().url(url(adresse, "/identite")).post(corps).build()).execute().use { r ->
-                if (!r.isSuccessful) {
-                    false
-                } else {
-                    val preuve = runCatching { JsonApi.decodeFromString(ReponseIdentite.serializer(), r.body.string()).preuve }.getOrNull()
-                    Appairage.preuveConcorde(preuve, Appairage.empreinte(j), defi)
-                }
+        // Une IOException ici (NAS éteint) remonte telle quelle : l'adresse est alors simplement injoignable.
+        val ok = client(adresse).newCall(Request.Builder().url(url(adresse, "/identite")).post(corps).build()).execute().use { r ->
+            if (!r.isSuccessful) {
+                false // 404 : ce serveur ne connaît pas (ou plus) cette tablette, ou ce n'est pas notre NAS
+            } else {
+                val preuve = runCatching { JsonApi.decodeFromString(ReponseIdentite.serializer(), r.body.string()).preuve }.getOrNull()
+                preuve != null && Appairage.preuveConcorde(preuve, Appairage.empreinte(j), defi)
             }
-        } catch (e: IOException) {
-            throw e
         }
         identites[adresse] = ok to maintenant
         return ok
@@ -146,8 +149,8 @@ class ClientApi(
      * `fabriquer` reçoit l'adresse et construit la requête. La réponse est rendue ouverte.
      */
     fun executer(avecJeton: Boolean = true, fabriquer: (String) -> Request.Builder): Response {
-        val liste = choix.encoreValable()?.let { listOf(it) + (choix.ordre(adresses()) - it) } ?: choix.ordre(adresses())
-        if (liste.isEmpty()) throw NasInjoignable("Aucune adresse du NAS n'est enregistrée.")
+        val liste = choix.ordre(adresses())
+        if (liste.isEmpty()) throw NasInjoignable("Aucune adresse utilisable du NAS n’est enregistrée.")
         var derniere: IOException? = null
         for (adresse in liste) {
             try {
@@ -179,7 +182,7 @@ class ClientApi(
 
     /** POST /api/v1/appairage à une adresse donnée (QR ou saisie) ; renvoie le jeton (à garder chiffré). */
     fun appairer(adresse: String, requete: RequeteAppairage): ReponseAppairage {
-        val normalisee = PolitiqueAdresses.normaliser(adresse)?.takeIf { PolitiqueAdresses.estAutorisee(it) }
+        val normalisee = PolitiqueAdresses.normaliser(adresse)?.takeIf { choix.estPermise(it) }
             ?: throw IllegalArgumentException("Adresse refusée : seules les adresses https, ou http sur le réseau local, sont permises.")
         val reponse = try {
             client(normalisee).newCall(Request.Builder().url(url(normalisee, "/appairage")).post(json(RequeteAppairage.serializer(), requete)).build()).execute()
@@ -213,7 +216,7 @@ class ClientApi(
      * `If-Range: "<etag>"`. La réponse est rendue ouverte (200, 206, ou une erreur à traiter par
      * l'appelant : 416, 409, 503…).
      */
-    fun ouvrir(chemin: String, debut: Long = 0, etag: String? = null): Response = executer {
+    override fun ouvrir(chemin: String, debut: Long, etag: String?): Response = executer {
         val r = Request.Builder().url(url(it, chemin)).get()
         if (debut > 0) {
             r.header("Range", "bytes=$debut-")

@@ -1,5 +1,7 @@
 package fr.partitions.noyau.reseau
 
+import fr.partitions.noyau.modeles.CorpsErreur
+import fr.partitions.noyau.modeles.JsonApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -55,6 +57,14 @@ class ErreurApi(
     val miseAJourRequise: Boolean get() = statut == 426
 
     companion object {
+        /** L'erreur décrite par une réponse non réussie du NAS (corps `{"erreur", "message"}` s'il est lisible). */
+        fun depuis(reponse: okhttp3.Response): ErreurApi {
+            val texte = runCatching { reponse.body.string() }.getOrDefault("")
+            val corps = runCatching { JsonApi.decodeFromString(CorpsErreur.serializer(), texte) }.getOrNull()
+            val code = corps?.erreur?.takeIf { it.isNotEmpty() } ?: codeDuStatut(reponse.code)
+            return ErreurApi(reponse.code, code, corps?.message ?: texte.take(200), reponse.header("Retry-After")?.toLongOrNull())
+        }
+
         /** Code par défaut d'un statut sans corps lisible (proxy, page d'erreur…). */
         fun codeDuStatut(statut: Int): String = when (statut) {
             401 -> "jeton_invalide"
