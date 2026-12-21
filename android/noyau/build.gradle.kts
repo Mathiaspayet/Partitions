@@ -33,6 +33,12 @@ val dossierDepot = rootProject.layout.projectDirectory.dir("..")
 // Essai contre un vrai serveur Django (ci/serveur_de_test.sh) : seulement avec « -Pintegration ».
 val avecIntegration = providers.gradleProperty("integration").isPresent
 
+// La liste fermée des erreurs de l'API (contrats/erreurs.json) voyage dans le noyau, sous
+// « contrats/erreurs.json » : l'appli affiche les mêmes messages que le site.
+tasks.processResources {
+    from(dossierContrats.file("erreurs.json")) { into("contrats") }
+}
+
 tasks.test {
     useJUnit()
     inputs.dir(dossierContrats).withPropertyName("contrats").withPathSensitivity(PathSensitivity.RELATIVE)

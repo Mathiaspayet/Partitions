@@ -47,8 +47,8 @@ object TypesObjet {
     /** Champs d'une partie qu'une tablette peut modifier (§6.4.1). */
     val CHAMPS_PARTIE_ECRITS = setOf("pages", "ordre_lecture", "rognage_independant")
 
-    /** Réglages d'une page (Partie.pages, §5.3), envoyés page par page (§6.4.2). */
-    val CLES_PAGE = listOf("rotation", "rognage", "rognage_auto", "coupure", "coupure_auto")
+    /** Réglages d'une page qu'une tablette peut changer (Partie.pages, §5.3), envoyés page par page (§6.4.2). */
+    val CLES_PAGE = listOf("rotation", "rognage", "coupure")
 }
 
 /** Un objet tel qu'il circule dans le tirage et dans les réponses d'envoi (§6.2). */
@@ -93,7 +93,7 @@ data class Changement(
 /** Corps de POST /api/v1/synchro (§6.4). */
 @Serializable
 data class RequeteEnvoi(
-    @SerialName("horloge_envoi") val horlogeEnvoi: String,
+    @SerialName("horloge_envoi") val horlogeEnvoi: String?,
     val changements: List<Changement>,
 )
 
