@@ -13,7 +13,9 @@ Le worker appelle examiner_depot() toutes les 10 secondes. À chaque passage :
   « Originaux/AAAA-MM/ », un Import (source « depot ») est créé dans la même transaction, puis
   services.preparer() fabrique le PDF et planifie l'analyse ;
 - un déplacement refusé (fichier encore ouvert, verrouillé par le partage Windows) est réessayé au
-  passage suivant. Les sous-dossiers vides restent.
+  passage suivant. Les sous-dossiers vides restent ;
+- un fichier qui provoque une erreur imprévue est mis de côté : il n'est réessayé que s'il change (ou
+  au redémarrage du worker), pour ne pas remplir le journal de la même erreur toutes les 10 secondes.
 
 Le nom du sous-dossier (« À importer/Marche des volontaires/scan.pdf ») est gardé dans
 Import.nom_origine : services.completer_proposition() le propose comme titre si l'en-tête n'en
@@ -55,6 +57,8 @@ class Surveillance:
 
     def __init__(self):
         self.vus = {}
+        # Fichiers qui ont provoqué une erreur imprévue : relatif -> mesure à ce moment-là.
+        self.ecartes = {}
 
     def passage(self, maintenant=None):
         """Un passage sur « À importer/ ». Renvoie les imports créés pendant ce passage."""
@@ -71,10 +75,13 @@ class Surveillance:
                 continue  # disparu entre-temps
             relatif = chemin.relative_to(racine).as_posix()
             mesures[relatif] = mesure
+            if self.ecartes.get(relatif) == mesure:
+                continue  # mis de côté après une erreur imprévue : réessayé seulement s'il change
             if self.vus.get(relatif) == mesure and maintenant - mesure[1] / 1e9 >= DELAI_STABILITE:
                 a_prendre.append((chemin, relatif))
         # On oublie les fichiers qui ne sont plus là ; les autres seront comparés au passage suivant.
         self.vus = mesures
+        self.ecartes = {relatif: mesure for relatif, mesure in self.ecartes.items() if mesures.get(relatif) == mesure}
 
         crees = []
         for chemin, relatif in a_prendre:
@@ -85,7 +92,8 @@ class Surveillance:
                 logger.warning("Dépôt : « %s » n'a pas pu être pris, nouvel essai au prochain passage", relatif, exc_info=True)
                 continue
             except Exception:  # noqa: BLE001 - un fichier qui pose problème ne bloque pas les autres
-                logger.exception("Dépôt : erreur imprévue sur « %s »", relatif)
+                logger.exception("Dépôt : erreur imprévue sur « %s » (mis de côté jusqu'à ce qu'il change)", relatif)
+                self.ecartes[relatif] = mesures[relatif]
                 continue
             self.vus.pop(relatif, None)
             if imp is not None:

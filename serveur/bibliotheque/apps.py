@@ -11,3 +11,4 @@ class BibliothequeConfig(AppConfig):
         # (décorateur bibliotheque.taches.gestionnaire) : on l'importe ici pour les enregistrer.
         from . import taches  # noqa: F401
         from . import signaux  # noqa: F401  (crée le Profil de chaque nouveau compte)
+        from . import corbeille  # noqa: F401  (gestionnaire de la tâche « vider_corbeille », §4.0.5)

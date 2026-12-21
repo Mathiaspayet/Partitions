@@ -24,7 +24,7 @@ fichiers sont copiés dans l'image Docker et dans l'APK.
 | `setlist.json` | préparation des éléments et flux de setlist (§12.6) | `bibliotheque/navigation.py` |
 | `minutage.json` | tourne-page minuté T5 (§12.7) | `bibliotheque/navigation.py` |
 | `gestes_tete.json` | geste de la tête T4 (§12.7) | `bibliotheque/navigation.py` |
-| `adresses.json` | politique et normalisation des adresses (§6.6) | `bibliotheque/appairage.py` |
+| `adresses.json` | politique et normalisation des adresses (§6.6) | `bibliotheque/appairage.py` (aussi appelée par `exploitation/preparer_installation.py`) |
 | `appairage.json` | code, lien du QR, preuve d'identité (§6.6) | `bibliotheque/appairage.py` |
 
 Les autres contrats de §15 (synchro, réponses de l'API…) sont ajoutés par les modules qui les

@@ -52,7 +52,6 @@ from bibliotheque.models import (
     Partie,
     Reglage,
     Repertoire,
-    Setlist,
     Tache,
     Transposition,
 )
@@ -1521,13 +1520,20 @@ def valider(imp, proposition, *, par, via):
                     import_origine=imp,
                 )
             if segment["remplace"]:
-                ancienne = Partie.objets_actifs.get(uuid=segment["remplace"])
-                partie = module_parties.remplacer_partie(ancienne, fichier, par=par, via=via)
-                if partie is None:
-                    partie = Partie.objets_actifs.filter(fichier=fichier).order_by("-id").first()
-                if not partie.pages or len(partie.pages) != element["nb_pages"]:
-                    partie.pages = pages_de_partie(imp, segment["debut"], segment["fin"])
-                    partie.save()
+                ancienne = Partie.objets_actifs.select_related("fichier").get(uuid=segment["remplace"])
+                # Même nombre de pages : remplacer_partie recopie les réglages de l'ancienne version
+                # (rotation, rognage, coupure, ordre de lecture, §4.1) ; sinon, ceux de l'analyse.
+                meme_taille = ancienne.fichier.nb_pages == fichier.nb_pages and len(ancienne.pages or []) == fichier.nb_pages
+                try:
+                    partie = module_parties.remplacer_partie(
+                        ancienne,
+                        fichier,
+                        par=par,
+                        via=via,
+                        pages=None if meme_taille else pages_de_partie(imp, segment["debut"], segment["fin"]),
+                    )
+                except module_parties.RemplacementImpossible as erreur:
+                    raise ValidationImpossible(str(erreur)) from erreur
             else:
                 if oeuvre.pk not in ordres:
                     derniere = Partie.objets_actifs.filter(oeuvre=oeuvre).order_by("-ordre").values_list("ordre", flat=True).first()
@@ -1612,23 +1618,14 @@ def _remplacer_dans_les_setlists(imp, *, par):
     """
     if len(imp.oeuvres) != 1:
         return
-    cible = str(imp.uuid)
     from bibliotheque import setlists as module_setlists
 
-    for setlist in Setlist.objets_actifs.all():
-        elements = setlist.elements or []
-        if not any(element.get("type") == "fichier" and str(element.get("import")) == cible for element in elements):
-            continue
-        nouveaux = [
-            {"cle": element.get("cle"), "type": "oeuvre", "oeuvre": imp.oeuvres[0]}
-            if element.get("type") == "fichier" and str(element.get("import")) == cible
-            else element
-            for element in elements
-        ]
-        try:
-            module_setlists.enregistrer_setlist({"uuid": str(setlist.uuid), "elements": nouveaux}, par=None, via="systeme")
-        except NotImplementedError:
-            logger.warning("Setlist %s : élément reçu non remplacé (enregistrer_setlist pas encore écrite)", setlist.uuid)
+    try:
+        module_setlists.remplacer_fichier_recu(imp.uuid, imp.oeuvres[0], par=par, via="systeme")
+    except module_setlists.SetlistInvalide:
+        # L'import est validé et rangé : une setlist qui refuse le changement garde son élément
+        # « partition reçue », toujours jouable sur la tablette. On le note pour le dépannage.
+        logger.warning("Import %s : élément « partition reçue » non remplacé dans une setlist", imp.uuid, exc_info=True)
 
 
 def executer_validation(imp, *, par, via):

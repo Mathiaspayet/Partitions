@@ -1,0 +1,297 @@
+# CI de Partitions (ne jamais renommer ce fichier : le numéro d'exécution sert de versionCode Android).
+# À chaque envoi sur GitHub :
+#   1. tests du serveur (Python 3.11, avec Tesseract) ;
+#   2. tests de l'interface web (Playwright), s'il y a un dossier e2e/ ;
+#   3. appli Android, s'il y a un dossier android/ : tests, captures, APK signé (règles §12.1) ;
+#   4. image Docker (avec l'APK), tests de l'import DANS l'image avec le jeu d'essai, puis essai
+#      d'installation complet sur un faux NAS (ci/essai_integration.sh) ;
+#   5. sur la branche main seulement : publication de l'image testée sur ghcr.io. Le Watchtower
+#      partagé du NAS l'installe ensuite tout seul (5 minutes environ).
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  # Un test qui a besoin de Tesseract ou du jeu d'essai ÉCHOUE au lieu de sauter (architecture §13).
+  CI: "true"
+
+jobs:
+  # -------------------------------------------------------------------------------------------
+  tests-serveur:
+    name: Tests du serveur
+    runs-on: ubuntu-24.04
+    env:
+      PARTITIONS_JEU_ESSAI: ${{ github.workspace }}/jeu-essai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Tesseract et ses langues (lecture du texte des scans)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra \
+            tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa
+      - name: Bibliothèques
+        run: pip install -r requirements.txt
+      - name: Les migrations sont à jour
+        working-directory: serveur
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests (les tests lents de l'import tournent dans l'image, plus bas)
+        working-directory: serveur
+        run: python manage.py test --exclude-tag lent -v 2
+      - name: Les rendus de référence des PDF d'essai sont à jour (contrats/pdf/rendus)
+        run: python ci/generer_rendus.py --verifier
+
+  # -------------------------------------------------------------------------------------------
+  e2e:
+    name: Interface web (Playwright)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Y a-t-il des tests de l'interface ?
+        id: presence
+        run: |
+          if [ -f e2e/package.json ]; then echo "present=oui" >> "$GITHUB_OUTPUT"; else echo "present=non" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v5
+        if: steps.presence.outputs.present == 'oui'
+        with:
+          python-version: "3.11"
+          cache: pip
+      - uses: actions/setup-node@v4
+        if: steps.presence.outputs.present == 'oui'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+      - name: Bibliothèques Python
+        if: steps.presence.outputs.present == 'oui'
+        run: pip install -r requirements.txt
+      - name: Playwright et Chromium
+        if: steps.presence.outputs.present == 'oui'
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Tests de l'interface
+        if: steps.presence.outputs.present == 'oui'
+        working-directory: e2e
+        run: npx playwright test
+      - name: Rapport en cas d'échec
+        if: failure() && steps.presence.outputs.present == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-playwright
+          path: e2e/playwright-report
+          retention-days: 7
+
+  # -------------------------------------------------------------------------------------------
+  android:
+    name: Appli Android (tests et APK)
+    runs-on: ubuntu-24.04
+    outputs:
+      apk: ${{ steps.presence.outputs.present }}
+    env:
+      # Lus par android/app/build.gradle.kts (architecture §12.1).
+      PARTITIONS_VERSION_CODE: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Y a-t-il une appli Android ?
+        id: presence
+        run: |
+          if [ -f android/gradlew ]; then echo "present=oui" >> "$GITHUB_OUTPUT"; else echo "present=non" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-java@v4
+        if: steps.presence.outputs.present == 'oui'
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.presence.outputs.present == 'oui'
+      - name: Interdits (fallbackToDestructiveMigration perdrait les annotations)
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          if grep -rn "fallbackToDestructiveMigration" android --include=*.kt --include=*.kts --include=*.java; then
+            echo "::error::fallbackToDestructiveMigration est interdit (architecture §12.4)."
+            exit 1
+          fi
+      - name: Nom de version (AAAA.MM.JJ-sha7)
+        if: steps.presence.outputs.present == 'oui'
+        run: echo "PARTITIONS_VERSION_NOM=$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+      - name: Clé de signature (secrets GitHub)
+        if: steps.presence.outputs.present == 'oui'
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_MDP: ${{ secrets.ANDROID_KEYSTORE_MDP }}
+          ANDROID_CLE_ALIAS: ${{ secrets.ANDROID_CLE_ALIAS }}
+          ANDROID_CLE_MDP: ${{ secrets.ANDROID_CLE_MDP }}
+        run: |
+          manquants=""
+          for nom in ANDROID_KEYSTORE_B64 ANDROID_KEYSTORE_MDP ANDROID_CLE_ALIAS ANDROID_CLE_MDP; do
+            [ -n "${!nom}" ] || manquants="$manquants $nom"
+          done
+          if [ -n "$manquants" ]; then
+            if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+              echo "::error::Secrets manquants :$manquants. Sur main, l'APK doit être signé avec la clé de publication (jamais une clé de debug) : voir docs/installation-nas.md."
+              exit 1
+            fi
+            echo "Secrets absents : APK de debug (fr.partitions.lecteur.essai), jamais publié."
+            echo "SIGNATURE=debug" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/partitions.jks"
+          {
+            echo "ANDROID_KEYSTORE_FICHIER=$RUNNER_TEMP/partitions.jks"
+            echo "ANDROID_KEYSTORE_MDP=$ANDROID_KEYSTORE_MDP"
+            echo "ANDROID_CLE_ALIAS=$ANDROID_CLE_ALIAS"
+            echo "ANDROID_CLE_MDP=$ANDROID_CLE_MDP"
+          } >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "SIGNATURE=publication" >> "$GITHUB_ENV"
+          else
+            echo "SIGNATURE=debug" >> "$GITHUB_ENV"
+          fi
+      - name: Tests (noyau, appli, captures Roborazzi)
+        if: steps.presence.outputs.present == 'oui'
+        working-directory: android
+        run: ./gradlew --no-daemon test verifyRoborazziDebug
+      - name: Construction de l'APK
+        if: steps.presence.outputs.present == 'oui'
+        working-directory: android
+        run: |
+          if [ "$SIGNATURE" = "publication" ]; then
+            ./gradlew --no-daemon assembleRelease
+            apk="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          else
+            ./gradlew --no-daemon assembleDebug
+            apk="$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)"
+          fi
+          [ -n "$apk" ] || { echo "::error::APK introuvable"; exit 1; }
+          mkdir -p "$GITHUB_WORKSPACE/apk"
+          cp "$apk" "$GITHUB_WORKSPACE/apk/partitions.apk"
+      - name: Contrôle du certificat de signature
+        if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --print-certs apk/partitions.apk > "$RUNNER_TEMP/certificat.txt"
+          cat "$RUNNER_TEMP/certificat.txt"
+          if [ -f android/certificat-attendu.txt ]; then
+            # Le fichier peut contenir la ligne telle que keytool l'affiche (« SHA256: AB:CD:… ») ou l'empreinte seule.
+            attendu="$(sed -E 's/^[[:space:]]*SHA-?256[^:]*://I' android/certificat-attendu.txt | tr -d ' :\n\r' | tr 'A-F' 'a-f')"
+            obtenu="$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/certificat.txt" | sed 's/.*: //' | tr -d ' :' | tr 'A-F' 'a-f')"
+            if [ "$attendu" != "$obtenu" ]; then
+              echo "::error::Le certificat de l'APK ($obtenu) n'est pas celui attendu ($attendu) : les tablettes refuseraient la mise à jour."
+              exit 1
+            fi
+          else
+            echo "::warning::android/certificat-attendu.txt manque : ajoutez-y l'empreinte SHA-256 du certificat (voir docs/installation-nas.md)."
+          fi
+      - name: version.json
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          python3 - <<'PYTHON'
+          import hashlib, json, os, pathlib
+          apk = pathlib.Path("apk/partitions.apk")
+          version = {
+              "version_code": int(os.environ["PARTITIONS_VERSION_CODE"]),
+              "version_nom": os.environ["PARTITIONS_VERSION_NOM"],
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "taille": apk.stat().st_size,
+          }
+          pathlib.Path("apk/version.json").write_text(json.dumps(version, indent=2), encoding="utf-8")
+          print(version)
+          PYTHON
+      - name: Rapport des captures en cas d'échec
+        if: failure() && steps.presence.outputs.present == 'oui'
+        uses: actions/upload-artifact@v4
+        with:
+          name: captures-roborazzi
+          path: android/app/build/outputs/roborazzi
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: steps.presence.outputs.present == 'oui'
+        with:
+          name: apk
+          path: apk/
+          retention-days: 14
+
+  android-appareil:
+    name: Appli Android sur émulateur
+    needs: android
+    if: needs.android.outputs.apk == 'oui'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Accélération matérielle (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Tests sur émulateur (rendu réel, migrations Room, réseau, pédale)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          working-directory: android
+          script: ./gradlew --no-daemon connectedDebugAndroidTest
+
+  # -------------------------------------------------------------------------------------------
+  image:
+    name: Image Docker et essai sur un faux NAS
+    needs: [tests-serveur, e2e, android]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: APK de l'appli (copié dans l'image sous /app/apk/)
+        if: needs.android.outputs.apk == 'oui'
+        uses: actions/download-artifact@v4
+        with:
+          name: apk
+          path: apk/
+      - name: Construction de l'image
+        run: |
+          docker build \
+            --build-arg BUILD_VERSION=${{ github.sha }} \
+            --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
+            --label "org.opencontainers.image.description=Partitions : bibliothèque de partitions sur le NAS" \
+            -t partitions:essai .
+      - name: Tests de l'import dans l'image (jeu d'essai, Tesseract de l'image)
+        run: |
+          if [ -d jeu-essai ]; then
+            docker run --rm -e CI=true -v "$PWD/jeu-essai:/jeu-essai:ro" -e PARTITIONS_JEU_ESSAI=/jeu-essai \
+              partitions:essai python manage.py test importation -v 2
+          else
+            docker run --rm -e CI=true partitions:essai python manage.py test importation -v 2
+          fi
+      - name: Essai d'installation et de fonctionnement sur un faux NAS
+        run: IMAGE=partitions:essai APK_ATTENDU=${{ needs.android.outputs.apk == 'oui' && '1' || '0' }} ci/essai_integration.sh
+
+      - name: Connexion à ghcr.io
+        if: github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Publication de l'image testée
+        if: github.ref == 'refs/heads/main'
+        run: |
+          # ghcr.io/<propriétaire du dépôt>/partitions, en minuscules (exigé par Docker).
+          IMAGE_PUBLIEE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/partitions"
+          for etiquette in latest ${{ github.sha }}; do
+            docker tag partitions:essai "$IMAGE_PUBLIEE:$etiquette"
+            docker push "$IMAGE_PUBLIEE:$etiquette"
+          done

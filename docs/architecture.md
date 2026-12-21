@@ -63,7 +63,11 @@ Toute écriture métier passe par les fonctions partagées du §9 : aucun module
 `jeu-essai/`, `e2e/` et `ci/` n'y entrent jamais. Base : `python:3.11-slim-trixie` (comme triphotos),
 avec `apt-get install --no-install-recommends tzdata tesseract-ocr tesseract-ocr-fra
 tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa` (les modèles `eng` et `osd` viennent avec
-`tesseract-ocr`).
+`tesseract-ocr`). Le `Dockerfile` a deux étages : `sources` range le contexte (déjà filtré par la liste
+blanche) dans `/app` (contenu de `serveur/`, les trois scripts de `docker/` à la racine de `/app`,
+`contrats/`, `aide/` et `apk/` s'ils existent ; sans `.local`, `staticfiles` ni `__pycache__`), puis
+l'image finale le copie et lance `collectstatic`. Aucun nom de propriétaire dans le `Dockerfile` :
+l'étiquette `org.opencontainers.image.source` est ajoutée par la CI (`github.repository`).
 
 ## 2. Réglages
 
@@ -153,6 +157,9 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   `renommer_fichiers` suivante le remet à sa place standard.
 - `index-bibliotheque.csv` : UTF-8 avec BOM, séparateur `;`, colonnes
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
+  Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
+  ou « (archivé) » selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
+  « fichier manquant » ou « fichier altéré » (§10.4).
 
 ### 3.2 Écritures (`bibliotheque/fichiers.py`, seul module qui écrit sur le NAS)
 
@@ -1182,9 +1189,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   qui corresponde à un pupitre de la personne connectée : c'est la liste de numérisation.
 - **État** (`exploitation:etat`) : dernière sauvegarde et sa vérification, dernière vérification de la
   bibliothèque, âge du signe de vie du worker, tâches en erreur, espace libre du volume
-  (`shutil.disk_usage('/bibliotheque')`).
-- **Sauvegardes** (`exploitation:sauvegardes`) : liste des sauvegardes et la commande exacte à copier
-  dans le Planificateur de tâches pour en restaurer une (§10.3).
+  (`shutil.disk_usage('/bibliotheque')`). Ses boutons envoient un `POST` à la même adresse :
+  `action=verifier` (tâche `verification`, priorité 3), `action=sauvegarder` (tâche `sauvegarde`,
+  priorité 8), `action=relancer` avec `tache=<pk>` (tâche en erreur) ; une tâche déjà en attente ou en
+  cours du même type n'est pas dédoublée. Pas de nom d'URL supplémentaire.
+- **Sauvegardes** (`exploitation:sauvegardes`) : liste des sauvegardes (lue dans
+  `Reglage("inventaire_sauvegardes")`, l'app ne voyant pas `/sauvegardes`) et la commande exacte à copier
+  dans le Planificateur de tâches pour en restaurer une (§10.3) ; `POST action=sauvegarder` comme
+  ci-dessus.
 - **Imports** (`importation:liste`) : sections « À vérifier » (avec « Valider les imports sûrs (N) »),
   « En cours » (avancement de l'analyse, copies de dossiers), « Erreurs » (vérifier à la main si le
   PDF s'ouvre, relancer l'analyse, écarter) et « Derniers imports traités » (30 jours) ; rechargée
@@ -1283,33 +1295,57 @@ connecteur et le worker n'écrivent que par elles.
 - Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche.
 - À chaque tour, si la base contient une migration inconnue de son code (base plus récente que le
   worker), il ne prend plus de tâche et attend d'être remplacé.
-- Signe de vie : il touche `/tmp/partitions-signe-de-vie` toutes les 30 s.
+- Signe de vie : il touche `/tmp/partitions-signe-de-vie` toutes les 30 s (chemin modifiable par
+  `PARTITIONS_FICHIER_SIGNE_DE_VIE`, pour les essais) et écrit son état dans la base.
+- Réglages tenus par le worker (`Reglage`, JSON, lus par la page État) : `etat_worker` (démarrage,
+  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations),
+  `planification_worker` (dernier lancement de chaque tâche du jour), `inventaire_sauvegardes` (liste des
+  sauvegardes et résultat de leur vérification), `etat_verification` (problèmes déjà signalés).
+- Dossier de dépôt : la boucle appelle `importation.depot.examiner_depot()` (§3.4), qui déplace chaque
+  fichier stable dans `Originaux/` (ou dans `_erreurs/` avec son `.txt`) et crée l'`Import`. Un fichier
+  qui a provoqué une erreur imprévue est mis de côté jusqu'à ce qu'il change (ou jusqu'au redémarrage du
+  worker) : il n'est pas réessayé toutes les 10 s.
 - **Serveur interne** (port 8001, réseau des conteneurs seulement, aucun `ports:`) :
   `GET /explorer?chemin=` (sous-dossiers et nombre de PDF, refus en dehors de `/nas`), appelé par l'app
   avec l'en-tête `X-Jeton-Interne` (repris de `coeur/serveur_interne.py` et `coeur/worker_client.py` de
   triphotos). `importer_dossier` lit sous `/nas/…` et **copie** dans `Originaux/`. Le serveur interne
-  répond avec `importation.dossier.reponse_explorer(chemin)` : 200 `{"chemin", "parent", "dossiers":
+  (`exploitation/serveur_interne.py`) vérifie le jeton puis répond avec
+  `importation.dossier.reponse_explorer(chemin)` : 200 `{"chemin", "parent", "dossiers":
   [{"nom", "chemin", "nb_fichiers", "complet"}], "fichiers": [{"nom", "taille"}] (50 au plus),
   "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
   racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
-  `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus). Sur un
-  poste de développement sans `PARTITIONS_JETON_INTERNE`, l'app explore directement.
+  `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus) ; 403 sans
+  le bon jeton. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
+  `exploitation.client_worker.explorer(chemin)` (connexion directe, jamais par un proxy ; lève
+  `WorkerInjoignable` ou `RefusDuWorker`). Sur un poste de développement sans
+  `PARTITIONS_JETON_INTERNE`, l'app explore directement. En développement : `manage.py worker
+  --port-interne <port>`.
 
 ### 10.2 Sauvegarde
 
-`sqlite3.connect(base).backup(cible)` vers `/sauvegardes/.partitions_base_<horodatage>.partitions-partiel`,
-puis `PRAGMA integrity_check` doit répondre `ok` et le nombre de lignes par table doit concorder ;
-alors lien vers `partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3` (§3.2), avec à côté un `.json` du nombre de
-lignes par table ; propriétaire PUID:PGID ; les 14 plus récentes sont gardées (§3.6).
+`sqlite3.connect(base).backup(copie)` (une seule transaction de lecture pour le comptage et la copie) vers
+un fichier de `<DONNEES>/tmp/`, passé en `journal_mode=DELETE` ; puis `PRAGMA integrity_check` doit
+répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement la copie est écrite par
+`fichiers.ecrire_nouveau` (partiel caché, `fsync`, `os.link`, §3.2) sous
+`partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`, avec à côté `partitions_base_….json` (`sauvegarde`,
+`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; les
+14 plus récentes sont gardées (§3.6). La sauvegarde est aussitôt restaurée à l'essai dans
+`<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
+Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
 
 ### 10.3 Restauration
 
-Uniquement par la commande `python manage.py restaurer_sauvegarde <fichier>`, conteneurs arrêtés,
-lancée depuis le Planificateur de tâches ; la page `exploitation:sauvegardes` donne la ligne exacte :
-`cd /volume1/docker/partitions && docker compose stop app worker && docker compose run --rm --no-deps
-worker python manage.py restaurer_sauvegarde "<fichier>" ; docker compose up -d`. Elle vérifie la
-sauvegarde choisie, sauvegarde d'abord la base actuelle (§10.2), remplace la base (fichiers `-wal` et
-`-shm` compris) et écrit un nouveau `Reglage("epoque")` (§6.5). Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
+Uniquement par la commande `python manage.py restaurer_sauvegarde <fichier> [--forcer]`, conteneurs
+arrêtés, lancée depuis le Planificateur de tâches ; la page `exploitation:sauvegardes` donne la ligne
+exacte (`sauvegardes.commande_restauration(nom)`) : `cd /volume1/docker/partitions && { docker compose
+stop app worker && docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde
+"<fichier>" ; docker compose up -d ; } > restauration.log 2>&1`. Elle attend d'abord que le worker soit
+arrêté (`etat_worker.arrete_le`), vérifie la sauvegarde choisie (restauration d'essai), refuse une
+sauvegarde qui contient une migration inconnue du code, sauvegarde d'abord la base actuelle (§10.2 ;
+`--forcer` passe outre si la base actuelle est illisible), puis **recopie la sauvegarde dans la base par
+l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
+son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
+l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
 présente sur une tablette.
 
 ### 10.4 Vérification quotidienne
@@ -1334,11 +1370,17 @@ compose up -d`) :
 mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "<dossier>" --partages "<p1>,<p2>" --adresses "https://partitions.<domaine>,http://<IP du NAS>:8050" ; } > installation.log 2>&1
 ```
 
-`preparer-installation` (sans Django, sur le modèle de triphotos) : à blanc par défaut ; vérifie que les
-dossiers existent (NFC/NFD acceptés) ; refuse une bibliothèque à la racine d'un dossier partagé
-(`/volume1/<partage>`) ; lit PUID/PGID sur le dossier de la bibliothèque (`stat().st_uid/st_gid`) ; tire
-les secrets (gardés s'ils existent) ; écrit `docker-compose.yml` et `.env` ; crée `donnees/` et
-`sauvegardes/`.
+`preparer-installation` (`serveur/exploitation/preparer_installation.py`, sans Django, sur le modèle de
+triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que les dossiers existent
+(NFC/NFD acceptés) ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
+(`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
+bibliothèque ou dans le dossier de l'appli (un partage absent n'est qu'une remarque) ; refuse les
+chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les
+tablettes refuseraient (§6.6 : la fonction `bibliotheque.appairage.adresse_autorisee`, sans Django, est
+appelée telle quelle, et un test passe `contrats/adresses.json`) ; lit PUID/PGID sur le dossier
+de la bibliothèque (`stat().st_uid/st_gid`) ; tire les secrets (gardés s'ils existent, comme les clés
+inconnues du `.env`) ; écrit `.env` (créé en 0600) et `docker-compose.yml` ; crée `donnees/` et
+`sauvegardes/` (ce dernier redonné à PUID:PGID). Une erreur sort par « ERREUR : … » et le code 2.
 
 ### 11.2 `docker-compose.yml` (écrit par l'installation)
 
@@ -1366,15 +1408,20 @@ et `-shm`. Clés du `.env` : celles du §2.1.
 - `worker` : `python manage.py attendre_base --migrations` (boucle tant que le plan de migrations n'est
   pas vide ; copie de triphotos ; jamais de `migrate`), puis `ionice -c3 nice -n10 python manage.py
   worker` (sans `ionice` s'il n'est pas permis).
-- `preparer-installation` : `python /app/installation/preparer_installation.py "$@"`.
+- `preparer-installation` : `python /app/exploitation/preparer_installation.py "$@"`.
+- Tout autre premier argument est exécuté tel quel (`exec "$@"`), ce qui permet
+  `docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde …`.
 - `/sante/` (`exploitation:sante`, sans connexion) : `{"base": "ok", "version": BUILD_VERSION}`, 200 ou 503.
 
 ### 11.4 Essai sur « faux NAS » (CI)
 
-`ci/` lance l'installation à blanc puis réelle dans un faux `/volume1`, démarre les conteneurs, et
-vérifie : santé des deux ; une écriture de l'app dans `/bibliotheque` échoue ; une écriture sous `/nas`
-échoue ; l'app ne voit pas `/nas` ; un fichier créé par le worker appartient à PUID:PGID ; un PDF déposé
-dans `À importer/` arrive dans « À vérifier ».
+`ci/essai_integration.sh` lance l'installation à blanc puis réelle dans un faux `/volume1`, démarre les
+conteneurs, et vérifie : santé des deux ; une écriture de l'app dans `/bibliotheque` échoue ; une
+écriture sous `/nas` échoue ; l'app ne voit pas `/nas` ; un fichier créé par le worker appartient à
+PUID:PGID ; un PDF déposé dans `À importer/` arrive dans « À vérifier ». En plus : contenu de l'image
+(dossiers interdits absents, langues de Tesseract, APK), refus d'une racine de partage, étiquettes
+Watchtower, explorateur avec et sans jeton, rattrapage des tâches du jour, sauvegarde manuelle,
+restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation.
 
 ## 12. Appli Android
 
@@ -1388,7 +1435,12 @@ dans `À importer/` arrive dans « À vérifier ».
   `signingConfigs.release` lit ces variables. Sur `main`, la CI échoue si l'une manque : jamais d'APK
   signé debug dans l'image. Sur les autres branches : build debug avec `applicationIdSuffix = ".essai"`.
   La CI vérifie par `apksigner verify --print-certs` que l'empreinte SHA-256 du certificat est celle de
-  `android/certificat-attendu.txt` (ajouté une fois la clé créée).
+  `android/certificat-attendu.txt` (ajouté une fois la clé créée ; la ligne `SHA256: …` de `keytool -list
+  -v` ou l'empreinte seule, deux-points et casse indifférents ; s'il manque, simple avertissement).
+  Contrat d'environnement entre la CI et Gradle : `ANDROID_KEYSTORE_FICHIER` (chemin du fichier de clés
+  décodé dans `$RUNNER_TEMP`), `ANDROID_KEYSTORE_MDP`, `ANDROID_CLE_ALIAS`, `ANDROID_CLE_MDP`,
+  `PARTITIONS_VERSION_CODE`, `PARTITIONS_VERSION_NOM` ; sans les secrets (hors `main`), la CI construit
+  `assembleDebug`. La CI refuse aussi `fallbackToDestructiveMigration` dans `android/`.
 - `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
   produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
   dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.

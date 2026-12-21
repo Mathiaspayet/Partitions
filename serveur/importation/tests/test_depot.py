@@ -266,6 +266,26 @@ class DepotTests(ImportsDEssai, TestCase):
         self.assertEqual([imp.nom_origine for imp in crees], ["b.pdf"])
         self.assertTrue((self.racine / "a.pdf").exists())
 
+    def test_une_erreur_imprevue_met_le_fichier_de_cote_jusqu_a_ce_qu_il_change(self):
+        chemin = self.deposer("a.pdf", pdf_partie(1, graine=1))
+        essais = []
+
+        def prendre(chemin, relatif):
+            essais.append(relatif)
+            raise ValueError("imprévu")
+
+        with mock.patch.object(depot, "prendre", side_effect=prendre), self.assertLogs("importation.depot", "ERROR"):
+            self.deux_passages()
+            self.surveillance.passage(self.maintenant)
+            self.surveillance.passage(self.maintenant)
+        self.assertEqual(essais, ["a.pdf"], "Pas de nouvel essai toutes les 10 s sur le même fichier.")
+        # Le fichier change (nouvelle version déposée) : il est de nouveau pris.
+        chemin.write_bytes(pdf_partie(1, graine=3))
+        date = self.maintenant - 60
+        os.utime(chemin, (date, date))
+        crees = self.deux_passages()
+        self.assertEqual([imp.nom_origine for imp in crees], ["a.pdf"])
+
     def test_preparation_interrompue_confiee_au_worker(self):
         self.deposer("Marche.pdf", pdf_partie(1))
         with mock.patch.object(services, "preparer", side_effect=OSError("disque occupé")), self.assertLogs("importation.depot", "ERROR"):

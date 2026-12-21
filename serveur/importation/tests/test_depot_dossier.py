@@ -120,7 +120,7 @@ class ExplorationTests(ImportsDEssai, TestCase):
     def test_appel_du_worker_avec_le_jeton(self):
         reponse = mock.MagicMock()
         reponse.__enter__.return_value.read.return_value = json.dumps({"chemin": "/volume1/musique", "dossiers": []}).encode()
-        with mock.patch("urllib.request.urlopen", return_value=reponse) as appel:
+        with mock.patch("exploitation.client_worker._OUVREUR.open", return_value=reponse) as appel:
             resultat = dossier.demander_exploration("/volume1/musique/Été")
         self.assertEqual(resultat["chemin"], "/volume1/musique")
         requete = appel.call_args.args[0]
@@ -132,14 +132,14 @@ class ExplorationTests(ImportsDEssai, TestCase):
         introuvable = urllib.error.HTTPError(
             "http://worker:8001/explorer", 404, "Not Found", {}, io.BytesIO(json.dumps({"erreur": "introuvable", "message": "Le dossier n'existe pas."}).encode())
         )
-        with mock.patch("urllib.request.urlopen", side_effect=introuvable):
+        with mock.patch("exploitation.client_worker._OUVREUR.open", side_effect=introuvable):
             with self.assertRaisesMessage(dossier.CheminRefuse, "Le dossier n'existe pas."):
                 dossier.demander_exploration("/volume1/musique/x")
         refus = urllib.error.HTTPError("http://worker:8001/explorer", 403, "Forbidden", {}, io.BytesIO(b"non"))
-        with mock.patch("urllib.request.urlopen", side_effect=refus):
+        with mock.patch("exploitation.client_worker._OUVREUR.open", side_effect=refus):
             with self.assertRaisesMessage(dossier.ExplorationImpossible, "Réessayez"):
                 dossier.demander_exploration("/volume1/musique")
-        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("connexion refusée")):
+        with mock.patch("exploitation.client_worker._OUVREUR.open", side_effect=urllib.error.URLError("connexion refusée")):
             with self.assertRaisesMessage(dossier.ExplorationImpossible, "ne répond pas"):
                 dossier.demander_exploration("/volume1/musique")
 

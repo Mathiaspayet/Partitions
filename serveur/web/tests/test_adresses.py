@@ -93,7 +93,7 @@ class NomsReservesTests(TestCase):
         self.client.force_login(creer_compte("camille"))
         for nom, (arguments, _prefixe) in NOMS_RESERVES.items():
             if nom in PAGES_REELLES or not est_provisoire(nom, arguments):
-                continue
+                continue  # page déjà remplacée par son module
             with self.subTest(nom=nom):
                 page = self.client.get(reverse(nom, args=arguments))
                 self.assertContains(page, "Bientôt disponible")

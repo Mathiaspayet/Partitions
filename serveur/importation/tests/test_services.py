@@ -665,22 +665,35 @@ class ValidationTests(ImportsDEssai, TestCase):
         self.assertFalse(Partie.objects.filter(uuid=identifiant).exists())
 
     def test_nouvelle_version_d_une_partie(self):
+        """Vraie fonction bibliotheque.parties.remplacer_partie (module Échanges) : l'ancienne reste."""
         oeuvre = creer_oeuvre("Marche des volontaires")
-        ancienne = creer_partie(oeuvre, "Clarinette", pupitre="1")
+        ancienne = creer_partie(oeuvre, "Clarinette", pupitre="1")  # 1 page : le nouveau PDF en a 2
         self.proposition["oeuvres"] = [oeuvre_proposee("o1", existante=str(oeuvre.uuid))]
         self.proposition["segments"] = [segment_propose(0, 1, remplace=str(ancienne.uuid))]
         imp = self.import_pret()
+        services.valider(imp, None, par=None, via="web")
+        imp.refresh_from_db()
+        nouvelle = Partie.objets_actifs.get(uuid=imp.parties[0])
+        ancienne.refresh_from_db()
+        self.assertEqual(ancienne.remplacee_par, nouvelle, "L'ancienne version reste, reliée à la nouvelle.")
+        self.assertEqual((nouvelle.instrument, nouvelle.pupitre), (ancienne.instrument, "1"))
+        self.assertEqual(len(nouvelle.pages), 2, "Nombre de pages différent : réglages tirés de l'analyse.")
+        self.assertEqual(nouvelle.pages, services.pages_de_partie(imp, 0, 1))
+        self.assertTrue(Historique.objects.filter(action="remplacer", objet_uuid=nouvelle.uuid).exists())
 
-        def remplacer(partie, fichier, *, par, via):
-            nouvelle = Partie(oeuvre=partie.oeuvre, fichier=fichier, instrument=partie.instrument, pupitre=partie.pupitre)
-            nouvelle.save()
-            return nouvelle
-
-        with mock.patch("bibliotheque.parties.remplacer_partie", side_effect=remplacer) as doublure:
-            services.valider(imp, None, par=None, via="web")
-        self.assertEqual(doublure.call_args.args[0], ancienne)
-        nouvelle = Partie.objets_actifs.get(uuid=imp.__class__.objects.get(pk=imp.pk).parties[0])
-        self.assertEqual(len(nouvelle.pages), 2)
+    def test_nouvelle_version_d_une_partie_deja_remplacee_refusee(self):
+        oeuvre = creer_oeuvre("Marche des volontaires")
+        ancienne = creer_partie(oeuvre, "Clarinette")
+        ancienne.remplacee_par = creer_partie(oeuvre, "Clarinette")
+        ancienne.save()
+        self.proposition["oeuvres"] = [oeuvre_proposee("o1", existante=str(oeuvre.uuid))]
+        self.proposition["segments"] = [segment_propose(0, 1, remplace=str(ancienne.uuid))]
+        imp = self.import_pret()
+        self.assertIn("erreur", services.executer_validation(imp, par=None, via="web"))
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+        self.assertIn("a déjà une nouvelle version", imp.message)
+        self.assertFalse(Partie.objets_actifs.filter(oeuvre=oeuvre).exclude(pk__in=[ancienne.pk, ancienne.remplacee_par_id]).exists())
 
     def test_page_qui_ne_se_rend_pas(self):
         imp = self.import_pret()
@@ -698,17 +711,17 @@ class ValidationTests(ImportsDEssai, TestCase):
         services.verifier_rendu(pdf_partie(1), "la partie « essai »")
 
     def test_element_recu_d_une_setlist_devient_l_oeuvre(self):
+        """Vraie fonction bibliotheque.setlists.remplacer_fichier_recu (§5.4)."""
         imp = self.import_pret(source=Import.Source.APPLI)
         self.proposition["oeuvres"] = self.proposition["oeuvres"][:1]
         self.proposition["segments"] = self.proposition["segments"][:2]
         setlist = Setlist(titre="Concert", elements=[{"cle": "e1", "type": "fichier", "import": str(imp.uuid)}, {"cle": "e2", "type": "pause"}])
         setlist.save()
-        with mock.patch("bibliotheque.setlists.enregistrer_setlist") as doublure:
-            services.valider(imp, self.proposition, par=None, via="tablette")
-        donnees = doublure.call_args.args[0]
+        services.valider(imp, self.proposition, par=None, via="tablette")
         imp.refresh_from_db()
-        self.assertEqual(donnees["elements"][0], {"cle": "e1", "type": "oeuvre", "oeuvre": imp.oeuvres[0]})
-        self.assertEqual(donnees["elements"][1], {"cle": "e2", "type": "pause"})
+        setlist.refresh_from_db()
+        self.assertEqual(setlist.elements[0], {"cle": "e1", "type": "oeuvre", "oeuvre": imp.oeuvres[0]})
+        self.assertEqual(setlist.elements[1], {"cle": "e2", "type": "pause"})
 
     def test_extraction_sans_reencodage_et_ressources_reduites(self):
         contenu = pdf_ressources_partagees(6)

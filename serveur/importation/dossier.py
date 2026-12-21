@@ -17,13 +17,9 @@ worker (GET /explorer?chemin=…, en-tête X-Jeton-Interne) la liste des sous-do
 
 Les chemins échangés sont ceux du NAS, tels que la personne les connaît (« /volume1/musique/Harmonie »).
 """
-import json
 import logging
 import os
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 from pathlib import Path
 
 from django.conf import settings
@@ -221,23 +217,18 @@ def demander_exploration(chemin):
         raise ExplorationImpossible(
             "Le jeton interne manque dans la configuration : relancez l'installation (« preparer-installation »)."
         )
-    adresse = f"{settings.PARTITIONS_WORKER_URL.rstrip('/')}/explorer?{urllib.parse.urlencode({'chemin': chemin or ''})}"
-    requete = urllib.request.Request(adresse, headers={"X-Jeton-Interne": jeton, "Accept": "application/json"})
+    from exploitation import client_worker  # connexion directe au worker, jamais par un proxy
+
     try:
-        with urllib.request.urlopen(requete, timeout=15) as reponse:  # noqa: S310 - adresse interne fixe
-            return json.loads(reponse.read().decode("utf-8"))
-    except urllib.error.HTTPError as erreur:
-        try:
-            message = json.loads(erreur.read().decode("utf-8")).get("message")
-        except (ValueError, AttributeError):
-            message = None
-        if erreur.code in (400, 404) and message:
-            raise CheminRefuse(message) from None
-        raise ExplorationImpossible(
-            "Le service d'import a refusé la demande. Réessayez dans une minute ; si cela recommence, "
-            "regardez la page « État »."
-        ) from None
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+        return client_worker.explorer(chemin or "")
+    except client_worker.RefusDuWorker as erreur:
+        raise CheminRefuse(str(erreur)) from None
+    except client_worker.WorkerInjoignable as erreur:
+        if erreur.statut is not None:  # le worker a répondu, mais par un refus ou une erreur
+            raise ExplorationImpossible(
+                "Le service d'import a refusé la demande. Réessayez dans une minute ; si cela recommence, "
+                "regardez la page « État »."
+            ) from None
         raise ExplorationImpossible(
             "Le service d'import (worker) ne répond pas : il démarre peut-être. Réessayez dans une minute."
         ) from None
