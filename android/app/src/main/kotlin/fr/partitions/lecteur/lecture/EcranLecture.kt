@@ -1,19 +1,345 @@
 package fr.partitions.lecteur.lecture
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
-import fr.partitions.lecteur.ui.composants.EcranProvisoire
+import fr.partitions.lecteur.commun.ActionLecture
+import fr.partitions.lecteur.commun.CommandeLecture
+import fr.partitions.lecteur.commun.Rafraichisseur
+import fr.partitions.lecteur.commun.SourceCommande
+import fr.partitions.lecteur.pdf.PdfIllisible
+import fr.partitions.lecteur.scene.EffetsScene
+import fr.partitions.lecteur.ui.composants.Chargement
+import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+/** Les panneaux de la barre d'outils (un seul ouvert à la fois). */
+enum class Panneau { AFFICHAGE, ALLER_A, PARTIES, PAGE }
+
+/** Un éditeur plein écran ouvert depuis le panneau « Page » (répétition seulement). */
+sealed interface EditionPage {
+    data class Rognage(val partie: PartieLue, val page: PageDessinee) : EditionPage
+    data class Ordre(val partie: PartieLue, val nbPages: Int) : EditionPage
+}
 
 /**
- * Le lecteur (L4 à L11, §12.5, §12.6) : rendu par conteneur.moteurPdf, navigation du noyau, commandes
- * de conteneur.bus, calque `CalqueAnnotations(PageAffichee)` par-dessus chaque page.
+ * Ce que l'écran de lecture fait de ses mains (hors dessin) : envoyer les commandes, entrer en
+ * scène, changer de partie. Une classe ordinaire, appelée par les composables.
+ */
+class ControleurLecture(
+    val conteneur: Conteneur,
+    val session: SessionLecture,
+    val chargement: ChargementLecture,
+    val ecritures: EcrituresLecture,
+    private val portee: CoroutineScope,
+) {
+    /**
+     * Une commande de l'interface (zone tactile, balayage, bouton « ← retour ») : elle passe par le
+     * bus, comme la pédale, pour que le tourne-page minuté l'entende ; directement si personne n'écoute.
+     */
+    fun commande(action: ActionLecture, source: SourceCommande) {
+        val c = CommandeLecture(action, source)
+        if (!conteneur.bus.emettre(c)) session.appliquer(c.versNavigation())
+    }
+
+    /**
+     * Entrer en scène (proposé pour un concert du jour, ou bouton « Scène »). Les effets (barres
+     * cachées, « Ne pas déranger »…) sont ceux du module scène, qui suit `etatScene.modeScene`.
+     * INTÉGRATION : quand le contrôleur du module scène est dans le Conteneur, appeler le sien
+     * (`conteneur.scene.entrer()`, qui note aussi l'heure d'entrée et la demande d'épinglage).
+     */
+    fun entrerEnScene() {
+        // Portée de l'appli : l'entrée va jusqu'au bout même si l'écran change entre-temps.
+        conteneur.portee.launch { conteneur.etatScene.entrer() }
+    }
+
+    /** Sélecteur rapide dans une setlist : une autre partie pour ce morceau, le temps de la séance. */
+    fun lirePartieDansSetlist(oeuvre: String, partie: String) {
+        portee.launch {
+            val lue = chargement.partieSeule(partie) ?: return@launch
+            session.changerPartieDuMorceau(oeuvre, lue)
+        }
+    }
+}
+
+/**
+ * Le lecteur (L4 à L11, §12.5, §12.6) : rendu par conteneur.moteurPdf (via [RenduPages]), navigation
+ * du noyau (via [SessionLecture]), commandes de conteneur.bus, calque `CalqueAnnotations(PageAffichee)`
+ * par-dessus chaque page. Tout fonctionne sans réseau : on ne lit que la base et les fichiers de la
+ * tablette.
  *
- * PROVISOIRE (socle) : le module « lecture » remplace ce corps par le vrai écran, dans ce fichier.
+ * [rafraichisseur] : le nettoyage e-ink (celui du conteneur ; un témoin dans les tests).
  */
 @Composable
-fun EcranLecture(route: RouteLecture, navigateur: Navigateur) {
-    EcranProvisoire(titre = stringResource(R.string.lecture_titre), navigateur = navigateur)
+fun EcranLecture(
+    route: RouteLecture,
+    navigateur: Navigateur,
+    rafraichisseur: Rafraichisseur = LocalConteneur.current.rafraichisseur,
+) {
+    val conteneur = LocalConteneur.current
+    val vue = LocalView.current
+    val portee = rememberCoroutineScope()
+    val ecritures = remember(conteneur) { EcrituresLecture(conteneur) }
+    val chargement = remember(conteneur) { ChargementLecture(conteneur) }
+    val session = remember(conteneur) {
+        SessionLecture(
+            RenduPages.pour(conteneur),
+            portee,
+            RappelsLecture(
+                position = ecritures::position,
+                ouverture = ecritures::ouverture,
+                coupure = ecritures::coupure,
+                journal = conteneur::journal,
+            ),
+        )
+    }
+    val controleur = remember(session) { ControleurLecture(conteneur, session, chargement, ecritures, portee) }
+
+    // La partie lue peut changer sans quitter l'écran (sélecteur rapide, hors setlist).
+    var cible by remember { mutableStateOf(route) }
+    val reglages by conteneur.reglagesActuels.collectAsState()
+    val enScene by conteneur.etatScene.modeScene.collectAsState()
+    val etat by session.etat.collectAsState()
+    val affichage by session.affichage.collectAsState()
+    val contenu by session.contenuCourant.collectAsState()
+    val moi by remember(conteneur) { conteneur.bibliotheque.moi() }.collectAsState(null)
+    val partieAffichee = affichage?.partie?.uuid
+    val annotations by remember(partieAffichee) {
+        partieAffichee?.let { conteneur.bibliotheque.annotations(it) } ?: flowOf(emptyList())
+    }.collectAsState(emptyList())
+    val liens = remember(annotations, moi, reglages.annotationsAutreCompte) {
+        LienSaut.visibles(annotations, moi, reglages.annotationsAutreCompte)
+    }
+
+    var barreVisible by remember { mutableStateOf(!conteneur.etatScene.enScene) }
+    var panneau by remember { mutableStateOf<Panneau?>(null) }
+    var edition by remember { mutableStateOf<EditionPage?>(null) }
+    var propositionScene by rememberSaveable { mutableStateOf(true) }
+    val menusOuverts = barreVisible || panneau != null || edition != null
+    val masqueParTournage = remember { booleanArrayOf(false, false) } // [masqué par une page tournée, déjà ouvert]
+
+    // Écran toujours allumé tant qu'une partition est ouverte (§12.10), en répétition comme en scène.
+    DisposableEffect(vue) {
+        val avant = vue.keepScreenOn
+        vue.keepScreenOn = true
+        onDispose { vue.keepScreenOn = avant }
+    }
+    // En quittant : la position en attente est écrite tout de suite, plus rien n'est épinglé.
+    DisposableEffect(session) {
+        onDispose {
+            session.fermer()
+            ecritures.enregistrerPosition()
+        }
+    }
+
+    LaunchedEffect(session, reglages.modePage) { session.definirMode(reglages.modePage) }
+    LaunchedEffect(session, reglages.themeLecture) { session.definirTheme(reglages.themeLecture) }
+
+    // Le contenu : ouvert une fois (à la dernière position hors setlist, L11), puis mis à jour à chaque
+    // changement de la base (synchro, coupure enregistrée…) sans perdre la position.
+    LaunchedEffect(session, cible) {
+        var ouvert = false
+        var dernier: ContenuLecture? = null
+        chargement.contenu(cible).collect { c ->
+            when {
+                c == null -> if (!ouvert) session.introuvable()
+                c == dernier -> Unit
+                !ouvert -> {
+                    val depart = if (c is ContenuLecture.Partie && c.partie.modifiable) {
+                        c.copy(position = chargement.dernierePosition(c.partie.uuid))
+                    } else {
+                        c
+                    }
+                    session.ouvrir(depart)
+                    ouvert = true
+                }
+                else -> session.mettreAJour(c)
+            }
+            if (c != null) dernier = c
+        }
+    }
+
+    // Les commandes du tourne-page (pédale, zones, geste de tête, minuté) et de l'interface.
+    LaunchedEffect(session) {
+        conteneur.bus.commandes.collect { session.appliquer(it.versNavigation()) }
+    }
+
+    // Une page tournée : la barre s'efface, puis le nettoyage e-ink est compté (une fois par page).
+    LaunchedEffect(affichage?.numero) {
+        val a = affichage ?: return@LaunchedEffect
+        if (!a.tournee) return@LaunchedEffect
+        if (barreVisible || panneau != null) masqueParTournage[0] = true
+        barreVisible = false
+        panneau = null
+        withFrameNanos { }
+        rafraichisseur.pageTournee(vue)
+    }
+
+    // Un menu fermé par-dessus la page : nettoyage e-ink (sauf s'il s'est fermé avec la page tournée).
+    LaunchedEffect(menusOuverts) {
+        val dejaOuvert = masqueParTournage[1]
+        masqueParTournage[1] = true
+        if (menusOuverts || !dejaOuvert) return@LaunchedEffect
+        if (masqueParTournage[0]) {
+            masqueParTournage[0] = false
+            return@LaunchedEffect
+        }
+        withFrameNanos { }
+        rafraichisseur.menuFerme(vue)
+    }
+
+    // En scène : barre, panneaux et éditeurs se ferment (rien ne doit cacher la musique).
+    LaunchedEffect(enScene) {
+        if (enScene) {
+            barreVisible = false
+            panneau = null
+            edition = null
+        }
+    }
+
+    BackHandler(enabled = !enScene && (panneau != null || edition != null)) {
+        panneau = null
+        edition = null
+    }
+
+    val theme = affichage?.theme ?: reglages.themeLecture
+    val pret = etat is EtatSession.Pret && affichage != null
+    val titreEcran = stringResource(R.string.lecture_titre)
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(if (pret) Color(ThemesLecture.fond(theme)) else MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            // La taille de l'écran de lecture, connue avant la première page (rendu à cette taille).
+            .onSizeChanged { session.dimensionner(it.width, it.height) }
+            .testTag("ecran:$titreEcran"),
+    ) {
+        when (val e = etat) {
+            is EtatSession.Probleme -> EcranProbleme(e, surRevenir = { navigateur.retour() })
+            else -> {
+                val a = affichage
+                if (a == null || e !is EtatSession.Pret) {
+                    Chargement(texte = stringResource(R.string.lecture_ouverture))
+                } else {
+                    VueLecture(
+                        affichage = a,
+                        controleur = controleur,
+                        liens = liens,
+                        reglages = reglages,
+                        enScene = enScene,
+                        gestesActifs = panneau == null && edition == null,
+                        surBarre = { barreVisible = !barreVisible },
+                    )
+                }
+            }
+        }
+
+        // En haut, par-dessus la musique : la barre d'outils, et dessous, pour un concert daté
+        // d'aujourd'hui, la proposition d'entrer en scène. Elles s'effacent ensemble à la page tournée.
+        val a = affichage
+        val setlist = contenu as? ContenuLecture.Setlist
+        if (pret && a != null && edition == null && barreVisible) {
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+                BarreLecture(
+                    affichage = a,
+                    contenu = contenu,
+                    enScene = enScene,
+                    panneau = panneau,
+                    surPanneau = { panneau = if (panneau == it) null else it },
+                    surFermer = { navigateur.retour() },
+                    surScene = {
+                        panneau = null
+                        controleur.entrerEnScene()
+                    },
+                )
+                if (setlist != null && setlist.concertDuJour && !enScene && propositionScene && panneau == null) {
+                    PropositionScene(
+                        surEntrer = {
+                            propositionScene = false
+                            controleur.entrerEnScene()
+                        },
+                        surRefuser = { propositionScene = false },
+                    )
+                }
+            }
+        }
+        if (pret && a != null && panneau != null && edition == null) {
+            PanneauLecture(
+                panneau = panneau!!,
+                affichage = a,
+                controleur = controleur,
+                contenu = contenu,
+                reglages = reglages,
+                surFermer = { panneau = null },
+                surChangerPartie = { uuid ->
+                    panneau = null
+                    ecritures.enregistrerPosition()
+                    cible = RouteLecture(partie = uuid)
+                },
+                surEdition = {
+                    panneau = null
+                    edition = it
+                },
+            )
+        }
+        when (val ed = edition) {
+            is EditionPage.Rognage -> EditeurRognage(ed, controleur, surFermer = { edition = null })
+            is EditionPage.Ordre -> EditeurOrdreLecture(ed, controleur, surFermer = { edition = null })
+            null -> Unit
+        }
+
+        // Effets du mode scène (écran allumé, barres cachées, retour intercepté, sortie de scène…).
+        EffetsScene()
+    }
+}
+
+/** Ce qui empêche de lire, expliqué, avec de quoi revenir (jamais un écran blanc, jamais de plantage). */
+@Composable
+private fun EcranProbleme(probleme: EtatSession.Probleme, surRevenir: () -> Unit) {
+    val (titre, message) = when (probleme.probleme) {
+        ProblemeLecture.INTROUVABLE -> stringResource(R.string.lecture_introuvable_titre) to stringResource(R.string.lecture_introuvable_message)
+        ProblemeLecture.PAS_TELECHARGEE ->
+            stringResource(R.string.lecture_pas_telechargee_titre) to stringResource(R.string.lecture_pas_telechargee_message)
+        ProblemeLecture.ILLISIBLE -> stringResource(R.string.lecture_illisible_titre) to (probleme.detail ?: PdfIllisible.TEXTE)
+        ProblemeLecture.SETLIST_VIDE -> stringResource(R.string.lecture_setlist_vide_titre) to stringResource(R.string.lecture_setlist_vide_message)
+    }
+    EcranVide(
+        titre = titre,
+        message = message,
+        action = stringResource(R.string.lecture_revenir),
+        surAction = surRevenir,
+        modifier = Modifier.testTag("probleme-lecture"),
+    )
 }
