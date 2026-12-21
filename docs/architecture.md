@@ -470,6 +470,11 @@ vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page ver
 ### 4.5 `connecteur`
 
 `ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs.
+Différences de comportement avec triphotos, pour la règle d'or 2 : un code utilisé est **rendu expiré**
+(jamais effacé à l'échange ; la tâche de nettoyage l'efface, §3.6 e) ; les enregistrements de clients
+ne sont jamais effacés automatiquement (seul le retrait d'un accès par la personne, page
+`connecteur:connexions`, efface le jeton et, s'il n'en a plus, son client). Seules des empreintes
+SHA-256 des codes et des jetons sont gardées.
 
 ## 5. Formats JSON
 
@@ -1110,7 +1115,9 @@ Noms réservés (chaque module implémente les siens) :
   `importation:parties_oeuvre` (uuid d'œuvre) ;
 - `synchro:tablettes`, `synchro:ajouter_tablette`, `synchro:revoquer` (uuid), `synchro:installer_appli` ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
-- `connecteur:connexions` ;
+- `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
+  `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:autoriser`, `connecteur:jeton` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
 Branchement (socle) : web, connecteur et exploitation sont branchés à la racine (chaque route écrit son
@@ -1885,13 +1892,25 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
 | `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres, répertoire. |
 | `lister_imports(etat?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. |
-| `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, qualité 70, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>.jpg`) et blocs déjà lus. |
-| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page)` | Image réduite d'une page ; OCR pleine page à la demande (`source_texte: "ocr_page"`). |
+| `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
+| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
 | `manquants(utilisateur?)` | La liste « Il me manque ». |
-| `historique(depuis?, limite?)` | Historique. |
+| `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
+
+Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
+`debut`/`fin` des segments) ; un objet se désigne par son uuid (une formation aussi par son nom exact) ;
+`manquants` couvre le répertoire « actuel » et « à travailler » des formations du compte et les
+setlists à venir qui le concernent. Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
+Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
+Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`
+de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 (sur un poste de
+développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête
+`Origin` n'est ni une adresse de `PARTITIONS_ADRESSES` ni une appli Claude. Mode d'emploi :
+[`connecteur-claude.md`](connecteur-claude.md) ; essai de bout en bout : `connecteur/tests/faux_claude.py`.
 
 ## 15. Contrats partagés (`contrats/`)
 

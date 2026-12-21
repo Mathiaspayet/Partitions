@@ -1,15 +1,27 @@
 """
-Connecteur Claude (préfixes mcp, oauth/ et .well-known/, architecture §8.1 et §14).
+Adresses du connecteur Claude (architecture §8.1, §14), branchées à la racine du site :
 
-Branché à la racine : chaque route écrit son préfixe. Noms réservés déclarés dès le socle vers
-la page provisoire ; le module connecteur les remplace et ajoute mcp, .well-known/… et oauth/….
+    mcp                                        le serveur MCP (jeton OAuth seulement)
+    .well-known/oauth-protected-resource[/mcp] découverte (RFC 9728)
+    .well-known/oauth-authorization-server     découverte (RFC 8414)
+    oauth/enregistrer/, oauth/autoriser/, oauth/jeton/   étapes de la connexion OAuth 2.1
+    oauth/connexions/                          page de réglages « Connexions de Claude »
 """
 from django.urls import path
 
-from web.vues_socle import bientot
+from . import mcp, oauth, views
 
 app_name = "connecteur"
 
 urlpatterns = [
-    path("oauth/connexions/", bientot, name="connexions"),
+    path("mcp", mcp.point_mcp, name="mcp"),
+    path("mcp/", mcp.point_mcp),
+    path(".well-known/oauth-protected-resource", oauth.metadonnees_ressource),
+    path(".well-known/oauth-protected-resource/mcp", oauth.metadonnees_ressource, name="ressource"),
+    path(".well-known/oauth-authorization-server", oauth.metadonnees_serveur, name="serveur"),
+    path("oauth/enregistrer/", oauth.enregistrer, name="enregistrer"),
+    path("oauth/autoriser/", oauth.autoriser, name="autoriser"),
+    path("oauth/jeton/", oauth.jeton, name="jeton"),
+    path("oauth/connexions/", views.connexions, name="connexions"),
+    path("oauth/connexions/<int:pk>/retirer/", views.retirer, name="retirer"),
 ]

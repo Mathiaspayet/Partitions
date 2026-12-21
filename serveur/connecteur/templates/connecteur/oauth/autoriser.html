@@ -1,0 +1,25 @@
+{% extends "web/base.html" %}
+{% block titre %}Autoriser Claude{% endblock %}
+{% block classe_contenu %}conteneur contenu etroit{% endblock %}
+{% block contenu %}
+<div class="carte">
+  <h1>Autoriser Claude ?</h1>
+  <p><strong>{{ client.nom|default:"Une application" }}</strong> demande à utiliser Partitions avec le compte
+     <strong>{{ user.get_username }}</strong>.</p>
+  <p>Claude pourra <strong>lire</strong> la bibliothèque (œuvres, parties, formations, setlists, imports)
+     et regarder les en-têtes des partitions importées, en images réduites. Il pourra aussi
+     <strong>corriger</strong> les fiches, les répertoires et les setlists, et ranger les imports
+     vérifiés, avec votre accord.</p>
+  <p>Il ne pourra <strong>jamais</strong> effacer une partition, vider la corbeille, toucher aux fichiers
+     reçus, ni gérer les comptes et les tablettes. Chaque modification sera notée dans l'historique.</p>
+  <p class="discret petit">Après votre accord, vous serez renvoyé vers <strong>{{ hote }}</strong>{% if local %}
+     (Claude Code, sur cet ordinateur){% endif %}. Vous pourrez retirer cet accès à tout moment :
+     <strong>Réglages → Connexions de Claude</strong>.</p>
+  <form method="post" class="rangee">
+    {% csrf_token %}
+    {% for nom, valeur in champs.items %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
+    <button type="submit" name="decision" value="autoriser" class="bouton">{% icone "coche" %}Autoriser</button>
+    <button type="submit" name="decision" value="refuser" class="bouton secondaire">Refuser</button>
+  </form>
+</div>
+{% endblock %}
