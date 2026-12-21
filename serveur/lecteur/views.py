@@ -10,8 +10,9 @@ API JSON (session obligatoire ; jamais de redirection : 401 « session_expiree �
 - POST /lecteur/api/synchro                     même corps et même réponse que POST /api/v1/synchro
                                                 (§6.4), par la même fonction appliquer_changements().
 
-Fichiers (urls_fichiers.py, mêmes règles que l'API) : /fichiers/<sha256>.pdf et
-/fichiers/<sha256>/pages/<n>.jpg?largeur=L.
+Fichiers (urls_fichiers.py) : /fichiers/<sha256>.pdf et /fichiers/<sha256>/pages/<n>.jpg?largeur=L,
+servis par le même service que l'API des tablettes (synchro/fichiers.py), après le contrôle de la
+session.
 
 Ressources communes (sans donnée personnelle, comme les fichiers statiques) : les dessins des
 symboles (contrats/symboles) et la police des annotations (contrats/polices).
@@ -33,9 +34,10 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
-from bibliotheque import correspondance, echanges, miniatures, revisions
-from bibliotheque import http as service
+from bibliotheque import correspondance, echanges, revisions
 from bibliotheque.models import Annotation, Fichier, Lecture, Oeuvre, Partie, Profil, Setlist
+from synchro import erreurs as erreurs_api
+from synchro import fichiers as service_fichiers
 
 journal = logging.getLogger("partitions.lecteur")
 
@@ -68,10 +70,10 @@ def _controle_csrf(request):
     if getattr(request, "_dont_enforce_csrf_checks", False):
         return None  # client de test de Django sans contrôle CSRF
     if not request.headers.get("X-CSRFToken"):
-        return service.reponse_erreur("csrf_invalide")
+        return erreurs_api.reponse_erreur("csrf_invalide", cause="en-tête X-CSRFToken absent")
     refus = CsrfViewMiddleware(lambda requete: None).process_view(request, None, (), {})
     if refus is not None:
-        return service.reponse_erreur("csrf_invalide")
+        return erreurs_api.reponse_erreur("csrf_invalide", cause="jeton CSRF refusé")
     return None
 
 
@@ -92,7 +94,7 @@ def api_session(*methodes):
         @functools.wraps(vue)
         def enveloppe(request, *args, **kwargs):
             if not request.user.is_authenticated:
-                return service.reponse_erreur("session_expiree")
+                return erreurs_api.reponse_erreur("session_expiree")
             if request.method not in methodes:
                 reponse = _message(405, "Cette adresse n'accepte pas cette méthode.")
                 reponse["Allow"] = ", ".join(methodes)
@@ -106,11 +108,9 @@ def api_session(*methodes):
             except OperationalError as erreur:
                 if not _occupe(erreur):
                     raise
-                detail = service.numero_detail()
-                journal.warning("Base occupée (%s) — détail n° %s", erreur, detail)
-                reponse = service.reponse_erreur("serveur_occupe", detail=detail)
-                reponse["Retry-After"] = "5"
-                return reponse
+                return erreurs_api.reponse_erreur(
+                    "serveur_occupe", cause=f"base occupée : {erreur}", entetes={"Retry-After": "5"}, niveau=logging.WARNING
+                )
 
         # Le contrôle CSRF est fait par l'enveloppe, APRÈS celui de la session.
         return csrf_exempt(enveloppe)
@@ -157,10 +157,10 @@ def api_synchro(request):
     except ValueError:
         longueur = 0
     if longueur > echanges.TAILLE_MAX_ENVOI:
-        return service.reponse_erreur("requete_trop_grosse")
+        return erreurs_api.reponse_erreur("requete_trop_grosse")
     corps = request.body
     if len(corps) > echanges.TAILLE_MAX_ENVOI:
-        return service.reponse_erreur("requete_trop_grosse")
+        return erreurs_api.reponse_erreur("requete_trop_grosse")
     try:
         contenu = json.loads(corps.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -176,7 +176,7 @@ def api_synchro(request):
             horloge_envoi=contenu.get("horloge_envoi"),
         )
     except echanges.RequeteTropGrosse:
-        return service.reponse_erreur("requete_trop_grosse")
+        return erreurs_api.reponse_erreur("requete_trop_grosse")
     except ValueError as erreur:
         return _message(400, str(erreur))
     return _json(resultat)
@@ -185,40 +185,13 @@ def api_synchro(request):
 @api_session("GET", "HEAD")
 def fichier_pdf(request, sha256):
     """Le PDF (même service Range que l'API des tablettes, §6.1)."""
-    return service.servir_fichier(request, sha256)
+    return service_fichiers.servir_fichier(request, sha256)
 
 
 @api_session("GET", "HEAD")
 def miniature_page(request, sha256, page):
     """Miniature JPEG d'une page (0 = première), ?largeur= 200, 400, 800 ou 1600 (400 par défaut)."""
-    try:
-        largeur = int(request.GET.get("largeur", "400"))
-    except ValueError:
-        largeur = 0
-    if largeur not in miniatures.LARGEURS:
-        return _message(400, f"Largeur refusée : choisissez parmi {', '.join(map(str, miniatures.LARGEURS))}.")
-    sha256 = sha256.lower()
-    if not service.EMPREINTE.match(sha256):
-        return service.reponse_erreur("fichier_introuvable")
-    try:
-        chemin = miniatures.miniature(sha256, int(page), largeur)
-    except Fichier.DoesNotExist:
-        return service.reponse_erreur("fichier_introuvable")
-    except miniatures.PageIntrouvable as erreur:
-        return _message(404, str(erreur))
-    except Exception:
-        fichier = Fichier.objects.filter(sha256=sha256).first()
-        if fichier is not None and not fichier.chemin_absolu.exists():
-            detail = service.numero_detail()
-            journal.warning("Miniature impossible : %s introuvable — détail n° %s", fichier.chemin, detail)
-            service._planifier_verification()
-            reponse = service.reponse_erreur("fichier_indisponible", detail=detail)
-            reponse["Retry-After"] = str(service.RETRY_AFTER_INDISPONIBLE)
-            return reponse
-        raise
-    reponse = FileResponse(open(chemin, "rb"), content_type="image/jpeg")
-    reponse["Cache-Control"] = "private, max-age=86400"
-    return reponse
+    return service_fichiers.servir_miniature(request, sha256, page)
 
 
 # ---------------------------------------------------------------------------
@@ -273,7 +246,7 @@ def _erreurs():
     """Messages et actions de contrats/erreurs.json, affichés par le lecteur."""
     return {
         code: {"message": entree["message"], "action": entree.get("action", "")}
-        for code, entree in service.erreurs_contrat().items()
+        for code, entree in erreurs_api.erreurs_contrat().items()
     }
 
 

@@ -1,7 +1,7 @@
 """
 PDF et miniatures pour le lecteur web (préfixe fichiers/, architecture §8.4), espace « fichiers ».
 
-- <sha256>.pdf : le PDF, même service Range que l'API des tablettes (bibliotheque/http.py) ;
+- <sha256>.pdf : le PDF, même service Range que l'API des tablettes (synchro/fichiers.py) ;
 - <sha256>/pages/<n>.jpg?largeur=L : miniature de la page n (0 = première), L ∈ {200, 400, 800, 1600}.
 Session obligatoire : 401 JSON « session_expiree » sans session (jamais de redirection, §8.2).
 """

@@ -1,0 +1,32 @@
+{
+ "version": 1,
+ "description": "Appairage d'une tablette avec le code affiché sur le site (§6.6). Le jeton n'est donné qu'ici, une seule fois.",
+ "requete": {
+  "methode": "POST",
+  "chemin": "/api/v1/appairage",
+  "corps": {
+   "code": "K7QM-4XZP",
+   "nom": "Liseuse de Camille",
+   "modele": "Boox Note Air",
+   "version_app": "57"
+  }
+ },
+ "statut": 201,
+ "reponse": {
+  "jeton": "jeton-de-la-tablette-43-caracteres-0000000",
+  "appareil": {
+   "uuid": "00000000-0000-4000-8000-000000000001",
+   "nom": "Liseuse de Camille",
+   "perimetre": "mes_parties"
+  },
+  "utilisateur": {
+   "uuid": "00000000-0000-4000-8000-000000000002",
+   "nom_affiche": "camille"
+  },
+  "adresses": [
+   "http://192.168.1.20:8050",
+   "https://partitions.exemple.org"
+  ],
+  "epoque": "00000000-0000-4000-8000-000000000003"
+ }
+}

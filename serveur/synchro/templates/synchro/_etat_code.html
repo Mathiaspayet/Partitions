@@ -1,0 +1,20 @@
+{# Suivi de l'appairage, rechargé toutes les 3 s par htmx ; la vue répond 286 (fin du suivi) dès que le code est utilisé ou expiré. #}
+{% if etat == "utilise" %}
+<div class="alerte succes" role="status">
+  {% icone "succes" %}
+  <div>
+    <p class="sans-marge"><strong>{% if appareil %}La tablette « {{ appareil.nom }} » est reliée au NAS.{% else %}La tablette est reliée au NAS.{% endif %}</strong>
+      Sa première synchronisation commence : gardez-la allumée, appli ouverte, jusqu'à la fin.</p>
+    <p class="sans-marge"><a href="{% url 'synchro:tablettes' %}">Voir les tablettes</a></p>
+  </div>
+</div>
+{% elif etat == "expire" %}
+<div class="alerte attention" role="status">
+  {% icone "attention" %}
+  <p class="sans-marge"><strong>Ce code n'est plus valable</strong> (10 minutes passées, ou un autre code a été affiché).
+    Touchez « Afficher un autre code » pour recommencer.</p>
+</div>
+{% elif etat == "aucun" %}
+{% else %}
+<p class="attente-appairage discret" role="status"><span class="indicateur htmx-request" aria-hidden="true"></span>En attente de la tablette…</p>
+{% endif %}

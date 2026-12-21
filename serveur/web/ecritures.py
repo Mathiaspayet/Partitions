@@ -16,7 +16,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, historique
-from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Pupitre, Repertoire
 
 
 class EcritureRefusee(ValueError):

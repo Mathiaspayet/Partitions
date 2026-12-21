@@ -1,8 +1,9 @@
 """
-Service des PDF avec plages d'octets (bibliotheque/http.py, architecture §6.1), par /fichiers/<sha256>.pdf.
+Service des PDF avec plages d'octets vu depuis le lecteur web, par /fichiers/<sha256>.pdf.
 
-Mêmes règles que l'API des tablettes : 200 ou 206, 416, 404 « fichier_introuvable », 503
-« fichier_indisponible » (Retry-After, tâche « verification »), 409 « fichier_altere ».
+C'est le même service que l'API des tablettes (synchro/fichiers.py, architecture §6.1) : 200 ou 206,
+416, 404 « fichier_introuvable », 503 « fichier_indisponible » (Retry-After, tâche « verification »),
+409 « fichier_altere ». Ces tests vérifient qu'il est bien branché derrière la session du lecteur.
 """
 import hashlib
 import os
@@ -11,9 +12,9 @@ import shutil
 from django.conf import settings
 from django.test import Client, TestCase
 
-from bibliotheque import http
 from bibliotheque.models import Fichier, Historique, Tache
 from bibliotheque.tests.outils import MOT_DE_PASSE, DossiersTemporaires, creer_compte
+from synchro import erreurs, fichiers
 
 
 class ServiceFichiersTests(DossiersTemporaires, TestCase):
@@ -76,15 +77,19 @@ class ServiceFichiersTests(DossiersTemporaires, TestCase):
         self.assertEqual(self.lire(reponse), self.contenu[-50:])
 
     def test_plages_invalides_416(self):
-        for plage in (f"bytes={self.taille}-", "bytes=50-10", "bytes=0-1,5-6", "bytes=abc", "bytes=-0", "bytes=-"):
+        for plage in (f"bytes={self.taille}-", "bytes=50-10", "bytes=abc", "bytes=-0", "bytes=-"):
             with self.subTest(plage=plage):
                 reponse = self.client.get(self.url, HTTP_RANGE=plage)
                 self.assertEqual(reponse.status_code, 416)
                 self.assertEqual(reponse["Content-Range"], f"bytes */{self.taille}")
 
-    def test_unite_inconnue_ignoree(self):
-        reponse = self.client.get(self.url, HTTP_RANGE="pages=1-2")
-        self.assertEqual(reponse.status_code, 200)
+    def test_unite_inconnue_ou_plages_multiples_ignorees(self):
+        # Permis par la RFC 9110 : l'en-tête est ignoré et le fichier entier est servi.
+        for plage in ("pages=1-2", "bytes=0-1,5-6"):
+            with self.subTest(plage=plage):
+                reponse = self.client.get(self.url, HTTP_RANGE=plage)
+                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(self.lire(reponse), self.contenu)
 
     def test_if_range(self):
         etiquette = f'"{self.fichier.sha256}"'
@@ -144,9 +149,13 @@ class ServiceFichiersTests(DossiersTemporaires, TestCase):
         os.link(self.bibliotheque / ancien, self.bibliotheque / nouveau)
         os.unlink(self.bibliotheque / ancien)
         Fichier.objects.filter(pk=self.fichier.pk).update(chemin=nouveau)  # la vérification l'a retrouvé
-        ligne, flux = http._ouvrir(self.fichier)  # la ligne en mémoire a encore l'ancien chemin
+        flux, taille, ligne = fichiers.ouvrir_fichier(self.fichier.sha256)
         flux.close()
         self.assertEqual(ligne.chemin, nouveau)
+        self.assertEqual(taille, self.taille)
+        reponse = self.client.get(self.url)
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(self.lire(reponse), self.contenu)
 
     def test_fichier_altere_409_trace_une_seule_fois(self):
         chemin = self.bibliotheque / self.fichier.chemin
@@ -177,20 +186,24 @@ class ServiceFichiersTests(DossiersTemporaires, TestCase):
 
 class LirePlageTests(TestCase):
     def test_cas(self):
-        self.assertIsNone(http.lire_plage(None, 100))
-        self.assertIsNone(http.lire_plage("", 100))
-        self.assertEqual(http.lire_plage("bytes=0-0", 100), (0, 0))
-        self.assertEqual(http.lire_plage("bytes=99-", 100), (99, 99))
-        self.assertEqual(http.lire_plage("bytes=-500", 100), (0, 99))
-        self.assertEqual(http.lire_plage(" bytes = 1 - 2 ", 100), (1, 2))
-        for invalide in ("bytes=100-", "bytes=3-2", "bytes=1-2,4-5", "bytes=x-y"):
-            with self.assertRaises(ValueError):
-                http.lire_plage(invalide, 100)
-        with self.assertRaises(ValueError):
-            http.lire_plage("bytes=0-", 0)  # fichier vide : aucune plage possible
+        self.assertIsNone(fichiers.lire_plage(None, 100))
+        self.assertIsNone(fichiers.lire_plage("", 100))
+        self.assertIsNone(fichiers.lire_plage("bytes=1-2,4-5", 100))  # plusieurs plages : tout le fichier
+        self.assertEqual(fichiers.lire_plage("bytes=0-0", 100), (0, 0))
+        self.assertEqual(fichiers.lire_plage("bytes=99-", 100), (99, 99))
+        self.assertEqual(fichiers.lire_plage("bytes=-500", 100), (0, 99))
+        self.assertEqual(fichiers.lire_plage(" bytes = 1 - 2 ", 100), (1, 2))
+        for invalide in ("bytes=100-", "bytes=3-2", "bytes=x-y"):
+            with self.assertRaises(fichiers.PlageImpossible):
+                fichiers.lire_plage(invalide, 100)
+        with self.assertRaises(fichiers.PlageImpossible):
+            fichiers.lire_plage("bytes=0-", 0)  # fichier vide : aucune plage possible
 
     def test_erreurs_de_la_liste_fermee(self):
-        reponse = http.reponse_erreur("serveur_occupe")
+        reponse = erreurs.reponse_erreur("serveur_occupe")
         self.assertEqual(reponse.status_code, 503)
-        with self.assertRaises(KeyError):
-            http.reponse_erreur("code_invente")
+        with self.assertRaises(ValueError):
+            erreurs.reponse_erreur("code_invente")
+        # Le lecteur affiche aussi les refus « par changement » (§6.4) : ils sont dans la liste.
+        self.assertIn("proprietaire", erreurs.erreurs_contrat())
+        self.assertIn("session_expiree", erreurs.erreurs_contrat())

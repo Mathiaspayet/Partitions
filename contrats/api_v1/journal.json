@@ -1,0 +1,35 @@
+{
+ "version": 1,
+ "description": "Événements du journal de la tablette (500 au plus par envoi).",
+ "requete": {
+  "methode": "POST",
+  "chemin": "/api/v1/journal",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  },
+  "corps": {
+   "evenements": [
+    {
+     "quand": "2026-12-21T19:00:00Z",
+     "niveau": "info",
+     "message": "Synchro terminée",
+     "details": {
+      "objets": 12
+     }
+    },
+    {
+     "quand": "2026-12-21T19:00:00Z",
+     "niveau": "attention",
+     "message": "Fichier en attente",
+     "details": null
+    }
+   ]
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "enregistres": 2,
+  "ignores": 0
+ }
+}
