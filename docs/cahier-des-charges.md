@@ -243,8 +243,9 @@ connecteur Claude, liens de saut ; 3) le reste (défilement continu, thèmes, to
 gestes de la tête…).
 
 **Actions de Mathias**, chacune décrite pas à pas dans le guide d'installation :
-1. Avant le développement Android : choisir et acheter les tablettes et la pédale sur les
-   recommandations de Claude (section 9).
+1. Avant l'essai sur appareils réels : choisir et acheter les tablettes et la pédale sur les
+   recommandations de Claude (section 9). L'appli est développée pour les deux familles de tablettes
+   sans attendre cet achat.
 2. Créer la clé de signature de l'appli et l'enregistrer dans les secrets GitHub (et une copie dans son
    gestionnaire de mots de passe).
 3. Fusionner dans `main` ; rendre public le paquet `ghcr.io/mathiaspayet/partitions` la première fois.
@@ -301,9 +302,11 @@ gestes de la tête…).
 
 - **Dossier de la bibliothèque sur le NAS** : à choisir avec Mathias au moment de l'installation
   (un sous-dossier d'un dossier partagé).
-- **Tablettes et pédale** : pas encore achetées ; Claude donne ses recommandations **avant le
-  développement de l'appli Android** (un modèle e-ink de référence avec Android 11 ou plus, Google Play
-  et stylet ; un modèle classique ; une pédale), pour que l'essai sur appareils réels puisse se faire.
+- **Tablettes et pédale** : pas encore achetées ; Claude donne ses recommandations avec la
+  présentation du produit (un modèle e-ink de référence avec Android 11 ou plus, Google Play et stylet ;
+  un modèle classique ; une pédale), pour que l'essai sur appareils réels puisse se faire. L'appli prend
+  en charge les deux familles dès le départ (SDK Onyx derrière une interface, caméra et services Google
+  facultatifs).
 - **Gestes de la tête (T4) et tourne-page minuté (T5)** : gardés en option, construits en dernier ;
   Mathias peut décider de les retirer de la première version.
 - Évolutions possibles : suivi audio, pédales MIDI, partage avec d'autres musiciens, nettoyage
