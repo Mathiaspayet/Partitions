@@ -1,0 +1,228 @@
+"""
+Appairage (architecture §6.6) : codes (alphabet, normalisation, 10 minutes, une seule fois, un nouveau
+code annule l'ancien), limites d'essais (5 par adresse et 10 minutes -> 429 ; 20 toutes adresses ->
+codes annulés et « appairage_bloque »), preuve d'identité (vecteurs de contrats/appairage.json).
+"""
+import json
+from datetime import timedelta
+from unittest import mock
+
+from django.conf import settings
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from bibliotheque import appairage as regles
+from bibliotheque.models import Historique
+from synchro import services
+from synchro.models import Appareil, CodeAppairage, EssaiAppairage
+
+from .outils import AvecTablette, Silencieux, creer_compte, defi
+
+
+def appairer(client, code, ip="192.168.1.30", **champs):
+    return client.post(
+        reverse("api:appairage"), {"code": code, **champs}, content_type="application/json", REMOTE_ADDR=ip
+    )
+
+
+class CodesTests(Silencieux, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+
+    def test_code_tire_dans_l_alphabet_et_seule_l_empreinte_est_gardee(self):
+        code, objet = services.creer_code(self.camille)
+        self.assertEqual(len(code), 8)
+        self.assertTrue(set(code) <= set(regles.ALPHABET))
+        self.assertEqual(objet.code_empreinte, regles.empreinte(code))
+        self.assertNotIn(code, json.dumps(list(CodeAppairage.objects.values()), default=str), "Le code en clair n'est jamais gardé.")
+        self.assertAlmostEqual((objet.expire_le - timezone.now()).total_seconds(), 600, delta=5)
+
+    def test_un_nouveau_code_annule_les_codes_non_utilises_du_meme_compte(self):
+        sacha = creer_compte("sacha")
+        premier, _objet = services.creer_code(self.camille)
+        autre_compte, _objet = services.creer_code(sacha)
+        second, _objet = services.creer_code(self.camille)
+        self.assertEqual(appairer(self.client, premier).json()["erreur"], "code_expire")
+        self.assertEqual(appairer(self.client, second).status_code, 201)
+        self.assertEqual(appairer(self.client, autre_compte).status_code, 201, "Les codes de l'autre compte restent valables.")
+
+    def test_saisie_toleree(self):
+        """Minuscules, espaces et tirets d'un clavier ou d'un correcteur, O lu 0, I et L lus 1."""
+        with mock.patch.object(services, "tirer_code", return_value="01ABCD1E"):
+            services.creer_code(self.camille)
+        reponse = appairer(self.client, "o\u2011lab\u00a0cdie", nom="  Tablette   du salon  ")
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertEqual(reponse.json()["appareil"]["nom"], "Tablette du salon")
+
+    def test_code_invalide_ou_mal_forme(self):
+        services.creer_code(self.camille)
+        for saisi in ("ZZZZ-ZZZZ", "trop court", "", None, 12345678, "ABCD-EFGU"):
+            with self.subTest(saisi=saisi):
+                reponse = appairer(self.client, saisi, ip=f"10.0.0.{len(str(saisi))}")
+                self.assertEqual(reponse.status_code, 422)
+                corps = reponse.json()
+                self.assertEqual(corps["erreur"], "code_invalide")
+                self.assertTrue(corps["message"])
+                self.assertRegex(corps["detail"], r"^[0-9A-F]{4}$")
+
+    def test_code_expire_apres_dix_minutes(self):
+        code, objet = services.creer_code(self.camille)
+        CodeAppairage.objects.filter(pk=objet.pk).update(expire_le=timezone.now() - timedelta(seconds=1))
+        reponse = appairer(self.client, code)
+        self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (422, "code_expire"))
+        self.assertFalse(Appareil.objects.exists())
+
+    def test_compte_desactive(self):
+        code, _objet = services.creer_code(self.camille)
+        self.camille.is_active = False
+        self.camille.save()
+        self.assertEqual(appairer(self.client, code).json()["erreur"], "code_expire")
+
+    def test_nom_par_defaut_et_champs_bornes(self):
+        code, _objet = services.creer_code(self.camille)
+        reponse = appairer(self.client, code, nom="", modele="M" * 500, version_app="9" * 80)
+        appareil = Appareil.objects.get(uuid=reponse.json()["appareil"]["uuid"])
+        self.assertEqual(appareil.nom, f"Tablette de {self.camille.profil.nom_affiche}")
+        self.assertEqual(len(appareil.modele), 200)
+        self.assertEqual(len(appareil.version_app), 50)
+
+    def test_corps_illisible(self):
+        reponse = self.client.post(reverse("api:appairage"), "pas du json", content_type="application/json")
+        self.assertEqual(reponse.status_code, 400)
+        self.assertNotIn("erreur", reponse.json(), "Pas de code inventé hors de contrats/erreurs.json.")
+        self.assertIn("message", reponse.json())
+        liste = self.client.post(reverse("api:appairage"), "[1, 2]", content_type="application/json")
+        self.assertEqual(liste.status_code, 400)
+
+    def test_deux_tablettes_meme_code(self):
+        """Le code ne sert qu'une fois, même si deux tablettes l'envoient presque en même temps."""
+        code, _objet = services.creer_code(self.camille)
+        # La seconde tablette a lu le code « valable » juste avant que la première ne le prenne.
+        with mock.patch.object(services, "etat_code", side_effect=lambda o: "valable"):
+            self.assertEqual(appairer(self.client, code).status_code, 201)
+            seconde = appairer(self.client, code, ip="192.168.1.31")
+        self.assertEqual(seconde.json()["erreur"], "code_expire")
+        self.assertEqual(Appareil.objects.count(), 1)
+
+
+class LimitesEssaisTests(Silencieux, TestCase):
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+
+    def test_cinq_essais_rates_par_adresse_puis_429(self):
+        code, _objet = services.creer_code(self.camille)
+        for _numero in range(5):
+            self.assertEqual(appairer(self.client, "AAAA-AAAA", ip="192.168.1.50").status_code, 422)
+        bloque = appairer(self.client, code, ip="192.168.1.50")
+        self.assertEqual(bloque.status_code, 429)
+        self.assertEqual(bloque.json()["erreur"], "trop_d_essais")
+        self.assertTrue(1 <= int(bloque["Retry-After"]) <= 601)
+        # Pendant le blocage, les essais ne sont plus notés (la table ne grossit pas sous une attaque).
+        self.assertEqual(EssaiAppairage.objects.filter(ip="192.168.1.50").count(), 5)
+        # Le bon code reste utilisable depuis une autre adresse.
+        self.assertEqual(appairer(self.client, code, ip="192.168.1.51").status_code, 201)
+
+    def test_la_fenetre_de_dix_minutes_glisse(self):
+        for _numero in range(5):
+            appairer(self.client, "AAAA-AAAA", ip="192.168.1.50")
+        EssaiAppairage.objects.update(quand=timezone.now() - timedelta(minutes=11))
+        code, _objet = services.creer_code(self.camille)
+        self.assertEqual(appairer(self.client, code, ip="192.168.1.50").status_code, 201)
+
+    def test_adresse_reelle_derriere_le_proxy(self):
+        """Derrière le proxy de DSM, l'adresse comptée est celle de X-Real-IP (comptes/reseau.py)."""
+        for _numero in range(5):
+            self.client.post(
+                reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
+                REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.7",
+            )
+        self.assertEqual(set(EssaiAppairage.objects.values_list("ip", flat=True)), {"203.0.113.7"})
+        bloque = self.client.post(
+            reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
+            REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.7",
+        )
+        self.assertEqual(bloque.status_code, 429)
+        autre = self.client.post(
+            reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
+            REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.8",
+        )
+        self.assertEqual(autre.status_code, 422)
+
+    def test_vingt_echecs_toutes_adresses_annulent_les_codes(self):
+        code, _objet = services.creer_code(self.camille)
+        for numero in range(20):
+            appairer(self.client, "AAAA-AAAA", ip=f"10.1.{numero}.1")
+        self.assertEqual(Historique.objects.filter(action="appairage_bloque").count(), 1)
+        trace = Historique.objects.get(action="appairage_bloque")
+        self.assertEqual(trace.details["codes_annules"], 1)
+        self.assertEqual(appairer(self.client, code, ip="10.2.0.1").json()["erreur"], "code_expire")
+        # Les échecs suivants n'écrivent pas une ligne d'historique chacun (aucun code à annuler).
+        appairer(self.client, "AAAA-AAAA", ip="10.2.0.2")
+        self.assertEqual(Historique.objects.filter(action="appairage_bloque").count(), 1)
+
+
+class IdentiteTests(AvecTablette, TestCase):
+    def test_vecteurs_du_contrat(self):
+        """La preuve rendue par le serveur est celle de contrats/appairage.json."""
+        with open(settings.PARTITIONS_CONTRATS / "appairage.json", encoding="utf-8") as flux:
+            contrat = json.load(flux)
+        camille = creer_compte("camille")
+        for cas in contrat["preuves"]:
+            with self.subTest(cas=cas["nom"]):
+                appareil, _cree = Appareil.objects.get_or_create(
+                    jeton_empreinte=regles.empreinte(cas["entree"]["jeton"]),
+                    defaults={"utilisateur": camille, "nom": cas["nom"]},
+                )
+                self.assertEqual(appareil.jeton_empreinte, cas["attendu"]["empreinte_jeton"])
+                reponse = self.client.post(
+                    reverse("api:identite"),
+                    {"appareil": str(appareil.uuid), "defi": cas["entree"]["defi"]},
+                    content_type="application/json",
+                )
+                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(reponse.json(), {"preuve": cas["attendu"]["preuve"]})
+                self.assertEqual(reponse["Cache-Control"], "no-store")
+
+    def test_appareil_revoque(self):
+        jeton, donnees = self.appairer(creer_compte("camille"))
+        appareil = Appareil.objects.get(uuid=donnees["appareil"]["uuid"])
+        services.revoquer(appareil, par=None)
+        reponse = self.client.post(
+            reverse("api:identite"), {"appareil": str(appareil.uuid), "defi": defi()}, content_type="application/json"
+        )
+        self.assertEqual(reponse.status_code, 404, "Une tablette révoquée ne peut plus prouver qu'elle parle au bon NAS.")
+
+    def test_defis_mal_formes(self):
+        with open(settings.PARTITIONS_CONTRATS / "appairage.json", encoding="utf-8") as flux:
+            contrat = json.load(flux)
+        _jeton, donnees = self.appairer(creer_compte("camille"))
+        for cas in contrat["defis_invalides"]:
+            with self.subTest(cas=cas["nom"]):
+                reponse = self.client.post(
+                    reverse("api:identite"),
+                    {"appareil": donnees["appareil"]["uuid"], "defi": cas["entree"]},
+                    content_type="application/json",
+                )
+                self.assertEqual(reponse.status_code, 400)
+
+    def test_appareil_inconnu(self):
+        for valeur in ("pas-un-uuid", "8f0c2b1e-0000-4000-8000-000000000000", None):
+            with self.subTest(valeur=valeur):
+                reponse = self.client.post(
+                    reverse("api:identite"), {"appareil": valeur, "defi": defi()}, content_type="application/json"
+                )
+                self.assertEqual(reponse.status_code, 404)
+
+
+@override_settings(PARTITIONS_ADRESSES=["192.168.1.10:8050", "HTTPS://Partitions.Exemple.org/", "http://192.168.1.10:8050/", "ftp://x"])
+class AdressesTests(Silencieux, TestCase):
+    def test_adresses_normalisees_sans_doublon_et_filtrees(self):
+        self.assertEqual(services.adresses_tablettes(), ["http://192.168.1.10:8050", "https://partitions.exemple.org"])
+        self.assertEqual(services.adresse_locale(), "http://192.168.1.10:8050")
+
+    def test_adresse_locale_a_defaut_de_http(self):
+        self.assertEqual(services.adresse_locale(["https://partitions.exemple.org"]), "https://partitions.exemple.org")
+        self.assertEqual(services.adresse_locale([]), "")

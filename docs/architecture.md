@@ -760,31 +760,53 @@ ignorée ; vues `csrf_exempt`. Réponses JSON UTF-8 avec `Cache-Control: no-stor
 fermée `contrats/erreurs.json` (§15). Un 401 `jeton_invalide` ne fait jamais rien effacer sur la
 tablette (§12.3).
 
+Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.py`) :
+- Une requête mal formée n'a pas de code dans la liste fermée : réponse `{"message", "detail"}` sans
+  `erreur` (comme les réponses JSON de l'import, §8.2) — 400 (corps illisible, champ manquant,
+  paramètre qui n'est pas un entier positif, défi mal formé), 404 (`identite` d'un appareil inconnu,
+  page de miniature hors du PDF, adresse inconnue sous `/api/v1/`), 405 (avec `Allow`), 500 (erreur
+  imprévue ; la cause et le numéro de détail vont au journal du conteneur, jamais dans la réponse).
+  L'appli n'a rien à décider sur ces cas : c'est un défaut de l'appli ou de la requête.
+- Base occupée (SQLite verrouillé au-delà de l'attente) : 503 `serveur_occupe`, `Retry-After: 5`.
+- `HEAD` est accepté partout où `GET` l'est.
+- En-tête facultatif `X-Version-App: <versionCode>` sur chaque requête authentifiée : met à jour
+  `Appareil.version_app` (§6.7). `Appareil.vu_le` est réécrit au plus toutes les 5 minutes.
+- Le jeton, l'en-tête `Authorization` et les codes d'appairage n'apparaissent jamais dans le journal.
+
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` → `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
-| `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat`. |
-| `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2). |
-| `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4). |
+| `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
+| `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2) ; `depuis` et `limite` entiers positifs (sinon 400). La révision rendue est notée dans `Appareil.revision_vue` (sauf réinitialisation). |
+| `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4) : `{"horloge_envoi", "changements": [...]}` ; corps au-delà de 1 Mo ou plus de 200 changements → 413 `requete_trop_grosse`. |
 | `GET /api/v1/fichiers/<sha256>` | Le PDF (voir ci-dessous). |
-| `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page, L ∈ {200, 400, 800, 1600} (cache serveur). |
-| `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. |
-| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur. |
-| `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 si pas d'APK. |
-| `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté. |
-| `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413). |
+| `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page (`n` à partir de 0), L ∈ {200, 400, 800, 1600}, 400 par défaut (cache serveur). `ETag: "<sha256>-<n>-<L>"`, `Cache-Control: private, max-age=604800`, 304 sur `If-None-Match`. Largeur refusée : 400 ; page hors du PDF : 404 sans code ; empreinte inconnue : 404 `fichier_introuvable` ; PDF absent ou illisible : 503 `fichier_indisponible` et une tâche `verification`. |
+| `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. Appelle `importation.services.recevoir` (source `appli`). Taille annoncée au-delà de `PARTITIONS_TAILLE_MAX_FICHIER` + 1 Mo : 413 `fichier_trop_gros` avant lecture ; `uuid` pris par l'autre compte : 400 ; refus de l'import repris tels quels (413 `fichier_trop_gros`, 415, 400). |
+| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier. |
+| `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 `fichier_introuvable` si pas d'APK ou description incomplète. Dossier : réglage ou variable `PARTITIONS_APK`, sinon `<BASE_DIR>/apk` (`/app/apk` dans l'image). |
+| `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté, `ETag` = son SHA-256 annoncé, `Content-Disposition: attachment`. |
+| `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413 `requete_trop_grosse`) → `{"enregistres": n, "ignores": n}`. `niveau` ∈ `debug`, `info`, `attention`, `erreur` (sinon `info`) ; `message` coupé à 2 000 caractères ; `details` au-delà de 8 Ko remplacés par `{"tronque", "taille", "debut"}` ; `quand` illisible : heure de réception ; au plus 5 000 événements par appareil sur 24 h (les suivants sont ignorés et comptés). |
 
 **Service des fichiers** (`synchro/fichiers.py`, écrit à la main : Django ne gère pas `Range`).
-Réponse avec `Accept-Ranges: bytes`, `ETag: "<sha256>"`, `Content-Length`. Une seule plage `bytes=a-`
-ou `bytes=a-b` → 206 avec `Content-Range: bytes a-b/taille` ; plage invalide → 416 avec
-`Content-Range: bytes */taille` ; `If-Range` différent de l'ETag → 200 complet. Le serveur lit
+Réponse avec `Accept-Ranges: bytes`, `ETag: "<sha256>"`, `Content-Length`, `Cache-Control: private,
+no-cache`. Une seule plage `bytes=a-`, `bytes=a-b` ou `bytes=-n` (les n derniers octets) → 206 avec
+`Content-Range: bytes a-b/taille` ; plage invalide → 416 avec `Content-Range: bytes */taille` ;
+`If-Range` différent de l'ETag → 200 complet ; plusieurs plages ou une autre unité : en-tête ignoré
+(200 complet, permis par la RFC 9110) ; `If-None-Match` égal à l'ETag (ou `*`) → 304. Fonctions
+réutilisées par le lecteur web pour `/fichiers/` (avec sa session) : `servir_fichier(request, sha256)`,
+`servir_miniature(request, sha256, page)`, et le cœur `servir(request, flux, taille, etag,
+type_contenu)` ; `ouvrir_fichier(sha256)` lève `FichierIntrouvable`, `FichierIndisponible` ou
+`FichierAltere`, que `reponse_probleme_fichier(erreur)` traduit. Le serveur lit
 `Fichier.chemin` puis ouvre ; sur `FileNotFoundError`, il relit la ligne et réessaie une fois ; si le
 fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponible` avec
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
 Si `os.stat` donne une taille ou une date différentes de celles mémorisées, l'empreinte est recalculée ;
-si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord.
+si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord
+(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; si
+elle est identique, la taille et la date mémorisées sont mises à jour (et un fichier marqué `manquant`
+ou `altere` redevient `ok`, ligne `fichier_retabli`). Le service n'écrit jamais dans la bibliothèque.
 
 ### 6.2 Tirage (`GET /api/v1/synchro`)
 
@@ -976,16 +998,23 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   U+2014, U+2212 : ceux qu'un clavier ou un correcteur automatique produit), O → 0, I et L → 1 ; il doit
   rester exactement 8 caractères de l'alphabet. Seul son SHA-256 (hexadécimal minuscule de la forme
   normalisée) est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule les codes non
-  utilisés du même compte.
+  utilisés du même compte (leur `expire_le` passe à maintenant). Deux tablettes qui envoient le même
+  code en même temps : une seule l'emporte (mise à jour conditionnelle de `utilise`).
 - **Limites** : 5 essais ratés par adresse réelle (`comptes/reseau.py`) et par 10 minutes → 429
-  `trop_d_essais` ; après 20 échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont
-  annulés et une ligne `Historique` `appairage_bloque` est écrite.
+  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés) ; après 20
+  échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés (`expire_le` =
+  maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas une par
+  échec).
 - **Jeton** : `secrets.token_urlsafe(32)`, renvoyé une seule fois ; seul son SHA-256 est gardé.
 - **QR** : `partitions://appairer?v=1&code=ABCDEFGH&adresse=<url encodée>&adresse=<…>` (toutes les
   adresses de `PARTITIONS_ADRESSES`, dans l'ordre), produit côté serveur en SVG inséré dans la page
-  (bibliothèque `segno`), jamais par une URL qui contient le code. La page `synchro:ajouter_tablette`
-  affiche aussi en gros l'adresse locale et le code, et un bouton « Ouvrir dans l'appli Partitions »
-  (même lien) pour appairer l'appareil sur lequel elle est ouverte. Adresses encodées en pourcent
+  (bibliothèque `qrcode`, déjà épinglée dans `requirements.txt`, sortie `SvgPathImage`, correction M),
+  jamais par une URL qui contient le code. Le code n'est créé que par un POST (bouton « Afficher un
+  code ») ; la session ne garde que la clé du `CodeAppairage`, jamais le code. La page
+  `synchro:ajouter_tablette` affiche aussi en gros l'adresse locale (la première en `http`) et le
+  code, et un bouton « Ouvrir dans l'appli Partitions » (même lien) pour appairer l'appareil sur lequel
+  elle est ouverte ; elle suit l'appairage en rechargeant `synchro:etat_code` toutes les 3 s (htmx), qui
+  répond 286 (fin du suivi) dès que le code est utilisé ou n'est plus valable. Adresses encodées en pourcent
   (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`, hexadécimal majuscule). À la lecture : préfixe
   `partitions://appairer` sans casse (sinon `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`,
   premier `code` invalide → `code_invalide`, paramètres inconnus ignorés, adresses normalisées, sans
@@ -1013,8 +1042,15 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
 L'API v1 n'évolue que par **ajouts**. La tablette ignore les champs et les types inconnus
 (`Json { ignoreUnknownKeys = true }`, objet de type inconnu sauté). `version_app_minimale` (dans
 `GET /moi`) : en dessous, la tablette continue de lire hors ligne, suspend la synchro et affiche, hors
-scène, « Mettez à jour l'appli ». Des réponses de référence figées dans `contrats/api_v1/*.json` sont
-vérifiées par les tests Python et `noyau`.
+scène, « Mettez à jour l'appli ». `version_app` est le `versionCode` de l'appli (entier, envoyé à
+l'appairage, par `PATCH /moi` et par l'en-tête `X-Version-App`) ; `Reglage("version_app_minimale")`
+vaut 0 par défaut (pas de minimum). En dessous du minimum, le serveur répond 426
+`version_trop_ancienne` sur `GET`/`POST /api/v1/synchro` et `GET`/`POST /api/v1/imports` ; `moi`,
+`application`, les fichiers et le journal restent permis (la tablette peut se mettre à jour et
+signaler ses ennuis). Des réponses de référence figées dans `contrats/api_v1/*.json` sont vérifiées
+par les tests Python (`synchro/tests/test_contrats_api.py` : chaque réponse réelle contient toutes les
+clés de sa référence, avec le même type JSON ; des clés nouvelles sont permises) et `noyau` ; le
+tirage de référence a un objet de chaque type.
 
 ## 7. « Ma partie » et périmètre
 
@@ -1109,6 +1145,9 @@ Noms réservés (chaque module implémente les siens) :
   (uuid, POST), `importation:valider_sures` (POST), `importation:chercher_oeuvres` (`?q=`),
   `importation:parties_oeuvre` (uuid d'œuvre) ;
 - `synchro:tablettes`, `synchro:ajouter_tablette`, `synchro:revoquer` (uuid), `synchro:installer_appli` ;
+  ajoutés par le module synchro : `synchro:etat_code` (`ajouter/etat/`, fragment htmx du suivi de
+  l'appairage), `synchro:renommer` (uuid, POST), `synchro:telecharger_appli` (`installer/partitions.apk`,
+  l'APK pour la première installation, avec la session) ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.

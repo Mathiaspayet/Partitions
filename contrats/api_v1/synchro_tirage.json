@@ -1,0 +1,253 @@
+{
+ "version": 1,
+ "description": "Tirage complet (§6.2), réduit ici au premier objet de chaque type, triés par type.",
+ "requete": {
+  "methode": "GET",
+  "chemin": "/api/v1/synchro?depuis=0&limite=1000",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "revision": 75,
+  "revision_serveur": 75,
+  "seuil": 0,
+  "epoque": "00000000-0000-4000-8000-000000000003",
+  "encore": false,
+  "reinitialiser": false,
+  "objets": [
+   {
+    "type": "annotation",
+    "uuid": "a0000000-0000-4000-8000-0000000000a1",
+    "revision": 75,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "partie": "00000000-0000-4000-8000-000000000005",
+     "page": 0,
+     "type": "trait",
+     "donnees": {
+      "points": [
+       [
+        0.1,
+        0.1,
+        1.0
+       ],
+       [
+        0.2,
+        0.25,
+        0.8
+       ]
+      ],
+      "couleur": "#000000",
+      "epaisseur": 0.003,
+      "opacite": 1.0
+     },
+     "cree_le_client": "2026-12-21T19:00:00Z"
+    }
+   },
+   {
+    "type": "choix_partie",
+    "uuid": "00000000-0000-4000-8000-000000000006",
+    "revision": 71,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "oeuvre": "00000000-0000-4000-8000-000000000007",
+     "ensemble": "00000000-0000-4000-8000-000000000008",
+     "partie": "00000000-0000-4000-8000-000000000005"
+    }
+   },
+   {
+    "type": "ensemble",
+    "uuid": "00000000-0000-4000-8000-000000000008",
+    "revision": 66,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "nom": "Harmonie",
+     "type": "autre",
+     "couleur": "#1F4E79",
+     "description": "",
+     "archive": false
+    }
+   },
+   {
+    "type": "favori",
+    "uuid": "00000000-0000-4000-8000-000000000009",
+    "revision": 74,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "oeuvre": "00000000-0000-4000-8000-000000000007"
+    }
+   },
+   {
+    "type": "instrument",
+    "uuid": "00000000-0000-4000-8000-000000000010",
+    "revision": 1,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "nom": "Piccolo",
+     "famille": "bois",
+     "transposition_defaut": "ut",
+     "cle_defaut": "sol",
+     "synonymes": [
+      "flautin",
+      "flautino",
+      "kleine flote",
+      "ottavino",
+      "petite flute",
+      "pic",
+      "picc",
+      "piccolo",
+      "piccolo flute"
+     ],
+     "ordre": 10,
+     "actif": true
+    }
+   },
+   {
+    "type": "lecture",
+    "uuid": "00000000-0000-4000-8000-000000000011",
+    "revision": 72,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "partie": "00000000-0000-4000-8000-000000000005",
+     "derniere_position": 2,
+     "minutage": null
+    }
+   },
+   {
+    "type": "oeuvre",
+    "uuid": "00000000-0000-4000-8000-000000000007",
+    "revision": 68,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "titre": "Africa",
+     "sous_titre": "",
+     "compositeur": "Toto",
+     "arrangeur": "",
+     "parolier": "",
+     "genre": "",
+     "tonalite": "",
+     "tempo": "",
+     "duree_secondes": null,
+     "annee": null,
+     "editeur": "",
+     "reference": "",
+     "niveau": "",
+     "etiquettes": [],
+     "notes": ""
+    }
+   },
+   {
+    "type": "partie",
+    "uuid": "00000000-0000-4000-8000-000000000005",
+    "revision": 70,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "oeuvre": "00000000-0000-4000-8000-000000000007",
+     "type": "partie",
+     "instrument": "00000000-0000-4000-8000-000000000012",
+     "transposition": "",
+     "cle": "",
+     "pupitre": "1",
+     "tonalite": "",
+     "libelle": "",
+     "ordre": 0,
+     "pages": [],
+     "ordre_lecture": null,
+     "rognage_independant": false,
+     "remplacee_par": null,
+     "notes": "",
+     "fichier": {
+      "sha256": "d520ebe568aee00162f5800f65c54808e98c2877c20ab998523e1ec0802ec0a3",
+      "taille": 2265,
+      "nb_pages": 6
+     }
+    }
+   },
+   {
+    "type": "pupitre",
+    "uuid": "00000000-0000-4000-8000-000000000013",
+    "revision": 67,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "ensemble": "00000000-0000-4000-8000-000000000008",
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "instrument": "00000000-0000-4000-8000-000000000012",
+     "transposition": "",
+     "cle": "",
+     "pupitre": "1",
+     "principal": false
+    }
+   },
+   {
+    "type": "repertoire",
+    "uuid": "00000000-0000-4000-8000-000000000014",
+    "revision": 69,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "ensemble": "00000000-0000-4000-8000-000000000008",
+     "oeuvre": "00000000-0000-4000-8000-000000000007",
+     "statut": "actuel"
+    }
+   },
+   {
+    "type": "setlist",
+    "uuid": "00000000-0000-4000-8000-000000000015",
+    "revision": 73,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "titre": "Concert de printemps",
+     "ensemble": "00000000-0000-4000-8000-000000000008",
+     "type": "concert",
+     "date": "2027-03-20",
+     "heure": "20:30",
+     "lieu": "Salle des fêtes",
+     "notes": "",
+     "elements": [
+      {
+       "cle": "e1",
+       "type": "oeuvre",
+       "oeuvre": "00000000-0000-4000-8000-000000000007",
+       "note": "",
+       "enchainer": true
+      },
+      {
+       "cle": "e2",
+       "type": "pause",
+       "texte": "Entracte"
+      }
+     ],
+     "proprietaire": "00000000-0000-4000-8000-000000000002"
+    }
+   },
+   {
+    "type": "utilisateur",
+    "uuid": "00000000-0000-4000-8000-000000000002",
+    "revision": 65,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "nom_affiche": "camille",
+     "couleur": "#1F4E79"
+    }
+   }
+  ]
+ }
+}

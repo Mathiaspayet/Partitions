@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "description": "Version de l'appli disponible sur le NAS (mise à jour, §12.11) ; 404 « fichier_introuvable » sans APK.",
+ "requete": {
+  "methode": "GET",
+  "chemin": "/api/v1/application",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  }
+ },
+ "statut": 200,
+ "reponse": {
+  "version_code": 57,
+  "version_nom": "1.4.0",
+  "sha256": "65ba1e5791e3f719cb94bd267c16cd4d79927e49f19b17d6d6ee39e61c01defd",
+  "taille": 3004
+ }
+}
