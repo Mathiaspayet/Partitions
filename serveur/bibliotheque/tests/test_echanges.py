@@ -10,6 +10,7 @@ import json
 import uuid
 from unittest import mock
 
+from django.conf import settings
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -484,6 +485,35 @@ class EnvoiTests(TestCase):
         resultat = self.envoyer(changement)[0]
         self.assertEqual(resultat["erreur"], "objet_efface")
         self.assertNotIn("objet", resultat)
+
+    def _message_du_contrat(self, code):
+        contrat = json.loads((settings.PARTITIONS_CONTRATS / "erreurs.json").read_text(encoding="utf-8"))
+        return next(e["message"] for e in contrat["par_changement"] if e["code"] == code)
+
+    def test_parent_efface_definitivement_dit_ce_qui_s_est_passe(self):
+        """
+        Le NAS ne répond « parent_efface » que pour un parent purgé (corbeille vidée) : le message ne parle
+        pas de corbeille (elle est vide) et n'ajoute pas de précision qui le répète.
+        """
+        corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.sacha, via="web")
+        corbeille.vider_corbeille(par=self.sacha)
+        resultat = self.envoyer(self.annotation())[0]
+        self.assertEqual(resultat["erreur"], "parent_efface")
+        self.assertEqual(resultat["message"], self._message_du_contrat("parent_efface"))
+        self.assertIn("définitivement", resultat["message"])
+        self.assertNotIn("corbeille", resultat["message"])
+        rejet = Historique.objects.get(action="rejet")
+        self.assertIn(resultat["message"], rejet.resume)
+
+    def test_objet_efface_d_une_partie_purgee(self):
+        changement = {
+            "type": "partie", "uuid": nouvel_id(), "id_changement": nouvel_id(), "supprime": False,
+            "base_revision": 3, "donnees": {"pages": {"0": {"rotation": 90}}}, "base": {"pages": {"0": {"rotation": 0}}},
+        }  # fmt: skip
+        resultat = self.envoyer(changement)[0]
+        self.assertEqual(resultat["erreur"], "objet_efface")
+        self.assertEqual(resultat["message"], self._message_du_contrat("objet_efface"))
+        self.assertNotIn("corbeille", resultat["message"])
 
     def test_uuid_deterministe_verifie(self):
         bon = identifiants.uuid_favori(self.profil, self.oeuvre.uuid)

@@ -60,6 +60,12 @@ REFERENCES = {
 
 # Types qu'une tablette peut créer elle-même (§6.4.1) : les autres viennent du NAS.
 TYPES_CREES_PAR_TABLETTE = ("annotation", "favori", "choix_partie", "lecture", "setlist")
+TYPES_ECRITS_PAR_TABLETTE = (*TYPES_CREES_PAR_TABLETTE, "partie")
+
+# revision_base d'une ligne dont la base n'a plus de numéro fiable (réconciliation après une restauration,
+# §12.3 règle 8 b) : envoyée avec base_revision 0, le NAS fusionne champ par champ ; les champs modifiés
+# depuis donnees_base partent avec leur base, les autres sans base (tranchés par la date).
+REVISION_INCONNUE = 0
 
 
 def lister_fichiers():
@@ -135,7 +141,7 @@ class LigneLocale:
     uuid: str
     donnees: dict
     supprime: bool = False
-    revision_base: int = None  # dernière version serveur connue (None : jamais acquittée)
+    revision_base: int = None  # dernière version serveur connue (None : jamais acquittée ; 0 : inconnue)
     donnees_base: dict = None
     version_locale: int = 0
     version_envoyee: int = 0
@@ -175,6 +181,8 @@ class TabletteSimulee:
         self.boot = 0
         self.debut_boot = banc.horloge.maintenant
         self.effacees_localement = set()  # uuids d'annotations effacées par la personne
+        self.garde_fou = False  # le dernier tirage complet n'a rien retiré (§6.3 étape 5)
+        self.revision_restauration = 0  # compteur de la sauvegarde restaurée, publié par le NAS (§6.5)
 
     # --- horloges de la tablette ---
 
@@ -226,30 +234,62 @@ class TabletteSimulee:
 
     # --- envoi ---
 
+    @staticmethod
+    def _ecrit(type_objet, cle):
+        return type_objet != "partie" or cle in echanges.SPECS["partie"].champs
+
+    @staticmethod
+    def _page(pages, index):
+        return pages[index] if isinstance(pages, list) and index < len(pages) else {}
+
+    def _meme_contenu(self, type_objet, a, b):
+        """Même contenu pour tout ce qu'une tablette écrit ? (Pages : réglage par réglage.)"""
+        for cle in set(a) | set(b):
+            if not self._ecrit(type_objet, cle):
+                continue
+            x, y = a.get(cle), b.get(cle)
+            if cle == "pages" and (isinstance(x, list) or isinstance(y, list)):
+                for index in range(max(len(x or []), len(y or []))):
+                    if any(self._page(x, index).get(k) != self._page(y, index).get(k) for k in echanges.CLES_PAGE):
+                        return False
+            elif x != y:
+                return False
+        return True
+
     def _diff(self, ligne):
-        """Les champs modifiés depuis la version de base, et leurs valeurs de base (§12.3, règle 3)."""
+        """
+        Les champs modifiés depuis la version de base, et leurs valeurs de base (§12.3, règle 3). Base
+        de révision inconnue (REVISION_INCONNUE) : les autres champs écrits partent aussi, sans base.
+        """
         if ligne.revision_base is None or ligne.donnees_base is None:
             donnees = copy.deepcopy(ligne.donnees)
             if ligne.type == "partie":
                 donnees = {k: v for k, v in donnees.items() if k in echanges.SPECS["partie"].champs}
             return donnees, None
+        sans_base = ligne.revision_base == REVISION_INCONNUE
         donnees, base = {}, {}
         for cle, valeur in ligne.donnees.items():
-            if ligne.type == "partie" and cle not in echanges.SPECS["partie"].champs:
+            if not self._ecrit(ligne.type, cle):
                 continue
             ancienne = ligne.donnees_base.get(cle)
-            if valeur == ancienne:
-                continue
-            if cle == "pages":
+            if cle == "pages" and isinstance(valeur, list):
                 pages, pages_base = {}, {}
                 for index, page in enumerate(valeur):
-                    page_base = ancienne[index] if ancienne and index < len(ancienne) else {}
-                    changes = {k: page.get(k) for k in echanges.CLES_PAGE if page.get(k) != page_base.get(k)}
+                    page_base = self._page(ancienne, index)
+                    changes = [k for k in echanges.CLES_PAGE if page.get(k) != page_base.get(k)]
+                    envoyes = echanges.CLES_PAGE if sans_base else changes
+                    if envoyes:
+                        pages[str(index)] = {k: page.get(k) for k in envoyes}
                     if changes:
-                        pages[str(index)] = changes
                         pages_base[str(index)] = {k: page_base.get(k) for k in changes}
                 if pages:
-                    donnees["pages"], base["pages"] = pages, pages_base
+                    donnees["pages"] = pages
+                if pages_base:
+                    base["pages"] = pages_base
+                continue
+            if valeur == ancienne:
+                if sans_base:
+                    donnees[cle] = copy.deepcopy(valeur)
                 continue
             donnees[cle], base[cle] = copy.deepcopy(valeur), copy.deepcopy(ancienne)
         return donnees, base
@@ -292,10 +332,12 @@ class TabletteSimulee:
         file = self.file()
         for debut in range(0, len(file), echanges.NOMBRE_MAX_CHANGEMENTS):
             lot = file[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
-            envois = {ligne.uuid: (ligne.version_locale, ligne.donnees_base) for ligne in lot}
-            corps = aller_retour_json(
-                {"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": [self.changement(l) for l in lot]}
-            )
+            changements = [self.changement(ligne) for ligne in lot]
+            envois = {
+                ligne.uuid: (ligne.version_locale, copy.deepcopy(ligne.donnees_base), aller_retour_json(changement))
+                for ligne, changement in zip(lot, changements)
+            }
+            corps = aller_retour_json({"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": changements})
             with self.banc.horloge.active():
                 reponse = echanges.appliquer_changements(
                     corps["changements"],
@@ -314,12 +356,17 @@ class TabletteSimulee:
             resultats.extend(reponse["resultats"])
         return resultats
 
-    def _accuser(self, resultat, version_envoyee, base_envoyee):
+    def _accuser(self, resultat, version_envoyee, base_envoyee, changement):
         """Accusé de réception d'un changement (§12.3, règle 4)."""
         ligne = self.lignes.get(resultat["uuid"])
         if ligne is None:
             return
         if resultat["statut"] == echanges.STATUT_REFUSE:
+            if resultat.get("erreur") == "erreur_serveur":
+                # Panne passagère du NAS : la ligne reste en attente, même id_changement, renvoyée à la
+                # prochaine synchro ; jamais dans les rejets (une réinitialisation l'effacerait).
+                self.journal.append(f"erreur : {ligne.type} {ligne.uuid} gardé, renvoyé à la prochaine synchro")
+                return
             if (
                 resultat.get("erreur") == "objet_efface"
                 and ligne.type in TYPES_CREES_PAR_TABLETTE
@@ -348,16 +395,47 @@ class TabletteSimulee:
                 del self.lignes[ligne.uuid]
                 return
         else:
-            # Rebasage : les champs modifiés localement depuis l'ancienne base sont réappliqués.
-            locales = {
-                cle: valeur
-                for cle, valeur in ligne.donnees.items()
-                if base_envoyee is None or base_envoyee.get(cle) != valeur
-            }
-            ligne.donnees = {**copy.deepcopy(objet["donnees"]), **copy.deepcopy(locales)}
+            ligne.donnees = self._rebaser(ligne, objet["donnees"], base_envoyee, changement)
             ligne.version_envoyee = version_envoyee
         ligne.revision_base = objet["revision"]
         ligne.donnees_base = copy.deepcopy(objet["donnees"])
+
+    def _rebaser(self, ligne, serveur, base_envoyee, changement):
+        """
+        Rebasage (§12.3, règle 4) : sur la version du NAS, on ne repose que ce que la personne a changé
+        DEPUIS L'ENVOI (valeur envoyée, sinon celle de la base d'alors) ; les pages réglage par réglage.
+        """
+        envoyees = changement["donnees"]
+        resultat = copy.deepcopy(serveur)
+        for cle, locale in ligne.donnees.items():
+            if cle == "pages" and ligne.type == "partie" and isinstance(locale, list):
+                resultat["pages"] = self._rebaser_pages(
+                    locale, serveur.get("pages"), (base_envoyee or {}).get("pages"), envoyees.get("pages")
+                )
+                continue
+            a_l_envoi = envoyees[cle] if cle in envoyees else (base_envoyee or {}).get(cle)
+            if locale != a_l_envoi:
+                resultat[cle] = copy.deepcopy(locale)
+        return resultat
+
+    def _rebaser_pages(self, locales, serveur, base, envoyees):
+        serveur = serveur or []
+        pages = []
+        for index in range(max(len(serveur), len(locales))):
+            if isinstance(envoyees, dict):
+                envoyee = envoyees.get(str(index))
+            elif isinstance(envoyees, list):
+                envoyee = envoyees[index] if index < len(envoyees) else None
+            else:
+                envoyee = None
+            page = copy.deepcopy(self._page(serveur, index))
+            for cle in echanges.CLES_PAGE:
+                locale = self._page(locales, index).get(cle)
+                a_l_envoi = envoyee[cle] if envoyee is not None and cle in envoyee else self._page(base, index).get(cle)
+                if locale != a_l_envoi:
+                    page[cle] = copy.deepcopy(locale)
+            pages.append(page)
+        return pages
 
     # --- tirage ---
 
@@ -407,6 +485,7 @@ class TabletteSimulee:
             recommencer = False
             while True:
                 page = self._tirer_page(depuis, complet=True)
+                self.revision_restauration = page.get("revision_restauration") or 0  # §6.5 ; absent : 0
                 if seuil is None:
                     seuil = page["seuil"]
                 elif page["seuil"] != seuil:  # le seuil a changé : on recommence (§6.3, 4)
@@ -421,8 +500,12 @@ class TabletteSimulee:
             if not recommencer:
                 return recus, depuis, seuil
 
-    def _retirer_absents(self, presents, *, peut_garder):
-        """Retire les lignes absentes du serveur, avec le garde-fou des 50 % des parties (§6.3, 5)."""
+    def _retirer_absents(self, presents, *, peut_garder, confirme=False):
+        """
+        Retire les lignes absentes du serveur, avec le garde-fou des 50 % des parties (§6.3, 5) : s'il
+        se déclenche, rien n'est retiré et garde_fou se lève ; il retombe dès qu'un retrait a lieu
+        (tirage complet normal, ou retrait confirmé par la personne).
+        """
         a_retirer = [
             ligne.uuid
             for ligne in self.lignes.values()
@@ -430,19 +513,21 @@ class TabletteSimulee:
         ]
         parties_locales = [ligne for ligne in self.lignes.values() if ligne.type == "partie"]
         parties_retirees = [u for u in a_retirer if self.lignes[u].type == "partie"]
-        if parties_locales and len(parties_retirees) * 2 > len(parties_locales):
+        if not confirme and parties_locales and len(parties_retirees) * 2 > len(parties_locales):
             self.journal.append("garde-fou : rien n'a été retiré")
+            self.garde_fou = True
             return 0
         for identifiant in a_retirer:
             del self.lignes[identifiant]
+        self.garde_fou = False
         return len(a_retirer)
 
-    def reinitialiser(self):
+    def reinitialiser(self, *, confirme=False):
         """Réinitialisation (§6.3) : tirage complet, puis retrait de ce qui n'existe plus."""
         recus, revision, seuil = self._tirage_complet()
         for objet in recus.values():
             self._prendre(objet)
-        self._retirer_absents(set(recus), peut_garder=lambda ligne: False)
+        self._retirer_absents(set(recus), peut_garder=lambda ligne: False, confirme=confirme)
         for ligne in self.lignes.values():
             if ligne.uuid not in recus and ligne.en_attente and ligne.revision_base is not None:
                 # Gardée parce qu'en attente, mais effacée du serveur : renvoyée comme création.
@@ -453,57 +538,110 @@ class TabletteSimulee:
         self.seuil = seuil
         return 1
 
+    def _rejouer(self, ligne, revision_base, donnees_base):
+        """
+        La ligne repart (nouvelle version, nouvel id_changement) en gardant la date de sa dernière
+        modification réelle, pas celle de la réconciliation (§6.4.4).
+        """
+        if ligne.modifie_le is None:
+            self._toucher(ligne)
+        else:
+            ligne.version_locale += 1
+        ligne.revision_base = revision_base
+        ligne.donnees_base = donnees_base
+
     def reconcilier(self, epoque):
-        """Réconciliation après une restauration de la base du NAS (§12.3, règle 8)."""
+        """
+        Réconciliation après une restauration de la base du NAS (§12.3, règle 8 b ; même règle que
+        MoteurSynchro.prendreReconciliation). M = compteur de la sauvegarde restaurée, publié par le NAS
+        (0 s'il ne le publie pas) : une version acquittée en b > M a été perdue. Pour le reste, on compare
+        les contenus, jamais les révisions. Renvoie les résultats des renvois.
+        """
         recus, revision, seuil = self._tirage_complet()
+        m = self.revision_restauration
+        rejetes = {rejet.get("id_changement") for rejet in self.rejets}
         for identifiant, objet in recus.items():
             ligne = self.lignes.get(identifiant)
-            if objet["type"] not in TYPES_CREES_PAR_TABLETTE and objet["type"] != "partie":
+            if objet["type"] not in TYPES_ECRITS_PAR_TABLETTE or ligne is None:
                 self._prendre(objet, forcer=True)
                 continue
-            if ligne is None:
-                self._prendre(objet, forcer=True)
-            elif ligne.en_attente:
-                continue
-            elif ligne.revision_base is not None and ligne.revision_base > objet["revision"]:
-                # Version acquittée puis perdue par la restauration : renvoyée comme modification.
-                if self._ecrivable(ligne):
-                    ligne.donnees_base = copy.deepcopy(objet["donnees"])
-                    ligne.revision_base = objet["revision"]
-                    self._toucher(ligne)
-                else:
+            if not self._ecrivable(ligne):
+                if not ligne.en_attente:
                     self._prendre(objet, forcer=True)
-            else:
+                continue
+            perdue = ligne.revision_base is not None and ligne.revision_base > m
+            if ligne.en_attente:
+                if (
+                    perdue
+                    and ligne.donnees_base is not None
+                    and not self._meme_contenu(ligne.type, ligne.donnees_base, objet["donnees"])
+                ):
+                    if objet["revision"] <= m:  # pas retouché depuis la restauration : base = version reçue
+                        ligne.revision_base, ligne.donnees_base = objet["revision"], copy.deepcopy(objet["donnees"])
+                    else:
+                        ligne.revision_base = REVISION_INCONNUE
+                    ligne.ids.pop(ligne.version_locale, None)  # nouvel id_changement
+                continue
+            propre = ligne.ids.get(ligne.version_locale) is not None and ligne.ids[ligne.version_locale] not in rejetes
+            if self._meme_contenu(ligne.type, ligne.donnees, objet["donnees"]) or not perdue:
                 self._prendre(objet, forcer=True)
+            elif objet["revision"] <= m:
+                # La version acquittée (donnees_base), pas un changement refusé depuis (gardé dans les rejets).
+                if ligne.donnees_base is not None:
+                    ligne.donnees = copy.deepcopy(ligne.donnees_base)
+                self._rejouer(ligne, objet["revision"], copy.deepcopy(objet["donnees"]))
+            elif propre:
+                # Dernière version acceptée de CETTE tablette, et le NAS a autre chose : elle repart.
+                self._rejouer(ligne, REVISION_INCONNUE, copy.deepcopy(ligne.donnees))
+            else:
+                self._prendre(objet, forcer=True)  # version tirée d'un autre appareil : celle du NAS fait foi
         for ligne in list(self.lignes.values()):
             if ligne.uuid in recus or ligne.supprime:
                 continue
             if ligne.type in TYPES_CREES_PAR_TABLETTE and self._ecrivable(ligne):
                 # Absente du serveur : renvoyée comme création (base_revision null, nouvel id).
-                ligne.revision_base = None
-                ligne.donnees_base = None
-                self._toucher(ligne)
-        self.envoyer()
+                self._rejouer(ligne, None, None)
+        resultats = self.envoyer()
         self._retirer_absents(set(recus), peut_garder=lambda ligne: ligne.type in TYPES_CREES_PAR_TABLETTE and self._ecrivable(ligne))
         self.curseur = revision
         self.seuil = seuil
         self.epoque = epoque
+        return resultats
 
     def _ecrivable(self, ligne):
         return ligne.type == "setlist" or ligne.auteur in (None, self.profil)
 
     # --- cycle complet ---
 
-    def synchroniser(self):
-        """GET /moi (époque), envoi de la file, tirage jusqu'au bout (§12.3, règle 2)."""
+    def _debut(self):
+        """GET /moi (époque) et réconciliation si elle a changé ; renvoie les résultats des renvois."""
         with self.banc.horloge.active():
             epoque = Reglage.lire(Reglage.EPOQUE)
             revision_serveur = revisions.valeur_actuelle()
+        resultats = []
         if self.epoque is not None and (epoque != self.epoque or revision_serveur < self.curseur):
-            self.reconcilier(epoque)
+            resultats = self.reconcilier(epoque)
         self.epoque = epoque
-        resultats = self.envoyer()
+        return resultats
+
+    def synchroniser(self):
+        """GET /moi (époque), envoi de la file, tirage jusqu'au bout (§12.3, règle 2)."""
+        resultats = self._debut()
+        resultats += self.envoyer()
         self.tirer()
+        return resultats
+
+    def confirmer_retrait(self):
+        """
+        Bouton du garde-fou (§6.3, 5) : envoi de la file, puis tirage complet qui retire cette fois ce qui
+        n'existe plus sur le NAS, même au-delà de la moitié des parties. Rien sans garde-fou levé.
+        """
+        if not self.garde_fou:
+            return []
+        resultats = self._debut()
+        resultats += self.envoyer()
+        if self.garde_fou:
+            self.reinitialiser(confirme=True)
         return resultats
 
 
@@ -525,6 +663,7 @@ class Banc:
         self.marques = {}
         self.sauvegarde = None
         self.dernier_tirage = None
+        self.pannes = 0  # changements que le NAS refusera encore en « erreur_serveur » (étape « panne »)
 
     # --- état initial ---
 
@@ -627,12 +766,39 @@ class Banc:
 
     def executer(self):
         self.charger()
-        for numero, etape in enumerate(self.scenario.get("etapes", []), start=1):
-            with self.cas.subTest(etape=numero, action=etape.get("action")):
-                self.executer_etape(etape)
+        with self._pannes_possibles():
+            for numero, etape in enumerate(self.scenario.get("etapes", []), start=1):
+                with self.cas.subTest(etape=numero, action=etape.get("action")):
+                    self.executer_etape(etape)
         self.verifier_final(self.scenario.get("attendu_final", {}))
         if self.tablettes:
             self.verifier_aucune_annotation_perdue()
+
+    @contextlib.contextmanager
+    def _pannes_possibles(self):
+        """
+        Étape « panne » : les N changements suivants (création ou modification) lèvent une erreur
+        imprévue dans le vrai echanges.py, qui répond « refuse » « erreur_serveur » et l'écrit dans le
+        journal des erreurs (capté ici pour ne pas salir la sortie des tests).
+        """
+        if not any(etape.get("action") == "panne" for etape in self.scenario.get("etapes", [])):
+            yield
+            return
+        banc = self
+
+        def en_panne(fonction):
+            def remplacante(*args, **kwargs):
+                if banc.pannes > 0:
+                    banc.pannes -= 1
+                    raise RuntimeError("panne simulée par le banc")
+                return fonction(*args, **kwargs)
+
+            return remplacante
+
+        with mock.patch.object(echanges, "_creer", en_panne(echanges._creer)), mock.patch.object(
+            echanges, "_modifier", en_panne(echanges._modifier)
+        ), self.cas.assertLogs("partitions.synchro", "ERROR"):
+            yield
 
     def _objet(self, etape):
         modele = MODELES_PAR_TYPE[etape["type"]]
@@ -689,6 +855,8 @@ class Banc:
                     self._objet({"type": "partie", "uuid": etape["uuid"]}), fichier, par=compte, via="web",
                     uuid=etape.get("nouvel_uuid"),
                 )
+        elif action == "panne":
+            self.pannes = etape["nombre"]
         elif action == "sauvegarder":
             self.sauvegarde = self._sauvegarder()
         elif action == "restaurer_sauvegarde":
@@ -870,6 +1038,9 @@ class Banc:
             tablette.tirer()
         elif action == "redemarrer":
             tablette.redemarrer()
+        elif action == "confirmer_retrait":
+            resultats = tablette.confirmer_retrait()
+            self._verifier_resultats_tablette(resultats, etape.get("attendu", {}))
         elif action == "verifier":
             self.verifier_tablette(tablette, etape)
         else:  # pragma: no cover
@@ -907,6 +1078,8 @@ class Banc:
             self.cas.assertTrue(any(etape["journal_contient"] in ligne for ligne in tablette.journal), tablette.journal)
         if "curseur" in etape:
             self.cas.assertEqual(tablette.curseur, revisions.valeur_actuelle() if etape["curseur"] == "serveur" else etape["curseur"])
+        if "garde_fou" in etape:
+            self.cas.assertEqual(tablette.garde_fou, etape["garde_fou"], tablette.journal)
 
     # --- vérifications finales ---
 

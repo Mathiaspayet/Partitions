@@ -47,6 +47,9 @@ class ServeurSimule(var maintenant: Instant) {
     val historique = ArrayList<Trace>()
     private var sauvegarde: Triple<List<Objet>, Long, Long>? = null
 
+    /** Changements (création ou modification) que le NAS refusera encore en « erreur_serveur » (panne passagère). */
+    var pannes = 0
+
     companion object {
         val CLES_PAGE = listOf("rotation", "rognage", "coupure")
         val PAGE_VIERGE = buildJsonObject {
@@ -244,6 +247,17 @@ class ServeurSimule(var maintenant: Instant) {
         historique.add(Trace("vider_corbeille", null, "", null, "web"))
     }
 
+    // --- écriture faite sur le site web (setlists.enregistrer_setlist) ---
+
+    fun ecrire(uuid: String, donnees: JsonObject) {
+        val o = objets.getValue(uuid)
+        val avant = o.donnees
+        o.donnees = JsonObject(o.donnees + donnees)
+        if (OutilsJson.egaux(avant, o.donnees)) return
+        sauver(o, maintenant)
+        historique.add(Trace("modifier", uuid, "{\"avant\": $avant, \"apres\": ${o.donnees}}", null, "web"))
+    }
+
     // --- sauvegarde et restauration de la base (§6.5) ---
 
     fun sauvegarder() {
@@ -300,10 +314,16 @@ class ServeurSimule(var maintenant: Instant) {
             if (!spec.champs.containsAll(donnees.keys)) throw Refus("changement_invalide", "champ")
             val ligne = objets[uuid]?.takeIf { it.type == type }
             if (ligne != null && spec.proprietaire != null && ref(ligne, spec.proprietaire) != ctx.profil) throw Refus("proprietaire")
+            val idempotent = ligne != null &&
+                (ligne.dernierChangement == id || type == "setlist" && historique.any { it.objetUuid == uuid && it.details.contains(id) })
+            if (!idempotent && pannes > 0) {
+                // Panne passagère (exception imprévue dans echanges._traiter) : refusé sans trace dans l'historique.
+                pannes--
+                return resultat(uuid, id, "refuse", "erreur_serveur", "Le serveur n'a pas pu enregistrer cette modification. (détail n° 0000)")
+            }
             val (statut, message) = when {
                 ligne == null -> creer(ch, type!!, uuid, id, spec, ctx)
-                ligne.dernierChangement == id -> "applique" to ""
-                type == "setlist" && historique.any { it.objetUuid == uuid && it.details.contains(id) } -> "applique" to ""
+                idempotent -> "applique" to ""
                 else -> modifier(ligne, ch, spec, ctx)
             }
             return resultat(uuid, id, statut, null, message)
@@ -491,9 +511,21 @@ class ServeurSimule(var maintenant: Instant) {
         var copie: String? = null
         if (type == "setlist" && (perdues.isNotEmpty() || gagnees.isNotEmpty())) copie = copierSetlistPerdante(o, instantane, unites, perdues.isNotEmpty(), id, ctx)
         if (estConflit || gagnees.isNotEmpty() || serveurPerdant) {
-            historique.add(Trace("conflit", o.uuid, "{\"id_changement\": \"$id\", \"copie\": ${copie?.let { "\"$it\"" } ?: "null"}}", ctx.appareil, ctx.via))
+            // Les deux versions sont notées dans le détail, comme echanges._tracer_conflit.
+            historique.add(
+                Trace("conflit", o.uuid, "{\"id_changement\": \"$id\", \"copie\": ${copie?.let { "\"$it\"" } ?: "null"}, \"serveur\": $instantane, \"recu\": $donnees}", ctx.appareil, ctx.via),
+            )
         }
-        return (if (estConflit) "conflit" else "applique") to (if (estConflit || gagnees.isNotEmpty()) "Conflit résolu par la règle de fusion." else "")
+        val titreCopie = copie?.let { texte(objets[it]?.donnees?.get("titre")) }
+        val message = when {
+            perteTotale -> "Cette annotation avait été effacée entre-temps : la modification n'a pas été gardée."
+            suppressionRefusee -> "Cet élément a été modifié ailleurs entre-temps : il n'a pas été supprimé."
+            titreCopie != null && perdues.isNotEmpty() -> "Une version plus récente était déjà sur le NAS ; la vôtre est gardée dans la setlist « $titreCopie »."
+            titreCopie != null -> "Votre version a été gardée ; l'autre est gardée dans la setlist « $titreCopie »."
+            perdues.isNotEmpty() -> "Une version plus récente était déjà sur le NAS : elle a été gardée."
+            else -> ""
+        }
+        return (if (estConflit) "conflit" else "applique") to message
     }
 
     private fun copierSetlistPerdante(o: Objet, instantane: JsonObject, unites: List<Unite>, tabletteAPerdu: Boolean, id: String, ctx: Contexte): String {

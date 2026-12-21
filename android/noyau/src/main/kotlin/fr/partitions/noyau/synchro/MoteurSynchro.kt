@@ -77,6 +77,20 @@ class MoteurSynchro(
         const val CHANGEMENTS_PAR_LOT = 200
         const val OCTETS_PAR_LOT = 900_000 // sous la limite de 1 Mo du NAS, enveloppe comprise
         const val GARDE_FOU = "garde-fou : le NAS a beaucoup moins de partitions que la tablette, rien n'a été retiré"
+
+        /** Texte du bandeau du garde-fou (§6.3 étape 5), affiché hors scène avec le bouton qui appelle [confirmerRetrait]. */
+        const val TEXTE_GARDE_FOU = "Le NAS a beaucoup moins de partitions que la tablette : rien n'a été retiré."
+
+        /**
+         * `revisionBase` d'une ligne dont la base n'a plus de numéro fiable (réconciliation après une
+         * restauration du NAS, §12.3 règle 8 b) : elle part avec `base_revision: 0`, donc le NAS fusionne
+         * champ par champ ; les champs modifiés depuis `donneesBase` partent avec leur base, les autres
+         * sans base (tranchés par la date, §6.4.3 étape 6). Le NAS ne donne jamais la révision 0.
+         */
+        const val REVISION_INCONNUE = 0L
+
+        /** Refus d'une panne passagère du NAS : le changement est gardé et renvoyé (contrats/erreurs.json). */
+        const val ERREUR_SERVEUR = "erreur_serveur"
     }
 
     private class Interrompue : Exception()
@@ -147,36 +161,57 @@ class MoteurSynchro(
     fun enAttenteDAutres(): Map<String, Int> =
         depot.lignesEnAttente().filter { !ecrivable(it) }.groupingBy { it.auteur ?: "" }.eachCount()
 
-    /** Les champs modifiés depuis la version de base, et leurs valeurs de base (création : base = null). */
+    /** Champ qu'une tablette écrit (§6.4.1) : tous, sauf pour une partie. */
+    private fun ecrit(type: String, cle: String) = type != TypesObjet.PARTIE || cle in TypesObjet.CHAMPS_PARTIE_ECRITS
+
+    private fun page(pages: JsonElement?, index: Int): JsonObject = (pages as? JsonArray)?.getOrNull(index) as? JsonObject ?: JsonObject(emptyMap())
+
+    /** Même contenu pour tout ce qu'une tablette écrit ? (Pages : réglage par réglage, comme le NAS les fusionne.) */
+    private fun memeContenu(type: String, a: JsonObject, b: JsonObject): Boolean = (a.keys + b.keys).filter { ecrit(type, it) }.all { cle ->
+        val x = a[cle]
+        val y = b[cle]
+        if (cle == "pages" && (x is JsonArray || y is JsonArray)) {
+            val n = max((x as? JsonArray)?.size ?: 0, (y as? JsonArray)?.size ?: 0)
+            (0 until n).all { i -> TypesObjet.CLES_PAGE.all { k -> OutilsJson.egaux(page(x, i)[k], page(y, i)[k]) } }
+        } else {
+            OutilsJson.egaux(x, y)
+        }
+    }
+
+    /**
+     * Les champs modifiés depuis la version de base, et leurs valeurs de base (création : base = null).
+     * Base de révision inconnue ([REVISION_INCONNUE], après une restauration du NAS) : les autres champs
+     * écrits partent aussi, sans base, pour que le NAS les tranche par la date au lieu de les ignorer.
+     */
     private fun difference(ligne: LigneLocale): Pair<JsonObject, JsonObject?> {
-        fun ecrit(cle: String) = ligne.type != TypesObjet.PARTIE || cle in TypesObjet.CHAMPS_PARTIE_ECRITS
         val base = ligne.donneesBase
         if (ligne.revisionBase == null || base == null) {
-            return JsonObject(ligne.donnees.filterKeys { ecrit(it) }) to null
+            return JsonObject(ligne.donnees.filterKeys { ecrit(ligne.type, it) }) to null
         }
+        val sansBase = ligne.revisionBase == REVISION_INCONNUE
         val donnees = LinkedHashMap<String, JsonElement>()
         val valeursBase = LinkedHashMap<String, JsonElement>()
         for ((cle, valeur) in ligne.donnees) {
-            if (!ecrit(cle)) continue
+            if (!ecrit(ligne.type, cle)) continue
             val ancienne = base[cle] ?: JsonNull
-            if (OutilsJson.egaux(valeur, ancienne)) continue
             if (cle == "pages" && valeur is JsonArray) {
-                val anciennes = ancienne as? JsonArray
                 val pages = LinkedHashMap<String, JsonElement>()
                 val pagesBase = LinkedHashMap<String, JsonElement>()
-                valeur.forEachIndexed { index, page ->
-                    val p = page as? JsonObject ?: JsonObject(emptyMap())
-                    val pb = anciennes?.getOrNull(index) as? JsonObject ?: JsonObject(emptyMap())
+                valeur.forEachIndexed { index, element ->
+                    val p = element as? JsonObject ?: JsonObject(emptyMap())
+                    val pb = page(ancienne, index)
                     val changes = TypesObjet.CLES_PAGE.filter { !OutilsJson.egaux(p[it], pb[it]) }
-                    if (changes.isNotEmpty()) {
-                        pages[index.toString()] = JsonObject(changes.associateWith { p[it] ?: JsonNull })
-                        pagesBase[index.toString()] = JsonObject(changes.associateWith { pb[it] ?: JsonNull })
-                    }
+                    // Base inconnue : toute la page part (une page à moitié sans base est tranchée par la date).
+                    val envoyes = if (sansBase) TypesObjet.CLES_PAGE else changes
+                    if (envoyes.isNotEmpty()) pages[index.toString()] = JsonObject(envoyes.associateWith { p[it] ?: JsonNull })
+                    if (changes.isNotEmpty()) pagesBase[index.toString()] = JsonObject(changes.associateWith { pb[it] ?: JsonNull })
                 }
-                if (pages.isNotEmpty()) {
-                    donnees["pages"] = JsonObject(pages)
-                    valeursBase["pages"] = JsonObject(pagesBase)
-                }
+                if (pages.isNotEmpty()) donnees["pages"] = JsonObject(pages)
+                if (pagesBase.isNotEmpty()) valeursBase["pages"] = JsonObject(pagesBase)
+                continue
+            }
+            if (OutilsJson.egaux(valeur, ancienne)) {
+                if (sansBase) donnees[cle] = valeur
                 continue
             }
             donnees[cle] = valeur
@@ -270,6 +305,17 @@ class MoteurSynchro(
     private fun accuser(resultat: ResultatChangement, versionEnvoyee: Long, baseEnvoyee: JsonObject?, changement: Changement) {
         val ligne = depot.ligne(resultat.uuid) ?: return
         if (resultat.statut == Statuts.REFUSE) {
+            if (resultat.erreur == ERREUR_SERVEUR) {
+                // Panne passagère du NAS (§6.4.3) : rien n'est enregistré là-bas. Le changement reste en
+                // attente, avec le même id_changement (le NAS le reconnaîtra s'il l'avait écrit malgré
+                // tout), et repart à la prochaine synchro, comme le promet contrats/erreurs.json. Il ne va
+                // pas dans les rejets : une réinitialisation l'effacerait alors de la tablette.
+                depot.journal(
+                    "erreur",
+                    "Le NAS n'a pas pu enregistrer ${ligne.type} ${ligne.uuid} (${resultat.message}) : gardé sur la tablette, renvoyé à la prochaine synchro.",
+                )
+                return
+            }
             if (resultat.erreur == "objet_efface" && ligne.type in TypesObjet.CREES_PAR_TABLETTE && ecrivable(ligne) && ligne.revisionBase != null) {
                 // Modification d'un objet effacé du NAS : la ligne repart en entier comme une création.
                 depot.ecrire(ligne.copy(revisionBase = null, donneesBase = null, idChangement = null, idVersion = null))
@@ -297,11 +343,50 @@ class MoteurSynchro(
             }
             ligne.copy(donnees = objet.donnees, supprime = false, versionEnvoyee = versionEnvoyee)
         } else {
-            // Rebasage : les champs modifiés localement depuis l'envoi sont réappliqués sur la version du NAS.
-            val locales = ligne.donnees.filter { (cle, valeur) -> baseEnvoyee == null || !OutilsJson.egaux(baseEnvoyee[cle], valeur) }
-            ligne.copy(donnees = JsonObject(objet.donnees + locales), versionEnvoyee = versionEnvoyee)
+            ligne.copy(donnees = rebaser(ligne, objet.donnees, baseEnvoyee, changement), versionEnvoyee = versionEnvoyee)
         }
         depot.ecrire(nouvelle.copy(revisionBase = objet.revision, donneesBase = objet.donnees))
+    }
+
+    /**
+     * Rebasage (§12.3 règle 4) : la personne a modifié la ligne pendant l'aller-retour de l'envoi. On part
+     * de la version du NAS et on y repose seulement ce qu'elle a changé DEPUIS L'ENVOI : un champ envoyé qui
+     * a perdu un conflit n'est pas reposé (il défairait la version gagnante sans trace), et les pages se
+     * reposent réglage par réglage, comme le NAS les fusionne (le réglage d'une page posé par un autre
+     * appareil reste). La valeur au moment de l'envoi est celle envoyée, sinon celle de la base d'alors.
+     */
+    private fun rebaser(ligne: LigneLocale, serveur: JsonObject, baseEnvoyee: JsonObject?, changement: Changement): JsonObject {
+        val envoyees = changement.donnees
+        val resultat = LinkedHashMap(serveur)
+        for ((cle, locale) in ligne.donnees) {
+            if (cle == "pages" && ligne.type == TypesObjet.PARTIE && locale is JsonArray) {
+                resultat["pages"] = rebaserPages(locale, serveur["pages"], baseEnvoyee?.get("pages"), envoyees["pages"])
+                continue
+            }
+            val aLEnvoi = if (cle in envoyees) envoyees[cle] else baseEnvoyee?.get(cle)
+            if (!OutilsJson.egaux(locale, aLEnvoi)) resultat[cle] = locale
+        }
+        return JsonObject(resultat)
+    }
+
+    private fun rebaserPages(locales: JsonArray, serveur: JsonElement?, base: JsonElement?, envoyees: JsonElement?): JsonArray {
+        val pagesServeur = serveur as? JsonArray ?: JsonArray(emptyList())
+        return JsonArray(
+            (0 until max(pagesServeur.size, locales.size)).map { i ->
+                val envoyee = when (envoyees) { // pages envoyées : {"2": {...}} (modification) ou tableau (création)
+                    is JsonObject -> envoyees[i.toString()] as? JsonObject
+                    is JsonArray -> envoyees.getOrNull(i) as? JsonObject
+                    else -> null
+                }
+                val p = LinkedHashMap(page(pagesServeur, i))
+                for (k in TypesObjet.CLES_PAGE) {
+                    val locale = page(locales, i)[k]
+                    val aLEnvoi = if (envoyee != null && k in envoyee) envoyee[k] else page(base, i)[k]
+                    if (!OutilsJson.egaux(locale, aLEnvoi)) p[k] = locale ?: JsonNull
+                }
+                JsonObject(p)
+            },
+        )
     }
 
     // ------------------------------------------------------------------------------------------
@@ -328,24 +413,65 @@ class MoteurSynchro(
         )
     }
 
-    /** Une ligne reçue pendant une réconciliation (§12.3 règle 8 a et b). */
-    private fun prendreReconciliation(objet: ObjetSynchro) {
+    /**
+     * Une ligne reçue pendant une réconciliation (§12.3 règle 8 a et b), pour une ligne que la tablette
+     * peut écrire. M = compteur de la sauvegarde restaurée (`revision_restauration`, §6.5 ; 0 si le NAS ne
+     * le publie pas) : une version acquittée avec une révision b ≤ M est dans la sauvegarde, une version
+     * b > M a été perdue par la restauration. Pour le reste on compare les CONTENUS, jamais b et la
+     * révision reçue r : un NAS restauré sans ce correctif redonne des numéros déjà vus par la tablette.
+     *
+     * - même contenu que le NAS : la ligne prend la version reçue ;
+     * - b ≤ M : la version de la tablette est dans la sauvegarde (le NAS a elle ou une suite) : prise ;
+     * - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée en b
+     *   comme modification, base = la version reçue, appliqué sans conflit ;
+     * - sinon, si c'est la dernière version que CETTE tablette a fait accepter : renvoi avec une base de
+     *   révision inconnue, daté de sa vraie modification : le NAS tranche champ par champ par la date,
+     *   trace le conflit et garde la version perdante (copie « (version de …) » pour une setlist) ;
+     * - sinon (version tirée d'un autre appareil, sans date sûre) : celle du NAS est prise.
+     *
+     * Une ligne en attente garde sa base si le NAS l'a encore, ou si b ≤ M ; sinon sa base devient la
+     * version reçue (r ≤ M) ou une base de révision inconnue. Rien n'est écrasé ni défait en silence.
+     */
+    private fun prendreReconciliation(objet: ObjetSynchro, m: Long, rejetes: Set<String?>) {
         val ligne = depot.ligne(objet.uuid)
-        val base = ligne?.revisionBase
-        when {
-            objet.type !in TypesObjet.CREES_PAR_TABLETTE && objet.type != TypesObjet.PARTIE -> prendre(objet, forcer = true)
-            ligne == null -> prendre(objet, forcer = true)
-            ligne.enAttente -> Unit
-            base != null && base > objet.revision -> {
-                // Version acquittée puis perdue par la restauration : renvoyée comme modification.
-                if (ecrivable(ligne)) {
-                    depot.ecrire(toucher(ligne.copy(donneesBase = objet.donnees, revisionBase = objet.revision)))
-                } else {
-                    prendre(objet, forcer = true)
-                }
+        if (objet.type !in TypesObjet.ECRITS_PAR_TABLETTE || ligne == null || (!ecrivable(ligne) && !ligne.enAttente)) {
+            prendre(objet, forcer = true)
+            return
+        }
+        if (!ecrivable(ligne)) return // changement en attente d'un autre compte : gardé tel quel (règle 9)
+        val b = ligne.revisionBase
+        val perdue = b != null && b > m // version acquittée après la sauvegarde restaurée
+        if (ligne.enAttente) {
+            val base = ligne.donneesBase
+            if (b == null || base == null || memeContenu(ligne.type, base, objet.donnees) || !perdue) return
+            val nouvelle = if (objet.revision <= m) {
+                ligne.copy(revisionBase = objet.revision, donneesBase = objet.donnees)
+            } else {
+                ligne.copy(revisionBase = REVISION_INCONNUE)
             }
+            depot.ecrire(nouvelle.copy(idChangement = null, idVersion = null))
+            return
+        }
+        val propre = ligne.idChangement != null && ligne.idChangement !in rejetes
+        when {
+            memeContenu(ligne.type, ligne.donnees, objet.donnees) || !perdue -> prendre(objet, forcer = true)
+            // La version acquittée (donneesBase), pas un changement refusé depuis, qui reste dans les rejets.
+            objet.revision <= m -> depot.ecrire(rejouer(ligne.copy(donnees = ligne.donneesBase ?: ligne.donnees), objet.revision, objet.donnees))
+            propre -> depot.ecrire(rejouer(ligne, revisionBase = REVISION_INCONNUE, donneesBase = ligne.donnees))
             else -> prendre(objet, forcer = true)
         }
+    }
+
+    /**
+     * La ligne repart vers le NAS (nouvelle version locale, nouvel id_changement) en gardant la date de sa
+     * dernière modification réelle (§6.4.4), pas celle de la réconciliation : sinon une vieille version
+     * battrait une retouche faite sur le site après la restauration.
+     */
+    private fun rejouer(ligne: LigneLocale, revisionBase: Long?, donneesBase: JsonObject?): LigneLocale {
+        val datee = if (ligne.modifieLe != null) ligne else toucher(ligne).copy(versionLocale = ligne.versionLocale)
+        return datee.copy(
+            versionLocale = ligne.versionLocale + 1, revisionBase = revisionBase, donneesBase = donneesBase, idChangement = null, idVersion = null,
+        )
     }
 
     private fun tirer() {
@@ -375,8 +501,11 @@ class MoteurSynchro(
         depot.ecrireEtat(depot.etat().copy(modeComplet = mode, depuisComplet = 0, seuilComplet = null, epoqueCible = epoqueCible))
     }
 
-    /** Tirage complet page après page (reprise possible après une coupure), puis fin du mode complet. */
-    private fun continuerComplet() {
+    /**
+     * Tirage complet page après page (reprise possible après une coupure), puis fin du mode complet.
+     * Renvoie les résultats des changements renvoyés par une réconciliation.
+     */
+    private fun continuerComplet(): List<ResultatChangement> {
         while (true) {
             if (modeScene()) throw Interrompue()
             val etat = depot.etat()
@@ -391,34 +520,49 @@ class MoteurSynchro(
             }
             depot.transaction {
                 depot.ajouterVus(page.objets.map { it.uuid })
+                val rejetes = if (etat.modeComplet == ModesComplets.RECONCILIATION) depot.rejets().map { it.idChangement }.toSet() else emptySet()
                 for (objet in page.objets) {
-                    if (etat.modeComplet == ModesComplets.RECONCILIATION) prendreReconciliation(objet) else prendre(objet)
+                    if (etat.modeComplet == ModesComplets.RECONCILIATION) {
+                        prendreReconciliation(objet, page.revisionRestauration ?: 0, rejetes)
+                    } else {
+                        prendre(objet)
+                    }
                 }
                 depot.ecrireEtat(depot.etat().copy(depuisComplet = page.revision, seuilComplet = page.seuil))
             }
             if (!page.encore) break
         }
-        if (depot.etat().modeComplet == ModesComplets.RECONCILIATION) terminerReconciliation() else terminerReinitialisation()
+        return when (depot.etat().modeComplet) {
+            ModesComplets.RECONCILIATION -> terminerReconciliation()
+            ModesComplets.REINITIALISATION_CONFIRMEE -> terminerReinitialisation(confirme = true).let { emptyList() }
+            else -> terminerReinitialisation(confirme = false).let { emptyList() }
+        }
     }
 
-    /** Retire les lignes absentes du NAS, sauf en attente, avec le garde-fou des 50 % des parties (§6.3 étape 5). */
-    private fun retirerAbsents(presents: Set<String>, peutGarder: (LigneLocale) -> Boolean): Int {
+    /**
+     * Retire les lignes absentes du NAS, sauf en attente, avec le garde-fou des 50 % des parties (§6.3
+     * étape 5) : s'il se déclenche, rien n'est retiré et l'indicateur `gardeFou` se lève ; il retombe dès
+     * qu'un retrait a lieu (tirage complet normal, ou retrait confirmé par la personne : `confirme`).
+     */
+    private fun retirerAbsents(presents: Set<String>, confirme: Boolean = false, peutGarder: (LigneLocale) -> Boolean): Int {
         val lignes = depot.lignes()
         val aRetirer = lignes.filter { it.uuid !in presents && !it.enAttente && !peutGarder(it) }
         val partiesLocales = lignes.count { it.type == TypesObjet.PARTIE }
         val partiesRetirees = aRetirer.count { it.type == TypesObjet.PARTIE }
-        if (partiesLocales > 0 && partiesRetirees * 2 > partiesLocales) {
+        if (!confirme && partiesLocales > 0 && partiesRetirees * 2 > partiesLocales) {
             depot.journal("avertissement", GARDE_FOU)
             depot.ecrireEtat(depot.etat().copy(gardeFou = true))
             return 0
         }
         aRetirer.forEach { depot.retirer(it.uuid) }
+        if (confirme) depot.journal("info", "Retrait confirmé par la personne : ${aRetirer.size} éléments absents du NAS retirés de la tablette.")
+        if (depot.etat().gardeFou) depot.ecrireEtat(depot.etat().copy(gardeFou = false))
         return aRetirer.size
     }
 
-    private fun terminerReinitialisation() = depot.transaction {
+    private fun terminerReinitialisation(confirme: Boolean) = depot.transaction {
         val vus = depot.vus()
-        retirerAbsents(vus) { false }
+        retirerAbsents(vus, confirme) { false }
         for (ligne in depot.lignes()) {
             if (ligne.uuid !in vus && ligne.enAttente && ligne.revisionBase != null) {
                 // Gardée parce qu'en attente, mais effacée du NAS : elle repart comme une création.
@@ -430,18 +574,18 @@ class MoteurSynchro(
         depot.viderVus()
     }
 
-    private fun terminerReconciliation() {
+    private fun terminerReconciliation(): List<ResultatChangement> {
         depot.transaction {
             val vus = depot.vus()
             for (ligne in depot.lignes()) {
                 if (ligne.uuid in vus || ligne.supprime) continue
                 if (ligne.type in TypesObjet.CREES_PAR_TABLETTE && ecrivable(ligne)) {
                     // Absente du NAS restauré : renvoyée comme création (base_revision null, nouvel id).
-                    depot.ecrire(toucher(ligne.copy(revisionBase = null, donneesBase = null)))
+                    depot.ecrire(rejouer(ligne, revisionBase = null, donneesBase = null))
                 }
             }
         }
-        envoyerFile()
+        val resultats = envoyerFile()
         depot.transaction {
             retirerAbsents(depot.vus()) { it.type in TypesObjet.CREES_PAR_TABLETTE && ecrivable(it) }
             val etat = depot.etat()
@@ -450,6 +594,7 @@ class MoteurSynchro(
             )
             depot.viderVus()
         }
+        return resultats
     }
 
     // ------------------------------------------------------------------------------------------
@@ -471,11 +616,27 @@ class MoteurSynchro(
      * téléchargements), puis PATCH /moi avec l'état de la tablette.
      */
     fun synchroniser(): BilanSynchro = avecVerrou {
+        val resultats = ArrayList<ResultatChangement>()
+        debutSynchro(resultats)?.let { return@avecVerrou it }
+        resultats += envoyerFile()
+        tirer()
+        val etatTablette = suite?.apresTirage { !modeScene() } ?: EtatTablette(enAttente = file().size, rejets = depot.rejets().size)
+        if (modeScene()) throw Interrompue()
+        api.modifierMoi(RequeteMoi(etat = etatTablette))
+        depot.ecrireEtat(depot.etat().copy(derniereSynchro = OutilsJson.texteDate(horloges.maintenant())))
+        BilanSynchro(IssueSynchro.TERMINEE, resultats)
+    }
+
+    /**
+     * GET /moi (époque, adresses, version minimale), puis réconciliation si l'époque a changé (ses renvois
+     * vont dans `resultats`). Renvoie un bilan si la synchro doit s'arrêter là.
+     */
+    private fun debutSynchro(resultats: MutableList<ResultatChangement>): BilanSynchro? {
         val moi = api.moi()
         val minimale = moi.serveur.versionAppMinimale
         if (versionCode != null && minimale != null && versionCode < minimale) {
             depot.ecrireEtat(depot.etat().copy(majRequise = true))
-            return@avecVerrou BilanSynchro(IssueSynchro.MAJ_REQUISE, message = "Mettez à jour l'appli pour synchroniser de nouveau.")
+            return BilanSynchro(IssueSynchro.MAJ_REQUISE, message = "Mettez à jour l'appli pour synchroniser de nouveau.")
         }
         depot.ecrireEtat(
             depot.etat().copy(adresses = moi.adresses.ifEmpty { depot.etat().adresses }, majRequise = false, jetonRefuse = false),
@@ -483,18 +644,31 @@ class MoteurSynchro(
         val epoque = moi.serveur.epoque
         val etat = depot.etat()
         if (etat.modeComplet == ModesComplets.RECONCILIATION) {
-            continuerComplet()
+            resultats += continuerComplet()
         } else if (etat.epoque != null && epoque != null && (epoque != etat.epoque || moi.serveur.revision < etat.curseur)) {
             demarrerComplet(ModesComplets.RECONCILIATION, epoque)
-            continuerComplet()
+            resultats += continuerComplet()
         }
         if (epoque != null && depot.etat().modeComplet == null) depot.ecrireEtat(depot.etat().copy(epoque = epoque))
-        val resultats = envoyerFile()
-        tirer()
-        val etatTablette = suite?.apresTirage { !modeScene() } ?: EtatTablette(enAttente = file().size, rejets = depot.rejets().size)
-        if (modeScene()) throw Interrompue()
-        api.modifierMoi(RequeteMoi(etat = etatTablette))
-        depot.ecrireEtat(depot.etat().copy(derniereSynchro = OutilsJson.texteDate(horloges.maintenant())))
+        return null
+    }
+
+    /**
+     * Bouton de confirmation du garde-fou des 50 % (§6.3 étape 5), dans les réglages : la personne a lu
+     * [TEXTE_GARDE_FOU] et confirme. Le moteur envoie d'abord la file, puis refait un tirage complet et
+     * retire cette fois tout ce qui n'existe plus sur le NAS, même au-delà de la moitié des parties (sauf
+     * les changements en attente, jamais retirés). L'indicateur `gardeFou` retombe. Sans garde-fou levé,
+     * rien n'est fait. Une coupure en route est reprise par la synchro suivante (mode complet mémorisé).
+     */
+    fun confirmerRetrait(): BilanSynchro = avecVerrou {
+        if (!depot.etat().gardeFou) return@avecVerrou BilanSynchro(IssueSynchro.TERMINEE, message = "Rien à confirmer : aucun retrait n'attend.")
+        val resultats = ArrayList<ResultatChangement>()
+        debutSynchro(resultats)?.let { return@avecVerrou it }
+        resultats += envoyerFile()
+        if (depot.etat().gardeFou) {
+            demarrerComplet(ModesComplets.REINITIALISATION_CONFIRMEE, depot.etat().epoque)
+            continuerComplet()
+        }
         BilanSynchro(IssueSynchro.TERMINEE, resultats)
     }
 

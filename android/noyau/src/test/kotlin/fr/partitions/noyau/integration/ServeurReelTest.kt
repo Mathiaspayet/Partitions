@@ -17,6 +17,9 @@ import fr.partitions.noyau.synchro.Horloges
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.MoteurSynchro
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonPrimitive
@@ -44,11 +47,13 @@ import java.util.concurrent.TimeUnit
  * `-Pserveur=…` pour un autre dossier serveur/). Si le serveur ne démarre pas, l'essai échoue.
  *
  * Parcours : appairage, synchro complète, périmètre et téléchargements, annotation créée hors ligne
- * puis envoyée, conflit entre deux tablettes, révocation (rien n'est effacé), ré-appairage.
+ * puis envoyée, conflit entre deux tablettes, révocation (rien n'est effacé), ré-appairage. Second
+ * essai : réglages de pages pendant un envoi, puis vraie sauvegarde et vraie restauration de la base
+ * (§10.3, §12.3 règle 8) sans rien perdre de ce que les tablettes avaient écrit.
  */
 class ServeurReelTest {
     companion object {
-        private val CODES = listOf("ABCD-EFGH", "JKMN-PQRS", "TVWX-YZ23")
+        private val CODES = listOf("ABCD-EFGH", "JKMN-PQRS", "TVWX-YZ23", "KMNP-QRST", "VWXY-Z234")
         private lateinit var dossier: File
         private lateinit var serveur: Process
         private var port = 0
@@ -121,7 +126,8 @@ class ServeurReelTest {
         val fichiers = File(dossier, "fichiers-$nom").apply { mkdirs() }
         private val eteint = "http://127.0.0.1:" + ServerSocket(0).use { it.localPort } // port fermé : NAS « éteint »
         var client = nouveauClient()
-        val moteur = MoteurSynchro(depot, DelegationApi { client }, horloges, versionCode = 1, verrou = Mutex())
+        val api = DelegationApi { client }
+        val moteur = MoteurSynchro(depot, api, horloges, versionCode = 1, verrou = Mutex())
 
         fun nouveauClient() = ClientApi({ listOf(if (horsLigne) eteint else adresse) }, { jeton }, { appareil }, choix = ChoixAdresse(permise = { true }))
 
@@ -141,9 +147,12 @@ class ServeurReelTest {
 
     /** Le moteur garde la même API ; on change seulement le client derrière (nouveau client = cache vide). */
     private class DelegationApi(val client: () -> ClientApi) : fr.partitions.noyau.synchro.ApiSynchro {
+        /** Geste de la personne pendant l'aller-retour du prochain envoi (après la réponse du NAS). */
+        var pendant: (() -> Unit)? = null
         override fun moi() = client().moi()
         override fun tirer(depuis: Long, limite: Int, complet: Boolean) = client().tirer(depuis, limite, complet)
-        override fun envoyer(requete: fr.partitions.noyau.modeles.RequeteEnvoi) = client().envoyer(requete)
+        override fun envoyer(requete: fr.partitions.noyau.modeles.RequeteEnvoi) =
+            client().envoyer(requete).also { pendant?.invoke(); pendant = null }
         override fun modifierMoi(requete: fr.partitions.noyau.modeles.RequeteMoi) = client().modifierMoi(requete)
     }
 
@@ -264,5 +273,96 @@ class ServeurReelTest {
         assertFalse(a.depot.etat().jetonRefuse)
         assertTrue(a.moteur.file().isEmpty())
         assertTrue(a.depot.lignes().size > avant)
+    }
+
+    private fun pages(index: String, vararg reglages: Pair<String, JsonElement>) =
+        JsonObject(mapOf("pages" to JsonObject(mapOf(index to JsonObject(reglages.toMap())))))
+
+    private fun texte(t: Tablette, uuid: String, champ: String) = t.donnees(uuid)[champ]!!.jsonPrimitive.content
+
+    @Test
+    fun `reglages de pages pendant un envoi puis restauration de la base, rien ne se perd`() {
+        val c = Tablette("C")
+        c.appairer(CODES[3])
+        assertEquals(IssueSynchro.TERMINEE, c.synchroniser().issue)
+        val d = Tablette("D")
+        d.appairer(CODES[4])
+        assertEquals(IssueSynchro.TERMINEE, d.synchroniser().issue)
+
+        // 1. Réglages de pages (§12.3 règle 4) : D rogne la page 2 ; C, sans l'avoir tiré, tourne la page 1
+        //    et, pendant l'aller-retour, déplace la coupure de la page 3. Rien ne doit être défait.
+        val partie = c.depot.lignes().first {
+            it.type == TypesObjet.PARTIE && ((it.donnees["fichier"] as? JsonObject)?.get("nb_pages")?.jsonPrimitive?.content?.toIntOrNull() ?: 0) >= 3
+        }.uuid
+        val rognage = JsonArray(listOf(0.1, 0.1, 0.9, 0.9).map { JsonPrimitive(it) })
+        d.moteur.modifier(partie, pages("1", "rognage" to rognage))
+        assertEquals(IssueSynchro.TERMINEE, d.synchroniser().issue)
+        c.moteur.modifier(partie, pages("0", "rotation" to JsonPrimitive(90)))
+        c.api.pendant = { c.moteur.modifier(partie, pages("2", "coupure" to JsonPrimitive(0.4))) }
+        assertEquals(IssueSynchro.TERMINEE, c.synchroniser().issue)
+        assertEquals(IssueSynchro.TERMINEE, c.synchroniser().issue)
+        assertTrue(c.moteur.file().isEmpty())
+        val reglages = python(
+            "import json; from bibliotheque.models import Partie; p = Partie.objects.get(uuid='$partie'); " +
+                "print(json.dumps([p.pages[0].get('rotation'), p.pages[1].get('rognage'), p.pages[2].get('coupure')]))",
+        ).lines().last()
+        assertEquals("le rognage de D, la rotation et la coupure de C sont sur le NAS", "[90, [0.1, 0.1, 0.9, 0.9], 0.4]", reglages)
+        assertEquals(IssueSynchro.TERMINEE, d.synchroniser().issue)
+        for (t in listOf(c, d)) {
+            val sesPages = t.donnees(partie)["pages"] as JsonArray
+            assertEquals(rognage, (sesPages[1] as JsonObject)["rognage"])
+            assertEquals("0.4", (sesPages[2] as JsonObject)["coupure"]!!.jsonPrimitive.content)
+        }
+
+        // 2. Sauvegarde du NAS ; ensuite C fait acquitter un nouveau titre (que la restauration va perdre)
+        //    et D, hors ligne, écrit des notes sur cette version (base que la restauration va perdre aussi).
+        val setlist = c.depot.lignes().first { it.type == TypesObjet.SETLIST && !it.supprime }.uuid
+        val titreAvant = texte(c, setlist, "titre")
+        val sauvegarde = python("from exploitation import sauvegardes; print(sauvegardes.sauvegarder(raison='essai')['fichier'])").lines().last()
+        c.moteur.modifier(setlist, JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))))
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), c.synchroniser().statuts)
+        assertEquals(IssueSynchro.TERMINEE, d.synchroniser().issue)
+        assertEquals("Concert de Noël", texte(d, setlist, "titre"))
+        d.horsLigne = true
+        d.client = d.nouveauClient()
+        d.moteur.modifier(setlist, JsonObject(mapOf("notes" to JsonPrimitive("Apporter les pupitres"))))
+
+        // 3. Vraie restauration de la sauvegarde (nouvelle époque, §10.3), puis le lieu est retouché sur le
+        //    site avant que les tablettes se synchronisent (le NAS redonne alors des numéros déjà vus).
+        val epoque = python("from exploitation import sauvegardes; print(sauvegardes.restaurer('$sauvegarde', sortie=lambda *a: None)['epoque'])").lines().last()
+        python(
+            "from django.contrib.auth import get_user_model; from bibliotheque import setlists; " +
+                "setlists.enregistrer_setlist({'uuid': '$setlist', 'lieu': 'Salle B'}, par=get_user_model().objects.get(username='camille'), via='web')",
+        )
+
+        // 4. Les deux tablettes se réconcilient. Le lieu du site, plus récent, l'emporte sur les versions
+        //    perdues ; le titre de C perd donc, mais il est gardé dans une copie « (version de …) » et le
+        //    conflit est tracé (règle d'or 5) ; les notes de D, que personne d'autre n'a touchées, passent.
+        d.horsLigne = false
+        d.client = d.nouveauClient()
+        for (t in listOf(c, d, c, d)) {
+            val bilan = t.synchroniser()
+            assertEquals(bilan.message, IssueSynchro.TERMINEE, bilan.issue)
+        }
+        val nas = python(
+            "import json; from bibliotheque.models import Setlist, Historique; s = Setlist.objects.get(uuid='$setlist'); " +
+                "print(json.dumps([s.titre, s.lieu, s.notes, " +
+                "Historique.objects.filter(action='conflit', objet_uuid='$setlist').count(), " +
+                "Setlist.objects.filter(titre__startswith='Concert de Noël (version de', supprime=False).count()]))",
+        ).lines().last()
+        val (titre, lieu, notes, conflits, copies) = (Json.parseToJsonElement(nas) as JsonArray).map { it.jsonPrimitive.content }
+        assertEquals(titreAvant, titre)
+        assertEquals("Salle B", lieu)
+        assertEquals("Apporter les pupitres", notes)
+        assertTrue("conflit tracé dans l'historique : $nas", conflits.toInt() >= 1)
+        assertTrue("le titre de C est gardé dans une copie : $nas", copies.toInt() >= 1)
+        for (t in listOf(c, d)) {
+            assertEquals(epoque, t.depot.etat().epoque)
+            assertEquals(titreAvant, texte(t, setlist, "titre"))
+            assertEquals("Salle B", texte(t, setlist, "lieu"))
+            assertEquals("Apporter les pupitres", texte(t, setlist, "notes"))
+            assertTrue(t.moteur.file().isEmpty())
+            assertTrue("aucun rejet : ${t.depot.rejets()}", t.depot.rejets().isEmpty())
+        }
     }
 }

@@ -72,6 +72,7 @@ bien dans les rejets de la tablette avec ses données copiées dans l'historique
 | `vider_corbeille` | `compte`, `attendu`? (`{"lignes": {type: nombre}}`) | §4.0.5 |
 | `remplacer_partie` | `uuid`, `nouvel_uuid`, `fichier`, `compte` | nouvelle version d'une partie (§4.1) |
 | `sauvegarder`, `restaurer_sauvegarde` | — | sauvegarde de la base, puis restauration avec une nouvelle époque (§6.5) |
+| `panne` | `nombre` | les `nombre` prochains changements reçus lèvent une exception imprévue : `refuse` `erreur_serveur`, rien d'écrit ni de tracé (§6.4.3) |
 | `verifier` | comme `attendu_final` | vérification en cours de route |
 
 `attendu` d'un **envoi** : `resultats` (un par changement, dans l'ordre) avec `uuid`, `statut`,
@@ -94,11 +95,12 @@ Une étape avec `"tablette": "A"` s'adresse à la tablette simulée `A` :
 | `creer` | `type`, `uuid`, `donnees` | création locale, hors ligne |
 | `modifier` | `uuid`, `donnees` (pour `pages` : `{"1": {"rotation": 90}}`) | modification locale |
 | `supprimer` | `uuid` | suppression locale (gomme, setlist supprimée…) |
-| `synchroniser` | `attendu`? | `GET /moi`, envoi de la file, tirage (§12.3 règle 2), réconciliation si l'époque a changé |
+| `synchroniser` | `attendu`? | `GET /moi`, réconciliation si l'époque a changé, envoi de la file, tirage (§12.3 règle 2) ; `attendu` compte aussi les renvois de la réconciliation |
+| `confirmer_retrait` | `attendu`? | bouton du garde-fou des 50 % (§6.3 étape 5) : rien si le garde-fou n'est pas levé ; sinon envoi de la file puis tirage complet qui retire les absents sans garde-fou |
 | `envoyer` | `perdre_reponse`?, `pendant`? (étapes locales faites pendant l'envoi), `attendu`? | envoi seul ; `perdre_reponse` : coupure, la réponse n'arrive jamais |
 | `tirer` | — | tirage seul |
 | `redemarrer` | — | nouveau `BOOT_COUNT` : plus d'`age_ms` pour les modifications d'avant |
-| `verifier` | `objets` (`uuid`, `donnees`?, `en_attente`?), `absents`, `en_attente` (taille de la file), `rejets`, `nombre` (`{type: n}`), `journal_contient`, `curseur` (`"serveur"`) | état local |
+| `verifier` | `objets` (`uuid`, `donnees`?, `en_attente`?), `absents`, `en_attente` (taille de la file), `rejets`, `nombre` (`{type: n}`), `journal_contient`, `curseur` (`"serveur"`), `garde_fou` (indicateur levé ou non) | état local |
 
 `attendu` d'un envoi de tablette : `statuts` (`{"applique": 2}`, exact) et `resultats` (par uuid).
 
@@ -118,4 +120,8 @@ Le banc (`TabletteSimulee`) suit §12.3 et §6.3 ; deux précisions y sont écri
 étape 3 et §12.3 règle 4) : un changement d'une ligne qui n'existe plus sur le NAS (corbeille vidée) est
 refusé `objet_efface` ; si la tablette peut créer ce type, la ligne reste en attente et repart en entier
 comme une création (`base_revision: null`, nouvel `id_changement`) au lieu d'aller dans les rejets. Une
-ligne en attente absente du tirage complet d'une réinitialisation est gardée et repart de même.
+ligne en attente absente du tirage complet d'une réinitialisation est gardée et repart de même. Un refus
+`erreur_serveur` laisse la ligne en attente, renvoyée avec le même `id_changement`. Le rebasage ne
+repose que ce qui a changé depuis l'envoi, `pages` réglage par réglage. La réconciliation après une
+restauration compare les contenus, jamais les numéros de révision (§12.3 règle 8 b) ; le banc et le
+noyau Kotlin appliquent la même règle (`TabletteSimulee.reconcilier`, `MoteurSynchro.prendreReconciliation`).

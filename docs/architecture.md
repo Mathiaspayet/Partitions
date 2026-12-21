@@ -904,7 +904,15 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
-   été retiré » avec un bouton de confirmation dans les réglages.
+   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`) avec un bouton de confirmation dans les réglages ;
+   l'indicateur `gardeFou` de l'état local reste levé tant que la personne n'a pas tranché, même après
+   des synchros normales. Le bouton appelle `MoteurSynchro.confirmerRetrait()` (sous le verrou ; rien à
+   faire si `gardeFou` est baissé) : `GET /moi` et envoi de la file comme une synchro, puis un nouveau
+   tirage complet (mode `reinitialisation_confirmee`, repris comme les autres après une coupure) dont
+   l'étape 3 retire les absents **sans** garde-fou (toujours sauf les lignes en attente), note au journal
+   le nombre retiré et baisse `gardeFou`. La liste n'est pas mémorisée : elle est refaite au moment de la
+   confirmation, sur l'état du NAS à cet instant (une partie restaurée entre-temps reste). Toute étape 3
+   qui retire sans déclencher le garde-fou baisse aussi `gardeFou`.
 
 ### 6.4 Envoi (`POST /api/v1/synchro`)
 
@@ -939,7 +947,8 @@ Limites : au plus 200 changements et 1 Mo par requête ; au-delà, 413 et la tab
 
 **6.4.3 Traitement** (`bibliotheque/echanges.py`), dans l'ordre, **une transaction par changement** ;
 une exception sur un changement donne `refuse` `erreur_serveur` pour ce changement seulement, jamais une
-erreur 500 pour tout le lot. La réponse contient **toujours** `objet` (version serveur finale) sauf pour
+erreur 500 pour tout le lot ; ce refus-là n'est pas tracé (rien n'a été écrit) et la tablette garde le
+changement pour le renvoyer avec le même `id_changement` (§12.3 règle 4). La réponse contient **toujours** `objet` (version serveur finale) sauf pour
 une suppression d'objet inconnu (et, forcément, pour un changement refusé sur un uuid que le serveur
 n'a pas). Chaque refus est noté dans `Historique` (`action = "rejet"`, le changement complet dans
 `details`) ; chaque écriture d'une setlist a sa ligne d'historique (avec son `id_changement`) ; chaque
@@ -958,7 +967,9 @@ envoi a une ligne de bilan (`action = "synchro"`).
    - sinon création avec l'uuid fourni (y compris une setlist purgée puis modifiée hors ligne).
    Précisions : une **modification** (`base` non vide ou `base_revision` > 0) d'un uuid inconnu est
    refusée `objet_efface` : la recréer avec ses seuls champs modifiés perdrait les autres ; la tablette
-   la renvoie en entier comme création (§12.3 règle 4). Une création à qui manque un champ obligatoire
+   la renvoie en entier comme création (§12.3 règle 4). `base_revision` 0 sur un uuid connu est la « base
+   inconnue » d'une réconciliation (§12.3 règle 8 b) : l'étape 5 voit toujours un conflit, et l'étape 6
+   tranche par la date chaque champ envoyé sans base. Une création à qui manque un champ obligatoire
    (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
    refusée `changement_invalide`.
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
@@ -1706,11 +1717,21 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
    `base` = les valeurs de `donnees_base` (création : tous les champs).
 4. **Accusé** (`applique` ou `conflit`) : si `version_locale` n'a pas bougé depuis l'envoi, la ligne
    prend `objet`, `revision_base = objet.revision`, `donnees_base = objet.donnees`, `version_envoyee =
-   version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — les champs modifiés
-   localement depuis l'ancienne `donnees_base` sont réappliqués sur `objet.donnees`, puis `donnees_base`
-   et `revision_base` prennent `objet` ; la ligne reste en attente. `refuse` : le changement quitte la
+   version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — seuls les champs modifiés
+   localement **depuis l'envoi** (valeur différente de celle envoyée, ou de l'ancienne `donnees_base`
+   pour un champ non envoyé) sont reposés sur `objet.donnees`, puis `donnees_base` et `revision_base`
+   prennent `objet` ; la ligne reste en attente. `pages` d'une partie se rebase **réglage par réglage**
+   (page × `rotation`/`rognage`/`coupure`), comme le NAS les fusionne (§6.4.3) : un réglage qu'une autre
+   tablette a posé sur une autre page, présent dans `objet`, n'est jamais remplacé par l'ancienne valeur
+   locale (sinon l'envoi suivant le déferait sans conflit). `refuse` : le changement quitte la
    file pour la table locale `rejets`, visible dans l'état de la synchro et jamais effacée sans action
-   humaine. Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
+   humaine. Sauf `refuse` `erreur_serveur` (exception imprévue ou base verrouillée côté NAS, rien
+   d'écrit ni de tracé là-bas) : rien ne bouge sur la tablette (ni `version_envoyee`, ni
+   `id_changement`), une ligne « erreur » va au journal et le changement repart **tel quel, avec le même
+   `id_changement`**, à la synchro suivante (le NAS le reconnaît à l'étape 2 s'il l'avait écrit
+   finalement) ; jamais basculé dans `rejets` après N essais, car une réinitialisation retirerait alors
+   la ligne (§6.3 étape 3) ; le bandeau « pas encore envoyées » (règle 10) le rend visible.
+   Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
    créer (§6.4.1 ; annotations, favoris, choix, lectures : seulement les siens) : la ligne reste en
    attente et repart **en entier** comme une création (`base_revision: null`, `base` absente, nouvel
    `id_changement`) ; si cette création est refusée à son tour (`parent_efface`…), elle va dans `rejets`.
@@ -1728,10 +1749,35 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 8. **Réconciliation** (époque différente ou `revision_serveur` < curseur) : (a) tirage complet (mode
    complet du §6.3) **sans rien supprimer** ; les objets que la tablette ne peut pas écrire (§6.4.1)
    prennent la version reçue quelle que soit sa révision ; (b) pour ceux qu'elle peut écrire et dont
-   l'auteur est l'utilisateur du jeton (setlists : toutes) : renvoi comme créations (`base_revision:
-   null`, nouvel `id_changement`) de ceux qui sont absents du serveur et non supprimés localement, et
-   comme modifications de ceux (et des `pages`/`ordre_lecture` des parties) dont la `revision_base`
-   locale dépasse la révision reçue (version acquittée puis perdue), avec pour base la version reçue ; (c) seulement ensuite, retrait des objets
+   l'auteur est l'utilisateur du jeton (setlists : toutes ; parties : `pages` et `ordre_lecture`) :
+   renvoi comme créations (`base_revision: null`, nouvel `id_changement`) de ceux qui sont absents du
+   serveur et non supprimés localement ; pour les autres, **jamais de comparaison entre la
+   `revision_base` locale b et la révision reçue r** : une restauration recopie le compteur de la
+   sauvegarde, et le NAS redonne alors des numéros déjà vus par la tablette (b ≥ r ne prouve rien dès
+   qu'un objet est retouché entre la restauration et la synchro). Avec M = `revision_restauration` du
+   tirage (compteur de la sauvegarde restaurée, §6.5 ; absent ou 0 : inconnu, tout b compte comme
+   « peut-être perdu ») :
+   - même contenu (champs que la tablette écrit, `pages` sur les trois réglages) : version reçue prise ;
+   - b ≤ M : la sauvegarde contient la version de la tablette ou sa suite : version reçue prise ;
+   - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée en b
+     (`donnees_base`, jamais un changement refusé depuis, qui reste dans `rejets`) comme modification,
+     base = la version reçue (`base_revision` = r), appliqué sans conflit ;
+   - sinon, si la ligne porte la **dernière version que cette tablette a fait accepter** (`id_changement`
+     acquitté, pas dans `rejets`) : renvoi avec `base_revision` = `REVISION_INCONNUE` (0) et **sans
+     base**, toutes les valeurs que la tablette écrit (`pages` page par page), daté de sa vraie
+     modification (`modifie_le`, `age_ms`, `boot` d'origine). Le NAS voit un conflit (r > 0), tranche
+     champ par champ par la date, le trace et garde la version perdante (copie « (version de …) » pour
+     une setlist) : la version acquittée puis perdue revient si elle est plus récente, la retouche faite
+     sur le site depuis la restauration est gardée si elle l'est, et rien ne disparaît sans trace ;
+   - sinon (version tirée d'un autre appareil, sans date sûre) : version reçue prise ; c'est la tablette
+     auteur qui la renverra.
+   Une ligne **en attente** garde sa base si le NAS l'a encore à l'identique ou si b ≤ M ; sinon, base =
+   version reçue si r ≤ M, ou `REVISION_INCONNUE` : les champs modifiés depuis `donnees_base` partent
+   avec leur base, les autres sans base (tranchés par la date), nouvel `id_changement`. Compromis
+   accepté : quand le NAS tranche par la date, une version rejouée qui gagne crée aussi, pour une
+   setlist, une copie « (version de …) » de la version qu'elle remplace (bruit, rien de perdu) ; sans M
+   (NAS qui ne le publie pas), cela arrive même pour un objet pas retouché depuis la restauration. Les
+   résultats de ces renvois comptent dans le bilan de la synchro. (c) seulement ensuite, retrait des objets
    qu'elle ne peut pas créer (œuvres, parties…) absents de la liste, avec le garde-fou des 50 % (§6.3) ;
    (d) nouvelle époque mémorisée.
 9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée

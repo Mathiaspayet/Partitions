@@ -431,6 +431,11 @@ L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**,
 À faire seulement si la base a un vrai problème (erreur de manipulation importante, base abîmée).
 Les fichiers PDF ne sont jamais touchés par une restauration, et **rien n'est effacé sur les
 tablettes** : leurs annotations reviennent toutes seules à la synchronisation suivante.
+Ce qui a été changé sur une tablette depuis la sauvegarde (setlists, rotations et rognages de pages)
+repart aussi vers le NAS tout seul. Si la même setlist a été changée des deux côtés (sur une tablette
+avant la restauration, et sur le site après), le changement le plus récent l'emporte et l'autre
+version est gardée à côté, sous le nom « <titre> (version de Tablette de …) » : supprimez-la si vous
+n'en avez pas besoin.
 
 1. Dans l'appli : **Réglages**, puis **État**, puis **Sauvegardes**.
 2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
