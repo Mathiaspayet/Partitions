@@ -88,7 +88,13 @@ fun ContenuPerimetre(modifier: Modifier = Modifier) {
                         Option(p, TextesPerimetre.libelle(p), TextesPerimetre.explication(p) + (e?.let { "\n" + TextesPerimetre.estimation(it) } ?: ""))
                     },
                     r.perimetre,
-                ) { p -> portee.launch { conteneur.reglages.modifier { it.copy(perimetre = p) } } }
+                ) { p ->
+                    // Le NAS l'apprend à la prochaine synchro (PATCH /moi), tentée tout de suite.
+                    portee.launch {
+                        conteneur.reglages.modifier { it.copy(perimetre = p) }
+                        conteneur.declencheursSynchro.demander()
+                    }
+                }
             }
         },
         Bloc("autre") {
@@ -98,7 +104,12 @@ fun ContenuPerimetre(modifier: Modifier = Modifier) {
                     "Utile quand la tablette est partagée : les parties de l'autre musicien de la maison sont copiées aussi.",
                     r.inclureAutreCompte,
                     actif = r.perimetre == Perimetres.MES_PARTIES,
-                ) { v -> portee.launch { conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) } } }
+                ) { v ->
+                    portee.launch {
+                        conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) }
+                        conteneur.declencheursSynchro.demander()
+                    }
+                }
                 TexteBloc("Il reste ${TextesRecues.taille(libre)} de libre sur la tablette.")
                 if (choisie != null && TextesPerimetre.placeInsuffisante(choisie, libre)) {
                     TexteBloc(

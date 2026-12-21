@@ -13,9 +13,11 @@ data class SujetAide(val sujet: String, val titre: String, val resume: String)
 class SourceAide(private val assets: AssetManager) {
     companion object {
         /** L'ordre de lecture conseillé (le même que sur le site, §8.2) ; les autres sujets suivent. */
+        /** Le même ordre que la page Aide du site (`serveur/web/aide.py`, SUJETS). */
         val ORDRE = listOf(
-            "demarrer", "importer", "verifier", "formations", "setlists", "tablettes", "pedale", "scene",
-            "tablette-cassee", "ipad", "sauvegardes", "probleme",
+            "demarrer", "importer", "verifier", "formations", "setlists", "tablettes", "reglages-tablette",
+            "liseuse", "annotations", "pedale", "scene", "mise-a-jour", "tablette-cassee", "ipad", "sauvegardes",
+            "probleme",
         )
         private const val DOSSIER = "aide"
     }

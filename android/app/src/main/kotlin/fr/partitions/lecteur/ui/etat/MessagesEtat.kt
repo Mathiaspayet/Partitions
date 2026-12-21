@@ -40,8 +40,10 @@ object MessagesEtat {
     /**
      * Le message le plus important, ou null si tout va bien. Un NAS injoignable n'est jamais une faute
      * (le soir, il est éteint) : ton neutre, sans action. Rien n'est jamais effacé : ces messages le disent.
+     * `annotationsEtNas = false` : sans les messages « annotations pas encore envoyées » et « NAS éteint »,
+     * que la bibliothèque affiche déjà par ses propres bandeaux (§12.11) ; jamais deux fois le même.
      */
-    fun principal(s: SituationSynchro): MessageEtat? {
+    fun principal(s: SituationSynchro, annotationsEtNas: Boolean = true): MessageEtat? {
         val e = s.etat
         return when {
             e.utilisateur != null && (e.jetonRefuse || !s.jetonPresent) ->
@@ -58,13 +60,13 @@ object MessagesEtat {
                 else "${s.rejetsNonVus} modifications refusées par le NAS : elles restent gardées sur la tablette.",
                 TonBandeau.ATTENTION, "Voir", RouteEtatSynchro,
             )
-            s.annotationsAnciennes > 0 -> MessageEtat(
+            annotationsEtNas && s.annotationsAnciennes > 0 -> MessageEtat(
                 if (s.annotationsAnciennes == 1) "1 annotation pas encore envoyée au NAS."
                 else "${s.annotationsAnciennes} annotations pas encore envoyées au NAS.",
                 TonBandeau.INFO, "Voir", RouteEtatSynchro,
             )
             e.gardeFou -> MessageEtat(TEXTE_GARDE_FOU, TonBandeau.ATTENTION, "Voir", RouteEtatSynchro)
-            s.dernier?.issue == IssueSynchro.NAS_INJOIGNABLE -> MessageEtat(NasInjoignable.TEXTE, TonBandeau.INFO)
+            annotationsEtNas && s.dernier?.issue == IssueSynchro.NAS_INJOIGNABLE -> MessageEtat(NasInjoignable.TEXTE, TonBandeau.INFO)
             else -> null
         }
     }

@@ -408,28 +408,67 @@ class SynchroAppliTest {
     }
 
     @Test
-    fun `etat des recues d apres le NAS`() {
-        val envoi = EnvoiImport(
-            uuid = "u", uuidPartie = "p", nom = "Valse.pdf", typeMime = "application/pdf", taille = 1, sha256 = "s",
-            chemin = "envois/u.pdf", creeLe = "2026-12-21T18:00:00Z", etat = EtatsEnvoi.ENVOYEE,
+    fun `un NAS occupe pour les recues n empeche pas le reste de la synchro`() {
+        nas.remplir(aujourdHui)
+        appairer()
+        val uuid = FauxNas.uuid("import:occupe")
+        val octets = ByteArray(5_000) { (it % 31).toByte() }
+        val fichier = File(c.dossiers.envois, "$uuid.pdf").apply { writeBytes(octets) }
+        c.base.envois().ecrire(
+            EnvoiImport(
+                uuid = uuid, uuidPartie = FauxNas.uuid("partie:recue:occupe"), nom = "Gavotte.pdf", typeMime = "application/pdf",
+                taille = octets.size.toLong(), sha256 = FauxNas.sha256(octets), chemin = "envois/${fichier.name}",
+                creeLe = OutilsJson.texteDate(horloges.maintenant),
+            ),
         )
-        fun distant(etat: String, parties: List<String> = emptyList(), doublons: List<String> = emptyList()) =
-            fr.partitions.noyau.modeles.ImportDistant("u", etat, parties = parties, doublonParties = doublons)
+        nas.importsOccupes = true
+        // Les reçues sont celles du module imports (SuiviRecues) : l'échec passager est noté sur la
+        // reçue, la synchro continue (données et PDF), et l'envoi sera retenté la fois suivante.
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        val apres = c.base.envois().parUuid(uuid)!!
+        assertEquals(EtatsEnvoi.A_ENVOYER, apres.etat)
+        assertEquals(1, apres.essais)
+        assertTrue(present(FauxNas.partie(1, "clarinette")))
+        nas.importsOccupes = false
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        assertEquals(EtatsEnvoi.ENVOYEE, c.base.envois().parUuid(uuid)!!.etat)
+    }
 
-        assertEquals(EtatsEnvoi.ENVOYEE, SuiteAppli.etatRecue(envoi, distant("valide", listOf("p"))).etat)
-        assertEquals(SuiteAppli.TEXTE_AUTRE_PARTIE, SuiteAppli.etatRecue(envoi, distant("valide", listOf("q"))).message)
-        assertEquals(SuiteAppli.TEXTE_PLUSIEURS_PARTIES, SuiteAppli.etatRecue(envoi, distant("valide", listOf("q", "r"))).message)
-        assertEquals(EtatsEnvoi.A_REVOIR, SuiteAppli.etatRecue(envoi, distant("ecarte", doublons = listOf("q"))).etat)
-        assertEquals(SuiteAppli.TEXTE_DOUBLON, SuiteAppli.etatRecue(envoi, distant("ecarte", doublons = listOf("q"))).message)
-        assertEquals(SuiteAppli.TEXTE_ECARTEE, SuiteAppli.etatRecue(envoi, distant("ecarte")).message)
-        assertEquals(SuiteAppli.TEXTE_ERREUR_NAS, SuiteAppli.etatRecue(envoi, distant("erreur")).message)
-        assertEquals(EtatsEnvoi.ENVOYEE, SuiteAppli.etatRecue(envoi, distant("analyse")).etat)
+    @Test
+    fun `tout telecharger une setlist met ses PDF en tete des telechargements`() {
+        nas.remplir(aujourdHui, protections = false)
+        // Une setlist passée (donc pas prioritaire dans l'ordre du noyau) avec la dernière œuvre.
+        val passee = FauxNas.uuid("setlist:passee")
+        nas.serveur.creerObjet("setlist", passee, buildJsonObject {
+            put("titre", "Répétition"); put("ensemble", FauxNas.HARMONIE); put("type", "repetition"); put("date", aujourdHui.minusDays(10).toString())
+            put("heure", ""); put("lieu", ""); put("notes", ""); put("proprietaire", kotlinx.serialization.json.JsonNull)
+            put("elements", kotlinx.serialization.json.buildJsonArray {
+                add(buildJsonObject { put("cle", "e1"); put("type", "oeuvre"); put("oeuvre", FauxNas.oeuvre(5)); put("note", ""); put("enchainer", false) })
+            })
+        })
+        regler(Perimetres.TOUT)
+        appairer()
+        nas.requetes.clear()
+        assertEquals(IssueSynchro.TERMINEE, runBlocking { orchestrateur.synchroniser(setlistPrioritaire = passee) }.issue)
+        val telecharges = nas.chemins().filter { it.startsWith("/fichiers/") && !it.contains("/pages/") }.map { it.removePrefix("/fichiers/") }.distinct()
+        // Ma partie (clarinette) de l'œuvre de la setlist d'abord, puis l'autre partie de cette œuvre.
+        assertEquals(listOf(shaDe(FauxNas.partie(5, "clarinette")), shaDe(FauxNas.partie(5, "trompette"))), telecharges.take(2))
+        assertEquals(10, telecharges.size)
+    }
 
-        val trop = SuiteAppli.refusImport(envoi.copy(etat = EtatsEnvoi.A_ENVOYER), fr.partitions.noyau.reseau.ErreurApi(413, "fichier_trop_gros"))
-        assertEquals(EtatsEnvoi.A_REVOIR, trop.etat)
-        assertTrue(trop.message!!.isNotBlank())
-        val occupe = SuiteAppli.refusImport(envoi.copy(etat = EtatsEnvoi.A_ENVOYER), fr.partitions.noyau.reseau.ErreurApi(503, "nas_occupe"))
-        assertEquals(EtatsEnvoi.A_ENVOYER, occupe.etat)
-        assertEquals(1, occupe.essais)
+    @Test
+    fun `service de la bibliotheque, NAS eteint et tout telecharger refuse quand il ne peut pas partir`() {
+        val service = c.declencheursSynchro.bibliotheque
+        assertFalse(runBlocking { service.nasInjoignable.first() })
+        // Avant la fin du premier lancement (et sans appairage) : refusé, l'écran le dit.
+        assertFalse(service.toutTelecharger(FauxNas.SETLIST))
+        nas.remplir(aujourdHui)
+        appairer()
+        nas.close()
+        assertEquals(IssueSynchro.NAS_INJOIGNABLE, synchroniser().issue)
+        assertTrue(runBlocking { service.nasInjoignable.first() })
+        // Branché au démarrage pour les écrans de la bibliothèque.
+        c.declencheursSynchro.demarrer()
+        assertTrue(fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque.synchro(c) === service)
     }
 }

@@ -22,7 +22,7 @@ de la setlist pour aller directement à un morceau.
 ## Entrer en scène
 
 Ouvrez la setlist : si c'est un concert daté du jour, l'appli vous propose d'entrer en mode scène.
-Sinon, choisissez **Mode scène** dans le menu du lecteur.
+Sinon, touchez la partition pour afficher la barre du lecteur, puis **Scène**.
 
 ## Sortir de la scène
 
@@ -33,7 +33,7 @@ c'est voulu, pour ne jamais sortir par erreur. La synchronisation reprend ensuit
 
 Dans **Réglages**, puis **Mode scène** :
 
-- **Ne pas déranger** : coupe les notifications pendant le concert et les remet après. L'appli
+- **Couper les notifications en scène** (« Ne pas déranger ») : coupe les notifications pendant le concert et les remet après. L'appli
   demande cette autorisation au premier lancement (ou dans les réglages), jamais en entrant en scène.
-- **Épingler l'écran** : empêche de quitter l'appli par erreur.
-- **Pédale seulement** : les touchers sur l'écran ne tournent plus les pages.
+- **Épingler l'appli en scène** : empêche de quitter l'appli par erreur.
+- **En scène, pédale seulement** : les touchers sur l'écran ne tournent plus les pages.

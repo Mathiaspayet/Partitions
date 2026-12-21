@@ -1,18 +1,15 @@
 package fr.partitions.lecteur.synchro
 
 import fr.partitions.lecteur.donnees.BaseLecteur
-import fr.partitions.lecteur.donnees.EtatsEnvoi
 import fr.partitions.lecteur.donnees.EtatsFichier
+import fr.partitions.lecteur.imports.SuiviRecues
 import fr.partitions.noyau.modeles.EtatSetlist
-import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.Perimetres
 import fr.partitions.noyau.perimetre.Correspondance
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.perimetre.Perimetre
 import fr.partitions.noyau.synchro.Depot
 import fr.partitions.noyau.synchro.OutilsJson
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -41,14 +38,8 @@ class PerimetreLocal(
     /** Une estimation pour le choix du périmètre : combien de partitions et combien d'octets. */
     data class Estimation(val perimetre: String, val nombre: Int, val octets: Long)
 
-    private fun listeJson(texte: String): List<String> =
-        runCatching { JsonApi.decodeFromString(ListSerializer(String.serializer()), texte) }.getOrDefault(emptyList())
-
-    /** Les parties nées des partitions reçues (uuid_partie et parties de l'import), sauf celles supprimées. */
-    fun partiesRecues(): Set<String> = base.envois().tous()
-        .filter { it.etat != EtatsEnvoi.SUPPRIMEE }
-        .flatMap { listOf(it.uuidPartie) + listeJson(it.parties) }
-        .toSet()
+    /** Les parties des partitions encore dans « Reçues » : la règle du module imports (§7.3, §12.11). */
+    fun partiesRecues(): Set<String> = SuiviRecues.partiesRecues(base.envois().tous())
 
     private fun ouvertures(): Map<String, Instant> = base.ouvertures().toutes()
         .mapNotNull { o -> OutilsJson.lireDate(o.derniere)?.let { o.partie to it } }

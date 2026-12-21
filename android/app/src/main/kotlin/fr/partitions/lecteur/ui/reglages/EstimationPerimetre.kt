@@ -2,7 +2,7 @@ package fr.partitions.lecteur.ui.reglages
 
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.donnees.EtatsFichier
-import fr.partitions.lecteur.imports.SuiviRecues
+import fr.partitions.lecteur.synchro.PerimetreLocal
 import fr.partitions.noyau.modeles.Perimetres
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.perimetre.Perimetre
@@ -27,7 +27,8 @@ class EstimationPerimetre(private val conteneur: Conteneur) {
         val d = LignesPerimetre.depuis(conteneur.depot.lignes())
         val maintenant = conteneur.horloges.maintenant()
         val presents = conteneur.base.fichiers().tous().filter { it.etat == EtatsFichier.PRESENT }.map { it.sha256 }.toSet()
-        val recues = SuiviRecues(conteneur).partiesRecues()
+        // Les mêmes « reçues toujours gardées » que la synchro (§7.3).
+        val recues = PerimetreLocal(conteneur.base, conteneur.depot).partiesRecues()
         val ouvertures = conteneur.base.ouvertures().toutes().mapNotNull { o -> OutilsJson.lireDate(o.derniere)?.let { o.partie to it } }.toMap()
         perimetres.associateWith { p ->
             val ctx = Perimetre.Contexte(

@@ -22,8 +22,9 @@ class EffacementTablette(private val conteneur: Conteneur, private val orchestra
 
     /** Efface tout (après confirmation). Attend la fin d'une synchro en cours. */
     suspend fun effacer() = orchestrateur.horsSynchro {
-        conteneur.base.clearAllTables()
         withContext(conteneur.io) {
+            // Room refuse de vider la base sur le fil principal : tout se fait en arrière-plan.
+            conteneur.base.clearAllTables()
             val d = conteneur.dossiers
             listOf(d.fichiers, d.envois, d.miniatures, d.maj).forEach { viderDossier(it) }
             conteneur.coffre.effacer()

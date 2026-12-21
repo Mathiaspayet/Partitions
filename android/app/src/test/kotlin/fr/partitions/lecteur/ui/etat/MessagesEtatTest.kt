@@ -4,6 +4,7 @@ import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.ResultatSynchro
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
+import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
 import fr.partitions.noyau.synchro.EtatSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
@@ -23,6 +24,16 @@ class MessagesEtatTest {
 
     @Test
     fun `tout va bien, aucun message`() = assertNull(principal())
+
+    @Test
+    fun `la bibliotheque a ses propres bandeaux annotations et NAS, jamais repetes`() {
+        val nas = ResultatSynchro(IssueSynchro.NAS_INJOIGNABLE, maintenant)
+        val situation = SituationSynchro(relie, true, nas, 0, 2, null)
+        assertEquals("2 annotations pas encore envoyées au NAS.", MessagesEtat.principal(situation)!!.texte)
+        assertNull(MessagesEtat.principal(situation, annotationsEtNas = false))
+        // Les autres messages restent (ici : des modifications refusées).
+        assertEquals(RouteEtatSynchro, MessagesEtat.principal(situation.copy(rejetsNonVus = 1), annotationsEtNas = false)!!.route)
+    }
 
     @Test
     fun `jeton refuse ou cle perdue, relier de nouveau, avant tout le reste`() {

@@ -175,7 +175,8 @@ fun EcranBibliotheque(navigateur: Navigateur) {
             val contenu: @Composable (Modifier) -> Unit = { m ->
                 Column(m.fillMaxHeight()) {
                     ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
-                    if (!enScene) Bandeaux(conteneur, navigateur, maintenant)
+                    // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
+                    if (!enScene) Bandeaux(conteneur, navigateur, maintenant, etatSynchro = !(moi == null && liste.isEmpty()))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
                             etat == null || oeuvres == null -> Chargement()
@@ -222,15 +223,18 @@ private data class EntreeRubrique(
     val couleur: String? = null,
 )
 
-/** Les bandeaux discrets de l'accueil (jamais rouges, jamais en scène). */
+/**
+ * Les bandeaux discrets de l'accueil (jamais rouges, jamais en scène). `etatSynchro = false` : sans le
+ * bandeau d'état de la synchro (tablette pas encore reliée, que l'écran vide dit déjà).
+ */
 @Composable
-private fun Bandeaux(conteneur: Conteneur, navigateur: Navigateur, maintenant: Instant) {
+private fun Bandeaux(conteneur: Conteneur, navigateur: Navigateur, maintenant: Instant, etatSynchro: Boolean = true) {
     val enAttente by remember(conteneur, maintenant) {
         conteneur.bibliotheque.annotationsEnAttenteDepuis(maintenant.minus(DELAI_ANNOTATIONS))
     }.collectAsState(initial = 0)
     val nasInjoignable by remember(conteneur) { ServicesBibliotheque.synchro(conteneur).nasInjoignable }.collectAsState(initial = false)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        BandeauEtat(Modifier.fillMaxWidth())
+        if (etatSynchro) BandeauEtat(Modifier.fillMaxWidth(), annotationsEtNas = false)
         BandeauMiseAJour(Modifier.fillMaxWidth())
         if (enAttente > 0) {
             BandeauInfo(

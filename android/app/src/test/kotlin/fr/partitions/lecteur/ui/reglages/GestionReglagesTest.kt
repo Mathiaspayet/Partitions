@@ -118,7 +118,8 @@ class GestionReglagesTest {
         val fait = gestion.liberer()
         assertEquals(apercu, fait)
         assertFalse(conteneur.dossiers.pdf(orphelin).exists())
-        assertFalse(conteneur.dossiers.miniature(orphelin).exists())
+        // La vignette est un petit cache : elle reste (comme pour le retrait fait par la synchro).
+        assertTrue(conteneur.dossiers.miniature(orphelin).exists())
         assertEquals(EtatsFichier.RETIRE, conteneur.base.fichiers().parSha(orphelin)!!.etat)
         assertFalse(copieRecue.exists())
         assertFalse(File(conteneur.dossiers.maj, "partitions-1.apk").exists())
@@ -157,13 +158,13 @@ class GestionReglagesTest {
         assertTrue(texte, texte.contains("1 partition reçue n'a pas encore été envoyée au NAS : elle sera perdue."))
         assertTrue(texte, texte.endsWith("Synchronisez d'abord la tablette si vous le pouvez."))
         assertEquals(
-            "Toutes les partitions, annotations et setlists de la tablette seront effacées, ainsi que ses réglages, et il faudra la relier à nouveau au NAS. Ce qui est déjà sur le NAS n'est pas touché.",
+            "Toutes les partitions, annotations et setlists de la tablette seront effacées, et il faudra la relier à nouveau au NAS. Les réglages de cet appareil (écran, pédale, zones tactiles) sont gardés. Ce qui est déjà sur le NAS n'est pas touché.",
             TextesTablette.pertes(Pertes(0, 0, 0)),
         )
     }
 
     @Test
-    fun `effacer les donnees vide la tablette mais garde le profil d'ecran`() = runBlocking {
+    fun `effacer les donnees vide la tablette mais garde les reglages de l'appareil`() = runBlocking {
         conteneur.coffre.enregistrer("jeton-essai")
         modifier { it.copy(profilEcran = ProfilEcran.EINK, profilEcranChoisi = true, perimetre = Perimetres.TOUT, styletSeulement = true, premierLancementTermine = true) }
 
@@ -177,11 +178,13 @@ class GestionReglagesTest {
             assertTrue(d.path, d.isDirectory && d.listFiles().isNullOrEmpty())
         }
         assertNull(conteneur.coffre.jeton())
+        // Le premier lancement recommence ; les réglages propres à l'appareil restent (§12.3 règle 9).
         val r = conteneur.reglages.flux.first { !it.premierLancementTermine }
         assertEquals(ProfilEcran.EINK, r.profilEcran)
         assertTrue(r.profilEcranChoisi)
-        assertEquals(Perimetres.MES_PARTIES, r.perimetre)
-        assertFalse(r.styletSeulement)
+        assertEquals(Perimetres.TOUT, r.perimetre)
+        assertTrue(r.styletSeulement)
+        assertNull(r.appareilUuid)
     }
 
     // --- Textes --------------------------------------------------------------------------------

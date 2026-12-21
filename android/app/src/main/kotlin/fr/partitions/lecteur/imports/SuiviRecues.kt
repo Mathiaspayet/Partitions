@@ -78,6 +78,17 @@ class SuiviRecues(
 
         /** Ces refus-là ne viennent pas du fichier : on arrête et on réessaiera. */
         private val REFUS_PASSAGERS = setOf(401, 403, 408, 426, 429)
+
+        /**
+         * Les parties toujours gardées sur la tablette pour les reçues encore dans « Reçues » (§7.3,
+         * `Perimetre.Contexte.partiesRecues`) : la partie prévue, et celles où le NAS l'a rangée
+         * autrement (plusieurs parties, autre partie). Une reçue rangée ou supprimée n'en garde plus :
+         * sa partie suit les règles du périmètre comme les autres. Règle unique, utilisée aussi par la
+         * synchro (`PerimetreLocal`) et l'estimation des réglages.
+         */
+        fun partiesRecues(envois: List<EnvoiImport>): Set<String> = envois
+            .filter { it.etat == EtatsEnvoi.A_ENVOYER || it.etat == EtatsEnvoi.ENVOYEE || it.etat == EtatsEnvoi.A_REVOIR }
+            .flatMapTo(LinkedHashSet()) { listOf(it.uuidPartie) + lireListe(it.parties) }
     }
 
     private val envois get() = conteneur.base.envois()
@@ -259,10 +270,8 @@ class SuiviRecues(
         return conteneur.base.parties().parUuid(partie) == null
     }
 
-    /** Les `uuid_partie` des reçues encore dans « Reçues » (pour `Perimetre.Contexte.partiesRecues`). */
-    fun partiesRecues(): Set<String> = envois.tous()
-        .filter { it.etat == EtatsEnvoi.A_ENVOYER || it.etat == EtatsEnvoi.ENVOYEE || it.etat == EtatsEnvoi.A_REVOIR }
-        .mapNotNullTo(LinkedHashSet()) { it.uuidPartie }
+    /** Les parties des reçues encore dans « Reçues » (pour `Perimetre.Contexte.partiesRecues`). */
+    fun partiesRecues(): Set<String> = partiesRecues(envois.tous())
 }
 
 /** Lit une liste JSON d'uuid gardée en texte dans [EnvoiImport] (`oeuvres`, `parties`, `doublon_parties`). */

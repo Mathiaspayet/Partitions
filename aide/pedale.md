@@ -12,8 +12,8 @@ pédale qui se comporte comme un clavier convient.
 
 ## 2. Apprendre la pédale à l'appli
 
-1. Dans l'appli Partitions, ouvrez **Réglages**, puis **Pédale et tourne-page**.
-2. Touchez **Apprendre la pédale**.
+1. Dans l'appli Partitions, ouvrez **Réglages**, puis **Tourne-page**.
+2. Touchez **Apprendre pas à pas** (ou **Apprendre**, pour une seule touche).
 3. Appuyez sur la pédale qui doit **avancer**, puis sur celle qui doit **reculer**, quand l'appli le
    demande.
 4. Vous avez une 3e ou une 4e pédale ? Elle peut servir à : morceau suivant, morceau précédent, ou

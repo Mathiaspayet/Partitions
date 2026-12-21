@@ -4,11 +4,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.performClick
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
@@ -20,7 +28,6 @@ import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
-import fr.partitions.lecteur.ui.navigation.RoutePedale
 import fr.partitions.lecteur.ui.navigation.RoutePremierLancement
 import fr.partitions.lecteur.ui.navigation.RouteReglagesPerimetre
 import fr.partitions.lecteur.ui.navigation.RouteReglagesScene
@@ -91,7 +98,9 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
 
     /** Ouvre une rubrique depuis la liste (sur la tablette classique, la liste reste à gauche). */
     private fun ouvrir(rubrique: Rubrique) {
-        compose.onNodeWithText(rubrique.titre).performClick()
+        // Par l'action de clic (pas un toucher) : pas d'onde de toucher dessinée par Android, dont la
+        // durée ne suit pas l'horloge du test et rendrait les captures changeantes.
+        compose.onNodeWithText(rubrique.titre).performSemanticsAction(SemanticsActions.OnClick)
         compose.onNodeWithTag("rubrique:${rubrique.titre}").assertIsDisplayed()
     }
 
@@ -125,11 +134,33 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
     fun `tourne-page`() {
         afficherReglages()
         ouvrir(Rubrique.TOURNE_PAGE)
-        attendre("Apprendre la pédale")
+        // Les vraies sections du module tourne-page, dans la rubrique même (plus d'écran provisoire).
+        attendre("Pédale Bluetooth et boutons de page")
         capture.photographier("reglages-tournepage")
-        compose.onNodeWithText("Apprendre la pédale").performClick()
-        assertEquals(listOf<Any>(RoutePedale), navigateur.routes)
-        compose.onNodeWithText("Boutons de volume").performClick()
+        // L'apprentissage pas à pas s'ouvre à la place de la section, sans changer d'écran.
+        compose.onNodeWithText("Apprendre pas à pas").performClick()
+        attendre("Apprendre la pédale")
+        assertTrue(navigateur.routes.isEmpty())
+        capture.photographier("reglages-tournepage-assistant")
+        // « Plus tard » ramène à la section (rien n'est appris).
+        compose.onNodeWithText("Plus tard").performClick()
+        attendre("Apprendre pas à pas")
+        // Les boutons de volume (une section par page sur la liseuse ; plus bas sur la tablette).
+        if (liseuse) {
+            // Une carte par page : touches, délai anti-rebond, essai, puis les boutons de volume.
+            repeat(3) {
+                assertTrue(compose.onAllNodesWithText("Tourner les pages avec les boutons de volume").fetchSemanticsNodes().isEmpty())
+                // Le bouton de page (la carte d'essai montre aussi « Suivante »).
+                compose.onNode(hasText("Suivante") and hasClickAction()).performClick()
+            }
+        } else {
+            // La liste des blocs, retrouvée par son identifiant : la carte qui sert à la reconnaître sort
+            // de la composition en défilant.
+            val liste = compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("Pédale Bluetooth et boutons de page"))).fetchSemanticsNode().id
+            compose.onNode(SemanticsMatcher("liste du tourne-page") { it.id == liste }).performScrollToNode(hasText("Tourner les pages avec les boutons de volume"))
+        }
+        attendre("Tourner les pages avec les boutons de volume")
+        compose.onNodeWithText("Tourner les pages avec les boutons de volume").performClick()
         reglages { it.pedale.volume }
     }
 

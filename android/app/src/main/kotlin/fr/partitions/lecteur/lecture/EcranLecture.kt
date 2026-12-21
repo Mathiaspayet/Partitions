@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
@@ -28,22 +29,32 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.annotations.Outil
+import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.Rafraichisseur
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.pdf.PdfIllisible
 import fr.partitions.lecteur.scene.EffetsScene
+import fr.partitions.lecteur.tournepage.TourneMinuteLecteur
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
+import fr.partitions.noyau.geometrie.Boite
+import fr.partitions.noyau.modeles.TypesObjet
+import fr.partitions.noyau.tournepage.TourneMinute
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /** Les panneaux de la barre d'outils (un seul ouvert à la fois). */
 enum class Panneau { AFFICHAGE, ALLER_A, PARTIES, PAGE }
@@ -75,14 +86,13 @@ class ControleurLecture(
     }
 
     /**
-     * Entrer en scène (proposé pour un concert du jour, ou bouton « Scène »). Les effets (barres
-     * cachées, « Ne pas déranger »…) sont ceux du module scène, qui suit `etatScene.modeScene`.
-     * INTÉGRATION : quand le contrôleur du module scène est dans le Conteneur, appeler le sien
-     * (`conteneur.scene.entrer()`, qui note aussi l'heure d'entrée et la demande d'épinglage).
+     * Entrer en scène (proposé pour un concert du jour, ou bouton « Scène ») par le contrôleur du
+     * module scène : il note l'heure d'entrée, demande l'épinglage si l'option est choisie et coupe
+     * « Ne pas déranger » ; les effets à l'écran (barres cachées…) suivent `etatScene.modeScene`.
      */
     fun entrerEnScene() {
         // Portée de l'appli : l'entrée va jusqu'au bout même si l'écran change entre-temps.
-        conteneur.portee.launch { conteneur.etatScene.entrer() }
+        conteneur.portee.launch { conteneur.scene.entrer() }
     }
 
     /** Sélecteur rapide dans une setlist : une autre partie pour ce morceau, le temps de la séance. */
@@ -156,11 +166,30 @@ fun EcranLecture(
         vue.keepScreenOn = true
         onDispose { vue.keepScreenOn = avant }
     }
-    // En quittant : la position en attente est écrite tout de suite, plus rien n'est épinglé.
+    // Les annotations (module annotations) : la barre d'outils du calque ne s'affiche que pendant
+    // qu'on annote ; sinon on entre dans les outils par le bouton « Annoter » de la barre du lecteur.
+    val serviceAnnotations = remember(conteneur) { ServiceAnnotations.de(conteneur) }
+    val choixAnnotations by serviceAnnotations.choix.collectAsState()
+    val annote = choixAnnotations.outil != Outil.AUCUN && !enScene
+
+    // Les parties ouvertes ici ne quittent jamais la tablette tant que l'écran est affiché (§12.4).
+    val synchro = conteneur.declencheursSynchro
+    DisposableEffect(session) {
+        val cle = Any()
+        synchro.orchestrateur.ouvrir(cle) { partiesOuvertes(session.contenuCourant.value) }
+        onDispose { synchro.orchestrateur.fermer(cle) }
+    }
+    // En quittant : la position en attente est écrite tout de suite, plus rien n'est épinglé ; si
+    // des annotations de ces parties attendent d'être envoyées, une synchro est tentée (§12.3 règle 10).
     DisposableEffect(session) {
         onDispose {
+            val ouvertes = partiesOuvertes(session.contenuCourant.value)
             session.fermer()
             ecritures.enregistrerPosition()
+            serviceAnnotations.terminer()
+            conteneur.portee.launch {
+                if (annotationsEnAttente(conteneur, ouvertes)) synchro.demander()
+            }
         }
     }
 
@@ -229,6 +258,20 @@ fun EcranLecture(
         }
     }
 
+    // Un panneau ou un éditeur du lecteur couvre la page : la saisie au stylet se coupe (§12.8).
+    val cleMenus = remember { Any() }
+    val menuOuvert = panneau != null || edition != null
+    LaunchedEffect(serviceAnnotations, menuOuvert) { serviceAnnotations.menu(cleMenus, menuOuvert) }
+    DisposableEffect(serviceAnnotations) { onDispose { serviceAnnotations.menu(cleMenus, false) } }
+    // Hors annotation, la barre intégrée au calque (bouton « Annoter » flottant) est remplacée par
+    // celle du lecteur ; pendant qu'on annote, c'est la barre d'outils du calque qui s'affiche.
+    if (!annote) {
+        DisposableEffect(serviceAnnotations) {
+            serviceAnnotations.barreExterne(true)
+            onDispose { serviceAnnotations.barreExterne(false) }
+        }
+    }
+
     BackHandler(enabled = !enScene && (panneau != null || edition != null)) {
         panneau = null
         edition = null
@@ -270,7 +313,7 @@ fun EcranLecture(
         // d'aujourd'hui, la proposition d'entrer en scène. Elles s'effacent ensemble à la page tournée.
         val a = affichage
         val setlist = contenu as? ContenuLecture.Setlist
-        if (pret && a != null && edition == null && barreVisible) {
+        if (pret && a != null && edition == null && barreVisible && !annote) {
             Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
                 BarreLecture(
                     affichage = a,
@@ -282,6 +325,15 @@ fun EcranLecture(
                     surScene = {
                         panneau = null
                         controleur.entrerEnScene()
+                    },
+                    surAnnoter = if (a.partie != null && a.pages.isNotEmpty()) {
+                        {
+                            panneau = null
+                            barreVisible = false
+                            serviceAnnotations.choisirOutil(Outil.STYLO)
+                        }
+                    } else {
+                        null
                     },
                 )
                 if (setlist != null && setlist.concertDuJour && !enScene && propositionScene && panneau == null) {
@@ -320,6 +372,22 @@ fun EcranLecture(
             null -> Unit
         }
 
+        // Tourne-page minuté (T5, module tourne-page) : en bas à droite, au-dessus du bandeau « Ensuite ».
+        val partieLue = a?.partie
+        val contexteNav = a?.contexte
+        val etatNav = a?.etatLecture
+        if (pret && a != null && partieLue != null && contexteNav != null && etatNav != null && panneau == null && edition == null && !annote) {
+            val ligne = a.ligneCoupure
+            TourneMinuteLecteur(
+                partie = partieLue.uuid,
+                contexte = contexteNav,
+                etat = etatNav,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = if (a.bandeau != null) 88.dp else 0.dp),
+                // En demi-page : la part de la page au-dessus de sa coupure, calculée par le noyau.
+                fractionCoupure = ligne?.let { TourneMinute.fractionCoupure(Boite(0.0, it.min, 1.0, it.max), it.coupurePour(it.y)) } ?: 0.5,
+            )
+        }
+
         // Effets du mode scène (écran allumé, barres cachées, retour intercepté, sortie de scène…).
         EffetsScene()
     }
@@ -343,3 +411,18 @@ private fun EcranProbleme(probleme: EtatSession.Probleme, surRevenir: () -> Unit
         modifier = Modifier.testTag("probleme-lecture"),
     )
 }
+
+/** Les parties ouvertes par un contenu : la partie lue, ou toutes celles de la setlist lue. */
+internal fun partiesOuvertes(contenu: ContenuLecture?): Set<String> = when (contenu) {
+    is ContenuLecture.Partie -> setOf(contenu.partie.uuid)
+    is ContenuLecture.Setlist -> contenu.parties.keys + contenu.recues.values.map { it.uuid }
+    null -> emptySet()
+}
+
+/** Des annotations de ces parties attendent-elles d'être envoyées au NAS ? (§12.3 règle 10) */
+internal suspend fun annotationsEnAttente(conteneur: Conteneur, parties: Set<String>): Boolean =
+    parties.isNotEmpty() && withContext(conteneur.io) {
+        conteneur.depot.lignesEnAttente().any { l ->
+            l.type == TypesObjet.ANNOTATION && (l.donnees["partie"] as? JsonPrimitive)?.contentOrNull in parties
+        }
+    }

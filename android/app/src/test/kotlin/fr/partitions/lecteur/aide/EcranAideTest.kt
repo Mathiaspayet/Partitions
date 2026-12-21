@@ -19,6 +19,7 @@ import androidx.test.core.app.ApplicationProvider
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.imports.NavigateurNote
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteSujetAide
 import org.junit.Assert.assertEquals
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /** L'aide intégrée, lue dans les assets de l'APK, sur la tablette classique et sur la liseuse. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -69,10 +71,27 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         assertEquals(SourceAide.ORDRE, sujets.map { it.sujet })
         val tablettes = sujets.single { it.sujet == "tablettes" }
         assertEquals("Relier une tablette", tablettes.titre)
-        assertEquals("L'appli Partitions garde sur la tablette tout ce qu'il faut pour jouer, même sans réseau.", tablettes.resume)
+        assertEquals(
+            "L'appli Partitions garde sur la tablette tout ce qu'il faut pour jouer, même sans réseau : vos parties, celles de vos setlists à venir et vos annotations.",
+            tablettes.resume,
+        )
         assertEquals("Le mode scène", source.page("scene")!!.titre)
         assertNull(source.page("inconnu"))
         assertNull(source.page("../aide/scene"))
+    }
+
+    @Test
+    fun `meme ordre que le site, et chaque bouton d'aide des reglages mene a une page`() {
+        // La liste du site (serveur/web/aide.py) fait foi : l'appli range ses sujets pareil.
+        val site = sequenceOf("../../serveur/web/aide.py", "../serveur/web/aide.py").map(::File).first { it.isFile }
+        val slugs = Regex("""\("([a-z0-9-]+)", "[^"]+"\)""").findAll(site.readText().substringAfter("SUJETS = (").substringBefore("\n)"))
+            .map { it.groupValues[1] }.toList()
+        assertEquals(slugs, SourceAide.ORDRE)
+        val source = SourceAide(ApplicationProvider.getApplicationContext<Context>().assets)
+        for (r in Rubrique.entries) {
+            val sujet = r.sujetAide ?: continue
+            assertTrue("rubrique ${r.titre} → $sujet", source.page(sujet) != null)
+        }
     }
 
     @Test
@@ -81,8 +100,9 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
         attendre("Bien démarrer")
         capture.photographier("aide-liste")
-        compose.onNodeWithText("Le mode scène").performClick()
-        assertEquals(listOf<Any>(RouteSujetAide("scene")), navigateur.routes)
+        // Un sujet de la première page (sur la liseuse, les 16 sujets tiennent sur plusieurs pages).
+        compose.onNodeWithText("Importer des partitions").performClick()
+        assertEquals(listOf<Any>(RouteSujetAide("importer")), navigateur.routes)
         compose.onNodeWithContentDescription("Retour").performClick()
         assertEquals(1, navigateur.retours)
     }

@@ -210,7 +210,7 @@ object TextesTablette {
 
     fun pertes(p: Pertes): String {
         val lignes = ArrayList<String>()
-        lignes += "Toutes les partitions, annotations et setlists de la tablette seront effacées, ainsi que ses réglages, et il faudra la relier à nouveau au NAS. Ce qui est déjà sur le NAS n'est pas touché."
+        lignes += "Toutes les partitions, annotations et setlists de la tablette seront effacées, et il faudra la relier à nouveau au NAS. Les réglages de cet appareil (écran, pédale, zones tactiles) sont gardés. Ce qui est déjà sur le NAS n'est pas touché."
         if (p.modifications > 0) lignes += if (p.modifications == 1) "1 modification n'a pas encore été envoyée au NAS : elle sera perdue." else "${p.modifications} modifications n'ont pas encore été envoyées au NAS : elles seront perdues."
         if (p.recuesNonEnvoyees > 0) lignes += if (p.recuesNonEnvoyees == 1) "1 partition reçue n'a pas encore été envoyée au NAS : elle sera perdue." else "${p.recuesNonEnvoyees} partitions reçues n'ont pas encore été envoyées au NAS : elles seront perdues."
         if (p.rejets > 0) lignes += "Des modifications refusées par le NAS attendent encore d'être regardées : elles seront perdues."

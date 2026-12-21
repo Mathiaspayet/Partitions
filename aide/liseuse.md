@@ -9,7 +9,7 @@ Au premier lancement, l'appli demande « Est-ce une liseuse ? » et propose déj
 les marques connues. Pour changer plus tard :
 
 1. Ouvrez **Réglages**, puis **Affichage**.
-2. Choisissez le profil **Liseuse**.
+2. Choisissez **Liseuse à encre électronique (e-ink)**.
 
 ## Ce qui change
 
@@ -23,7 +23,7 @@ Une liseuse garde parfois l'ombre de la page précédente. L'appli nettoie l'éc
 toutes les 5 pages (un bref clignement noir puis blanc).
 
 1. Ouvrez **Réglages**, puis **Affichage**.
-2. Réglez **Nettoyage complet toutes les N pages** : moins souvent si le clignement vous gêne, plus
+2. Réglez **Nettoyage de l'écran** (toutes les N pages) : moins souvent si le clignement vous gêne, plus
    souvent si les traces restent (0 = jamais).
 
 ## Conseils

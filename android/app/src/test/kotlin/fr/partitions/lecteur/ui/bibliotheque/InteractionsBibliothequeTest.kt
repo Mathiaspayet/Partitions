@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -121,7 +123,8 @@ class InteractionsBibliothequeTest {
     fun `ouvrir une oeuvre - ma partie si elle est la, sinon sa fiche`() {
         afficher { EcranBibliotheque(navigateur) }
         attendreTag("rubrique:formation:$BIG_BAND")
-        tag("rubrique:formation:$BIG_BAND").performClick()
+        compose.waitForIdle()
+        tag("rubrique:formation:$BIG_BAND").performSemanticsAction(SemanticsActions.OnClick) // par l'action : la colonne bouge encore
         attendreTexte("When the Saints")
         tag("oeuvre:${uuid("oeuvre:saints")}").performClick()
         assertEquals("PDF pas encore copié : la fiche explique", RouteOeuvre(uuid("oeuvre:saints"), BIG_BAND), navigateur.routes.last())
@@ -133,7 +136,8 @@ class InteractionsBibliothequeTest {
     fun `retirer un favori, hors ligne`() {
         afficher { EcranBibliotheque(navigateur) }
         attendreTag("rubrique:favoris")
-        tag("rubrique:favoris").performClick()
+        compose.waitForIdle()
+        tag("rubrique:favoris").performSemanticsAction(SemanticsActions.OnClick) // par l'action : la colonne bouge encore
         val maple = uuid("oeuvre:maple-leaf")
         attendreTag("oeuvre:$maple")
         compose.onNode(hasContentDescription("Retirer des favoris") and hasAnyAncestor(hasTestTag("oeuvre:$maple")), useUnmergedTree = true).performClick()

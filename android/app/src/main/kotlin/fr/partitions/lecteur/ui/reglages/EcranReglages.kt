@@ -49,13 +49,13 @@ import fr.partitions.lecteur.ui.theme.estEink
  * s'affichent dans l'écran des réglages. `sujetAide` : la page d'aide du bouton « ? ».
  */
 enum class Rubrique(val titre: String, val sujetAide: String?) {
-    AFFICHAGE("Affichage", null),
+    AFFICHAGE("Affichage", "reglages-tablette"),
     TOURNE_PAGE("Tourne-page", "pedale"),
-    ANNOTATIONS("Annotations", null),
+    ANNOTATIONS("Annotations", "annotations"),
     SCENE("Mode scène", "scene"),
     SYNCHRONISATION("Synchronisation", "tablettes"),
-    TABLETTE("Tablette", "tablettes"),
-    A_PROPOS("À propos", null),
+    TABLETTE("Tablette", "reglages-tablette"),
+    A_PROPOS("À propos", "mise-a-jour"),
 }
 
 /** Le résumé affiché sous chaque rubrique, d'après les réglages actuels. */

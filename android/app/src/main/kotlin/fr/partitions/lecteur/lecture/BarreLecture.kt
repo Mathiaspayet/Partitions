@@ -71,6 +71,8 @@ fun BarreLecture(
     surPanneau: (Panneau) -> Unit,
     surFermer: () -> Unit,
     surScene: () -> Unit,
+    /** Ouvre les outils d'annotation (null : rien à annoter sur cet écran, page spéciale…). */
+    surAnnoter: (() -> Unit)? = null,
 ) {
     val setlist = contenu as? ContenuLecture.Setlist
     val n = LocalNuancier.current
@@ -92,17 +94,19 @@ fun BarreLecture(
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 4.dp)) {
-                    val titre = setlist?.let { "${it.titre} — ${affichage.titre}" } ?: affichage.titre
+                    // Le morceau d'abord (la barre est étroite sur une liseuse en portrait) ; la setlist
+                    // passe dans la ligne du dessous, devant la partie.
                     Text(
-                        titre,
+                        affichage.titre,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
-                    if (affichage.libelle.isNotEmpty()) {
+                    val sousTitre = listOfNotNull(setlist?.titre, affichage.libelle.ifEmpty { null }).joinToString(" · ")
+                    if (sousTitre.isNotEmpty()) {
                         Text(
-                            affichage.libelle,
+                            sousTitre,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -119,6 +123,7 @@ fun BarreLecture(
                     if (affichage.partie != null && affichage.pages.isNotEmpty()) {
                         BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
                     }
+                    if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surAnnoter)
                     BoutonBarre(R.string.lecture_scene, false, surScene)
                 }
             }

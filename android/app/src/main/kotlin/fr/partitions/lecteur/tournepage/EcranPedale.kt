@@ -147,9 +147,11 @@ private fun rememberEcriture(): ((ReglagesAppareil) -> ReglagesAppareil) -> Unit
 /**
  * Rubrique « Pédale » : état de la pédale, touches apprises par action (apprendre, oublier), délai
  * anti-rebond et zone d'essai. `surPasAPas` : ouvre l'assistant [AssistantPedale].
+ * `complete = false` : les touches seulement ; le délai ([SectionAntiRebond]) et l'essai ([EssaiPedale])
+ * sont alors placés à part (écran « Réglages » sur liseuse : une carte par page, sans défilement).
  */
 @Composable
-fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = null) {
+fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = null, complete: Boolean = true) {
     val conteneur = LocalConteneur.current
     val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
     val recepteur = recepteurPedale()
@@ -214,20 +216,31 @@ fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = nul
                 BoutonSecondaire(stringResource(R.string.tournepage_pedale_pas_a_pas), surPasAPas, Modifier.padding(top = 8.dp))
             }
         }
-        CarteReglages(stringResource(R.string.tournepage_anti_rebond_titre)) {
-            ReglageNombre(
-                titre = stringResource(R.string.tournepage_anti_rebond),
-                valeur = pedale.antiRebondMs.toInt(),
-                min = 100,
-                max = 800,
-                pas = 50,
-                format = { conteneur.contexte.getString(R.string.tournepage_millisecondes, it) },
-                surChange = { v -> ecrire { r -> r.copy(pedale = r.pedale.copy(antiRebondMs = v.toLong())) } },
-                explication = stringResource(R.string.tournepage_anti_rebond_explication),
-                tag = "anti-rebond",
-            )
+        if (complete) {
+            SectionAntiRebond()
+            EssaiPedale()
         }
-        EssaiPedale()
+    }
+}
+
+/** Le délai anti-rebond de la pédale (partie de [SectionPedale], aussi utilisable seule). */
+@Composable
+fun SectionAntiRebond(modifier: Modifier = Modifier) {
+    val conteneur = LocalConteneur.current
+    val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
+    val ecrire = rememberEcriture()
+    CarteReglages(stringResource(R.string.tournepage_anti_rebond_titre), modifier) {
+        ReglageNombre(
+            titre = stringResource(R.string.tournepage_anti_rebond),
+            valeur = reglages.pedale.antiRebondMs.toInt(),
+            min = 100,
+            max = 800,
+            pas = 50,
+            format = { conteneur.contexte.getString(R.string.tournepage_millisecondes, it) },
+            surChange = { v -> ecrire { r -> r.copy(pedale = r.pedale.copy(antiRebondMs = v.toLong())) } },
+            explication = stringResource(R.string.tournepage_anti_rebond_explication),
+            tag = "anti-rebond",
+        )
     }
 }
 

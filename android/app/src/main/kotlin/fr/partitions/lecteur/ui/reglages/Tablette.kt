@@ -4,19 +4,14 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.donnees.BaseLecteur
 import fr.partitions.lecteur.donnees.EtatsEnvoi
-import fr.partitions.lecteur.donnees.EtatsFichier
 import fr.partitions.lecteur.donnees.NiveauxJournal
 import fr.partitions.lecteur.imports.Recues
-import fr.partitions.lecteur.imports.SuiviRecues
 import fr.partitions.lecteur.reglages.ReglagesAppareil
-import fr.partitions.noyau.perimetre.LignesPerimetre
-import fr.partitions.noyau.perimetre.Perimetre
+import fr.partitions.lecteur.synchro.PerimetreLocal
+import fr.partitions.lecteur.synchro.RetraitFichiers
 import fr.partitions.noyau.synchro.MoteurSynchro
-import fr.partitions.noyau.synchro.OutilsJson
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
 
 /** La place prise par l'appli sur la tablette, en octets. */
 data class PlaceTablette(
@@ -101,30 +96,21 @@ class GestionTablette(
     }
 
     /**
-     * Les PDF de la bibliothèque sortis du périmètre, sans attendre les 7 jours (c'est la personne qui
-     * le demande), mais avec toutes les autres protections du noyau (§12.4) : setlist à venir, favori,
-     * partie ouverte depuis moins de 30 jours, mode scène, garde-fou des 50 %.
+     * Les PDF de la bibliothèque sortis du périmètre : le même retrait que la synchro (module synchro,
+     * [RetraitFichiers] et règles du noyau, §12.4), en mode « Libérer de la place » : sans attendre les
+     * 7 jours (c'est la personne qui le demande, après avoir vu ce qui partira), avec toutes les autres
+     * protections (partie ouverte, setlist à venir, favori, partie ouverte depuis moins de 30 jours,
+     * mode scène). Les annotations et les vignettes restent.
      */
-    private fun pdfRetirables(reglages: ReglagesAppareil): Perimetre.PlanRetrait? {
+    private fun retraitPdf(reglages: ReglagesAppareil, appliquer: Boolean): RetraitFichiers.Bilan? {
         val utilisateur = conteneur.depot.etat().utilisateur ?: return null
         val maintenant = conteneur.horloges.maintenant()
-        val d = LignesPerimetre.depuis(conteneur.depot.lignes())
-        val ctx = Perimetre.Contexte(
-            utilisateur = utilisateur,
-            perimetre = reglages.perimetre,
-            inclureAutreCompte = reglages.inclureAutreCompte,
-            aujourdHui = maintenant.atZone(ZoneId.systemDefault()).toLocalDate(),
-            maintenant = maintenant,
-            partiesRecues = SuiviRecues(conteneur).partiesRecues(),
-            ouvertures = ouvertures(),
-        )
-        // Tous les PDF présents sont vus « sortis depuis longtemps » : seuls ceux hors périmètre comptent.
-        val locaux = base.fichiers().tous().filter { it.etat == EtatsFichier.PRESENT }.map { Perimetre.FichierLocal(it.sha256, Instant.EPOCH) }
-        return Perimetre.planifierRetrait(d, ctx, locaux, partiesOuvertes = emptySet(), modeScene = conteneur.etatScene.enScene)
+        val calcul = PerimetreLocal(base, conteneur.depot).calculer(utilisateur, reglages.perimetre, reglages.inclureAutreCompte, maintenant)
+        val ouvertes = conteneur.declencheursSynchro.orchestrateur.partiesOuvertes()
+        val retrait = RetraitFichiers(base, dossiers, conteneur.depot)
+        val enScene = conteneur.etatScene.enScene
+        return if (appliquer) retrait.appliquer(calcul, ouvertes, enScene, maintenant, liberation = true) else retrait.apercu(calcul, ouvertes, enScene)
     }
-
-    private fun ouvertures(): Map<String, Instant> =
-        base.ouvertures().toutes().mapNotNull { o -> OutilsJson.lireDate(o.derniere)?.let { o.partie to it } }.toMap()
 
     /** Ce que « Libérer de la place » retirerait, sans rien toucher. */
     suspend fun apercu(): Liberation = withContext(conteneur.io) { liberer(appliquer = false) }
@@ -149,22 +135,11 @@ class GestionTablette(
             val t = f.length()
             if (!appliquer || f.delete()) octets += t
         }
-        // 3. Les PDF hors périmètre (protections du noyau).
-        val plan = pdfRetirables(conteneur.reglagesActuels.value)
-        var partitions = 0
-        for (sha in plan?.aSupprimer.orEmpty()) {
-            val f = dossiers.pdf(sha)
-            val t = f.length()
-            if (appliquer) {
-                val ligne = base.fichiers().parSha(sha) ?: continue
-                base.fichiers().ecrire(ligne.copy(etat = EtatsFichier.RETIRE, horsPerimetreDepuis = ligne.horsPerimetreDepuis ?: OutilsJson.texteDate(conteneur.horloges.maintenant())))
-                if (f.isFile && !f.delete()) continue
-                dossiers.miniature(sha).delete()
-            }
-            octets += t
-            partitions++
-        }
-        val bilan = Liberation(octets, partitions, recues, apk.size, plan?.gardeFou == true)
+        // 3. Les PDF hors périmètre (protections du noyau, retrait du module synchro).
+        val pdf = retraitPdf(conteneur.reglagesActuels.value, appliquer)
+        octets += pdf?.octets ?: 0L
+        val partitions = pdf?.nombre ?: 0
+        val bilan = Liberation(octets, partitions, recues, apk.size, pdf?.gardeFou == true)
         if (appliquer) {
             conteneur.journal(NiveauxJournal.INFO, "Place libérée : $octets octets ($partitions partitions, $recues reçues, ${apk.size} mises à jour)" + if (bilan.gardeFou) " ; garde-fou" else "")
         }
@@ -181,21 +156,14 @@ class GestionTablette(
     }
 
     /**
-     * Efface TOUTES les données de la tablette (action de la personne, après double confirmation) :
-     * base locale, PDF, reçues, miniatures, mise à jour, jeton. Les réglages reviennent à leurs valeurs
-     * par défaut (sauf le profil d'écran). Il faudra relier la tablette au NAS à nouveau.
-     * Ce qui est déjà sur le NAS n'est pas touché.
+     * Efface TOUTES les données de la tablette (action de la personne, après double confirmation), par
+     * la seule fonction qui le fait ([fr.partitions.lecteur.synchro.EffacementTablette], §12.3 règle 9) :
+     * base locale, PDF, reçues, miniatures, mise à jour, jeton. Les réglages propres à l'appareil
+     * (écran, pédale, zones…) restent ; le premier lancement recommence (il faudra relier la tablette
+     * au NAS à nouveau). Ce qui est déjà sur le NAS n'est pas touché. Refusé pendant une synchro.
      */
-    suspend fun effacerTout() = withContext(conteneur.io) {
-        sousVerrou {
-            base.clearAllTables()
-            for (d in listOf(dossiers.fichiers, dossiers.envois, dossiers.miniatures, dossiers.maj)) {
-                d.listFiles().orEmpty().forEach { it.deleteRecursively() }
-            }
-            conteneur.coffre.effacer()
-            conteneur.reglages.modifier { ReglagesAppareil(profilEcran = it.profilEcran, profilEcranChoisi = it.profilEcranChoisi) }
-            // Écrit après l'effacement de la base (le journal y vit) : la trace reste.
-            conteneur.journal(NiveauxJournal.ATTENTION, "Données de la tablette effacées à la demande de la personne")
-        }
+    suspend fun effacerTout() {
+        if (conteneur.declencheursSynchro.orchestrateur.occupee) throw SynchroEnCours()
+        conteneur.declencheursSynchro.effacement.effacer()
     }
 }

@@ -2,11 +2,16 @@ package fr.partitions.lecteur.ui.bibliotheque
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.printToString
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
@@ -28,6 +33,7 @@ import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
 import fr.partitions.lecteur.ui.setlists.EcranEditionSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlists
+import java.util.TimeZone
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -35,7 +41,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /**
  * Captures des écrans de la bibliothèque, des fiches d'œuvre et des setlists, sur la tablette
@@ -82,8 +87,20 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     private fun afficher(contenu: @Composable () -> Unit) =
         capture.afficher { montage.Contenu { CompositionLocalProvider(LocalConteneur provides essai.conteneur) { contenu() } } }
 
-    private fun attendreTexte(texte: String) = compose.waitUntil(10_000) {
-        compose.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isNotEmpty()
+    private fun attendreTexte(texte: String) = try {
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(texte, substring = true).fetchSemanticsNodes().isNotEmpty() }
+    } catch (e: Throwable) {
+        println("DEBUG-ARBRE " + compose.onRoot(useUnmergedTree = true).printToString())
+        throw e
+    }
+
+    /**
+     * Choisit une rubrique par son action (et non par un toucher à ses coordonnées) : la colonne des
+     * rubriques se remplit encore (compteurs, formations) et un toucher pourrait tomber sur la voisine.
+     */
+    private fun choisirRubrique(tag: String) {
+        compose.waitForIdle()
+        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun attendreTag(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -115,7 +132,9 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     @Test
     fun accueilTabletteNonReliee() {
         afficher { EcranBibliotheque(NavigateurInerte) }
-        attendreTexte("pas encore reliée")
+        attendreTexte("Relier la tablette")
+        // L'écran vide le dit : pas de bandeau d'état en plus (jamais deux fois le même message).
+        compose.onAllNodesWithText("La tablette n'est pas encore reliée", substring = true).assertCountEquals(0)
         capture.photographier("bibliotheque-non-reliee")
     }
 
@@ -124,7 +143,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         remplir()
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendreTag("rubrique:formation:$BIG_BAND")
-        compose.onNodeWithTag("rubrique:formation:$BIG_BAND").performClick()
+        choisirRubrique("rubrique:formation:$BIG_BAND")
         attendreTexte("When the Saints")
         capture.photographier("bibliotheque-formation")
     }
@@ -144,7 +163,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         remplir()
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendreTag("rubrique:recues")
-        compose.onNodeWithTag("rubrique:recues").performClick()
+        choisirRubrique("rubrique:recues")
         attendreTexte("Valse en la mineur")
         capture.photographier("bibliotheque-recues")
     }
@@ -155,7 +174,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         EssaiBibliotheque.nombreuses(essai.conteneur)
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendreTag("rubrique:toutes")
-        compose.onNodeWithTag("rubrique:toutes").performClick()
+        choisirRubrique("rubrique:toutes")
         attendreTexte("Adagio pour cordes")
         capture.photographier("bibliotheque-nombreuses")
     }

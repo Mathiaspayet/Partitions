@@ -1872,11 +1872,12 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   favori et n'a pas été ouverte depuis moins de 30 jours. Une passe qui retirerait plus de 50 % des
   parties locales est ignorée et notée au journal. Les annotations restent dans Room. Les vignettes des
   PDF retirés restent (quelques Ko, utiles si la partie revient dans le périmètre).
-- **« Libérer de la place »** (écran État de la synchronisation, hors scène, après une confirmation qui
-  donne le nombre de partitions et la place gagnée) : même plan de retrait, mais **sans** le délai de
-  7 jours ni le garde-fou des 50 % (`Perimetre.planifierRetrait(…, liberation = true)` du noyau) ; toutes
-  les autres protections restent (partie ouverte, setlist à venir, favori, ouverture depuis moins de 30
-  jours, mode scène). Seuls des PDF sortis du périmètre peuvent partir.
+- **« Libérer de la place »** (écran État de la synchronisation et Réglages › Tablette, hors scène, après
+  une confirmation qui donne le nombre de partitions et la place gagnée) : même plan de retrait, mais
+  **sans** le délai de 7 jours ni le garde-fou des 50 % (`Perimetre.planifierRetrait(…, liberation = true)`
+  du noyau) ; toutes les autres protections restent (partie ouverte, setlist à venir, favori, ouverture
+  depuis moins de 30 jours, mode scène). Seuls des PDF sortis du périmètre peuvent partir. Les deux écrans
+  passent par la même classe (`synchro/RetraitFichiers`) avec les parties ouvertes de l'orchestrateur.
 - La place manquante d'une synchro arrêtée faute de place est gardée dans DataStore
   (`synchro.place_manquante`, réglage du module) pour le bandeau de la bibliothèque, et effacée à la
   synchro suivante qui va au bout.
@@ -2335,9 +2336,10 @@ par le socle) :
 | `synchro/`, `appairage/`, `premierlancement/`, `maj/`, `ui/etat/` | synchro | `DeclencheursSynchro` (vide), `EcranPremiereSynchro`, `EcranAppairage`, `EcranPremierLancement`, `EcranMiseAJour`, `BandeauMiseAJour`, `RecepteurInstallation` (vide, déclaré au manifeste), `EcranEtatSynchro`, `BandeauEtat` |
 | `imports/`, `ui/reglages/`, `aide/` | imports, réglages, aide | `EcranRecues`, `EcranReglages`, `EcranReglagesAffichage`, `EcranReglagesPerimetre`, `EcranAide`, `EcranSujetAide` |
 
-Un écran provisoire affiche son titre, « Bientôt disponible » et des liens vers d'autres écrans
-(`EcranProvisoire`) : le module remplace le **corps** de la fonction, dans le même fichier, sans changer
-sa signature (la navigation l'appelle).
+Pendant le développement en parallèle, un écran provisoire affichait son titre, « Bientôt disponible » et
+des liens vers d'autres écrans ; chaque module a remplacé le **corps** de la fonction, dans le même
+fichier, sans changer sa signature (la navigation l'appelle). Depuis l'assemblage (§12.15), il n'en reste
+aucun et `EcranProvisoire` a été retiré.
 
 **Interfaces communes** (`commun/`) :
 - `CommandeLecture(action, source)` (suivante, précédente, morceau suivant/précédent, retour de lien ;
@@ -2475,7 +2477,10 @@ fond blanc) pour l'affichage seulement. C'est toujours l'original qui part au NA
   inconnu du NAS (base restaurée) : renvoyé (`a_envoyer`) ;
 - `verifierRangees()` après les téléchargements : `envoyee` → `rangee` quand la partie de même uuid est
   sur la tablette avec son PDF vérifié (la reçue sort alors de la liste) ;
-- `partiesRecues()` pour `Perimetre.Contexte.partiesRecues`.
+- `partiesRecues()` pour `Perimetre.Contexte.partiesRecues` : les parties des reçues encore dans la liste
+  (`a_envoyer`, `envoyee`, `a_revoir`), la partie prévue et celles où le NAS l'a rangée. Une reçue rangée
+  ou supprimée n'en garde plus. Règle unique (`SuiviRecues.partiesRecues(envois)`), reprise par la synchro
+  (`PerimetreLocal.partiesRecues`) et l'estimation des réglages.
 
 **Écran « Partitions reçues »** (`imports/EcranRecues`) : prend les partages déposés dans `Partages`,
 « Importer des fichiers » (`OpenMultipleDocuments`), « Scanner » (`imports/Scanner`, ML Kit, seulement
@@ -2498,19 +2503,22 @@ lancement (sauf l'appairage) s'y retrouve. `RouteReglagesAffichage` affiche la r
 `Perimetre.parties` du noyau sur les données locales (`EstimationPerimetre` : nombre de PDF, taille, part
 à télécharger) et un avertissement si la part à télécharger plus 500 Mo dépasse la place libre. Le choix
 est écrit dans `ReglagesAppareil.perimetre` / `inclureAutreCompte` ; c'est le module synchro qui l'envoie
-au NAS (`PATCH /moi`) à la synchro suivante.
+au NAS (`PATCH /moi`) à la synchro suivante, demandée aussitôt (`declencheursSynchro.demander()`, sans
+effet en scène ou hors réseau). Les « reçues toujours gardées » de l'estimation sont celles de la synchro
+(`PerimetreLocal.partiesRecues`).
 **Tablette** (`GestionTablette`, sous `MoteurSynchro.VERROU_GLOBAL`, refusé pendant une synchro) :
 - place utilisée (PDF, reçues, vignettes, mise à jour, base) et place libre ;
 - « Libérer de la place » (action de la personne, après un aperçu) : copies des reçues rangées ou
-  supprimées, APK de mise à jour déjà installés, PDF sortis du périmètre **sans attendre les 7 jours**
-  mais avec toutes les autres protections de §12.4 (setlist à venir, favori, ouverte depuis moins de
-  30 jours, mode scène, garde-fou des 50 %) ; leur `FichierLocal` passe à `retire` ; les annotations
-  restent ;
+  supprimées, APK de mise à jour déjà installés, et PDF sortis du périmètre par le retrait du module
+  synchro (`RetraitFichiers.appliquer(…, liberation = true)`, §12.4 : sans le délai de 7 jours ni le
+  garde-fou des 50 %, avec toutes les autres protections, dont les parties ouvertes à l'écran) ; leur
+  `FichierLocal` passe à `retire` ; les annotations et les vignettes restent ;
 - « Effacer les données de la tablette » (pour la donner) : dit d'abord ce qui serait perdu (changements
-  pas encore envoyés, reçues pas encore envoyées, rejets non regardés), puis vide la base
-  (`clearAllTables`), les dossiers `fichiers`, `envois`, `miniatures`, `maj`, le jeton
-  (`CoffreJeton.effacer()`) et les réglages (sauf le profil d'écran), et revient au premier lancement.
-  Rien n'est touché sur le NAS. C'est, avec « Libérer de la place », la seule suppression de PDF hors du
+  pas encore envoyés, reçues pas encore envoyées, rejets non regardés), puis appelle la seule fonction
+  qui vide la tablette, `EffacementTablette.effacer()` du module synchro (§12.11) : base, dossiers
+  `fichiers`, `envois`, `miniatures`, `maj`, jeton ; l'appareil est oublié (`appareilUuid`) et le
+  premier lancement recommence ; les réglages de l'appareil (écran, pédale, zones, périmètre…) restent.
+  Refusé pendant une synchro. Rien n'est touché sur le NAS. C'est, avec « Libérer de la place », la seule suppression de PDF hors du
   plan de retrait de §12.4, et toujours sur une action explicite.
 
 **Aide** (`aide/`) : `MarkdownAide` lit le même sous-ensemble de Markdown que `web/aide.py` (titres
@@ -2520,11 +2528,64 @@ au NAS (`PATCH /moi`) à la synchro suivante.
 par sauts d'un écran (« Précédente / Suivante »), sans défilement. `BoutonAide(navigateur, sujet)` est le
 bouton « ? » discret à poser dans la barre d'un écran (`sujet` null : la liste des sujets).
 
-**Provisoire** : la rubrique Tourne-page (`ui/reglages/TournePageProvisoire.kt`,
-`ContenuTournePage(navigateur)`) écrit directement `pedale.volume`, `zones`, `gesteTete` (autorisation
-CAMERA demandée au toucher, jamais en scène), `tourneMinute` et `vitesseMinutePourcent`, et renvoie à
-`RoutePedale` pour l'apprentissage ; le module tourne-page peut la remplacer par ses propres composables
-en gardant ce point d'entrée.
+**Rubrique Tourne-page** (`ui/reglages/RubriqueTournePage.kt`, `ContenuTournePage(navigateur)`) : les
+sections du module tourne-page (`SectionPedale(complete = false)` avec l'apprentissage pas à pas
+`AssistantPedale` dans la rubrique même, `SectionAntiRebond`, `EssaiPedale`, `SectionVolume`,
+`SectionZonesTactiles`, `SectionGesteTete`, `SectionTourneMinute`), une carte par bloc : sur liseuse, une
+par page, chacune tient à l'écran sans défilement. Les boutons « ? » des rubriques mènent à `reglages-tablette`
+(Affichage, Tablette), `pedale`, `annotations`, `scene`, `tablettes` (Synchronisation) et `mise-a-jour`
+(À propos) ; un test vérifie que chaque page existe et que l'ordre de `SourceAide.ORDRE` est celui de
+`web/aide.SUJETS`.
+
+### 12.15 Assemblage des modules (intégration)
+
+Les modules ont été écrits en parallèle (§12.13), puis branchés entre eux. Ce qui relie quoi :
+
+- **Lecteur ↔ annotations** : `CalqueAnnotations` est posé sur chaque page affichée (`VueLecture`). Hors
+  annotation, l'écran de lecture déclare une barre externe (`ServiceAnnotations.barreExterne(true)`) :
+  le calque n'affiche pas son bouton flottant « Annoter » (qui recouvrirait le repère de page) ; on entre
+  dans les outils par le bouton **« Annoter »** de la barre du lecteur (absent en scène et sur une page
+  pause ou texte), qui choisit le stylo et cache la barre du lecteur. Pendant qu'on annote, c'est la
+  barre d'outils du calque qui s'affiche (« Terminer » rend la main). Un panneau ou un éditeur du lecteur
+  ouvert coupe la saisie (`ServiceAnnotations.menu`) ; chaque commande du bus et l'entrée en scène
+  coupent aussi la saisie (module annotations). En quittant la lecture, l'outil revient à « aucun ». Avec
+  ce bouton en plus, la barre est étroite sur une liseuse en portrait : son titre est celui du morceau, et
+  le nom de la setlist passe dans la ligne du dessous (« Concert de Noël · Clarinette en Si♭ 1 »).
+- **Lecteur ↔ tourne-page** : la barre du lecteur dessine elle-même les zones tactiles T1 et ignore les
+  touchers consommés par le calque ; en mode « stylet seulement », un toucher au stylet ne tourne jamais
+  la page. Le tourne-page minuté T5 (`TourneMinuteLecteur`) est posé en bas à droite de la page (au-dessus
+  du bandeau « Ensuite »), hors annotation et hors panneau ; il ne s'affiche que si le réglage est actif.
+  Les commandes de la pédale passent par `BusCommandes`.
+- **Lecteur ↔ scène** : « Scène » de la barre du lecteur et la proposition du jour du concert appellent
+  `conteneur.scene.entrer()` (`ControleurScene` : « ne pas déranger », épinglage, puis `EtatScene`).
+- **Lecteur ↔ synchro** : l'écran de lecture déclare ses parties ouvertes à l'orchestrateur
+  (`OrchestrateurSynchro.ouvrir(cle) { … }` / `fermer(cle)` : la partie lue, ou toutes celles de la
+  setlist, reçues comprises) ; le retrait de PDF (synchro et « Libérer de la place ») ne les touche
+  jamais. En quittant une partie dont des annotations attendent d'être envoyées, une synchro est demandée
+  (§12.3 règle 10 ; rien en scène).
+- **Synchro ↔ scène** : `MoteurSynchro` reçoit `modeScene = { etatScene.enScene }` ; l'orchestrateur
+  rend `SCENE` sans rien faire en scène, les déclencheurs ne lancent rien en scène et une synchro part à
+  la sortie de scène.
+- **Synchro ↔ imports** : les reçues appartiennent au module imports. La suite de la synchro
+  (`SuiteAppli`) appelle `SuiviRecues.envoyer`, `suivre` et `verifierRangees` ; la règle des annotations
+  en suspens (§12.11) est `SuiviRecues.enSuspens`, et celle des reçues toujours gardées sur la tablette est
+  `SuiviRecues.partiesRecues` (aussi pour `PerimetreLocal`). Un refus passager du NAS sur les imports (503…) est noté
+  sur la reçue et au journal, sans arrêter la synchro ; un 401 ou un 426 remonte au moteur.
+- **Synchro ↔ bibliothèque** : `SynchroBibliotheque` (module synchro) implémente
+  `ServiceSynchroBibliotheque` et est branchée par `DeclencheursSynchro.demarrer()`. « Tout télécharger
+  maintenant » lance une synchro dont les PDF de la setlist passent en tête des téléchargements
+  (`SuiteAppli`, paramètre `setlistPrioritaire` : seulement réordonnés, le périmètre reste celui du
+  noyau) ; refusé (et dit sans fenêtre) en scène, avant la fin du premier lancement ou pendant une
+  synchro. La bibliothèque garde ses deux bandeaux (« annotations pas encore envoyées » et « NAS éteint ») ;
+  son `BandeauEtat(annotationsEtNas = false)` ne les répète pas, et il n'est pas affiché quand l'écran vide
+  « Cette tablette n'est pas encore reliée au NAS » le dit déjà.
+- **Réglages ↔ synchro** : « Libérer de la place » et « Effacer les données » des réglages passent par
+  `RetraitFichiers` et `EffacementTablette` (§12.14) ; un changement de périmètre demande une synchro.
+- **Premier lancement ↔ tourne-page** : l'étape « pédale » ouvre l'apprentissage du module tourne-page
+  (`RoutePedale`) ; les réglages le proposent aussi (rubrique Tourne-page).
+- **Reçues ↔ lecteur et setlists** : une reçue s'ouvre dans le lecteur (`RouteLecture(recue = …)`, ses
+  annotations portent l'uuid de sa future partie) et s'ajoute à une setlist (élément `fichier` avec
+  `import`) ; dans une setlist, elle se lit dans le flux comme un morceau.
 
 ## 13. Jeu d'essai et recette de la reconnaissance
 

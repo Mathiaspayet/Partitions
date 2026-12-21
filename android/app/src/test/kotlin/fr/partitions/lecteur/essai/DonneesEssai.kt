@@ -260,6 +260,8 @@ object DonneesEssai {
         )
         depot.ecrire(enAttente)
         depot.ecrireEtat(EtatSynchro(utilisateur = CAMILLE, curseur = revision, epoque = "epoque-essai", adresses = listOf("http://192.168.1.20:8050"), derniereSynchro = "2026-12-21T17:30:00Z"))
+        // Une tablette reliée a son jeton (sinon le bandeau d'état dirait « Tablette déconnectée du NAS »).
+        conteneur.coffre.enregistrer("jeton-essai-donnees")
 
         // Les PDF sur la « tablette » (copiés et vérifiés).
         for ((nom, sha) in PDF) {

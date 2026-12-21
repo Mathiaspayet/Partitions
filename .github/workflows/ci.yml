@@ -187,6 +187,10 @@ jobs:
         # déjà testé à l'étape précédente. Les tests sur émulateur sont compilés ici aussi (une erreur
         # de compilation se voit tout de suite, sans attendre l'émulateur).
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:assembleDebugAndroidTest
+      - name: Essai d'intégration de l'appli contre le vrai serveur Django (appairage, synchro dans Room)
+        if: steps.presence.outputs.present == 'oui'
+        working-directory: android
+        run: ./gradlew --no-daemon :app:testDebugUnitTest -Pintegration -Ppython="$(command -v python)" --tests 'fr.partitions.lecteur.integration.*'
       - name: Construction de l'APK
         if: steps.presence.outputs.present == 'oui'
         working-directory: android

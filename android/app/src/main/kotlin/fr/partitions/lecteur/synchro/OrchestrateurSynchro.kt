@@ -2,16 +2,16 @@ package fr.partitions.lecteur.synchro
 
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.lecteur.imports.ApiImportsClient
+import fr.partitions.lecteur.imports.SuiviRecues
 import fr.partitions.noyau.modeles.EvenementJournal
 import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.RequeteJournal
-import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.reseau.ClientApi
 import fr.partitions.noyau.reseau.NasInjoignable
 import fr.partitions.noyau.reseau.Telechargeur
 import fr.partitions.noyau.synchro.BilanSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
-import fr.partitions.noyau.synchro.LigneLocale
 import fr.partitions.noyau.synchro.MoteurSynchro
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,8 +20,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Le chef d'orchestre d'une synchro (§12.3) : il prépare le moteur du noyau ([MoteurSynchro]) sur la
@@ -53,8 +52,26 @@ class OrchestrateurSynchro(
     /** Le résultat de la dernière synchro de cette session de l'appli (null : aucune encore). */
     val dernier: StateFlow<ResultatSynchro?> = etatDernier.asStateFlow()
 
-    /** Les parties ouvertes en ce moment dans le lecteur (jamais retirées) ; le module lecture peut s'y brancher. */
-    @Volatile var partiesOuvertes: () -> Set<String> = { emptySet() }
+    /** Les parties ouvertes par chaque écran de lecture affiché (clé : l'écran). */
+    private val ouvertesParEcran = ConcurrentHashMap<Any, () -> Set<String>>()
+
+    /**
+     * Un écran de lecture s'inscrit avec les parties qu'il a ouvertes (la partie lue, ou toutes celles
+     * de la setlist lue) : leurs PDF ne sont jamais retirés tant qu'il est affiché (§12.4).
+     */
+    fun ouvrir(cle: Any, parties: () -> Set<String>) {
+        ouvertesParEcran[cle] = parties
+    }
+
+    /** L'écran de lecture se ferme : ses parties ne sont plus protégées à ce titre. */
+    fun fermer(cle: Any) {
+        ouvertesParEcran.remove(cle)
+    }
+
+    /** Les parties ouvertes en ce moment dans le lecteur (jamais retirées). Remplaçable dans les tests. */
+    @Volatile var partiesOuvertes: () -> Set<String> = {
+        ouvertesParEcran.values.flatMapTo(HashSet()) { parties -> runCatching { parties() }.getOrDefault(emptySet()) }
+    }
 
     /** Appelé après une synchro où le NAS a répondu (la mise à jour de l'appli s'y branche). */
     @Volatile var apresSynchro: (suspend (ResultatSynchro) -> Unit)? = null
@@ -77,7 +94,11 @@ class OrchestrateurSynchro(
      * pour estimer la taille du périmètre au premier lancement. `arreter` : le `isStopped` du travail en
      * arrière-plan, consulté entre deux fichiers.
      */
-    suspend fun synchroniser(telecharger: Boolean = true, arreter: () -> Boolean = { false }): ResultatSynchro {
+    suspend fun synchroniser(
+        telecharger: Boolean = true,
+        arreter: () -> Boolean = { false },
+        setlistPrioritaire: String? = null,
+    ): ResultatSynchro {
         val debut = conteneur.horloges.maintenant()
         if (conteneur.etatScene.enScene) return ResultatSynchro(IssueSynchro.SCENE, debut)
         if (!withContext(conteneur.io) { estAppairee() }) {
@@ -88,7 +109,7 @@ class OrchestrateurSynchro(
             avancer(EtapeSynchro.CONNEXION, 0, 0)
             val reglages = conteneur.reglages.actuels()
             val c = client()
-            val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter) }
+            val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
             if (resultat.issue == IssueSynchro.TERMINEE) {
                 conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
             }
@@ -108,33 +129,39 @@ class OrchestrateurSynchro(
         }
     }
 
-    private fun moteur(c: ClientApi, perimetre: String, inclure: Boolean, suite: SuiteAppli?, suspens: Set<String>): MoteurSynchro = MoteurSynchro(
+    private fun moteur(c: ClientApi, perimetre: String, inclure: Boolean, suite: SuiteAppli?, recues: SuiviRecues): MoteurSynchro = MoteurSynchro(
         depot = depot,
         api = ApiSynchroAppli(c, perimetre, inclure, conteneur.versionCode, ::avancer),
         horloges = conteneur.horloges,
         modeScene = { conteneur.etatScene.enScene },
         versionCode = conteneur.versionCode,
         suite = suite,
-        // Annotations d'une partition reçue : elles attendent que la partie existe sur le NAS (§12.11).
-        enSuspens = { ligne -> ligne.type == TypesObjet.ANNOTATION && partieDe(ligne) in suspens },
+        // Annotations d'une partition reçue : elles attendent que la partie existe sur la tablette,
+        // donc sur le NAS (§12.11) ; la règle est celle du module imports.
+        enSuspens = recues::enSuspens,
     )
 
-    /** Les parties des reçues que la tablette n'a pas encore tirées. */
-    private fun partiesEnSuspens(): Set<String> = base.envois().tous()
-        .filter { it.etat != EtatsEnvoi.RANGEE }
-        .map { it.uuidPartie }
-        .filter { depot.ligne(it) == null }
-        .toSet()
+    /** Le suivi des reçues (module imports) avec le client du NAS de cette synchro. */
+    private fun suiviRecues(c: ClientApi) = SuiviRecues(conteneur, ApiImportsClient(c))
 
-    private fun cycle(c: ClientApi, perimetre: String, inclure: Boolean, telecharger: Boolean, arreter: () -> Boolean): ResultatSynchro {
+    private fun cycle(
+        c: ClientApi,
+        perimetre: String,
+        inclure: Boolean,
+        telecharger: Boolean,
+        arreter: () -> Boolean,
+        setlistPrioritaire: String?,
+    ): ResultatSynchro {
         var moteur: MoteurSynchro? = null
+        val recues = suiviRecues(c)
         val suite = SuiteAppli(
             base = base, depot = depot, dossiers = conteneur.dossiers, horloges = conteneur.horloges, client = c,
             perimetre = perimetre, inclureAutreCompte = inclure, placeLibre = placeLibre, telecharger = telecharger,
             partiesOuvertes = { partiesOuvertes() }, enScene = { conteneur.etatScene.enScene }, arreter = arreter,
-            enAttente = { moteur?.file()?.size ?: 0 }, avancer = ::avancer,
+            enAttente = { moteur?.file()?.size ?: 0 }, avancer = ::avancer, recues = recues,
+            setlistPrioritaire = setlistPrioritaire,
         )
-        moteur = moteur(c, perimetre, inclure, suite, partiesEnSuspens())
+        moteur = moteur(c, perimetre, inclure, suite, recues)
         val bilan = moteur.synchroniser()
         return ResultatSynchro(
             issue = bilan.issue,
@@ -183,7 +210,7 @@ class OrchestrateurSynchro(
         return verrou.withLock {
             val reglages = conteneur.reglages.actuels()
             val c = client()
-            withContext(conteneur.io) { moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, partiesEnSuspens()).envoyer() }
+            withContext(conteneur.io) { moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).envoyer() }
         }
     }
 
@@ -249,7 +276,5 @@ class OrchestrateurSynchro(
         const val TEXTE_MAJ_REQUISE = "Mettez à jour l'appli pour synchroniser de nouveau. La lecture continue normalement."
         const val TEXTE_ERREUR = "La synchronisation n'a pas abouti. Elle sera retentée automatiquement."
         const val TEXTE_LIBERER = "Libérez de la place sur la tablette ou gardez moins de partitions."
-
-        private fun partieDe(ligne: LigneLocale): String? = (ligne.donnees["partie"] as? JsonPrimitive)?.contentOrNull
     }
 }

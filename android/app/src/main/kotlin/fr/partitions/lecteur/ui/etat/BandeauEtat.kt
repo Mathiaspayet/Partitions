@@ -38,13 +38,15 @@ fun situationSynchro(conteneur: Conteneur): SituationSynchro {
 /**
  * Le bandeau discret d'état de la synchro, en haut de la bibliothèque (« Tablette déconnectée du NAS :
  * la ré-appairer », « 3 modifications refusées »…). Jamais en scène. Rien quand tout va bien.
+ * `annotationsEtNas = false` : la page affiche déjà ses propres bandeaux « annotations pas encore
+ * envoyées » et « NAS éteint » (bibliothèque) ; ce bandeau ne les répète pas.
  */
 @Composable
-fun BandeauEtat(modifier: Modifier = Modifier) {
+fun BandeauEtat(modifier: Modifier = Modifier, annotationsEtNas: Boolean = true) {
     val conteneur = LocalConteneur.current
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
     if (enScene) return
-    val message = MessagesEtat.principal(situationSynchro(conteneur)) ?: return
+    val message = MessagesEtat.principal(situationSynchro(conteneur), annotationsEtNas) ?: return
     BandeauInfo(
         texte = message.texte,
         ton = message.ton,

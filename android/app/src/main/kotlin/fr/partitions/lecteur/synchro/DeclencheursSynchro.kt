@@ -10,6 +10,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.appairage.ServiceAppairage
 import fr.partitions.lecteur.maj.MiseAJour
+import fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque
 import fr.partitions.noyau.reseau.ClientApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -47,6 +48,9 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
 
     val effacement = EffacementTablette(conteneur, orchestrateur)
 
+    /** Ce que les écrans de la bibliothèque demandent à la synchro (bandeau NAS, « Tout télécharger »). */
+    val bibliotheque = SynchroBibliotheque(conteneur, this)
+
     /** Le client du NAS : celui du conteneur, ou un autre (tests : faux NAS sur la boucle locale). */
     val client: ClientApi get() = fabriqueClient()
 
@@ -61,6 +65,8 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
     /** Appelé une fois au démarrage de l'appli (Conteneur.demarrer). */
     fun demarrer() {
         if (!demarre.compareAndSet(false, true)) return
+        // Branché au démarrage de l'appli, donc avant le premier écran (§12.11).
+        ServicesBibliotheque.brancherSynchro(conteneur, bibliotheque)
         orchestrateur.apresSynchro = { miseAJour.verifier() }
         TravailSynchro.planifier(conteneur.contexte)
         // Sortie de scène → une synchro.

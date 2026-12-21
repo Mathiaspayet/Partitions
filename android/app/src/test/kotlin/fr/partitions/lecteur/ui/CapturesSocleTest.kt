@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -166,6 +167,8 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
         capture.afficher {
             CompositionLocalProvider(LocalConteneur provides essai.conteneur) { NavigationPartitions(depart = RouteBibliotheque) }
         }
+        // La base répond sur un autre fil : on attend l'écran chargé (tablette pas encore reliée).
+        capture.compose.waitUntil(10_000) { capture.compose.onAllNodesWithText("Relier la tablette").fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("socle-bibliotheque")
         capture.compose.onNodeWithText("Réglages").performClick()
         capture.photographier("socle-reglages")

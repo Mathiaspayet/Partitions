@@ -11,6 +11,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.essai.DonneesEssai.RECUE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
+import fr.partitions.lecteur.synchro.PerimetreLocal
 import fr.partitions.noyau.modeles.ImportDistant
 import fr.partitions.noyau.modeles.ReponseImport
 import fr.partitions.noyau.modeles.ReponseImports
@@ -212,6 +213,28 @@ class SuiviRecuesTest {
         nas.recus.clear()
         assertEquals(1, suivi.envoyer())
         assertEquals(RECUE, nas.recus.single().first)
+    }
+
+    @Test
+    fun `les parties toujours gardees sont celles des recues encore dans la liste, rangees par le NAS comprises`() {
+        val modele = recue()
+        val autres = listOf(uuid("partie:rangee-a"), uuid("partie:rangee-b"))
+        val cas = mapOf(
+            EtatsEnvoi.A_ENVOYER to true, EtatsEnvoi.ENVOYEE to true, EtatsEnvoi.A_REVOIR to true,
+            EtatsEnvoi.RANGEE to false, EtatsEnvoi.SUPPRIMEE to false,
+        )
+        val liste = cas.keys.mapIndexed { i, etat ->
+            modele.copy(uuid = uuid("import:etat:$i"), uuidPartie = uuid("partie:etat:$i"), etat = etat, parties = if (i == 2) "[\"${autres[0]}\",\"${autres[1]}\"]" else "[]")
+        }
+        val gardees = SuiviRecues.partiesRecues(liste)
+        cas.keys.forEachIndexed { i, etat -> assertEquals(etat, cas.getValue(etat), uuid("partie:etat:$i") in gardees) }
+        // Rangée autrement sur le NAS (plusieurs parties) : ses parties sont gardées aussi.
+        assertTrue(gardees.containsAll(autres))
+        assertEquals(5, gardees.size)
+        // La synchro et l'estimation des réglages suivent la même règle.
+        liste.forEach { envois.ecrire(it) }
+        envois.ecrire(modele.copy(etat = EtatsEnvoi.SUPPRIMEE))
+        assertEquals(gardees, PerimetreLocal(conteneur.base, conteneur.depot).partiesRecues())
     }
 
     @Test

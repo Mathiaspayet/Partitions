@@ -72,6 +72,9 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
     /** 426 version_trop_ancienne pour la synchro et les imports si X-Version-App est plus petit. */
     @Volatile var versionMinimale: Long? = null
 
+    /** 503 nas_occupe sur POST /imports (NAS en plein import). */
+    @Volatile var importsOccupes = false
+
     /** Les PDF du NAS : empreinte → contenu. */
     val fichiers = ConcurrentHashMap<String, ByteArray>()
 
@@ -175,6 +178,7 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
                 json(200, JsonObject(mapOf("resultats" to JsonArray(resultats))).toString())
             }
             chemin == "/imports" && tropVieille -> erreur(426, "version_trop_ancienne")
+            chemin == "/imports" && methode == "POST" && importsOccupes -> erreur(503, "nas_occupe")
             chemin == "/imports" && methode == "POST" -> recevoirImport(r)
             chemin == "/imports" && methode == "GET" -> {
                 val uuids = r.url.queryParameter("uuids").orEmpty().split(",").filter { it.isNotBlank() }

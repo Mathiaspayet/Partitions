@@ -2,6 +2,9 @@ package fr.partitions.lecteur.lecture
 
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +22,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.annotations.Outil
+import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.Rafraichisseur
@@ -40,6 +45,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -254,6 +260,63 @@ class EcranLectureTest {
         compose.waitUntil(5_000) { essai.conteneur.etatScene.enScene }
         attendreAbsent(hasTestTag("proposition-scene"))
         attendreAbsent(hasTestTag("barre-lecture"))
+    }
+
+    @Test
+    fun `annoter depuis la barre du lecteur, la partie ouverte est protegee tant que l'ecran est affiche`() {
+        val orchestrateur = essai.conteneur.declencheursSynchro.orchestrateur
+        val service = ServiceAnnotations.de(essai.conteneur)
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides essai.conteneur) {
+                ThemePartitions(ProfilEcran.CLASSIQUE) {
+                    if (visible) EcranLecture(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur, temoin)
+                }
+            }
+        }
+        attendre(hasTestTag("pages"))
+        repere("p. 2/3")
+        // La partie lue ne quitte pas la tablette tant qu'elle est à l'écran (retrait des PDF, §12.4).
+        assertTrue(RADETZKY_CLARINETTE in orchestrateur.partiesOuvertes())
+        // Hors annotation, pas de bouton flottant du calque : on annote depuis la barre du lecteur.
+        assertTrue(compose.onAllNodes(hasTestTag("annoter")).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithTag("barre-lecture").assertIsDisplayed()
+        compose.onNodeWithText("Annoter").performClick()
+        compose.waitUntil(5_000) { service.choix.value.outil == Outil.STYLO }
+        // La barre d'outils du calque remplace celle du lecteur ; « Terminer » rend la main.
+        attendre(hasTestTag("barre-annotations"))
+        attendreAbsent(hasTestTag("barre-lecture"))
+        compose.onNodeWithTag("terminer").performClick()
+        compose.waitUntil(5_000) { service.choix.value.outil == Outil.AUCUN }
+        attendreAbsent(hasTestTag("barre-annotations"))
+        // L'écran fermé : plus rien d'épinglé.
+        visible = false
+        compose.waitForIdle()
+        assertTrue(RADETZKY_CLARINETTE !in orchestrateur.partiesOuvertes())
+    }
+
+    @Test
+    fun `le tourne-page minute est pose sur la page quand le reglage est actif`() {
+        ouvrir(RouteLecture(partie = RADETZKY_CLARINETTE))
+        repere("p. 2/3")
+        assertTrue(compose.onAllNodes(hasTestTag("tourne-minute")).fetchSemanticsNodes().isEmpty())
+        regler { it.copy(tourneMinute = true) }
+        attendre(hasTestTag("tourne-minute"))
+        // Pendant qu'on annote, il s'efface (il couvrirait le bas de la page).
+        compose.onNodeWithText("Annoter").performClick()
+        attendreAbsent(hasTestTag("tourne-minute"))
+        ServiceAnnotations.de(essai.conteneur).terminer()
+        attendre(hasTestTag("tourne-minute"))
+    }
+
+    @Test
+    fun `en quittant une partie annotee, une synchro est demandee seulement si ses annotations attendent`() = runBlocking {
+        val c = essai.conteneur
+        val inconnue = "00000000-0000-4000-8000-00000000abcd"
+        assertFalse(annotationsEnAttente(c, setOf(inconnue)))
+        assertFalse(annotationsEnAttente(c, emptySet()))
+        c.ecritures.creerAnnotation(inconnue, 0, "texte", buildJsonObject { put("x", 0.5); put("y", 0.5); put("texte", "Doux") })
+        assertTrue(annotationsEnAttente(c, setOf(inconnue, RADETZKY_CLARINETTE)))
     }
 
     @Test

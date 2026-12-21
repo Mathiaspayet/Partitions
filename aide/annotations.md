@@ -6,7 +6,7 @@ Vos annotations sont enregistrées **à part** : le PDF n'est jamais modifié, e
 ## Annoter sur la tablette
 
 1. Ouvrez la partition (en répétition, pas en mode scène).
-2. Touchez **Annoter** : la barre d'outils apparaît.
+2. Touchez la partition pour afficher la barre du lecteur, puis **Annoter** : la barre d'outils apparaît.
 3. Choisissez un outil (voir la liste ci-dessous), une couleur et une épaisseur.
 4. Écrivez. **Annuler** et **Rétablir** corrigent un geste.
 5. Touchez **Terminer** pour revenir à la lecture.
@@ -15,7 +15,7 @@ Les outils :
 
 - **Stylo** et **Surligneur** ;
 - **Texte**, pour écrire au clavier ;
-- **Tampons** : nuances (pp à fff), respiration, point d'orgue, crescendo, accent, lunettes
+- **Symboles** : nuances (pp à fff), respiration, point d'orgue, crescendo, accent, lunettes
   « regarder le chef », doigtés, flèches, cercle ;
 - **Sélection**, pour déplacer ou supprimer une annotation ;
 - **Gomme**, qui n'efface que vos propres annotations.
@@ -30,7 +30,7 @@ bon endroit. Un bouton **← retour** reste affiché pour revenir d'où vous ven
 
 ## Les annotations de l'autre compte
 
-Vous pouvez afficher celles de l'autre personne (case **Annotations de l'autre compte**). Elles
+Vous pouvez afficher celles de l'autre personne (case **Voir les annotations de l'autre compte**, dans **Réglages**, puis **Annotations**). Elles
 restent en lecture seule : vous ne pouvez ni les modifier ni les effacer.
 
 ## Sur l'ordinateur ou l'iPad
