@@ -1986,6 +1986,39 @@ des contrats font foi pour les cas limites résumés ici).
 - **Édition des setlists sur la tablette**, hors ligne, en mode répétition : créer, dupliquer, ajouter
   un morceau (recherche dans les données locales) ou une partition reçue, retirer, réordonner par
   glisser, insérer une pause ou un texte, cocher « enchaîner ». En scène : seulement « aller à ».
+- **Écrans de la bibliothèque, réalisation** (`ui/bibliotheque/`, `ui/oeuvre/`, `ui/setlists/`) :
+  - Accueil : colonne des rubriques à partir de 600 dp (Accueil, mes formations avec leur couleur et
+    leur nombre d'œuvres, Favoris, Ouvertes récemment, Reçues (non rangées), Toutes les œuvres), rangée
+    de boutons en dessous ; recherche instantanée en tête (normalisation du noyau : accents, `œ`, ordre
+    sans importance ; titre qui commence par la recherche en premier) ; carte « Aujourd'hui » si une
+    setlist est datée du jour, puis setlists à venir avec leur état, ouvertes récemment, rappel des
+    reçues. Une partie pas encore copiée est grisée « pas sur la tablette » ; les miniatures viennent de
+    `Dossiers.miniature(sha256)` (`filesDir/miniatures/<sha256>.jpg`, écrites par la synchro ; sans
+    fichier, un cadre vide).
+  - Bandeaux discrets, jamais en scène : « N annotations pas encore envoyées au NAS » (plus de 24 h,
+    ton « attention », lien vers l'état de la synchro), « NAS éteint ou hors de portée : tout est
+    disponible hors ligne » (ton « info », jamais rouge), `BandeauEtat` et `BandeauMiseAJour` du module
+    synchro.
+  - Toucher une œuvre ouvre directement ma partie quand elle est sur la tablette, sinon sa fiche. Fiche :
+    ma partie d'abord (« Lire ma partie », « Je ne joue pas ce morceau » = choix tacet, « Je joue ce
+    morceau » retire le tacet de la formation et le tacet général), les autres parties avec « Toujours
+    celle-ci » (`choisirPartie`), les parties remplacées en dernier.
+  - **Ce que la bibliothèque demande à la synchro** : l'interface `ServiceSynchroBibliotheque`
+    (`ui/bibliotheque/ServicesBibliotheque.kt`) — `nasInjoignable: Flow<Boolean>` et
+    `toutTelecharger(setlist): Boolean` (faux si la synchro ne peut pas partir ; l'écran le dit sans
+    fenêtre). Le module synchro écrit l'implémentation et la branche au démarrage, avant le premier
+    écran : `ServicesBibliotheque.brancherSynchro(conteneur, service)`. Sans branchement,
+    `ServiceSynchroNul` (pas de bandeau NAS, « Tout télécharger » répond que le NAS ne répond pas).
+  - Édition : un brouillon (gardé pendant une rotation) que rien n'écrit avant « Enregistrer ». À
+    l'enregistrement, seuls les champs changés par la personne sont reportés sur la version **actuelle**
+    de la setlist (une synchro a pu la modifier entre-temps) ; rien de changé, rien d'écrit ; setlist
+    supprimée entre-temps, une nouvelle est créée (rien ne se perd). Date saisie `JJ/MM/AAAA` (ou `JJ/MM`,
+    année courante ou suivante), heure `20:30` ou `20h30`. Tablette classique : poignée à glisser ;
+    liseuse : boutons ▲ ▼ et listes en pages. Un ajout se place après l'élément choisi, sinon à la fin.
+    En scène, l'éditeur ne modifie rien et la setlist n'offre que « aller à ».
+  - `EcrituresLocales.creerSetlist` / `modifierSetlist` écrivent les éléments **sans champ nul** (le NAS
+    refuse `null` dans un élément, §5.4). `SetlistResume.nbMorceaux` ne compte que les éléments
+    `oeuvre` ; l'écran affiche ce nombre.
 
 ### 12.12 Tests Android
 
@@ -2117,7 +2150,9 @@ temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 
 12 œuvres avec les PDF de `contrats/pdf` ; 4 setlists dont une le jour même ; annotations des deux
 comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
 LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
-`MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). Sur émulateur (androidTest) :
+`MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
+laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
+pool has been closed » quand un écran est encore affiché). Sur émulateur (androidTest) :
 migration Room, rendu PDFium comparé aux PNG (2 %), jeton chiffré par le vrai Keystore, http permis vers
 le réseau local.
 

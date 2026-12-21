@@ -179,14 +179,23 @@ class EcrituresLocales(
     // Setlists (§5.4) : toutes modifiables depuis la tablette
     // ------------------------------------------------------------------------------------------
 
+    /**
+     * Une setlist en JSON pour le NAS. Dans les éléments (§5.4), un champ absent n'est PAS écrit :
+     * le NAS refuse `"note": null` ou un champ d'un autre type (`"texte"` dans un élément « oeuvre »).
+     */
+    private fun jsonSetlist(setlist: DonneesSetlist): JsonObject {
+        val brut = jsonComplet.encodeToJsonElement(DonneesSetlist.serializer(), setlist).jsonObject
+        val elements = (brut["elements"] as? JsonArray)?.map { e -> JsonObject(e.jsonObject.filterValues { it !is JsonNull }) }
+        return if (elements == null) brut else JsonObject(brut + ("elements" to JsonArray(elements)))
+    }
+
     /** Crée une setlist complète. Renvoie la ligne écrite (son uuid est `ligne.uuid`). */
     suspend fun creerSetlist(setlist: DonneesSetlist, uuid: String = nouvelUuid()): LigneLocale = withContext(io) {
-        regles.creer(TypesObjet.SETLIST, uuid, jsonComplet.encodeToJsonElement(DonneesSetlist.serializer(), setlist).jsonObject)
+        regles.creer(TypesObjet.SETLIST, uuid, jsonSetlist(setlist))
     }
 
     /** Modifie une setlist : seuls les champs qui ont changé partent au NAS. */
-    suspend fun modifierSetlist(uuid: String, setlist: DonneesSetlist): LigneLocale =
-        modifier(uuid, jsonComplet.encodeToJsonElement(DonneesSetlist.serializer(), setlist).jsonObject)
+    suspend fun modifierSetlist(uuid: String, setlist: DonneesSetlist): LigneLocale = modifier(uuid, jsonSetlist(setlist))
 
     // ------------------------------------------------------------------------------------------
     // Parties : seulement les réglages de pages, l'ordre de lecture et le rognage indépendant (§6.4.1)
