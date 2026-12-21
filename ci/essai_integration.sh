@@ -113,12 +113,14 @@ echo "%PDF-1.4 essai" | $SUDO tee "$PARTAGE/Vieux classeurs/Harmonie/Marche.pdf"
 $SUDO chown "$PUID:$PGID" "$BIBLIOTHEQUE"
 ok "faux NAS prêt"
 
+# Adresses déclarées pour les tablettes seulement (le script parle au serveur par 127.0.0.1) :
+# en http, seule une adresse IP privée de la maison est permise (contrats/adresses.json).
 installer() {
   $SUDO docker run --rm \
     -v "$DOSSIER_APPLI:/installation" \
     -v /volume1:/hote/volume1:ro \
     "$IMAGE" preparer-installation --image "$IMAGE" \
-      --adresses "https://partitions.exemple.fr,http://127.0.0.1:$PORT" "$@"
+      --adresses "https://partitions.exemple.fr,http://192.168.1.10:$PORT" "$@"
 }
 
 # ---------------------------------------------------------------------------
