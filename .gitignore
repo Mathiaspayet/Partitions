@@ -48,3 +48,6 @@ Thumbs.db
 
 # Copies de travail des agents (jamais dans Git)
 .claude/
+
+# Kotlin 2 (journaux du démon de compilation)
+.kotlin/

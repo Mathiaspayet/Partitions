@@ -1,17 +1,21 @@
 package fr.partitions.lecteur.ui.reglages
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import fr.partitions.lecteur.R
-import fr.partitions.lecteur.ui.composants.EcranProvisoire
+import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.navigation.Navigateur
 
 /**
- * Profil d'écran (classique ou liseuse), thème de lecture, mode de page, stylet seulement, nettoyage e-ink.
- *
- * PROVISOIRE (socle) : le module « ui/reglages » remplace ce corps par le vrai écran, dans ce fichier.
+ * La rubrique « Affichage » en écran à part (route `RouteReglagesAffichage`, utile depuis le lecteur) :
+ * profil d'écran (classique ou liseuse), thème de lecture, mode de page, nettoyage e-ink.
  */
 @Composable
 fun EcranReglagesAffichage(navigateur: Navigateur) {
-    EcranProvisoire(titre = stringResource(R.string.reglages_titre_affichage), navigateur = navigateur)
+    val titre = stringResource(R.string.reglages_titre_affichage)
+    EcranAvecBarre(titre = titre, retour = navigateur::retour, modifier = Modifier.testTag("ecran:$titre")) {
+        ContenuAffichage()
+    }
 }
