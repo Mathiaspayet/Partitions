@@ -15,7 +15,7 @@ import datetime
 from django.db import transaction
 from django.utils import timezone
 
-from bibliotheque import corbeille, historique
+from bibliotheque import corbeille, historique, taches
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Pupitre, Repertoire
 
 
@@ -261,6 +261,24 @@ def creer_oeuvre(champs, *, par, via="web"):
 def creer_ensemble(champs, *, par, via="web"):
     ensemble = Ensemble(**champs)
     return creer(ensemble, par=par, via=via, resume=f"Formation « {ensemble.nom} » créée.")
+
+
+# Champs dont dépend le nom d'un fichier de Bibliothèque/ (titre, compositeur, libellé affiché).
+CHAMPS_NOM_OEUVRE = {"titre", "compositeur"}
+CHAMPS_NOM_PARTIE = {"libelle", "instrument", "type", "transposition", "cle", "pupitre", "tonalite"}
+
+
+def planifier_rangement(raison):
+    """
+    Les dossiers de Bibliothèque/ suivent titres et libellés (§3.1) : le worker (seul à écrire dans
+    la bibliothèque) remet les fichiers à leur place par la tâche « renommer_fichiers ». Une seule
+    tâche en attente suffit : elle range tout ce qui n'est pas à sa place.
+    """
+    from bibliotheque.models import Tache
+
+    deja = Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists()
+    if not deja:
+        taches.planifier("renommer_fichiers", {"raison": raison})
 
 
 def modifier_partie(partie, champs, *, par, via="web"):

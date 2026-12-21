@@ -259,8 +259,8 @@ la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
 `^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, au-delà des 14 plus récentes ;
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
-des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion de plus
-d'un jour. Rien d'autre, et jamais sous `Originaux/`, `Bibliothèque/`, `Exports/` ou `Corbeille/`.
+des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
+essais d'appairage (`EssaiAppairage`) de plus d'un jour. Rien d'autre, et jamais sous `Originaux/`, `Bibliothèque/`, `Exports/` ou `Corbeille/`.
 Fonctions : (a) `supprimer_sauvegarde(chemin)`, (b) `supprimer_technique(chemin)`,
 (c) `supprimer_arrivee(chemin, *, empreinte_verifiee)` (exige le SHA-256 de la copie),
 (d) `supprimer_partiels(racine)`. Un test vérifie sur le code (arbre syntaxique) qu'aucun autre module
@@ -1075,8 +1075,10 @@ vaut 0 par défaut (pas de minimum). En dessous du minimum, le serveur répond 4
 `application`, les fichiers et le journal restent permis (la tablette peut se mettre à jour et
 signaler ses ennuis). Des réponses de référence figées dans `contrats/api_v1/*.json` sont vérifiées
 par les tests Python (`synchro/tests/test_contrats_api.py` : chaque réponse réelle contient toutes les
-clés de sa référence, avec le même type JSON ; des clés nouvelles sont permises) et `noyau` ; le
-tirage de référence a un objet de chaque type.
+clés de sa référence, avec le même type JSON ; des clés nouvelles sont permises) et `noyau`
+(`reseau/ReponsesApiContratTest.kt` : chaque réponse et chaque corps de requête se lit avec les modèles
+du client, sans qu'aucune valeur ait à être corrigée, et chaque objet du tirage avec sa fiche typée) ;
+le tirage de référence a un objet de chaque type.
 
 ## 7. « Ma partie » et périmètre
 
@@ -1452,6 +1454,14 @@ connecteur et le worker n'écrivent que par elles.
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
   (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire déclaré dans
   `bibliotheque/corbeille.py`, §4.0.5).
+- `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
+  chaque fichier sous `Bibliothèque/`, d'état `ok`, utilisé par une partie active (ni à la corbeille, ni
+  remplacée) d'une œuvre active ; nom donné par la première de ces parties (ordre de l'œuvre). Par
+  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place, ou
+  à sa place avec un suffixe « (n) », ne bouge pas (tâche relançable) ; les dossiers vidés restent ;
+  trace `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
+  modifiés, ou un champ de la partie qui change son libellé affiché ; une seule tâche en attente), par
+  le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé (§10.4).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).

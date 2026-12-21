@@ -232,7 +232,10 @@ async function requeteJson(url, options = {}) {
     passerHorsLigne(true);
     return { reseau: true };
   }
-  passerHorsLigne(false);
+  // Une réponse partie avant la coupure peut arriver juste après l'événement « offline » : on ne
+  // repasse « en ligne » que si le navigateur se dit lui aussi en ligne (sinon l'événement « online »
+  // ou la sonde le feront).
+  if (navigator.onLine !== false) passerHorsLigne(false);
   let corps = null;
   try {
     corps = await reponse.json();

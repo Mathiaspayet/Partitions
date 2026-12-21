@@ -306,6 +306,10 @@ connecteur Claude.
 Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez que l'adresse en
 `https://` de `--adresses` (étape 5) est exactement celle-ci, puis relancez la tâche d'installation.
 
+Une fois cette adresse en place, vous pouvez brancher Claude sur Partitions : le pas à pas est dans
+[`connecteur-claude.md`](connecteur-claude.md) (adresse à donner à Claude dans **Réglages**, puis
+**Connexions de Claude**).
+
 ## Étape 8 — Ajouter Partitions à Hyper Backup
 
 Chaque jour à 8 h 45, l'appli copie proprement sa base dans `docker/partitions/sauvegardes`, la

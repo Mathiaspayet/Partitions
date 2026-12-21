@@ -173,6 +173,8 @@ def _action_oeuvre(request, objet, adresse):
             return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
         objet.refresh_from_db()
         changes = ecritures.modifier(objet, formulaire.champs(), par=par, resume=f"Fiche de « {objet.titre} » modifiée ({{champs}}).")
+        if ecritures.CHAMPS_NOM_OEUVRE.intersection(changes):
+            ecritures.planifier_rangement(f"fiche de « {objet.titre} » modifiée")
         return retour(request, adresse, "Fiche enregistrée." if changes else "Rien n'a changé.")
 
     if action == "partie":
@@ -183,6 +185,8 @@ def _action_oeuvre(request, objet, adresse):
             contexte["partie_ouverte"] = partie.pk
             return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
         changes = ecritures.modifier_partie(partie, formulaire.champs(), par=par)
+        if ecritures.CHAMPS_NOM_PARTIE.intersection(changes):
+            ecritures.planifier_rangement(f"partie « {partie} » modifiée")
         return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")
 
     if action == "ordre_parties":

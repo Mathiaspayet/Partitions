@@ -1,6 +1,6 @@
 {
  "version": 1,
- "description": "Liste fermée des erreurs de l'API et du lecteur (architecture §6.1, §15). Corps d'une réponse d'erreur : {\"erreur\": \"<code>\", \"message\": \"<phrase>\", \"detail\": \"<n° court>\"}. « message » dit ce qui s'est passé, « action » ce que la personne peut faire (affiché par l'appli et le lecteur web). Les codes « par changement » apparaissent dans la réponse de POST /api/v1/changements (statut_http null).",
+ "description": "Liste fermée des erreurs de l'API et du lecteur (architecture §6.1, §15). Corps d'une réponse d'erreur : {\"erreur\": \"<code>\", \"message\": \"<phrase>\", \"detail\": \"<n° court>\"}. « message » dit ce qui s'est passé, « action » ce que la personne peut faire (affiché par l'appli et le lecteur web). Les codes « par changement » apparaissent dans la réponse de POST /api/v1/synchro et de POST /lecteur/api/synchro (statut_http null).",
  "reponses": [
   {
    "code": "jeton_invalide",

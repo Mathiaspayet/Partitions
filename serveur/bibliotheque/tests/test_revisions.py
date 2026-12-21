@@ -80,7 +80,7 @@ ECRIVAIN = textwrap.dedent(
     """
 )
 
-# Script « tablette » : tire sans arrêt ce qui a une révision > N, comme GET /api/v1/changements.
+# Script « tablette » : tire sans arrêt ce qui a une révision > N, comme GET /api/v1/synchro.
 LECTEUR = textwrap.dedent(
     """
     import json, os, sys, time

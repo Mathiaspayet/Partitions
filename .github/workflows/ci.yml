@@ -37,6 +37,10 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
+      # Node : les tests JavaScript du lecteur web (lecteur/tests/test_javascript.py) échouent sans lui en CI.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Tesseract et ses langues (lecture du texte des scans)
         run: |
           sudo apt-get update
@@ -106,19 +110,31 @@ jobs:
       PARTITIONS_VERSION_CODE: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
-      - name: Y a-t-il une appli Android ?
+      - name: Y a-t-il un projet Android ? Une appli (android/app) ?
         id: presence
         run: |
-          if [ -f android/gradlew ]; then echo "present=oui" >> "$GITHUB_OUTPUT"; else echo "present=non" >> "$GITHUB_OUTPUT"; fi
+          # « gradle » : le projet Gradle existe (au moins le noyau) ; « present » : l'appli elle-même
+          # (android/app), seule à produire un APK et des captures Roborazzi.
+          if [ -f android/gradlew ]; then echo "gradle=oui" >> "$GITHUB_OUTPUT"; else echo "gradle=non" >> "$GITHUB_OUTPUT"; fi
+          if [ -f android/app/build.gradle.kts ]; then echo "present=oui" >> "$GITHUB_OUTPUT"; else echo "present=non" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/setup-java@v4
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.gradle == 'oui'
         with:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.gradle == 'oui'
+      # Python et Django : l'essai d'intégration du noyau lance un vrai serveur (ci/serveur_de_test.sh).
+      - uses: actions/setup-python@v5
+        if: steps.presence.outputs.gradle == 'oui'
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Bibliothèques Python (serveur de l'essai d'intégration)
+        if: steps.presence.outputs.gradle == 'oui'
+        run: pip install -r requirements.txt
       - name: Interdits (fallbackToDestructiveMigration perdrait les annotations)
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.gradle == 'oui'
         run: |
           if grep -rn "fallbackToDestructiveMigration" android --include=*.kt --include=*.kts --include=*.java; then
             echo "::error::fallbackToDestructiveMigration est interdit (architecture §12.4)."
@@ -160,7 +176,11 @@ jobs:
           else
             echo "SIGNATURE=debug" >> "$GITHUB_ENV"
           fi
-      - name: Tests (noyau, appli, captures Roborazzi)
+      - name: Tests du noyau, avec l'essai d'intégration contre le vrai serveur Django
+        if: steps.presence.outputs.gradle == 'oui'
+        working-directory: android
+        run: ./gradlew --no-daemon :noyau:test -Pintegration -Ppython="$(command -v python)"
+      - name: Tests de l'appli et captures Roborazzi
         if: steps.presence.outputs.present == 'oui'
         working-directory: android
         run: ./gradlew --no-daemon test verifyRoborazziDebug

@@ -5,15 +5,15 @@ const { test: base, expect } = require("@playwright/test");
 
 const MOT_DE_PASSE_DEMO = "partitions-demo"; // celui des comptes de démonstration (donnees_demo)
 
-// Chaque essai échoue si la page a levé une erreur JavaScript. Les 404 de chargement sont tolérés :
-// les miniatures /fichiers/… sont servies par le module « lecteur », absent des données d'essai.
+// Chaque essai échoue si la page a levé une erreur JavaScript ou si une ressource n'a pas pu être
+// chargée (une miniature /fichiers/… absente, par exemple : elles sont servies par le lecteur web).
 const test = base.extend({
   erreursJavascript: [
     async ({ page }, utiliser) => {
       const erreurs = [];
       page.on("pageerror", (erreur) => erreurs.push(String(erreur)));
       page.on("console", (message) => {
-        if (message.type() === "error" && !message.text().includes("404")) erreurs.push(message.text());
+        if (message.type() === "error") erreurs.push(message.text());
       });
       await utiliser(erreurs);
       expect(erreurs, "erreurs JavaScript dans la page").toEqual([]);
