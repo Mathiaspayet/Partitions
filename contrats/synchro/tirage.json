@@ -1317,6 +1317,294 @@
    ]
   },
   {
+   "nom": "suppression_pendant_une_reinitialisation_interrompue",
+   "description": "Une réinitialisation coupée après une page (entrée en scène, NAS éteint) reprend plus tard depuis la révision de cette page : une setlist livrée par la première page puis mise à la corbeille avant la reprise arrive comme pierre tombale, sinon la tablette la garderait pour toujours. La première page d'un tirage complet (depuis 0) n'envoie toujours aucune pierre tombale.",
+   "regles": [
+    "§6.2 étape 3",
+    "§6.3"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "avant"
+    },
+    {
+     "action": "creer",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000002",
+     "donnees": {
+      "titre": "Concert d'été",
+      "ensemble": "e0000000-0000-4000-8000-000000000001",
+      "type": "concert",
+      "date": "2027-06-21",
+      "elements": [],
+      "proprietaire": "c0000000-0000-4000-8000-000000000001"
+     }
+    },
+    {
+     "action": "marquer",
+     "nom": "apres_la_setlist"
+    },
+    {
+     "action": "creer",
+     "type": "annotation",
+     "uuid": "a0000000-0000-4000-8000-000000000301",
+     "donnees": {
+      "utilisateur": "c0000000-0000-4000-8000-000000000001",
+      "partie": "9a000000-0000-4000-8000-000000000001",
+      "page": 0,
+      "type": "trait",
+      "donnees": {
+       "points": [
+        [
+         0.1,
+         0.2,
+         1.0
+        ],
+        [
+         0.2,
+         0.25,
+         0.8
+        ]
+       ],
+       "couleur": "#C00000",
+       "epaisseur": 0.003,
+       "opacite": 1.0
+      },
+      "cree_le_client": "2026-12-22T18:30:00Z"
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:avant",
+     "limite": 1,
+     "complet": true,
+     "attendu": {
+      "encore": true,
+      "reinitialiser": false,
+      "nombre": 1,
+      "revision": "dernier_objet",
+      "objets": [
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000002",
+        "supprime": false
+       }
+      ]
+     }
+    },
+    {
+     "action": "mettre_a_la_corbeille",
+     "type": "setlist",
+     "uuid": "5e000000-0000-4000-8000-000000000002",
+     "compte": "camille"
+    },
+    {
+     "action": "tirer",
+     "depuis": "marque:apres_la_setlist",
+     "limite": 500,
+     "complet": true,
+     "attendu": {
+      "encore": false,
+      "reinitialiser": false,
+      "uuids": [
+       "a0000000-0000-4000-8000-000000000301",
+       "5e000000-0000-4000-8000-000000000002"
+      ],
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000301",
+        "supprime": false
+       },
+       {
+        "uuid": "5e000000-0000-4000-8000-000000000002",
+        "supprime": true
+       }
+      ]
+     }
+    },
+    {
+     "action": "tirer",
+     "depuis": 0,
+     "limite": 1000,
+     "complet": true,
+     "attendu": {
+      "encore": false,
+      "objets": [
+       {
+        "uuid": "a0000000-0000-4000-8000-000000000301"
+       }
+      ],
+      "absents": [
+       "5e000000-0000-4000-8000-000000000002"
+      ]
+     }
+    }
+   ]
+  },
+  {
    "nom": "reinitialisation_sous_le_seuil",
    "description": "Vider la corbeille relève le seuil des révisions conservées : une tablette dont le curseur est sous le seuil reçoit « reinitialiser » sans objet ; depuis=0 (première synchro), le mode complet et un curseur à jour ne la reçoivent pas ; un curseur au-delà du compteur la reçoit aussi.",
    "regles": [

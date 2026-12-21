@@ -25,7 +25,7 @@
       return meta.content;
     }
     const cookie = document.cookie.split("; ").find(function (morceau) {
-      return morceau.startsWith("csrftoken=");
+      return morceau.startsWith("partitions_csrftoken=");
     });
     return cookie ? decodeURIComponent(cookie.split("=")[1]) : "";
   }

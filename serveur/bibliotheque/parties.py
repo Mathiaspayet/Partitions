@@ -1,5 +1,5 @@
 """
-Nouvelle version d'une partie (architecture §4.1 et §9).
+Nouvelle version d'une partie et correction de sa fiche (architecture §4.1 et §9).
 
 Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'option d'import
 « nouvelle version de… » crée donc une NOUVELLE partie avec les mêmes champs :
@@ -7,6 +7,10 @@ Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'opti
   nombre de pages, remis à zéro sinon ;
 - l'ancienne reçoit remplacee_par et reste lisible dans « Anciennes versions », avec ses annotations ;
 - les choix de partie (« ma partie pour ce morceau ») qui la visaient passent à la nouvelle.
+
+modifier_partie() corrige la fiche d'une partie (web, Claude) sans jamais réécrire ce qu'une tablette
+a pu régler entre-temps : seuls les champs changés sont enregistrés (save(update_fields=...)), et avec
+« base » seuls ceux que la personne a changés par rapport à ce qu'elle voyait.
 """
 import copy
 
@@ -32,6 +36,18 @@ CHAMPS_RECOPIES = (
 
 class RemplacementImpossible(ValueError):
     """Le remplacement est refusé ; le message, en français, dit pourquoi."""
+
+
+class ModificationImpossible(ValueError):
+    """La correction de la fiche est refusée ; le message, en français, dit pourquoi."""
+
+
+# Champs de la fiche d'une partie qu'on corrige (web, Claude). Le fichier ne change jamais ; les
+# réglages de pages se règlent dans le lecteur ou sur une tablette (bibliotheque.echanges).
+CHAMPS_FICHE = (
+    "type", "instrument", "transposition", "cle", "pupitre", "tonalite", "libelle", "notes", "ordre",
+    "ordre_lecture", "rognage_independant",
+)  # fmt: skip
 
 
 def page_vierge():
@@ -98,3 +114,85 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
             },
         )
     return nouvelle
+
+
+def _affichable(valeur):
+    """Valeur d'un champ en JSON (historique, comparaisons)."""
+    if valeur is None or isinstance(valeur, (str, int, float, bool, list, dict)):
+        return valeur
+    if hasattr(valeur, "uuid"):
+        return str(valeur.uuid)
+    return str(valeur)
+
+
+def modifier_partie(partie, champs, *, par, via, base=None, appareil=None):
+    """
+    Corrige la fiche d'une partie : « champs » = {nom: valeur du modèle} parmi CHAMPS_FICHE
+    (« instrument » : un Instrument ou None ; « ordre_lecture » : liste d'index ou None). Renvoie la
+    liste des champs réellement modifiés (vide : rien n'a changé, aucune écriture).
+
+    base (facultatif) : les valeurs que la personne avait sous les yeux (une page web : celles du
+    formulaire à son chargement). Un champ envoyé avec sa valeur de base n'a pas été touché : il n'est
+    pas écrit, même si une tablette l'a changé entre-temps (ordre de lecture d'une reprise...). Un champ
+    changé des deux côtés prend la valeur de la personne, la plus récente, et l'ancienne est notée dans
+    l'historique (« conflit », les deux valeurs dans le détail, §6.4.3).
+    Seuls les champs modifiés sont enregistrés : les réglages de pages qu'une tablette a envoyés
+    pendant ce temps ne sont jamais remis à l'ancienne valeur. Lève ModificationImpossible.
+    """
+    if "fichier" in champs or "fichier_id" in champs:
+        raise ModificationImpossible("Le fichier d'une partie ne change jamais : utilisez « Remplacer le PDF ».")
+    inconnus = set(champs) - set(CHAMPS_FICHE)
+    if inconnus:
+        raise ModificationImpossible(f"Champ « {sorted(inconnus)[0]} » inconnu pour une partie.")
+    with transaction.atomic():
+        partie = Partie.objects.select_related("oeuvre", "instrument").get(pk=partie.pk)  # relue : l'état du NAS
+        if partie.supprime:
+            raise ModificationImpossible("Cette partie est à la corbeille : restaurez-la avant de la modifier.")
+        voulus = {}
+        conflits = []
+        for nom, valeur in champs.items():
+            actuelle = getattr(partie, nom)
+            if base is not None and nom in base:
+                vue = base[nom]
+                if _affichable(valeur) == _affichable(vue):
+                    continue  # pas touché par la personne : la valeur du NAS reste
+                if _affichable(actuelle) not in (_affichable(vue), _affichable(valeur)):
+                    conflits.append(nom)
+            if _affichable(valeur) != _affichable(actuelle):
+                voulus[nom] = valeur
+        if not voulus:
+            return []
+        avant = {nom: _affichable(getattr(partie, nom)) for nom in voulus}
+        for nom, valeur in voulus.items():
+            setattr(partie, nom, copy.deepcopy(valeur) if isinstance(valeur, (list, dict)) else valeur)
+        partie.save(update_fields=list(voulus))
+        apres = {nom: _affichable(getattr(partie, nom)) for nom in voulus}
+        nom_partie = f"{partie.oeuvre.titre} – {partie.libelle_affiche}"
+        if conflits:
+            historique.tracer(
+                "conflit",
+                partie,
+                par=par,
+                via=via,
+                appareil=appareil,
+                resume=(
+                    f"Conflit sur la partie « {nom_partie} » ({', '.join(conflits)}) : modifiée entre-temps "
+                    "ailleurs ; la nouvelle valeur a été gardée, l'ancienne est notée dans le détail."
+                ),
+                details={
+                    "champs": conflits,
+                    "gagnant": "recu",
+                    "serveur": {nom: avant[nom] for nom in conflits},
+                    "recu": {nom: apres[nom] for nom in conflits},
+                },
+            )
+        historique.tracer(
+            "modifier",
+            partie,
+            par=par,
+            via=via,
+            appareil=appareil,
+            resume=f"Partie « {nom_partie} » modifiée ({', '.join(voulus)}).",
+            details={"avant": avant, "apres": apres},
+        )
+    return list(voulus)

@@ -851,8 +851,9 @@ def voir_ensemble(utilisateur, uuid):
     "modifier_repertoire",
     "Modifier le répertoire d'une formation",
     "Ajoute une œuvre au répertoire d'une formation ou change son statut : actuel (joué en ce moment), "
-    "a_travailler, archive ; « retirer » la sort du répertoire (mise à la corbeille de la ligne, restaurable "
-    "dans l'appli). Le répertoire décide des partitions copiées sur les tablettes.",
+    "a_travailler, archive ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
+    "l'y remettre, l'ajouter de nouveau avec un statut). Le répertoire décide des partitions copiées sur "
+    "les tablettes.",
     {
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
         "oeuvre": UUID,
@@ -872,8 +873,12 @@ def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
             if ligne is None or ligne.supprime:
                 return {"fait": f"« {oeuvre.titre} » n'était pas au répertoire de « {formation.nom} » : rien à retirer."}
             corbeille.mettre_a_la_corbeille(ligne, par=utilisateur, via=VIA)
+            # La page Corbeille ne montre pas les lignes de répertoire : on remet l'œuvre en l'ajoutant
+            # de nouveau (la ligne est alors réactivée), jamais en passant par la corbeille.
             return {
-                "fait": f"« {oeuvre.titre} » retirée du répertoire de « {formation.nom} » (restaurable depuis la corbeille de l'appli)."
+                "fait": f"« {oeuvre.titre} » retirée du répertoire de « {formation.nom} » (elle reste dans la "
+                "bibliothèque). Pour l'y remettre : modifier_repertoire avec un statut, ou la fiche de la "
+                "formation dans l'appli."
             }
         if ligne is not None and not ligne.supprime:
             if ligne.statut == statut:
@@ -1478,7 +1483,9 @@ def _verifier_elements(elements, setlist=None):
         if element.get("type") == "oeuvre":
             identifiant = _uuid(element.get("oeuvre"), f"Élément n° {position}")
             oeuvre = Oeuvre.objects.filter(uuid=identifiant).first()
-            if oeuvre is None or (oeuvre.supprime and identifiant not in deja):
+            # Une œuvre à la corbeille ou effacée qui était DÉJÀ dans la setlist y reste (« (à la
+            # corbeille) », « (œuvre supprimée) ») ; seule une œuvre active peut y entrer.
+            if (oeuvre is None or oeuvre.supprime) and identifiant not in deja:
                 raise ErreurOutil(f"Élément n° {position} : aucune œuvre active n'a cet uuid (chercher_oeuvres).")
         elif element.get("type") == "fichier":
             identifiant = _uuid(element.get("import"), f"Élément n° {position}")
@@ -1490,10 +1497,14 @@ def _verifier_elements(elements, setlist=None):
     "enregistrer_setlist",
     "Créer ou modifier une setlist",
     "Sans uuid : crée une setlist (titre obligatoire). Avec uuid : modifie seulement les champs donnés. "
-    "« oeuvres » : raccourci, la liste des uuid d'œuvres dans l'ordre ; « elements » : la liste complète au "
-    "format de voir_setlist ({\"cle\", \"type\": \"oeuvre\", \"oeuvre\": uuid, \"note\", \"enchainer\"}, "
-    "{\"type\": \"pause\", \"texte\"}, {\"type\": \"texte\", \"texte\"}) ; garder la « cle » des éléments "
-    "existants. Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
+    "« oeuvres » : la liste des uuid d'œuvres dans l'ordre, qui REMPLACE toute la liste (fait pour créer) ; "
+    "sur une setlist existante, les morceaux déjà présents gardent leur clé, leur note et « enchaîner », et "
+    "elle est refusée si la setlist contient des pauses, des textes ou des partitions reçues. Pour modifier "
+    "une setlist existante, préférer « elements » : la liste complète renvoyée par voir_setlist (on peut la "
+    "renvoyer telle quelle, en ajoutant, retirant ou déplaçant des éléments ; garder la « cle » de chaque "
+    "élément existant) ; un nouvel élément s'écrit {\"type\": \"oeuvre\", \"oeuvre\": uuid, \"note\"?, "
+    "\"enchainer\"?}, {\"type\": \"pause\", \"texte\"} ou {\"type\": \"texte\", \"texte\"}. "
+    "Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
     {
         "uuid": {**UUID, "description": "uuid de la setlist à modifier (absent pour en créer une)."},
         "titre": TEXTE,
@@ -1525,8 +1536,11 @@ def enregistrer_setlist(
         donnees["ensemble"] = _ensemble(ensemble) if ensemble != "" else None
     if oeuvres is not None and elements is not None:
         raise ErreurOutil("Donner « oeuvres » ou « elements », pas les deux.")
+    retires = []
     if oeuvres is not None:
-        elements = [{"type": "oeuvre", "oeuvre": valeur} for valeur in oeuvres]
+        elements, retires = _elements_depuis_oeuvres(oeuvres, setlist)
+    elif elements is not None:
+        elements = _elements_lus(elements)
     if elements is not None:
         _verifier_elements(elements, setlist)
         donnees["elements"] = elements
@@ -1543,7 +1557,68 @@ def enregistrer_setlist(
         fait = "Rien n'a changé : la setlist avait déjà ces valeurs."
     else:
         fait = f"Setlist « {enregistree.titre} » modifiée."
+        if retires:
+            fait += f" Retirés de la liste : {', '.join(f'« {titre} »' for titre in retires)}."
     return {"fait": fait, "setlist": _fiche_setlist(enregistree)}
+
+
+# Champs que voir_setlist ajoute pour la lecture : ils ne s'écrivent pas (§5.4).
+CHAMPS_LUS_SEULEMENT = ("numero", "duree", "duree_cumulee", "parties", "etat")
+
+
+def _elements_lus(elements):
+    """
+    Les éléments au format de voir_setlist ramenés au format de §5.4 : sans les champs de lecture
+    (numéro, durées, parties trouvées, état), « oeuvre » réduite à son uuid. Claude peut ainsi
+    renvoyer telle quelle la liste qu'il a lue.
+    """
+    if not isinstance(elements, list):
+        raise ErreurOutil("« elements » est une liste.")
+    resultat = []
+    for element in elements:
+        if isinstance(element, dict):
+            element = {cle: valeur for cle, valeur in element.items() if cle not in CHAMPS_LUS_SEULEMENT}
+            if isinstance(element.get("oeuvre"), dict):
+                element["oeuvre"] = element["oeuvre"].get("uuid")
+        resultat.append(element)
+    return resultat
+
+
+def _elements_depuis_oeuvres(oeuvres, setlist):
+    """
+    « oeuvres » (liste d'uuid) -> éléments de §5.4. Sur une setlist existante : refus si elle contient
+    autre chose que des morceaux (ils seraient effacés) ; chaque morceau déjà présent garde son élément
+    (clé, note, « enchaîner ») ; un nouveau morceau reçoit une clé jamais prise dans cette setlist.
+    Renvoie (éléments, titres des morceaux retirés).
+    """
+    if not isinstance(oeuvres, list):
+        raise ErreurOutil("« oeuvres » est une liste d'uuid d'œuvres.")
+    existants = [dict(e) for e in (setlist.elements or [])] if setlist is not None else []
+    if any(e.get("type") != "oeuvre" for e in existants):
+        raise ErreurOutil(
+            "Cette setlist contient aussi des pauses, des textes ou des partitions reçues : « oeuvres » les "
+            "effacerait. Donner plutôt « elements » : la liste complète de voir_setlist (renvoyée telle quelle, "
+            "en gardant la « cle » de chaque élément), avec les changements voulus."
+        )
+    prises = {e.get("cle") for e in existants}
+    repris = set()  # positions des éléments existants déjà repris
+    elements, numero = [], 0
+    for position, valeur in enumerate(oeuvres, start=1):
+        identifiant = _uuid(valeur, f"Élément n° {position}")
+        index = next((i for i, e in enumerate(existants) if i not in repris and e.get("oeuvre") == identifiant), None)
+        if index is not None:
+            repris.add(index)
+            elements.append(existants[index])
+            continue
+        numero += 1
+        while f"e{numero}" in prises:
+            numero += 1
+        prises.add(f"e{numero}")
+        elements.append({"cle": f"e{numero}", "type": "oeuvre", "oeuvre": identifiant})
+    restants = [e for i, e in enumerate(existants) if i not in repris]
+    titres = {str(o.uuid): o.titre for o in Oeuvre.objects.filter(uuid__in=[e.get("oeuvre") for e in restants])}
+    retires = [titres.get(e.get("oeuvre"), "(œuvre supprimée)") for e in restants]
+    return elements, retires
 
 
 # ---------------------------------------------------------------------------

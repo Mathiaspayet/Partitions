@@ -161,6 +161,37 @@ class CsrfTests(TestCase):
                 self.assertEqual(json.loads(reponse.content)["erreur"], "csrf_invalide")
 
 
+class NomsDesCookiesTests(TestCase):
+    """
+    Les cookies ne sont pas séparés par port : à la maison, http://<IP du NAS>:8050 partage ses cookies
+    avec chaque autre appli du NAS ouverte par la même adresse. Avec les noms par défaut de Django
+    (sessionid, csrftoken), se connecter à une autre appli Django déconnecterait Partitions.
+    """
+
+    def test_noms_propres_a_partitions(self):
+        from django.conf import settings
+
+        self.assertEqual(settings.SESSION_COOKIE_NAME, "partitions_session")
+        self.assertEqual(settings.CSRF_COOKIE_NAME, "partitions_csrftoken")
+
+    def test_les_cookies_d_une_autre_appli_ne_deconnectent_pas(self):
+        creer_compte("camille")
+        client = Client(enforce_csrf_checks=True)
+        client.get(reverse("comptes:connexion"))
+        self.assertIn("partitions_csrftoken", client.cookies)
+        jeton = client.cookies["partitions_csrftoken"].value
+        reponse = client.post(
+            reverse("comptes:connexion"), {"username": "camille", "password": MOT_DE_PASSE, "csrfmiddlewaretoken": jeton}
+        )
+        self.assertEqual(reponse.status_code, 302)
+        self.assertIn("partitions_session", client.cookies)
+        self.assertNotIn("sessionid", client.cookies)
+        # Une autre appli du NAS (même adresse, autre port) pose ses propres cookies aux noms par défaut.
+        client.cookies["sessionid"] = "session-d-une-autre-appli"
+        client.cookies["csrftoken"] = "jeton-d-une-autre-appli"
+        self.assertEqual(client.get(reverse("web:accueil")).status_code, 200)
+
+
 class SecondCompteTests(TestCase):
     url = reverse("comptes:comptes")
 

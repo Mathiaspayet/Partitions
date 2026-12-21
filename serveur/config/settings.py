@@ -135,6 +135,11 @@ CSRF_TRUSTED_ORIGINS = [adresse.rstrip("/") for adresse in PARTITIONS_ADRESSES i
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # Connexion en http à la maison ; HTTPS et HSTS sont assurés par DSM.
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False
+# Les cookies ne sont pas séparés par port (RFC 6265 §8.5) : à la maison, http://<IP du NAS>:8050
+# partage ses cookies avec les autres applis du NAS ouvertes par la même adresse. Des noms propres à
+# Partitions évitent qu'une autre appli Django (sessionid, csrftoken par défaut) déconnecte celle-ci.
+SESSION_COOKIE_NAME = "partitions_session"
+CSRF_COOKIE_NAME = "partitions_csrftoken"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_TEMP_DIR = PARTITIONS_DONNEES / "tmp"
 

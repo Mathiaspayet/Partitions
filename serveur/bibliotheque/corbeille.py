@@ -162,6 +162,22 @@ def _dependants(objet):
     return []  # Setlist, annotation, favori... : rien ne dépend d'eux.
 
 
+def tete_du_lot(lot):
+    """
+    La tête d'un lot de suppression : la ligne mise directement à la corbeille (celle que la page
+    Corbeille affiche et que restaurer() reçoit), ou None si plus aucune ligne de ce lot n'est
+    supprimée directement. Un lot sans tête est un lot orphelin : ses lignes ne sont plus
+    restaurables depuis l'interface (cela ne doit jamais arriver, §4.0.5).
+    """
+    if lot is None:
+        return None
+    for modele in MODELES_SYNCHRONISABLES:
+        tete = modele.objects.filter(lot_suppression=lot, supprime=True, suppression_directe=True).first()
+        if tete is not None:
+            return tete
+    return None
+
+
 def parents_de(objet):
     """Les parents « en cascade » d'un objet (déjà chargés), sans les valeurs nulles."""
     parents = []

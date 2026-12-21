@@ -295,11 +295,18 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
     1. Sauf en mode complet : un curseur sous le seuil des pierres tombales effacées, ou au-delà du
        compteur, demande une réinitialisation (§6.3) : reinitialiser=true, aucun objet.
     2. plafond = compteur lu AVANT les objets : toute révision ≤ plafond est déjà visible (§4.0.1).
-    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond] (en mode
-       complet, seulement les objets non supprimés).
+    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond]. En mode
+       complet, la première page (depuis=0) ne prend que les objets non supprimés ; les pages
+       suivantes prennent aussi les pierres tombales : un objet livré par une page déjà tirée puis
+       mis à la corbeille avant la fin (réinitialisation interrompue puis reprise) doit être retiré.
     4. Fusion triée par révision, au plus « limite » objets et 2 Mo (au moins un objet).
     5. Objets écartés : encore=true, revision = celle du dernier objet gardé ; sinon encore=false,
        revision = plafond. La tablette prend TOUJOURS « revision » comme prochain « depuis ».
+    6. Le seuil est relu après les requêtes : la corbeille a pu être vidée entre-temps (par le
+       worker, sans transaction de lecture commune). Le nouveau seuil est toujours renvoyé ; hors
+       mode complet, un curseur passé sous ce seuil demande une réinitialisation ; en mode complet,
+       la tablette voit le seuil changer et recommence à 0 (§6.3 étape 4). Pas de transaction de
+       lecture : avec transaction_mode IMMEDIATE, elle bloquerait le worker.
     """
     try:
         depuis = max(0, int(depuis or 0))
@@ -324,11 +331,23 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
     candidats = []
     for modele in MODELES_SYNCHRONISABLES:
         requete = modele.objects.filter(revision__gt=depuis, revision__lte=plafond)
-        if complet:
+        if complet and depuis == 0:
             requete = requete.filter(supprime=False)
         requete = requete.select_related(*LIENS[modele.TYPE_SYNCHRO]).order_by("revision")
         candidats.extend(requete[: limite + 1])
     candidats.sort(key=lambda objet: objet.revision)
+
+    seuil_apres = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    if seuil_apres != seuil:
+        # Corbeille vidée pendant la lecture : des pierres tombales que la tablette n'a pas vues ont
+        # pu disparaître. La réponse ne doit pas faire passer son curseur au-dessus du nouveau seuil.
+        # En mode complet, la page est gardée : la tablette compare ce seuil à celui de la première
+        # page et recommence à 0 s'il a changé (§6.3 étape 4). Une page vide avec encore=false ferait
+        # croire à une première page que le NAS est vide.
+        reponse["seuil"] = seuil_apres
+        if not complet and 0 < depuis < seuil_apres:
+            reponse.update(revision=0, reinitialiser=True)
+            return reponse
 
     objets, taille, ecartes = [], 200, False  # 200 octets : l'enveloppe de la réponse
     for objet in candidats:
@@ -989,6 +1008,9 @@ def _plus_recent(date, ligne):
 
 def _modifier(ligne, changement, spec, ctx, date):
     serveur = donnees(ligne)
+    # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
+    # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
+    auteur_serveur = setlists.auteur_version(ligne) if changement.type == "setlist" else None
     for nom in spec.identite:
         if nom in changement.donnees and changement.donnees[nom] != serveur[nom]:
             if nom == spec.proprietaire:
@@ -1028,7 +1050,14 @@ def _modifier(ligne, changement, spec, ctx, date):
         elif etat == "cascade":
             nouvel_etat = "directe"  # la personne l'a effacé : la restauration du parent ne le rendra pas
     elif etat == "directe":
-        if not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture"):
+        if type_objet == "partie":
+            # Une tablette ou le lecteur web ne règle que les pages d'une partie (§6.4.1) : jamais il ne
+            # la sort de la corbeille. La sortir seule laisserait ses annotations, choix et lectures
+            # dans un lot dont la tête n'est plus à la corbeille : introuvables et jamais restaurables.
+            # La modification est fusionnée sur la ligne supprimée, comme pour une cascade ; seule
+            # corbeille.restaurer() rend la partie, avec tout son lot (§4.0.5).
+            pass
+        elif not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture"):
             nouvel_etat = "actif"
             restauree = True
         else:  # annotation effacée pendant qu'on la modifiait : la suppression gagne
@@ -1097,71 +1126,56 @@ def _modifier(ligne, changement, spec, ctx, date):
         )
     copie = None
     if type_objet == "setlist" and (perdues or gagnees):
-        copie = _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, changement, ctx)
+        copie = _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, changement, ctx, auteur_serveur)
     if est_conflit or gagnees or serveur_perdant:
         _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie)
         issue.message = _message_conflit(type_objet, perdues, suppression_refusee, perte_totale, copie)
+    if not issue.message and appliquees and ligne.supprime and not changement.supprime:
+        # Modification gardée sur une ligne à la corbeille (partie, ou dépendant d'un parent supprimé).
+        issue.message = (
+            f"{corbeille.nom_objet(ligne, majuscule=True)} est à la corbeille : la modification est gardée "
+            "avec elle et reviendra si on la restaure."
+        )
     return issue
 
 
 # --- Setlists : la version perdante devient une nouvelle setlist (§6.4.3, étape 6) ---
 
-ATTRIBUTS_SETLIST = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
+ATTRIBUTS_SETLIST = setlists.ATTRIBUTS
 
 
 def _instantane_setlist(ligne):
-    return {attribut: copy.deepcopy(getattr(ligne, attribut)) for attribut in ATTRIBUTS_SETLIST}
+    return setlists.instantane_setlist(ligne)
 
 
-def _auteur_version_serveur(ligne):
-    """Qui a écrit la version actuelle d'une setlist : nom de l'appareil, sinon « web »."""
-    derniere = (
-        Historique.objects.filter(objet_uuid=ligne.uuid)
-        .exclude(action="conflit")
-        .select_related("appareil")
-        .order_by("-quand", "-id")
-        .first()
-    )
-    if derniere is not None and derniere.appareil is not None:
-        return derniere.appareil.nom
-    if derniere is not None and derniere.via == Historique.Via.CLAUDE:
-        return "Claude"
-    return "web"
-
-
-def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, changement, ctx):
+def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, changement, ctx, auteur_serveur):
     """
     Recrée la version perdante complète sous un nouvel uuid : « <titre> (version de <source>) »,
     même formation, même date. Si la tablette a perdu, c'est sa version (version de base du serveur +
-    tous les champs reçus) ; si le serveur a perdu, c'est la version qu'il avait avant.
+    tous les champs reçus) ; si le serveur a perdu, c'est la version qu'il avait avant, et la source
+    est son auteur (setlists.auteur_version, lu avant les traces de ce changement).
     """
+    version = dict(instantane)
     if perdues:
-        version = dict(instantane)
         for unite in unites:
             version[unite.champ] = _valeur_modele(unite.champ, unite.recu, resolus, spec.champs[unite.champ])
         source = ctx.nom_source
     else:
-        version = dict(instantane)
-        source = _auteur_version_serveur(ligne)
+        source = auteur_serveur or "web"
     deja = Historique.objects.filter(
         action="conflit", objet_uuid=ligne.uuid, details__id_changement=changement.id_changement
     ).first()
     if deja is not None and deja.details.get("copie"):
         return Setlist.objects.filter(uuid=deja.details["copie"]).first()  # renvoi : pas de seconde copie
-    suffixe = f" (version de {source})"
-    titre = (version["titre"] or "Setlist")[: 200 - len(suffixe)] + suffixe
-    copie = Setlist(**{**version, "titre": titre})
-    copie.save()
-    historique.tracer(
-        "creer",
-        copie,
+    return setlists.garder_version(
+        version,
+        source=source,
+        origine=ligne,
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
-        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur « {ligne.titre} ».",
-        details={"origine": str(ligne.uuid), "id_changement": changement.id_changement},
+        details={"id_changement": changement.id_changement},
     )
-    return copie
 
 
 def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie):
@@ -1203,7 +1217,9 @@ def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppr
 
 def _message_conflit(type_objet, perdues, suppression_refusee, perte_totale, copie):
     if perte_totale:
-        return "Cette annotation avait été effacée entre-temps : la modification n'a pas été gardée."
+        if type_objet == "annotation":
+            return "Cette annotation avait été effacée entre-temps : la modification n'a pas été gardée."
+        return "Cet élément avait été supprimé entre-temps : la modification n'a pas été gardée."
     if suppression_refusee:
         return "Cet élément a été modifié ailleurs entre-temps : il n'a pas été supprimé."
     if copie is not None and perdues:
