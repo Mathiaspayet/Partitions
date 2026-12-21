@@ -175,3 +175,36 @@ class PerimetreTest {
         assertTrue(plan.aSupprimer.isEmpty())
     }
 }
+
+/** Lecture des lignes de la synchro pour le périmètre. */
+class LignesPerimetreTest {
+    private fun ligne(type: String, uuid: String, json: String, supprime: Boolean = false) =
+        fr.partitions.noyau.synchro.LigneLocale(type = type, uuid = uuid, donnees = fr.partitions.noyau.modeles.JsonApi.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject, supprime = supprime)
+
+    @Test
+    fun `les lignes locales donnent les donnees du perimetre`() {
+        val d = LignesPerimetre.depuis(
+            listOf(
+                ligne("utilisateur", "U", """{"nom_affiche": "Camille"}"""),
+                ligne("instrument", "clar", """{"nom": "Clarinette", "transposition_defaut": "sib", "ordre": 3}"""),
+                ligne("pupitre", "pu1", """{"ensemble": "H", "utilisateur": "U", "instrument": "clar", "pupitre": "1", "principal": true}"""),
+                ligne("repertoire", "r1", """{"ensemble": "H", "oeuvre": "O1", "statut": "actuel"}"""),
+                ligne("partie", "p1", """{"oeuvre": "O1", "type": "partie", "instrument": "clar", "pupitre": "1", "fichier": {"sha256": "ab", "taille": 12, "nb_pages": 2}, "champ_futur": 1}"""),
+                ligne("partie", "p2", """{"oeuvre": "O1", "instrument": "clar"}""", supprime = true),
+                ligne("setlist", "s1", """{"titre": "Concert", "ensemble": "H", "date": "2026-12-24", "elements": [{"cle": "a", "type": "oeuvre", "oeuvre": "O1"}, {"cle": "b", "type": "pause"}]}"""),
+                ligne("favori", "f1", """{"utilisateur": "U", "oeuvre": "O1"}"""),
+                ligne("annotation", "a1", """{"utilisateur": "U", "partie": "p1", "page": 0, "type": "trait", "donnees": {}}"""),
+                ligne("partie", "illisible", """{"ordre": "pas un nombre"}"""),
+            ),
+        )
+        assertEquals(listOf("U"), d.utilisateurs)
+        assertEquals("sib", d.correspondance.instruments.single().transpositionDefaut)
+        assertEquals(setOf("p1", "p2"), d.parties.map { it.uuid }.toSet())
+        assertTrue(d.parties.single { it.uuid == "p2" }.supprime)
+        assertEquals(Perimetre.Fichier("ab", 12), d.fichiers["p1"])
+        assertEquals(LocalDate.parse("2026-12-24"), d.setlists.single().date)
+        assertEquals(listOf("O1"), d.setlists.single().oeuvres)
+        assertEquals(setOf("U" to "p1"), d.annotations)
+        assertEquals("p1", Correspondance.maPartie(d.correspondance, "U", "O1", "H"))
+    }
+}

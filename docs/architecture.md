@@ -1444,9 +1444,16 @@ restauration par la ligne exacte de la page, index CSV, secrets conservés à la
 - `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
   produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
   dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.
-- Versions figées dans `android/gradle/libs.versions.toml` : `minSdk = 28`, `compileSdk = targetSdk = 36`
-  (monter seulement quand l'AGP et le Robolectric figés prennent en charge la version suivante),
-  JDK 21. Bibliothèques : Jetpack Compose (Material 3), Room, WorkManager, DataStore, OkHttp,
+- Versions figées dans `android/gradle/libs.versions.toml` (validées par un projet d'essai complet :
+  compilation, tests Robolectric et Roborazzi, APK signé) : Gradle 9.9.4 (wrapper avec
+  `distributionSha256Sum`), AGP 9.5.3, Kotlin 2.5.0, KSP 2.3.16, Room 3.0.3 (`androidx.room3`,
+  `room3-runtime`, plugin `androidx.room3`), OkHttp 5.5.1, kotlinx.serialization 1.13.0, coroutines
+  1.11.0, Robolectric 4.18.1. `minSdk = 28`, `targetSdk = 36`, **`compileSdk` 37.2** écrit
+  `compileSdk { version = release(37) { minorApiLevel = 2 } }` (obligatoire pour Compose BOM 2026.12,
+  core 1.20, lifecycle 2.11, navigation 2.10 et OkHttp 5.5 ; les tests Robolectric tournent sur
+  l'API 36). Monter `targetSdk` seulement quand l'AGP et le Robolectric figés prennent en charge la
+  version suivante. JDK 21 ; le module `noyau` produit du bytecode 17. `local.properties` n'est jamais
+  commité. Bibliothèques : Jetpack Compose (Material 3), Room, WorkManager, DataStore, OkHttp,
   kotlinx.serialization, `android.graphics.pdf.PdfRenderer`, CameraX, ML Kit `barcode-scanning` et
   `face-detection` (modèles embarqués, sans services Google), `play-services-mlkit-document-scanner`
   (utilisé seulement si les services Google sont là), `androidx.ink:ink-authoring` 1.0.0, SDK Onyx (§12.8),
@@ -1470,6 +1477,42 @@ moteur de synchro (§12.3) ; interface `Depot` (stockage) ; correspondance « ma
 des annotations (lissage, gomme, sélection, normalisation §5.5) ; correspondance des touches de pédale ;
 détecteur de geste de tête (T4) ; minutage (T5) ; uuid5 ; normalisation. Testé sur JVM, y compris
 contre un vrai serveur Django lancé par `ci/serveur_de_test.sh`, avec tous les cas de `contrats/`.
+
+Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
+- `reseau` : `ClientApi` (tous les points du §6.1 ; erreurs lues en `ErreurApi` avec les textes de
+  `contrats/erreurs.json`, copié dans les ressources du noyau ; `NasInjoignable` quand aucune adresse ne
+  répond), `ChoixAdresse` (l'adresse active passe en tête tant qu'elle a moins de 15 min, puis on revient
+  à l'ordre donné par le NAS), `Telechargeur` (§12.4 ; la place libre lui est donnée par une fonction,
+  `StatFs` côté Android ; le `.partiel` vérifié est installé par un lien dur, jamais par écrasement).
+  Sur une adresse `http://`, une tablette **révoquée** dont la preuve d'identité n'est plus en cache
+  reçoit 404 à `/identite` : l'adresse est écartée comme le veut §6.6, la tablette affiche donc « NAS
+  injoignable » ; elle ne voit « Tablette déconnectée » (401) que si la preuve est encore en cache ou en
+  https. Rien n'est effacé dans les deux cas.
+- `synchro` : `MoteurSynchro`, `Depot` et `DepotMemoire` ; `MoteurSynchro` est le portage de
+  `TabletteSimulee` (banc Python). Les modifications de `Partie.pages` ne portent que sur `rotation`,
+  `rognage` et `coupure` (les valeurs `*_auto` sont calculées par le NAS).
+- `perimetre` : `Correspondance`, `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
+  pour les protections du retrait, une setlist ou un favori de **n'importe quel** compte présent sur la
+  tablette protège le fichier) et `LignesPerimetre` (lignes de la synchro → données du périmètre). Avec
+  `inclure_autre_compte`, tout le calcul « mes parties » (œuvres retenues comprises) est refait pour
+  l'autre compte.
+- `annotations` : `Encre` (lissage, simplification, normalisation à 5 décimales) et `Selection`
+  (emprise, gomme, lasso, déplacement). La gomme efface l'annotation entière qu'elle touche (pas de
+  découpe d'un trait) : un seul objet supprimé, donc une seule ligne d'historique.
+- `tournepage` : `TouchesPedale` (seul l'appui initial déclenche, sans répétition ; anti-rebond par
+  touche ; une touche apprise est toujours consommée ; les touches système Accueil, Retour, Marche et
+  Applis récentes ne s'apprennent pas ; les touches de volume ne s'apprennent pas non plus, elles passent
+  par le réglage T3), `DetecteurGesteTete`, `TourneMinute`.
+- Tests : rejeu de tous les fichiers de `contrats/` ; `contrats/synchro/tablettes.json` est rejoué sur le
+  vrai `MoteurSynchro` face à un serveur en mémoire (`ServeurSimule`, test seulement, qui reprend les
+  règles de `echanges.py` et de `corbeille.py`) ; les corps d'envoi et les objets de `tirage.json`,
+  `envoi.json` et `corbeille.json` sont relus et réécrits avec les modèles typés. Le comportement exact du
+  serveur est vérifié par l'essai d'intégration : `./gradlew :noyau:test -Pintegration
+  -Ppython=<python du serveur> [-Pserveur=<dossier serveur/>]` lance `ci/serveur_de_test.sh` (base neuve
+  dans un dossier temporaire, migrations, `donnees_demo --forcer`, codes d'appairage connus, `runserver`
+  sur un port libre) puis enchaîne appairage, synchro complète, périmètre et téléchargements, annotation
+  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage. Sans
+  `-Pintegration`, cet essai est exclu ; avec, il échoue (jamais sauté) si le serveur ne démarre pas.
 
 ### 12.3 Règles du moteur de synchro
 

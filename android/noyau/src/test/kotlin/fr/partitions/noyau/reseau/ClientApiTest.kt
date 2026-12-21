@@ -31,7 +31,7 @@ import org.junit.Test
  * d'envoyer le jeton en http, choix d'adresse, lecture des erreurs de contrats/erreurs.json.
  */
 class ClientApiTest {
-    private val jeton = "jeton-de-test-0123456789"
+    private var jeton = "jeton-de-test-0123456789"
     private val appareil = "6f1c2a8e-0000-4000-8000-000000000001"
     private lateinit var nas: MockWebServer
     private val recues = CopyOnWriteArrayList<RecordedRequest>()
@@ -107,6 +107,40 @@ class ClientApiTest {
         maintenant += ChoixAdresse.GARDE_MS
         c.moi()
         assertEquals(listOf("/api/v1/identite", "/api/v1/moi", "/api/v1/moi", "/api/v1/identite", "/api/v1/moi"), chemins())
+        // Nouveau jeton (ré-appairage) : la preuve est refaite aussitôt.
+        jeton = "nouveau-jeton-apres-reappairage"
+        c.moi()
+        assertEquals("/api/v1/identite", chemins()[5])
+        assertEquals("Bearer nouveau-jeton-apres-reappairage", recues.last().headers["Authorization"])
+    }
+
+    @Test
+    fun `un NAS occupe a la preuve d'identite est reessaye a l'appel suivant`() {
+        reponses = { json(200, moi) }
+        var occupe = true
+        val dispatcher = nas.dispatcher
+        nas.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (occupe && request.url.encodedPath == "/api/v1/identite") {
+                    recues += request
+                    return json(503, """{"erreur": "serveur_occupe", "message": ""}""", "Retry-After" to "5")
+                }
+                return dispatcher.dispatch(request)
+            }
+        }
+        val c = client()
+        echoue<NasInjoignable> { c.moi() }
+        occupe = false
+        assertEquals(12L, c.moi().serveur.revision)
+        assertEquals(listOf("/api/v1/identite", "/api/v1/identite", "/api/v1/moi"), chemins())
+    }
+
+    @Test
+    fun `une redirection n'est jamais suivie avec le jeton`() {
+        reponses = { MockResponse.Builder().code(302).addHeader("Location", "http://192.168.1.99:8050/api/v1/moi").build() }
+        val e = echoue<ErreurApi> { client().moi() }
+        assertEquals(302, e.statut)
+        assertEquals(listOf("/api/v1/identite", "/api/v1/moi"), chemins())
     }
 
     @Test

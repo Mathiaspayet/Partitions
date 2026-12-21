@@ -167,7 +167,7 @@ object Perimetre {
         d.parties.filter { it.uuid in dedans }.sortedWith(compareBy({ it.oeuvre ?: "" }, { it.ordre }, { it.uuid })).forEach { ordre += it.uuid }
 
         val vus = HashSet<String>()
-        return ordre.mapNotNull { d.fichiers[it] }.filter { it.sha256.isNotEmpty() && vus.add(it.sha256) }
+        return ordre.mapNotNull { d.fichiers[it] }.filter { it.sha256.isNotEmpty() && it.taille > 0 && vus.add(it.sha256) }
     }
 
     // --- Retrait (§12.4) ---

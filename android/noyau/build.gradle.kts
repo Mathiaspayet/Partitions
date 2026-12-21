@@ -47,6 +47,10 @@ tasks.test {
     if (avecIntegration) {
         systemProperty("partitions.integration", "1")
         providers.gradleProperty("python").orNull?.let { systemProperty("partitions.python", it) }
+        // Le dossier serveur/ à lancer (par défaut celui du dépôt).
+        providers.gradleProperty("serveur").orNull?.let { systemProperty("partitions.serveur", it) }
+        // Noms de fichiers accentués (« Bibliothèque ») : la JVM de test doit lire les chemins en UTF-8.
+        environment("LC_ALL", "C.UTF-8")
         // L'essai d'intégration lance un vrai serveur : on ne le met jamais en cache.
         outputs.upToDateWhen { false }
     } else {

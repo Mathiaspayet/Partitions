@@ -101,12 +101,18 @@ class ClientApi(
         const val PREFIXE = "/api/v1"
     }
 
-    /** Résultat de la preuve d'identité par adresse : (concorde, quand). Gardé 15 minutes. */
+    /**
+     * Résultat de la preuve d'identité par adresse et par jeton (un ré-appairage refait la preuve) :
+     * (concorde, quand). Gardé 15 minutes.
+     */
     private val identites = ConcurrentHashMap<String, Pair<Boolean, Long>>()
 
     private fun client(adresse: String): OkHttpClient {
         val delai = choix.delaiConnexion(adresse)
         return base.newBuilder()
+            // Jamais de redirection : le jeton ne doit partir que vers une adresse choisie et vérifiée.
+            .followRedirects(false)
+            .followSslRedirects(false)
             .connectTimeout(delai, TimeUnit.MILLISECONDS)
             .readTimeout(maxOf(30_000L, delai), TimeUnit.MILLISECONDS)
             .build()
@@ -125,22 +131,27 @@ class ClientApi(
     /** La preuve d'identité (§6.6) : le NAS à cette adresse connaît-il notre jeton ? */
     fun verifierIdentite(adresse: String): Boolean {
         if (!PolitiqueAdresses.estLocale(adresse)) return true // https : le certificat suffit
-        val maintenant = horloge()
-        identites[adresse]?.let { (ok, quand) -> if (maintenant - quand < ChoixAdresse.GARDE_MS) return ok }
         val j = jeton() ?: return false
         val a = appareil() ?: return false
+        val cle = adresse + " " + Appairage.empreinte(j)
+        val maintenant = horloge()
+        identites[cle]?.let { (ok, quand) -> if (maintenant - quand < ChoixAdresse.GARDE_MS) return ok }
         val defi = Appairage.nouveauDefi(aleatoire)
         val corps = JsonApi.encodeToString(RequeteIdentite.serializer(), RequeteIdentite(a, defi)).toRequestBody(JSON)
         // Une IOException ici (NAS éteint) remonte telle quelle : l'adresse est alors simplement injoignable.
         val ok = client(adresse).newCall(Request.Builder().url(url(adresse, "/identite")).post(corps).build()).execute().use { r ->
-            if (!r.isSuccessful) {
-                false // 404 : ce serveur ne connaît pas (ou plus) cette tablette, ou ce n'est pas notre NAS
-            } else {
-                val preuve = runCatching { JsonApi.decodeFromString(ReponseIdentite.serializer(), r.body.string()).preuve }.getOrNull()
-                preuve != null && Appairage.preuveConcorde(preuve, Appairage.empreinte(j), defi)
+            when {
+                r.isSuccessful -> {
+                    val preuve = runCatching { JsonApi.decodeFromString(ReponseIdentite.serializer(), r.body.string()).preuve }.getOrNull()
+                    preuve != null && Appairage.preuveConcorde(preuve, Appairage.empreinte(j), defi)
+                }
+                // 404 : ce serveur ne connaît pas (ou plus) cette tablette, ou ce n'est pas notre NAS.
+                r.code == 404 -> false
+                // NAS occupé, trop d'essais… : adresse écartée pour cette fois, sans retenir la réponse.
+                else -> return false
             }
         }
-        identites[adresse] = ok to maintenant
+        identites[cle] = ok to maintenant
         return ok
     }
 
