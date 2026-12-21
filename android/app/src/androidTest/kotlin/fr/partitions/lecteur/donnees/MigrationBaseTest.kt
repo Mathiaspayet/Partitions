@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +28,12 @@ class MigrationBaseTest {
 
     @get:Rule
     val aide = MigrationTestHelper(instrumentation, fichier, AndroidSQLiteDriver(), BaseLecteur::class)
+
+    /** Chaque test part d'un fichier neuf : l'aide de Room refuse de « créer » une base qui existe déjà. */
+    @Before
+    fun effacerLaBaseDEssai() {
+        instrumentation.targetContext.deleteDatabase(fichier.name)
+    }
 
     @Test
     fun version1_conforme_au_schema_exporte() = runBlocking {

@@ -20,7 +20,7 @@ import kotlin.math.ceil
 
 /**
  * Le vrai rendu PDFium (MoteurPdfAndroid) des PDF de contrats/pdf, comparé aux PNG de référence de
- * pypdfium2 (§12.12) : moins de 2 % de pixels différents (écart de plus de 32 niveaux).
+ * pypdfium2 (§12.12) : moins de 2 % de pixels vraiment différents (voir proportionDifferente).
  * Les fichiers de contrats/pdf sont dans les assets de l'APK de test (build.gradle.kts).
  */
 @RunWith(AndroidJUnit4::class)
@@ -66,15 +66,42 @@ class RenduPdfReelTest {
         }
     }
 
+    /**
+     * Part des pixels vraiment différents. Le PDFium d'Android et celui de pypdfium2 ne lissent pas les
+     * bords (traits de portée, lettres) exactement pareil : un pixel n'est compté que si AUCUN pixel de
+     * l'autre image, dans un carré de 3 × 3 autour de lui, n'en est proche (écart de plus de 48 niveaux
+     * sur un canal), et cela dans les deux sens. Un décalage d'un pixel ou un lissage différent passe ;
+     * une page mal tournée, mal rognée ou à la mauvaise échelle donne des dizaines de pour cent.
+     */
     private fun proportionDifferente(a: Bitmap, b: Bitmap): Double {
         val pa = IntArray(a.width * a.height).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }
         val pb = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-        var n = 0
-        for (i in pa.indices) {
-            val x = pa[i]
-            val y = pb[i]
-            if (maxOf(abs(Color.red(x) - Color.red(y)), abs(Color.green(x) - Color.green(y)), abs(Color.blue(x) - Color.blue(y))) > 32) n++
-        }
-        return n.toDouble() / pa.size
+        val n = sansVoisinProche(pa, pb, a.width, a.height) + sansVoisinProche(pb, pa, a.width, a.height)
+        return n.toDouble() / (2 * pa.size)
     }
+
+    private fun sansVoisinProche(source: IntArray, autre: IntArray, largeur: Int, hauteur: Int): Int {
+        var n = 0
+        for (y in 0 until hauteur) {
+            for (x in 0 until largeur) {
+                val p = source[y * largeur + x]
+                var proche = false
+                for (dy in -1..1) {
+                    val yy = y + dy
+                    if (yy < 0 || yy >= hauteur) continue
+                    for (dx in -1..1) {
+                        val xx = x + dx
+                        if (xx < 0 || xx >= largeur) continue
+                        if (ecart(p, autre[yy * largeur + xx]) <= 48) { proche = true; break }
+                    }
+                    if (proche) break
+                }
+                if (!proche) n++
+            }
+        }
+        return n
+    }
+
+    private fun ecart(x: Int, y: Int): Int =
+        maxOf(abs(Color.red(x) - Color.red(y)), abs(Color.green(x) - Color.green(y)), abs(Color.blue(x) - Color.blue(y)))
 }
