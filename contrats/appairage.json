@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "description": "Appairage d'une tablette (architecture §6.6) : normalisation et empreinte du code, lien du QR code, preuve d'identité (POST /api/v1/identite). Implémentation de référence : serveur/bibliotheque/appairage.py.",
+  "regles": [
+    "Code : 8 caractères de l'alphabet Crockford « 0123456789ABCDEFGHJKMNPQRSTVWXYZ » (ni I, L, O, U), tirés par secrets.choice, affichés « ABCD-EFGH ».",
+    "Saisie : lettres ASCII a-z mises en majuscules (rien d'autre n'est converti) ; retirés : espace, tabulation, U+00A0, U+202F, « - », U+2010, U+2011, U+2013, U+2014, U+2212 ; puis O → 0, I → 1, L → 1 ; il doit rester exactement 8 caractères de l'alphabet, sinon le code est invalide (aucun appel au serveur).",
+    "Empreinte (seule gardée en base) : SHA-256 de la forme normalisée (ASCII), en hexadécimal minuscule. Même calcul pour le jeton.",
+    "Lien du QR : « partitions://appairer?v=1&code=<code normalisé>&adresse=<…>&adresse=<…> » : adresses dans l'ordre de PARTITIONS_ADRESSES, encodées en pourcent (RFC 3986 : tout sauf A-Z a-z 0-9 - . _ ~, octets UTF-8, hexadécimal majuscule).",
+    "Lecture du lien : la partie avant « ? » doit valoir « partitions://appairer » (sans casse), sinon lien_invalide ; paramètres séparés par « & », nom et valeur décodés (« + » reste « + » ; « % » mal formé, caractère hors ASCII visible ou octets non UTF-8 : lien_invalide) ; premier v ≠ \"1\" ou absent : version_inconnue ; premier code absent ou invalide : code_invalide ; paramètres inconnus ignorés.",
+    "Adresses du lien : chacune doit contenir « :// » et être bien formée puis autorisée (adresses.json), après normalisation ; doublons retirés (le premier gardé) ; les autres sont rendues telles quelles dans « refusees ». Aucune adresse valable n'est pas une erreur : la tablette propose alors la saisie manuelle.",
+    "Preuve d'identité : défi = 32 octets aléatoires en base64 standard (44 caractères dont un « = » final, écriture canonique) ; preuve = HMAC-SHA256(clé = empreinte du jeton en hexadécimal minuscule, prise comme 64 octets ASCII ; message = les 32 octets du défi décodé), en hexadécimal minuscule. Défi mal formé : 400 côté serveur, jamais envoyé par la tablette. La tablette compare en temps constant."
+  ],
+  "codes": [
+    {"nom": "forme affichée", "entree": "K7QM-4XZP", "attendu": "K7QM4XZP"},
+    {"nom": "minuscules", "entree": "k7qm4xzp", "attendu": "K7QM4XZP"},
+    {"nom": "espaces", "entree": " k7qm 4xzp ", "attendu": "K7QM4XZP"},
+    {"nom": "tiret demi-cadratin (correcteur automatique)", "entree": "K7QM–4XZP", "attendu": "K7QM4XZP"},
+    {"nom": "espace insécable", "entree": "K7QM 4XZP", "attendu": "K7QM4XZP"},
+    {"nom": "signe moins", "entree": "K7QM−4XZP", "attendu": "K7QM4XZP"},
+    {"nom": "O lu 0", "entree": "ABCD-EFGO", "attendu": "ABCDEFG0"},
+    {"nom": "I et L lus 1, o lu 0", "entree": "1ILo-0000", "attendu": "11100000"},
+    {"nom": "7 caractères", "entree": "K7QM-4XZ", "attendu": null},
+    {"nom": "9 caractères", "entree": "K7QM-4XZPP", "attendu": null},
+    {"nom": "U n'est pas dans l'alphabet", "entree": "K7QM-4XZU", "attendu": null},
+    {"nom": "souligné non toléré", "entree": "K7QM_4XZP", "attendu": null},
+    {"nom": "point non toléré", "entree": "K7QM.4XZP", "attendu": null},
+    {"nom": "lettre accentuée", "entree": "K7QM-4XZÉ", "attendu": null},
+    {"nom": "lettre pleine chasse : pas de majuscule hors ASCII", "entree": "ｋ7QM4XZP", "attendu": null},
+    {"nom": "vide", "entree": "", "attendu": null}
+  ],
+  "empreintes_code": [
+    {
+      "nom": "K7QM4XZP",
+      "entree": "K7QM4XZP",
+      "attendu": {
+        "affiche": "K7QM-4XZP",
+        "empreinte": "c1d666120f9892ba2ee48ed41fe18d161f0e5081420df2c998866539a68f2fdf"
+      }
+    },
+    {
+      "nom": "00000000",
+      "entree": "00000000",
+      "attendu": {
+        "affiche": "0000-0000",
+        "empreinte": "7e071fd9b023ed8f18458a73613a0834f6220bd5cc50357ba3493c6040a9ea8c"
+      }
+    },
+    {
+      "nom": "ZZZZZZZZ",
+      "entree": "ZZZZZZZZ",
+      "attendu": {
+        "affiche": "ZZZZ-ZZZZ",
+        "empreinte": "e6a4ff9df5c3e4523900da36e7b538681c2ae36b0170cb17e1a3522a94e08c86"
+      }
+    },
+    {
+      "nom": "ABCDEFG0",
+      "entree": "ABCDEFG0",
+      "attendu": {
+        "affiche": "ABCD-EFG0",
+        "empreinte": "2b1c82f63df0a9803eecc338ffd47e2e6d7bb4d96ddf07c4d51dd60a08a72226"
+      }
+    }
+  ],
+  "qr": [
+    {
+      "nom": "deux adresses",
+      "entree": {"code": "K7QM4XZP", "adresses": ["http://192.168.1.20:8050", "https://partitions.exemple.org"]},
+      "attendu": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.20%3A8050&adresse=https%3A%2F%2Fpartitions.exemple.org"
+    },
+    {
+      "nom": "chemin et caractères réservés",
+      "entree": {"code": "ABCDEFGH", "adresses": ["https://exemple.org/a b~c_d.e-f"]},
+      "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=https%3A%2F%2Fexemple.org%2Fa%20b~c_d.e-f"
+    },
+    {
+      "nom": "aucune adresse",
+      "entree": {"code": "ABCDEFGH", "adresses": []},
+      "attendu": "partitions://appairer?v=1&code=ABCDEFGH"
+    },
+    {
+      "nom": "texte non ASCII encodé en UTF-8",
+      "entree": {"code": "ABCDEFGH", "adresses": ["é"]},
+      "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=%C3%A9"
+    },
+    {
+      "nom": "IPv6 entre crochets",
+      "entree": {"code": "ABCDEFGH", "adresses": ["https://[2001:db8::1]:8050"]},
+      "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=https%3A%2F%2F%5B2001%3Adb8%3A%3A1%5D%3A8050"
+    }
+  ],
+  "liens": [
+    {
+      "nom": "lien produit par le serveur",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.20%3A8050&adresse=https%3A%2F%2Fpartitions.exemple.org",
+      "attendu": {
+        "code": "K7QM4XZP",
+        "adresses": ["http://192.168.1.20:8050", "https://partitions.exemple.org"],
+        "refusees": []
+      }
+    },
+    {
+      "nom": "préfixe en majuscules, code en minuscules avec tiret",
+      "entree": "PARTITIONS://Appairer?v=1&code=k7qm-4xzp&adresse=http%3A%2F%2Fnas.local%3A8050",
+      "attendu": {"code": "K7QM4XZP", "adresses": ["http://nas.local:8050"], "refusees": []}
+    },
+    {
+      "nom": "adresse refusée par la politique, doublon après normalisation, paramètre inconnu ignoré",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&nom=Salon&adresse=http%3A%2F%2F8.8.8.8&adresse=http%3A%2F%2F192.168.1.20%3A8050%2F&adresse=HTTP%3A%2F%2F192.168.1.20%3A8050&adresse=192.168.1.21",
+      "attendu": {
+        "code": "K7QM4XZP",
+        "adresses": ["http://192.168.1.20:8050"],
+        "refusees": ["http://8.8.8.8", "192.168.1.21"]
+      }
+    },
+    {
+      "nom": "sans adresse",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP",
+      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": []}
+    },
+    {
+      "nom": "« + » n'est pas une espace",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=https%3A%2F%2Fa+b.exemple.org",
+      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": ["https://a+b.exemple.org"]}
+    },
+    {
+      "nom": "premier code et première version comptent",
+      "entree": "partitions://appairer?code=K7QM4XZP&v=1&code=AAAAAAAA&v=2",
+      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": []}
+    },
+    {
+      "nom": "autre schéma",
+      "entree": "https://appairer?v=1&code=K7QM4XZP",
+      "attendu": {"erreur": "lien_invalide"}
+    },
+    {
+      "nom": "autre action",
+      "entree": "partitions://ouvrir?v=1&code=K7QM4XZP",
+      "attendu": {"erreur": "lien_invalide"}
+    },
+    {"nom": "sans paramètres", "entree": "partitions://appairer", "attendu": {"erreur": "lien_invalide"}},
+    {
+      "nom": "encodage invalide",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3",
+      "attendu": {"erreur": "lien_invalide"}
+    },
+    {
+      "nom": "octets qui ne sont pas de l'UTF-8",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=%FF",
+      "attendu": {"erreur": "lien_invalide"}
+    },
+    {
+      "nom": "espace non encodée",
+      "entree": "partitions://appairer?v=1&code=K7QM 4XZP",
+      "attendu": {"erreur": "lien_invalide"}
+    },
+    {
+      "nom": "version 2",
+      "entree": "partitions://appairer?v=2&code=K7QM4XZP",
+      "attendu": {"erreur": "version_inconnue"}
+    },
+    {
+      "nom": "sans version",
+      "entree": "partitions://appairer?code=K7QM4XZP",
+      "attendu": {"erreur": "version_inconnue"}
+    },
+    {
+      "nom": "sans code",
+      "entree": "partitions://appairer?v=1&adresse=http%3A%2F%2Fnas.local",
+      "attendu": {"erreur": "code_invalide"}
+    },
+    {
+      "nom": "code invalide",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZU",
+      "attendu": {"erreur": "code_invalide"}
+    }
+  ],
+  "preuves": [
+    {
+      "nom": "jeton 1, défi 1",
+      "entree": {
+        "jeton": "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG",
+        "defi": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+      },
+      "attendu": {
+        "empreinte_jeton": "834b6e67aab8d76ccef4846478052cf0737a3107973ec19c7b7ec9dd1b1cf304",
+        "preuve": "db0681f4ec7026c03993f84e9ba34dac15b81c5a4f0b96041ed87513a5e2125b"
+      }
+    },
+    {
+      "nom": "jeton 1, défi 2",
+      "entree": {
+        "jeton": "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG",
+        "defi": "//////////////////////////////////////////8="
+      },
+      "attendu": {
+        "empreinte_jeton": "834b6e67aab8d76ccef4846478052cf0737a3107973ec19c7b7ec9dd1b1cf304",
+        "preuve": "f3cb6525fb2ef6c51e4396ebed543d8bfc5268d063910ca37fdcfa0ce674d78d"
+      }
+    },
+    {
+      "nom": "jeton 1, défi 3",
+      "entree": {
+        "jeton": "0123456789abcdefghijklmnopqrstuvwxyzABCDEFG",
+        "defi": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw="
+      },
+      "attendu": {
+        "empreinte_jeton": "834b6e67aab8d76ccef4846478052cf0737a3107973ec19c7b7ec9dd1b1cf304",
+        "preuve": "a671498732ed1f94125cdc2cd59b4cd60fd709194ffaceddf91d8db3f603ff8e"
+      }
+    },
+    {
+      "nom": "jeton 2, défi 1",
+      "entree": {
+        "jeton": "jeton-d-essai_qui-n-ouvre-rien-du-tout-0000",
+        "defi": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+      },
+      "attendu": {
+        "empreinte_jeton": "b73fc511694f94cfe1755a41aa8d47d29eeb9cb3fcd88b74ca30f34c4d9ec1f3",
+        "preuve": "a6d4799d2b2b4d772efe67e48e6cac4794dd81292aa47705aaa3799a68b11728"
+      }
+    },
+    {
+      "nom": "jeton 2, défi 2",
+      "entree": {
+        "jeton": "jeton-d-essai_qui-n-ouvre-rien-du-tout-0000",
+        "defi": "//////////////////////////////////////////8="
+      },
+      "attendu": {
+        "empreinte_jeton": "b73fc511694f94cfe1755a41aa8d47d29eeb9cb3fcd88b74ca30f34c4d9ec1f3",
+        "preuve": "a62193e906e1409a636410e10d924c2932159cdb2f91b7bc49a215877c053267"
+      }
+    },
+    {
+      "nom": "jeton 2, défi 3",
+      "entree": {
+        "jeton": "jeton-d-essai_qui-n-ouvre-rien-du-tout-0000",
+        "defi": "AwoRGB8mLTQ7QklQV15lbHN6gYiPlp2kq7K5wMfO1dw="
+      },
+      "attendu": {
+        "empreinte_jeton": "b73fc511694f94cfe1755a41aa8d47d29eeb9cb3fcd88b74ca30f34c4d9ec1f3",
+        "preuve": "881f4af254c35d8cf0331026f6d606561915376ea152838d217b33dca0aa7504"
+      }
+    }
+  ],
+  "defis_invalides": [
+    {
+      "nom": "trop court",
+      "entree": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {
+      "nom": "trop long",
+      "entree": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {
+      "nom": "sans « = » final",
+      "entree": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {
+      "nom": "base64 « URL » (- et _)",
+      "entree": "-__7__v_-__7__v_-__7__v_-__7__v_-__7__v_-_8=",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {
+      "nom": "caractère hors alphabet",
+      "entree": "!AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {
+      "nom": "bits de remplissage non nuls",
+      "entree": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB=",
+      "attendu": {"erreur": "defi_invalide"}
+    },
+    {"nom": "vide", "entree": "", "attendu": {"erreur": "defi_invalide"}}
+  ]
+}

@@ -1,0 +1,1351 @@
+{
+  "version": 1,
+  "description": "Navigation dans une partie (architecture §12.6) : une page, deux pages (avancer d'une ou de deux pages), demi-page, défilement continu, liens de saut et bouton « ← retour ». Implémentation de référence : serveur/bibliotheque/navigation.py ; même comportement attendu du noyau Kotlin et du lecteur web.",
+  "regles": [
+    "positions : les pages dans l'ordre de lecture (§5.3, voir ordre_lecture.json) ; « suivante » et « précédente » suivent les positions dans tous les modes.",
+    "État : {position, demi, decalage, retour}. demi n'est vrai qu'en demi-page, decalage (pixels défilés depuis le haut de la première position) n'existe qu'en défilement, retour est l'état de départ du dernier lien suivi ou null.",
+    "bord : \"fin\" quand « suivante » ne peut plus avancer, \"debut\" quand « précédente » ne peut plus reculer ; l'état ne change pas. En setlist, c'est là qu'on passe au morceau voisin (setlist.json).",
+    "Une page : position ± 1.",
+    "Deux pages, avance 1 : suivante p → p + 1 tant que p + 2 ≤ n − 1 ; précédente p → p − 1 ; dernier écran (n − 2, n − 1). « Aller à » la dernière position affiche (n − 2, n − 1).",
+    "Deux pages, avance 2 : suivante p → p + 2 tant que p + 2 ≤ n − 1 ; précédente p → max(0, p − 2) ; la dernière position peut être seule à gauche. Avance absente ou autre que 2 : 1.",
+    "Demi-page : page entière p → écran partagé (p, demi) si p < n − 1 → page entière p + 1. L'écran partagé montre en haut la position p + 1 (place \"haut\") et en bas la position p (place \"bas\"). « Précédente » défait exactement la dernière étape.",
+    "Défilement : pas = 90 % de la hauteur de l'écran ; decalage ramené dans [0, max(0, hauteur totale − hauteur écran)]. Au bout quand decalage ≥ max − 0,5 ; au début quand decalage ≤ 0,5. La position est celle dont la page couvre le haut de l'écran (à une jonction exacte : celle qui commence). Une page est à l'écran si haut < decalage + hauteur écran et haut + hauteur > decalage ; y = haut − decalage.",
+    "Défilement : defilement.pages est indexé par numéro de page ({hauteur affichée en pixels, y0, y1 = bornes verticales de la boîte dans le repère de lecture}, voir geometrie.pages_defilement). « Aller à » (position, y) met la hauteur y de la page en haut de l'écran : haut + (clamp(y, y0, y1) − y0) / (y1 − y0) × hauteur, puis ramené dans [0, max].",
+    "« Aller à » : position ramenée dans [0, n − 1] ; état neuf (demi faux, sans retour). Hors défilement, y est ignoré : la page est affichée entière.",
+    "Lien {depuis, cible_page, cible_y} : cible = la première position après « depuis » dont la page est cible_page, à défaut la première position de cette page ; page absente de l'ordre de lecture : rien ne se passe. Sinon : « aller à » (cible, cible_y) et retour = l'état de départ (sans son propre retour : un seul niveau).",
+    "Le retour reste tant que la page affichée ne change pas : hors défilement, tant que (position, demi) ne change pas ; en défilement, tant que la position (page du haut) ne change pas. « Précédente » avec un retour en attente rend l'état de départ du lien ; la commande « retour » aussi ; « retour » sans retour en attente ne fait rien.",
+    "Changer de mode : « aller à » la position courante dans le nouveau mode ; le retour est perdu."
+  ],
+  "format": {
+    "entree": "positions, mode {type: une_page | deux_pages (avance 1 ou 2) | demi_page | defilement}, defilement {hauteur_ecran, pages} si besoin, depart {position, y facultatif} (état initial = « aller à »), commandes.",
+    "commandes": "{type: suivante | precedente | retour}, {type: aller_a, position, y facultatif}, {type: lien, depuis, cible_page, cible_y}, {type: changer_mode, mode, defilement facultatif}.",
+    "attendu": "Un élément pour l'état initial puis un par commande : {position, demi, decalage (défilement seulement ; absent = null), retour {position, demi, decalage} ou null, bord, ecran}. Chaque entrée d'écran : [position, page, place] avec place entiere | gauche | droite | haut | bas, ou [position, page, \"defilement\", y en pixels].",
+    "erreurs": "mode_inconnu, partie_vide (aucune position), defilement_incomplet (mode défilement sans hauteur d'écran ni hauteurs de page)."
+  },
+  "tolerance": 1e-06,
+  "cas": [
+    {
+      "nom": "une page : avancer, reculer et les deux bords",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "precedente"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "debut", "ecran": [[0, 0, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": "fin", "ecran": [[2, 2, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "une page : ordre de lecture avec reprise « 1-3, 1-2, 4 »",
+      "explication": "« Suivante » suit les positions, pas les numéros de page : la page 1 revient en position 3.",
+      "entree": {
+        "positions": [0, 1, 2, 0, 1, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 0, "entiere"]]},
+        {"position": 4, "demi": false, "retour": null, "bord": null, "ecran": [[4, 1, "entiere"]]},
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 3, "entiere"]]},
+        {"position": 5, "demi": false, "retour": null, "bord": "fin", "ecran": [[5, 3, "entiere"]]},
+        {"position": 4, "demi": false, "retour": null, "bord": null, "ecran": [[4, 1, "entiere"]]},
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 0, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "une page : ouvrir à une position, aller à une position hors limites",
+      "explication": "Une position hors limites est ramenée entre 0 et n − 1.",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 2},
+        "commandes": [{"type": "aller_a", "position": 9}, {"type": "aller_a", "position": -1}]
+      },
+      "attendu": [
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 3, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "deux pages, avancer d'une page, nombre impair de positions",
+      "explication": "La page de droite passe à gauche ; le dernier écran montre les deux dernières positions.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages, avancer de deux pages, nombre impair de positions",
+      "explication": "La dernière position, seule, s'affiche à gauche ; la moitié droite reste vide.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {"position": 4, "demi": false, "retour": null, "bord": null, "ecran": [[4, 4, "gauche"]]},
+        {"position": 4, "demi": false, "retour": null, "bord": "fin", "ecran": [[4, 4, "gauche"]]},
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages, avancer de deux pages, nombre pair de positions",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages, avancer d'une page : aller à la dernière position",
+      "explication": "En avançant d'une page, la dernière position n'est jamais seule à gauche : on montre (n − 2, n − 1).",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"position": 3},
+        "commandes": [{"type": "aller_a", "position": 0}, {"type": "aller_a", "position": 3}]
+      },
+      "attendu": [
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages : partie d'une seule page",
+      "entree": {
+        "positions": [0],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "gauche"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "fin", "ecran": [[0, 0, "gauche"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "debut", "ecran": [[0, 0, "gauche"]]}
+      ]
+    },
+    {
+      "nom": "deux pages, avancer de deux pages depuis une position impaire",
+      "explication": "Après un « aller à » sur une position impaire, on avance et recule de 2 sans réaligner ; on ne recule jamais avant 0.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4, 5],
+        "mode": {"type": "deux_pages", "avance": 2},
+        "depart": {"position": 3},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 5, "gauche"]]},
+        {"position": 5, "demi": false, "retour": null, "bord": "fin", "ecran": [[5, 5, "gauche"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages sans réglage d'avance : une page",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "deux_pages"},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "deux pages avec reprise",
+      "entree": {
+        "positions": [0, 1, 0, 2],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}, {"type": "suivante"}]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 0, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 0, "gauche"], [3, 2, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[2, 0, "gauche"], [3, 2, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "demi-page : aller jusqu'au bout et revenir",
+      "explication": "« demi » : en haut la position suivante (jusqu'à sa coupure), en bas la position courante sous sa coupure. « Précédente » défait exactement la dernière étape.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "demi_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": true, "retour": null, "bord": null, "ecran": [[1, 1, "haut"], [0, 0, "bas"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {"position": 1, "demi": true, "retour": null, "bord": null, "ecran": [[2, 2, "haut"], [1, 1, "bas"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": "fin", "ecran": [[2, 2, "entiere"]]},
+        {"position": 1, "demi": true, "retour": null, "bord": null, "ecran": [[2, 2, "haut"], [1, 1, "bas"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {"position": 0, "demi": true, "retour": null, "bord": null, "ecran": [[1, 1, "haut"], [0, 0, "bas"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "debut", "ecran": [[0, 0, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "demi-page avec reprise",
+      "entree": {
+        "positions": [0, 1, 0, 2],
+        "mode": {"type": "demi_page"},
+        "depart": {"position": 1},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}, {"type": "suivante"}]
+      },
+      "attendu": [
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {"position": 1, "demi": true, "retour": null, "bord": null, "ecran": [[2, 0, "haut"], [1, 1, "bas"]]},
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 0, "entiere"]]},
+        {"position": 2, "demi": true, "retour": null, "bord": null, "ecran": [[3, 2, "haut"], [2, 0, "bas"]]}
+      ]
+    },
+    {
+      "nom": "demi-page : partie d'une seule page",
+      "entree": {
+        "positions": [0],
+        "mode": {"type": "demi_page"},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "fin", "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": "debut", "ecran": [[0, 0, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien : saut en avant, « précédente » ramène au départ du lien",
+      "explication": "Depuis la position 2, la première position après elle dont la page est 1 est la position 4.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 1, 2, 4],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 2},
+        "commandes": [
+          {"type": "lien", "depuis": 2, "cible_page": 1, "cible_y": 0.25},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {
+          "position": 4,
+          "demi": false,
+          "retour": {"position": 2, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[4, 1, "entiere"]]
+        },
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien vers la coda, puis bouton « ← retour »",
+      "explication": "Au bout, la page ne change pas : le retour reste proposé. « Retour » sans retour en attente ne fait rien.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 1, 2, 4],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 5},
+        "commandes": [
+          {"type": "lien", "depuis": 5, "cible_page": 4, "cible_y": 0.6},
+          {"type": "suivante"},
+          {"type": "retour"},
+          {"type": "retour"}
+        ]
+      },
+      "attendu": [
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 2, "entiere"]]},
+        {
+          "position": 6,
+          "demi": false,
+          "retour": {"position": 5, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[6, 4, "entiere"]]
+        },
+        {
+          "position": 6,
+          "demi": false,
+          "retour": {"position": 5, "demi": false, "decalage": null},
+          "bord": "fin",
+          "ecran": [[6, 4, "entiere"]]
+        },
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 2, "entiere"]]},
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 2, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien sans position après le départ : première position de la page",
+      "explication": "Le retour disparaît au premier changement de page ; « précédente » redevient normale.",
+      "entree": {
+        "positions": [0, 1, 2, 3, 1, 2, 4],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 5},
+        "commandes": [
+          {"type": "lien", "depuis": 5, "cible_page": 1, "cible_y": 0.0},
+          {"type": "suivante"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 5, "demi": false, "retour": null, "bord": null, "ecran": [[5, 2, "entiere"]]},
+        {
+          "position": 1,
+          "demi": false,
+          "retour": {"position": 5, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]]
+        },
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien vers une page absente de l'ordre de lecture",
+      "explication": "Page 1 sautée par l'ordre de lecture : le lien ne fait rien.",
+      "entree": {
+        "positions": [0, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "lien", "depuis": 0, "cible_page": 1, "cible_y": 0.0},
+          {"type": "lien", "depuis": 0, "cible_page": 3, "cible_y": 0.0}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {
+          "position": 2,
+          "demi": false,
+          "retour": {"position": 0, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[2, 3, "entiere"]]
+        }
+      ]
+    },
+    {
+      "nom": "liens enchaînés : un seul niveau de retour",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "lien", "depuis": 0, "cible_page": 2, "cible_y": 0.0},
+          {"type": "lien", "depuis": 2, "cible_page": 4, "cible_y": 0.0},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {
+          "position": 2,
+          "demi": false,
+          "retour": {"position": 0, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[2, 2, "entiere"]]
+        },
+        {
+          "position": 4,
+          "demi": false,
+          "retour": {"position": 2, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[4, 4, "entiere"]]
+        },
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]},
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien vers sa propre page",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 1},
+        "commandes": [{"type": "lien", "depuis": 1, "cible_page": 1, "cible_y": 0.0}, {"type": "suivante"}]
+      },
+      "attendu": [
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {
+          "position": 1,
+          "demi": false,
+          "retour": {"position": 1, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[1, 1, "entiere"]]
+        },
+        {"position": 2, "demi": false, "retour": null, "bord": null, "ecran": [[2, 2, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "lien vers une page répétée : strictement après le départ",
+      "explication": "« Après » est strict : depuis la position 1 (page 1), la cible page 1 est la position 3, pas la position 1.",
+      "entree": {
+        "positions": [0, 1, 0, 1],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 1},
+        "commandes": [
+          {"type": "lien", "depuis": 1, "cible_page": 1, "cible_y": 0.0},
+          {"type": "precedente"},
+          {"type": "lien", "depuis": 1, "cible_page": 0, "cible_y": 0.0}
+        ]
+      },
+      "attendu": [
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": {"position": 1, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[3, 1, "entiere"]]
+        },
+        {"position": 1, "demi": false, "retour": null, "bord": null, "ecran": [[1, 1, "entiere"]]},
+        {
+          "position": 2,
+          "demi": false,
+          "retour": {"position": 1, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[2, 0, "entiere"]]
+        }
+      ]
+    },
+    {
+      "nom": "lien en mode deux pages",
+      "explication": "La cible est affichée comme par « aller à » (ici ramenée à l'écran (n − 2, n − 1)).",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "deux_pages", "avance": 1},
+        "depart": {"position": 0},
+        "commandes": [{"type": "lien", "depuis": 1, "cible_page": 3, "cible_y": 0.0}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": {"position": 0, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "gauche"], [1, 1, "droite"]]
+        }
+      ]
+    },
+    {
+      "nom": "lien depuis l'écran partagé de la demi-page",
+      "explication": "« depuis » est la position où le lien est dessiné (ici la page du haut) ; le retour rend l'écran partagé.",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "demi_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "lien", "depuis": 1, "cible_page": 3, "cible_y": 0.0},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {"position": 0, "demi": true, "retour": null, "bord": null, "ecran": [[1, 1, "haut"], [0, 0, "bas"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": {"position": 0, "demi": true, "decalage": null},
+          "bord": null,
+          "ecran": [[3, 3, "entiere"]]
+        },
+        {"position": 0, "demi": true, "retour": null, "bord": null, "ecran": [[1, 1, "haut"], [0, 0, "bas"]]},
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "défilement : pages de même hauteur",
+      "explication": "Pas = 90 % de 1000 = 900 px ; décalage maximal = 3600 − 1000 = 2600. La position est celle de la page en haut de l'écran.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 1000,
+          "pages": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ]
+        },
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 900,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -900], [1, 1, "defilement", 300]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1800,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -600], [2, 2, "defilement", 600]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 2600,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "defilement", -200]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 2600,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[2, 2, "defilement", -200]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1700,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -500], [2, 2, "defilement", 700]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 800,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -800], [1, 1, "defilement", 400]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "defilement", 0]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement : pages de hauteurs différentes",
+      "explication": "Pas = 720 px ; hauts des pages : 0, 500, 2000 ; décalage maximal = 2300 − 800 = 1500.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 800,
+          "pages": [
+            {"hauteur": 500, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1500, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 300, "y0": 0.0, "y1": 1.0}
+          ]
+        },
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"},
+          {"type": "precedente"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0], [1, 1, "defilement", 500]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 720,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -220]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1440,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -940], [2, 2, "defilement", 560]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1500,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -1000], [2, 2, "defilement", 500]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1500,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[1, 1, "defilement", -1000], [2, 2, "defilement", 500]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 780,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -280]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 60,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -60], [1, 1, "defilement", 440]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0], [1, 1, "defilement", 500]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement : jonction exacte et « aller à » avec une hauteur",
+      "explication": "À une jonction, la position est celle de la page qui commence ; une page qui finit pile en haut de l'écran n'est plus affichée.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 1000,
+          "pages": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ]
+        },
+        "depart": {"position": 1},
+        "commandes": [{"type": "aller_a", "position": 2}, {"type": "aller_a", "position": 0, "y": 0.5}]
+      },
+      "attendu": [
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1200,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", 0]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 2400,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 600,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -600], [1, 1, "defilement", 600]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement : lien à la hauteur cible_y d'une page rognée",
+      "explication": "cible_y (repère de lecture) est ramené dans [y0, y1] de la boîte : 1200 + (0,5 − 0,1) / 0,8 × 1200 = 1800 ; le décalage reste ≤ 2600.",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 1000,
+          "pages": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.1, "y1": 0.9},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ]
+        },
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "lien", "depuis": 0, "cible_page": 1, "cible_y": 0.5},
+          {"type": "precedente"},
+          {"type": "lien", "depuis": 0, "cible_page": 1, "cible_y": 0.05},
+          {"type": "retour"},
+          {"type": "lien", "depuis": 0, "cible_page": 2, "cible_y": 0.9}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1800,
+          "retour": {"position": 0, "demi": false, "decalage": 0},
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -600], [2, 2, "defilement", 600]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 1200,
+          "retour": {"position": 0, "demi": false, "decalage": 0},
+          "bord": null,
+          "ecran": [[1, 1, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 2600,
+          "retour": {"position": 0, "demi": false, "decalage": 0},
+          "bord": null,
+          "ecran": [[2, 2, "defilement", -200]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement : le retour reste tant que la page du haut ne change pas",
+      "entree": {
+        "positions": [0, 1, 2],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 1000,
+          "pages": [
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+            {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+          ]
+        },
+        "depart": {"position": 2},
+        "commandes": [
+          {"type": "lien", "depuis": 2, "cible_page": 0, "cible_y": 0.2},
+          {"type": "suivante"},
+          {"type": "suivante"},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 2400,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 240,
+          "retour": {"position": 2, "demi": false, "decalage": 2400},
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -240], [1, 1, "defilement", 960]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 1140,
+          "retour": {"position": 2, "demi": false, "decalage": 2400},
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -1140], [1, 1, "defilement", 60]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "decalage": 2040,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "defilement", -840], [2, 2, "defilement", 360]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 1140,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -1140], [1, 1, "defilement", 60]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement : tout tient dans l'écran",
+      "entree": {
+        "positions": [0],
+        "mode": {"type": "defilement"},
+        "defilement": {"hauteur_ecran": 1000, "pages": [{"hauteur": 600, "y0": 0.0, "y1": 1.0}]},
+        "depart": {"position": 0},
+        "commandes": [{"type": "suivante"}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[0, 0, "defilement", 0]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 0,
+          "retour": null,
+          "bord": "debut",
+          "ecran": [[0, 0, "defilement", 0]]
+        }
+      ]
+    },
+    {
+      "nom": "défilement avec reprise",
+      "explication": "« pages » est indexé par numéro de page ; la page 0 revient en position 2 (hauts : 0, 1000, 1500).",
+      "entree": {
+        "positions": [0, 1, 0],
+        "mode": {"type": "defilement"},
+        "defilement": {
+          "hauteur_ecran": 800,
+          "pages": [{"hauteur": 1000, "y0": 0.0, "y1": 1.0}, {"hauteur": 500, "y0": 0.0, "y1": 1.0}]
+        },
+        "depart": {"position": 2},
+        "commandes": [{"type": "suivante"}, {"type": "suivante"}, {"type": "precedente"}]
+      },
+      "attendu": [
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 1500,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 0, "defilement", 0]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 1700,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 0, "defilement", -200]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "decalage": 1700,
+          "retour": null,
+          "bord": "fin",
+          "ecran": [[2, 0, "defilement", -200]]
+        },
+        {
+          "position": 0,
+          "demi": false,
+          "decalage": 980,
+          "retour": null,
+          "bord": null,
+          "ecran": [[0, 0, "defilement", -980], [1, 1, "defilement", 20], [2, 0, "defilement", 520]]
+        }
+      ]
+    },
+    {
+      "nom": "changer de mode garde la position",
+      "explication": "Le nouvel état est « aller à » la position courante dans le nouveau mode (l'écran partagé de la demi-page est quitté).",
+      "entree": {
+        "positions": [0, 1, 2, 3, 4],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 3},
+        "commandes": [
+          {"type": "changer_mode", "mode": {"type": "deux_pages", "avance": 1}},
+          {"type": "changer_mode", "mode": {"type": "demi_page"}},
+          {"type": "suivante"},
+          {"type": "changer_mode", "mode": {"type": "une_page"}},
+          {"type": "changer_mode", "mode": {"type": "deux_pages", "avance": 2}},
+          {"type": "aller_a", "position": 4},
+          {"type": "changer_mode", "mode": {"type": "deux_pages", "avance": 1}},
+          {
+            "type": "changer_mode",
+            "mode": {"type": "defilement"},
+            "defilement": {
+              "hauteur_ecran": 1000,
+              "pages": [
+                {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+                {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+                {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+                {"hauteur": 1200, "y0": 0.0, "y1": 1.0},
+                {"hauteur": 1200, "y0": 0.0, "y1": 1.0}
+              ]
+            }
+          },
+          {"type": "changer_mode", "mode": {"type": "une_page"}}
+        ]
+      },
+      "attendu": [
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 3, "entiere"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 3, "entiere"]]},
+        {"position": 3, "demi": true, "retour": null, "bord": null, "ecran": [[4, 4, "haut"], [3, 3, "bas"]]},
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 3, "entiere"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {"position": 4, "demi": false, "retour": null, "bord": null, "ecran": [[4, 4, "gauche"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "gauche"], [4, 4, "droite"]]
+        },
+        {
+          "position": 3,
+          "demi": false,
+          "decalage": 3600,
+          "retour": null,
+          "bord": null,
+          "ecran": [[3, 3, "defilement", 0]]
+        },
+        {"position": 3, "demi": false, "retour": null, "bord": null, "ecran": [[3, 3, "entiere"]]}
+      ]
+    },
+    {
+      "nom": "changer de mode efface le retour",
+      "entree": {
+        "positions": [0, 1, 2, 3],
+        "mode": {"type": "une_page"},
+        "depart": {"position": 0},
+        "commandes": [
+          {"type": "lien", "depuis": 0, "cible_page": 3, "cible_y": 0.0},
+          {"type": "changer_mode", "mode": {"type": "deux_pages", "avance": 1}},
+          {"type": "precedente"}
+        ]
+      },
+      "attendu": [
+        {"position": 0, "demi": false, "retour": null, "bord": null, "ecran": [[0, 0, "entiere"]]},
+        {
+          "position": 3,
+          "demi": false,
+          "retour": {"position": 0, "demi": false, "decalage": null},
+          "bord": null,
+          "ecran": [[3, 3, "entiere"]]
+        },
+        {
+          "position": 2,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[2, 2, "gauche"], [3, 3, "droite"]]
+        },
+        {
+          "position": 1,
+          "demi": false,
+          "retour": null,
+          "bord": null,
+          "ecran": [[1, 1, "gauche"], [2, 2, "droite"]]
+        }
+      ]
+    }
+  ],
+  "erreurs": [
+    {
+      "nom": "mode inconnu",
+      "entree": {"positions": [0, 1], "mode": {"type": "accordeon"}},
+      "attendu": {"erreur": "mode_inconnu"}
+    },
+    {
+      "nom": "partie sans page",
+      "entree": {"positions": [], "mode": {"type": "une_page"}},
+      "attendu": {"erreur": "partie_vide"}
+    },
+    {
+      "nom": "défilement sans hauteurs",
+      "entree": {"positions": [0], "mode": {"type": "defilement"}},
+      "attendu": {"erreur": "defilement_incomplet"}
+    }
+  ]
+}

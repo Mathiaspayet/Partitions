@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "description": "Geste de la tête (T4, architecture §12.7) : machine à états DetecteurGesteTete nourrie d'images de la caméra frontale (horodatage en ms, angle de lacet en degrés ou null sans visage). Implémentation de référence : serveur/bibliotheque/navigation.py (DetecteurGesteTete).",
+  "regles": [
+    "Angle positif = tête tournée vers la droite de la personne → geste \"droite\" = page suivante ; négatif → \"gauche\" = page précédente. L'adaptateur Android règle le signe (caméra frontale en miroir).",
+    "États : attente_neutre (au démarrage, après une pause, une absence ou un maintien trop long), repos, tourne, maintenu, pause.",
+    "attente_neutre → repos dès que |angle| < 10°. repos → tourne (début = t, côté = signe) dès que |angle| > 25°.",
+    "tourne : |angle| > 25° du même côté et t − début ≥ 150 ms → maintenu ; > 25° de l'autre côté → tourne de ce côté (début = t) ; sinon → repos (sans geste).",
+    "maintenu : t − début > 2000 ms → attente_neutre (sans geste) ; > 25° de l'autre côté → tourne de ce côté ; |angle| < 10° → GESTE du côté mémorisé, puis pause jusqu'à t + 1000 ms ; sinon on attend.",
+    "pause : images ignorées tant que t < fin de pause ; ensuite attente_neutre (l'image est traitée).",
+    "Visage absent (angle null) : rien ne se passe ; mais si plus de 500 ms séparent l'image de la dernière image avec visage, repos, tourne et maintenu retombent en attente_neutre avant de la traiter.",
+    "Une image dont t ne dépasse pas celui de l'image précédente est ignorée (sans rien changer).",
+    "Seuils stricts : > 25°, < 10°, ≥ 150 ms, > 2000 ms, > 500 ms."
+  ],
+  "format": "entree : liste d'images [t, angle | null] dans l'ordre d'arrivée ; attendu : les gestes reconnus [{t, geste}].",
+  "cas": [
+    {
+      "nom": "geste à droite",
+      "explication": "Tournée au-delà de 25° à 200 ms, encore à 400 ms (≥ 150 ms), revenue sous 10° à 500 ms.",
+      "entree": [[0, 0], [100, 2], [200, 30], [300, 32], [400, 31], [500, 5]],
+      "attendu": [{"t": 500, "geste": "droite"}]
+    },
+    {
+      "nom": "geste à gauche",
+      "entree": [[0, 0], [100, -2], [200, -30], [300, -32], [400, -31], [500, -5]],
+      "attendu": [{"t": 500, "geste": "gauche"}]
+    },
+    {
+      "nom": "trop court",
+      "explication": "Deux images à plus de 25° espacées de 100 ms seulement.",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 0]],
+      "attendu": []
+    },
+    {
+      "nom": "150 ms tout juste",
+      "entree": [[0, 0], [50, 30], [200, 30], [250, 0]],
+      "attendu": [{"t": 250, "geste": "droite"}]
+    },
+    {"nom": "25° ne suffit pas", "entree": [[0, 0], [100, 25], [200, 25], [300, 25], [400, 0]], "attendu": []},
+    {
+      "nom": "retour à 10° pile ne suffit pas",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 30], [400, 12], [500, 11], [600, 10], [700, 9]],
+      "attendu": [{"t": 700, "geste": "droite"}]
+    },
+    {
+      "nom": "tête tournée trop longtemps",
+      "explication": "Au-delà de 2 s après le début, on considère que la personne regarde ailleurs ; il faut revenir face à l'écran.",
+      "entree": [
+        [0, 0],
+        [100, 30],
+        [200, 30],
+        [300, 30],
+        [400, 30],
+        [500, 30],
+        [600, 30],
+        [700, 30],
+        [800, 30],
+        [900, 30],
+        [1000, 30],
+        [1100, 30],
+        [1200, 30],
+        [1300, 30],
+        [1400, 30],
+        [1500, 30],
+        [1600, 30],
+        [1700, 30],
+        [1800, 30],
+        [1900, 30],
+        [2000, 30],
+        [2100, 30],
+        [2200, 30],
+        [2300, 0]
+      ],
+      "attendu": []
+    },
+    {
+      "nom": "retour 2 s tout juste après le début",
+      "entree": [
+        [0, 0],
+        [100, 30],
+        [200, 30],
+        [300, 30],
+        [400, 30],
+        [500, 30],
+        [600, 30],
+        [700, 30],
+        [800, 30],
+        [900, 30],
+        [1000, 30],
+        [1100, 30],
+        [1200, 30],
+        [1300, 30],
+        [1400, 30],
+        [1500, 30],
+        [1600, 30],
+        [1700, 30],
+        [1800, 30],
+        [1900, 30],
+        [2000, 30],
+        [2100, 0]
+      ],
+      "attendu": [{"t": 2100, "geste": "droite"}]
+    },
+    {
+      "nom": "retour 2,001 s après le début",
+      "entree": [
+        [0, 0],
+        [100, 30],
+        [200, 30],
+        [300, 30],
+        [400, 30],
+        [500, 30],
+        [600, 30],
+        [700, 30],
+        [800, 30],
+        [900, 30],
+        [1000, 30],
+        [1100, 30],
+        [1200, 30],
+        [1300, 30],
+        [1400, 30],
+        [1500, 30],
+        [1600, 30],
+        [1700, 30],
+        [1800, 30],
+        [1900, 30],
+        [2000, 30],
+        [2101, 0],
+        [2200, 0]
+      ],
+      "attendu": []
+    },
+    {
+      "nom": "pause d'une seconde après un geste",
+      "explication": "Les images de 600 à 900 ms tombent dans la pause.",
+      "entree": [
+        [0, 0],
+        [200, 30],
+        [300, 30],
+        [400, 30],
+        [500, 0],
+        [600, 30],
+        [700, 30],
+        [800, 30],
+        [900, 0],
+        [1500, 0],
+        [1600, 30],
+        [1700, 30],
+        [1800, 30],
+        [1900, 0]
+      ],
+      "attendu": [{"t": 500, "geste": "droite"}, {"t": 1900, "geste": "droite"}]
+    },
+    {
+      "nom": "après la pause, il faut d'abord revenir face à l'écran",
+      "entree": [[0, 0], [200, 30], [300, 30], [400, 30], [500, 0], [1500, 30], [1600, 30], [1700, 30], [1800, 5]],
+      "attendu": [{"t": 500, "geste": "droite"}]
+    },
+    {
+      "nom": "visage perdu plus de 500 ms",
+      "entree": [
+        [0, 0],
+        [100, 30],
+        [200, 30],
+        [300, 30],
+        [400, null],
+        [500, null],
+        [600, null],
+        [700, null],
+        [800, null],
+        [900, null],
+        [1000, 0]
+      ],
+      "attendu": []
+    },
+    {
+      "nom": "visage perdu 500 ms tout juste",
+      "explication": "ML Kit perd souvent le visage quand la tête est très tournée : une absence courte ne coupe pas le geste.",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 30], [400, null], [500, null], [600, null], [700, null], [800, 0]],
+      "attendu": [{"t": 800, "geste": "droite"}]
+    },
+    {
+      "nom": "au démarrage, il faut d'abord être face à l'écran",
+      "entree": [[0, 30], [100, 30], [200, 30], [300, 0], [400, 30], [500, 30], [600, 30], [700, 0]],
+      "attendu": [{"t": 700, "geste": "droite"}]
+    },
+    {
+      "nom": "changement de côté pendant la rotation",
+      "entree": [[0, 0], [100, 30], [200, -30], [300, -30], [400, -30], [500, 0]],
+      "attendu": [{"t": 500, "geste": "gauche"}]
+    },
+    {
+      "nom": "passage de l'autre côté après le maintien",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 30], [400, -30], [500, -30], [600, -30], [700, 0]],
+      "attendu": [{"t": 700, "geste": "gauche"}]
+    },
+    {
+      "nom": "images en retard ignorées",
+      "explication": "Une image dont l'horodatage ne dépasse pas celui de la précédente est ignorée.",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 30], [250, 0], [300, 0], [400, 0]],
+      "attendu": [{"t": 400, "geste": "droite"}]
+    },
+    {
+      "nom": "retombée entre 10° et 25° avant 150 ms",
+      "entree": [[0, 0], [100, 30], [200, 15], [300, 30], [400, 30], [500, 0]],
+      "attendu": []
+    },
+    {
+      "nom": "visage perdu brièvement pendant la rotation",
+      "entree": [[0, 0], [100, 30], [200, null], [300, 30], [400, 0]],
+      "attendu": [{"t": 400, "geste": "droite"}]
+    },
+    {
+      "nom": "aucune image pendant plus de 500 ms",
+      "explication": "Le délai d'absence se compte depuis la dernière image avec visage, qu'il y ait eu des images sans visage ou aucune image.",
+      "entree": [[0, 0], [100, 30], [200, 30], [300, 30], [1000, 0]],
+      "attendu": []
+    },
+    {"nom": "jamais de visage", "entree": [[0, null], [100, null], [200, null]], "attendu": []},
+    {
+      "nom": "approche lente du neutre au démarrage",
+      "entree": [[0, 15], [100, 12], [200, 9], [300, 30], [400, 30], [500, 30], [600, 0]],
+      "attendu": [{"t": 600, "geste": "droite"}]
+    },
+    {
+      "nom": "visage revenu après une longue absence, tête tournée",
+      "explication": "Après plus de 500 ms sans visage, le détecteur attend de nouveau un retour face à l'écran.",
+      "entree": [[0, 0], [100, null], [700, null], [800, 30], [900, 30], [1000, 30], [1100, 0]],
+      "attendu": []
+    }
+  ]
+}
