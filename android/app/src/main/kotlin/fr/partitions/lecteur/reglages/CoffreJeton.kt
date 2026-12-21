@@ -75,6 +75,16 @@ class CoffreJeton(
         lu = true
     }
 
+    /**
+     * Oublie le jeton. Seulement pour « Effacer les données de la tablette » (Réglages, Tablette),
+     * action explicite de la personne : la tablette devra être reliée au NAS à nouveau.
+     */
+    fun effacer() = synchronized(verrou) {
+        fichierAtomique.delete()
+        memoire = null
+        lu = true
+    }
+
     private fun lire(): String? {
         if (!fichierAtomique.baseFile.exists()) return null
         return try {

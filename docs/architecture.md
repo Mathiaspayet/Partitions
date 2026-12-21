@@ -1964,7 +1964,7 @@ des contrats font foi pour les cas limites résumés ici).
   rangé téléchargé ; s'il est validé autrement, écarté ou doublon, elle reste avec un message (« rangée
   en plusieurs parties », « écartée sur le NAS », « déjà dans la bibliothèque » avec un lien) et ses
   annotations restent locales jusqu'à ce que la personne la supprime (confirmation avec le nombre
-  d'annotations).
+  d'annotations ; détail du module en §12.14).
 - **Nouvelle version d'une partie** : à la première ouverture de la nouvelle version, si l'utilisateur
   avait des annotations sur l'ancienne, le lecteur propose « Reprendre mes N annotations de l'ancienne
   version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
@@ -2134,6 +2134,84 @@ le réseau local.
 - Les classes de test du noyau (`ScenariosTablettesTest`, `ServeurSimule`, `Contrats`) sont réutilisées
   par les tests de l'appli au travers d'un jar (`jarTestsNoyau`) ; `ScenariosTablettesTest` est
   `open` avec `nouveauDepot()` à redéfinir.
+
+### 12.14 Partitions reçues, réglages et aide (module imports, réglages, aide)
+
+**Réception** (`imports/Reception`) : `recevoir(sources)` copie chaque fichier dans
+`envois/<uuid>.reception` en calculant son SHA-256, puis le renomme en `envois/<uuid>.<ext>` et crée
+la ligne `EnvoiImport` (état `a_envoyer`, `uuid_partie` tiré au hasard) ; tout se fait sous un verrou,
+hors du fil de l'interface. Le type est reconnu par les premiers octets (PDF, JPEG, PNG, HEIC/HEIF),
+jamais par le nom ni le type annoncé. Refusés sans rien garder (avec un message) : type inconnu, fichier
+vide ou illisible, place insuffisante, même SHA-256 qu'une reçue non supprimée. Un PDF que la tablette ne
+sait pas ouvrir est gardé (`nb_pages = 0`, « Lire » grisé) et part quand même au NAS. Une image reçoit un
+**PDF d'affichage** `envois/<uuid>-affichage.pdf` (`cheminAffichage`) : un JPEG y est recopié tel quel
+(DCTDecode), avec l'orientation EXIF en `/Rotate` et une MediaBox tirée de la résolution JFIF (96 ppp
+sinon), comme `img2pdf` côté serveur ; un PNG ou un HEIC est décodé et réencodé en JPEG (qualité 92, sur
+fond blanc) pour l'affichage seulement. C'est toujours l'original qui part au NAS.
+
+**Envoi et suivi** (`imports/SuiviRecues`, appelé par le moteur de synchro, ordre §12.3) :
+- `enSuspens(ligne)` à donner au `MoteurSynchro` : une annotation (non supprimée) d'une partie reçue
+  reste dans la file tant que la tablette n'a pas tiré la partie de cet uuid ;
+- `envoyer(continuer)` après l'envoi des changements : `POST /api/v1/imports` un fichier à la fois ; un
+  refus définitif (4xx sauf 401, 403, 408, 426, 429) passe la reçue en `a_revoir` avec le message du
+  NAS ; le réseau, un 5xx ou un refus passager compte un essai et remonte l'erreur au moteur ;
+- `suivre(continuer)` après le tirage : `GET /api/v1/imports?uuids=` par paquets de 200. Validé avec
+  `uuid_partie` dans `parties` : reste `envoyee` ; validé autrement, écarté, doublon ou erreur :
+  `a_revoir` avec le message (« Rangée sur le NAS en plusieurs parties… », « Écartée sur le NAS… »,
+  « Déjà dans la bibliothèque… » avec un lien vers l'œuvre, « Le NAS n'a pas pu lire ce fichier… ») ;
+  inconnu du NAS (base restaurée) : renvoyé (`a_envoyer`) ;
+- `verifierRangees()` après les téléchargements : `envoyee` → `rangee` quand la partie de même uuid est
+  sur la tablette avec son PDF vérifié (la reçue sort alors de la liste) ;
+- `partiesRecues()` pour `Perimetre.Contexte.partiesRecues`.
+
+**Écran « Partitions reçues »** (`imports/EcranRecues`) : prend les partages déposés dans `Partages`,
+« Importer des fichiers » (`OpenMultipleDocuments`), « Scanner » (`imports/Scanner`, ML Kit, seulement
+si Google Play Services et une caméra). Par reçue : Lire (`RouteLecture(recue = uuid)`, le lecteur
+ouvre `Recues.fichierAffichage`), « Ajouter à une setlist » (élément `fichier` avec `import`, titre
+« <titre> (reçue) », par `ecritures.modifierSetlist`), « Supprimer » après une confirmation qui donne le
+nombre d'annotations et de setlists touchées. Pas de dialogue : les confirmations sont des panneaux de
+l'écran. **Supprimer** (`Recues.supprimer`) : annotations supprimées par `ecritures.supprimer`
+(suppressions synchronisées normalement), élément retiré des setlists, état `supprimee` ; les copies sont
+effacées tout de suite si la reçue était déjà au NAS, sinon gardées jusqu'à « Libérer de la place ».
+
+**Réglages** (`ui/reglages/EcranReglages`) : un seul écran à rubriques (liste à gauche et rubrique à
+droite à partir de 900 dp de large ; sinon la liste, puis la rubrique en plein écran, « retour » revenant
+à la liste) : Affichage (profil d'écran, thème par défaut, mode de page et avance, nettoyage e-ink),
+Tourne-page, Annotations (stylet seulement, annotations de l'autre compte), Mode scène (ouvre
+`RouteReglagesScene`, module scène), Synchronisation (dernière synchro, état, re-appairage, périmètre,
+exemption de batterie), Tablette, À propos (version, aide, mise à jour). Chaque étape du premier
+lancement (sauf l'appairage) s'y retrouve. `RouteReglagesAffichage` affiche la rubrique Affichage seule.
+**Périmètre** (`EcranReglagesPerimetre`) : les quatre choix avec, pour chacun, l'estimation calculée par
+`Perimetre.parties` du noyau sur les données locales (`EstimationPerimetre` : nombre de PDF, taille, part
+à télécharger) et un avertissement si la part à télécharger plus 500 Mo dépasse la place libre. Le choix
+est écrit dans `ReglagesAppareil.perimetre` / `inclureAutreCompte` ; c'est le module synchro qui l'envoie
+au NAS (`PATCH /moi`) à la synchro suivante.
+**Tablette** (`GestionTablette`, sous `MoteurSynchro.VERROU_GLOBAL`, refusé pendant une synchro) :
+- place utilisée (PDF, reçues, vignettes, mise à jour, base) et place libre ;
+- « Libérer de la place » (action de la personne, après un aperçu) : copies des reçues rangées ou
+  supprimées, APK de mise à jour déjà installés, PDF sortis du périmètre **sans attendre les 7 jours**
+  mais avec toutes les autres protections de §12.4 (setlist à venir, favori, ouverte depuis moins de
+  30 jours, mode scène, garde-fou des 50 %) ; leur `FichierLocal` passe à `retire` ; les annotations
+  restent ;
+- « Effacer les données de la tablette » (pour la donner) : dit d'abord ce qui serait perdu (changements
+  pas encore envoyés, reçues pas encore envoyées, rejets non regardés), puis vide la base
+  (`clearAllTables`), les dossiers `fichiers`, `envois`, `miniatures`, `maj`, le jeton
+  (`CoffreJeton.effacer()`) et les réglages (sauf le profil d'écran), et revient au premier lancement.
+  Rien n'est touché sur le NAS. C'est, avec « Libérer de la place », la seule suppression de PDF hors du
+  plan de retrait de §12.4, et toujours sur une action explicite.
+
+**Aide** (`aide/`) : `MarkdownAide` lit le même sous-ensemble de Markdown que `web/aide.py` (titres
+`#` à `####`, paragraphes, listes, `>`, gras, italique, code, liens) ; un lien `sujet.md` ouvre
+`RouteSujetAide(sujet)`, un lien vers le site ou Internet n'est que du texte (l'aide se lit hors ligne).
+`SourceAide` lit `assets/aide` dans l'ordre de §8.2. Sur liseuse, une page plus haute que l'écran se lit
+par sauts d'un écran (« Précédente / Suivante »), sans défilement. `BoutonAide(navigateur, sujet)` est le
+bouton « ? » discret à poser dans la barre d'un écran (`sujet` null : la liste des sujets).
+
+**Provisoire** : la rubrique Tourne-page (`ui/reglages/TournePageProvisoire.kt`,
+`ContenuTournePage(navigateur)`) écrit directement `pedale.volume`, `zones`, `gesteTete` (autorisation
+CAMERA demandée au toucher, jamais en scène), `tourneMinute` et `vitesseMinutePourcent`, et renvoie à
+`RoutePedale` pour l'apprentissage ; le module tourne-page peut la remplacer par ses propres composables
+en gardant ce point d'entrée.
 
 ## 13. Jeu d'essai et recette de la reconnaissance
 
