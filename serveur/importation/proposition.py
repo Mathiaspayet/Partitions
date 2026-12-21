@@ -4,6 +4,8 @@ Rapprochement d'une proposition d'import avec la bibliothèque (architecture §5
 - candidats_oeuvre : les œuvres connues qui ressemblent au titre (et au compositeur) lus, avec un
   score de 0 à 1, pour la liste « candidats » ;
 - oeuvre_existante : l'œuvre connue à compléter quand la ressemblance est quasi certaine ;
+- arrangeur_compatible : faux quand l'arrangeur lu ne ressemble pas à celui de l'œuvre connue (un
+  autre arrangement du même morceau n'est jamais rattaché tout seul) ;
 - partie_remplacee : la partie existante dont un segment serait la nouvelle version (même œuvre,
   même instrument, même transposition, même pupitre, même type).
 
@@ -85,6 +87,25 @@ def oeuvre_existante(candidats):
     if len(candidats) > 1 and candidats[1]["score"] > candidats[0]["score"] - 0.05:
         return None  # deux œuvres presque pareilles : la personne choisit
     return candidats[0]["uuid"]
+
+
+SCORE_MEME_ARRANGEUR = 0.8
+
+
+def arrangeur_compatible(arrangeur_lu, oeuvre_uuid, oeuvres_connues):
+    """
+    Vrai si l'œuvre connue « oeuvre_uuid » peut être rattachée sans demander : aucun arrangeur n'a été
+    lu, ou il ressemble à celui de l'œuvre connue. Un arrangeur lu différent (ou absent de l'œuvre
+    connue) peut être un autre arrangement du même morceau (« Africa » pour l'harmonie et pour le big
+    band) : l'œuvre reste alors un simple candidat, et la personne choisit (I8).
+    """
+    if not normaliser(arrangeur_lu or ""):
+        return True
+    for oeuvre in oeuvres_connues or ():
+        if str(_champ(oeuvre, "uuid")) == str(oeuvre_uuid):
+            ressemblance = _ressemblance_noms(arrangeur_lu, _champ(oeuvre, "arrangeur"))
+            return ressemblance is not None and ressemblance >= SCORE_MEME_ARRANGEUR
+    return False
 
 
 def partie_remplacee(oeuvre_uuid, segment):

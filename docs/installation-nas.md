@@ -196,7 +196,11 @@ mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker
    - `--bibliotheque` : le dossier créé à l'étape 4, entre guillemets.
    - `--partages` (facultatif) : les dossiers partagés où vous avez déjà des partitions, séparés par
      des virgules, pour pouvoir les « importer d'un dossier » depuis l'appli. Ils sont montrés en
-     **lecture seule**. Pour n'en mettre aucun, retirez `--partages "…"`.
+     **lecture seule**. Pour n'en mettre aucun, retirez `--partages "…"`. Si un de ces dossiers
+     contient la bibliothèque (comme `/volume1/musique` ci-dessus, qui contient
+     `/volume1/musique/Partitions`), c'est prévu : l'appli montre le dossier `Partitions` grisé,
+     « Bibliothèque de Partitions (non importable) », et ne le réimporte jamais (ni ses livrets, ni
+     sa corbeille).
    - `--adresses` : l'adresse extérieure (étape 7) d'abord, puis l'adresse à la maison. Les
      tablettes les essaient dans cet ordre.
 

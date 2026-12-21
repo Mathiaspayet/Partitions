@@ -10,8 +10,9 @@ Le worker appelle examiner_depot() toutes les 10 secondes. À chaque passage :
 - un fichier vide, abîmé, protégé par un mot de passe ou d'un type non pris en charge est déplacé
   dans « À importer/_erreurs/ » avec un fichier .txt qui explique quoi faire ;
 - sinon, il est déplacé (jamais copié puis effacé : un lien, puis le retrait de l'ancien nom) vers
-  « Originaux/AAAA-MM/ », un Import (source « depot ») est créé dans la même transaction, puis
-  services.preparer() fabrique le PDF et planifie l'analyse ;
+  « Originaux/AAAA-MM/ », un Import (source « depot ») et sa tâche « recevoir_arrivee » sont créés
+  dans la même transaction, puis services.preparer() fabrique le PDF et planifie l'analyse (la tâche,
+  devenue inutile, est close ; après un arrêt brutal, c'est elle qui reprend la préparation) ;
 - un déplacement refusé (fichier encore ouvert, verrouillé par le partage Windows) est réessayé au
   passage suivant. Les sous-dossiers vides restent ;
 - un fichier qui provoque une erreur imprévue est mis de côté : il n'est réessayé que s'il change (ou
@@ -29,7 +30,6 @@ from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import fichiers, historique
-from bibliotheque.taches import planifier
 
 from . import services
 from .models import Import
@@ -135,13 +135,16 @@ def prendre(chemin, relatif):
     taille = chemin.stat().st_size
     quand = timezone.now()
     cree = {}
+    # « chemin » est le chemin réel (peut-être en NFD, écrit depuis un Mac) : il sert à lire et à
+    # déplacer le fichier ; la base et l'affichage gardent le nom en NFC (§3.1).
+    nom_affiche = fichiers.nfc(relatif)
 
     def creer_import(chemin_rel):
         # Appelée par fichiers.deplacer() dans sa transaction courte, juste après la mise en place
         # du fichier dans Originaux/ : le fichier et sa fiche apparaissent ensemble.
         imp = Import.objects.create(
             source=Import.Source.DEPOT,
-            nom_origine=relatif[:500],
+            nom_origine=nom_affiche[:500],
             originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille}],
             etat=Import.Etat.RECU,
             cree_le=quand,
@@ -151,8 +154,11 @@ def prendre(chemin, relatif):
             imp,
             par=None,
             via="depot",
-            resume=f"Fichier « {relatif} » pris dans le dossier « À importer » : il va être analysé.",
+            resume=f"Fichier « {nom_affiche} » pris dans le dossier « À importer » : il va être analysé.",
         )
+        # La tâche « recevoir_arrivee » naît avec l'Import : si le worker est arrêté brutalement avant
+        # la fin de preparer(), elle reprend la préparation au redémarrage (§10.1).
+        cree["tache"] = services.planifier_reception(imp)
         cree["import"] = imp
 
     fichiers.deplacer(chemin, fichiers.chemin_original(nom, quand=quand), mise_a_jour=creer_import)
@@ -160,10 +166,11 @@ def prendre(chemin, relatif):
     try:
         services.preparer(imp)
     except Exception:  # noqa: BLE001 - l'original est déjà rangé : on confie la suite au worker
-        # Le fichier est dans Originaux/ et l'Import existe (état « reçu ») : la tâche
+        # Le fichier est dans Originaux/ et l'Import existe (état « reçu ») : sa tâche
         # « recevoir_arrivee » reprend la préparation, avec les nouveaux essais du worker (§10.1).
         logger.exception("Dépôt : préparation de « %s » interrompue, confiée au worker", relatif)
-        planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=services.PRIORITE_RECEPTION)
+    else:
+        services.clore_reception(cree["tache"])
     imp.refresh_from_db()
     return imp
 
@@ -173,6 +180,7 @@ def mettre_en_erreur(chemin, relatif, explication):
     Déplace le fichier dans « À importer/_erreurs/ » et écrit à côté « <nom>.txt » : ce qui s'est
     passé, puis ce que la personne peut faire (§3.4, §8.2).
     """
+    relatif = fichiers.nfc(relatif)  # pour la note et l'historique ; « chemin » reste le chemin réel
     final = fichiers.deplacer(chemin, f"{fichiers.DOSSIER_ERREURS}/{Path(relatif).name}")
     texte = (
         f"Le fichier « {relatif} » déposé dans « À importer » n'a pas pu être importé "

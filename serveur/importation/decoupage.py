@@ -344,7 +344,10 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
         oeuvre.pop("_source", None)
     for oeuvre in oeuvres:
         oeuvre["candidats"] = proposition.candidats_oeuvre(oeuvre["titre"], oeuvre["compositeur"], oeuvres_connues)
-        oeuvre["existante"] = proposition.oeuvre_existante(oeuvre["candidats"])
+        existante = proposition.oeuvre_existante(oeuvre["candidats"])
+        if existante and not proposition.arrangeur_compatible(oeuvre["arrangeur"], existante, oeuvres_connues):
+            existante = None  # autre arrangement possible : reste un candidat, la personne choisit
+        oeuvre["existante"] = existante
     if not oeuvres:
         # Aucune page de musique : une œuvre vide (la personne choisira quoi garder).
         oeuvres.append({
