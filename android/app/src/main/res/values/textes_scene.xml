@@ -2,4 +2,31 @@
 <!-- Textes du module « scene ». Seul ce module modifie ce fichier (préfixe scene_). -->
 <resources>
     <string name="scene_titre_reglages">Mode scène</string>
+
+    <!-- Dans le lecteur -->
+    <string name="scene_entrer">Mode scène</string>
+    <string name="scene_quitter">Quitter la scène</string>
+    <string name="scene_quitter_maintenir">Maintenez 2 secondes pour quitter la scène</string>
+    <string name="scene_quitter_en_cours">Maintenez…</string>
+    <string name="scene_batterie">%1$d %%</string>
+    <string name="scene_batterie_charge">%1$d %% en charge</string>
+
+    <!-- Proposition pour un concert du jour -->
+    <string name="scene_proposition">Concert aujourd\'hui : passez en mode scène pour jouer sans être dérangé.</string>
+    <string name="scene_proposition_action">Mode scène</string>
+
+    <!-- Réglages -->
+    <string name="scene_reglages_intro">Sur scène, la partition occupe tout l\'écran, l\'écran reste allumé, les annotations sont verrouillées et aucun message ne s\'affiche. Les pages, les liens de saut et la liste de la setlist restent utilisables. Pour sortir, maintenez 2 secondes l\'icône « Quitter la scène », en haut à gauche.</string>
+    <string name="scene_npd_titre">Ne pas déranger</string>
+    <string name="scene_npd_explication">Pendant la scène, la tablette ne sonne pas et n\'affiche aucune notification. Tout redevient comme avant en sortant de scène.</string>
+    <string name="scene_npd_reglage">Couper les notifications en scène</string>
+    <string name="scene_npd_accorde">Accès accordé.</string>
+    <string name="scene_npd_refuse">Android n\'a pas encore donné à Partitions l\'accès à « Ne pas déranger ». Sans lui, le mode scène marche quand même, mais les notifications restent possibles.</string>
+    <string name="scene_npd_autoriser">Autoriser dans Android</string>
+    <string name="scene_npd_comment">Dans la liste qui s\'ouvre, choisissez « Partitions » et activez l\'accès, puis revenez avec le bouton Retour.</string>
+    <string name="scene_npd_indisponible">Cette tablette ne permet pas de régler « Ne pas déranger » depuis une appli.</string>
+    <string name="scene_epinglage_titre">Épinglage de l\'écran</string>
+    <string name="scene_epinglage_reglage">Épingler l\'appli en scène</string>
+    <string name="scene_epinglage_explication">Aucune autre appli ne peut s\'ouvrir par erreur. Android demande une confirmation à l\'entrée en scène, au moment où vous touchez « Mode scène ».</string>
+    <string name="scene_pedale_titre">Tourne-page en scène</string>
 </resources>
