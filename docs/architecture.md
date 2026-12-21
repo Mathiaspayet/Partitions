@@ -1998,7 +1998,7 @@ des contrats font foi pour les cas limites résumés ici).
   (`verifyRoborazziDebug` en CI).
 - Tâche CI « android-appareil » sur `ubuntu-24.04` : activer KVM (règle udev), puis
   `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
-  rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (tolérance de 2 % des pixels),
+  rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
   `dispatchKeyEvent` de la pédale.
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
@@ -2118,7 +2118,7 @@ temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 
 comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
 LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). Sur émulateur (androidTest) :
-migration Room, rendu PDFium comparé aux PNG (2 %), jeton chiffré par le vrai Keystore, http permis vers
+migration Room, rendu PDFium comparé aux PNG (3 % des carrés de 4 × 4), jeton chiffré par le vrai Keystore, http permis vers
 le réseau local.
 
 **Écarts assumés par rapport aux sections précédentes** :
