@@ -1,0 +1,19 @@
+# Liste blanche (architecture §1) : seul ce qui est nécessaire entre dans l'image, qui est publique.
+# docs/, android/, jeu-essai/, e2e/ et ci/ n'y entrent JAMAIS, ni aucun .env.
+*
+!serveur/
+!docker/
+!aide/
+!contrats/
+!requirements.txt
+# APK signé et sa version, produits par la CI juste avant la construction de l'image.
+!apk/partitions.apk
+!apk/version.json
+# Données de développement, fichiers produits en local
+serveur/.local
+serveur/staticfiles
+**/__pycache__
+**/*.pyc
+**/.env
+**/.env.*
+**/*.sqlite3*

@@ -81,10 +81,14 @@ class NomsReservesTests(TestCase):
         self.assertEqual(espaces["fichiers"][0], "fichiers/")
 
     def test_pages_provisoires_connecte(self):
+        from django.urls import resolve
+
+        from web.vues_socle import bientot
+
         self.client.force_login(creer_compte("camille"))
         for nom, (arguments, _prefixe) in NOMS_RESERVES.items():
-            if nom in PAGES_REELLES:
-                continue
+            if nom in PAGES_REELLES or resolve(reverse(nom, args=arguments)).func is not bientot:
+                continue  # page déjà remplacée par son module
             with self.subTest(nom=nom):
                 page = self.client.get(reverse(nom, args=arguments))
                 self.assertContains(page, "Bientôt disponible")
