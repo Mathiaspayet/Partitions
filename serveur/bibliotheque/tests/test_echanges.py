@@ -224,6 +224,73 @@ class TirageTests(TestCase):
         self.assertEqual(len(peu), len(beaucoup))
 
 
+class CorbeilleVideePendantUnTirageTests(TestCase):
+    """
+    Le worker vide la corbeille entre la lecture du seuil et les requêtes du tirage (pas de
+    transaction de lecture commune) : la réponse ne doit jamais faire passer le curseur d'une tablette
+    au-dessus du nouveau seuil sans réinitialisation, sinon elle garde pour toujours les œuvres et
+    parties purgées (§6.2 étape 6, §6.3).
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille")
+        self.oeuvre = creer_oeuvre("Africa")
+        self.partie = creer_partie(self.oeuvre, "Trompette")
+        self.curseur = echanges.revisions.valeur_actuelle()  # la tablette est à jour
+        corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.camille, via="web")
+        creer_oeuvre("Arrivée après")
+
+    def tirer_en_videant_la_corbeille(self, depuis, **options):
+        """tirer(), la corbeille étant vidée juste après la première lecture du seuil."""
+        lire = Reglage.lire
+        deja = []
+
+        def lire_puis_vider(cle, *args, **kwargs):
+            valeur = lire(cle, *args, **kwargs)
+            if cle == Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE and not deja:
+                deja.append(True)
+                corbeille.vider_corbeille(par=self.camille)
+            return valeur
+
+        with mock.patch.object(Reglage, "lire", side_effect=lire_puis_vider):
+            reponse = echanges.tirer(depuis, **options)
+        self.assertTrue(deja, "la corbeille a bien été vidée pendant le tirage")
+        return reponse
+
+    def seuil(self):
+        return int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE))
+
+    def test_le_curseur_passe_sous_le_seuil_demande_une_reinitialisation(self):
+        reponse = self.tirer_en_videant_la_corbeille(self.curseur)
+        self.assertGreater(self.seuil(), self.curseur)
+        self.assertTrue(reponse["reinitialiser"])
+        self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
+        self.assertEqual(reponse["seuil"], self.seuil())
+        # Sans course, le tirage suivant redemande aussi la réinitialisation.
+        self.assertTrue(echanges.tirer(self.curseur)["reinitialiser"])
+
+    def test_mode_complet_renvoie_le_nouveau_seuil_avec_la_page(self):
+        reponse = self.tirer_en_videant_la_corbeille(0, complet=True)
+        self.assertFalse(reponse["reinitialiser"])
+        self.assertEqual(reponse["seuil"], self.seuil())
+        titres = [objet["donnees"].get("titre") for objet in reponse["objets"] if objet["type"] == "oeuvre"]
+        self.assertEqual(titres, ["Arrivée après"], "une première page n'est jamais vide à tort")
+
+    def test_mode_complet_en_cours_voit_le_seuil_changer(self):
+        # Page déjà tirée avec l'ancien seuil (0) : la suivante annonce le nouveau, la tablette repart de 0.
+        reponse = self.tirer_en_videant_la_corbeille(self.curseur, complet=True)
+        self.assertNotEqual(reponse["seuil"], 0)
+        self.assertEqual(reponse["seuil"], self.seuil())
+
+    def test_curseur_a_jour_au_dela_du_nouveau_seuil(self):
+        # Une tablette qui a déjà vu les pierres tombales purgées n'a rien à refaire.
+        curseur = echanges.revisions.valeur_actuelle()
+        reponse = self.tirer_en_videant_la_corbeille(curseur)
+        self.assertFalse(reponse["reinitialiser"])
+        self.assertLessEqual(self.seuil(), curseur)
+        self.assertEqual(reponse["seuil"], self.seuil())
+
+
 class EnvoiTests(TestCase):
     """appliquer_changements : arguments, isolement des erreurs, validation, historique."""
 
@@ -631,3 +698,137 @@ class EnvoiTests(TestCase):
         self.assertTrue(Historique.objects.filter(action="corbeille", objet_uuid=identifiant).exists())
         setlist = Setlist.objects.get(uuid=identifiant)
         self.assertTrue(setlist.suppression_directe)
+
+
+class PartieMiseSeuleALaCorbeilleTests(TestCase):
+    """
+    Une partie mise seule à la corbeille (avec ses annotations dans son lot) ne sort jamais de la
+    corbeille par un réglage de page venu du lecteur web ou d'une tablette (§6.4.1, §6.4.3 étape 6) :
+    seule corbeille.restaurer() la rend, avec tout son lot. Défaut corrigé : deux rotations dans le
+    lecteur web la faisaient revenir seule, et ses annotations devenaient introuvables.
+    """
+
+    def setUp(self):
+        self.mathias = creer_compte("mathias")
+        self.camille = creer_compte("camille_corbeille")
+        self.appareil = creer_appareil(self.mathias, "Tablette de Mathias")
+        self.oeuvre = creer_oeuvre("Marche")
+        self.partie = creer_partie(
+            self.oeuvre, fichier=creer_fichier(nb_pages=4), pages=[dict(echanges.PAGE_VIERGE) for _ in range(4)]
+        )
+        for compte in (self.mathias, self.camille):
+            annotation = Annotation(utilisateur=compte, partie=self.partie, page=0, type="trait", donnees={"points": []})
+            annotation.save()
+        self.partie.refresh_from_db()
+        self.revision_ouverture = self.partie.revision
+        self.lot = corbeille.mettre_a_la_corbeille(self.partie, par=self.camille, via="web")
+
+    def rotation(self, base_revision, page, valeur=90):
+        return {
+            "type": "partie",
+            "uuid": str(self.partie.uuid),
+            "id_changement": nouvel_id(),
+            "supprime": False,
+            "base_revision": base_revision,
+            "modifie_le": "2026-12-21T20:15:03Z",
+            "donnees": {"pages": {str(page): {"rotation": valeur}}},
+            "base": {"pages": {str(page): {"rotation": 0}}},
+        }
+
+    def envoyer(self, changement, appareil=None):
+        return echanges.appliquer_changements(
+            [changement],
+            utilisateur=self.mathias,
+            appareil=appareil,
+            via="tablette" if appareil is not None else "web",
+            horloge_envoi=None,
+        )["resultats"][0]
+
+    def verifier_toujours_a_la_corbeille(self):
+        self.partie.refresh_from_db()
+        self.assertTrue(self.partie.supprime)
+        self.assertTrue(self.partie.suppression_directe)
+        self.assertEqual(self.partie.lot_suppression, self.lot)
+        for annotation in Annotation.objects.filter(partie=self.partie):
+            self.assertEqual((annotation.supprime, annotation.lot_suppression), (True, self.lot))
+        self.assertIn(str(self.lot), corbeille.lots_a_vider())
+        self.assertEqual(corbeille.tete_du_lot(self.lot), self.partie)
+
+    def test_deux_rotations_du_lecteur_web(self):
+        premiere = self.envoyer(self.rotation(self.revision_ouverture, 0))
+        self.assertEqual(premiere["statut"], "applique", premiere)
+        self.assertNotIn("annotation", premiere["message"])
+        self.assertIn("corbeille", premiere["message"])
+        self.assertTrue(premiere["objet"]["supprime"])
+        # Le lecteur web reprend la révision de l'objet renvoyé (la pierre tombale) comme base.
+        seconde = self.envoyer(self.rotation(premiere["objet"]["revision"], 1))
+        self.assertEqual(seconde["statut"], "applique", seconde)
+        self.assertTrue(seconde["objet"]["supprime"])
+        self.verifier_toujours_a_la_corbeille()
+        # Les réglages sont gardés avec la partie, et la restauration rend tout le lot.
+        self.assertEqual(corbeille.restaurer(self.partie, par=self.mathias, via="web"), 3)
+        self.partie.refresh_from_db()
+        self.assertEqual([page["rotation"] for page in self.partie.pages], [90, 90, 0, 0])
+        self.assertEqual(Annotation.objets_actifs.filter(partie=self.partie).count(), 2)
+
+    def test_rebasage_d_une_tablette(self):
+        """Une tablette qui renvoie un réglage sur la base de la pierre tombale (§12.3 règle 4)."""
+        self.partie.refresh_from_db()
+        resultat = self.envoyer(self.rotation(self.partie.revision, 2, 180), appareil=self.appareil)
+        self.assertEqual(resultat["statut"], "applique", resultat)
+        self.verifier_toujours_a_la_corbeille()
+        self.partie.refresh_from_db()
+        self.assertEqual(self.partie.pages[2]["rotation"], 180)
+
+    def test_reglage_en_conflit_sur_la_meme_page(self):
+        """La fusion par page s'applique comme pour une partie en cascade ; jamais « annotation effacée »."""
+        corbeille.restaurer(self.partie, par=self.camille, via="web")
+        self.partie.refresh_from_db()
+        pages = [dict(page) for page in self.partie.pages]
+        pages[0]["rotation"] = 270
+        self.partie.pages = pages
+        self.partie.save()
+        lot = corbeille.mettre_a_la_corbeille(self.partie, par=self.camille, via="web")
+        ancienne = {**self.rotation(self.revision_ouverture, 0), "modifie_le": "2020-01-01T00:00:00Z"}
+        resultat = self.envoyer(ancienne)  # plus ancienne que le réglage du NAS : elle perd
+        self.assertEqual(resultat["statut"], "conflit", resultat)
+        self.assertNotIn("annotation", resultat["message"])
+        self.partie.refresh_from_db()
+        self.assertEqual((self.partie.supprime, self.partie.lot_suppression), (True, lot))
+
+
+class AuteurDeLaVersionPerdanteTests(TestCase):
+    """
+    La copie de la version perdante d'une setlist porte le nom de son auteur (§6.4.3) : celui de la
+    dernière écriture de contenu (création, modification), jamais celui de la tablette qui vient de
+    la ressortir de la corbeille, ni d'un rejet ou d'une restauration.
+    """
+
+    def setUp(self):
+        self.mathias = creer_compte("mathias_auteur")
+        self.camille = creer_compte("camille_auteur")
+        self.tablette = creer_appareil(self.mathias, "Tablette de Mathias")
+        self.autre = creer_appareil(self.camille, "Liseuse de Camille")
+        self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.mathias, via="web")
+        self.revision_vue = self.setlist.revision
+
+    def envoyer(self, appareil, compte, donnees, base, base_revision):
+        return echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(self.setlist.uuid), "id_changement": nouvel_id(), "age_ms": 0,
+              "base_revision": base_revision, "donnees": donnees, "base": base}],
+            utilisateur=compte, appareil=appareil, via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+
+    def test_setlist_ressortie_de_la_corbeille_par_la_tablette_gagnante(self):
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() - datetime.timedelta(minutes=15)):
+            setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "lieu": "Salle C"}, par=self.camille, via="web")
+        corbeille.mettre_a_la_corbeille(Setlist.objects.get(pk=self.setlist.pk), par=self.camille, via="web")
+        # Une autre tablette voit son changement refusé : cela ne fait pas d'elle un auteur.
+        self.envoyer(self.autre, self.camille, {"titre": ""}, {"titre": "Concert"}, self.revision_vue)
+        resultat = self.envoyer(self.tablette, self.mathias, {"lieu": "Salle B"}, {"lieu": "Salle A"}, self.revision_vue)
+        self.assertEqual(resultat["statut"], "applique", resultat)
+        self.assertIn("Concert (version de web)", resultat["message"])
+        copie = Setlist.objects.get(titre="Concert (version de web)")
+        self.assertEqual(copie.lieu, "Salle C")
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.supprime, self.setlist.lieu), (False, "Salle B"))

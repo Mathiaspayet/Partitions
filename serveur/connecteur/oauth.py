@@ -23,7 +23,9 @@ Différences avec triphotos, imposées par les règles de Partitions :
   - aucune suppression automatique hors de la liste fermée (§3.6) : un code utilisé n'est pas
     effacé mais rendu expiré (la tâche de nettoyage efface les codes expirés), et les
     enregistrements de Claude ne sont jamais effacés d'office. Seule la personne retire un accès
-    (page connecteur:connexions).
+    ou efface les enregistrements qui n'ont jamais servi (page connecteur:connexions) ;
+  - l'enregistrement, ouvert sur Internet sans authentification, est borné (taille, nombre par
+    adresse et en tout, réutilisation d'un enregistrement identique) : un robot ne remplit pas la base.
 
 Seules les empreintes SHA-256 des codes et des jetons sont enregistrées.
 """
@@ -45,6 +47,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from bibliotheque import historique
+from comptes.reseau import adresse_ip
 
 from .models import ClientOAuth, CodeOAuth, JetonOAuth
 
@@ -61,8 +64,17 @@ HOTES_CLAUDE = {"claude.ai", "claude.com"}
 CHEMIN_RETOUR_CLAUDE = "/api/mcp/auth_callback"
 HOTES_LOCAUX = {"localhost", "127.0.0.1"}
 
-NOMBRE_MAX_ADRESSES_RETOUR = 10
+# L'enregistrement est ouvert sur Internet sans authentification (RFC 7591) : tailles et nombres
+# bornés pour qu'un robot ne puisse pas remplir la base et ses sauvegardes (architecture §4.5).
+# Claude n'envoie qu'une ou deux adresses de retour et s'enregistre une fois par connexion.
+NOMBRE_MAX_ADRESSES_RETOUR = 5
 LONGUEUR_MAX_ADRESSE_RETOUR = 500
+LONGUEUR_MAX_NOM = 100
+# Enregistrements encore sans jeton (jamais autorisés par une personne) créés récemment :
+LIMITE_ENREGISTREMENTS_PAR_ADRESSE = 5  # par heure, depuis une même adresse
+LIMITE_ENREGISTREMENTS_PAR_HEURE = 20  # par heure, en tout
+LIMITE_ENREGISTREMENTS_PAR_JOUR = 100  # par 24 h, en tout
+ATTENTE_ENREGISTREMENT_S = 3600
 
 
 # --------------------------------------------------------------------------- outils
@@ -242,9 +254,19 @@ def enregistrer(request):
     ):
         return _erreur("invalid_redirect_uri", "Seules les adresses de retour de Claude sont acceptées.")
 
-    client = ClientOAuth.objects.create(
-        client_id=secrets.token_urlsafe(24), nom=str(data.get("client_name") or "")[:200], redirect_uris=uris
-    )
+    nom = str(data.get("client_name") or "")[:LONGUEUR_MAX_NOM]
+    client = _client_inutilise(nom, uris)
+    if client is None:
+        ip = adresse_ip(request)
+        if _trop_d_enregistrements(ip):
+            reponse = _erreur(
+                "temporarily_unavailable",
+                "Trop d'enregistrements récents : réessayer dans une heure.",
+                statut=429,
+            )
+            reponse["Retry-After"] = str(ATTENTE_ENREGISTREMENT_S)
+            return reponse
+        client = ClientOAuth.objects.create(client_id=secrets.token_urlsafe(24), nom=nom, redirect_uris=uris, ip=ip)
     return _sans_cache(
         JsonResponse(
             {
@@ -259,6 +281,36 @@ def enregistrer(request):
             status=201,
         )
     )
+
+
+def _sans_jeton():
+    return ClientOAuth.objects.filter(jetons__isnull=True)
+
+
+def _client_inutilise(nom, uris):
+    """
+    Un enregistrement identique (même nom, mêmes adresses de retour) encore sans jeton : Claude qui
+    s'enregistre de nouveau le retrouve, sans créer de ligne ni entamer les limites.
+    """
+    for client in _sans_jeton().filter(nom=nom).order_by("-cree_le")[:20]:
+        if client.redirect_uris == uris:
+            return client
+    return None
+
+
+def _trop_d_enregistrements(ip):
+    """
+    Vrai si un nouvel enregistrement dépasserait les limites : seuls comptent les clients encore sans
+    jeton, c'est-à-dire qu'aucune personne n'a autorisés (un robot n'en obtient jamais).
+    """
+    maintenant = timezone.now()
+    derniere_heure = _sans_jeton().filter(cree_le__gte=maintenant - datetime.timedelta(hours=1))
+    if ip is not None and derniere_heure.filter(ip=ip).count() >= LIMITE_ENREGISTREMENTS_PAR_ADRESSE:
+        return True
+    if derniere_heure.count() >= LIMITE_ENREGISTREMENTS_PAR_HEURE:
+        return True
+    dernier_jour = _sans_jeton().filter(cree_le__gte=maintenant - datetime.timedelta(hours=24))
+    return dernier_jour.count() >= LIMITE_ENREGISTREMENTS_PAR_JOUR
 
 
 # --------------------------------------------------------------------------- autorisation

@@ -6,6 +6,7 @@ Adresses du connecteur Claude (architecture §8.1, §14), branchées à la racin
     .well-known/oauth-authorization-server     découverte (RFC 8414)
     oauth/enregistrer/, oauth/autoriser/, oauth/jeton/   étapes de la connexion OAuth 2.1
     oauth/connexions/                          page de réglages « Connexions de Claude »
+    oauth/connexions/effacer-inutilises/       effacer les enregistrements qui n'ont jamais servi
 """
 from django.urls import path
 
@@ -24,4 +25,5 @@ urlpatterns = [
     path("oauth/jeton/", oauth.jeton, name="jeton"),
     path("oauth/connexions/", views.connexions, name="connexions"),
     path("oauth/connexions/<int:pk>/retirer/", views.retirer, name="retirer"),
+    path("oauth/connexions/effacer-inutilises/", views.effacer_inutilises, name="effacer_inutilises"),
 ]

@@ -108,12 +108,20 @@ ALLOWED_HOSTS = ["*"]            # comme triphotos : aucune adresse absolue n'es
 CSRF_TRUSTED_ORIGINS = [adresses https de PARTITIONS_ADRESSES]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False   # connexion en http à la maison ; HTTPS et HSTS = DSM
+SESSION_COOKIE_NAME = "partitions_session"         # jamais les noms par défaut de Django (voir ci-dessous)
+CSRF_COOKIE_NAME = "partitions_csrftoken"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 ```
 
 - `synchronous=FULL` : un envoi acquitté à la tablette survit à une coupure de courant.
 - Pas de `SECURE_SSL_REDIRECT` ni de HSTS dans Django.
+- Noms de cookies propres à Partitions : les cookies ne sont pas séparés par port (RFC 6265 §8.5), et
+  à la maison `http://<IP du NAS>:8050` partage ses cookies avec les autres applis du NAS ouvertes par
+  la même adresse ; avec `sessionid` et `csrftoken`, se connecter à une autre appli Django du NAS
+  déconnecterait Partitions. Le JavaScript lit le jeton CSRF dans `<meta name="csrf-token">`, et à
+  défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
+  une fois, à la mise à jour.
 - Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
   `refresh_token` OAuth (filtre de journal commun, testé).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
@@ -564,12 +572,25 @@ vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page ver
 
 ### 4.5 `connecteur`
 
-`ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs.
-Différences de comportement avec triphotos, pour la règle d'or 2 : un code utilisé est **rendu expiré**
-(jamais effacé à l'échange ; la tâche de nettoyage l'efface, §3.6 e) ; les enregistrements de clients
-ne sont jamais effacés automatiquement (seul le retrait d'un accès par la personne, page
-`connecteur:connexions`, efface le jeton et, s'il n'en a plus, son client). Seules des empreintes
-SHA-256 des codes et des jetons sont gardées.
+`ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs, plus
+`ClientOAuth.ip` (adresse d'où l'enregistrement est venu, vraie adresse derrière le proxy de DSM,
+`comptes.reseau.adresse_ip`). Différences de comportement avec triphotos, pour la règle d'or 2 : un
+code utilisé est **rendu expiré** (jamais effacé à l'échange ; la tâche de nettoyage l'efface,
+§3.6 e) ; les enregistrements de clients ne sont jamais effacés automatiquement (seul le retrait d'un
+accès par la personne, page `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son
+client). Seules des empreintes SHA-256 des codes et des jetons sont gardées.
+
+**Enregistrement borné.** `POST /oauth/enregistrer/` est ouvert sur Internet sans authentification
+(RFC 7591) : un robot ne doit pas pouvoir remplir la base et ses sauvegardes. Le nom est tronqué à
+100 caractères, 5 adresses de retour au plus (500 caractères chacune). Un enregistrement identique
+(même nom, mêmes adresses) encore sans jeton est **réutilisé** (même `client_id`, aucune ligne
+créée). Sinon, seuls comptent les clients **sans jeton** (qu'aucune personne n'a autorisés) : au plus
+5 par heure depuis une même adresse, 20 par heure et 100 par 24 h en tout ; au-delà, réponse 429
+`{"error": "temporarily_unavailable"}` avec `Retry-After: 3600`. Ces clients ne sont pas effacés
+d'office (ce cas n'est pas dans la liste fermée du §3.6) : la page `connecteur:connexions` les compte
+(« N enregistrements de Claude n'ont jamais servi », ceux de plus d'une heure, pour ne pas casser une
+connexion en cours) et un bouton les efface à la demande de la personne (trace
+`effacer_enregistrements_claude`).
 
 ### 4.6 `web`
 
@@ -889,7 +910,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 | Méthode et chemin | Rôle |
 | --- | --- |
 | `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
-| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
+| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
 | `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2) ; `depuis` et `limite` entiers positifs (sinon 400). La révision rendue est notée dans `Appareil.revision_vue` (sauf réinitialisation). |
@@ -969,12 +990,23 @@ Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
    `reinitialiser: true`, `objets: []`.
 2. Lire d'abord `plafond = Compteur.valeur`.
 3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
-   (en mode `complet`, seulement les objets non supprimés).
+   (en mode `complet`, la **première page** (`depuis=0`) ne prend que les objets non supprimés ; les
+   pages suivantes prennent aussi les pierres tombales, car une réinitialisation interrompue (entrée en
+   scène, NAS éteint) reprend parfois des heures après : un objet livré par une page déjà tirée puis mis
+   à la corbeille avant la reprise doit arriver comme pierre tombale, sinon la tablette le garderait
+   pour toujours. Scénario `suppression_pendant_une_reinitialisation_interrompue`).
 4. Fusionner, trier par révision, garder les `limite` premiers (`limite` ≤ 1000, défaut 500), et
    cesser d'en ajouter avant qu'un objet fasse dépasser 2 Mo à la réponse (le premier objet passe
    toujours, même plus gros). Une réponse `reinitialiser: true` a `revision: 0`.
 5. Si des objets ont été écartés à l'étape 4 : `encore = true`, `revision` = révision du dernier objet
    gardé. Sinon : `encore = false`, `revision = plafond`.
+6. Relire le seuil **après** les requêtes de l'étape 3 : le worker a pu vider la corbeille entre-temps
+   (plafond, seuil et requêtes sont des lectures séparées) et effacer des pierres tombales que la
+   tablette n'avait pas vues. La réponse donne toujours ce nouveau seuil. Hors mode complet, si
+   `0 < depuis < nouveau seuil`, répondre `reinitialiser: true` (comme à l'étape 1) au lieu de la
+   page ; en mode complet, la page est gardée et la tablette, voyant le seuil changer, recommence à 0
+   (§6.3 étape 4). Pas de transaction de lecture autour du tirage : avec `transaction_mode`
+   IMMEDIATE, elle bloquerait le worker.
 
 Pourquoi c'est sûr : la révision et la ligne sont écrites dans la même transaction (§4.0.1), donc toute
 révision ≤ compteur lu est déjà visible ; un objet modifié pendant le tirage reviendra plus loin avec sa
@@ -991,7 +1023,9 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
    puis `GET /api/v1/synchro?depuis=0&complet=1`, page après page. En mode complet, le serveur ne
    répond jamais `reinitialiser`.
 2. Chaque uuid reçu entre dans `vus`, dans la même transaction Room que la page. Après une coupure, la
-   reprise se fait au dernier `revision` reçu, sans vider `vus`.
+   reprise se fait au dernier `revision` reçu, sans vider `vus`. Les pages de la reprise peuvent
+   contenir des pierres tombales (§6.2 étape 3) : elles sont prises comme dans un tirage normal (objet
+   retiré, sauf changement en attente d'envoi, qui part ensuite comme modification).
 3. Seulement quand `encore = false` : elle supprime les objets locaux absents de `vus`, **sauf** ceux qui
    ont un changement en attente d'envoi, puis met `reinit_en_cours = false`.
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
@@ -1077,7 +1111,16 @@ envoi a une ligne de bilan (`action = "synchro"`).
      (`suppression_directe=False`), la modification s'applique et la ligne reste dans la corbeille avec
      son lot ; si elle était directe : annotation → la suppression gagne (`conflit`) ; setlist → la
      setlist sort de la corbeille avec la ligne d'historique « restaurée par une modification de
-     <appareil> » ; favori, choix, lecture → l'état reçu s'applique.
+     <appareil> » ; favori, choix, lecture → l'état reçu s'applique ; **partie → comme une cascade** :
+     les réglages reçus sont fusionnés (par page) sur la ligne supprimée et la partie reste à la
+     corbeille avec tout son lot. Une tablette ou le lecteur web ne sort jamais une partie de la
+     corbeille (§6.4.1) : la sortir seule laisserait ses annotations dans un lot sans tête, introuvables ;
+     seule `corbeille.restaurer()` la rend, avec ses annotations et les réglages gardés. La réponse est
+     alors `applique`, avec l'objet `supprime: true` et le message « La partie … est à la corbeille : la
+     modification est gardée avec elle et reviendra si on la restaure. » ; le lecteur web ne doit pas
+     reprendre la révision d'une pierre tombale comme base d'un nouvel envoi (il annonce que la partie a
+     été mise à la corbeille). `corbeille.tete_du_lot(lot)` donne la ligne supprimée directement d'un lot ;
+     le banc vérifie qu'une annotation supprimée en cascade a toujours une tête de lot à la corbeille.
    - **Modification contre modification : fusion par champ** (par page pour `pages`). Pour chaque champ
      reçu : si la valeur serveur est égale à la base → appliquer ; si elle est égale à la valeur reçue →
      rien ; sinon (y compris un champ reçu sans base, création rejouée) conflit sur ce champ : la date
@@ -1089,7 +1132,9 @@ envoi a une ligne de bilan (`action = "synchro"`).
      nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
      nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
      qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
-     l'historique). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     la dernière ligne « creer » ou « modifier » de l'historique, lue avant toute trace du changement
+     en cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
+     l'auteur d'une version ; `setlists.auteur_version`). La formation d'une setlist est une référence souple : purgée, elle devient `null`
      au lieu de `parent_efface`.
 7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
    (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu
@@ -1165,7 +1210,15 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   SHA-256(jeton) en hexadécimal minuscule (les 64 caractères ASCII, ce que le serveur garde) et pour
   message les 32 octets du défi décodé, rendu en hexadécimal minuscule. Sans concordance, l'adresse est
   ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
-  adresse.
+  adresse **et par réseau** (identifiant du réseau Android actif dans la clé du cache) : en changeant
+  de réseau, la tablette refait la preuve avant d'envoyer le jeton en http, et l'adresse active
+  (`ChoixAdresse`, gardée 15 minutes) est choisie de nouveau.
+- **`/identite` ne répond qu'au réseau de la maison** (`comptes.reseau.est_reseau_local` : demande
+  directe d'une adresse locale, sans aucun en-tête de proxy `X-Forwarded-For`, `X-Real-IP`,
+  `Forwarded`, `X-Forwarded-Proto`) ; sinon 404 « Cet appareil n'est pas connu de ce serveur. », comme
+  un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
+  travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
+  au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
 
 ### 6.7 Compatibilité des versions
 
@@ -1284,7 +1337,7 @@ Noms réservés (chaque module implémente les siens) :
   l'APK pour la première installation, avec la session) ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
-  `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
   `connecteur:autoriser`, `connecteur:jeton` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
@@ -1337,6 +1390,18 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `data-fermer-message`, `data-zone-depot`, `data-triable` (Sortable, poignée `.poignee`, événement
   `partitions:ordre`). htmx 2.0.11 et Sortable 1.15.7 sont fournis dans `web/static/web/vendor/`
   (aucun CDN) ; htmx envoie le jeton CSRF par `hx-headers` sur `<body>`.
+- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
+  qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
+  les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
+  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris), relus avec
+  `formulaire[nom].initial` / `changed_data`. La fonction partagée n'écrit que les champs que la personne
+  a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et `parties.modifier_partie(partie,
+  champs, …, base=…)` (§9). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
+  personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
+  (attribut `version_gardee` de la setlist renvoyée, à annoncer : « La setlist avait été modifiée
+  entre-temps ; l'autre version est gardée dans « … » ») ; pour une partie, elle est notée dans
+  l'historique (« conflit »). Seuls les champs modifiés sont enregistrés (`save(update_fields=…)`),
+  jamais `pages`.
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1503,6 +1568,7 @@ tracer(action, objet, *, par, via, resume, details=None, appareil=None)
 # bibliotheque/corbeille.py
 mettre_a_la_corbeille(objet, *, par, via, appareil=None) -> lot ; restaurer(objet, *, par, via, appareil=None) -> n
 vider_corbeille(*, par, lots=None) -> {"lignes", "fichiers", "seuil"} ; lots_a_vider()   # tâche « vider_corbeille »
+tete_du_lot(lot) -> objet ou None   # la ligne mise directement à la corbeille (celle que restaurer() reçoit)
 # bibliotheque/revisions.py
 prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
@@ -1526,10 +1592,12 @@ planifier(type, parametres, priorite=5)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/setlists.py
-enregistrer_setlist(donnees, *, par, via, appareil=None)   # lève SetlistInvalide
+enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
+instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
 remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
+modifier_partie(partie, champs, *, par, via, base=None, appareil=None) -> [champs modifiés]   # fiche ; §8.2
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
@@ -2353,13 +2421,22 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
-| `manquants(utilisateur?)` | La liste « Il me manque ». |
+| `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
 
 Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
-`debut`/`fin` des segments) ; un objet se désigne par son uuid (une formation aussi par son nom exact) ;
-`manquants` couvre le répertoire « actuel » et « à travailler » des formations du compte et les
-setlists à venir qui le concernent. Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+`debut`/`fin` des segments), **sauf** `ordre_lecture` (`voir_oeuvre`, `modifier_partie`), écrit comme
+dans l'appli avec des pages à partir de 1, sans conversion (les consignes du serveur MCP le disent, et
+`voir_oeuvre` l'accompagne d'un champ `ordre_lecture_pages` qui le rappelle) ; un objet se désigne par
+son uuid (une formation aussi par son nom exact) ; `manquants` couvre le répertoire « actuel » et « à
+travailler » des formations du compte (sauf archivées) et les setlists à venir ou sans date qui le
+concernent (même liste que la page « Il me manque »). `enregistrer_setlist` : « elements » accepte la liste de
+`voir_setlist` telle quelle (champs de lecture `numero`, `duree`, `duree_cumulee`, `parties`, `etat`
+ignorés, `oeuvre` ramenée à son uuid ; une œuvre à la corbeille ou effacée déjà présente dans la setlist
+y reste) ; « oeuvres » remplace toute la liste : sur une setlist existante, chaque morceau déjà présent
+garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamais prise dans cette setlist,
+les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
+un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
 la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
 Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`

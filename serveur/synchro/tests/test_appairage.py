@@ -216,6 +216,38 @@ class IdentiteTests(AvecTablette, TestCase):
                 )
                 self.assertEqual(reponse.status_code, 404)
 
+    def test_seulement_au_reseau_local(self):
+        """
+        La preuve ne sert qu'aux adresses http, toujours locales (§6.6). Rendue à travers le proxy de
+        DSM, elle se relaierait : un faux NAS sur un Wi-Fi étranger la demanderait au vrai NAS par
+        https, la rendrait à la tablette, puis recevrait son jeton en clair.
+        """
+        _jeton, donnees = self.appairer(creer_compte("camille"))
+        corps = {"appareil": donnees["appareil"]["uuid"], "defi": defi()}
+        a_travers_le_proxy = {
+            "REMOTE_ADDR": "172.17.0.1",
+            "HTTP_X_REAL_IP": "203.0.113.7",
+            "HTTP_X_FORWARDED_FOR": "203.0.113.7",
+            "HTTP_X_FORWARDED_PROTO": "https",
+        }
+        for nom, entetes in (
+            ("proxy de DSM", a_travers_le_proxy),
+            ("proxy, adresse relayée locale", {**a_travers_le_proxy, "HTTP_X_REAL_IP": "192.168.1.30"}),
+            ("seulement X-Forwarded-Proto", {"REMOTE_ADDR": "192.168.1.30", "HTTP_X_FORWARDED_PROTO": "https"}),
+            ("adresse publique directe", {"REMOTE_ADDR": "203.0.113.7"}),
+        ):
+            with self.subTest(nom):
+                reponse = self.client.post(reverse("api:identite"), corps, content_type="application/json", **entetes)
+                self.assertEqual(reponse.status_code, 404)
+                self.assertNotIn("preuve", reponse.json())
+        for adresse in ("192.168.1.30", "172.17.0.1", "10.0.2.2", "127.0.0.1"):
+            with self.subTest(adresse=adresse):
+                reponse = self.client.post(
+                    reverse("api:identite"), corps, content_type="application/json", REMOTE_ADDR=adresse
+                )
+                self.assertEqual(reponse.status_code, 200)
+                self.assertIn("preuve", reponse.json())
+
 
 @override_settings(PARTITIONS_ADRESSES=["192.168.1.10:8050", "HTTPS://Partitions.Exemple.org/", "http://192.168.1.10:8050/", "ftp://x"])
 class AdressesTests(Silencieux, TestCase):

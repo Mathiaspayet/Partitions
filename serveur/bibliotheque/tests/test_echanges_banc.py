@@ -1136,7 +1136,15 @@ class Banc:
                 if ligne.uuid in tablette.effacees_localement:
                     continue
                 serveur = Annotation.objects.filter(uuid=ligne.uuid).first()
-                if serveur is not None and (not serveur.supprime or not serveur.suppression_directe):
+                if serveur is not None and not serveur.supprime:
+                    continue
+                if serveur is not None and not serveur.suppression_directe:
+                    # Supprimée en cascade : sauve seulement si la tête de son lot est encore à la
+                    # corbeille (sinon le lot est orphelin et l'annotation introuvable).
+                    tete = corbeille.tete_du_lot(serveur.lot_suppression)
+                    self.cas.assertIsNotNone(
+                        tete, f"annotation {ligne.uuid} de {tablette.nom} dans un lot sans tête à la corbeille"
+                    )
                     continue
                 rejete = any(r["uuid"] == ligne.uuid for r in tablette.rejets) and Historique.objects.filter(
                     action="rejet", objet_uuid=ligne.uuid

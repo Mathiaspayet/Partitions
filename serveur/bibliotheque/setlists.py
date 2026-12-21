@@ -6,9 +6,12 @@ utilise la même validation des éléments (valider_elements).
     enregistrer_setlist({"titre": "Concert de printemps", "ensemble": harmonie, "date": "2027-04-12",
                          "elements": [{"type": "oeuvre", "oeuvre": "<uuid>"}]}, par=compte, via="web")
     enregistrer_setlist({"uuid": "<uuid>", "lieu": "Salle B"}, par=compte, via="claude")  # modification
+    # Fiche web : tous les champs du formulaire, avec les valeurs affichées au chargement de la page.
+    enregistrer_setlist({"uuid": "<uuid>", **formulaire}, par=compte, via="web", base=valeurs_affichees)
 
 Une setlist se met à la corbeille par bibliotheque.corbeille.mettre_a_la_corbeille().
 """
+import copy
 import datetime
 import uuid
 
@@ -16,7 +19,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 
 from . import historique
-from .models import Ensemble, Profil, Setlist
+from .models import Ensemble, Historique, Profil, Setlist
 
 CHAMPS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
 TYPES_ELEMENTS = ("oeuvre", "pause", "texte", "fichier")
@@ -215,7 +218,7 @@ def appliquer_champs(setlist, donnees, *, completer_cles=True):
 # ---------------------------------------------------------------------------
 
 
-def enregistrer_setlist(donnees, *, par, via, appareil=None):
+def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None):
     """
     Crée (sans « uuid ») ou modifie (avec « uuid ») une setlist et la renvoie.
 
@@ -224,9 +227,19 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None):
     du Profil (à la création, défaut : le compte « par ») ; « date » un jour ou « AAAA-MM-JJ » ;
     « heure » une heure ou « HH:MM ». Lève SetlistInvalide (message en français) si quelque chose ne
     va pas, Setlist.DoesNotExist si l'uuid est inconnu.
+
+    base (modification seulement, facultatif) : les valeurs que la personne avait sous les yeux, mêmes
+    formats que « donnees » (une page web : les valeurs affichées au chargement du formulaire). Un
+    champ dont la valeur envoyée est celle de « base » n'a pas été touché : il n'est pas écrit, même si
+    une tablette ou Claude l'a changé entre-temps (sinon la page remettrait l'ancienne valeur). Un champ
+    changé par la personne ET changé entre-temps par quelqu'un d'autre est un conflit (§6.4.3) : la
+    valeur de la personne, la plus récente, est écrite, et la version qu'elle remplace est gardée dans
+    une nouvelle setlist « <titre> (version de <auteur>) », notée dans l'historique (« conflit »).
+    La setlist renvoyée porte alors cette copie dans l'attribut « version_gardee » (None sinon).
     """
     donnees = dict(donnees)
     identifiant = donnees.pop("uuid", None)
+    copie = None
     with transaction.atomic():
         if identifiant:
             setlist = Setlist.objects.get(uuid=_uuid_texte(identifiant, "Setlist"))
@@ -241,6 +254,11 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None):
             if "proprietaire" not in donnees and par is not None and getattr(par, "is_authenticated", False):
                 donnees["proprietaire"] = par
         avant = {nom: _valeur_affichable(getattr(setlist, nom)) for nom in CHAMPS} if not creation else None
+        if base is not None and not creation:
+            donnees, conflits = _champs_changes_par_la_personne(setlist, donnees, base, avant)
+            if conflits:
+                copie = _garder_la_version_remplacee(setlist, conflits, donnees, par=par, via=via, appareil=appareil)
+        setlist.version_gardee = copie
         appliquer_champs(setlist, donnees)
         apres = {nom: _valeur_affichable(getattr(setlist, nom)) for nom in CHAMPS}
         if not creation and avant == apres:
@@ -263,6 +281,131 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None):
             details=details,
         )
     return setlist
+
+
+def _comparable(setlist, nom, valeur, *, tolerant=False):
+    """
+    Une valeur de champ sous la forme où on la compare (celle de l'historique) : convertie et vérifiée
+    comme à l'écriture. « tolerant » : une valeur de base qu'on ne sait plus convertir (formation
+    passée à la corbeille entre-temps...) est comparée telle quelle.
+    """
+    if nom not in CHAMPS:
+        raise SetlistInvalide(f"Champ inconnu : « {nom} ».")
+    brouillon = Setlist(titre=setlist.titre or "?", ensemble_id=setlist.ensemble_id)
+    try:
+        appliquer_champs(brouillon, {nom: valeur}, completer_cles=True)
+    except SetlistInvalide:
+        if tolerant:
+            return _valeur_affichable(valeur)
+        raise
+    return _valeur_affichable(getattr(brouillon, nom))
+
+
+def _champs_changes_par_la_personne(setlist, donnees, base, actuels):
+    """
+    Garde de « donnees » les seuls champs que la personne a changés par rapport à « base » ; renvoie
+    (champs à écrire, champs en conflit : changés aussi entre-temps sur le NAS, à une autre valeur).
+    """
+    retenus, conflits = {}, []
+    for nom, valeur in donnees.items():
+        if nom not in base:
+            retenus[nom] = valeur
+            continue
+        voulu = _comparable(setlist, nom, valeur)
+        vu = _comparable(setlist, nom, base[nom], tolerant=True)
+        if voulu == vu:
+            continue  # pas touché par la personne : la valeur actuelle du NAS reste
+        retenus[nom] = valeur
+        if actuels[nom] != vu and actuels[nom] != voulu:
+            conflits.append(nom)
+    return retenus, conflits
+
+
+def _garder_la_version_remplacee(setlist, conflits, donnees, *, par, via, appareil):
+    """Conflit sur une fiche ouverte depuis un moment : la version du NAS remplacée est gardée (§6.4.3)."""
+    instantane = instantane_setlist(setlist)
+    source = auteur_version(setlist)
+    copie = garder_version(
+        instantane,
+        source=source,
+        origine=setlist,
+        par=par,
+        via=via,
+        appareil=appareil,
+        details={"champs": conflits},
+    )
+    serveur = {nom: _valeur_affichable(instantane[nom]) for nom in conflits}
+    historique.tracer(
+        "conflit",
+        setlist,
+        par=par,
+        via=via,
+        appareil=appareil,
+        resume=(
+            f"Conflit sur la setlist « {setlist.titre} » ({', '.join(conflits)}) : modifiée entre-temps depuis "
+            f"« {source} » ; la nouvelle valeur a été gardée, l'ancienne est gardée dans la setlist « {copie.titre} »."
+        ),
+        details={
+            "champs": conflits,
+            "gagnant": "recu",
+            "serveur": serveur,
+            "recu": {nom: _valeur_affichable(donnees[nom]) for nom in conflits},
+            "copie": str(copie.uuid),
+        },
+    )
+    return copie
+
+
+# ---------------------------------------------------------------------------
+# Versions gardées après un conflit (§6.4.3, étape 6)
+# ---------------------------------------------------------------------------
+
+ATTRIBUTS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
+
+
+def instantane_setlist(setlist):
+    """Les champs d'une setlist (valeurs du modèle), pour garder une version complète."""
+    return {attribut: copy.deepcopy(getattr(setlist, attribut)) for attribut in ATTRIBUTS}
+
+
+def auteur_version(setlist):
+    """
+    Qui a écrit la version actuelle du contenu d'une setlist : le nom de l'appareil, « Claude » ou
+    « web ». Seules les écritures de contenu comptent (« creer », « modifier ») : ni une restauration,
+    ni une mise à la corbeille, ni un rejet ou un conflit ne font de quelqu'un l'auteur d'une version.
+    """
+    derniere = (
+        Historique.objects.filter(objet_uuid=setlist.uuid, action__in=("creer", "modifier"))
+        .select_related("appareil")
+        .order_by("-quand", "-id")
+        .first()
+    )
+    if derniere is not None and derniere.appareil is not None:
+        return derniere.appareil.nom
+    if derniere is not None and derniere.via == Historique.Via.CLAUDE:
+        return "Claude"
+    return "web"
+
+
+def garder_version(version, *, source, origine, par, via, appareil=None, details=None):
+    """
+    Recrée une version complète d'une setlist (« version » : instantane_setlist) sous un nouvel uuid :
+    « <titre> (version de <source>) », même formation, même date. Trace sa création et la renvoie.
+    """
+    suffixe = f" (version de {source})"
+    titre = (version["titre"] or "Setlist")[: 200 - len(suffixe)] + suffixe
+    copie = Setlist(**{**version, "titre": titre})
+    copie.save()
+    historique.tracer(
+        "creer",
+        copie,
+        par=par,
+        via=via,
+        appareil=appareil,
+        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur « {origine.titre} ».",
+        details={"origine": str(origine.uuid), **(details or {})},
+    )
+    return copie
 
 
 def _valeur_affichable(valeur):

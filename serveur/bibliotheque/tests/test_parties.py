@@ -78,3 +78,60 @@ class RemplacerPartieTests(TestCase):
         with self.assertRaises(parties.RemplacementImpossible):
             parties.remplacer_partie(nouvelle, creer_fichier(), par=self.camille, via="web")
         self.assertEqual(Partie.objects.filter(oeuvre=self.oeuvre).count(), 2)
+
+
+class ModifierPartieTests(TestCase):
+    """
+    parties.modifier_partie : la fiche d'une partie corrigée depuis le web ou par Claude. Avec « base »
+    (les valeurs affichées au chargement de la page), seuls les champs changés par la personne
+    s'écrivent : l'ordre de lecture enregistré entre-temps par une tablette n'est pas effacé, et les
+    réglages de pages ne sont jamais réécrits (enregistrement des seuls champs changés).
+    """
+
+    def setUp(self):
+        self.mathias = creer_compte("mathias")
+        self.oeuvre = creer_oeuvre("Marche")
+        self.partie = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=4), notes="")
+        self.affiche = {"notes": "", "pupitre": "", "ordre_lecture": None}
+
+    def test_l_ordre_de_lecture_d_une_tablette_reste(self):
+        partie = Partie.objects.get(pk=self.partie.pk)
+        partie.ordre_lecture = [0, 1, 2, 1, 2, 3]  # la tablette enregistre une reprise
+        partie.save()
+        changes = parties.modifier_partie(
+            self.partie, {**self.affiche, "notes": "Reprise au signe"}, par=self.mathias, via="web", base=self.affiche
+        )
+        self.assertEqual(changes, ["notes"])
+        self.partie.refresh_from_db()
+        self.assertEqual(self.partie.ordre_lecture, [0, 1, 2, 1, 2, 3])
+        self.assertEqual(self.partie.notes, "Reprise au signe")
+
+    def test_les_pages_ne_sont_pas_reecrites(self):
+        """Une partie lue avant un réglage de tablette ne remet pas les anciennes pages."""
+        ancienne_vue = Partie.objects.get(pk=self.partie.pk)
+        partie = Partie.objects.get(pk=self.partie.pk)
+        partie.pages = [{**parties.page_vierge(), "rotation": 90}] + [parties.page_vierge() for _ in range(3)]
+        partie.save()
+        parties.modifier_partie(ancienne_vue, {"notes": "Solo"}, par=self.mathias, via="claude")
+        self.partie.refresh_from_db()
+        self.assertEqual(self.partie.pages[0]["rotation"], 90)
+        self.assertEqual(self.partie.notes, "Solo")
+
+    def test_le_meme_champ_change_des_deux_cotes(self):
+        partie = Partie.objects.get(pk=self.partie.pk)
+        partie.ordre_lecture = [0, 1, 0, 1]
+        partie.save()
+        parties.modifier_partie(
+            self.partie, {**self.affiche, "ordre_lecture": [0, 1, 2, 3, 3]}, par=self.mathias, via="web", base=self.affiche
+        )
+        self.partie.refresh_from_db()
+        self.assertEqual(self.partie.ordre_lecture, [0, 1, 2, 3, 3])
+        conflit = Historique.objects.get(action="conflit", objet_uuid=self.partie.uuid)
+        self.assertEqual(conflit.details["serveur"], {"ordre_lecture": [0, 1, 0, 1]})
+
+    def test_refus(self):
+        with self.assertRaises(parties.ModificationImpossible):
+            parties.modifier_partie(self.partie, {"fichier": creer_fichier()}, par=self.mathias, via="web")
+        corbeille.mettre_a_la_corbeille(self.partie, par=self.mathias, via="web")
+        with self.assertRaises(parties.ModificationImpossible):
+            parties.modifier_partie(self.partie, {"notes": "x"}, par=self.mathias, via="web")

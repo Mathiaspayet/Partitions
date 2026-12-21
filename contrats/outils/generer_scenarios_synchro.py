@@ -253,6 +253,32 @@ TIRAGE = [
         ],
     ),
     scenario(
+        "suppression_pendant_une_reinitialisation_interrompue",
+        "Une réinitialisation coupée après une page (entrée en scène, NAS éteint) reprend plus tard depuis "
+        "la révision de cette page : une setlist livrée par la première page puis mise à la corbeille avant "
+        "la reprise arrive comme pierre tombale, sinon la tablette la garderait pour toujours. La première "
+        "page d'un tirage complet (depuis 0) n'envoie toujours aucune pierre tombale.",
+        ["§6.2 étape 3", "§6.3"],
+        etat(),
+        [
+            {"action": "marquer", "nom": "avant"},
+            {"action": "creer", "type": "setlist", "uuid": S2,
+             "donnees": {"titre": "Concert d'été", "ensemble": ENS, "type": "concert", "date": "2027-06-21",
+                         "elements": [], "proprietaire": P_CAMILLE}},
+            {"action": "marquer", "nom": "apres_la_setlist"},
+            {"action": "creer", "type": "annotation", "uuid": A(301), "donnees": ann_donnees()},
+            {"action": "tirer", "depuis": "marque:avant", "limite": 1, "complet": True,
+             "attendu": {"encore": True, "reinitialiser": False, "nombre": 1, "revision": "dernier_objet",
+                         "objets": [{"uuid": S2, "supprime": False}]}},
+            {"action": "mettre_a_la_corbeille", "type": "setlist", "uuid": S2, "compte": "camille"},
+            {"action": "tirer", "depuis": "marque:apres_la_setlist", "limite": 500, "complet": True,
+             "attendu": {"encore": False, "reinitialiser": False, "uuids": [A(301), S2],
+                         "objets": [{"uuid": A(301), "supprime": False}, {"uuid": S2, "supprime": True}]}},
+            {"action": "tirer", "depuis": 0, "limite": 1000, "complet": True,
+             "attendu": {"encore": False, "objets": [{"uuid": A(301)}], "absents": [S2]}},
+        ],
+    ),
+    scenario(
         "reinitialisation_sous_le_seuil",
         "Vider la corbeille relève le seuil des révisions conservées : une tablette dont le curseur est "
         "sous le seuil reçoit « reinitialiser » sans objet ; depuis=0 (première synchro), le mode complet "
@@ -860,6 +886,36 @@ CORBEILLE = [
         ],
         {"objets": [{"type": "partie", "uuid": PA1, "supprime": False}, {"type": "oeuvre", "uuid": O1, "supprime": False},
                     {"type": "partie", "uuid": PA2, "supprime": False}]},
+    ),
+    scenario(
+        "reglages_d_une_partie_mise_seule_a_la_corbeille",
+        "Une partie mise seule à la corbeille (avec les annotations des deux comptes dans son lot) reçoit deux "
+        "rotations du lecteur web, la seconde sur la base de la pierre tombale : les réglages sont gardés sur "
+        "la ligne supprimée, jamais la partie ne sort seule de la corbeille, et la restauration rend la "
+        "partie, ses réglages et toutes ses annotations.",
+        ["§6.4.1", "§6.4.3 étape 6", "§4.0.5"],
+        etat([annotation_objet(1), annotation_objet(2, utilisateur=P_SACHA)]),
+        [
+            {"action": "marquer", "nom": "ouverture"},
+            {"action": "mettre_a_la_corbeille", "type": "partie", "uuid": PA1, "compte": "sacha"},
+            envoyer([changement("partie", PA1, ID(1), {"pages": {"0": {"rotation": 90}}}, base={"pages": {"0": {"rotation": 0}}},
+                                base_revision="marque:ouverture")],
+                    appareil=None,
+                    attendu={"resultats": [res(PA1, "applique", message_contient="corbeille", objet={"supprime": True})]}),
+            envoyer([changement("partie", PA1, ID(2), {"pages": {"1": {"rotation": 90}}}, base={"pages": {"1": {"rotation": 0}}},
+                                base_revision="actuelle:" + PA1)],
+                    appareil=None,
+                    attendu={"resultats": [res(PA1, "applique", objet={"supprime": True})]}),
+            {"action": "verifier", "objets": [
+                {"type": "partie", "uuid": PA1, "supprime": True, "suppression_directe": True},
+                {"type": "annotation", "uuid": A(1), "supprime": True, "suppression_directe": False},
+                {"type": "annotation", "uuid": A(2), "supprime": True, "suppression_directe": False}]},
+            {"action": "restaurer", "type": "partie", "uuid": PA1, "compte": "camille"},
+        ],
+        {"objets": [{"type": "partie", "uuid": PA1, "supprime": False,
+                     "donnees": {"pages": [{"rotation": 90}, {"rotation": 90}, {"rotation": 0}]}},
+                    {"type": "annotation", "uuid": A(1), "supprime": False},
+                    {"type": "annotation", "uuid": A(2), "supprime": False}]},
     ),
     scenario(
         "formation_a_la_corbeille",

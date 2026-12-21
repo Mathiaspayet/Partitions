@@ -10,6 +10,9 @@ class ClientOAuth(models.Model):
     nom = models.CharField(max_length=200, blank=True)
     redirect_uris = models.JSONField(default=list)
     cree_le = models.DateTimeField(auto_now_add=True)
+    # Adresse d'où l'enregistrement est venu (vraie adresse derrière le proxy de DSM) : seulement pour
+    # limiter les enregistrements anonymes par adresse (connecteur/oauth.py, architecture §4.5).
+    ip = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:
         verbose_name = "application connectée"

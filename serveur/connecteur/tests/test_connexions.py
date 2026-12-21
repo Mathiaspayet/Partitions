@@ -73,3 +73,44 @@ class ConnexionsTests(ConnexionClaude, TestCase):
         self.client.post(reverse("connecteur:retirer", args=[jeton.pk]))
         self.assertEqual(list(JetonOAuth.objects.values_list("utilisateur__username", flat=True)), ["camille"])
         self.assertEqual(ClientOAuth.objects.count(), 1)
+
+
+class EnregistrementsJamaisUtilisesTests(ConnexionClaude, TestCase):
+    """
+    Les enregistrements anonymes qui n'ont jamais abouti (aucune personne n'a autorisé l'accès) ne sont
+    pas effacés d'office (§3.6) : la page les compte et une personne peut les effacer (§4.5).
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille")
+        self.client.force_login(self.camille)
+
+    def vieux_client(self, n, **champs):
+        client = ClientOAuth.objects.create(client_id=f"robot-{n}", nom=f"Robot {n}", redirect_uris=["https://claude.ai/api/mcp/auth_callback"], **champs)
+        ClientOAuth.objects.filter(pk=client.pk).update(cree_le=timezone.now() - timedelta(days=2))
+        return client
+
+    def test_compter_puis_effacer(self):
+        self.connecter_claude(self.camille)
+        utilise = ClientOAuth.objects.get()
+        ClientOAuth.objects.filter(pk=utilise.pk).update(cree_le=timezone.now() - timedelta(days=30))
+        for n in range(3):
+            self.vieux_client(n)
+        en_cours = ClientOAuth.objects.create(client_id="en-cours", nom="Claude", redirect_uris=["https://claude.ai/api/mcp/auth_callback"])
+        reponse = self.client.get(reverse("connecteur:connexions"))
+        self.assertContains(reponse, "3 enregistrements de Claude n'ont jamais servi")
+        adresse = reverse("connecteur:effacer_inutilises")
+        self.assertEqual(self.client.get(adresse).status_code, 405)
+        reponse = self.client.post(adresse, follow=True)
+        self.assertRedirects(reponse, reverse("connecteur:connexions"))
+        self.assertContains(reponse, "3 enregistrements inutilisés effacés")
+        # Restent : celui qui a un jeton, et celui de moins d'une heure (une connexion peut être en cours).
+        self.assertEqual(set(ClientOAuth.objects.values_list("pk", flat=True)), {utilise.pk, en_cours.pk})
+        self.assertTrue(Historique.objects.filter(action="effacer_enregistrements_claude", utilisateur=self.camille).exists())
+        self.assertNotContains(self.client.get(reverse("connecteur:connexions")), "n'ont jamais servi")
+
+    def test_page_protegee(self):
+        self.client.logout()
+        reponse = self.client.post(reverse("connecteur:effacer_inutilises"))
+        self.assertEqual(reponse.status_code, 302)
+        self.assertEqual(ClientOAuth.objects.count(), 0)

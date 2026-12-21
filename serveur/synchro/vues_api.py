@@ -18,6 +18,7 @@ from django.utils import timezone
 from bibliotheque import appairage as regles
 from bibliotheque import echanges, revisions
 from bibliotheque.models import Reglage
+from comptes.reseau import est_reseau_local
 from importation import services as imports
 from importation.models import Import
 
@@ -148,7 +149,16 @@ def appairage(request):
 @vue_api("POST")
 @_avec_corps(taille_max=4 * 1024)
 def identite(request):
-    """{"appareil": "<uuid>", "defi": "<32 octets base64>"} -> {"preuve": HMAC-SHA256 en hexadécimal}."""
+    """
+    {"appareil": "<uuid>", "defi": "<32 octets base64>"} -> {"preuve": HMAC-SHA256 en hexadécimal}.
+
+    Seulement pour une demande venue directement du réseau de la maison (§6.6) : la preuve ne sert
+    qu'aux adresses http, toujours locales. Rendue à travers le proxy de DSM, elle se relaierait : un
+    faux NAS sur un Wi-Fi étranger la demanderait au vrai par https, puis recevrait le jeton en clair.
+    Même réponse qu'un appareil inconnu, pour ne rien apprendre à qui essaie depuis Internet.
+    """
+    if not est_reseau_local(request):
+        return reponse_sans_code("Cet appareil n'est pas connu de ce serveur.", 404)
     defi = request.donnees.get("defi")
     if regles.decoder_defi(defi) is None:
         return reponse_sans_code("Le défi doit faire 32 octets, écrits en base64 standard (44 caractères).", 400)

@@ -98,7 +98,9 @@ quelle œuvre. Avec Claude :
    confirme qu'après votre « oui ».
 
 Les pages sont numérotées **à partir de 0** dans les outils (la page 1 du document est la page 0) :
-Claude fait la conversion quand il vous parle.
+Claude fait la conversion quand il vous parle. Seule exception : l'**ordre de lecture** d'une partie
+(« 1-3, 1-2, 4 » pour les reprises) s'écrit comme dans l'appli, avec des pages à partir de 1, sans
+conversion.
 
 ## Les outils, pour mémoire
 
@@ -110,7 +112,7 @@ Claude fait la conversion quand il vous parle.
 | `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
 | `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
-| `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler, archivé) ou la retire (corbeille). |
+| `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler, archivé) ou la retire du répertoire (elle reste dans la bibliothèque ; pour l'y remettre, il suffit de l'ajouter de nouveau). |
 | `lister_imports`, `voir_import` | Les fichiers reçus à ranger et le détail de la proposition. |
 | `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
 | `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
@@ -118,7 +120,7 @@ Claude fait la conversion quand il vous parle.
 | `valider_imports` | Range les imports vérifiés ; au-delà d'un import, demande d'abord votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
 | `lister_setlists`, `voir_setlist` | Les setlists, la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
-| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). |
+| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
 
@@ -138,8 +140,15 @@ ceux faits dans l'appli web.
   côté de `Partitions` et refaites les étapes 5 et 6.
 - **Une modification de Claude ne vous plaît pas** : chaque modification est dans l'**Historique**
   de Partitions (avec les valeurs avant et après) ; corrigez la fiche dans l'appli, ou demandez à
-  Claude de remettre l'ancienne valeur. Une œuvre retirée d'un répertoire se restaure depuis la
-  **Corbeille**.
+  Claude de remettre l'ancienne valeur. Une œuvre retirée d'un répertoire reste dans la
+  bibliothèque (elle n'est pas dans la **Corbeille**) : remettez-la depuis la fiche de la formation,
+  ou demandez à Claude de l'ajouter de nouveau au répertoire.
+- **Claude n'arrive pas à se connecter et parle de « trop d'enregistrements récents »** : Partitions
+  limite les demandes de connexion venues d'Internet (pour qu'un robot ne remplisse pas le NAS).
+  Attendez une heure, puis reconnectez le connecteur. La page **Connexions de Claude** affiche
+  aussi, s'il y en a, les « enregistrements de Claude qui n'ont jamais servi » (connexions
+  abandonnées ou essais venus d'Internet) : le bouton **Effacer les enregistrements inutilisés** les
+  efface sans toucher aux applis autorisées.
 - **Une validation reste « en cours »** : c'est le NAS (le conteneur `partitions-worker`) qui range
   les partitions. Ouvrez la page **État** de Partitions : si le worker ne répond pas, suivez la
   rubrique « En cas de souci » du guide d'installation.

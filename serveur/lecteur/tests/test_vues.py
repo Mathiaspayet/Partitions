@@ -221,7 +221,7 @@ class ApiSynchroTests(TestCase):
         self.client = Client(enforce_csrf_checks=True)
         self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
         self.client.get(f"/lecteur/parties/{self.partie.uuid}/")  # pose le cookie CSRF
-        self.jeton = self.client.cookies["csrftoken"].value
+        self.jeton = self.client.cookies[settings.CSRF_COOKIE_NAME].value
 
     def envoyer(self, corps, **entetes):
         entetes.setdefault("HTTP_X_CSRFTOKEN", self.jeton)

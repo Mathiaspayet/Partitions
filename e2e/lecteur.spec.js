@@ -323,7 +323,7 @@ test.describe("annotations", () => {
     await ouvrirPartie(page);
     await page.click("#bouton-menu");
     await page.click("#bouton-annoter");
-    await context.clearCookies({ name: "sessionid" });
+    await context.clearCookies({ name: "partitions_session" });
     await dessinerTrait(page, [450, 330], [600, 330]);
     await expect(page.locator("#etat-envoi")).toContainText("Votre session a expiré.");
     await expect(page.locator("#etat-envoi-lien")).toBeVisible();
