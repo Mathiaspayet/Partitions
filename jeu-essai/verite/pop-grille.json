@@ -1,0 +1,69 @@
+{
+ "fichier": "pop-grille.pdf",
+ "nb_pages": 4,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Sur la route",
+   "compositeur": "Les Vagabonds",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o2",
+   "titre": "Summer Nights",
+   "compositeur": "The Boardwalk Band",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o3",
+   "titre": "Café du Port",
+   "compositeur": "Marine et les Mouettes",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 0,
+   "oeuvre": "o1",
+   "type": "grille",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  },
+  {
+   "debut": 1,
+   "fin": 2,
+   "oeuvre": "o2",
+   "type": "grille",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  },
+  {
+   "debut": 3,
+   "fin": 3,
+   "oeuvre": "o3",
+   "type": "grille",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  }
+ ],
+ "types_pages": [
+  "grille",
+  "grille",
+  "grille",
+  "grille"
+ ],
+ "pages_non_couvertes": []
+}

@@ -1,0 +1,30 @@
+{
+ "fichier": "photo-partie.heic",
+ "nb_pages": 1,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Polka des Mineurs",
+   "compositeur": "Julius Fučík",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 0,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Trompette 1 en Si♭"
+  }
+ ],
+ "types_pages": [
+  "partie"
+ ],
+ "pages_non_couvertes": []
+}

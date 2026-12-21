@@ -23,6 +23,8 @@ charset-normalizer==3.5.3
 pillow==13.0.0
 pillow-heif==1.9.0
 numpy==2.4.6
+# Analyse des pages importées : composantes connexes et filtres d'image (rognage, portées)
+scipy==1.17.1
 # Photos converties en PDF sans perte (JPEG inséré tel quel)
 img2pdf==0.6.3
 pikepdf==10.18.5

@@ -1,0 +1,574 @@
+"""
+Tests de l'analyse des pages (architecture §5.1 et §5.6).
+
+Les images de test sont dessinées ici (portées, clés, en-têtes) : ces tests ne dépendent ni de
+Tesseract ni du jeu d'essai, sauf ceux qui le disent (ils sautent hors CI s'il manque, et échouent
+en CI).
+"""
+import hashlib
+import io
+import math
+import subprocess
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+from django.test import SimpleTestCase, TestCase
+from PIL import Image, ImageDraw
+
+from importation import analyse, ocr
+from importation.analyse import AnalyseImpossible, analyser
+
+from .outils_recette import exiger_jeu_essai, exiger_tesseract
+
+LARGEUR, HAUTEUR = 1240, 1754  # A4 à 150 ppp
+
+
+def page_portees(nb_portees=6, interligne=10, haut=260, ecart=120, x0=60, x1=1180, cle=True, retrait=0):
+    """Image « L » d'une page de partition : portées de 5 lignes, avec une « clé » (tache) à gauche."""
+    image = Image.new("L", (LARGEUR, HAUTEUR), 255)
+    dessin = ImageDraw.Draw(image)
+    for rang in range(nb_portees):
+        y = haut + rang * ecart
+        debut = x0 + (retrait if rang == 0 else 0)
+        for ligne in range(5):
+            dessin.line([(debut, y + ligne * interligne), (x1, y + ligne * interligne)], fill=0, width=1)
+        if cle:
+            # Clé et armure : beaucoup d'encre au début de la portée, qui déborde en haut et en bas.
+            dessin.ellipse([debut + 4, y - 12, debut + 26, y + 4 * interligne + 14], outline=0, width=4)
+            dessin.rectangle([debut + 30, y + 5, debut + 38, y + 25], fill=0)
+        # Barre de fin.
+        dessin.line([(x1, y), (x1, y + 4 * interligne)], fill=0, width=2)
+        # Quelques notes.
+        for k in range(8):
+            x = debut + 120 + k * 120
+            dessin.ellipse([x, y + 12, x + 12, y + 20], fill=0)
+    return image
+
+
+def pdf_d_image(image, ppp=150):
+    """PDF d'une page faite de cette image (comme un scan)."""
+    import img2pdf
+
+    tampon = io.BytesIO()
+    image.convert("L").save(tampon, "PNG", dpi=(ppp, ppp))
+    return img2pdf.convert(tampon.getvalue(), layout_fun=img2pdf.get_fixed_dpi_layout_fun((ppp, ppp)))
+
+
+def pdf_partition_vectorielle(etiquette="Trompette 1 en Sib", titre="Marche des Volontaires",
+                              compositeur="Louis Ganne", nb_pages=1):
+    """PDF vectoriel (reportlab) : en-tête texte et portées tracées."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    tampon = io.BytesIO()
+    toile = canvas.Canvas(tampon, pagesize=A4)
+    largeur, hauteur = A4
+    for numero in range(nb_pages):
+        if numero == 0:
+            toile.setFont("Times-Roman", 11)
+            toile.drawString(40, hauteur - 40, etiquette)
+            toile.setFont("Times-Bold", 20)
+            toile.drawCentredString(largeur / 2, hauteur - 60, titre)
+            toile.setFont("Times-Roman", 11)
+            toile.drawRightString(largeur - 40, hauteur - 80, compositeur)
+            haut = hauteur - 130
+        else:
+            toile.setFont("Times-Roman", 10)
+            toile.drawString(40, hauteur - 30, etiquette)
+            toile.drawRightString(largeur - 40, hauteur - 30, str(numero + 1))
+            haut = hauteur - 70
+        for rang in range(8):
+            y = haut - rang * 85
+            debut = 70 if (rang == 0 and numero == 0) else 30
+            for ligne in range(5):
+                toile.line(debut, y - ligne * 5, largeur - 30, y - ligne * 5)
+            toile.ellipse(debut + 2, y - 26, debut + 14, y + 6, fill=1)
+            toile.rect(debut + 16, y - 15, 4, 10, fill=1)
+            toile.line(largeur - 30, y, largeur - 30, y - 20)
+        toile.showPage()
+    toile.save()
+    return tampon.getvalue()
+
+
+def ecrire(dossier, nom, octets):
+    chemin = Path(dossier) / nom
+    chemin.write_bytes(octets)
+    return chemin
+
+
+class OutilsImageTests(SimpleTestCase):
+    def test_otsu_et_binarisation(self):
+        image = Image.new("L", (100, 100), 230)
+        ImageDraw.Draw(image).rectangle([10, 10, 40, 40], fill=20)
+        binaire = analyse.binariser(image)
+        self.assertEqual(binaire.sum(), 31 * 31)
+        self.assertIsNone(analyse.seuil_otsu(np.full((50, 50), 200, dtype=np.uint8)))
+        self.assertFalse(analyse.binariser(Image.new("L", (50, 50), 255)).any())
+
+    def test_binarisation_garde_les_traits_pales(self):
+        # Une ligne grise (scan flou) reste de l'encre ; le grain du papier non.
+        rng = np.random.default_rng(1)
+        tableau = np.clip(rng.normal(230, 7, (200, 400)), 0, 255).astype(np.uint8)
+        tableau[50:52, 20:380] = 140
+        tableau[120:160, 100:130] = 20
+        binaire = analyse.binariser(Image.fromarray(tableau))
+        self.assertTrue(binaire[50, 20:380].mean() > 0.95)
+        self.assertLess(binaire[0:40].mean(), 0.001)
+
+    def test_detection_des_portees(self):
+        portees = analyse.detecter_portees(analyse.binariser(page_portees()))
+        self.assertEqual(len(portees.portees), 6)
+        self.assertTrue(all(len(p.lignes) == 5 for p in portees.portees))
+        self.assertAlmostEqual(portees.interligne, 10, delta=0.6)
+        self.assertEqual(len(portees.systemes), 6)
+        self.assertAlmostEqual(portees.portees[0].x_debut, 60, delta=3)
+        self.assertAlmostEqual(portees.portees[0].x_fin, 1181, delta=3)
+
+    def test_une_ligure_collee_a_la_portee_ne_la_fait_pas_perdre(self):
+        image = page_portees(nb_portees=2)
+        ImageDraw.Draw(image).rectangle([300, 260 + 4 * 10 + 8, 700, 260 + 4 * 10 + 10], fill=0)
+        portees = analyse.detecter_portees(analyse.binariser(image))
+        self.assertEqual(len(portees.portees), 2)
+        self.assertEqual([len(p.lignes) for p in portees.portees], [5, 5])
+
+    def test_systemes_relies_par_une_accolade(self):
+        image = page_portees(nb_portees=4, ecart=70)
+        dessin = ImageDraw.Draw(image)
+        # Deux systèmes de deux portées : trait vertical à gauche de chaque paire.
+        for haut in (260, 400):
+            dessin.line([(60, haut), (60, haut + 70 + 40)], fill=0, width=2)
+        portees = analyse.detecter_portees(analyse.binariser(image))
+        self.assertEqual([len(s) for s in portees.systemes], [2, 2])
+
+    def test_inclinaison(self):
+        image = page_portees()
+        penchee = image.rotate(1.5, resample=Image.Resampling.BILINEAR, fillcolor=255)
+        angle = analyse.inclinaison(analyse.binariser(penchee))
+        self.assertAlmostEqual(angle, 1.5, delta=0.1)
+        self.assertAlmostEqual(analyse.inclinaison(analyse.binariser(image)), 0.0, delta=0.06)
+
+    def test_sens_de_la_page_par_les_cles(self):
+        image = page_portees()
+        binaire = analyse.binariser(image)
+        self.assertGreater(analyse.rapport_cles(binaire, analyse.detecter_portees(binaire)), 1.25)
+        retournee = analyse.binariser(image.rotate(180))
+        self.assertLess(analyse.rapport_cles(retournee, analyse.detecter_portees(retournee)), 0.8)
+
+    def test_page_de_cote(self):
+        image = page_portees()
+        self.assertFalse(analyse.page_de_cote(analyse.binariser(image)))
+        self.assertTrue(analyse.page_de_cote(analyse.binariser(image.rotate(90, expand=True))))
+
+    def test_bords_noirs_du_scanner(self):
+        image = page_portees()
+        ImageDraw.Draw(image).rectangle([0, 0, 25, HAUTEUR], fill=15)
+        binaire = analyse.binariser(image)
+        gauche, droite, haut, bas = analyse.bords_noirs(binaire)
+        self.assertGreater(gauche, 0.02)
+        self.assertEqual((droite, haut, bas), (0.0, 0.0, 0.0))
+        self.assertFalse(analyse.retirer_bords(binaire)[:, :20].any())
+        blanchie = analyse.blanchir_bords(image, (gauche, droite, haut, bas))
+        self.assertEqual(blanchie.getpixel((5, 500)), 255)
+        self.assertEqual(image.getpixel((5, 500)), 15)  # l'image d'origine n'est pas modifiée
+
+    def test_rognage_automatique(self):
+        image = page_portees()
+        dessin = ImageDraw.Draw(image)
+        dessin.rectangle([0, 0, 15, HAUTEUR], fill=0)  # bord noir collé au bord : ignoré
+        for y in (300, 900, 1500):  # perforations de classeur (6 mm) près du bord gauche
+            dessin.ellipse([30, y, 30 + 35, y + 35], fill=0)
+        rognage = analyse.rognage_auto(analyse.binariser(image))
+        self.assertIsNotNone(rognage)
+        x0, y0, x1, y1 = rognage
+        self.assertAlmostEqual(x0, 60 / LARGEUR - 0.02, delta=0.01)
+        self.assertAlmostEqual(y0, (260 - 12) / HAUTEUR - 0.02, delta=0.01)
+        self.assertAlmostEqual(x1, min(1.0, 1182 / LARGEUR + 0.02), delta=0.01)
+        # Page presque pleine : pas de rognage ; page presque vide : pas de rognage non plus.
+        pleine = Image.new("L", (400, 600), 255)
+        ImageDraw.Draw(pleine).rectangle([3, 3, 396, 596], outline=0, width=2)
+        self.assertIsNone(analyse.rognage_auto(analyse.binariser(pleine)))
+        petite = Image.new("L", (400, 600), 255)
+        ImageDraw.Draw(petite).rectangle([100, 100, 150, 130], fill=0)
+        self.assertIsNone(analyse.rognage_auto(analyse.binariser(petite)))
+
+    def test_coupure_entre_deux_systemes(self):
+        image = page_portees(nb_portees=6, ecart=200, haut=200)
+        binaire = analyse.binariser(image)
+        coupure = analyse.coupure(binaire, analyse.detecter_portees(binaire))
+        self.assertAlmostEqual(coupure, ((200 + 2 * 200 + 40) + (200 + 3 * 200)) / 2 / HAUTEUR, delta=0.01)
+
+    def test_page_double(self):
+        image = Image.new("L", (1754, 1240), 255)
+        dessin = ImageDraw.Draw(image)
+        for rang in range(5):
+            y = 200 + rang * 150
+            for ligne in range(5):
+                dessin.line([(60, y + 10 * ligne), (820, y + 10 * ligne)], fill=0)
+                dessin.line([(940, y + 10 * ligne), (1700, y + 10 * ligne)], fill=0)
+        binaire = analyse.binariser(image)
+        self.assertTrue(analyse.page_double(binaire, analyse.detecter_portees(binaire)))
+        simple = analyse.binariser(page_portees())
+        self.assertFalse(analyse.page_double(simple, analyse.detecter_portees(simple)))
+
+    def test_hachage_perceptuel(self):
+        image = page_portees()
+        meme = analyse.hachage_perceptuel(image)
+        self.assertEqual(len(meme), 16)
+        self.assertEqual(analyse.distance_hachages(meme, analyse.hachage_perceptuel(image.copy())), 0)
+        autre = analyse.hachage_perceptuel(page_portees(nb_portees=2, haut=900))
+        self.assertGreater(analyse.distance_hachages(meme, autre), 5)
+        self.assertEqual(analyse.distance_hachages(None, meme), 64)
+
+    def test_reperes_aller_retour(self):
+        for rotation in (0, 90, 180, 270):
+            u, v = analyse.vers_lecture(0.2, 0.7, rotation)
+            self.assertEqual(tuple(round(c, 6) for c in analyse.depuis_lecture(u, v, rotation)), (0.2, 0.7))
+        self.assertEqual(analyse.vers_lecture(0.1, 0.2, 180), (0.9, 0.8))
+        self.assertEqual(analyse.boite_depuis_lecture([0.0, 0.0, 0.5, 0.1], 180), [0.5, 0.9, 1.0, 1.0])
+
+    def test_effacer_cadres(self):
+        bande = Image.new("L", (600, 120), 255)
+        dessin = ImageDraw.Draw(bande)
+        dessin.rectangle([10, 10, 300, 100], outline=0, width=3)  # cadre autour d'une étiquette
+        dessin.rectangle([40, 40, 60, 70], fill=0)  # une « lettre »
+        nettoyee = np.asarray(analyse.effacer_cadres(bande))
+        self.assertEqual(nettoyee[10, 150], 255)  # le cadre a disparu
+        self.assertEqual(nettoyee[50, 50], 0)  # la lettre est restée
+
+
+class TexteTests(SimpleTestCase):
+    def test_accords(self):
+        for jeton in ("Am7", "F#m7b5", "Sol/Si", "C", "Bbmaj7", "Dsus4", "E7(b9)", "Rém"):
+            self.assertTrue(analyse.est_accord(jeton), jeton)
+        for jeton in ("Allegro", "la", "Clarinette", "A1x"):
+            self.assertFalse(analyse.est_accord(jeton), jeton)
+        self.assertTrue(analyse.est_ligne_accords("Am F C G"))
+        self.assertTrue(analyse.est_ligne_accords("| Am | F | C | G |"))
+        self.assertFalse(analyse.est_ligne_accords("La nuit tombe sur la ville"))
+        self.assertFalse(analyse.est_ligne_accords("A"))
+
+    def test_numeros_tempos_arrangeurs(self):
+        self.assertEqual(analyse.est_numero("12"), 12)
+        self.assertEqual(analyse.est_numero("- 3 -"), 3)
+        self.assertIsNone(analyse.est_numero("Clarinette 2"))
+        self.assertTrue(analyse._est_tempo("Tempo di marcia"))
+        self.assertFalse(analyse._est_tempo("Marche des Volontaires"))
+        self.assertTrue(analyse.est_arrangeur("arr. Jean Martin"))
+        self.assertTrue(analyse.est_arrangeur("Bearb.: Hans Weber"))
+        self.assertEqual(analyse.nettoyer_arrangeur("arrangement : Marie Dubois"), "Marie Dubois")
+        self.assertFalse(analyse.est_arrangeur("Arrivée"))
+
+    def test_bemol_musical_colle_a_la_note(self):
+        # pdfium coupe la ligne au changement de police : « Clarinette Mi », saut, glyphe Emmentaler.
+        caracteres = [(c, False, [0.05 + 0.01 * i, 0.02, 0.059 + 0.01 * i, 0.03], 11.0, False)
+                      for i, c in enumerate("Clarinette Mi")]
+        caracteres.append(("\n", False, None, 0.0, True))
+        caracteres.append(("\x00", True, [0.181, 0.017, 0.188, 0.029], 15.8, False))
+        caracteres.append(("1", False, [0.93, 0.02, 0.94, 0.03], 11.0, False))
+        lignes = analyse.lignes_pdf(caracteres, 0, 842)
+        self.assertEqual([l.texte for l in lignes], ["Clarinette Mib", "1"])
+        self.assertAlmostEqual(lignes[0].hauteur, 11 / 842, places=4)
+
+    def test_glyphe_musical_loin_du_texte_ignore(self):
+        caracteres = [(c, False, [0.05 + 0.01 * i, 0.02, 0.059 + 0.01 * i, 0.03], 11.0, False)
+                      for i, c in enumerate("9 A")]
+        caracteres.append(("\x00", True, [0.08, 0.045, 0.09, 0.055], 19.9, False))  # plus bas : pas un bémol
+        self.assertEqual(analyse.lignes_pdf(caracteres, 0, 842)[0].texte, "9 A")
+
+    def test_qualite_du_texte(self):
+        bons = [(c, False, [0, 0, 0, 0], 10, False) for c in "Trompette en Sib 1"]
+        mauvais = [(c, False, [0, 0, 0, 0], 10, False) for c in "\u2593\u2592\u00b6\u00a7\u2020\u2021ab"]
+        musique = [("\x05", True, [0, 0, 0, 0], 10, False)] * 50
+        self.assertEqual(analyse.qualite_texte(bons + musique), 1.0)
+        self.assertLess(analyse.qualite_texte(mauvais), 0.7)
+        self.assertEqual(analyse.qualite_texte([]), 0.0)
+
+    def test_mot_plausible(self):
+        self.assertTrue(analyse._mot_plausible("Retraite"))
+        self.assertFalse(analyse._mot_plausible("iii"))
+        self.assertFalse(analyse._mot_plausible("SSS"))
+        self.assertFalse(analyse._mot_plausible("a1b"))
+
+
+class ZonesTests(SimpleTestCase):
+    def test_zones_avec_et_sans_portees(self):
+        zones = analyse.calculer_zones({"haut": 0.15, "bas": 0.6, "interligne": 0.006, "marge": None})
+        self.assertEqual(zones["entete"], [0.0, 0.147])
+        self.assertEqual(zones["pied"], [0.8, 1.0])
+        self.assertEqual(analyse.calculer_zones(None)["entete"], [0.0, 0.2])
+        # En-tête limité à 30 % de la page.
+        self.assertEqual(analyse.calculer_zones({"haut": 0.5, "bas": 0.9, "interligne": 0.006})["entete"], [0.0, 0.3])
+        # Page retournée : l'en-tête est au-dessus de ce qui était la dernière portée.
+        retournee = analyse.calculer_zones({"haut": 0.15, "bas": 0.6, "interligne": 0.006}, retournee=True)
+        self.assertAlmostEqual(retournee["entete"][1], 0.4 - 0.003, places=6)
+        # Conducteur : marge gauche des systèmes.
+        conducteur = analyse.calculer_zones({"haut": 0.1, "bas": 0.9, "interligne": 0.004, "marge": 0.12})
+        self.assertEqual(conducteur["marge"], [0.1, 0.9, 0.0, 0.12])
+
+
+class AnalyseVectorielleTests(TestCase):
+    """PDF avec du texte : pas besoin de Tesseract."""
+
+    def setUp(self):
+        import tempfile
+
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+
+    def test_partie_vectorielle(self):
+        octets = pdf_partition_vectorielle(nb_pages=2)
+        chemin = ecrire(self.dossier.name, "partie.pdf", octets)
+        appels = []
+        resultat = analyser(chemin, rappel_progression=lambda fait, total: appels.append((fait, total)))
+        self.assertEqual(appels, [(1, 2), (2, 2)])
+        self.assertEqual(resultat["version"], 1)
+        self.assertEqual(resultat["signets"], [])
+        self.assertGreaterEqual(resultat["duree_ms"], 0)
+        premiere, seconde = resultat["pages"]
+        self.assertEqual(premiere["source_texte"], "pdf")
+        self.assertEqual(premiere["type"], "partie")
+        self.assertEqual(premiere["rotation"], 0)
+        self.assertEqual(premiere["portees"]["nb"], 8)
+        self.assertEqual(premiere["portees"]["lignes_par_portee"], [5] * 8)
+        self.assertEqual(premiere["titre"], "Marche des Volontaires")
+        self.assertEqual(premiere["compositeur"], "Louis Ganne")
+        self.assertEqual(premiere["instrument"]["nom"], "Trompette")
+        self.assertEqual(premiere["instrument"]["transposition"], "sib")
+        self.assertEqual(premiere["instrument"]["pupitre"], "1")
+        self.assertGreaterEqual(premiere["debut_probable"], 0.5)
+        self.assertIn("Trompette 1 en Sib", premiere["entete"])
+        self.assertTrue(all(b["source"] == "pdf" for b in premiere["blocs"]))
+        # Page de suite : numéro imprimé, pas de titre, pas un début.
+        self.assertEqual(seconde["numero_page"], 2)
+        self.assertIsNone(seconde["titre"])
+        self.assertLess(seconde["debut_probable"], 0.5)
+        # Le PDF d'origine n'a pas été modifié.
+        self.assertEqual(hashlib.sha256(Path(chemin).read_bytes()).hexdigest(), hashlib.sha256(octets).hexdigest())
+
+    def test_champs_du_format(self):
+        chemin = ecrire(self.dossier.name, "partie.pdf", pdf_partition_vectorielle())
+        page = analyser(chemin)["pages"][0]
+        for champ in ("index", "source_texte", "qualite_texte_pdf", "blocs", "entete", "texte", "rotation",
+                      "rotation_confiance", "inclinaison", "portees", "rognage", "coupure", "page_double",
+                      "debut_probable", "instrument", "type", "titre", "numero_page", "accords"):
+            self.assertIn(champ, page)
+        for champ in ("nb", "lignes_par_portee", "portees_par_systeme", "interligne", "y_premiere",
+                      "y_derniere", "retrait_premier_systeme"):
+            self.assertIn(champ, page["portees"])
+        for champ in ("nom", "transposition", "pupitre", "cle", "texte", "confiance"):
+            self.assertIn(champ, page["instrument"])
+
+    def test_page_blanche_et_signets(self):
+        from pypdf import PdfWriter
+
+        ecrivain = PdfWriter()
+        ecrivain.add_blank_page(595, 842)
+        ecrivain.add_blank_page(595, 842)
+        ecrivain.add_outline_item("Marche 1", 1)
+        tampon = io.BytesIO()
+        ecrivain.write(tampon)
+        resultat = analyser(ecrire(self.dossier.name, "blanc.pdf", tampon.getvalue()))
+        self.assertEqual(resultat["signets"], [{"titre": "Marche 1", "page": 1}])
+        self.assertEqual([p["type"] for p in resultat["pages"]], ["vide", "vide"])
+        self.assertIsNone(resultat["pages"][0]["portees"])
+        self.assertIsNone(resultat["pages"][0]["instrument"])
+
+    def test_pdf_corrompu_ou_protege(self):
+        from pypdf import PdfWriter
+
+        chemin = ecrire(self.dossier.name, "corrompu.pdf", pdf_partition_vectorielle()[:400])
+        with self.assertRaises(AnalyseImpossible) as erreur:
+            analyser(chemin)
+        self.assertIn("abîmé", str(erreur.exception))
+        ecrivain = PdfWriter()
+        ecrivain.add_blank_page(595, 842)
+        ecrivain.encrypt("secret", algorithm="RC4-128")
+        tampon = io.BytesIO()
+        ecrivain.write(tampon)
+        with self.assertRaises(AnalyseImpossible) as erreur:
+            analyser(ecrire(self.dossier.name, "protege.pdf", tampon.getvalue()))
+        self.assertIn("mot de passe", str(erreur.exception))
+
+    def test_sans_tesseract_les_scans_n_ont_pas_de_texte(self):
+        image = page_portees()
+        chemin = ecrire(self.dossier.name, "scan.pdf", pdf_d_image(image))
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            page = analyser(chemin)["pages"][0]
+        self.assertEqual(page["source_texte"], "aucun")
+        self.assertEqual(page["portees"]["nb"], 6)
+        self.assertEqual(page["rotation"], 0)
+        self.assertEqual(page["type"], "partie")
+
+    def test_scan_a_l_envers_sans_tesseract(self):
+        image = page_portees().rotate(180)
+        chemin = ecrire(self.dossier.name, "envers.pdf", pdf_d_image(image))
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            page = analyser(chemin)["pages"][0]
+        self.assertEqual(page["rotation"], 180)
+        self.assertGreater(page["rotation_confiance"], 0.5)
+
+    def test_scan_de_cote_sans_tesseract(self):
+        image = page_portees().rotate(90, expand=True)  # posée de côté : il faut tourner de 270° pour lire
+        chemin = ecrire(self.dossier.name, "cote.pdf", pdf_d_image(image))
+        with mock.patch.object(ocr, "tesseract_disponible", return_value=False):
+            page = analyser(chemin)["pages"][0]
+        self.assertEqual(page["rotation"], 270)
+        self.assertEqual(page["portees"]["nb"], 6)
+
+
+class OcrTests(SimpleTestCase):
+    def test_lecture_tsv(self):
+        tsv = "\n".join([
+            "level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext",
+            "5\t1\t1\t1\t1\t1\t10\t20\t100\t30\t96.5\tTrompette",
+            "5\t1\t1\t1\t1\t2\t120\t20\t40\t30\t91\t1",
+            "5\t2\t1\t1\t1\t1\t5\t5\t50\t20\t-1\t ",
+            "5\t2\t1\t1\t2\t1\t5\t40\t50\t20\t80\tTitre",
+        ])
+        lignes = ocr._lire_tsv(tsv, 2)
+        self.assertEqual(len(lignes[0]), 1)
+        self.assertEqual([m["texte"] for m in lignes[0][0]["mots"]], ["Trompette", "1"])
+        self.assertEqual(lignes[0][0]["boite"], [10, 20, 160, 50])
+        self.assertAlmostEqual(lignes[0][0]["mots"][0]["confiance"], 0.965)
+        self.assertEqual([[m["texte"] for m in l["mots"]] for l in lignes[1]], [["Titre"]])
+
+    def test_delai_depasse(self):
+        with mock.patch.object(ocr, "langues_installees", return_value=("eng", "fra")), \
+                mock.patch.object(ocr.subprocess, "run", side_effect=subprocess.TimeoutExpired("tesseract", 30)):
+            self.assertIsNone(ocr.lire_images([Image.new("L", (50, 20), 255)]))
+
+    def test_commande_et_environnement(self):
+        with mock.patch.object(ocr, "langues_installees", return_value=("deu", "eng", "fra", "osd")), \
+                mock.patch.object(ocr.subprocess, "run") as lancer:
+            lancer.return_value = subprocess.CompletedProcess([], 0, b"level\n", b"")
+            ocr.lire_images([Image.new("L", (50, 20), 255)])
+        commande = lancer.call_args.args[0]
+        self.assertIn("--psm", commande)
+        self.assertEqual(commande[commande.index("--psm") + 1], "6")
+        self.assertEqual(commande[commande.index("-l") + 1], "fra+eng+deu")
+        self.assertEqual(lancer.call_args.kwargs["env"]["OMP_THREAD_LIMIT"], "1")
+        self.assertEqual(lancer.call_args.kwargs["timeout"], 30)
+
+    def test_appel_groupe_en_echec_relu_page_par_page(self):
+        pages = []
+        for index in range(3):
+            etat = analyse._Page(index=index, resultat={"source_texte": "aucun", "rotation_confiance": 0.0})
+            etat.demandes = [{"zone": "entete", "image": Image.new("L", (40, 20), 255), "origine": (0, 0),
+                              "taille": (100, 100), "rotation": 0}]
+            pages.append(etat)
+        appels = []
+
+        def lire(images):
+            appels.append(len(images))
+            return None if len(images) > 1 else [[]]
+
+        with mock.patch.object(ocr, "lire_images", side_effect=lire):
+            analyse._lire_demandes(pages)
+        self.assertEqual(appels, [3, 1, 1, 1])
+        self.assertEqual([p.resultat["source_texte"] for p in pages], ["ocr"] * 3)
+
+
+class AnalyseOcrTests(TestCase):
+    """Scans : il faut Tesseract (échec en CI s'il manque)."""
+
+    def setUp(self):
+        import tempfile
+
+        exiger_tesseract(self)
+        self.dossier = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dossier.cleanup)
+
+    def scan(self, rotation=0, **champs):
+        import pypdfium2 as pdfium
+
+        document = pdfium.PdfDocument(pdf_partition_vectorielle(**champs))
+        image = document[0].render(scale=300 / 72, grayscale=True).to_pil().convert("L")
+        document.close()
+        image = image.rotate(0.6, resample=Image.Resampling.BILINEAR, fillcolor=255)
+        if rotation:
+            image = image.rotate(rotation, expand=True)
+        return ecrire(self.dossier.name, f"scan{rotation}.pdf", pdf_d_image(image, 300))
+
+    def test_scan_droit(self):
+        page = analyser(self.scan())["pages"][0]
+        self.assertEqual(page["source_texte"], "ocr")
+        self.assertEqual(page["rotation"], 0)
+        self.assertAlmostEqual(page["inclinaison"], 0.6, delta=0.15)
+        self.assertEqual((page["instrument"]["nom"], page["instrument"]["transposition"], page["instrument"]["pupitre"]),
+                         ("Trompette", "sib", "1"))
+        self.assertEqual(page["titre"], "Marche des Volontaires")
+        self.assertTrue(all(b["source"] == "ocr" for b in page["blocs"]))
+
+    def test_scan_a_l_envers(self):
+        page = analyser(self.scan(rotation=180, etiquette="Clarinette 2 en Sib"))["pages"][0]
+        self.assertEqual(page["rotation"], 180)
+        self.assertEqual(page["instrument"]["nom"], "Clarinette")
+        self.assertEqual(page["instrument"]["pupitre"], "2")
+        # Les boîtes sont dans le repère du PDF (§5.5) : l'étiquette, en haut à gauche une fois la page
+        # tournée, est en bas à droite de la page telle qu'elle est stockée.
+        bloc = next(b for b in page["blocs"] if "Clarinette" in b["texte"])
+        self.assertGreater(bloc["boite"][1], 0.9)
+        self.assertGreater(bloc["boite"][0], 0.5)
+
+    def test_osd_pour_une_page_sans_portee(self):
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
+        import pypdfium2 as pdfium
+
+        tampon = io.BytesIO()
+        toile = canvas.Canvas(tampon, pagesize=A4)
+        toile.setFont("Helvetica", 14)
+        for rang in range(30):
+            toile.drawString(60, 780 - rang * 22, "La nuit tombe doucement sur la ville endormie, encore une fois.")
+        toile.save()
+        document = pdfium.PdfDocument(tampon.getvalue())
+        image = document[0].render(scale=200 / 72, grayscale=True).to_pil().convert("L").rotate(180)
+        document.close()
+        page = analyser(ecrire(self.dossier.name, "texte.pdf", pdf_d_image(image, 200)))["pages"][0]
+        self.assertEqual(page["rotation"], 180)
+        self.assertIsNone(page["portees"])
+
+
+class JeuEssaiAnalyseTests(TestCase):
+    """Fichiers particuliers du jeu d'essai (§13) : PDF corrompu, protégé, photo HEIC."""
+
+    def setUp(self):
+        self.jeu = exiger_jeu_essai(self)
+
+    def test_corrompu_et_protege(self):
+        with self.assertRaises(AnalyseImpossible):
+            analyser(self.jeu / "autres" / "corrompu.pdf")
+        with self.assertRaises(AnalyseImpossible) as erreur:
+            analyser(self.jeu / "autres" / "protege.pdf")
+        self.assertIn("mot de passe", str(erreur.exception))
+
+    def test_photo_heic(self):
+        import json
+        import tempfile
+
+        import img2pdf
+        import pillow_heif
+
+        exiger_tesseract(self)
+        pillow_heif.register_heif_opener()
+        photo = Image.open(self.jeu / "autres" / "photo-partie.heic")
+        jpeg = io.BytesIO()
+        photo.convert("RGB").save(jpeg, "JPEG", quality=92)  # §3.5 : HEIC -> JPEG qualité 92
+        with tempfile.TemporaryDirectory() as dossier:
+            chemin = ecrire(dossier, "photo.pdf", img2pdf.convert(jpeg.getvalue()))
+            page = analyser(chemin)["pages"][0]
+        attendu = json.loads((self.jeu / "autres" / "photo-partie.json").read_text(encoding="utf-8"))
+        segment = attendu["segments"][0]
+        self.assertEqual(page["rotation"], 0)
+        self.assertIsNotNone(page["instrument"])
+        self.assertEqual((page["instrument"]["nom"], page["instrument"]["transposition"], page["instrument"]["pupitre"]),
+                         (segment["instrument"], segment["transposition"], segment["pupitre"]))
+
+    def test_bemol_musical_lilypond(self):
+        # Les bémols de l'en-tête courant sont des glyphes Emmentaler (§5.6.3, point 3).
+        resultat = analyser(self.jeu / "pdf" / "harmonie-40p.pdf")
+        entetes = " ".join(p["entete"] for p in resultat["pages"])
+        self.assertIn("Clarinette Mib", entetes)
+        self.assertNotIn("Clarinette Mi |", entetes)
+        self.assertTrue(all(math.isfinite(p["debut_probable"]) for p in resultat["pages"]))

@@ -1,0 +1,49 @@
+{
+ "fichier": "pop-paroles.pdf",
+ "nb_pages": 2,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "La Ville endormie",
+   "compositeur": "Les Lampadaires",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o2",
+   "titre": "Si loin déjà",
+   "compositeur": "Margot Lenoir",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 0,
+   "oeuvre": "o1",
+   "type": "paroles",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  },
+  {
+   "debut": 1,
+   "fin": 1,
+   "oeuvre": "o2",
+   "type": "paroles",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": ""
+  }
+ ],
+ "types_pages": [
+  "paroles",
+  "paroles"
+ ],
+ "pages_non_couvertes": []
+}

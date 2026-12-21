@@ -1,0 +1,32 @@
+{
+ "fichier": "harmonie-mono.pdf",
+ "nb_pages": 3,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Défilé de printemps",
+   "compositeur": "Gabriel Parès",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 2,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Saxophone alto",
+   "transposition": "mib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Sax. A. Mi♭ 2"
+  }
+ ],
+ "types_pages": [
+  "partie",
+  "partie",
+  "partie"
+ ],
+ "pages_non_couvertes": []
+}
