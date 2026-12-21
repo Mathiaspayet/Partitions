@@ -1,0 +1,87 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Déposer des partitions{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'importation/importation.css' %}">{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><span aria-current="page">Déposer</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Déposer des partitions</h1>
+    <p class="sous-titre">PDF, scans ou photos : chaque fichier est gardé tel quel, puis analysé. Vous vérifierez ensuite ce que Partitions a compris.</p>
+  </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" action="{% url 'importation:deposer' %}" class="depot pile"
+      data-depot data-taille-max="{{ taille_max }}"
+      data-url-groupe="{% url 'importation:groupe' %}"
+      data-url-terminer="{% url 'importation:groupe_terminer' '00000000-0000-0000-0000-000000000000' %}"
+      data-url-etats="{% url 'importation:etats' %}"
+      data-url-liste="{% url 'importation:liste' %}">
+  {% csrf_token %}
+  <label class="zone-depot" data-zone-depot>
+    {% icone "televerser" %}
+    <span class="titre-depot">Déposez vos partitions ici</span>
+    <span class="aide-depot"><span class="sur-ordinateur">Glissez des fichiers ou </span>touchez pour choisir des PDF ou des photos (JPEG, PNG, HEIC)</span>
+    <span class="fichiers-choisis" aria-live="polite"></span>
+    <input type="file" name="fichiers" multiple accept="{{ extensions }},application/pdf,image/*" id="champ-fichiers">
+  </label>
+
+  <label class="case carte-case">
+    <input type="checkbox" name="une_seule_partition" id="case-groupe">
+    <span><strong>Ces photos forment une seule partition</strong><br>
+      <span class="petit discret">Les pages photographiées d'une même partie sont réunies dans un seul PDF, dans l'ordre des noms de fichiers.</span></span>
+  </label>
+
+  <noscript>
+    <div class="actions-formulaire"><button type="submit" class="bouton">{% icone "televerser" %}Envoyer les fichiers</button></div>
+  </noscript>
+
+  <div class="question-groupe carte accent" data-question-groupe hidden>
+    <p class="sans-marge"><strong data-question-texte>Ces photos forment-elles une seule partition ?</strong></p>
+    <p class="petit discret">Si ce sont les pages d'une même partie, elles seront réunies dans un seul PDF.</p>
+    <div class="rangee">
+      <button type="button" class="bouton" data-reponse="groupe">Oui, une seule partition</button>
+      <button type="button" class="bouton secondaire" data-reponse="separees">Non, des partitions séparées</button>
+    </div>
+  </div>
+
+  <section class="envois" data-envois hidden aria-labelledby="titre-envois">
+    <div class="titre-section">
+      <h2 id="titre-envois">Envois</h2>
+      <span class="petit discret" data-resume-envois aria-live="polite"></span>
+    </div>
+    <ul class="liste liste-envois" data-liste-envois></ul>
+    <div class="fin-envois alerte succes" data-fin-envois hidden>
+      {% icone "succes" %}
+      <div>
+        <p class="sans-marge"><strong>Tout est reçu.</strong> Les partitions apparaissent dans « À vérifier » dès la fin de leur analyse (quelques secondes par page).</p>
+        <p class="sans-marge"><a href="{% url 'importation:liste' %}">Voir les imports</a></p>
+      </div>
+    </div>
+  </section>
+</form>
+
+<section class="section marge-haut" aria-labelledby="titre-autres">
+  <h2 id="titre-autres">Autres façons d'importer</h2>
+  <div class="grille">
+    <div class="carte">
+      <h3>{% icone "dossier" %} Le dossier « À importer »</h3>
+      <p class="discret">Copiez vos fichiers (ou réglez votre scanner) vers ce dossier du NAS : ils sont importés tout seuls, sous-dossiers compris. Le nom d'un sous-dossier sert de titre si l'en-tête n'en donne pas.</p>
+      {% if dossier_a_importer %}<p class="sans-marge"><code class="chemin">{{ dossier_a_importer }}</code></p>{% endif %}
+    </div>
+    <a class="carte lien" href="{% url 'importation:explorer' %}">
+      <h3>{% icone "bibliotheque" %} Un dossier existant du NAS</h3>
+      <p class="discret sans-marge">Choisissez un dossier de vos partages : ses PDF sont copiés, le dossier d'origine reste tel quel.</p>
+    </a>
+    <div class="carte">
+      <h3>{% icone "tablettes" %} Depuis la tablette</h3>
+      <p class="discret sans-marge">Scannez une partition ou partagez un PDF vers Partitions : elle se lit tout de suite, et arrive ici à la prochaine synchronisation.</p>
+    </div>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="{% static 'importation/depot.js' %}" defer></script>{% endblock %}

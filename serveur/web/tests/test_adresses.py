@@ -9,7 +9,7 @@ from pathlib import Path
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
 from django.test import TestCase
-from django.urls import reverse
+from django.urls import resolve, reverse
 
 from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_pupitre
 
@@ -58,6 +58,15 @@ NOMS_RESERVES = {
 
 # Pages réelles du socle (les autres mènent à « Bientôt disponible »).
 PAGES_REELLES = {"web:accueil", "exploitation:sante"} | {nom for nom in NOMS_RESERVES if nom.startswith("comptes:")}
+
+
+def est_provisoire(nom, arguments):
+    """Vrai tant que le module propriétaire n'a pas remplacé la page provisoire par sa propre vue."""
+    from web.vues_socle import bientot
+
+    return resolve(reverse(nom, args=arguments)).func is bientot
+
+
 PREFIXES_DES_AUTRES = ("/comptes/", "/import/", "/tablettes/", "/api/", "/lecteur/", "/fichiers/", "/etat/", "/sante/", "/oauth/")
 
 
@@ -83,7 +92,7 @@ class NomsReservesTests(TestCase):
     def test_pages_provisoires_connecte(self):
         self.client.force_login(creer_compte("camille"))
         for nom, (arguments, _prefixe) in NOMS_RESERVES.items():
-            if nom in PAGES_REELLES:
+            if nom in PAGES_REELLES or not est_provisoire(nom, arguments):
                 continue
             with self.subTest(nom=nom):
                 page = self.client.get(reverse(nom, args=arguments))
