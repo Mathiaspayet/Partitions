@@ -377,6 +377,8 @@ class ReglesDuCodeTests(SimpleTestCase):
             "supprimer_sauvegarde",
             "supprimer_technique",
             "supprimer_arrivee",
+            "retirer_dossier_vide",  # §3.6 f : os.rmdir d'un dossier vide de Bibliothèque/
+            "supprimer_export",  # §3.6 g : un export remplacé par un plus récent, empreinte vérifiée
         }
         for fonction, appel in self._appels_par_fonction(fichiers):
             if appel in self.APPELS_EFFACEMENT:

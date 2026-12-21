@@ -7,10 +7,12 @@ Le NAS est simulé par un dossier temporaire : PARTITIONS_RACINE_NAS pointe dess
 import io
 import json
 import os
+import unicodedata
 import urllib.error
 from unittest import mock
 
 from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from bibliotheque import fichiers
 from bibliotheque.models import Historique, Tache
@@ -88,6 +90,51 @@ class ExplorationTests(ImportsDEssai, TestCase):
         for chemin in refuses:
             with self.subTest(chemin=chemin), self.assertRaises(dossier.CheminRefuse):
                 dossier.explorer(chemin)
+
+    def test_chemin_tape_en_nfd_ou_dossier_ecrit_en_nfd(self):
+        # Un dossier créé depuis un Mac est écrit en NFD sur le disque (« e » + accent).
+        nfd = unicodedata.normalize("NFD", "Répertoire été")
+        self.ecrire(f"{nfd}/Marche.pdf", pdf_partie(1, graine=4))
+        self.ecrire("Créé/Valse.pdf", pdf_partie(1, graine=5))
+        racine = dossier.explorer("/volume1/musique")
+        noms = [entree["nom"] for entree in racine["dossiers"]]
+        self.assertIn("Répertoire été", noms, "Le nom affiché est en NFC.")
+        self.assertNotIn(nfd, noms)
+        # Le chemin rendu par l'explorateur, le même tapé au clavier (NFC) ou collé depuis un Mac (NFD).
+        for tape in ("/volume1/musique/Répertoire été", unicodedata.normalize("NFD", "/volume1/musique/Répertoire été/")):
+            with self.subTest(tape=tape):
+                reponse = dossier.explorer(tape)
+                self.assertEqual(reponse["chemin"], "/volume1/musique/Répertoire été", "Chemin rendu en NFC.")
+                self.assertEqual([fichier["nom"] for fichier in reponse["fichiers"]], ["Marche.pdf"])
+        # Dossier écrit en NFC sur le disque, chemin collé en NFD.
+        reponse = dossier.explorer(unicodedata.normalize("NFD", "/volume1/musique/Créé"))
+        self.assertEqual(reponse["chemin"], "/volume1/musique/Créé")
+        self.assertEqual(reponse["nb_fichiers"], 1)
+        self.assertEqual(dossier.normaliser_chemin(" volume1//musique/Cre\u0301e\u0301/ "), "/volume1/musique/Créé")
+
+    def test_chemin_de_file_station_complete_par_le_volume(self):
+        # File Station montre « /musique/Harmonie » : le dossier partagé du même nom est retrouvé.
+        self.assertEqual(dossier.normaliser_chemin("/musique/Harmonie"), "/volume1/musique/Harmonie")
+        self.assertEqual(dossier.normaliser_chemin("musique"), "/volume1/musique")
+        self.assertEqual(dossier.explorer("/musique/Harmonie")["chemin"], "/volume1/musique/Harmonie")
+        # Un chemin complet, ou qui ne ressemble à aucun partage, est gardé tel quel (et refusé plus loin).
+        self.assertEqual(dossier.normaliser_chemin("/volume1/prive"), "/volume1/prive")
+        self.assertEqual(dossier.normaliser_chemin("/prive/releve"), "/prive/releve")
+        with self.assertRaises(dossier.CheminRefuse):
+            dossier.explorer("/prive")
+        # Deux partages du même nom sur deux volumes : ambigu, rien n'est deviné.
+        with override_settings(PARTITIONS_PARTAGES=["/volume1/musique", "/volume2/musique"]):
+            self.assertEqual(dossier.normaliser_chemin("/musique/Harmonie"), "/musique/Harmonie")
+
+    def test_page_avec_un_chemin_tape(self):
+        compte = creer_compte()
+        self.client.force_login(compte)
+        with override_settings(PARTITIONS_JETON_INTERNE="", MODE_DEVELOPPEMENT=True):
+            reponse = self.client.get(reverse("importation:explorer"), {"chemin": unicodedata.normalize("NFD", "/musique/Harmonie/")})
+        self.assertEqual(reponse.status_code, 200)
+        self.assertContains(reponse, "Aller directement à un dossier")
+        self.assertContains(reponse, 'value="/volume1/musique/Harmonie"')
+        self.assertContains(reponse, "Valse.pdf")
 
     def test_lien_symbolique_vers_l_exterieur_refuse(self):
         os.symlink(self.nas / "volume1" / "prive", self.musique / "raccourci")

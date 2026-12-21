@@ -3,6 +3,7 @@ Contrats contrats/modes_de_page.json et contrats/setlist.json (architecture §12
 rejoue TOUS les cas avec bibliotheque/navigation.py. Le noyau Kotlin et le lecteur web rejouent les
 mêmes cas.
 """
+import itertools
 import os
 import subprocess
 import sys
@@ -212,7 +213,7 @@ class NavigationProprietesTests(SimpleTestCase):
         etats = self.parcourir(contexte)
         decalages = [etat["decalage"] for etat in etats]
         self.assertEqual(decalages[-1], 3150 - 800)
-        for avant, apres in zip(decalages, decalages[1:]):
+        for avant, apres in itertools.pairwise(decalages):
             self.assertGreater(apres, avant)
             self.assertLessEqual(apres - avant, 720 + 1e-9, "jamais plus d'un pas : rien n'est sauté")
 
@@ -276,7 +277,7 @@ class ContratsReproductiblesTests(SimpleTestCase):
                         [sys.executable, str(dossier_scripts / script), *sorties],
                         cwd=dossier_scripts, env=environnement, check=True, capture_output=True,
                     )
-                    for fichier, sortie in zip(fichiers, sorties):
+                    for fichier, sortie in zip(fichiers, sorties, strict=True):
                         self.assertEqual(
                             Path(sortie).read_bytes(), (contrats / fichier).read_bytes(),
                             f"{fichier} ne correspond plus à {script} : relancez le script ou corrigez-le",

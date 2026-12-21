@@ -255,12 +255,89 @@ class TachesExportTests(DossiersTemporaires, TestCase):
         self.assertTrue(chemin.startswith("Exports/Livrets/2099-05-01 Concert - "))
         lecteur = PdfReader(self.bibliotheque / chemin)
         self.assertIn("Pas de partie : Sans partie", lecteur.pages[-1].extract_text())
-        deuxieme = self.executer("livret_setlist", {"setlist": str(self.setlist.uuid), "utilisateur": self.camille.pk})
-        self.assertNotEqual(deuxieme.resultat["chemin"], chemin)  # jamais d'écrasement : « (2) »
-        self.assertTrue((self.bibliotheque / chemin).exists())
+        self.assertEqual(tache.resultat["sha256"], hashlib.sha256((self.bibliotheque / chemin).read_bytes()).hexdigest())
         reponse = self.client.get(reverse("web:telecharger", args=[tache.pk]))
         self.assertEqual(reponse.status_code, 200)
         self.assertTrue(b"".join(reponse.streaming_content).startswith(b"%PDF"))
+        # Le même livret fabriqué de nouveau : jamais d'écrasement (« (2) »), puis l'ancien, que
+        # personne n'a modifié, est effacé (§3.6 g) : les livrets ne s'empilent pas.
+        deuxieme = self.executer("livret_setlist", {"setlist": str(self.setlist.uuid), "utilisateur": self.camille.pk})
+        self.assertNotEqual(deuxieme.resultat["chemin"], chemin)
+        self.assertTrue((self.bibliotheque / deuxieme.resultat["chemin"]).exists())
+        self.assertFalse((self.bibliotheque / chemin).exists())
+        self.assertEqual(deuxieme.resultat["remplaces"], [chemin])
+        self.assertIn("1 version(s) précédente(s) effacée(s)", deuxieme.resultat["resume"])
+        tache.refresh_from_db()
+        self.assertEqual(tache.resultat["remplace_par"], deuxieme.pk)
+        ancienne = self.client.get(reverse("web:telecharger", args=[tache.pk]))
+        self.assertEqual(ancienne.status_code, 404)
+        page = self.client.get(reverse("web:livret", args=[self.setlist.uuid, self.camille.profil.uuid]))
+        self.assertContains(page, "remplacé par un PDF plus récent")
+        self.assertContains(page, reverse("web:telecharger", args=[deuxieme.pk]))
+        self.assertNotContains(page, reverse("web:telecharger", args=[tache.pk]))
+        # Sans annotations, c'est un autre document : les deux restent.
+        sans = self.executer("livret_setlist", {"setlist": str(self.setlist.uuid), "utilisateur": self.camille.pk, "annotations": False})
+        self.assertNotIn("remplaces", sans.resultat)
+        self.assertTrue((self.bibliotheque / deuxieme.resultat["chemin"]).exists())
+
+    def test_export_modifie_a_la_main_jamais_efface(self):
+        premier = self.executer("exporter_annote", {"partie": str(self.partie.uuid), "utilisateur": self.camille.pk})
+        chemin = self.bibliotheque / premier.resultat["chemin"]
+        chemin.write_bytes(chemin.read_bytes() + "\n% annoté à la main".encode())
+        second = self.executer("exporter_annote", {"partie": str(self.partie.uuid), "utilisateur": self.camille.pk})
+        self.assertEqual(second.etat, Tache.Etat.TERMINEE, second.message)
+        self.assertTrue(chemin.exists(), "Un export modifié depuis sa fabrication reste.")
+        premier.refresh_from_db()
+        self.assertNotIn("remplace_par", premier.resultat)
+        # Un export d'avant cette règle (sans empreinte notée) reste aussi.
+        ancien = Tache.objects.create(type="feuille_setlist", etat=Tache.Etat.TERMINEE, parametres={"setlist": str(self.setlist.uuid)},
+                                      resultat={"chemin": "Exports/Feuilles/vieux.pdf"})
+        (self.bibliotheque / "Exports" / "Feuilles").mkdir(parents=True, exist_ok=True)
+        (self.bibliotheque / "Exports" / "Feuilles" / "vieux.pdf").write_bytes(b"%PDF vieux")
+        feuille_tache = self.executer("feuille_setlist", {"setlist": str(self.setlist.uuid)})
+        self.assertEqual(feuille_tache.etat, Tache.Etat.TERMINEE, feuille_tache.message)
+        self.assertTrue((self.bibliotheque / "Exports" / "Feuilles" / "vieux.pdf").exists())
+        ancien.refresh_from_db()
+        self.assertNotIn("remplace_par", ancien.resultat)
+
+    def test_feuille_rangee_dans_exports_feuilles(self):
+        # Le bouton « Feuille A4 » : la feuille s'affiche tout de suite et le worker en range une copie.
+        reponse = self.client.post(reverse("web:feuille_setlist", args=[self.setlist.uuid]))
+        self.assertEqual(reponse["Content-Type"], "application/pdf")
+        self.assertTrue(reponse.content.startswith(b"%PDF"))
+        self.client.post(reverse("web:feuille_setlist", args=[self.setlist.uuid]))
+        planifiee = Tache.objects.get(type="feuille_setlist")  # une seule en attente
+        self.assertEqual(planifiee.parametres, {"setlist": str(self.setlist.uuid), "par": self.camille.pk})
+        planifiee.delete()
+        premiere = self.executer("feuille_setlist", {"setlist": str(self.setlist.uuid), "par": self.camille.pk})
+        self.assertEqual(premiere.etat, Tache.Etat.TERMINEE, premiere.message)
+        self.assertEqual(premiere.resultat["chemin"], "Exports/Feuilles/2099-05-01 Concert.pdf")
+        self.assertEqual(len(PdfReader(self.bibliotheque / premiere.resultat["chemin"]).pages), 1)
+        page = self.client.get(reverse("web:setlist", args=[self.setlist.uuid]))
+        self.assertContains(page, "Dernière feuille A4 rangée sur le NAS")
+        self.assertContains(page, reverse("web:telecharger", args=[premiere.pk]))
+        telechargee = self.client.get(reverse("web:telecharger", args=[premiere.pk]))
+        self.assertEqual(telechargee.status_code, 200)
+        # Refaite après un changement : une seule feuille par setlist reste dans Exports/Feuilles/.
+        seconde = self.executer("feuille_setlist", {"setlist": str(self.setlist.uuid), "par": self.camille.pk})
+        restantes = sorted(p.name for p in (self.bibliotheque / "Exports" / "Feuilles").iterdir())
+        self.assertEqual(restantes, ["2099-05-01 Concert (2).pdf"])
+        self.assertEqual(seconde.resultat["remplaces"], [premiere.resultat["chemin"]])
+        # Une autre setlist a sa propre feuille, jamais effacée par celle-ci.
+        autre = enregistrer_setlist({"titre": "Bal", "date": "2099-07-14", "elements": []}, par=self.camille, via="web")
+        self.executer("feuille_setlist", {"setlist": str(autre.uuid)})
+        self.executer("feuille_setlist", {"setlist": str(self.setlist.uuid)})
+        restantes = sorted(p.name for p in (self.bibliotheque / "Exports" / "Feuilles").iterdir())
+        self.assertEqual(restantes, ["2099-05-01 Concert.pdf", "2099-07-14 Bal.pdf"])
+
+    def test_supprimer_export_refuse_ce_qui_n_est_pas_un_export(self):
+        from bibliotheque import fichiers
+
+        for chemin in ("Bibliothèque/Africa/Africa - Clarinette.pdf", "Originaux/2026-12/x.pdf", "Exports/x.pdf",
+                       "Exports/Livrets/sous/x.pdf", "Exports/Livrets/x.txt", "Exports/Livrets/../../Originaux/x.pdf"):
+            with self.subTest(chemin=chemin), self.assertRaises(fichiers.EcritureInterdite):
+                fichiers.supprimer_export(chemin, empreinte="0" * 64)
+        self.assertFalse(fichiers.supprimer_export("Exports/Livrets/absent.pdf", empreinte="0" * 64))
 
     def test_livret_d_une_oeuvre_et_export_annote(self):
         tache = self.executer("livret_setlist", {"oeuvre": str(self.oeuvre.uuid), "utilisateur": self.camille.pk})

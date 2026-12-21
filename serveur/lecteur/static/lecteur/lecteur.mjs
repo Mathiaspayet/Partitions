@@ -5,7 +5,8 @@
  * - geometrie.mjs, navigation.mjs, ordre_lecture.mjs : les règles d'affichage et de navigation,
  *   traduites de bibliotheque/*.py et vérifiées par les mêmes cas que Python et Kotlin (contrats/) ;
  * - rendu.mjs : pdf.js et les thèmes ; annotations.mjs : dessin et toucher des annotations ;
- * - file_envoi.mjs : la file IndexedDB des modifications pas encore acquittées par le serveur.
+ * - file_envoi.mjs : la file IndexedDB des modifications pas encore acquittées par le serveur ;
+ * - selecteur.mjs : le menu « Autres parties » et les partitions reçues (lecture seule).
  *
  * Une partie s'affiche comme une setlist d'un seul morceau : un seul chemin pour les deux pages.
  * Commandes : clavier et pédale (flèches, Page précédente/suivante, espace), zones tactiles
@@ -18,6 +19,7 @@ import { THEMES, couleurFond, estInverse } from "./themes.mjs";
 import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
 import { changementAEnvoyer, enregistrementPour, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
 import { ErreurFichier, Rendu } from "./rendu.mjs";
+import * as S from "./selecteur.mjs";
 
 const config = JSON.parse(document.getElementById("config-lecteur").textContent);
 const moi = config.moi.uuid;
@@ -281,6 +283,7 @@ function annotationLocale(objet) {
 
 /** Lit les annotations d'une partie (une seule lecture à la fois par partie). */
 function chargerAnnotations(info, force = false) {
+  if (info.recue) info.annotationsChargees = true; // partition reçue : jamais d'annotation
   if (info.annotationsChargees && !force) return Promise.resolve();
   if (!info.lectureAnnotations) {
     info.lectureAnnotations = lireAnnotations(info).finally(() => {
@@ -559,38 +562,58 @@ async function preparerPartie() {
   chargerAnnotations(info);
 }
 
+/**
+ * Lit la taille des pages du PDF d'une partie (ou d'une partition reçue) ; en cas d'échec, l'erreur
+ * est gardée dans info.erreur et la partie devient indisponible dans « preparation ».
+ */
+async function lireTailles(info, preparation) {
+  try {
+    info.tailles = await rendu.tailles(info.sha256);
+    if (info.tailles.length !== info.nb_pages) info.nb_pages = info.tailles.length;
+  } catch (erreur) {
+    info.erreur = erreurDe(erreur);
+    if (info.recue) {
+      // Partition reçue illisible : l'élément devient « pas encore rangée » (rien à montrer).
+      delete preparation.recues[info.uuid.slice(S.PREFIXE_RECUE.length)];
+    } else {
+      preparation.parties[info.uuid] = { ...preparation.parties[info.uuid], disponible: false };
+    }
+  }
+}
+
 async function preparerSetlist() {
   const preparation = config.preparation;
-  const aCharger = Object.values(preparation.parties).filter((p) => p.disponible);
+  const recues = Object.values(preparation.recues || {});
+  const aCharger = Object.values(preparation.parties).filter((p) => p.disponible).concat(recues);
   let fait = 0;
-  for (const partie of Object.values(preparation.parties)) etat.parties.set(partie.uuid, nouvelleInfo(partie));
+  for (const partie of Object.values(preparation.parties).concat(recues)) etat.parties.set(partie.uuid, nouvelleInfo(partie));
   majChargement(fait, aCharger.length);
   for (const partie of aCharger) {
     const info = etat.parties.get(partie.uuid);
-    try {
-      info.tailles = await rendu.tailles(info.sha256);
-      if (info.tailles.length !== info.nb_pages) info.nb_pages = info.tailles.length;
-    } catch (erreur) {
-      info.erreur = erreurDe(erreur);
-      preparation.parties[partie.uuid] = { ...preparation.parties[partie.uuid], disponible: false };
-      if (info.erreur.code === "session_expiree") break;
-    }
+    await lireTailles(info, preparation);
+    if (info.erreur && info.erreur.code === "session_expiree") break;
     fait += 1;
     majChargement(fait, aCharger.length);
   }
-  etat.morceaux = N.preparerSetlist(config.setlist.elements, preparation);
-  for (const m of etat.morceaux) {
+  etat.morceaux = morceauxSetlist(preparation);
+  reconstruire();
+  etat.e = etat.setlist.ouvrir();
+  $("chargement").hidden = true;
+}
+
+/** Les morceaux de la setlist (navigation.preparerSetlist), rattachés aux PDF déjà mesurés. */
+function morceauxSetlist(preparation) {
+  const morceaux = S.relierRecues(N.preparerSetlist(config.setlist.elements, preparation), config.setlist.elements, preparation.recues);
+  for (const m of morceaux) {
     const info = infoDe(m);
     if (m.etat === "fichier_manquant" && info && info.erreur) m.motif = texteErreur(info.erreur.code, info.erreur.message);
-    if (m.etat === "partie" && info && info.tailles) {
+    if (N.JOUABLES.includes(m.etat) && info && info.tailles) {
       // Le PDF fait foi pour le nombre de pages (positions hors du PDF ignorées).
       m.positions = m.positions.filter((page) => page < info.tailles.length);
       if (!m.positions.length) m.positions = [0];
     }
   }
-  reconstruire();
-  etat.e = etat.setlist.ouvrir();
-  $("chargement").hidden = true;
+  return morceaux;
 }
 
 function erreurDe(erreur) {
@@ -684,6 +707,8 @@ function afficherMaintenant() {
     $("special-motif").textContent = aff.special.motif || "";
     const m = morceauCourant();
     $("special-note").textContent = m && m.note ? m.note : "";
+    const s = selecteurCourant();
+    $("special-parties").hidden = !s || !S.aDesAutresParties(s.liste, s.actuelle);
     special.hidden = false;
   } else {
     special.hidden = true;
@@ -832,6 +857,7 @@ function majBandeaux(aff) {
     ensuite.hidden = true;
   }
   $("bouton-retour").hidden = !(etat.e && etat.e.retour);
+  majSelecteur();
 }
 
 function dessinerAnnotations() {
@@ -921,6 +947,7 @@ function antiRebond(cle) {
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
   if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.tagName === "SELECT" || cible.isContentEditable)) return;
+  if (cible && cible.closest && cible.closest("dialog[open]")) return; // sommaire ou autres parties ouverts
   if (evenement.altKey || evenement.ctrlKey || evenement.metaKey) return;
   const touche = evenement.key;
   let action = null;
@@ -992,14 +1019,14 @@ scene.addEventListener("pointerdown", (evenement) => {
     enregistrerPreferences();
     majOutils();
   }
-  if (evenement.target.closest(".saisie-texte")) return;
+  if (evenement.target.closest(".saisie-texte, .special button")) return;
   const point = pointDe(evenement);
   if (pointeurDessine(evenement)) {
     evenement.preventDefault();
     if (evenement.pointerType === "pen") styletActif = true;
     if (etat.outil === "texte") return; // la saisie s'ouvre au relâcher
     const affiche = affichePour(point);
-    if (!affiche) return;
+    if (!affiche || !modifiable(affiche.info)) return;
     capturer(scene, evenement.pointerId);
     if (etat.outil === "gomme") {
       gommeActive = { pointeur: evenement.pointerId };
@@ -1199,7 +1226,15 @@ function maintenantIso() {
   return new Date().toISOString();
 }
 
+/** Faux (avec un message) pour une partition reçue : on la lit, sans rien y écrire. */
+function modifiable(info) {
+  if (!info || !info.recue) return true;
+  annoncer("Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page Import pour l'annoter.", 6000);
+  return false;
+}
+
 function creerAnnotation(info, page, type, donnees) {
+  if (!modifiable(info)) return;
   const uuid = nouvelUuid();
   const quand = maintenantIso();
   info.annotations.set(uuid, { uuid, revision: 0, utilisateur: moi, page, type, donnees, enAttente: true });
@@ -1246,7 +1281,7 @@ function gommer(point) {
 
 function ouvrirSaisieTexte(point) {
   const affiche = affichePour(point);
-  if (!affiche) return;
+  if (!affiche || !modifiable(affiche.info)) return;
   fermerSaisieTexte();
   const { morceau, info } = affiche;
   const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
@@ -1302,6 +1337,10 @@ function fermerSaisieTexte() {
 // ---------------------------------------------------------------------------------------------
 
 function modifierPage(info, page, valeurs) {
+  if (!modifiable(info)) {
+    reconstruire(); // la coupure déplacée revient à sa place
+    return;
+  }
   const base = {};
   const serveurPage = info.serveur.pages[page] || {};
   for (const cle of Object.keys(valeurs)) base[cle] = serveurPage[cle] ?? (cle === "rotation" ? 0 : null);
@@ -1530,6 +1569,8 @@ function initialiserInterface() {
     enregistrerPreferences();
     dessinerAnnotations();
   });
+  $("bouton-parties").addEventListener("click", ouvrirParties);
+  $("special-parties").addEventListener("click", ouvrirParties);
   const sommaire = $("bouton-sommaire");
   if (config.mode === "setlist") {
     sommaire.hidden = false;
@@ -1565,6 +1606,88 @@ function ouvrirSommaire() {
     liste.appendChild(element);
   });
   $("sommaire").showModal();
+}
+
+// ---------------------------------------------------------------------------------------------
+// Autres parties de l'œuvre (CDC L10) : Trompette 2 ↔ Grille ↔ Paroles en un geste
+// ---------------------------------------------------------------------------------------------
+
+/** {oeuvre, titre, liste, actuelle} pour le morceau affiché, ou null (pause, texte, partition reçue). */
+function selecteurCourant() {
+  if (config.mode === "partie") {
+    return { oeuvre: config.partie.oeuvre, titre: config.partie.titre, liste: config.autres || [], actuelle: config.partie.uuid };
+  }
+  const m = morceauCourant();
+  if (!m || m.type !== "oeuvre") return null;
+  const element = config.setlist.elements.find((e) => e.cle === m.cle);
+  const liste = element ? (config.preparation.autres || {})[element.oeuvre] : null;
+  return liste ? { oeuvre: element.oeuvre, titre: m.titre, liste, actuelle: m.partie } : null;
+}
+
+function majSelecteur() {
+  const s = selecteurCourant();
+  $("bouton-parties").hidden = !s || !S.aDesAutresParties(s.liste, s.actuelle);
+}
+
+function ouvrirParties() {
+  const s = selecteurCourant();
+  if (!s) return;
+  $("parties-oeuvre").textContent = s.titre || "";
+  const zone = $("parties-liste");
+  zone.replaceChildren();
+  for (const groupe of S.groupesSelecteur(s.liste, s.actuelle)) {
+    const titre = document.createElement("h3");
+    titre.textContent = groupe.titre;
+    const liste = document.createElement("ul");
+    for (const p of groupe.parties) {
+      const element = document.createElement("li");
+      const bouton = document.createElement("button");
+      bouton.type = "button";
+      bouton.textContent = p.libelle;
+      if (p.actuelle) bouton.setAttribute("aria-current", "true");
+      bouton.addEventListener("click", () => {
+        $("parties").close();
+        basculerBarre(false);
+        choisirPartie(s.oeuvre, p.uuid);
+      });
+      element.appendChild(bouton);
+      liste.appendChild(element);
+    }
+    zone.append(titre, liste);
+  }
+  $("parties").showModal();
+}
+
+/**
+ * Affiche une autre partie de l'œuvre : hors setlist, on ouvre sa page (elle a sa propre position
+ * de lecture) ; dans une setlist, elle remplace ma partie pour ce morceau, le temps de la page
+ * (rien n'est enregistré : « ma partie » se change sur la fiche du morceau).
+ */
+async function choisirPartie(oeuvre, uuid) {
+  if (config.mode === "partie") {
+    if (uuid === config.partie.uuid) return;
+    enregistrerLecture();
+    window.location.assign(config.adresses.partie.replace("__UUID__", uuid));
+    return;
+  }
+  const preparation = S.avecAutrePartie(config.preparation, oeuvre, uuid);
+  if (!preparation || !etat.e) return;
+  const cle = etat.e.element;
+  if (!etat.parties.has(uuid)) {
+    const info = nouvelleInfo(preparation.parties[uuid]);
+    etat.parties.set(uuid, info);
+    if (info.disponible) {
+      $("attente").hidden = false;
+      await lireTailles(info, preparation);
+    }
+  }
+  config.preparation = preparation;
+  etat.morceaux = morceauxSetlist(preparation);
+  etat.setlist = null;
+  reconstruire();
+  etat.e = etat.setlist.ouvrir(cle);
+  afficherMaintenant();
+  annoncer(`${preparation.parties[uuid].libelle} : affichée pour ce morceau.`);
 }
 
 // ---------------------------------------------------------------------------------------------

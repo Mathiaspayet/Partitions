@@ -1,26 +1,54 @@
 # Préparer une setlist
 
-Une **setlist** est la liste des morceaux d'un concert ou d'une répétition, dans l'ordre.
+Une **setlist** est la liste des morceaux d'un concert ou d'une répétition, dans l'ordre. Sur la
+tablette, ses pages se suivent comme un seul livre : après la dernière page d'un morceau, la pédale
+affiche le début du suivant, avec **votre** partie.
 
 ## Créer une setlist
 
-1. Ouvrez **Setlists**, puis **Nouvelle setlist**.
-2. Donnez un titre, la formation, la date et le lieu.
-3. Ajoutez les morceaux, une pause (« Entracte ») ou un texte (« Présentation des musiciens »).
+1. Cliquez sur **Setlists**, puis sur **Nouvelle setlist**.
+2. Donnez un titre, la formation, la date, l'heure et le lieu, puis cliquez sur **Créer la setlist**.
+3. Dans **Ajouter**, cherchez chaque morceau et cliquez sur **Ajouter l'œuvre**.
+4. Ajoutez aussi une **Pause** (« Entracte ») ou un **Texte** (« Présentation des musiciens ») :
+   la tablette les montre en grand, sur une page à part.
 
 ## Ranger les morceaux
 
-Faites glisser chaque ligne par sa poignée pour changer l'ordre. Sur chaque morceau, vous pouvez
-écrire une note (« reprise au signe ») et cocher « enchaîner » : la tablette l'affichera.
+- Faites glisser chaque ligne par sa poignée pour changer l'ordre.
+- Sur chaque morceau, cliquez sur **Modifier** pour écrire une **note** (« reprise au signe ») ou
+  cocher **Enchaîner avec le suivant** : la tablette l'affichera en bas de la dernière page.
+
+## Reprendre une ancienne setlist
+
+Le même programme revient d'une année sur l'autre ? Ouvrez l'ancienne setlist, cliquez sur
+**Dupliquer**, choisissez le nouveau titre et la nouvelle date. La copie garde les morceaux, les
+pauses, les notes et l'ordre. L'ancienne ne change pas.
 
 ## Vérifier avant le concert
 
-La page montre, pour chacun de vous deux, la partie trouvée pour chaque morceau et ce qui manque.
-Elle donne aussi la durée totale, et l'état de chaque tablette : « prête » ou « 2 fichiers manquants ».
+La page de la setlist montre, pour chacun de vous deux, la partie trouvée pour chaque morceau et ce
+qui manque. Elle donne la durée totale et la durée cumulée, et l'état de chaque tablette : « prête »
+ou « 2 fichiers manquants ».
+
 Pendant les 7 jours qui précèdent la date, le tableau de bord vous prévient s'il manque une partie.
 
 ## Sur papier ou sur iPad
 
-- **Feuille de setlist** : une page A4 en gros caractères, à poser au sol ou sur le pupitre.
+- **Feuille A4** : la liste des morceaux en gros caractères, à poser au sol ou sur le pupitre. Elle
+  s'ouvre dans un nouvel onglet, prête à imprimer, et une copie est rangée sur le NAS dans
+  **Exports/Feuilles**.
 - **Livret** : un seul PDF avec toutes vos parties dans l'ordre, un sommaire et vos annotations.
   Voir [Sur iPad, iPhone ou ordinateur](ipad.md).
+
+Quand vous fabriquez une nouvelle feuille ou un nouveau livret, l'ancien exemplaire est retiré du
+NAS pour ne pas s'accumuler (sauf si vous l'avez modifié vous-même).
+
+## Sur la tablette
+
+Ouvrez la setlist avant de partir, en Wi-Fi : une ligne dit « Prête hors ligne » ou « N problèmes ».
+Le bouton **Tout télécharger maintenant** récupère ce qui manque. Une setlist de concert datée du jour
+vous propose d'entrer en [mode scène](scene.md).
+
+En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Si vous la
+modifiez tous les deux le même soir, rien n'est perdu : une des deux versions devient une setlist
+« (version de <tablette>) ».

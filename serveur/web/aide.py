@@ -23,8 +23,12 @@ SUJETS = (
     ("formations", "Formations et pupitres"),
     ("setlists", "Préparer une setlist"),
     ("tablettes", "Relier une tablette"),
+    ("reglages-tablette", "Régler la tablette"),
+    ("liseuse", "Sur une liseuse (e-ink)"),
+    ("annotations", "Annoter une partition"),
     ("pedale", "Utiliser une pédale tourne-page"),
     ("scene", "Le mode scène"),
+    ("mise-a-jour", "Mettre à jour l'appli"),
     ("tablette-cassee", "Tablette perdue ou cassée"),
     ("ipad", "Sur iPad, iPhone ou ordinateur"),
     ("sauvegardes", "Sauvegardes"),
@@ -38,7 +42,7 @@ def dossier():
 
 
 def sujets():
-    """[{"slug", "titre", "existe"}] des 12 sujets."""
+    """[{"slug", "titre", "existe"}] des sujets, dans l'ordre de la page d'aide."""
     return [{"slug": slug, "titre": titre, "existe": (dossier() / f"{slug}.md").is_file()} for slug, titre in SUJETS]
 
 
@@ -109,6 +113,7 @@ def en_ligne(texte):
 def rendre(texte):
     """(titre du premier « # », HTML du reste)."""
     titre, html, paragraphe, liste, citation = "", [], [], None, []
+    debut_liste = 1
 
     def fermer_paragraphe():
         if paragraphe:
@@ -119,7 +124,9 @@ def rendre(texte):
         nonlocal liste
         if liste:
             balise, elements = liste
-            html.append(f"<{balise}>" + "".join(f"<li>{en_ligne(e)}</li>" for e in elements) + f"</{balise}>")
+            # Une liste numérotée qui reprend après un paragraphe (« 4. … ») garde son numéro.
+            ouverture = f'<ol start="{debut_liste}">' if balise == "ol" and debut_liste != 1 else f"<{balise}>"
+            html.append(ouverture + "".join(f"<li>{en_ligne(e)}</li>" for e in elements) + f"</{balise}>")
         liste = None
 
     def fermer_citation():
@@ -139,7 +146,7 @@ def rendre(texte):
             continue
         entete = re.match(r"^(#{1,4})\s+(.*)$", ligne)
         puce = re.match(r"^[-*]\s+(.*)$", ligne)
-        numero = re.match(r"^\d+[.)]\s+(.*)$", ligne)
+        numero = re.match(r"^\d{1,3}[.)]\s+(.*)$", ligne)
         if entete:
             fermer_tout()
             niveau = len(entete.group(1))
@@ -155,6 +162,7 @@ def rendre(texte):
             if liste is None or liste[0] != balise:
                 fermer_liste()
                 liste = (balise, [])
+                debut_liste = int(re.match(r"^\d+", ligne).group()) if numero else 1
             liste[1].append((puce or numero).group(1))
         elif ligne.startswith(">"):
             fermer_paragraphe()

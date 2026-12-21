@@ -114,6 +114,11 @@
   object-fit: cover;
   object-position: top;
 }
+.ordre-partie {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
 .corps-partie {
   flex: 1;
   min-width: 0;
@@ -233,7 +238,7 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .liste-setlist .principal { flex: 1; min-width: 0; }
 .liste-setlist .numero,
 .liste-setlist .poignee { margin-top: 0.3rem; }
-.liste-setlist .vide-numero { background: transparent; color: var(--discret); }
+.liste-setlist .sans-numero { display: inline-flex; justify-content: flex-end; color: var(--discret); }
 .liste-setlist > li.element-pause,
 .liste-setlist > li.element-texte { background: var(--surface-2); }
 .texte-element { font-style: italic; font-weight: 500; }
@@ -329,3 +334,24 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 }
 .colonne-principale > .section { margin-top: 0; }
 .colonne-laterale .bouton { white-space: normal; text-align: left; }
+
+/* Fiche d'une œuvre : « Reprendre mes annotations de l'ancienne version » (CDC B2). */
+.reprendre-annotations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin: 0.6rem 0;
+}
+
+.reprendre-annotations p {
+  margin: 0;
+}
+
+/* Le bouton est long : il passe à la ligne plutôt que de dépasser de la carte. */
+.reprendre-annotations .bouton {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding-block: 0.45rem;
+}

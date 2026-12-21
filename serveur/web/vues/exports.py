@@ -1,5 +1,6 @@
 """
-Livrets (web:livret, web:livret_oeuvre) et export annoté (web:exporter_annote), §8.3.
+Livrets (web:livret, web:livret_oeuvre), export annoté (web:exporter_annote) et téléchargement des
+PDF rangés dans Exports/ (web:telecharger, aussi pour la feuille de setlist), §8.3.
 
 Le PDF est fabriqué par le worker (tâches livret_setlist et exporter_annote), le seul à écrire
 dans la bibliothèque ; la page suit la tâche (htmx) puis propose le téléchargement (web:telecharger).
@@ -35,6 +36,7 @@ def _taches(type_tache, cle, valeur, utilisateur):
         chemin = (tache.resultat or {}).get("chemin") if isinstance(tache.resultat, dict) else None
         tache.chemin = chemin
         tache.nom_fichier = Path(chemin).name if chemin else ""
+        tache.remplace = bool(isinstance(tache.resultat, dict) and tache.resultat.get("remplace_par"))
     return resultat
 
 
@@ -109,7 +111,9 @@ def exporter_annote(request, uuid):
 @require_GET
 def telecharger(request, pk):
     """Le PDF fabriqué par une tâche de livret ou d'export (seulement sous Exports/)."""
-    tache = get_object_or_404(Tache, pk=pk, type__in=("livret_setlist", "exporter_annote"), etat=Tache.Etat.TERMINEE)
+    tache = get_object_or_404(
+        Tache, pk=pk, type__in=("livret_setlist", "exporter_annote", "feuille_setlist"), etat=Tache.Etat.TERMINEE
+    )
     chemin = (tache.resultat or {}).get("chemin") if isinstance(tache.resultat, dict) else None
     if not chemin or not str(chemin).startswith("Exports/"):
         raise Http404("Fichier inconnu.")
@@ -119,5 +123,7 @@ def telecharger(request, pk):
         raise Http404("Fichier inconnu.") from refus
     racine = Path(settings.PARTITIONS_BIBLIOTHEQUE).resolve()
     if not absolu.resolve().is_relative_to(racine) or not absolu.is_file():
+        if (tache.resultat or {}).get("remplace_par"):
+            raise Http404("Ce PDF a été remplacé par un plus récent : téléchargez le dernier de la liste.")
         raise Http404("Ce fichier n'est plus sur le NAS : fabriquez-le à nouveau.")
     return FileResponse(open(absolu, "rb"), as_attachment=True, filename=absolu.name, content_type="application/pdf")

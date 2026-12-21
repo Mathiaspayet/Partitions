@@ -7,6 +7,8 @@
   <div>
     <h1>Tablettes</h1>
     <p class="sous-titre">Les tablettes reliées au NAS reçoivent vos partitions et les gardent pour jouer sans réseau.</p>
+    {% if adresse_installation %}<p class="discret petit sans-marge">Pour installer l'appli, ouvrez <code>{{ adresse_installation }}</code>
+      dans le navigateur de la tablette, à la maison : la page s'ouvre sans se connecter.</p>{% endif %}
   </div>
   <div class="actions">
     <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette</a>
@@ -26,6 +28,9 @@
   </div>
 </div>
 {% else %}
+<p class="discret petit">Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes, par exemple
+   pour une tablette perdue. C'est noté dans l'<a href="{% url 'web:historique' %}">historique</a> avec le nom de
+   la personne qui l'a fait.</p>
 <div class="grille deux section liste-tablettes">
   {% for resume in resumes %}{% with appareil=resume.appareil %}
   <section class="carte tablette" aria-labelledby="tablette-{{ appareil.uuid }}">

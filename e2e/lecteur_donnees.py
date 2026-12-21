@@ -11,6 +11,9 @@ Les identifiants fixes viennent de lecteur-donnees.json (lus aussi par les tests
 - « Tailles mélangées » : contrats/pdf/tailles-mixtes.pdf (échelle commune, page tournée).
 - « Pièce en tacet » : Camille ne la joue pas (choix « tacet »).
 - Une setlist : Marche d'essai (→ enchaîner), Pièce en tacet, Entracte, texte, Tailles mélangées.
+- « Tailles mélangées » a aussi une grille (sélecteur « Autres parties ») ; une partition reçue
+  d'une tablette, pas encore rangée (PDF dans Originaux/), est l'élément « fichier » d'une seconde
+  setlist (« Tailles mélangées » puis la partition reçue).
 """
 import json
 import os
@@ -32,6 +35,7 @@ from django.contrib.auth import get_user_model  # noqa: E402
 from django.db import transaction  # noqa: E402
 
 from bibliotheque import echanges, fichiers  # noqa: E402
+from importation.models import Import  # noqa: E402
 from bibliotheque.models import (  # noqa: E402
     ChoixPartie,
     Ensemble,
@@ -137,6 +141,47 @@ def main():
                 {"cle": "e3", "type": "pause", "texte": "Entracte"},
                 {"cle": "e4", "type": "texte", "texte": "Présentation des musiciens"},
                 {"cle": "e5", "type": "oeuvre", "oeuvre": DONNEES["oeuvre_mixte"], "note": "Reprise au signe"},
+            ],
+        ).save()
+
+    # Une grille pour « Tailles mélangées » (autre partie proposée par le sélecteur).
+    fichier_grille = ranger_pdf(None, "Tailles mélangées", "", "Grille")
+    with transaction.atomic():
+        Partie(
+            uuid=uuid.UUID(DONNEES["partie_grille"]),
+            oeuvre=oeuvre_mixte,
+            fichier=fichier_grille,
+            type=Partie.Type.GRILLE,
+            libelle="Grille",
+            ordre=1,
+            pages=[{"rotation": 0} for _ in range(fichier_grille.nb_pages)],
+        ).save()
+
+    # Une partition reçue d'une tablette, pas encore rangée : son PDF est dans Originaux/.
+    chemin_recu = fichiers.ecrire_nouveau("Originaux/Essais/Scan du concert.pdf", (CONTRATS / "pdf" / "reperes.pdf").read_bytes())
+    import pypdfium2 as pdfium
+
+    document = pdfium.PdfDocument(str(fichiers.chemin_absolu(chemin_recu)))
+    pages_recues = len(document)
+    document.close()
+    Import.objects.create(
+        uuid=uuid.UUID(DONNEES["import_recu"]),
+        utilisateur=moi,
+        source=Import.Source.APPLI,
+        nom_origine="Scan du concert.pdf",
+        chemin_pdf=chemin_recu,
+        nb_pages=pages_recues,
+    )
+    with transaction.atomic():
+        Setlist(
+            uuid=uuid.UUID(DONNEES["setlist_recue"]),
+            titre="Répétition avec une partition reçue",
+            ensemble=harmonie,
+            type=Setlist.Type.REPETITION,
+            proprietaire=moi,
+            elements=[
+                {"cle": "r1", "type": "oeuvre", "oeuvre": DONNEES["oeuvre_mixte"], "note": ""},
+                {"cle": "r2", "type": "fichier", "import": DONNEES["import_recu"], "titre": "Scan du concert"},
             ],
         ).save()
 

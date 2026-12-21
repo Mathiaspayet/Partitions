@@ -93,7 +93,7 @@ def sous_ensemble(attendu, obtenu):
         return (
             isinstance(obtenu, list)
             and len(attendu) == len(obtenu)
-            and all(sous_ensemble(a, o) for a, o in zip(attendu, obtenu))
+            and all(sous_ensemble(a, o) for a, o in zip(attendu, obtenu, strict=True))
         )
     return attendu == obtenu and type(attendu) is type(obtenu)
 
@@ -744,7 +744,7 @@ class Banc:
         resultats = reponse["resultats"]
         if "resultats" in attendu:
             self.cas.assertEqual(len(resultats), len(attendu["resultats"]), resultats)
-            for obtenu, voulu in zip(resultats, attendu["resultats"]):
+            for obtenu, voulu in zip(resultats, attendu["resultats"], strict=True):
                 self.verifier_resultat(obtenu, voulu, avant)
         if "decalage_horloge_s" in attendu:
             appareil.refresh_from_db()

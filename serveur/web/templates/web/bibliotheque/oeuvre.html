@@ -50,6 +50,14 @@
           <a class="bouton secondaire petit" href="{% url 'lecteur:partie' partie.uuid %}">{% icone "lire" 18 %}Lire</a>
           <a class="bouton discret petit" href="{% url 'web:exporter_annote' partie.uuid %}">{% icone "imprimer" 18 %}Export annoté</a>
           <a class="bouton discret petit" href="{% url 'web:partie_remplacer' partie.uuid %}">{% icone "televerser" 18 %}Remplacer le PDF</a>
+          {% if parties|length > 1 %}
+          <span class="ordre-partie">
+            <form method="post" class="en-ligne">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="monter">
+              <button type="submit" class="bouton-icone" title="Placer avant"{% if forloop.first %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Placer avant" classe="retourne" %}</button></form>
+            <form method="post" class="en-ligne">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="descendre">
+              <button type="submit" class="bouton-icone" title="Placer après"{% if forloop.last %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Placer après" %}</button></form>
+          </span>
+          {% endif %}
         </div>
         <details class="aide-repliable"{% if partie_ouverte == partie.pk %} open{% endif %}>
           <summary>Modifier cette partie</summary>
@@ -63,6 +71,13 @@
             <button type="submit" class="bouton discret petit texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
           </form>
         </details>
+        {% if partie.a_reprendre %}
+        <form method="post" class="reprendre-annotations">{% csrf_token %}
+          <input type="hidden" name="action" value="reprendre_annotations"><input type="hidden" name="partie" value="{{ partie.uuid }}">
+          <p class="discret">Vous aviez {{ partie.a_reprendre }} annotation{{ partie.a_reprendre|pluralize }} sur la version précédente.</p>
+          <button type="submit" class="bouton secondaire petit">{% icone "modifier" 18 %}{% if partie.a_reprendre == 1 %}Reprendre mon annotation{% else %}Reprendre mes {{ partie.a_reprendre }} annotations{% endif %} de l'ancienne version</button>
+        </form>
+        {% endif %}
         {% if partie.anciennes %}
         <details class="aide-repliable">
           <summary>Versions précédentes ({{ partie.anciennes|length }})</summary>

@@ -109,7 +109,10 @@ class NomsReservesTests(TestCase):
                 continue
             with self.subTest(nom=nom):
                 adresse = reverse(nom, args=arguments)
-                self.assertRedirects(self.client.get(adresse), f"{connexion}?next={adresse}")
+                # Vu d'Internet (à travers le proxy inversé) : la page d'installation de l'appli, ouverte
+                # sans compte depuis la maison seulement (§8.1), demande elle aussi la connexion.
+                reponse = self.client.get(adresse, HTTP_X_FORWARDED_FOR="203.0.113.7")
+                self.assertRedirects(reponse, f"{connexion}?next={adresse}")
 
 
 class PagesDuSocleTests(TestCase):

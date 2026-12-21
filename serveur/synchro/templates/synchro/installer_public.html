@@ -1,0 +1,28 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Installer l'appli{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block classe_contenu %}accueil-connexion{% endblock %}
+{% block contenu %}
+<div class="carte installer-public">
+  {% include "comptes/_blason.html" with devise="L'appli des tablettes et des liseuses Android." %}
+  <h1 class="petit-titre">Installer l'appli Partitions</h1>
+  {% if apk %}
+  <ol class="etapes">
+    <li><span class="repere" aria-hidden="true">1</span><div class="principal"><span class="titre">Touchez « Télécharger l'appli »</span></div></li>
+    <li><span class="repere" aria-hidden="true">2</span><div class="principal"><span class="titre">Ouvrez le fichier téléchargé</span>
+      <span class="meta">Android demande d'autoriser l'installation depuis le navigateur : acceptez, une seule fois.</span></div></li>
+    <li><span class="repere" aria-hidden="true">3</span><div class="principal"><span class="titre">Ouvrez Partitions et reliez la tablette</span>
+      <span class="meta">Sur l'ordinateur, ouvrez la page Tablettes, puis « Ajouter une tablette » : un code s'affiche, tapez-le sur la tablette.</span></div></li>
+  </ol>
+  <a class="bouton large marge-haut" href="{% url 'synchro:telecharger_appli' %}" download>{% icone "telecharger" %}Télécharger l'appli ({{ apk.taille|taille_lisible }})</a>
+  <p class="petit discret">Version {{ apk.version_nom }} (n° {{ apk.version_code }}).
+    Empreinte SHA-256 : <code class="empreinte">{{ apk.sha256 }}</code></p>
+  {% else %}
+  <div class="alerte attention">{% icone "attention" %}<p class="sans-marge"><strong>L'appli n'est pas encore disponible sur ce NAS.</strong>
+    Elle arrive avec la prochaine mise à jour du serveur : réessayez plus tard.</p></div>
+  {% endif %}
+  <p class="petit discret marge-haut">Cette page ne s'ouvre qu'à la maison, sur le réseau du NAS. Elle ne donne accès à rien d'autre :
+    pour le reste du site, <a href="{% url 'comptes:connexion' %}">connectez-vous</a>.</p>
+</div>
+{% endblock %}

@@ -18,6 +18,7 @@ Règles (les mêmes sur la tablette et dans le lecteur web) :
 - lien : jamais dessiné (c'est un outil de navigation, pas de l'encre).
 """
 import functools
+import itertools
 import re
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def dessiner_trait(canvas, donnees, largeur, hauteur, *, surligneur=False):
         canvas.drawPath(chemin, stroke=1, fill=0)
     else:
         # Opaque : un segment par paire de points, à la largeur de sa pression moyenne.
-        for (a, b), (pa, pb) in zip(zip(coords, coords[1:]), zip(pressions, pressions[1:])):
+        for (a, b), (pa, pb) in zip(itertools.pairwise(coords), itertools.pairwise(pressions), strict=True):
             pression = None if pa is None and pb is None else ((1.0 if pa is None else float(pa)) + (1.0 if pb is None else float(pb))) / 2
             canvas.setLineWidth(geometrie.largeur_trait(epaisseur, pression, largeur))
             canvas.line(a[0], a[1], b[0], b[1])

@@ -140,7 +140,7 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   Exports/
     Annotés/<Titre> - <Libellé> - <compte>.pdf    PDF annotés (A4)
     Livrets/<date> <titre> - <compte>.pdf
-    Feuilles/                 réservé (la feuille de setlist est fabriquée à la demande, §8.3)
+    Feuilles/<date> <titre>.pdf                    feuilles de setlist (tâche feuille_setlist, §8.3)
   Corbeille/                  fichiers des parties dont la corbeille a été vidée (jamais effacés)
   index-bibliotheque.csv
 ```
@@ -260,10 +260,19 @@ la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
-essais d'appairage (`EssaiAppairage`) de plus d'un jour. Rien d'autre, et jamais sous `Originaux/`, `Bibliothèque/`, `Exports/` ou `Corbeille/`.
+essais d'appairage (`EssaiAppairage`) de plus d'un jour ; (f) un dossier de `Bibliothèque/` resté
+**vide** après un rangement (tâche `renommer_fichiers`, §10.1), puis ses parents devenus vides, jamais
+`Bibliothèque/` elle-même (`os.rmdir` refuse un dossier qui contient quoi que ce soit, même un fichier
+caché ou un `@eaDir`) ; (g) un PDF de `Exports/Livrets/`, `Exports/Annotés/` ou `Exports/Feuilles/`
+remplacé par une fabrication plus récente du **même document** (même type, même objet, même compte,
+même choix d'annotations), seulement si son SHA-256 est encore celui noté par la tâche qui l'a
+fabriqué : un export modifié, renommé ou déposé à la main n'est jamais effacé. Rien d'autre, et jamais
+sous `Originaux/` ni `Corbeille/` ; sous `Bibliothèque/` et `Exports/`, seulement (f) et (g).
 Fonctions : (a) `supprimer_sauvegarde(chemin)`, (b) `supprimer_technique(chemin)`,
 (c) `supprimer_arrivee(chemin, *, empreinte_verifiee)` (exige le SHA-256 de la copie),
-(d) `supprimer_partiels(racine)`. Un test vérifie sur le code (arbre syntaxique) qu'aucun autre module
+(d) `supprimer_partiels(racine)`, (f) `retirer_dossier_vide(dossier_rel)`,
+(g) `supprimer_export(chemin_rel, *, empreinte)` (appelée par `web/exports.retirer_exports_remplaces`
+après une fabrication réussie). Un test vérifie sur le code (arbre syntaxique) qu'aucun autre module
 n'appelle `os.unlink`, `os.remove`, `os.rmdir`, `shutil.rmtree`, `os.replace`, `os.rename` ni
 `shutil.move` ; seul `miniatures.py` remplace un JPEG dans le cache (§3.6 b).
 
@@ -410,7 +419,13 @@ d'import « nouvelle version de… » (`remplace` dans un segment, §5.2), crée
 avec les mêmes champs ; `pages` et `ordre_lecture` sont recopiés si le nombre de pages est le même,
 remis à zéro sinon. L'ancienne reçoit `remplacee_par`, et les `ChoixPartie` qui la visaient sont
 redirigés vers la nouvelle. Une partie remplacée est exclue de la correspondance (§7) ; elle reste
-lisible dans « Anciennes versions » avec ses annotations.
+lisible dans « Anciennes versions » avec ses annotations. Les annotations ne passent pas toutes seules
+d'une version à l'autre (la mise en page peut avoir changé) : la fiche de l'œuvre propose à chaque
+compte « Reprendre mes N annotations de l'ancienne version » tant qu'il n'a rien annoté sur la nouvelle
+(`bibliotheque/parties.reprendre_annotations`, §9) ; ses annotations sont **copiées** (nouveaux uuid,
+par `echanges.appliquer_changements`, donc avec révision et historique), celles d'une page qui
+n'existe plus restent seulement sur l'ancienne version. L'appli Android propose la même reprise ; elle
+ne doit pas la proposer quand la nouvelle version porte déjà des annotations du compte (sinon doublons).
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -1067,7 +1082,11 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   chiffres est refusé ; port de 1 à 65535 ; jamais d'IPv6 ni de boucle locale en `http`. Une adresse
   tapée à la main est d'abord normalisée (`http://` ajouté s'il manque, schéma et hôte en minuscules,
   `/` final retiré). Vecteurs dans `contrats/adresses.json` ; le serveur valide `PARTITIONS_ADRESSES` au
-  démarrage avec les mêmes cas.
+  démarrage avec les mêmes cas (`synchro/services.signaler_adresses`, appelé par `config/wsgi.py`) :
+  chaque adresse refusée est écrite au journal du conteneur avec ce qu'il faut corriger, puis la liste
+  retenue ; la page État (`exploitation:etat`, section « Adresses de l'appli ») montre le même bilan
+  (`bilan_adresses()`), avec une alerte si aucune adresse n'est valable hors poste de développement.
+  Une adresse refusée est ignorée (jamais dans le QR ni dans `GET /moi`), l'appli démarre quand même.
 - **Preuve d'identité** : avant d'envoyer le jeton à une adresse `http://`, la tablette appelle
   `POST /api/v1/identite` avec un défi aléatoire (32 octets en base64 standard : 44 caractères dont un
   `=` final) et compare, en temps constant, la preuve à son propre calcul : HMAC-SHA256 avec pour clé
@@ -1075,6 +1094,13 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   message les 32 octets du défi décodé, rendu en hexadécimal minuscule. Sans concordance, l'adresse est
   ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
   adresse.
+- **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
+  tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
+  n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
+  être coupée par l'autre personne). Chaque action est tracée dans l'historique (`revoquer`,
+  `modifier`) au nom de qui l'a faite ; quand ce n'est pas le compte de la tablette, le résumé le dit
+  (« Tablette « X » de A déconnectée du NAS par B ») et `details.proprietaire` nomme le compte de la
+  tablette. Une révocation n'efface rien sur la tablette (§12.3).
 
 ### 6.7 Compatibilité des versions
 
@@ -1176,8 +1202,8 @@ Noms réservés (chaque module implémente les siens) :
   utilisateur), `web:livret_oeuvre` (uuid œuvre, uuid utilisateur), `web:exporter_annote` (uuid partie),
   `web:feuille_setlist` (uuid), `web:manquants`, `web:reglages`, `web:corbeille`,
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
-  `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist` ou
-  `exporter_annote` terminée, seulement sous `Exports/`) ;
+  `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
+  `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -1190,7 +1216,12 @@ Noms réservés (chaque module implémente les siens) :
 - `synchro:tablettes`, `synchro:ajouter_tablette`, `synchro:revoquer` (uuid), `synchro:installer_appli` ;
   ajoutés par le module synchro : `synchro:etat_code` (`ajouter/etat/`, fragment htmx du suivi de
   l'appairage), `synchro:renommer` (uuid, POST), `synchro:telecharger_appli` (`installer/partitions.apk`,
-  l'APK pour la première installation, avec la session) ;
+  l'APK pour la première installation). `synchro:installer_appli` et `synchro:telecharger_appli` sont
+  **les seules pages ouvertes sans connexion**, et seulement depuis le réseau de la maison
+  (`comptes/reseau.est_reseau_local`) : la tablette neuve télécharge l'APK sans avoir de compte sur le
+  NAS ; la page publique ne montre que le bouton de téléchargement et les étapes d'installation (ni
+  tablettes, ni code, ni lien vers le reste). Depuis Internet, sans session : page de connexion,
+  comme partout ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
   `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
@@ -1231,9 +1262,13 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
   422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
   JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
-- **Aide intégrée** : source unique `aide/*.md` (sujets : demarrer, importer, verifier, formations,
-  setlists, tablettes, pedale, scene, tablette-cassee, ipad, sauvegardes, probleme), servie par
-  `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne).
+- **Aide intégrée** : source unique `aide/*.md` (16 sujets, dans cet ordre : demarrer, importer,
+  verifier, formations, setlists, tablettes, reglages-tablette, liseuse, annotations, pedale, scene,
+  mise-a-jour, tablette-cassee, ipad, sauvegardes, probleme ; liste `web/aide.SUJETS`, un test vérifie
+  qu'aucun fichier n'est oublié et que les liens entre sujets mènent quelque part), servie par
+  `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne). Markdown restreint : titres,
+  paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
+  paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
 - **Composants communs** (socle) : la page `/aide/styles/` montre chaque composant avec ses classes
   (`.bouton`, `.carte`, `.liste`, `.badge`, `.alerte`, `.vide`, `.tableau`, `dialog.dialogue`,
   `.zone-depot`, `.grille-miniatures`…). Icônes : `{% icone "nom" taille titre="…" %}` (disponible
@@ -1261,6 +1296,16 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre ; pour chacun des deux comptes, la partie
   trouvée (§7.2) de chaque élément et les manques ; l'état de chaque tablette (« prête » ou « N fichiers
   manquants », d'après `Appareil.etat`) ; durée totale et durée cumulée (somme des `duree_secondes`).
+  Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
+  « Dupliquer » (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
+  saisie) : nouvelle setlist avec les mêmes éléments, mêmes type, heure, lieu et notes, même formation si elle
+  n'est pas à la corbeille, par `setlists.enregistrer_setlist`.
+- **Fiche d'une œuvre** (`web:oeuvre`) : l'ordre des parties (champ `Partie.ordre`) se change par les
+  boutons « monter »/« descendre » (`POST action=deplacer_partie`, `partie`, `sens`) ou par
+  glisser-déposer (`POST action=ordre_parties`, liste `ordre` des uuid) ; seules les parties dont le
+  rang change sont réécrites (`ecritures.modifier`), et le rangement des fichiers est planifié si un
+  fichier partagé change de « première partie » (§10.1). `POST action=reprendre_annotations` (`partie`)
+  : voir §4.1.
 - **Livret** (`web:livret`, tâche `livret_setlist`) : pour un compte, dans l'ordre de la setlist : une
   page sommaire (avec liens), puis la partie trouvée de chaque élément, avec la rotation appliquée mais
   pas le rognage, et ses annotations (case cochée par défaut ; liens de saut exclus). Dans la marge haute
@@ -1273,8 +1318,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   fabrications (rechargées par htmx tant qu'une tâche avance) ; `POST` planifie la tâche (priorité 3,
   pas de doublon tant qu'une tâche du même objet et du même compte attend). Paramètres :
   `livret_setlist` `{"setlist"|"oeuvre": uuid, "utilisateur": pk, "annotations": bool, "par": pk}`,
-  `exporter_annote` `{"partie": uuid, "utilisateur": pk, "par": pk}` ; résultat
-  `{"chemin": "Exports/…", "resume": "…"}`, écrit par `fichiers.ecrire_nouveau` (jamais d'écrasement).
+  `exporter_annote` `{"partie": uuid, "utilisateur": pk, "par": pk}`, `feuille_setlist`
+  `{"setlist": uuid, "par": pk}` ; résultat `{"chemin": "Exports/…", "resume": "…", "sha256": "…"}`,
+  écrit par `fichiers.ecrire_nouveau` (jamais d'écrasement : « (2) » si le nom est pris).
+  **Les exports ne s'empilent pas** : après une fabrication réussie, `web/exports.retirer_exports_remplaces`
+  efface les fabrications précédentes du **même document** (`cle_document` : même type, même setlist ou
+  œuvre ou partie, même compte, même choix d'annotations), seulement si leur fichier a encore le SHA-256
+  noté dans leur tâche (§3.6 g) ; un export modifié, renommé ou déplacé à la main reste. La liste des
+  « dernières fabrications » ne montre que les fichiers encore présents.
   Mise en page (`web/pdf/`) : chaque page copiée sans perte (`merge_transformed_page` de pypdf, liens
   et annotations PDF d'origine retirés), dans l'ordre naturel des pages, rotation appliquée, mise à
   l'échelle dans une feuille A4 portrait (paysage si la page tournée est plus large que haute) ; les
@@ -1283,9 +1334,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   son texte. **Export annoté** : même mise en page pour une seule partie, sans sommaire, dans
   `Exports/Annotés/`.
 - **Feuille de setlist** (`web:feuille_setlist`) : une seule page A4, police d'au moins 24 pt : n°,
-  titre, tonalité, tempo, durée, « → enchaîner », notes. Fabriquée à la demande et envoyée au
-  navigateur (rien n'est écrit sur le NAS) ; une longue setlist passe sur deux colonnes, puis une ligne
-  par morceau, sans descendre sous 24 pt (au-delà : « … et N de plus »).
+  titre, tonalité, tempo, durée, « → enchaîner », notes. En `GET`, fabriquée à la demande et envoyée
+  au navigateur (rien n'est écrit sur le NAS) ; en `POST` (bouton « Feuille A4 » de la page de la
+  setlist, ouvert dans un nouvel onglet), elle est montrée de même et la tâche `feuille_setlist`
+  (priorité 3, pas de doublon en attente) en range une copie dans `Exports/Feuilles/<date> <titre>.pdf`
+  (date de la setlist, sinon du jour ; la même pour les deux comptes) ; la page de la setlist donne le
+  lien de la dernière (`web:telecharger`). Une
+  longue setlist passe sur deux colonnes, puis une ligne par morceau, sans descendre sous 24 pt
+  (au-delà : « … et N de plus »).
 - **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
   étiquettes, sans accents), filtres formation, statut au répertoire, instrument, genre, « où j'ai une
   partie », favoris, corbeille exclue ; tris titre, compositeur, derniers ajouts, durée ; 48 œuvres par
@@ -1334,7 +1390,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   affiche le nombre. Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
   seule »).
 - PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
-  `/fichiers/<sha256>/pages/<n>.jpg`.
+  `/fichiers/<sha256>/pages/<n>.jpg` ; PDF d'affichage d'une partition reçue (élément `fichier` d'une
+  setlist) : `/fichiers/imports/<uuid de l'Import>.pdf` (`fichiers:import_pdf`, session, `Range`).
 
 Précisions (module lecteur) :
 - **Adresses** : `lecteur:partie` et `lecteur:setlist` (session ; sinon redirection vers la
@@ -1343,7 +1400,10 @@ Précisions (module lecteur) :
   `{"symboles": {nom: [chemins SVG « d »]}}` lus dans `contrats/symboles/`) et `lecteur:police`
   (`contrats/polices/NotoSans-Regular.ttf`) ; `fichiers:pdf` et `fichiers:miniature`
   (`?largeur=200|400|800|1600`, 400 par défaut ; autre largeur 400, page absente 404, fichier absent
-  du disque 503 `fichier_indisponible`). La page est autonome (pas le gabarit de base, plein écran) ;
+  du disque 503 `fichier_indisponible`) ; `fichiers:import_pdf` (le PDF d'affichage de l'Import, celui
+  que la tablette a envoyé ou fabriqué, §6.7 ; 404 `fichier_introuvable` si l'import est inconnu ou
+  si son PDF n'est pas, ou plus, sur le disque ; lu par `bibliotheque/fichiers.chemin_absolu`, donc
+  jamais hors de la bibliothèque). La page est autonome (pas le gabarit de base, plein écran) ;
   sa configuration (parties, position de lecture, comptes, adresses, erreurs du contrat) est écrite en
   JSON dans `<script id="config-lecteur">`.
 - **`GET /lecteur/api/annotations?partie=<uuid>`** → `{"partie", "revision", "objets"}` : les
@@ -1355,7 +1415,8 @@ Précisions (module lecteur) :
 - **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
   `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
   `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
-  `annotations.mjs`, `file_envoi.mjs`, `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  `annotations.mjs`, `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre partie, partitions reçues :
+  fonctions pures testées), `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
   (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
   Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
   `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
@@ -1394,9 +1455,19 @@ Précisions (module lecteur) :
   la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
   partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
   titre du morceau s'y ajoute 4 s à chaque changement. L'écran reste allumé par l'API Wake Lock
-  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist devient la page
-  « Partition reçue sur une autre tablette, pas encore rangée » (le web ne lit pas les imports en
-  attente).
+  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist affiche le PDF
+  d'affichage de l'import (`fichiers:import_pdf`, clé `import:<uuid>` dans la configuration
+  `recues`), **en lecture seule** : pas d'annotation ni de rotation tant qu'il n'est pas rangé (les
+  outils l'annoncent : « Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page
+  Import pour l'annoter. »). Une fois l'import rangé, l'élément devient une œuvre (§5.4) et se lit
+  comme les autres ; si le PDF de l'import manque, la page « Partition reçue sur une autre tablette, pas
+  encore rangée » reste.
+- **Autres parties** : bouton « Autres parties » de la barre (et sur les pages spéciales « Pas de
+  partie » et « Tacet ») : une fenêtre liste les parties actives du morceau, « Pour vos pupitres »
+  d'abord (celles qui correspondent à un pupitre du compte, §7) puis « Les autres parties ». Hors
+  setlist, choisir ouvre `lecteur:partie` de cette partie ; dans une setlist, la partie remplace la
+  trouvée **pour ce morceau et cette lecture seulement** (rien n'est enregistré : pour changer de partie
+  pour de bon, la fiche de l'œuvre écrit un `ChoixPartie`).
 - **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
@@ -1420,6 +1491,7 @@ serialiser(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGross
 ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
 deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
 copier(src_absolu, dst_rel) ; parcourir(racine, *, extensions=None) ; NOMS_IGNORES ; §3.2 et §3.6
+retirer_dossier_vide(dossier_rel) -> [retirés] ; supprimer_export(chemin_rel, *, empreinte) -> bool   # §3.6 f, g
 # bibliotheque/miniatures.py   cache <DONNEES>/cache/miniatures/<sha[:2]>/<sha>/<page>-<largeur>.jpg
 miniature(sha256, page, largeur)        # largeur ∈ {200, 400, 800, 1600} ; page 0 = première
                                         # lève Fichier.DoesNotExist, PageIntrouvable, ValueError
@@ -1438,6 +1510,8 @@ enregistrer_setlist(donnees, *, par, via, appareil=None)   # lève SetlistInvali
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
 remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
+version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
+reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
@@ -1464,17 +1538,22 @@ connecteur et le worker n'écrivent que par elles.
   `À importer/` (§3.4, `importation.depot.examiner_depot()`). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
-  `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `sauvegarde`, `verification`, `nettoyage`
-  (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire déclaré dans
-  `bibliotheque/corbeille.py`, §4.0.5).
+  `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,
+  `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire
+  déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier sous `Bibliothèque/`, d'état `ok`, utilisé par une partie active (ni à la corbeille, ni
-  remplacée) d'une œuvre active ; nom donné par la première de ces parties (ordre de l'œuvre). Par
-  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place, ou
-  à sa place avec un suffixe « (n) », ne bouge pas (tâche relançable) ; les dossiers vidés restent ;
-  trace `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
-  modifiés, ou un champ de la partie qui change son libellé affiché ; une seule tâche en attente), par
-  le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé (§10.4).
+  remplacée) d'une œuvre active ; un fichier partagé par plusieurs parties n'existe qu'une fois et
+  prend le nom de la première partie active (ordre de l'œuvre, puis l'œuvre la plus ancienne). Par
+  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place ne
+  bouge pas (tâche relançable) ; un fichier à sa place avec un suffixe « (n) » ne bouge pas tant que le
+  nom sans suffixe est pris par un autre fichier, et le reprend dès qu'il est libre (deux passes :
+  d'abord ceux qui libèrent un nom, puis les autres) ; un dossier vidé par un déplacement est retiré,
+  ainsi que ses parents devenus vides (`fichiers.retirer_dossier_vide`, §3.6 f) ; trace
+  `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
+  modifiés, un champ de la partie qui change son libellé affiché, ou l'ordre des parties quand un
+  fichier est partagé ; une seule tâche en attente), par le connecteur (§14) et par la vérification
+  quand elle retrouve un fichier déplacé (§10.4).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -1505,7 +1584,10 @@ connecteur et le worker n'écrivent que par elles.
   "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
   racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
   `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus) ; 403 sans
-  le bon jeton. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
+  le bon jeton. Le chemin tapé dans la page (champ « Aller au dossier ») est mis en forme NFC, et chaque
+  élément est cherché aussi sous son autre forme Unicode (dossier créé depuis un Mac, en NFD) ; un
+  chemin recopié de File Station, sans le volume (« /musique/Harmonie »), est complété par le dossier
+  partagé du même nom s'il n'y en a qu'un. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
   `exploitation.client_worker.explorer(chemin)` (connexion directe, jamais par un proxy ; lève
   `WorkerInjoignable` ou `RefusDuWorker`). Sur un poste de développement sans
   `PARTITIONS_JETON_INTERNE`, l'app explore directement. En développement : `manage.py worker

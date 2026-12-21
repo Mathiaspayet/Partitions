@@ -3,7 +3,8 @@
  * le thème de lecture appliqué aux pixels (themes.mjs).
  *
  * - Documents : chargés par fetch() (on lit nous-mêmes les erreurs JSON du serveur : session
- *   expirée, fichier altéré ou indisponible), gardés pour les 4 dernières parties ouvertes.
+ *   expirée, fichier altéré ou indisponible), gardés pour les 4 dernières parties ouvertes. La clé
+ *   d'un document est l'empreinte du PDF, ou « import:<uuid> » pour une partition reçue.
  * - Pages : chaque page est rendue une fois, sur la boîte affichée (rognage compris) à la bonne
  *   échelle, dans un canevas gardé en cache (les 8 derniers) ; l'affichage ne fait que le placer.
  *   Le canevas est limité à 8 millions de pixels (Safari refuse les très grands canevas).
@@ -13,6 +14,7 @@
  * que PDFium. La « matrice » de geometrie.mjs passe de ce repère à l'écran ; on la décale du coin
  * de la boîte affichée et on la multiplie par la densité de pixels.
  */
+import { adresseDocument } from "./selecteur.mjs";
 import { appliquerMatrice, histogramme, LARGEUR_ANALYSE, matriceTheme, seuilOtsu } from "./themes.mjs";
 
 export const MAX_DOCUMENTS = 4;
@@ -83,7 +85,7 @@ export class Rendu {
     const pdfjs = await this.chargerPdfjs();
     let reponse;
     try {
-      reponse = await fetch(this.config.adresses.fichier.replace("__SHA__", sha), {
+      reponse = await fetch(adresseDocument(this.config.adresses, sha), {
         credentials: "same-origin",
         headers: { Accept: "application/pdf" },
       });

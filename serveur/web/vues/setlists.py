@@ -2,7 +2,8 @@
 Setlists (web:setlists, web:setlist, web:feuille_setlist), architecture §8.3.
 
 Chaque changement (ordre, ajout, note, retrait) réécrit la liste des éléments par
-bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et historique.
+bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et historique. « Dupliquer »
+crée une nouvelle setlist avec les mêmes éléments (titre et date à choisir).
 """
 import json
 
@@ -11,11 +12,11 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_http_methods
+from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille
-from bibliotheque.models import Oeuvre, Setlist
-from bibliotheque.setlists import SetlistInvalide, enregistrer_setlist
+from bibliotheque import corbeille, taches
+from bibliotheque.models import Oeuvre, Setlist, Tache
+from bibliotheque.setlists import LONGUEURS, SetlistInvalide, enregistrer_setlist
 
 from .. import setlists_etat
 from ..formulaires import FormulaireSetlist
@@ -57,6 +58,23 @@ def setlists(request):
     )
 
 
+def derniere_feuille(setlist):
+    """La dernière feuille A4 de cette setlist rangée sur le NAS (tâche terminée), ou None."""
+    for tache in Tache.objects.filter(type="feuille_setlist", etat=Tache.Etat.TERMINEE).order_by("-id")[:200]:
+        parametres = tache.parametres if isinstance(tache.parametres, dict) else {}
+        resultat = tache.resultat if isinstance(tache.resultat, dict) else {}
+        if parametres.get("setlist") == str(setlist.uuid) and resultat.get("chemin"):
+            tache.chemin = resultat["chemin"]
+            return tache
+    return None
+
+
+def titre_de_copie(titre):
+    """« Concert de printemps » -> « Concert de printemps (copie) », sans dépasser la longueur permise."""
+    suffixe = " (copie)"
+    return titre[: LONGUEURS["titre"] - len(suffixe)].rstrip() + suffixe
+
+
 def _contexte(request, setlist, *, formulaire=None):
     etat = setlists_etat.etat_setlist(setlist)
     deja = {e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"}
@@ -69,6 +87,8 @@ def _contexte(request, setlist, *, formulaire=None):
         "oeuvres": oeuvres,
         "comptes": comptes(),
         "formulaire": formulaire or FormulaireSetlist(instance=setlist),
+        "feuille_nas": derniere_feuille(setlist),
+        "titre_copie": titre_de_copie(setlist.titre),
         "rubrique": "setlists",
         "sujet_aide": "setlists",
     }
@@ -173,6 +193,22 @@ def _action(request, objet, adresse):
         _ecrire_elements(request, objet, elements)
         return None
 
+    if action == "dupliquer":
+        donnees = {
+            nom: getattr(objet, nom)
+            for nom in ("type", "heure", "lieu", "notes")
+        } | {
+            "titre": (request.POST.get("titre") or "").strip() or titre_de_copie(objet.titre),
+            "date": request.POST.get("date") or None,
+            "ensemble": objet.ensemble if objet.ensemble_id and not objet.ensemble.supprime else None,
+            "elements": [dict(e) for e in objet.elements or []],
+        }
+        copie = enregistrer_setlist(donnees, par=request.user, via="web")
+        return retour(
+            request, reverse("web:setlist", args=[copie.uuid]),
+            f"Setlist « {copie.titre} » créée à partir de « {objet.titre} ». Changez ce qui doit l'être.",
+        )
+
     if action == "corbeille":
         corbeille.mettre_a_la_corbeille(objet, par=request.user, via="web")
         return retour(request, reverse("web:setlists"), f"Setlist « {objet.titre} » mise à la corbeille. Vous pouvez la restaurer depuis la corbeille.")
@@ -180,10 +216,22 @@ def _action(request, objet, adresse):
 
 
 @login_required
-@require_GET
+@require_http_methods(["GET", "POST"])
 def feuille_setlist(request, uuid):
-    """La feuille A4 à poser sur le pupitre ou au sol (fabriquée à la demande, rien n'est écrit sur le NAS)."""
+    """
+    La feuille A4 à poser sur le pupitre ou au sol, fabriquée à la demande et montrée tout de suite.
+    En POST (bouton de la page), le worker en range aussi une copie dans Exports/Feuilles/ (tâche
+    feuille_setlist ; la précédente de cette setlist est alors effacée, §3.6 g). En GET, rien n'est
+    écrit sur le NAS.
+    """
     objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    if request.method == "POST":
+        en_attente = any(
+            (t.parametres or {}).get("setlist") == str(objet.uuid)
+            for t in Tache.objects.filter(type="feuille_setlist", etat__in=(Tache.Etat.ATTENTE, Tache.Etat.EN_COURS))
+        )
+        if not en_attente:
+            taches.planifier("feuille_setlist", {"setlist": str(objet.uuid), "par": request.user.pk}, priorite=3)
     contenu = feuille.produire(objet)
     reponse = HttpResponse(contenu, content_type="application/pdf")
     nom = feuille.nom_fichier(objet)

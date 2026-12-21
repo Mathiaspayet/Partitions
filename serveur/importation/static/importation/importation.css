@@ -901,6 +901,25 @@ input[aria-invalid="true"] {
 .chemin-nas {
   margin-bottom: 1rem;
 }
+.aller-dossier {
+  margin-bottom: 1.5rem;
+}
+.aller-dossier label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.aller-dossier .en-ligne {
+  display: flex;
+  gap: 0.5rem;
+}
+.aller-dossier input {
+  flex: 1;
+  min-width: 0;
+}
+.aller-dossier p {
+  margin: 0.35rem 0 0;
+}
 .importer-dossier {
   display: flex;
   flex-wrap: wrap;

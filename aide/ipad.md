@@ -1,18 +1,38 @@
 # Sur iPad, iPhone ou ordinateur
 
-L'appli tourne sur Android. Sur un autre appareil, deux solutions :
+L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez deux solutions.
 
 ## Le lecteur web (avec le NAS allumé)
 
-Ouvrez l'adresse de Partitions dans le navigateur, connectez-vous, puis **Lire** sur un morceau
-ou une setlist. Il faut que le NAS soit allumé et joignable.
+1. Ouvrez l'adresse de Partitions dans le navigateur (Safari, Chrome…) et connectez-vous.
+2. Sur la fiche d'un morceau ou sur une setlist, cliquez sur **Lire**.
+3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
+
+Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
+(clavier). Il affiche vos annotations et celles de l'autre compte, et permet d'annoter simplement au
+stylet ou à la souris.
+
+Dans le menu :
+
+- **Autres parties** : un coup d'œil à la grille ou à une autre partie du même morceau ;
+- **Sommaire** (dans une setlist) : aller directement à un morceau ;
+- **Plein écran** et **Tourner la page**.
+
+Il faut que le NAS soit allumé et joignable. Si le réseau coupe, vos annotations attendent dans le
+navigateur et partent dès son retour : un bandeau en affiche le nombre. Gardez la page ouverte
+jusqu'à ce qu'il disparaisse.
 
 ## Le livret PDF (sans réseau)
 
-Sur la page d'une setlist, cliquez sur **Livret** : Partitions fabrique un seul PDF avec vos
-parties dans l'ordre, un sommaire cliquable, l'en-tête « 3/14 · Titre · Partie » en haut de chaque
-page, et vos annotations (si la case est cochée). Pour un morceau seul, le même bouton est sur sa
-fiche ; **Export annoté** donne une partie avec vos annotations.
+Pour un concert, préférez le livret : il marche partout, même sans réseau.
+
+1. Ouvrez la page de la setlist, puis cliquez sur **Livret de** et votre nom.
+2. Cochez ou non vos annotations, puis cliquez sur **Fabriquer le PDF**.
+3. Quand il est prêt, cliquez sur **Télécharger**.
+
+Le livret contient vos parties dans l'ordre, un sommaire cliquable, les pages « Tacet » et
+« Entracte », et l'en-tête « 3/14 · Titre · Partie » en haut de chaque page. Pour un morceau seul,
+le même bouton est sur sa fiche ; **Export annoté** donne une partie avec vos annotations.
 
 Sur iPad ou iPhone, ouvrez le PDF dans **Fichiers** ou **Livres** : il reste lisible hors ligne.
 C'est aussi la liasse papier de secours à imprimer.

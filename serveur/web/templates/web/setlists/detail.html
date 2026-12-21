@@ -13,11 +13,16 @@
   </div>
   <div class="actions">
     <a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>
-    <a class="bouton secondaire" href="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" rel="noopener">{% icone "imprimer" %}Feuille A4</a>
+    <form method="post" action="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" class="en-ligne">{% csrf_token %}
+      <button type="submit" class="bouton secondaire" title="Ouvre la feuille et en range une copie dans Exports/Feuilles sur le NAS">{% icone "imprimer" %}Feuille A4</button>
+    </form>
     <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
+    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-dupliquer">{% icone "plus" %}Dupliquer</button>
   </div>
 </div>
 {% if setlist.notes %}<p class="carte notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
+{% if feuille_nas %}<p class="discret petit">Dernière feuille A4 rangée sur le NAS le {{ feuille_nas.fin|default:feuille_nas.cree_le|date:"j F à H:i" }} :
+  <a href="{% url 'web:telecharger' feuille_nas.pk %}">{{ feuille_nas.chemin }}</a>.</p>{% endif %}
 
 <div class="mise-en-page-setlist section">
   <div class="colonne-principale">
@@ -73,6 +78,22 @@
     </section>
   </aside>
 </div>
+
+<dialog class="dialogue" id="dialogue-dupliquer" aria-labelledby="dialogue-dupliquer-titre">
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="dupliquer">
+    <div class="dialogue-entete"><h2 id="dialogue-dupliquer-titre">Dupliquer la setlist</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
+    <div class="dialogue-corps formulaire">
+      <p class="discret">Une nouvelle setlist avec les mêmes morceaux, pauses et textes, dans le même ordre. Celle-ci ne change pas.</p>
+      <div class="champ"><label for="copie-titre">Titre</label>
+        <input id="copie-titre" name="titre" type="text" maxlength="200" required value="{{ titre_copie }}"></div>
+      <div class="champ"><label for="copie-date">Date</label>
+        <input id="copie-date" name="date" type="date">
+        <p class="aide-champ">Laissez vide si la date n'est pas encore connue.</p></div>
+    </div>
+    <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Dupliquer</button></div>
+  </form>
+</dialog>
 
 <dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="modifier">

@@ -1,21 +1,47 @@
 # Sauvegardes
 
-Partitions sauvegarde **sa base** tout seul, chaque jour, et vérifie chaque sauvegarde en la
-restaurant à l'essai. Ces sauvegardes restent sur le NAS : pour être à l'abri d'une panne de disque,
-il faut aussi une copie ailleurs, avec **Hyper Backup**.
+Partitions sauvegarde **sa base** tout seul, chaque jour, et vérifie chaque sauvegarde. Si le NAS
+était éteint à l'heure prévue, la sauvegarde se fait à son prochain démarrage. Les 14 dernières sont
+gardées.
+
+Ces sauvegardes restent sur le NAS. Pour être à l'abri d'une panne de disque, il faut aussi une copie
+ailleurs, avec **Hyper Backup**.
 
 ## Ajouter Partitions à Hyper Backup
 
-1. Ouvrez **Hyper Backup** dans DSM.
-2. Ouvrez votre tâche de sauvegarde (ou créez-en une vers un disque USB ou un autre NAS).
-3. Dans **Dossiers**, cochez le dossier partagé des **partitions** et le dossier de l'appli
-   Partitions, **sans** son sous-dossier `donnees` (la base y change sans cesse ; ses sauvegardes
-   propres sont dans `sauvegardes`).
+1. Dans DSM, ouvrez **Hyper Backup**.
+2. Ouvrez votre tâche de sauvegarde, ou créez-en une vers un disque USB ou un autre NAS.
+3. Dans **Dossiers**, cochez le dossier des **partitions** et le dossier de l'appli
+   (`docker/partitions`), **sans** son sous-dossier `donnees` : la base y change sans cesse, et ses
+   copies propres sont dans `sauvegardes`.
 4. Programmez la sauvegarde **entre 9 h et 19 h** : le NAS est éteint la nuit.
-5. Revenez au tableau de bord et cliquez sur **C'est fait**.
+5. Revenez au tableau de bord de Partitions et cliquez sur **C'est fait**.
+
+## Voir l'état des sauvegardes
+
+Cliquez sur **Réglages**, puis sur **Sauvegardes** : la liste des sauvegardes, leur date et le
+résultat de leur vérification. Le bouton **Sauvegarder maintenant** en fait une tout de suite (avant
+une grosse modification, par exemple).
 
 ## Revenir en arrière
 
-La page **Sauvegardes** (dans Réglages) liste les sauvegardes et donne la commande exacte à
-coller dans le **Planificateur de tâches** de DSM pour en restaurer une.
-Les annotations présentes sur les tablettes ne sont jamais perdues par une restauration.
+En cas de grosse erreur, on peut remettre la base dans l'état d'une sauvegarde.
+
+1. Ouvrez **Réglages**, puis **Sauvegardes**, choisissez la sauvegarde et cliquez sur
+   **Copier la commande**.
+2. Dans DSM, ouvrez **Panneau de configuration**, puis **Planificateur de tâches**, puis **Créer**,
+   **Tâche planifiée** et **Script défini par l'utilisateur**.
+3. Onglet **Général** : utilisateur **root**, et décochez **Activé** (la tâche ne doit jamais se
+   lancer toute seule).
+4. Onglet **Paramètres de tâche** : collez la commande, puis cliquez sur **OK**.
+5. Sélectionnez la tâche, cliquez sur **Exécuter** et confirmez. Attendez 2 minutes, puis rouvrez
+   Partitions.
+6. Une fois la restauration réussie, supprimez la tâche du Planificateur.
+
+La page **Sauvegardes** redonne ces étapes en détail, avec l'endroit où lire le compte rendu.
+
+Les annotations présentes sur les tablettes ne sont jamais perdues par une restauration : elles
+repartent au NAS à la synchronisation suivante.
+
+> Une restauration ne touche pas aux PDF du NAS. Et une partition supprimée part d'abord à la
+> corbeille ; le fichier reçu à l'origine reste toujours dans **Originaux**.

@@ -7,13 +7,18 @@ Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'opti
   nombre de pages, remis à zéro sinon ;
 - l'ancienne reçoit remplacee_par et reste lisible dans « Anciennes versions », avec ses annotations ;
 - les choix de partie (« ma partie pour ce morceau ») qui la visaient passent à la nouvelle.
+
+Les annotations ne suivent pas toutes seules : chacun peut « reprendre » les siennes de l'ancienne
+version (reprendre_annotations, CDC B2), une fois, tant qu'il n'a pas annoté la nouvelle.
 """
 import copy
+import uuid as uuidlib
 
 from django.db import transaction
+from django.utils import timezone
 
-from . import historique
-from .models import ChoixPartie, Fichier, Partie
+from . import echanges, historique
+from .models import Annotation, ChoixPartie, Fichier, Partie
 
 CHAMPS_RECOPIES = (
     "oeuvre_id",
@@ -98,3 +103,91 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
             },
         )
     return nouvelle
+
+
+# ---------------------------------------------------------------------------------------------
+# Reprendre ses annotations de l'ancienne version (CDC B2)
+# ---------------------------------------------------------------------------------------------
+
+def version_precedente(partie):
+    """La version que « partie » a remplacée (la plus récente), ou None."""
+    return Partie.objets_actifs.filter(remplacee_par=partie).select_related("fichier").order_by("-id").first()
+
+
+def _anciennes_annotations(partie, utilisateur):
+    """
+    Toutes les annotations de ce compte sur la version précédente de « partie » : [] s'il n'y a pas
+    de version précédente, ou si le compte a déjà annoté la nouvelle (pour ne jamais doubler un trait
+    déjà repris, ici ou sur une tablette).
+    """
+    ancienne = version_precedente(partie)
+    if ancienne is None:
+        return []
+    if Annotation.objets_actifs.filter(partie=partie, utilisateur=utilisateur).exists():
+        return []
+    return list(Annotation.objets_actifs.filter(partie=ancienne, utilisateur=utilisateur).order_by("revision", "id"))
+
+
+def annotations_a_reprendre(partie, utilisateur):
+    """
+    Les annotations de ce compte à proposer de reprendre sur « partie » : celles de la version
+    précédente dont la page existe encore dans le nouveau PDF (voir _anciennes_annotations).
+    """
+    nb_pages = partie.fichier.nb_pages or 0
+    return [annotation for annotation in _anciennes_annotations(partie, utilisateur) if annotation.page < nb_pages]
+
+
+def reprendre_annotations(partie, *, par, via="web", appareil=None):
+    """
+    Copie les annotations du compte « par » de la version précédente sur « partie » (nouvelle
+    version) : nouveaux uuid, même page, mêmes coordonnées. Les annotations d'une page qui
+    n'existe plus dans le nouveau PDF ne sont pas copiées (elles restent sur l'ancienne version).
+    Les copies passent par la même fonction que la synchro (echanges.appliquer_changements), donc
+    chacune reçoit sa révision et part vers les tablettes. Renvoie {"reprises", "hors_pages"}.
+    """
+    a_reprendre = _anciennes_annotations(partie, par)
+    nb_pages = partie.fichier.nb_pages or 0
+    maintenant = timezone.now()
+    horodatage = maintenant.isoformat().replace("+00:00", "Z")
+    profil = str(par.profil.uuid)
+    changements, hors_pages = [], 0
+    for annotation in a_reprendre:
+        if annotation.page >= nb_pages:
+            hors_pages += 1
+            continue
+        cree_le = annotation.cree_le_client or annotation.modifie_le or maintenant
+        changements.append(
+            {
+                "type": "annotation",
+                "uuid": str(uuidlib.uuid4()),
+                "id_changement": str(uuidlib.uuid4()),
+                "supprime": False,
+                "base_revision": None,
+                "modifie_le": horodatage,
+                "donnees": {
+                    "utilisateur": profil,
+                    "partie": str(partie.uuid),
+                    "page": annotation.page,
+                    "type": annotation.type,
+                    "donnees": copy.deepcopy(annotation.donnees),
+                    "cree_le_client": cree_le.isoformat().replace("+00:00", "Z"),
+                },
+            }
+        )
+    reprises = 0
+    for debut in range(0, len(changements), echanges.NOMBRE_MAX_CHANGEMENTS):
+        lot = changements[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
+        resultat = echanges.appliquer_changements(lot, utilisateur=par, appareil=appareil, via=via, horloge_envoi=horodatage)
+        reprises += sum(1 for r in resultat["resultats"] if r.get("statut") == "applique")
+    if reprises or hors_pages:
+        texte_hors = f" ; {hors_pages} sur des pages absentes du nouveau PDF restent sur l'ancienne" if hors_pages else ""
+        historique.tracer(
+            "modifier",
+            partie,
+            par=par,
+            via=via,
+            appareil=appareil,
+            resume=f"{reprises} annotation{'s' if reprises > 1 else ''} reprise{'s' if reprises > 1 else ''} de l'ancienne version de « {partie} »{texte_hors}.",
+            details={"reprises": reprises, "hors_pages": hors_pages},
+        )
+    return {"reprises": reprises, "hors_pages": hors_pages}

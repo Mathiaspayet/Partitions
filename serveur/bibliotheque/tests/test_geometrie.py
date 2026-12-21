@@ -30,7 +30,7 @@ class OutilsDeComparaison:
         elif isinstance(attendu, (list, tuple)):
             self.assertIsInstance(obtenu, (list, tuple), chemin)
             self.assertEqual(len(obtenu), len(attendu), f"{chemin} : longueurs différentes")
-            for numero, (a, b) in enumerate(zip(obtenu, attendu)):
+            for numero, (a, b) in enumerate(zip(obtenu, attendu, strict=True)):
                 self.assertProche(a, b, f"{chemin}[{numero}]")
         elif isinstance(attendu, bool) or attendu is None or isinstance(attendu, str):
             self.assertEqual(obtenu, attendu, chemin)
