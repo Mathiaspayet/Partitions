@@ -2,4 +2,77 @@
 <!-- Textes du module « lecture ». Seul ce module modifie ce fichier (préfixe lecture_). -->
 <resources>
     <string name="lecture_titre">Lecture</string>
+
+    <!-- Chargement et problèmes -->
+    <string name="lecture_ouverture">Ouverture de la partition…</string>
+    <string name="lecture_revenir">Revenir</string>
+    <string name="lecture_introuvable_titre">Partition introuvable</string>
+    <string name="lecture_introuvable_message">Cette partition n\'est plus sur la tablette : elle a peut-être été supprimée ou retirée de ce que la tablette garde. Revenez à la bibliothèque et synchronisez la tablette.</string>
+    <string name="lecture_pas_telechargee_titre">Partition pas encore sur la tablette</string>
+    <string name="lecture_pas_telechargee_message">Le fichier de cette partie n\'a pas encore été copié sur la tablette. Synchronisez la tablette quand le NAS est allumé, puis rouvrez-la.</string>
+    <string name="lecture_illisible_titre">Partie illisible</string>
+    <string name="lecture_setlist_vide_titre">Setlist vide</string>
+    <string name="lecture_setlist_vide_message">Cette setlist ne contient encore aucun morceau. Ajoutez des morceaux depuis l\'écran de la setlist.</string>
+
+    <!-- Repères et bandeaux -->
+    <string name="lecture_page_sur">p. %1$d/%2$d</string>
+    <string name="lecture_enchainer">→ enchaîner</string>
+    <string name="lecture_retour_lien">← retour</string>
+    <string name="lecture_poignee_coupure">Déplacer la coupure de la demi-page</string>
+
+    <!-- Barre d'outils -->
+    <string name="lecture_fermer">Fermer la partition</string>
+    <string name="lecture_aller_a">Aller à</string>
+    <string name="lecture_parties">Parties</string>
+    <string name="lecture_affichage">Affichage</string>
+    <string name="lecture_page">Page</string>
+    <string name="lecture_scene">Scène</string>
+    <string name="lecture_masquer">Masquer</string>
+
+    <!-- Panneau « Affichage » -->
+    <string name="lecture_mode_de_page">Mode de page</string>
+    <string name="lecture_mode_une_page">Une page</string>
+    <string name="lecture_mode_deux_pages">Deux pages (avancer d\'une page)</string>
+    <string name="lecture_mode_deux_pages_deux">Deux pages (avancer de deux pages)</string>
+    <string name="lecture_mode_demi_page">Demi-page</string>
+    <string name="lecture_mode_defilement">Défilement continu</string>
+    <string name="lecture_mode_defilement_eink">Défilement continu (déconseillé sur liseuse)</string>
+    <string name="lecture_mode_deux_pages_portrait">En deux pages, la tablette doit être à l\'horizontale : une seule page est montrée à la verticale.</string>
+    <string name="lecture_theme">Couleurs</string>
+
+    <!-- Panneau « Aller à » -->
+    <string name="lecture_aller_a_titre">Aller à un morceau</string>
+    <string name="lecture_en_cours">en cours</string>
+
+    <!-- Panneau « Parties » -->
+    <string name="lecture_parties_titre">Autres parties de l\'œuvre</string>
+    <string name="lecture_parties_aucune">Cette œuvre n\'a pas d\'autre partie.</string>
+    <string name="lecture_parties_absente">pas sur la tablette</string>
+    <string name="lecture_parties_correspond">mon pupitre</string>
+    <string name="lecture_parties_seance">Dans une setlist, le changement vaut pour cette séance seulement.</string>
+    <string name="lecture_parties_choix_impossible">Cette partie n\'est pas sur la tablette. Synchronisez la tablette pour la copier.</string>
+
+    <!-- Panneau « Page » -->
+    <string name="lecture_page_titre">Page %1$d</string>
+    <string name="lecture_tourner_page">Tourner cette page d\'un quart de tour</string>
+    <string name="lecture_rogner_page">Rogner cette page…</string>
+    <string name="lecture_ordre_lecture">Ordre de lecture…</string>
+    <string name="lecture_page_recue">Les réglages des pages se font une fois la partition rangée sur le NAS.</string>
+
+    <!-- Éditeur du rognage -->
+    <string name="lecture_rognage_titre">Rogner la page %1$d</string>
+    <string name="lecture_rognage_aide">Faites glisser les bords du cadre pour garder seulement la musique.</string>
+    <string name="lecture_rognage_auto">Rognage automatique</string>
+    <string name="lecture_annuler">Annuler</string>
+    <string name="lecture_enregistrer">Enregistrer</string>
+
+    <!-- Ordre de lecture -->
+    <string name="lecture_ordre_titre">Ordre de lecture</string>
+    <string name="lecture_ordre_aide">Écrivez les pages dans l\'ordre où vous les jouez, reprises comprises ; une plage s\'écrit « 1-3 ». Exemple : 1-3, 1-2, 4. Laissez vide pour lire le PDF dans l\'ordre.</string>
+    <string name="lecture_ordre_pages">Cette partie a %1$d pages.</string>
+
+    <!-- Mode scène -->
+    <string name="lecture_proposition_scene">Concert aujourd\'hui : passer en mode scène ? Rien ne viendra interrompre la lecture.</string>
+    <string name="lecture_entrer_scene">Entrer en scène</string>
+    <string name="lecture_pas_maintenant">Pas maintenant</string>
 </resources>

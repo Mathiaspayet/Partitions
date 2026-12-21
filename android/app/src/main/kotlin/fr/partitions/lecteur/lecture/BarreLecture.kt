@@ -1,0 +1,483 @@
+package fr.partitions.lecteur.lecture
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import fr.partitions.lecteur.R
+import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.reglages.ThemeLecture
+import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.noyau.navigation.ModePage
+import fr.partitions.noyau.navigation.PreparationSetlist
+import kotlinx.coroutines.launch
+
+/**
+ * La barre d'outils du lecteur, par-dessus le haut de la page ; un toucher au milieu de la page la
+ * montre ou la cache, une page tournée la cache (la musique d'abord). En scène, il ne reste que
+ * « Aller à » (liste de la setlist) : ni fermeture, ni réglages.
+ */
+@Composable
+fun BarreLecture(
+    affichage: Affichage,
+    contenu: ContenuLecture?,
+    enScene: Boolean,
+    panneau: Panneau?,
+    surPanneau: (Panneau) -> Unit,
+    surFermer: () -> Unit,
+    surScene: () -> Unit,
+) {
+    val setlist = contenu as? ContenuLecture.Setlist
+    val n = LocalNuancier.current
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().testTag("barre-lecture"),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (!enScene) {
+                    IconButton(onClick = surFermer) {
+                        Icon(painterResource(R.drawable.ic_retour), contentDescription = stringResource(R.string.lecture_fermer))
+                    }
+                } else {
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp, vertical = 4.dp)) {
+                    val titre = setlist?.let { "${it.titre} — ${affichage.titre}" } ?: affichage.titre
+                    Text(
+                        titre,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    if (affichage.libelle.isNotEmpty()) {
+                        Text(
+                            affichage.libelle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (setlist != null) BoutonBarre(R.string.lecture_aller_a, panneau == Panneau.ALLER_A) { surPanneau(Panneau.ALLER_A) }
+                if (!enScene) {
+                    if (oeuvreAffichee(affichage, contenu) != null) {
+                        BoutonBarre(R.string.lecture_parties, panneau == Panneau.PARTIES) { surPanneau(Panneau.PARTIES) }
+                    }
+                    BoutonBarre(R.string.lecture_affichage, panneau == Panneau.AFFICHAGE) { surPanneau(Panneau.AFFICHAGE) }
+                    if (affichage.partie != null && affichage.pages.isNotEmpty()) {
+                        BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
+                    }
+                    BoutonBarre(R.string.lecture_scene, false, surScene)
+                }
+            }
+            HorizontalDivider(thickness = n.bordure, color = if (estEink) MaterialTheme.colorScheme.outline else n.ligne)
+        }
+    }
+}
+
+@Composable
+private fun BoutonBarre(texte: Int, choisi: Boolean, surClic: () -> Unit) {
+    TextButton(onClick = surClic, modifier = Modifier.heightIn(min = 48.dp)) {
+        Text(
+            stringResource(texte),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (choisi) FontWeight.Bold else FontWeight.SemiBold,
+        )
+    }
+}
+
+/** L'œuvre du morceau affiché (pour le sélecteur rapide), ou null. */
+fun oeuvreAffichee(affichage: Affichage, contenu: ContenuLecture?): String? = when (contenu) {
+    is ContenuLecture.Setlist -> contenu.elements.firstOrNull { it.cle == affichage.element }?.takeIf { it.type == "oeuvre" }?.oeuvre
+    else -> affichage.partie?.oeuvre
+}
+
+/**
+ * Les panneaux de la barre (sans animation : un simple `if`, §12.9). Un toucher à côté les ferme et ne
+ * tourne pas la page.
+ */
+@Composable
+fun PanneauLecture(
+    panneau: Panneau,
+    affichage: Affichage,
+    controleur: ControleurLecture,
+    contenu: ContenuLecture?,
+    reglages: ReglagesAppareil,
+    surFermer: () -> Unit,
+    surChangerPartie: (String) -> Unit,
+    surEdition: (EditionPage) -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown().consume()
+                    var fin = false
+                    while (!fin) {
+                        val e = awaitPointerEvent()
+                        e.changes.forEach { it.consume() }
+                        fin = e.changes.none { it.pressed }
+                    }
+                    surFermer()
+                }
+            }
+            .testTag("fond-panneau"),
+    )
+    BoxWithConstraints(Modifier.fillMaxSize().padding(top = 60.dp, end = 8.dp, start = 8.dp, bottom = 8.dp), contentAlignment = Alignment.TopEnd) {
+        val hauteurMax = maxHeight
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
+            shadowElevation = if (estEink) 0.dp else 4.dp,
+            modifier = Modifier.widthIn(max = 460.dp).heightIn(max = hauteurMax).testTag("panneau-${panneau.name.lowercase()}"),
+        ) {
+            when (panneau) {
+                Panneau.AFFICHAGE -> PanneauAffichage(affichage, controleur, reglages)
+                Panneau.ALLER_A -> PanneauAllerA(affichage, controleur, surFermer)
+                Panneau.PARTIES -> PanneauParties(affichage, controleur, contenu, surChangerPartie, surFermer)
+                Panneau.PAGE -> PanneauPage(affichage, controleur, surEdition)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TitrePanneau(texte: String) {
+    Text(
+        texte,
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp).semantics { heading() },
+    )
+}
+
+/** Une option à choisir (◉ / ○ : pas d'animation de bouton radio en e-ink). */
+@Composable
+private fun Option(texte: String, choisie: Boolean, surClic: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(role = Role.RadioButton, onClick = surClic)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(if (choisie) "◉" else "○", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+        Text(texte, style = MaterialTheme.typography.bodyLarge, fontWeight = if (choisie) FontWeight.SemiBold else null)
+    }
+}
+
+/** Mode de page et couleurs : réglages de la tablette (jamais synchronisés). */
+@Composable
+private fun PanneauAffichage(affichage: Affichage, controleur: ControleurLecture, reglages: ReglagesAppareil) {
+    val portee = rememberCoroutineScope()
+    val eink = estEink
+    fun choisirMode(m: ModePage) = portee.launch { controleur.conteneur.reglages.modifier { it.copy(modePage = m) } }
+    fun choisirTheme(t: ThemeLecture) = portee.launch { controleur.conteneur.reglages.modifier { it.copy(themeLecture = t) } }
+    val mode = reglages.modePage
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+        TitrePanneau(stringResource(R.string.lecture_mode_de_page))
+        Option(stringResource(R.string.lecture_mode_une_page), mode.type == ModePage.UNE_PAGE) { choisirMode(ModePage(ModePage.UNE_PAGE)) }
+        Option(stringResource(R.string.lecture_mode_deux_pages), mode.type == ModePage.DEUX_PAGES && mode.avance != 2) {
+            choisirMode(ModePage(ModePage.DEUX_PAGES, 1))
+        }
+        Option(stringResource(R.string.lecture_mode_deux_pages_deux), mode.type == ModePage.DEUX_PAGES && mode.avance == 2) {
+            choisirMode(ModePage(ModePage.DEUX_PAGES, 2))
+        }
+        Option(stringResource(R.string.lecture_mode_demi_page), mode.type == ModePage.DEMI_PAGE) { choisirMode(ModePage(ModePage.DEMI_PAGE)) }
+        Option(
+            stringResource(if (eink) R.string.lecture_mode_defilement_eink else R.string.lecture_mode_defilement),
+            mode.type == ModePage.DEFILEMENT,
+        ) { choisirMode(ModePage(ModePage.DEFILEMENT)) }
+        if (mode.type == ModePage.DEUX_PAGES && affichage.mode.type != ModePage.DEUX_PAGES) {
+            Text(
+                stringResource(R.string.lecture_mode_deux_pages_portrait),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        HorizontalDivider(Modifier.padding(vertical = 6.dp), color = LocalNuancier.current.ligne)
+        TitrePanneau(stringResource(R.string.lecture_theme))
+        for (t in ThemeLecture.entries) Option(t.libelle, reglages.themeLecture == t) { choisirTheme(t) }
+    }
+}
+
+/** La liste de la setlist (« aller à »), aussi en scène. */
+@Composable
+private fun PanneauAllerA(affichage: Affichage, controleur: ControleurLecture, surFermer: () -> Unit) {
+    val morceaux by controleur.session.morceaux.collectAsState()
+    Column {
+        TitrePanneau(stringResource(R.string.lecture_aller_a_titre))
+        ListePanneau(morceaux, cle = { it.cle }, parPage = 7, hauteurMax = 640.dp) { m ->
+            val courant = m.cle == affichage.element
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable {
+                        controleur.session.allerAElement(m.cle)
+                        surFermer()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    PreparationSetlist.repere(m) ?: "—",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.widthIn(min = 44.dp),
+                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        m.titre.ifEmpty { m.motif },
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (courant) FontWeight.Bold else null,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val detail = if (m.etat in PreparationSetlist.JOUABLES) m.libelle else m.motif
+                    if (detail.isNotEmpty()) {
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                if (courant) {
+                    Text(stringResource(R.string.lecture_en_cours), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Sélecteur rapide (§12.6) : les autres parties de l'œuvre, celles de mon pupitre d'abord ; celles
+ * qui ne sont pas sur la tablette sont grisées « pas sur la tablette ».
+ */
+@Composable
+private fun PanneauParties(
+    affichage: Affichage,
+    controleur: ControleurLecture,
+    contenu: ContenuLecture?,
+    surChangerPartie: (String) -> Unit,
+    surFermer: () -> Unit,
+) {
+    val oeuvre = oeuvreAffichee(affichage, contenu) ?: return
+    val setlist = contenu as? ContenuLecture.Setlist
+    var parties by remember(oeuvre) { mutableStateOf<List<PartieProposee>?>(null) }
+    LaunchedEffect(oeuvre) { parties = controleur.chargement.autresParties(oeuvre, setlist?.ensemble) }
+    Column {
+        TitrePanneau(stringResource(R.string.lecture_parties_titre))
+        val liste = parties ?: return@Column
+        if (liste.isEmpty()) {
+            Text(
+                stringResource(R.string.lecture_parties_aucune),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
+            return@Column
+        }
+        if (setlist != null) {
+            Text(
+                stringResource(R.string.lecture_parties_seance),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        ListePanneau(liste, cle = { it.uuid }, parPage = 7, hauteurMax = 560.dp) { p ->
+            val courante = p.uuid == affichage.partie?.uuid
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 56.dp)
+                    .clickable(enabled = p.presente && !courante) {
+                        if (setlist != null) {
+                            controleur.lirePartieDansSetlist(oeuvre, p.uuid)
+                            surFermer()
+                        } else {
+                            surChangerPartie(p.uuid)
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val couleur = if (p.presente) MaterialTheme.colorScheme.onSurface else LocalNuancier.current.discret
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        p.libelle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = if (courante) FontWeight.Bold else null,
+                        color = couleur,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val details = listOfNotNull(
+                        if (p.correspond) stringResource(R.string.lecture_parties_correspond) else null,
+                        if (!p.presente) stringResource(R.string.lecture_parties_absente) else null,
+                    )
+                    if (details.isNotEmpty()) {
+                        Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = LocalNuancier.current.discret)
+                    }
+                }
+                if (courante) Text(stringResource(R.string.lecture_en_cours), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+/**
+ * Une liste de panneau : à sa juste taille quand elle tient (pas de grand vide sous une setlist
+ * courte), sinon défilante sur tablette et par pages sur liseuse ([ListeAdaptee]).
+ */
+@Composable
+private fun <T> ListePanneau(
+    elements: List<T>,
+    cle: (T) -> Any,
+    parPage: Int,
+    hauteurMax: Dp,
+    ligne: @Composable (T) -> Unit,
+) {
+    if (elements.size <= parPage) {
+        Column(Modifier.padding(vertical = 4.dp)) {
+            for (e in elements) {
+                key(cle(e)) {
+                    ligne(e)
+                    HorizontalDivider(thickness = LocalNuancier.current.bordure, color = LocalNuancier.current.ligne)
+                }
+            }
+        }
+    } else {
+        ListeAdaptee(elements, cle = cle, parPage = parPage, modifier = Modifier.heightIn(max = hauteurMax)) { ligne(it) }
+    }
+}
+
+/** Réglages de la page affichée (répétition) : rotation, rognage, ordre de lecture. */
+@Composable
+private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, surEdition: (EditionPage) -> Unit) {
+    val partie = affichage.partie ?: return
+    val page = affichage.pages.firstOrNull() ?: return
+    Column(Modifier.padding(bottom = 8.dp)) {
+        TitrePanneau(stringResource(R.string.lecture_page_titre, page.affichee.page + 1))
+        if (!partie.modifiable) {
+            Text(
+                stringResource(R.string.lecture_page_recue),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(16.dp),
+            )
+            return@Column
+        }
+        ActionPanneau(stringResource(R.string.lecture_tourner_page)) {
+            controleur.ecritures.rotation(partie.uuid, page.affichee.page, (page.affichee.rotation + 90) % 360)
+        }
+        ActionPanneau(stringResource(R.string.lecture_rogner_page)) { surEdition(EditionPage.Rognage(partie, page)) }
+        ActionPanneau(stringResource(R.string.lecture_ordre_lecture)) {
+            surEdition(EditionPage.Ordre(partie, affichage.nbPages ?: partie.nbPagesFiche))
+        }
+    }
+}
+
+@Composable
+private fun ActionPanneau(texte: String, surClic: () -> Unit) {
+    Text(
+        texte,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clickable(onClick = surClic)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    )
+}
+
+/** « Concert aujourd'hui : passer en mode scène ? » : un bandeau, jamais une fenêtre. */
+@Composable
+fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Modifier = Modifier) {
+    val n = LocalNuancier.current
+    Surface(
+        color = n.accentFond,
+        contentColor = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(n.bordure, if (estEink) MaterialTheme.colorScheme.outline else n.ligne),
+        modifier = modifier.fillMaxWidth().testTag("proposition-scene"),
+    ) {
+        Row(
+            Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.lecture_proposition_scene),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
+            )
+            TextButton(onClick = surRefuser, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.lecture_pas_maintenant), style = MaterialTheme.typography.labelLarge)
+            }
+            TextButton(onClick = surEntrer, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.lecture_entrer_scene), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

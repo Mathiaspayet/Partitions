@@ -1845,6 +1845,52 @@ des contrats font foi pour les cas limites résumés ici).
 - En répétition, un sélecteur rapide montre les autres parties qui correspondent (Trompette 2 ↔ Grille ↔
   Paroles), et la bibliothèque montre en grisé « pas sur la tablette » les parties non copiées.
 
+**Précisions du lecteur** (module `lecture/`, décidées en le construisant) :
+- **Rendu** : `RenduPages` a la portée de l'appli (un exemplaire par `Conteneur`, cache gardé d'un écran
+  à l'autre, vidé par `siMemoireBasse`) ; `SessionLecture` vit le temps d'un écran de lecture. Les images
+  affichées et celles de l'écran précédent sont épinglées (jamais retirées ni réutilisées). Hors
+  défilement, une image par page, à la taille de sa boîte à l'écran, calculée dans la zone de la page :
+  la page de droite qui passe à gauche garde la même image. En défilement, la page est coupée en
+  tranches de la hauteur de l'écran et seules les tranches visibles sont rendues. Les écrans suivant et
+  précédent sont rendus d'avance : tourner la page publie l'écran pendant la commande (0,3 ms mesurées
+  sous Robolectric, image prête), puis une trame d'affichage.
+- **Contraste élevé** : le seuil d'Otsu est gardé par (chemin du fichier, page) ; le chemin d'une partie
+  contient son sha256 (`files/pdf/<sha256>.pdf`), une partition reçue a son propre fichier.
+- **Erreur de rendu en cours de lecture** : la partie devient « Partie illisible » (écran avec
+  « Revenir » ; en setlist, page plein écran de motif « Partie illisible », le flux continue).
+- **Deux pages** sur un écran plus haut que large : une page par écran (le réglage reste choisi).
+- **Zones tactiles (T1)** : dessinées par le lecteur (le module tourne-page fait les touches). Un toucher
+  dans la bande de gauche ou de droite (largeur réglable, bornée entre 10 et 50 %) émet
+  `CommandeLecture(PRECEDENTE | SUIVANTE, TOUCHER)` sur le bus, un balayage horizontal d'au moins 8 % de
+  la largeur `BALAYAGE` : le tourne-page minuté les entend comme la pédale. Avec le réglage du module
+  tourne-page `tournepage.zones_sens` à `VERTICAL`, les bandes sont en haut (précédente) et en bas
+  (suivante), et le balayage se fait vers le haut. Un toucher au milieu montre ou cache la barre d'outils. Zones coupées (réglage, ou « en scène, pédale seulement ») : les bandes ne
+  font rien (un doigt qui frôle le bord sur scène ne fait rien surgir), le milieu montre la barre. Un
+  stylet ne tourne jamais la page en mode « stylet seulement ». Le calque d'annotations reçoit le
+  toucher en premier : ce qu'il prend n'est pas compté deux fois.
+- **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
+  compte si le réglage les montre) ; un toucher sans glissement dans le rectangle d'un lien passe avant
+  les zones (aussi en scène).
+- **Barre d'outils** : montrée à l'ouverture en répétition, cachée à chaque page tournée et en scène,
+  rappelée par un toucher au milieu ; aucune minuterie. Retour, titre, « Aller à » (setlist), et hors
+  scène « Parties » (sélecteur rapide), « Affichage » (mode de page, couleurs), « Page » (tourner de 90°,
+  rogner, ordre de lecture) et « Scène ». En scène il ne reste que « Aller à ». Panneaux et éditeurs sans
+  animation, jamais de dialogue. La proposition d'entrer en scène (concert daté du jour) s'affiche sous
+  la barre et s'efface avec elle ; « Pas maintenant » la retire pour la séance.
+- **Entrée en scène depuis le lecteur** : `etatScene.entrer()` (le module scène applique ses effets en
+  suivant `modeScene`), en attendant que le contrôleur du module scène soit dans le `Conteneur`.
+- **Sélecteur rapide** : parties de l'œuvre, celles de mon pupitre d'abord (correspondance du noyau),
+  les absentes en grisé « pas sur la tablette ». Hors setlist, ouvre l'autre partie à sa dernière
+  position ; en setlist, remplace la partie du morceau pour la séance, sans rien enregistrer.
+- **Réglages de page** (répétition, vraies parties seulement ; une partition reçue n'a pas de `Partie`) :
+  rotation, rognage manuel (éditeur plein écran, cadre montré à l'endroit, enregistré dans le repère des
+  annotations à 4 décimales ; « Rognage automatique » remet `null`), ordre de lecture (texte lu par
+  `OrdreLecture` du noyau), coupure de la demi-page au doigt. Tout passe par les écritures locales.
+- **Position (L11)** écrite 3 s après le dernier changement de page, et tout de suite en quittant ;
+  l'ouverture est notée dans `ouverture_partie` (parties récentes, périmètre).
+- Le défilement avance par pressions (zones, pédale), comme ci-dessus ; pas de glissement continu au
+  doigt.
+
 ### 12.7 Tourne-page
 
 - **Touches** : captées par `Activity.dispatchKeyEvent`, avant Compose, dans tous les écrans de
