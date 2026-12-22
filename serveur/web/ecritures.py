@@ -10,28 +10,15 @@ Chaque fonction :
 Les objets à uuid déterministe (ChoixPartie, Favori) et les lignes de répertoire sont réactivés
 s'ils existent déjà à la corbeille (§4.0.4) : on ne crée jamais un second objet pour la même chose.
 """
-import datetime
-
 from django.db import transaction
 from django.utils import timezone
 
-from bibliotheque import corbeille, historique
+from bibliotheque import corbeille, fiches, historique
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Pupitre, Repertoire
 
 
 class EcritureRefusee(ValueError):
     """L'écriture demandée est impossible ; le message, en français, dit pourquoi et quoi faire."""
-
-
-def _affichable(valeur):
-    """Valeur d'un champ en JSON, pour l'historique (avant/après)."""
-    if valeur is None or isinstance(valeur, (str, int, float, bool, list, dict)):
-        return valeur
-    if isinstance(valeur, (datetime.date, datetime.time)):
-        return valeur.isoformat()
-    if hasattr(valeur, "uuid"):
-        return str(valeur.uuid)
-    return str(valeur)
 
 
 def _reactiver(objet):
@@ -50,29 +37,20 @@ def creer(objet, *, par, via="web", resume):
     return objet
 
 
-def modifier(objet, champs, *, par, via="web", resume, action="modifier"):
+def modifier(objet, champs, *, par, via="web", resume, action="modifier", base=None):
     """
-    Change les champs donnés ({nom: valeur}) d'un objet synchronisable et trace ce qui a changé.
-    Renvoie la liste des champs modifiés (vide : rien n'a changé, aucune écriture).
+    Change les champs donnés ({nom: valeur}) d'un objet synchronisable et trace ce qui a changé, par la
+    fonction partagée des fiches (bibliotheque.fiches.modifier, §8.2) : la ligne est relue au moment
+    d'écrire et seuls les champs modifiés sont enregistrés. « base » (fiche ouverte depuis un moment) :
+    les valeurs affichées au chargement de la page ; un champ que la personne n'a pas touché n'est pas
+    écrit, même si Claude, une tablette ou l'autre compte l'a changé entre-temps.
+    Renvoie la liste des champs modifiés (vide : rien n'a changé, aucune écriture), avec « conflits ».
     « resume » peut contenir « {champs} » : la liste des champs modifiés.
     """
-    changes = [nom for nom, valeur in champs.items() if getattr(objet, nom) != valeur]
-    if not changes:
-        return []
-    avant = {nom: _affichable(getattr(objet, nom)) for nom in changes}
-    with transaction.atomic():
-        for nom in changes:
-            setattr(objet, nom, champs[nom])
-        objet.save()
-        historique.tracer(
-            action,
-            objet,
-            par=par,
-            via=via,
-            resume=resume.format(champs=", ".join(changes)),
-            details={"avant": avant, "apres": {nom: _affichable(getattr(objet, nom)) for nom in changes}},
-        )
-    return changes
+    try:
+        return fiches.modifier(objet, champs, par=par, via=via, resume=resume, action=action, base=base)
+    except fiches.ModificationImpossible as refus:
+        raise EcritureRefusee(str(refus)) from refus
 
 
 # ---------------------------------------------------------------------------

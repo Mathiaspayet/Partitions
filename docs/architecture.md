@@ -1484,27 +1484,35 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   htmx renvoyée vers la page de connexion (`data-adresse-connexion` du `<body>`) n'est jamais insérée
   dans la page : on y va pour de bon, avec `?next=` = la page en cours ; un 403 sans message JSON (jeton
   CSRF d'une autre session) affiche « La page a expiré : rechargez-la, puis recommencez. ».
-- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
-  qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
-  les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
-  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris ; Django les
-  garde tels quels quand le formulaire revient avec une erreur), relus par `formulaire.base()`
-  (`web.formulaires.AvecBase`, mêmes formats que `donnees()` / `champs()` ; une valeur de base qu'on ne
-  sait plus relire, formation ou instrument passés à la corbeille, est ignorée). La formation d'une
-  setlist est choisie par son uuid (`to_field_name="uuid"`). La fonction partagée n'écrit que les champs
-  que la personne a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et
-  `parties.modifier_partie(partie, champs, …, base=…)` (§9) ; l'ordre des parties d'une œuvre passe aussi
-  par `parties.modifier_partie` (une partie n'est jamais écrite par `web.ecritures.modifier`, qui
-  enregistre la ligne entière). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
-  personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
-  (attribut `version_gardee` de la setlist renvoyée, annoncé : « Pendant que vous la modifiiez, cette
-  setlist a aussi été modifiée ailleurs (tablette, Claude ou une autre page). Vos changements sont
-  enregistrés ; la version qu'ils remplacent est gardée dans la setlist « … » ») ; pour une partie, elle
-  est notée dans l'historique (« conflit »). Une formation passée à la corbeille pendant que la fiche
-  était ouverte : le formulaire revient, dialogue rouvert, avec « Cette formation n'est plus proposée
-  (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en une autre, ou « Aucune ». ».
-  Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs modifiés sont enregistrés
-  (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes ramenées à « \n ».
+- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie, œuvre, formation) peut rester
+  affichée pendant qu'une tablette, Claude ou l'autre compte change la même ligne. Elle transmet donc,
+  avec les champs du formulaire, les valeurs **affichées à son chargement** (`base`) : champs cachés
+  `initial-<nom>` (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` et
+  `etiquettes_texte` compris ; Django les garde tels quels quand le formulaire revient avec une erreur),
+  relus par `formulaire.base()` (`web.formulaires.AvecBase`, mêmes formats que `donnees()` / `champs()` ;
+  une valeur de base qu'on ne sait plus relire, formation ou instrument passés à la corbeille, est
+  ignorée ; une page sans ces champs, ouverte avant une mise à jour, écrit ce qu'elle envoie). La
+  formation d'une setlist est choisie par son uuid (`to_field_name="uuid"`). La fonction partagée relit
+  la ligne au moment d'écrire et n'écrit que les champs que la personne a changés : une seule règle,
+  `bibliotheque.fiches` (`trier` décide champ par champ, `modifier` écrit une fiche d'œuvre, de formation
+  ou de profil, appelée par `web.ecritures.modifier`), suivie aussi par
+  `parties.modifier_partie(partie, champs, …, base=…)` et `setlists.enregistrer_setlist(donnees, …,
+  base=…)` (§9) ; l'ordre des parties d'une œuvre passe aussi par `parties.modifier_partie`. Un champ
+  changé des deux côtés est un conflit (§6.4.3) : la valeur de la personne gagne ; pour une setlist,
+  l'ancienne est gardée dans « <titre> (version de <auteur>) » (attribut `version_gardee` de la setlist
+  renvoyée, annoncé : « Pendant que vous la modifiiez, cette setlist a aussi été modifiée ailleurs
+  (tablette, Claude ou une autre page). Vos changements sont enregistrés ; la version qu'ils remplacent
+  est gardée dans la setlist « … » ») ; pour une partie, une œuvre ou une formation, elle est notée dans
+  l'historique (« conflit », les deux valeurs dans le détail, et l'ancienne valeur écrite en clair dans
+  la phrase, seule montrée par la page Historique : « … Valeur remplacée : titre « … ». » ; la fonction
+  renvoie la liste des champs écrits avec `conflits`), et la page l'annonce : « Fiche enregistrée. Pendant que la page était
+  ouverte, « Titre » avait aussi été changé ailleurs (tablette, Claude ou une autre page) : c'est votre
+  saisie qui est gardée ; l'ancienne valeur est notée dans l'Historique. ». Une formation passée à la
+  corbeille pendant que la fiche était ouverte : le formulaire revient, dialogue rouvert, avec « Cette
+  formation n'est plus proposée (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en
+  une autre, ou « Aucune ». ». Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs
+  modifiés sont enregistrés (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes et des
+  descriptions ramenées à « \n ».
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1766,6 +1774,9 @@ planifier(type, parametres, priorite=5)
 @apres_plantage("type")                 # facultatif : fonction(tache, definitif) si la tâche a fait tomber le worker (§10.1)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
+# bibliotheque/fiches.py   (fiches ouvertes depuis un moment, §8.2)
+modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
+trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
 # bibliotheque/setlists.py
 enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
 instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
@@ -1793,7 +1804,7 @@ identites_bibliotheque() ; est_la_bibliotheque(dossier, identites=None)  # la bi
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
-le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists` et `parties`. Chaque fonction trace dans l'historique
+le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists`, `parties` et `fiches`. Chaque fonction trace dans l'historique
 (qui, quand, d'où). Le web, l'API, le lecteur web, le
 connecteur et le worker n'écrivent que par elles.
 

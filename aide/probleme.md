@@ -15,6 +15,12 @@ partition à vérifier.
 Ouvrez **Réglages**, puis **Historique** : chaque modification y est notée, avec qui, quand, depuis
 où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
 
+Une fiche (morceau, partie, formation) restée ouverte longtemps ne remet jamais en arrière ce que
+quelqu'un d'autre a changé entre-temps : seuls les champs que vous avez modifiés sont enregistrés. Si
+vous avez changé le même champ que lui, c'est votre saisie qui est gardée, la page vous le dit, et
+l'ancienne valeur reste écrite dans l'**Historique** (ligne « Conflit sur… ») : recopiez-la si c'était
+elle la bonne.
+
 ## Le tableau de bord signale une alerte
 
 - **Pas de partie pour quelqu'un** dans une setlist : ouvrez la setlist, regardez la ligne en

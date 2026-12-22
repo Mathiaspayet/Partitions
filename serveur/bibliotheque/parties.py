@@ -21,7 +21,8 @@ import uuid as uuidlib
 from django.db import transaction
 from django.utils import timezone
 
-from . import echanges, historique
+from . import echanges, historique, ordre_lecture
+from .fiches import ChampsModifies, ModificationImpossible, comparable, lisible, tracer_conflit, trier
 from .models import Annotation, ChoixPartie, Fichier, Partie
 
 CHAMPS_RECOPIES = (
@@ -41,10 +42,6 @@ CHAMPS_RECOPIES = (
 
 class RemplacementImpossible(ValueError):
     """Le remplacement est refusé ; le message, en français, dit pourquoi."""
-
-
-class ModificationImpossible(ValueError):
-    """La correction de la fiche est refusée ; le message, en français, dit pourquoi."""
 
 
 # Champs de la fiche d'une partie qu'on corrige (web, Claude). Le fichier ne change jamais ; les
@@ -209,20 +206,12 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
     return {"reprises": reprises, "hors_pages": hors_pages}
 
 
-def _affichable(valeur):
-    """Valeur d'un champ en JSON (historique, comparaisons)."""
-    if valeur is None or isinstance(valeur, (str, int, float, bool, list, dict)):
-        return valeur
-    if hasattr(valeur, "uuid"):
-        return str(valeur.uuid)
-    return str(valeur)
-
-
 def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None):
     """
     Corrige la fiche d'une partie : « champs » = {nom: valeur du modèle} parmi CHAMPS_FICHE
     (« instrument » : un Instrument ou None ; « ordre_lecture » : liste d'index ou None). Renvoie la
-    liste des champs réellement modifiés (vide : rien n'a changé, aucune écriture).
+    liste des champs réellement modifiés (vide : rien n'a changé, aucune écriture), avec « conflits »
+    (fiches.ChampsModifies).
 
     base (facultatif) : les valeurs que la personne avait sous les yeux (une page web : celles du
     formulaire à son chargement). Un champ envoyé avec sa valeur de base n'a pas été touché : il n'est
@@ -243,43 +232,24 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
         partie = Partie.objects.select_related("oeuvre", "instrument").get(pk=partie.pk)  # relue : l'état du NAS
         if partie.supprime:
             raise ModificationImpossible("Cette partie est à la corbeille : restaurez-la avant de la modifier.")
-        voulus = {}
-        conflits = []
-        for nom, valeur in champs.items():
-            actuelle = getattr(partie, nom)
-            if base is not None and nom in base:
-                vue = base[nom]
-                if _affichable(valeur) == _affichable(vue):
-                    continue  # pas touché par la personne : la valeur du NAS reste
-                if _affichable(actuelle) not in (_affichable(vue), _affichable(valeur)):
-                    conflits.append(nom)
-            if _affichable(valeur) != _affichable(actuelle):
-                voulus[nom] = valeur
+        # Mêmes règles que toute fiche ouverte depuis un moment (bibliotheque.fiches, §8.2).
+        voulus, conflits = trier(champs, {nom: getattr(partie, nom) for nom in champs}, base)
         if not voulus:
-            return []
-        avant = {nom: _affichable(getattr(partie, nom)) for nom in voulus}
+            return ChampsModifies()
+        avant = {nom: comparable(getattr(partie, nom)) for nom in voulus}
+        anciennes = {
+            nom: (ordre_lecture.ecrire(partie.ordre_lecture) or "ordre naturel") if nom == "ordre_lecture" else lisible(getattr(partie, nom))
+            for nom in conflits
+        }
         for nom, valeur in voulus.items():
             setattr(partie, nom, copy.deepcopy(valeur) if isinstance(valeur, (list, dict)) else valeur)
         partie.save(update_fields=list(voulus))
-        apres = {nom: _affichable(getattr(partie, nom)) for nom in voulus}
+        apres = {nom: comparable(getattr(partie, nom)) for nom in voulus}
         nom_partie = f"{partie.oeuvre.titre} – {partie.libelle_affiche}"
         if conflits:
-            historique.tracer(
-                "conflit",
-                partie,
-                par=par,
-                via=via,
-                appareil=appareil,
-                resume=(
-                    f"Conflit sur la partie « {nom_partie} » ({', '.join(conflits)}) : modifiée entre-temps "
-                    "ailleurs ; la nouvelle valeur a été gardée, l'ancienne est notée dans le détail."
-                ),
-                details={
-                    "champs": conflits,
-                    "gagnant": "recu",
-                    "serveur": {nom: avant[nom] for nom in conflits},
-                    "recu": {nom: apres[nom] for nom in conflits},
-                },
+            tracer_conflit(
+                partie, conflits, avant, apres, par=par, via=via, appareil=appareil, quoi=f"la partie « {nom_partie} »",
+                anciennes=anciennes,
             )
         historique.tracer(
             "modifier",
@@ -290,4 +260,4 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
             resume=resume or f"Partie « {nom_partie} » modifiée ({', '.join(voulus)}).",
             details={"avant": avant, "apres": apres},
         )
-    return list(voulus)
+    return ChampsModifies(voulus, conflits)
