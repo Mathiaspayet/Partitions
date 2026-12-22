@@ -185,13 +185,16 @@ class PremierAppuiPedaleTest {
             compose.onNodeWithTag("recherche").assertIsFocused()
             attendre(hasTestTag("recherche") and texteSaisi("a b"))
 
-            // Écran fermé : plus aucun champ, plus de focus. Le premier appui de pédale arrive quand même.
+            // Écran fermé au doigt : plus aucun champ, plus de focus. Le premier appui de pédale arrive quand même.
+            scenario.onActivity { EntreesFenetre(it).effleurer() }
+            compose.onNodeWithTag("recherche").assertIsFocused()
             compose.onNodeWithContentDescription("Retour").performClick()
             attendreBibliotheque()
+            compose.waitForIdle()
             banc.ouvrirLecteur()
             scenario.onActivity { activite ->
                 val entrees = EntreesFenetre(activite)
-                entrees.effleurer()
+                assertNull("le champ fermé, plus aucune vue n'a le focus. ${entrees.etat()}", activite.window.decorView.findFocus())
                 entrees.touche(KeyEvent.KEYCODE_PAGE_DOWN)
                 assertEquals("commandes reçues après la fermeture du champ. ${entrees.etat()}", 1, banc.recues.size)
             }
