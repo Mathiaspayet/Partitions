@@ -1,0 +1,29 @@
+androidx.work.OverwritingInputMerger -> androidx.work.OverwritingInputMerger:
+    1:4:void <init>():0:0 -> <init>
+androidx.work.WorkerParameters -> androidx.work.WorkerParameters:
+    1:4:void <init>():0:0 -> <init>
+androidx.work.impl.WorkDatabase_Impl -> androidx.work.impl.WorkDatabase_Impl:
+    1:4:void <init>():0:0 -> <init>
+com.google.mlkit.exemple.ExempleRegistrar -> com.google.mlkit.exemple.ExempleRegistrar:
+    1:4:void <init>():0:0 -> <init>
+fr.partitions.exemple.Appli -> fr.partitions.exemple.Appli:
+    1:4:void <init>():2:2 -> <init>
+fr.partitions.exemple.Ecran -> fr.partitions.exemple.Ecran:
+    1:4:void <init>():2:2 -> <init>
+    1:3:void onCreate(android.os.Bundle):4:6 -> onCreate
+fr.partitions.exemple.Fiche -> a.c:
+    fr.partitions.exemple.Fiche$Companion Companion -> a
+      # {"id":"com.android.tools.r8.residualsignature","signature":"La/b;"}
+    1:2:void <clinit>():3:3 -> <clinit>
+    3:5:void fr.partitions.exemple.Fiche$Companion.<init>():0:0 -> <clinit>
+    3:5:void <clinit>():3 -> <clinit>
+    6:8:void <clinit>():3:3 -> <clinit>
+fr.partitions.exemple.Fiche$Companion -> a.b:
+    1:6:kotlinx.serialization.KSerializer serializer():4:4 -> serializer
+      # {"id":"com.android.tools.r8.residualsignature","signature":"()Lb/a;"}
+fr.partitions.exemple.Fiche$Companion$$ExternalSyntheticLambda0 -> a.a:
+fr.partitions.lecteur.donnees.BaseLecteur_Impl -> fr.partitions.lecteur.donnees.BaseLecteur_Impl:
+    1:4:void <init>():0:0 -> <init>
+fr.partitions.lecteur.synchro.TravailSynchro -> fr.partitions.lecteur.synchro.TravailSynchro:
+    1:1:void <init>(android.content.Context,androidx.work.WorkerParameters):2:2 -> <init>
+kotlinx.serialization.KSerializer -> b.a:

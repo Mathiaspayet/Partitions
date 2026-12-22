@@ -3114,6 +3114,18 @@ des contrats font foi pour les cas limites résumés ici).
   tablette, aucune image intermédiaire sur la liseuse) ; révocation (rien d'effacé) puis ré-appairage.
   Une capture Roborazzi par étape clé dans `app/build/captures-integration/` (gardée en artefact si la CI
   échoue).
+- **L'APK publié est relu à part.** Tous ces tests tournent en debug ; l'APK publié, lui, est compacté par
+  R8, qui retire ou renomme ce qui n'est appelé que par son nom. `ci/controler_apk.py` (Python seul, quelques
+  secondes) relit l'APK release et échoue si l'un de ces points se perd : chaque classe nommée dans le
+  manifeste (composants, modules ML Kit, `androidx.startup`, CameraX) garde son nom et son constructeur ; de
+  même `BaseLecteur_Impl`, la base de WorkManager et `TravailSynchro` (WorkManager garde ce nom dans sa base
+  d'une version à l'autre : ne jamais la renommer) ; chaque classe `@Serializable` garde son sérialiseur ; aide, symboles, police et
+  `erreurs.json` sont ceux du dépôt ; les bibliothèques natives sont là pour les deux processeurs. Sur
+  `main`, c'est l'APK livré ; ailleurs, un APK construit pour ce contrôle, sans la clé de publication et
+  jamais livré. Avec AGP 9, une règle `-keep class X` seule ne garde **pas** le constructeur : écrire
+  `{ <init>(); }` (ML Kit avait perdu les siens : QR code et geste de la tête auraient fait tomber l'appli).
+  Ce contrôle ne remplace pas un lancement : il ne voit que ce qui est dans ses listes. Testé par
+  `serveur/exploitation/tests/test_controler_apk.py`, sur de vraies sorties de R8 (`ci/exemples-apk/`).
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
 - Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
   scène) est dans la liste « Essai sur appareils réels » du guide d'installation.
