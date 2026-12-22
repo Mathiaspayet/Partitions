@@ -3,7 +3,7 @@ Titres et noms de fichiers (architecture §5.6.5) : comparer deux titres lus, ti
 titre et l'étiquette d'instrument, réparer les espaces d'un titre mal lu.
 
     lire_nom_de_fichier("Danse du phare - Sax baryton (2).pdf")
-    -> {"titre": "Danse du phare", "etiquette": lecture de « Sax baryton »}
+    -> {"titre": "Danse du phare", "etiquette": lecture de « Sax baryton », "sure": True}
 
 Le nom du fichier est un appui, jamais une preuve : il complète ce qui n'a pas été lu et fait baisser la
 confiance quand il dit autre chose que la page.
@@ -28,20 +28,70 @@ def _titre_sans_suite(titre):
     return " ".join(mots)
 
 
+_ROMAINS = {
+    "i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10, "xi": 11, "xii": 12,
+}
+# « II » lu « Il » ou « ll » par l'OCR : seulement en dernier mot, « il » est aussi un mot.
+_ROMAINS_MAL_LUS = {
+    "l": 1, "il": 2, "li": 2, "ll": 2, "iil": 3, "ili": 3, "ill": 3, "lii": 3, "lil": 3, "lli": 3, "lll": 3,
+}
+_MODES = {"majeur": "majeur", "major": "majeur", "dur": "majeur", "maggiore": "majeur", "mayor": "majeur",
+          "mineur": "mineur", "minor": "mineur", "moll": "mineur", "minore": "mineur", "menor": "mineur"}
+_TONALITES = {"ut", "do", "re", "mi", "fa", "sol", "la", "si", "a", "b", "c", "d", "e", "f", "g", "h", "es", "as",
+              "sib", "mib", "lab", "reb", "solb", "bb", "eb", "ab", "db"}
+_ALTERATIONS = {"b", "bemol", "flat", "diese", "sharp"}
+
+
+def _signes_distinctifs(titre):
+    """
+    Ce qui distingue deux morceaux d'un même recueil : numéros (« Menuet II », « n° 5 »), tonalité (« en la
+    mineur », « in G ») et mode. Renvoie (nombres, tonalité).
+    """
+    mots = titre.split()
+    nombres, tonalite = [], []
+    for rang, mot in enumerate(mots):
+        dernier = rang + 1 == len(mots)
+        suivant = "" if dernier else mots[rang + 1]
+        if mot.isdigit():
+            nombres.append(int(mot))
+        elif mot in _MODES:
+            tonalite.append(_MODES[mot])
+        elif mot in _TONALITES and (rang and mots[rang - 1] in ("en", "in") or suivant in _MODES):
+            tonalite.append(mot)
+        elif mot in _ALTERATIONS and tonalite:
+            tonalite.append(mot)
+        elif mot in _ROMAINS and (len(mot) > 1 or (dernier and rang)):  # « Should I Stay » n'a pas de numéro
+            nombres.append(_ROMAINS[mot])
+        elif mot in _ROMAINS_MAL_LUS and dernier and rang:
+            nombres.append(_ROMAINS_MAL_LUS[mot])
+        else:
+            nombres.extend(int(n) for n in re.findall(r"\d+", mot))
+    return nombres, tonalite
+
+
 def titres_pareils(a, b):
     """
-    Deux titres lus sont le même (à une erreur d'OCR près, « (suite) » ignoré). Deux titres qui ne
-    diffèrent que par leurs numéros (« Danse hongroise n° 5 » et « n° 6 ») sont deux œuvres.
+    Deux titres lus sont le même (à une erreur d'OCR près, « (suite) » ignoré). Deux titres qui diffèrent
+    par un numéro ou une tonalité (« Menuet I » et « Menuet II », « Danse hongroise n° 5 » et « n° 6 »,
+    « Sonate en la mineur » et « en ré mineur ») sont deux œuvres.
     """
     a, b = _titre_sans_suite(a), _titre_sans_suite(b)
     if not a or not b:
         return False
-    if a == b:
+    if a.replace(" ", "") == b.replace(" ", ""):
         return True
-    numeros_a, numeros_b = re.findall(r"\d+", a), re.findall(r"\d+", b)
-    if numeros_a and numeros_b and numeros_a != numeros_b:
+    if fuzz.ratio(a, b) < 85:
         return False
-    return fuzz.ratio(a, b) >= 85 or a.replace(" ", "") == b.replace(" ", "")
+    (nombres_a, tonalite_a), (nombres_b, tonalite_b) = _signes_distinctifs(a), _signes_distinctifs(b)
+    # Un signe lu d'un seul côté ne tranche pas : il a pu être oublié ou ajouté par la lecture.
+    return not (tonalite_a and tonalite_b and tonalite_a != tonalite_b) \
+        and not (nombres_a and nombres_b and nombres_a != nombres_b)
+
+
+def titres_identiques(a, b):
+    """Plus strict que titres_pareils : les mêmes lettres, aux espaces, accents et majuscules près."""
+    a, b = _titre_sans_suite(a).replace(" ", ""), _titre_sans_suite(b).replace(" ", "")
+    return bool(a) and a == b
 
 
 # ---------------------------------------------------------------------------------------------
@@ -106,21 +156,62 @@ def _est_une_etiquette(mots, coupures, i, j):
     return lu if lu and not lu["reste"] and lu["confiance"] >= 0.6 else None
 
 
+def _etiquette_sure(racine, mots, coupures, i, j, lu):
+    """
+    « Danse du phare - Clarinette », « Danse Clarinette Sib 2 », « Danse Sax baryton » : une étiquette. Un seul
+    mot d'instrument sans tonalité ni vraie séparation peut être au titre (« Jingle Bells », « Ma vieille
+    guitare », « Jingle_Bells » où tous les mots sont séparés de même).
+    """
+    if (i == 0 and j == len(mots)) or (mots[i][0] in "([" and mots[j - 1][-1] in ")]"):
+        return True
+    if lu["tonalite_ecrite"] or sum(not m.isdigit() for m in mots[i:j]) >= 2:
+        return True
+    rang = i if i else j
+    if not coupures[rang]:
+        return False
+    separateurs = [m.group(0) for m in _RE_SEPARATEURS.finditer(racine)]
+    if len(separateurs) != len(mots) - 1:
+        return True
+    ici = separateurs.pop(rang - 1)
+    return (" " in ici and ici.strip() != "") or any(s != ici for s in separateurs)
+
+
 def lire_nom_de_fichier(nom_fichier):
     """
-    {"titre", "etiquette"} d'un nom de fichier. L'étiquette est la plus longue suite de mots qui se lit
+    {"titre", "etiquette", "sure", "nom", "reste"} d'un nom de fichier. « sure » est faux quand le mot
+    d'instrument peut appartenir au titre : le titre est alors le nom entier (« nom »), et non « reste », ce
+    qui est écrit hors de l'étiquette. L'étiquette est la plus longue suite de mots qui se lit
     comme un instrument sans rien de trop, cherchée à la fin du nom, au début, puis au milieu ; le titre est
     ce qui reste. Titre vide : le nom ne contient qu'une étiquette. Étiquette None : aucune.
     """
-    mots, coupures = _mots(_racine(nom_fichier))
+    racine = _racine(nom_fichier)
+    mots, coupures = _mots(racine)
+    nom = " ".join(mots)
+    indice = None  # première étiquette possible, si aucune n'est sûre
     for longueur in range(min(MOTS_PAR_ETIQUETTE, len(mots)), 0, -1):
         dernier = len(mots) - longueur
         for i in dict.fromkeys([dernier, 0, *range(1, dernier)]):
             lu = _est_une_etiquette(mots, coupures, i, i + longueur)
             if lu is not None:
-                titre = " ".join(mots[:i] or mots[i + longueur:])
-                return {"titre": titre, "etiquette": lu}
-    return {"titre": " ".join(mots), "etiquette": None}
+                reste = " ".join(mots[:i] or mots[i + longueur:])
+                if _etiquette_sure(racine, mots, coupures, i, i + longueur, lu):
+                    return {"titre": reste, "etiquette": lu, "sure": True, "nom": nom, "reste": reste}
+                indice = indice or {"titre": nom, "etiquette": lu, "sure": False, "nom": nom, "reste": reste}
+    return indice or {"titre": nom, "etiquette": None, "sure": False, "nom": nom, "reste": nom}
+
+
+def accorder_au_titre_lu(fichier, titre_lu):
+    """
+    La lecture d'un nom de fichier, une fois connu le titre lu sur la page (ou None) : le titre tranche si le
+    mot d'instrument en fait partie (« Jingle Bells ») ou non (« Danse du phare clarinette »).
+    """
+    if not fichier["etiquette"] or not fichier["reste"]:
+        return fichier
+    if titre_lu and titres_pareils(titre_lu, fichier["nom"]) and not titres_pareils(titre_lu, fichier["reste"]):
+        return {**fichier, "titre": fichier["nom"], "etiquette": None, "sure": False}
+    if not fichier["sure"] and titre_lu and titres_pareils(titre_lu, fichier["reste"]):
+        return {**fichier, "titre": fichier["reste"], "sure": True}
+    return fichier
 
 
 def titre_du_fichier(nom_fichier):

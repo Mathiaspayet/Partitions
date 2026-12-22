@@ -16,6 +16,7 @@ from bibliotheque.normalisation import normaliser
 from . import proposition
 from .etiquettes import lire_etiquette, normaliser_pupitre
 from .titres import (
+    accorder_au_titre_lu,
     comparer_titres,
     lire_nom_de_fichier,
     reparer_titre,
@@ -95,7 +96,7 @@ def proposer(analyse, nom_fichier, *, oeuvres_connues=None):
     fichier = lire_nom_de_fichier(nom_fichier)
     segments = []
     for brut in bruts:
-        segments.append(_completer_segment(brut, pages, fichier["etiquette"]))
+        segments.append(_completer_segment(brut, pages, accorder_au_titre_lu(fichier, brut.get("titre"))["etiquette"]))
     _marquer_copies(segments, pages)
     oeuvres = _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues)
     _confiances(segments, bruts, pages)
@@ -461,9 +462,12 @@ def _confronter_au_fichier(segments, oeuvres, pages, fichier):
     """
     if len(oeuvres) != 1 or not segments:
         return
-    oeuvre, etiquette = oeuvres[0], fichier["etiquette"]
+    oeuvre = oeuvres[0]
+    titre_lu = oeuvre["confiance"]["titre"] >= 0.8  # sur une page ou dans un signet, pas repris du nom de fichier
+    fichier = accorder_au_titre_lu(fichier, oeuvre["titre"] if titre_lu else None)
+    etiquette = fichier["etiquette"] if fichier["sure"] else None  # « Ma vieille guitare » n'est pas une étiquette
     plafond = 1.0
-    if oeuvre["confiance"]["titre"] >= 0.8:  # lu sur une page ou dans un signet, pas repris du nom de fichier
+    if titre_lu:
         verdict = comparer_titres(oeuvre["titre"], fichier["titre"])
         ailleurs = verdict == "autre" and any(titre_dans_l_entete(fichier["titre"], page.get("entete")) for page in pages)
         if ailleurs:

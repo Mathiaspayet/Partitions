@@ -265,6 +265,21 @@ class NomDuFichierTests(TestCase):
         self.assertGreaterEqual(self.confiance("Danse du tambour.pdf", titre="Danse du tambour"), 0.9)
         self.assertGreaterEqual(self.confiance("Tambour battant.pdf", titre="Tambour battant"), 0.9)
 
+    def test_titre_qui_finit_par_un_instrument(self):
+        # Le nom entier du fichier est le titre lu : rien ne se contredit.
+        clarinette = etiquette("Clarinette", "sib", "1")
+        for titre in ("Les trois cloches", "Ma vieille guitare", "Jingle Bells"):
+            self.assertGreaterEqual(self.confiance(f"{titre}.pdf", titre=titre, instrument=clarinette), 0.9, titre)
+            # Titre non lu : le nom entier est repris.
+            proposition = self.proposer_une_page(f"{titre}.pdf", titre=None, instrument=clarinette)
+            self.assertEqual(proposition["oeuvres"][0]["titre"], titre)
+            self.assertGreaterEqual(proposition["segments"][0]["confiance"], 0.9)
+        # Même avec une séparation, si la page dit que le mot est au titre.
+        self.assertGreaterEqual(self.confiance("Les trois - cloches.pdf", titre="Les trois cloches",
+                                               instrument=clarinette), 0.9)
+        # « Danse du phare » est le titre lu : le mot qui reste désigne bien l'instrument du fichier.
+        self.assertLess(self.confiance("Danse du phare clarinette.pdf"), 0.7)
+
     def test_autre_titre(self):
         proposition = self.proposer_une_page("Paper boats - Sax baryton.pdf", titre="The Harbour Lights")
         self.assertLess(proposition["segments"][0]["confiance"], 0.9)
