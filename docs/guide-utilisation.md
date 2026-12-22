@@ -811,6 +811,10 @@ Pour lui retirer l'accès : **Réglages**, **Connexions de Claude**, **Retirer**
 9. « Trouve toutes les marches que nous avons pour l'harmonie, avec leur durée. »
 10. « Qui a modifié la fiche de *Maple Leaf Rag* cette semaine, et qu'est-ce qui a changé ? »
 
+Claude peut aussi apporter les fichiers : « Voici un dossier Google Drive partagé, importe tout », ou
+« Importe les pièces jointes de cet e-mail ». Ils arrivent dans **Import** et attendent votre vérification
+([mode d'emploi](connecteur-claude.md#faire-importer-des-fichiers-par-claude)).
+
 Le NAS est éteint de 20 h à 8 h : pendant ce temps, Claude ne peut pas joindre Partitions.
 
 ---

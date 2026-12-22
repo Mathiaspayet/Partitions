@@ -165,6 +165,11 @@ français : état de la bibliothèque, recherche et fiches d'œuvres, formations
 imports, setlists, liste « il me manque », historique. Toute validation en masse demande d'abord ce
 qu'elle ferait, puis l'accord explicite.
 
+Claude peut aussi apporter les fichiers lui-même : ceux d'un dossier Google Drive partagé par lien (le NAS les
+télécharge) et ceux qu'il a dans la conversation (adresse d'envoi temporaire). Il joint ce qu'il a lu dans
+leurs noms (titre, instrument, pupitre…) et complète au besoin la liste des instruments. Tout attend la
+vérification dans Import : rien n'est rangé sans la personne.
+
 ### 3.9 Exploitation
 
 | Réf | Besoin | Ce qui est attendu |

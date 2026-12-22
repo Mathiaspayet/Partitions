@@ -124,7 +124,9 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
   une fois, à la mise à jour.
 - Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
-  `refresh_token` OAuth (filtre de journal commun, testé).
+  `refresh_token` OAuth (filtre de journal commun, testé). Le journal d'accès de gunicorn et celui du proxy
+  de DSM écrivent l'adresse demandée sans passer par ce filtre : un secret ne va donc jamais dans une
+  adresse (celui d'un envoi de Claude voyage dans `Authorization`, §14.1).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
   `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
   `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
@@ -246,6 +248,13 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   déjà notée dans `Import.originaux` (même empreinte, copie intacte) : elle efface simplement l'arrivée,
   sans deuxième copie « (2) » ni page en double ; `Import.originaux` n'a jamais deux entrées de même
   empreinte.
+- **Fichiers apportés par Claude** (§14.1) : par un lien Google Drive que le worker télécharge, ou par une
+  adresse d'envoi temporaire. Dans les deux cas `connecteur/reception.py` reconnaît le type à la
+  signature du fichier (`importation/signatures.py` : PDF, JPEG, PNG, HEIC ; ni le nom ni le type annoncé ne
+  comptent, et l'extension du nom est corrigée au besoin), signale un fichier déjà reçu (même empreinte,
+  §4.2) sans créer d'import, puis appelle `services.recevoir(source="claude", dossier=…, indications=…)` :
+  la suite est exactement celle d'un envoi du site. `nom_origine` vaut « dossier/nom », comme pour un
+  sous-dossier du dépôt ; le dossier sert de titre de secours.
 - Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
   `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
   s'est passé puis ce que la personne peut faire. Un PDF qui s'ouvre est aussi essayé dès la réception
@@ -348,7 +357,9 @@ sauvegardes « avant restauration » et à la demande ne poussent rien dehors) ;
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
-essais d'appairage (`EssaiAppairage`) de plus d'un jour ; (f) un dossier de `Bibliothèque/` resté
+essais d'appairage (`EssaiAppairage`) ou d'envoi (`EssaiEnvoi`) de plus d'un jour, adresses d'envoi de
+Claude (`Envoi`) fermées ou périmées depuis plus d'un jour, liens Google Drive (`LienDrive`) reçus ou refusés
+depuis plus de 30 jours (jamais un lien en attente ; l'import, lui, reste) ; (f) un dossier de `Bibliothèque/` resté
 **vide** après un rangement (tâche `renommer_fichiers`, §10.1) ou après le vidage de la corbeille (son
 dernier PDF parti dans `Corbeille/`, `corbeille._ranger_fichiers`), puis ses parents devenus vides, jamais
 `Bibliothèque/` elle-même (`os.rmdir` refuse un dossier qui contient quoi que ce soit, même un fichier
@@ -536,7 +547,7 @@ l'import reste visible dans la page Import.
 
 | Modèle | Champs |
 | --- | --- |
-| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `indications` (JSON §5.2.1, `{}` le plus souvent), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
 non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
@@ -652,6 +663,14 @@ d'office (ce cas n'est pas dans la liste fermée du §3.6) : la page `connecteur
 connexion en cours) et un bouton les efface à la demande de la personne (trace
 `effacer_enregistrements_claude`).
 
+**Fichiers apportés par Claude** (§14.1), non synchronisés :
+
+| Modèle | Champs |
+| --- | --- |
+| `LienDrive` | `uuid`, `identifiant` unique (celui du fichier chez Google), `cle_ressource`, `utilisateur` FK, `nom`, `dossier`, `indications` (JSON §5.2.1), `etat` (`en_attente`, `recu`, `refuse`), `message`, `essais`, `prochain_essai`, `demande_le`, `fini_le`, `import_recu` FK null |
+| `Envoi` | `jeton` FK `JetonOAuth` (en cascade : retirer la connexion ferme l'adresse), `utilisateur` FK, `secret_hash` unique (SHA-256 ; le secret n'est gardé nulle part), `ensemble` FK null, `ouvert_le`, `expire_le`, `ferme_le`, `nombre_max`, `taille_max`, `nombre_recus`, `taille_recue` |
+| `EssaiEnvoi` | `ip`, `quand` (essais ratés d'une adresse d'envoi) |
+
 ### 4.6 `web`
 
 `DemandeRemplacement(import_uuid unique, partie_uuid, oeuvre_uuid, par FK User null, etat (attente,
@@ -738,6 +757,32 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   `existante` (essai de bout en bout `e2e/import-verification.spec.js`).
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
+
+#### 5.2.1 `Import.indications` (ce que Claude a lu dans les noms)
+
+```json
+{"valeurs": {"titre": "Africa", "compositeur": "Toto", "instrument": "Saxophone alto", "pupitre": "1"},
+ "ensemble": null,                          // uuid de la formation donnée pour tout l'envoi, ou null
+ "completes": ["titre", "pupitre"],         // champs pris dans les indications, à l'analyse
+ "ecarts": [{"champ": "instrument", "lu": "Clarinette", "indique": "Saxophone alto", "debut": 0, "fin": 1}]}
+```
+
+- Champs permis : `titre`, `compositeur`, `arrangeur`, `type`, `instrument`, `transposition`, `cle`,
+  `pupitre`. Contrôlés à la réception (`importation/indications.py`, `verifier`) ; un instrument absent du
+  dictionnaire est refusé avec les choix proches.
+- Appliquées en **un seul endroit**, `indications.appliquer()`, à la fin de `services.completer_proposition()`
+  (donc aussi quand l'analyse est relancée) : la page n'a rien donné, ou sa confiance est ≤ 0,6 →
+  l'indication complète la proposition (confiance 0,6) ; la page a été lue avec confiance et dit autre
+  chose → sa lecture reste proposée et l'écart est noté. Un fichier à plusieurs parties, ou à plusieurs
+  œuvres, n'est jamais complété, seulement comparé.
+- Un écart, ou un titre ou une partie venus d'une indication, et l'import n'est **jamais « sûr »**
+  (`services.est_sur`, donc ni « Valider les imports sûrs », ni « sur » pour Claude). La page de
+  vérification et `voir_import` montrent les deux valeurs. Une indication ne valide rien.
+- **Un dossier, une œuvre** : les fichiers d'un morceau sont tous analysés avant la première validation, et
+  chacun propose donc de créer la même œuvre. `indications.rattacher()` (affichage, puis `valider()`) fait
+  rejoindre à une « nouvelle » œuvre celle de même titre, et de compositeur et d'arrangeur compatibles, créée
+  **entre-temps** par un autre fichier du même dossier. Seulement pour la source `claude` avec un dossier ;
+  la page de vérification le dit.
 
 ### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage
 
@@ -1545,7 +1590,8 @@ Noms réservés (chaque module implémente les siens) :
   comme partout ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
-  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:fermer_envoi` (pk de
+  l'envoi, POST), `connecteur:envois` (`oauth/envois/`, POST sans session, secret temporaire, §14.1), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
   `connecteur:autoriser`, `connecteur:jeton` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
@@ -1985,7 +2031,7 @@ version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [An
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
 # importation/services.py
-recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
+recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
 creer_groupe(*, source, utilisateur) ; terminer_groupe(imp, *, par)       # import groupé de photos
 enregistrer_proposition(imp, proposition, *, par, via)                     # vérification (web, Claude)
@@ -1995,6 +2041,15 @@ traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_v
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
 remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
+# importation/indications.py   (§5.2.1)
+verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
+appliquer(imp, proposition, *, lue, analyse=None) ; rattacher(imp, proposition) ; a_confirmer(imp) ; pour_affichage(imp)
+# connecteur/reception.py, liens.py, envois.py   (fichiers apportés par Claude, §14.1)
+recevoir(contenu, nom, *, empreinte, utilisateur, dossier="", indications=None) -> Recu (« recu », « deja_recu »)
+liens.demander(identifiant, cle, *, utilisateur, …) -> (LienDrive, nouveau) ; liens.telecharger(lien)   # worker
+envois.ouvrir(jeton, *, nombre, ensemble=None) -> (Envoi, secret) ; envois.ouverts() ; envois.fermer(envoi, *, par)
+# bibliotheque/instruments.py
+chercher(texte) ; proches(texte) ; enregistrer(instrument=None, *, par, via, **valeurs) -> (instrument, changés)   # lève InstrumentRefuse
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
@@ -2026,8 +2081,9 @@ connecteur et le worker n'écrivent que par elles.
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,
-  `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire
-  déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
+  `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), `vider_corbeille` (gestionnaire
+  déclaré dans `bibliotheque/corbeille.py`, §4.0.5) et `importer_lien` (`connecteur/taches.py`, §14.1 : un
+  fichier de Google Drive ; ses échecs passagers replanifient une tâche datée au lieu d'échouer).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
   œuvre active ; un fichier qui ne sert plus qu'à d'**anciennes versions** (parties remplacées, hors
@@ -3603,6 +3659,9 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
+| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a. Renommer garde l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
+| `importer_liens(fichiers, ensemble?)`, `lister_liens(etat?, decalage?)` | Fichiers Google Drive partagés par lien, 50 au plus par appel, téléchargés par le worker (§14.1) ; leur état. |
+| `preparer_envoi(nombre, ensemble?)` | Ouvre une adresse d'envoi pour 30 minutes et donne la commande `curl` à lancer (§14.1). |
 
 Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
 `debut`/`fin` des segments), **sauf** `ordre_lecture` (`voir_oeuvre`, `modifier_partie`), écrit comme
@@ -3634,6 +3693,51 @@ de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 
 développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête
 `Origin` n'est ni une adresse de `PARTITIONS_ADRESSES` ni une appli Claude. Mode d'emploi :
 [`connecteur-claude.md`](connecteur-claude.md) ; essai de bout en bout : `connecteur/tests/faux_claude.py`.
+
+### 14.1 Fichiers apportés par Claude
+
+Deux chemins, une seule porte : tout entre dans Import par `connecteur/reception.py` (§3.4), y attend la
+vérification, et **rien n'est validé d'office**.
+
+**Liens Google Drive** (`importer_liens`, `connecteur/drive.py`, `connecteur/liens.py`). Le serveur ne suit
+jamais une adresse reçue (demande détournée, « SSRF ») :
+- liens acceptés : `https://drive.google.com/file/d/ID…`, `/open?id=ID`, `/uc?id=ID`, avec `resourcekey` au
+  besoin. Le serveur en tire l'identifiant, contrôle sa forme et construit **lui-même**
+  `https://drive.usercontent.google.com/download?id=…&export=download&confirm=t`. Tout autre hôte est refusé.
+  Un lien de dossier aussi : lister le dossier est le travail de Claude, qui donne ensuite les liens des fichiers ;
+- redirections suivies une par une (5 au plus), chacune contrôlée avant : https, port 443,
+  `drive.google.com`, `drive.usercontent.google.com` ou `doc-…-docs.googleusercontent.com` ;
+- l'hôte est résolu au moment de se connecter et la connexion est ouverte vers l'adresse vérifiée : jamais une
+  adresse du réseau local, de la machine ou réservée. Certificat contrôlé ; ni cookie, ni identifiant, ni proxy ;
+- 15 s pour se connecter, 30 s sans réponse, 15 min en tout ; `PARTITIONS_TAILLE_MAX_FICHIER` appliquée
+  pendant la lecture ; contenu reconnu à sa signature. Une page web à la place du fichier : fichier non
+  partagé par lien (refusé), ou limite de téléchargement de Google (retenté) ;
+- une ligne `LienDrive` par fichier Google et une tâche `importer_lien` par demande. Le même lien redemandé :
+  en attente, il n'est pas doublé (nom et indications sont mis à jour) ; reçu, il renvoie son import, sauf si
+  celui-ci a été écarté ou effacé depuis ; refusé, il est retenté. Un échec passager est retenté après 1 min, 10 min, 1 h
+  et 6 h, puis refusé : la tâche suivante porte sa date, donc rien ne se perd quand le NAS s'éteint ;
+- la page Import montre les fichiers attendus et les refus de moins de 7 jours ; `lister_imports` les compte.
+- Le réseau est derrière `drive.RESEAU` : les essais le remplacent par un faux Google local en https
+  (`connecteur/tests/faux_google.py`), sans réglage de production qui permettrait de le détourner.
+
+**Adresse d'envoi** (`preparer_envoi`, `connecteur/envois.py`), pour ce que Claude a dans son espace de
+travail. `POST /oauth/envois/` (multipart : `fichier`, `dossier?`, `indications?` en JSON), un fichier par
+demande, et rien d'autre : ni lecture, ni autre écriture.
+- Ouverte seulement si une adresse `https://` est déclarée ; refusée hors https (sauf poste de développement).
+- Secret de 256 bits montré une seule fois, dans l'en-tête `Authorization: Bearer` de la commande `curl`
+  (§2.2) ; seule son empreinte est gardée ; ni l'historique ni les journaux ne le contiennent.
+- 30 minutes, 100 fichiers et 1 Go au plus. Une nouvelle adresse ferme la précédente de la même connexion.
+- Rattachée au jeton OAuth de la connexion qui l'a ouverte : la retirer, désactiver le compte, laisser
+  expirer la connexion ou appuyer sur **Fermer** (page « Connexions de Claude ») la ferme aussitôt.
+- Secret faux, périmé ou fermé : même réponse 403. Après 10 essais ratés en 10 minutes depuis une adresse
+  réelle (`comptes.reseau.adresse_ip`) : 429. Secret, taille annoncée et nombre sont contrôlés avant de garder
+  le fichier. Un envoi refusé est lu jusqu'au bout sans rien garder (20 Mo au plus sans bon secret, 60 s) :
+  fermer la connexion plus tôt donnerait une coupure au lieu du message.
+- Réponse : `{"etat": "recu" | "deja_recu" | "refuse", "message", "fichier"?, "import"?, "encore_possibles"?}` ;
+  201 reçu, 200 déjà reçu, 400/409/413/415/422 refusé, avec la raison et ce qu'on peut faire.
+
+Ce que ces outils ne permettent pas : suivre un lien autre que Google Drive, lister un dossier Drive,
+lire ou effacer un fichier du NAS, choisir où un fichier est rangé, valider.
 
 ## 15. Contrats partagés (`contrats/`)
 

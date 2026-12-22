@@ -12,6 +12,8 @@ pouvez demander par exemple :
 - « Qu'est-ce qui me manque pour le concert de samedi ? »
 - « Mets *Africa* à travailler dans le répertoire du big band. »
 - « Qui a modifié la fiche de *Libertango* ? »
+- « Voici un dossier Google Drive partagé : importe toutes les partitions dans Partitions. »
+- « Importe dans Partitions les pièces jointes de cet e-mail. »
 
 Ce que Claude **ne peut jamais faire** par ce connecteur : effacer une partition, vider la corbeille,
 toucher aux fichiers reçus (gardés tels quels dans `Originaux/`), gérer les comptes ou les tablettes.
@@ -104,6 +106,34 @@ Claude fait la conversion quand il vous parle. Seule exception : l'**ordre de le
 (« 1-3, 1-2, 4 » pour les reprises) s'écrit comme dans l'appli, avec des pages à partir de 1, sans
 conversion.
 
+## Faire importer des fichiers par Claude
+
+Claude peut faire entrer lui-même des fichiers dans la page **Import**. Ils y attendent votre
+vérification, comme ceux que vous déposez : **rien n'est rangé sans vous**.
+
+**Un dossier Google Drive partagé par lien** (un sous-dossier par morceau, un PDF par instrument) :
+
+1. Donnez le lien du dossier à Claude, avec le connecteur **Google Drive** activé dans Claude : c'est avec
+   lui que Claude lit la liste des fichiers. Partitions, lui, ne sait pas lire un dossier.
+2. Claude donne à Partitions le lien de chaque fichier, avec ce qu'il a lu dans les noms (titre,
+   compositeur, instrument, pupitre). Le NAS les télécharge un par un, même si vous fermez la conversation.
+   S'il s'éteint à 20 h, il reprend à l'allumage.
+3. Demandez « Où en sont les fichiers ? ». Un fichier refusé est expliqué. Le plus fréquent : il n'est pas
+   **partagé par lien**. Dans Google Drive, son propriétaire choisit **Partager**, puis **Tous les
+   utilisateurs disposant du lien**, et Claude redonne le lien.
+
+**Des pièces jointes, ou des fichiers donnés dans la conversation** : Claude demande à Partitions une
+adresse d'envoi, valable 30 minutes, et y envoie chaque fichier. Cette adresse ne sert qu'à déposer des
+fichiers dans Import. Elle apparaît dans **Réglages**, **Connexions de Claude**, **Envois ouverts** ; le bouton
+**Fermer** l'arrête tout de suite. Il faut que l'espace de travail de Claude ait le droit de joindre votre
+adresse : s'il répond que l'accès au réseau est bloqué, cherchez dans les **Paramètres** de Claude les
+domaines autorisés pour l'exécution de code (rubrique **Capacités** ; le nom peut changer) et ajoutez-y
+`partitions.<votre domaine>`. Sinon, déposez les fichiers vous-même dans la page Import.
+
+**À la vérification**, ce que Claude a lu dans les noms complète ce que la page ne dit pas. Si la page dit
+autre chose, Partitions montre les deux et ne compte jamais l'import comme « sûr » : regardez l'image, puis
+choisissez.
+
 ## Les outils, pour mémoire
 
 | Outil | Ce qu'il fait |
@@ -125,6 +155,9 @@ conversion.
 | `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
+| `lister_instruments`, `enregistrer_instrument` | La liste des instruments que Partitions reconnaît ; en ajoute un ou le corrige (nom, synonymes, transposition, clé). Un nom déjà pris est refusé. |
+| `importer_liens`, `lister_liens` | Fait télécharger par le NAS des fichiers Google Drive partagés par lien (50 par appel), puis dit où ils en sont : en attente, reçu, refusé et pourquoi. Le même lien donné deux fois n'est importé qu'une fois. |
+| `preparer_envoi` | Ouvre pour 30 minutes l'adresse où Claude envoie les fichiers qu'il a dans la conversation (100 au plus). |
 
 Les tablettes reçoivent les changements faits par Claude à leur prochaine synchronisation, comme
 ceux faits dans l'appli web.
