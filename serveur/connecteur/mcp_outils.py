@@ -524,6 +524,37 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
     return resultat
 
 
+def _remarque_sans_partie(oeuvre, courantes, a_la_corbeille):
+    """
+    Ce que Claude doit savoir d'une œuvre à la corbeille ou sans partie (CC-04) : restaurer plutôt que
+    rescanner ; « Il me manque » seulement si l'œuvre y est vraiment, d'après la même fonction que la
+    page et l'outil manquants (web.manquants.oeuvres_manquantes).
+    """
+    nombre = len(a_la_corbeille)
+    ses_parties = "sa partie" if nombre == 1 else f"ses {nombre} parties"
+    if oeuvre.supprime:
+        avec = f" avec {ses_parties}" if nombre else ""
+        return (
+            f"Cette œuvre est à la corbeille{avec} : on peut la restaurer depuis la page Corbeille de l'appli "
+            "(Claude ne peut pas la restaurer)."
+        )
+    if courantes:
+        return None
+    if nombre:
+        sont = "Sa partie est à la corbeille" if nombre == 1 else f"Ses {nombre} parties sont à la corbeille"
+        return f"{sont} : les restaurer depuis la page Corbeille de l'appli, ou numériser de nouvelles parties."
+    from web.manquants import oeuvres_manquantes
+
+    comptes = [
+        lectures.nom_compte(compte)
+        for compte in lectures.comptes()
+        if any(ligne["oeuvre"].pk == oeuvre.pk for ligne in oeuvres_manquantes(compte, aujourd_hui=lectures.aujourdhui())["lignes"])
+    ]
+    if comptes:
+        return f"Aucune partie : cette œuvre est à numériser (elle apparaît dans « Il me manque » de {' et de '.join(comptes)})."
+    return "Aucune partie : cette œuvre est à numériser."
+
+
 @outil(
     "voir_oeuvre",
     "Voir une œuvre",
@@ -556,8 +587,9 @@ def voir_oeuvre(utilisateur, uuid):
         fiche["anciennes_versions"] = [lectures.resume_partie(p) for p in anciennes]
     if a_la_corbeille:
         fiche["parties_a_la_corbeille"] = len(a_la_corbeille)
-    if not courantes:
-        fiche["remarque"] = "Aucune partie : cette œuvre est à numériser (elle apparaît dans « Il me manque »)."
+    remarque = _remarque_sans_partie(oeuvre, courantes, a_la_corbeille)
+    if remarque:
+        fiche["remarque"] = remarque
     return fiche
 
 

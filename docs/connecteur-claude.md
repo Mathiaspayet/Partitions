@@ -110,7 +110,7 @@ conversion.
 | --- | --- |
 | `etat_bibliotheque` | Vue d'ensemble : compteurs, imports à vérifier (et combien sont sûrs), prochaines setlists avec les morceaux sans partie, alertes, tâches en erreur, état du NAS, ce qu'il reste à faire. |
 | `chercher_oeuvres` | Recherche par titre ou compositeur (fautes de frappe tolérées), formation, statut au répertoire, instrument. |
-| `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. |
+| `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. Pour une œuvre mise à la corbeille, Claude vous dit de la restaurer depuis la page Corbeille plutôt que de la scanner de nouveau. |
 | `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
 | `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |

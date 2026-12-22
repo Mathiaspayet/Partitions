@@ -193,6 +193,39 @@ class VoirOeuvreTests(BibliothequeDEssai, TestCase):
         self.assertIn("n'est pas un uuid", self.erreur("voir_oeuvre", uuid="marche-des-volontaires"))
         self.assertIn("Aucune œuvre", self.erreur("voir_oeuvre", uuid="00000000-0000-4000-8000-000000000000"))
 
+    # CC-04 : la remarque dit la vérité sur la corbeille et sur « Il me manque ».
+
+    def test_oeuvre_a_la_corbeille(self):
+        from bibliotheque import corbeille
+
+        corbeille.mettre_a_la_corbeille(self.marche, par=self.camille, via="web")
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        self.assertTrue(fiche["a_la_corbeille"])
+        self.assertIn("Cette œuvre est à la corbeille avec sa partie", fiche["remarque"])
+        self.assertIn("restaurer depuis la page Corbeille", fiche["remarque"])
+        self.assertNotIn("Il me manque", fiche["remarque"])
+        self.assertNotIn("numériser", fiche["remarque"])
+
+    def test_parties_a_la_corbeille_seulement(self):
+        from bibliotheque import corbeille
+
+        corbeille.mettre_a_la_corbeille(self.clarinette, par=self.camille, via="web")
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        self.assertIn("Sa partie est à la corbeille", fiche["remarque"])
+        self.assertIn("ou numériser de nouvelles parties", fiche["remarque"])
+
+    def test_sans_partie_hors_de_tout_repertoire(self):
+        fiche = self.outil("voir_oeuvre", uuid=str(self.valse.uuid))
+        self.assertEqual(fiche["remarque"], "Aucune partie : cette œuvre est à numériser.")
+
+    def test_sans_partie_au_repertoire_d_une_formation(self):
+        Repertoire(ensemble=self.harmonie, oeuvre=self.valse, statut=Repertoire.Statut.ACTUEL).save()
+        fiche = self.outil("voir_oeuvre", uuid=str(self.valse.uuid))
+        self.assertIn("à numériser", fiche["remarque"])
+        self.assertIn("elle apparaît dans « Il me manque » de camille et de sacha", fiche["remarque"])
+        # Même calcul que l'outil manquants.
+        self.assertIn("Valse lente", [o["titre"] for o in self.outil("manquants")["oeuvres"]])
+
 
 class ModifierOeuvreTests(BibliothequeDEssai, TestCase):
     def test_modification_tracee(self):
