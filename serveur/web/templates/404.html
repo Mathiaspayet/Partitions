@@ -1,0 +1,18 @@
+{% extends "web/page.html" %}
+{% comment %}
+Page introuvable (404), rendue par Django avec la requête : le menu et la session marchent.
+Une fiche à la corbeille, une adresse inconnue ou un lien ancien mènent ici (constat WL-06).
+Les API (/api/v1/, /lecteur/api/, /fichiers/) répondent elles-mêmes en JSON.
+{% endcomment %}
+{% block titre %}Page introuvable{% endblock %}
+{% block contenu %}
+<div class="vide section">
+  <span class="medaillon">{% icone "recherche" %}</span>
+  <h1>Cette page n'existe pas, ou plus</h1>
+  <p>L'élément a peut-être été mis à la corbeille, ou l'adresse est incomplète. Vous pouvez le chercher dans la bibliothèque, ou le restaurer depuis la corbeille.</p>
+  <div class="actions">
+    <a class="bouton" href="{% url 'web:bibliotheque' %}">{% icone "bibliotheque" %}Retour à la bibliothèque</a>
+    <a class="bouton secondaire" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}Corbeille</a>
+  </div>
+</div>
+{% endblock %}

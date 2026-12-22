@@ -1508,6 +1508,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
+- **Page introuvable, erreur** : `web/templates/404.html` (hérite de `web/page.html`, menu compris :
+  « Cette page n'existe pas, ou plus : l'élément a peut-être été mis à la corbeille… », liens
+  « Retour à la bibliothèque » et « Corbeille ») ; `web/templates/500.html` autonome (ni gabarit de
+  base ni requête SQL : « Une erreur est survenue sur le NAS. Réessayez dans un instant ; si cela
+  revient, ouvrez la page État »). Les API (`/api/v1/`, `/lecteur/api/`, `/fichiers/`) gardent leurs
+  réponses JSON. Dans l'**historique**, une ligne dont l'œuvre, la formation ou la setlist est à la
+  corbeille mène à la corbeille (« (à la corbeille) ») et non à sa fiche, qui n'existe plus ; un
+  élément effacé pour de bon n'a pas de lien.
 
 ### 8.3 Pages particulières
 
