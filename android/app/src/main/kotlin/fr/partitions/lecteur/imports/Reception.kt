@@ -69,11 +69,15 @@ enum class MotifRefus {
 
     /** Le même fichier est déjà dans les partitions reçues. */
     DEJA_RECUE,
+
+    /** Le même fichier a déjà été reçu, puis rangé dans la bibliothèque (il n'est plus dans la liste). */
+    DEJA_RANGEE,
 }
 
 /** Ce qu'a donné une réception : les partitions ajoutées et les fichiers refusés (avec leur motif). */
 data class BilanReception(val recues: List<EnvoiImport>, val refus: List<Refus>) {
-    data class Refus(val nom: String, val motif: MotifRefus)
+    /** `oeuvre` : pour [MotifRefus.DEJA_RANGEE], le titre de l'œuvre où la partition a été rangée (si elle est sur la tablette). */
+    data class Refus(val nom: String, val motif: MotifRefus, val oeuvre: String? = null)
 
     val vide: Boolean get() = recues.isEmpty() && refus.isEmpty()
 }
@@ -164,7 +168,7 @@ class Reception(
             for (source in sources) {
                 when (val resultat = recevoirUn(source)) {
                     is Resultat.Recue -> recues += resultat.envoi
-                    is Resultat.Refusee -> refus += BilanReception.Refus(resultat.nom, resultat.motif)
+                    is Resultat.Refusee -> refus += BilanReception.Refus(resultat.nom, resultat.motif, resultat.oeuvre)
                 }
             }
             BilanReception(recues, refus)
@@ -173,13 +177,21 @@ class Reception(
 
     private sealed interface Resultat {
         data class Recue(val envoi: EnvoiImport) : Resultat
-        data class Refusee(val nom: String, val motif: MotifRefus) : Resultat
+        data class Refusee(val nom: String, val motif: MotifRefus, val oeuvre: String? = null) : Resultat
     }
 
-    private fun refuser(nom: String, motif: MotifRefus, partiel: File?, detail: String? = null): Resultat {
+    private fun refuser(nom: String, motif: MotifRefus, partiel: File?, detail: String? = null, oeuvre: String? = null): Resultat {
         partiel?.delete()
         conteneur.journal(NiveauxJournal.INFO, "Fichier reçu refusé ($motif) : $nom" + (detail?.let { " — $it" } ?: ""))
-        return Resultat.Refusee(nom, motif)
+        return Resultat.Refusee(nom, motif, oeuvre)
+    }
+
+    /** Le titre de l'œuvre où le NAS a rangé une reçue, si elle est sur la tablette (sinon null). */
+    private fun oeuvreRangee(envoi: EnvoiImport): String? {
+        val base = conteneur.base
+        val partie = envoi.uuidPartie?.let { base.parties().parUuid(it) }?.takeIf { !it.sync.supprime }?.oeuvre
+        return (lireListe(envoi.oeuvres) + listOfNotNull(partie))
+            .firstNotNullOfOrNull { o -> base.oeuvres().parUuid(o)?.takeIf { !it.sync.supprime }?.titre }
     }
 
     private suspend fun recevoirUn(source: SourceRecue): Resultat {
@@ -225,9 +237,11 @@ class Reception(
         val nom = nettoyerNom(source.nom, type)
         val sha256 = empreinte.digest().joinToString("") { "%02x".format(it) }
 
-        // Le même fichier déjà reçu (et pas supprimé) : on ne le duplique pas.
-        val deja = conteneur.base.envois().tous().firstOrNull { it.sha256 == sha256 && it.etat != EtatsEnvoi.SUPPRIMEE }
-        if (deja != null) return refuser(nom, MotifRefus.DEJA_RECUE, partiel)
+        // Le même fichier déjà reçu (et pas supprimé) : on ne le duplique pas. S'il a déjà été rangé (il a
+        // quitté la liste « Reçues »), le message parle de la bibliothèque, pas de la liste.
+        val deja = conteneur.base.envois().tous().filter { it.sha256 == sha256 && it.etat != EtatsEnvoi.SUPPRIMEE }
+        if (deja.any { it.etat != EtatsEnvoi.RANGEE }) return refuser(nom, MotifRefus.DEJA_RECUE, partiel)
+        deja.firstOrNull()?.let { rangee -> return refuser(nom, MotifRefus.DEJA_RANGEE, partiel, oeuvre = oeuvreRangee(rangee)) }
 
         // 3. La copie prend son nom définitif (un nom neuf : rien n'est écrasé).
         val copie = File(dossiers.envois, "$uuid.${type.extension}")

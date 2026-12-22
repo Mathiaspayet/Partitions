@@ -191,6 +191,42 @@ class ReceptionTest {
     }
 
     @Test
+    fun `le meme fichier qu'une recue deja rangee - refus qui parle de la bibliotheque, pas des partitions recues`() {
+        // En janvier, la valse reçue (reperes.pdf) a été rangée dans l'œuvre « Marche de Radetzky » et a
+        // quitté la liste. En mars, le chef renvoie le même PDF.
+        DonneesEssai.remplir(conteneur)
+        val recue = conteneur.base.envois().parUuid(DonneesEssai.RECUE)!!
+        conteneur.base.envois().ecrire(
+            recue.copy(etat = EtatsEnvoi.RANGEE, etatNas = "valide", oeuvres = "[\"${DonneesEssai.RADETZKY}\"]", parties = "[\"${recue.uuidPartie}\"]"),
+        )
+        assertTrue("elle n'est plus dans la liste", runBlocking { conteneur.bibliotheque.recues().first() }.isEmpty())
+
+        val bilan = recevoir(SourceRecue.depuisFichier(contrat("reperes.pdf"), "Valse (renvoi du chef).pdf"))
+        val refus = bilan.refus.single()
+        assertEquals(MotifRefus.DEJA_RANGEE, refus.motif)
+        assertEquals("Marche de Radetzky", refus.oeuvre)
+        assertEquals(
+            "« Valse (renvoi du chef).pdf » a déjà été reçue et rangée dans la bibliothèque : retrouvez-la dans l'œuvre « Marche de Radetzky ».",
+            TextesRecues.refus(refus),
+        )
+        assertTrue(bilan.recues.isEmpty())
+        assertTrue("aucune copie de plus", conteneur.dossiers.envois.list()!!.none { it.endsWith(".reception") })
+    }
+
+    @Test
+    fun `textes des refus - deja recue, deja rangee avec ou sans oeuvre sur la tablette`() {
+        assertEquals("« a.pdf » est déjà dans les partitions reçues.", TextesRecues.refus(BilanReception.Refus("a.pdf", MotifRefus.DEJA_RECUE)))
+        assertEquals(
+            "« a.pdf » a déjà été reçue et rangée dans la bibliothèque : retrouvez-la dans l'œuvre « Valse ».",
+            TextesRecues.refus(BilanReception.Refus("a.pdf", MotifRefus.DEJA_RANGEE, "Valse")),
+        )
+        assertEquals(
+            "« a.pdf » a déjà été reçue et rangée dans la bibliothèque : retrouvez-la dans la Bibliothèque.",
+            TextesRecues.refus(BilanReception.Refus("a.pdf", MotifRefus.DEJA_RANGEE)),
+        )
+    }
+
+    @Test
     fun `un PDF que la tablette ne sait pas ouvrir est garde pour le NAS`() {
         val abime = File(temporaire, "protege.pdf").apply { writeText("%PDF-1.7\n% chiffré\n%%EOF\n") }
         val envoi = recevoir(SourceRecue.depuisFichier(abime)).recues.single()

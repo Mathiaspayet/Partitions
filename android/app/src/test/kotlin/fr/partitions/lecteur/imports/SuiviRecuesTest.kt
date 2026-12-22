@@ -296,6 +296,85 @@ class SuiviRecuesTest {
     }
 
     @Test
+    fun `supprimer une recue rangee sur le NAS dont le PDF n'est pas encore arrive garde ses annotations`() {
+        val gestion = Recues(conteneur)
+        val mes = runBlocking {
+            listOf(
+                conteneur.ecritures.creerAnnotation(partieRecue, 0, "texte", buildJsonObject { put("x", 0.1); put("y", 0.1); put("texte", "Respirer") }),
+                conteneur.ecritures.creerAnnotation(partieRecue, 0, "texte", buildJsonObject { put("x", 0.2); put("y", 0.2); put("texte", "Lent") }),
+            )
+        }
+        // Le NAS la range comme prévu ; la synchro tire la partie (même uuid) et envoie les annotations,
+        // mais le PDF rangé n'arrive pas (tablette pleine, NAS éteint à 20 h…).
+        suivi.envoyer()
+        nas.etats[RECUE] = ImportDistant(RECUE, "valide", oeuvres = listOf(RADETZKY), parties = listOf(partieRecue))
+        suivi.suivre()
+        tirerPartie(partieRecue, present = false)
+        assertEquals(0, suivi.verifierRangees())
+        conteneur.depot.transaction {
+            mes.forEachIndexed { i, a ->
+                val l = conteneur.depot.ligne(a.uuid)!!
+                conteneur.depot.ecrire(l.copy(revisionBase = 7000L + i, donneesBase = l.donnees, versionEnvoyee = l.versionLocale))
+            }
+        }
+        assertTrue("les annotations sont parties au NAS", conteneur.depot.lignesEnAttente().none { l -> mes.any { it.uuid == l.uuid } })
+        val r = recue()
+        assertTrue(TextesRecues.etat(r).texte.startsWith("Rangée sur le NAS"))
+        assertEquals(listOf(RECUE), recues())
+        assertTrue(rangeeSurNas(r))
+
+        assertEquals("rien ne sera effacé", 0, runBlocking { gestion.nombreAnnotations(r) })
+        val texte = TextesRecues.confirmation(r, 0, 0)
+        assertEquals(
+            "Vos annotations restent sur la partition rangée dans la bibliothèque.\nLe fichier reste gardé sur le NAS.",
+            texte,
+        )
+        assertEquals(0, runBlocking { gestion.supprimer(RECUE) })
+        assertEquals(EtatsEnvoi.SUPPRIMEE, recue().etat)
+        assertTrue(recues().isEmpty())
+        // Les annotations restent sur la partie rangée ; aucune suppression ne part au NAS.
+        assertEquals(2, runBlocking { conteneur.bibliotheque.annotations(partieRecue).first() }.size)
+        assertTrue(conteneur.depot.lignesEnAttente().none { it.type == TypesObjet.ANNOTATION && it.supprime })
+        assertTrue(mes.all { conteneur.depot.ligne(it.uuid)?.supprime == false })
+    }
+
+    @Test
+    fun `l'annotation d'un autre compte n'est ni comptee ni supprimee avec la recue`() {
+        val gestion = Recues(conteneur)
+        runBlocking {
+            conteneur.ecritures.creerAnnotation(partieRecue, 0, "texte", buildJsonObject { put("x", 0.1); put("y", 0.1); put("texte", "Respirer") })
+            conteneur.ecritures.creerAnnotation(partieRecue, 0, "texte", buildJsonObject { put("x", 0.2); put("y", 0.2); put("texte", "Lent") })
+        }
+        val autre = fr.partitions.lecteur.annotations.EssaiAnnotations.annotationRecue(
+            conteneur, "sacha-recue", DonneesEssai.SACHA, partieRecue, 0, "texte",
+            buildJsonObject { put("x", 0.5); put("y", 0.5); put("texte", "Sacha") },
+        )
+        val r = recue()
+        assertFalse(rangeeSurNas(r))
+        assertEquals("seulement les miennes", 2, runBlocking { gestion.nombreAnnotations(r) })
+        assertEquals(2, runBlocking { gestion.supprimer(RECUE) })
+        val ligne = conteneur.depot.ligne(autre)!!
+        assertFalse("celle de l'autre compte n'est pas touchée", ligne.supprime)
+        assertFalse(ligne.enAttente)
+        assertEquals(2, conteneur.depot.lignesEnAttente().count { it.type == TypesObjet.ANNOTATION && it.supprime })
+    }
+
+    @Test
+    fun `une recue rangee, ou validee avec sa partie, est rangee sur le NAS, pas une rangee autrement`() {
+        val r = recue()
+        val parties = "[\"$partieRecue\"]"
+        assertFalse(rangeeSurNas(r))
+        assertTrue(rangeeSurNas(r.copy(etat = EtatsEnvoi.RANGEE)))
+        assertTrue(rangeeSurNas(r.copy(etat = EtatsEnvoi.ENVOYEE, etatNas = "valide", parties = parties)))
+        assertFalse(rangeeSurNas(r.copy(etat = EtatsEnvoi.ENVOYEE, etatNas = "a_verifier", parties = parties)))
+        assertFalse("rangée autrement", rangeeSurNas(r.copy(etat = EtatsEnvoi.A_REVOIR, etatNas = "valide", parties = "[\"${uuid("autre-1")}\"]")))
+        assertEquals(
+            "Vos annotations restent sur la partition rangée dans la bibliothèque.\nElle sera retirée de la setlist où vous l'aviez ajoutée.\nLe fichier reste gardé sur le NAS.",
+            TextesRecues.confirmation(r.copy(etat = EtatsEnvoi.ENVOYEE, etatNas = "valide", parties = parties, envoyeLe = "2026-12-21T18:00:00Z"), 0, 1),
+        )
+    }
+
+    @Test
     fun `supprimer une recue deja envoyee efface sa copie`() {
         suivi.envoyer()
         val r = recue()

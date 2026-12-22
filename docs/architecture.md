@@ -2856,7 +2856,10 @@ le réseau local.
 la ligne `EnvoiImport` (état `a_envoyer`, `uuid_partie` tiré au hasard) ; tout se fait sous un verrou,
 hors du fil de l'interface. Le type est reconnu par les premiers octets (PDF, JPEG, PNG, HEIC/HEIF),
 jamais par le nom ni le type annoncé. Refusés sans rien garder (avec un message) : type inconnu, fichier
-vide ou illisible, place insuffisante, même SHA-256 qu'une reçue non supprimée. Un PDF que la tablette ne
+vide ou illisible, place insuffisante, même SHA-256 qu'une reçue non supprimée (motif `DEJA_RECUE` si elle
+est encore dans la liste ; `DEJA_RANGEE` si elle a déjà été rangée et l'a quittée : le message parle alors
+de la bibliothèque et nomme l'œuvre quand elle est sur la tablette, jamais des « partitions reçues » où
+elle n'est plus). Un PDF que la tablette ne
 sait pas ouvrir est gardé (`nb_pages = 0`, « Lire » grisé) et part quand même au NAS. Une image reçoit un
 **PDF d'affichage** `envois/<uuid>-affichage.pdf` (`cheminAffichage`) : un JPEG y est recopié tel quel
 (DCTDecode), avec l'orientation EXIF en `/Rotate` et une MediaBox tirée de la résolution JFIF (96 ppp
@@ -2887,9 +2890,15 @@ si Google Play Services et une caméra). Par reçue : Lire (`RouteLecture(recue 
 ouvre `Recues.fichierAffichage`), « Ajouter à une setlist » (élément `fichier` avec `import`, titre
 « <titre> (reçue) », par `ecritures.modifierSetlist`), « Supprimer » après une confirmation qui donne le
 nombre d'annotations et de setlists touchées. Pas de dialogue : les confirmations sont des panneaux de
-l'écran. **Supprimer** (`Recues.supprimer`) : annotations supprimées par `ecritures.supprimer`
-(suppressions synchronisées normalement), élément retiré des setlists, état `supprimee` ; les copies sont
-effacées tout de suite si la reçue était déjà au NAS, sinon gardées jusqu'à « Libérer de la place ».
+l'écran. **Supprimer** (`Recues.supprimer`) : mes annotations sur la reçue supprimées par
+`ecritures.supprimer` (suppressions synchronisées normalement), élément retiré des setlists, état
+`supprimee` ; les copies sont effacées tout de suite si la reçue était déjà au NAS, sinon gardées jusqu'à
+« Libérer de la place ». **Rangée sur le NAS = annotations gardées** (`rangeeSurNas`) : une reçue `rangee`,
+ou validée par le NAS avec `uuid_partie` dans `parties` même si le PDF rangé n'est pas encore arrivé,
+ne supprime aucune annotation : elles sont celles de la partie rangée de la bibliothèque (déjà parties
+au NAS ou en route) ; la confirmation dit « Vos annotations restent sur la partition rangée dans la
+bibliothèque ». Les annotations d'un autre compte ne sont jamais ni comptées ni supprimées (une
+suppression qu'on ne peut pas envoyer resterait coincée dans la file).
 
 **Réglages** (`ui/reglages/EcranReglages`) : un seul écran à rubriques (liste à gauche et rubrique à
 droite à partir de 900 dp de large ; sinon la liste, puis la rubrique en plein écran, « retour » revenant
