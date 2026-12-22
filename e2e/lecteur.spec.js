@@ -396,16 +396,15 @@ test.describe("annotations", () => {
   });
 
   test("une modification refusée pour de bon pendant l'envoi depuis une autre page : on le dit, la file se vide", async ({ page }) => {
-    await page.route("**/lecteur/api/synchro", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" }));
-    await ouvrirPartie(page);
-    await page.click("#bouton-menu");
-    await page.click("#bouton-annoter");
-    await dessinerTrait(page, [450, 420], [650, 420]);
-    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
-    // Le serveur revient, mais la partie a été mise à la corbeille entre-temps : l'annotation est refusée.
+    // Une seule interception pour tout le test (WG-04) : le bandeau paraît AVANT le premier envoi, et la
+    // retirer entre-temps laissait parfois cet envoi atteindre le vrai serveur, qui l'acceptait. Le
+    // lecteur reçoit toujours 502 (il réessaie toutes les 5 s, même pendant le changement de page) ; la
+    // partie a été mise à la corbeille entre-temps : une autre page du site reçoit le refus.
     const message = "L'élément auquel cette modification se rattache a été mis à la corbeille.";
-    await page.unroute("**/lecteur/api/synchro");
     await page.route("**/lecteur/api/synchro", (route) => {
+      if (new URL(route.request().headers().referer).pathname.startsWith("/lecteur/")) {
+        return route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" });
+      }
       const resultats = route.request().postDataJSON().changements.map((c) =>
         c.type === "annotation"
           ? { uuid: c.uuid, id_changement: c.id_changement, statut: "refuse", erreur: "parent_efface", message }
@@ -413,6 +412,13 @@ test.describe("annotations", () => {
       );
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ resultats }) });
     });
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-annoter");
+    const premierEnvoi = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro") && r.status() === 502);
+    await dessinerTrait(page, [450, 420], [650, 420]);
+    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
+    await premierEnvoi;
     await page.goto("/setlists/");
     await expect(page.locator(".messages .message.error")).toContainText(
       `Une modification faite dans le lecteur n'a pas pu être enregistrée : ${message}`,
