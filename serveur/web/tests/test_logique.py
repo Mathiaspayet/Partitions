@@ -142,9 +142,9 @@ class ManquantsTests(Donnees):
 
 
 class AideTests(SimpleTestCase):
-    def test_les_16_sujets_existent(self):
-        self.assertEqual(len(aide.SUJETS), 16)
-        self.assertEqual(len({slug for slug, _titre in aide.SUJETS}), 16)
+    def test_les_18_sujets_existent(self):
+        self.assertEqual(len(aide.SUJETS), 18)
+        self.assertEqual(len({slug for slug, _titre in aide.SUJETS}), 18)
         for sujet in aide.sujets():
             with self.subTest(sujet=sujet["slug"]):
                 self.assertTrue(sujet["existe"])
@@ -165,6 +165,67 @@ class AideTests(SimpleTestCase):
             for cible in re.findall(r"\]\(([^)\s]+)\)", texte):
                 with self.subTest(sujet=slug, lien=cible):
                     self.assertTrue(cible.endswith(".md") and cible[:-3] in slugs, cible)
+
+    @staticmethod
+    def _texte(slug):
+        return " ".join((aide.dossier() / f"{slug}.md").read_text(encoding="utf-8").split())
+
+    def test_tablette_pleine(self):
+        """CO-02 : quoi faire quand la place manque, avec les libellés de l'appli (Réglages, Tablette)."""
+        self.assertIn(("tablette-pleine", "La tablette est pleine"), aide.SUJETS)
+        texte = self._texte("tablette-pleine")
+        for attendu in (
+            "Place insuffisante",  # le message que la tablette affiche
+            "**Libérer de la place…**",
+            "**Choisir les partitions gardées**",
+            "**Mes parties**",
+            "setlist à venir",
+            "favori",
+            "30 derniers jours",
+            "annotations restent",
+            "**Effacer les données…**",
+            "Ne désinstallez jamais",
+        ):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, texte)
+        # On y arrive depuis les pages où l'on cherche : réglages de la tablette et pannes.
+        self.assertIn("(tablette-pleine.md)", self._texte("reglages-tablette"))
+        self.assertIn("(tablette-pleine.md)", self._texte("probleme"))
+
+    def test_lecture_sur_la_tablette(self):
+        """CO-03 : l'écran de lecture de la tablette, menu par menu, avec les vrais libellés."""
+        self.assertIn(("lecture", "Lire une partition sur la tablette"), aide.SUJETS)
+        texte = self._texte("lecture")
+        for attendu in (
+            "**Page**",
+            "**Tourner cette page d'un quart de tour**",
+            "**Rogner cette page…**",
+            "**Ordre de lecture…**",
+            "1-3, 1-2, 4",
+            "Déplacer la coupure de la demi-page",
+            "**Aller à**",
+            "**Parties**",
+            "**Toujours celle-ci**",
+            "**Filage**",
+            "favoris",
+        ):
+            with self.subTest(attendu=attendu):
+                self.assertIn(attendu, texte)
+        # « Tourner la page » est le bouton du lecteur web : sur la tablette, il n'existe pas.
+        self.assertNotIn("**Tourner la page**", self._texte("reglages-tablette"))
+        self.assertIn("(lecture.md)", self._texte("reglages-tablette"))
+        self.assertIn("(lecture.md)", self._texte("pedale"))
+
+    def test_pedale_deconnectee_en_scene(self):
+        """Avec « En scène, pédale seulement », toucher l'écran ne tourne plus rien : il faut sortir de la scène."""
+        texte = self._texte("pedale")
+        debut = texte.index("Pédale déconnectée")
+        passage = texte[debut : debut + 600]
+        self.assertIn("pédale seulement", passage)
+        self.assertIn("**Quitter la scène**", passage)
+        self.assertIn("## La pédale ne tourne plus les pages", (aide.dossier() / "pedale.md").read_text(encoding="utf-8"))
+        self.assertIn("**Apprendre pas à pas**", texte)
+        self.assertIn("**Essayez**", texte)
 
     def test_markdown_sur(self):
         titre, html = aide.rendre(

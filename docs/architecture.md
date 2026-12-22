@@ -1459,10 +1459,13 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
   422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
   JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
-- **Aide intégrée** : source unique `aide/*.md` (16 sujets, dans cet ordre : demarrer, importer,
-  verifier, formations, setlists, tablettes, reglages-tablette, liseuse, annotations, pedale, scene,
-  mise-a-jour, tablette-cassee, ipad, sauvegardes, probleme ; liste `web/aide.SUJETS`, un test vérifie
-  qu'aucun fichier n'est oublié et que les liens entre sujets mènent quelque part), servie par
+- **Aide intégrée** : source unique `aide/*.md` (18 sujets, dans cet ordre : demarrer, importer,
+  verifier, formations, setlists, tablettes, reglages-tablette, lecture, liseuse, annotations, pedale,
+  scene, mise-a-jour, tablette-pleine, tablette-cassee, ipad, sauvegardes, probleme ; liste
+  `web/aide.SUJETS`, un test vérifie qu'aucun fichier n'est oublié et que les liens entre sujets mènent
+  quelque part). Les pages qui décrivent les écrans de la tablette (`lecture`, `tablette-pleine`,
+  `reglages-tablette`) n'écrivent en gras que des libellés de l'appli, tels qu'affichés ; un test
+  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne). Markdown restreint : titres,
   paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
   paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
@@ -2940,9 +2943,11 @@ sections du module tourne-page (`SectionPedale(complete = false)` avec l'apprent
 `AssistantPedale` dans la rubrique même, `SectionAntiRebond`, `EssaiPedale`, `SectionVolume`,
 `SectionZonesTactiles`, `SectionGesteTete`, `SectionTourneMinute`), une carte par bloc : sur liseuse, une
 par page, chacune tient à l'écran sans défilement. Les boutons « ? » des rubriques mènent à `reglages-tablette`
-(Affichage, Tablette), `pedale`, `annotations`, `scene`, `tablettes` (Synchronisation) et `mise-a-jour`
-(À propos) ; un test vérifie que chaque page existe et que l'ordre de `SourceAide.ORDRE` est celui de
-`web/aide.SUJETS`.
+(Affichage), `tablette-pleine` (Tablette : place utilisée, libérer de la place, effacer les données),
+`pedale`, `annotations`, `scene`, `tablettes` (Synchronisation) et `mise-a-jour` (À propos). Le
+lecteur n'a pas de « ? » (sa barre est déjà pleine, et rien ne doit s'ouvrir par erreur en scène) :
+le sujet `lecture` se trouve par le lien « Aide » de la bibliothèque ; un test vérifie que chaque
+page existe et que l'ordre de `SourceAide.ORDRE` est celui de `web/aide.SUJETS`.
 
 ### 12.15 Assemblage des modules (intégration)
 

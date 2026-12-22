@@ -54,7 +54,7 @@ enum class Rubrique(val titre: String, val sujetAide: String?) {
     ANNOTATIONS("Annotations", "annotations"),
     SCENE("Mode scène", "scene"),
     SYNCHRONISATION("Synchronisation", "tablettes"),
-    TABLETTE("Tablette", "reglages-tablette"),
+    TABLETTE("Tablette", "tablette-pleine"),
     A_PROPOS("À propos", "mise-a-jour"),
 }
 

@@ -15,7 +15,8 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils.html import escape
 
-# Les 12 sujets de §8.2, dans l'ordre de lecture conseillé.
+# Les 18 sujets de §8.2 (architecture §12.4, « Aide intégrée »), dans l'ordre de lecture conseillé.
+# L'appli range les siens dans le même ordre (SourceAide.ORDRE, vérifié par un test Android).
 SUJETS = (
     ("demarrer", "Bien démarrer"),
     ("importer", "Importer des partitions"),
@@ -24,11 +25,13 @@ SUJETS = (
     ("setlists", "Préparer une setlist"),
     ("tablettes", "Relier une tablette"),
     ("reglages-tablette", "Régler la tablette"),
+    ("lecture", "Lire une partition sur la tablette"),
     ("liseuse", "Sur une liseuse (e-ink)"),
     ("annotations", "Annoter une partition"),
     ("pedale", "Utiliser une pédale tourne-page"),
     ("scene", "Le mode scène"),
     ("mise-a-jour", "Mettre à jour l'appli"),
+    ("tablette-pleine", "La tablette est pleine"),
     ("tablette-cassee", "Tablette perdue ou cassée"),
     ("ipad", "Sur iPad, iPhone ou ordinateur"),
     ("sauvegardes", "Sauvegardes"),

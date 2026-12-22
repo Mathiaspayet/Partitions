@@ -100,7 +100,7 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
         attendre("Bien démarrer")
         capture.photographier("aide-liste")
-        // Un sujet de la première page (sur la liseuse, les 16 sujets tiennent sur plusieurs pages).
+        // Un sujet de la première page (sur la liseuse, les 18 sujets tiennent sur plusieurs pages).
         compose.onNodeWithText("Importer des partitions").performClick()
         assertEquals(listOf<Any>(RouteSujetAide("importer")), navigateur.routes)
         compose.onNodeWithContentDescription("Retour").performClick()
