@@ -85,6 +85,39 @@ body.lecteur {
   display: block;
 }
 
+/* Page qui n'a pas pu venir (NAS injoignable, WL-01) : un message dans son cadre, ni rouge ni fenêtre. */
+.page-echec {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  text-align: center;
+  color: #1d1b17;
+  background: #f7f3ea;
+  border: 1px dashed #b9ae98;
+}
+
+.page-echec p {
+  margin: 0;
+  max-width: 32rem;
+  line-height: 1.45;
+}
+
+.page-echec-titre {
+  font-weight: 700;
+}
+
+body[data-theme="anthracite"] .page-echec,
+body[data-theme="noir"] .page-echec {
+  color: #e2e2e2;
+  background: #26231f;
+  border-color: #5a5348;
+}
+
 .calque {
   position: absolute;
   left: 0;

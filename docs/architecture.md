@@ -1677,7 +1677,14 @@ Précisions (module lecteur) :
 - **Rendu** : chaque page est rendue par pdf.js dans un canevas à la densité de l'écran (au plus 2,
   au plus 8 mégapixels par canevas), rognage et rotation dans la matrice de rendu (§5.3) ; cache des
   8 derniers canevas et des 4 derniers documents ; l'écran suivant est préparé à l'avance et
-  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt.
+  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt. **Page qui ne vient pas** (PDF sorti
+  du cache et NAS injoignable, WL-01) : pas de page blanche, un message dans son cadre, sans fenêtre
+  (« Cette page n'a pas pu être chargée : le NAS ne répond pas. Elle reviendra dès que le réseau sera
+  rétabli. Sans réseau, utilisez le livret de la setlist… ») ; l'échec réseau fait passer hors ligne
+  (sonde toutes les 15 s, même si le navigateur se croit en ligne) et le retour en ligne (événement
+  `online` ou sonde) réaffiche la page, le cache ayant oublié l'échec. Le cache reste de 4 documents :
+  garder toute une setlist en mémoire ferait fermer l'onglet par Safari sur iPad ; la lecture sans
+  réseau reste celle du livret.
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -1713,7 +1720,9 @@ Précisions (module lecteur) :
   réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
-  (échec réseau), sondage toutes les 15 s. L'envoi d'un lot et le tri de la file selon les résultats
+  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; bandeau « Hors ligne : les pages déjà
+  affichées restent lisibles, les autres reviendront avec le réseau. » (les outils d'annotation sont
+  grisés, « Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
   sont dans `file_envoi.envoyerLot` (testé par node), partagé par le lecteur et par
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand

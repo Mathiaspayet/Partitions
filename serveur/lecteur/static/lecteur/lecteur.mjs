@@ -85,6 +85,7 @@ const etat = {
   session: "ok", // ok | expiree | csrf
   enAttente: 0,
   generation: 0,
+  pageEchouee: false, // une page de l'écran n'a pas pu être rendue (réaffichée au retour du réseau)
   lecture: config.lecture ? { ...config.lecture, serveur: config.lecture.derniere_position, envoyee: config.lecture.derniere_position } : null,
   symboles: new Map(),
   dernierePression: { cle: null, quand: 0 },
@@ -213,7 +214,7 @@ function majBandeauEtat() {
     message = texteErreur("csrf_invalide");
     niveau = "erreur";
   } else if (etat.horsLigne) {
-    message = "Hors ligne : lecture seule";
+    message = "Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.";
     niveau = "attention";
   }
   if (enAttente) message = message ? `${message} · ${enAttente}` : enAttente;
@@ -240,6 +241,7 @@ function passerHorsLigne(vrai) {
     minuterieSonde = setInterval(sonder, 15000);
   } else {
     clearInterval(minuterieSonde);
+    if (etat.pageEchouee) afficher(); // la page restée sans PDF revient avec le réseau (WL-01)
   }
   majBandeauEtat();
 }
@@ -710,6 +712,7 @@ function afficherMaintenant() {
   const { aff, morceaux, separation, info } = resultat;
   etat.generation += 1;
   const generation = etat.generation;
+  etat.pageEchouee = false;
   const densite = window.devicePixelRatio || 1;
 
   // Page plein écran d'une setlist (pause, texte, tacet, partie manquante…).
@@ -761,12 +764,13 @@ function afficherMaintenant() {
     });
     if (!entree.fini) {
       const visible = canevas;
+      const cadreDeLaPage = cadre;
       attentes.push(
         entree.pret.then(
           () => {
             visible.style.visibility = "visible";
           },
-          (erreur) => console.error("Rendu impossible", erreur),
+          (erreur) => pageEchouee(cadreDeLaPage, erreur, generation),
         ),
       );
     }
@@ -807,6 +811,37 @@ function afficherMaintenant() {
   dataset.demi = etat.e.demi ? "1" : "0";
   dataset.mode = prefs.mode;
   dataset.pages = morceaux.map((m) => m.page).join(",");
+}
+
+/**
+ * Une page n'a pas pu être rendue (PDF plus en mémoire et NAS injoignable, le plus souvent) : au lieu
+ * d'une page blanche, un message dans son cadre, sans fenêtre (WL-01). Une erreur de réseau fait
+ * passer hors ligne, ce qui lance la sonde (toutes les 15 s, même si le Wi-Fi est là) ; au retour,
+ * passerHorsLigne(false) réaffiche la page : le cache a oublié l'échec, le PDF est redemandé.
+ */
+function pageEchouee(cadre, erreur, generation) {
+  if (generation !== etat.generation) return;
+  etat.pageEchouee = true;
+  const reseau = !(erreur instanceof ErreurFichier) || erreur.code === "reseau";
+  if (erreur instanceof ErreurFichier && erreur.code === "reseau") passerHorsLigne(true);
+  else if (!(erreur instanceof ErreurFichier)) console.error("Rendu impossible", erreur);
+  if (cadre.querySelector(".page-echec")) return;
+  const zone = document.createElement("div");
+  zone.className = "page-echec";
+  zone.setAttribute("role", "status");
+  const titre = document.createElement("p");
+  titre.className = "page-echec-titre";
+  const conseil = document.createElement("p");
+  if (reseau) {
+    titre.textContent = "Cette page n'a pas pu être chargée : le NAS ne répond pas.";
+    conseil.textContent =
+      "Elle reviendra dès que le réseau sera rétabli. Sans réseau, utilisez le livret de la setlist (PDF à télécharger depuis la page de la setlist).";
+  } else {
+    titre.textContent = `Cette page n'a pas pu être chargée : ${texteErreur(erreur.code, erreur.message)}`;
+    conseil.textContent = "Réessayez en tournant la page ; sans réseau, utilisez le livret de la setlist.";
+  }
+  zone.append(titre, conseil);
+  cadre.appendChild(zone);
 }
 
 /** Rend d'avance les pages des écrans voisins : la page suivante s'affiche sans attendre. */

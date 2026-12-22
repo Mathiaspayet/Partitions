@@ -2,7 +2,7 @@
 // zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture,
 // palette d'annotation en portrait.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu, touche } = require("./lecteur-outils");
 
 const IPAD = devices["iPad Pro 11 landscape"];
 
@@ -340,4 +340,54 @@ test("iPad en paysage (1024 × 768) : la palette ne cache jamais la musique, où
   const pleine = await page.locator(".cadre-page").first().boundingBox();
   expect(pleine.y + pleine.height).toBeGreaterThan(700);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("bas");
+});
+
+// Setlist et réseau (constat WL-01). Le lecteur web ne garde en mémoire que les 4 derniers PDF ; sans
+// réseau, une page qui n'y est plus ne peut pas venir : elle le dit, et revient seule avec le réseau.
+const MESSAGE_PAGE = "Cette page n'a pas pu être chargée : le NAS ne répond pas.";
+
+async function versMorceau(page, cle) {
+  for (let essai = 0; essai < 8 && (await etat(page)).element !== cle; essai += 1) await touche(page, "n");
+  expect((await etat(page)).element).toBe(cle);
+}
+
+async function pageRendueVisible(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll(".couche-pages:last-child .page-rendue")).some((c) => c.style.visibility === "visible" && c.width > 0),
+  );
+}
+
+test("setlist, réseau coupé en route : la page absente le dit, puis revient seule avec le réseau", async ({ page, context }, testInfo) => {
+  await ouvrirSetlist(page, donnees.setlist_longue);
+  await versMorceau(page, "l2");
+  await context.setOffline(true);
+  await versMorceau(page, "l5");
+  const message = page.locator(".page-echec");
+  await expect(message).toBeVisible();
+  await expect(message).toContainText(MESSAGE_PAGE);
+  await expect(message).toContainText("livret");
+  await expect(page.locator("#attente")).toBeHidden();
+  await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles");
+  await capture(page, testInfo, "ipad-setlist-hors-ligne");
+  // Le réseau revient : la page s'affiche sans toucher l'écran.
+  await context.setOffline(false);
+  await expect.poll(() => pageRendueVisible(page), { timeout: 15_000 }).toBe(true);
+  await expect(message).toHaveCount(0);
+  await expect(page.locator("#etat-envoi")).toBeHidden();
+  expect((await etat(page)).element).toBe("l5");
+});
+
+test("setlist, NAS muet alors que le Wi-Fi est là : bandeau, message, puis la sonde réaffiche la page", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ouvrirSetlist(page, donnees.setlist_longue);
+  await versMorceau(page, "l2");
+  await page.route("**/fichiers/*.pdf", (route) => route.abort("connectionrefused"));
+  await versMorceau(page, "l5");
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await expect(page.locator(".page-echec")).toContainText(MESSAGE_PAGE);
+  await expect(page.locator("#etat-envoi")).toContainText("Hors ligne");
+  // Le NAS répond de nouveau : la sonde (toutes les 15 s) le voit et la page revient.
+  await page.unroute("**/fichiers/*.pdf");
+  await expect.poll(() => pageRendueVisible(page), { timeout: 40_000 }).toBe(true);
+  await expect(page.locator(".page-echec")).toHaveCount(0);
 });

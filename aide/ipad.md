@@ -25,9 +25,13 @@ jouer, ouvrez **Réglages > Luminosité et affichage > Verrouillage automatique*
 **Jamais**, puis remettez votre réglage après. Avec l'adresse en `https://`, l'écran reste allumé tout
 seul.
 
-Il faut que le NAS soit allumé et joignable. Si le réseau coupe, vos annotations attendent dans le
-navigateur et partent dès son retour : un bandeau en affiche le nombre. Gardez la page ouverte
-jusqu'à ce qu'il disparaisse.
+Il faut que le NAS soit allumé et joignable. Si le réseau coupe, seules les pages déjà affichées
+restent lisibles : le navigateur ne garde que les quatre derniers morceaux ouverts. Une page qui n'a
+pas pu venir le dit (« Cette page n'a pas pu être chargée : le NAS ne répond pas ») et s'affiche toute
+seule dès le retour du réseau. Pour jouer sans réseau, utilisez le livret (plus bas).
+
+Vos annotations, elles, attendent dans le navigateur et partent dès le retour du réseau : un bandeau
+en affiche le nombre. Gardez la page ouverte jusqu'à ce qu'il disparaisse.
 
 Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
 l'écran pendant que vous écrivez est ignorée. La palette des outils se met en haut en paysage et en

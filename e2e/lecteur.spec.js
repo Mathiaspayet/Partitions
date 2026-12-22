@@ -474,7 +474,7 @@ test.describe("annotations", () => {
     await page.route("**/lecteur/api/synchro", (route) => route.abort("internetdisconnected"));
     await dessinerTrait(page, [450, 250], [600, 300]);
     await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
-    await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : lecture seule");
+    await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     // Rechargée sans réseau vers le serveur : la modification est toujours là (IndexedDB).
     await page.reload();
@@ -493,7 +493,7 @@ test.describe("annotations", () => {
   test("hors ligne : lecture seule, la lecture continue", async ({ page, context }) => {
     await ouvrirPartie(page);
     await context.setOffline(true);
-    await expect(page.locator("#etat-envoi")).toHaveText(/Hors ligne : lecture seule/);
+    await expect(page.locator("#etat-envoi")).toHaveText(/Hors ligne : les pages déjà affichées restent lisibles/);
     await page.click("#bouton-menu");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     await page.click("#bouton-fermer-barre");
