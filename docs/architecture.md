@@ -1823,9 +1823,11 @@ connecteur et le worker n'écrivent que par elles.
   (`fichiers.retirer_dossier_vide`, §3.6 f), mais rien n'est jamais retiré hors de `Bibliothèque/`
   (`Corbeille/`, `Exports/`, dossier créé à la main) ; trace `fichier_renomme` (via `systeme`).
   Planifiée par la fiche d'œuvre du web (titre ou compositeur modifiés, un champ de la partie qui change
-  son libellé affiché, ou l'ordre des parties quand un fichier est partagé ; une seule tâche en
-  attente), par le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé
-  (§10.4).
+  son libellé affiché, ou l'ordre des parties quand un fichier est partagé) et par le connecteur (§14),
+  tous deux par `exploitation.rangement.planifier_rangement(raison)` : rien n'est planifié si une tâche
+  `renommer_fichiers` est déjà **en attente** (elle rangera tout ; une tâche en cours ne compte pas,
+  elle a pu passer le fichier avant la correction) ; et par la vérification quand elle retrouve un
+  fichier déplacé (§10.4).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -3067,7 +3069,8 @@ garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamai
 les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
 un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
 la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
-Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
+Une modification de titre ou de libellé planifie `renommer_fichiers` par la même fonction que le web
+(`exploitation.rangement.planifier_rangement`) : une seule tâche en attente à la fois, puisqu'elle range tout.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`
 de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 (sur un poste de
 développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête

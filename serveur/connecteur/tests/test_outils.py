@@ -218,13 +218,40 @@ class ModifierOeuvreTests(BibliothequeDEssai, TestCase):
         self.marche.refresh_from_db()
         self.assertEqual(self.marche.titre, "Marche des Volontaires")
 
-    def test_titre_change_planifie_le_rangement_si_le_worker_sait_le_faire(self):
-        with mock.patch.object(mcp_outils, "gestionnaires", return_value={"renommer_fichiers": object()}):
-            self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
-        self.assertTrue(Tache.objects.filter(type="renommer_fichiers").exists())
+    def test_titre_change_planifie_le_rangement(self):
+        self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
+        self.assertTrue(Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists())
 
 
 class ModifierPartieTests(BibliothequeDEssai, TestCase):
+    def rangements_en_attente(self):
+        return Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).count()
+
+    def test_une_seule_tache_de_rangement_en_attente(self):
+        """
+        Chaque correction d'un nom (tonalité, pupitre...) demande de ranger les fichiers. Une seule tâche
+        en attente suffit (elle range tout) : 30 corrections ne doivent pas en planifier 30, qui
+        passeraient chacune sur toute la bibliothèque avant l'analyse des imports (CC-05).
+        """
+        uuid = str(self.clarinette.uuid)
+        self.outil("modifier_partie", uuid=uuid, champs={"tonalite": "Ré majeur"})
+        self.outil("modifier_partie", uuid=uuid, champs={"pupitre": "2"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+        # Un titre changé ensuite ne demande pas une seconde tâche non plus.
+        self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+
+    def test_une_tache_deja_en_cours_ne_compte_pas(self):
+        """Une tâche en cours a pu passer le fichier avant la correction : une nouvelle est planifiée."""
+        uuid = str(self.clarinette.uuid)
+        self.outil("modifier_partie", uuid=uuid, champs={"tonalite": "Ré majeur"})
+        tache = Tache.objects.get(type="renommer_fichiers")
+        tache.etat = Tache.Etat.EN_COURS
+        tache.save()
+        self.outil("modifier_partie", uuid=uuid, champs={"pupitre": "2"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+        self.assertEqual(Tache.objects.filter(type="renommer_fichiers").count(), 2)
+
     def test_modification_tracee(self):
         uuid = str(self.clarinette.uuid)
         resultat = self.outil(

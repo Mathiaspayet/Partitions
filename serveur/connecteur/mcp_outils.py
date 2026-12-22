@@ -44,7 +44,7 @@ from bibliotheque.models import (
     Tache,
     Transposition,
 )
-from bibliotheque.taches import gestionnaires, planifier
+from exploitation.rangement import planifier_rangement
 
 from . import images, lectures
 
@@ -288,12 +288,6 @@ def _valeur_json(valeur):
     if valeur is None or isinstance(valeur, (str, int, float, bool, list, dict)):
         return valeur
     return str(valeur)
-
-
-def _planifier_rangement(raison):
-    """Les dossiers de Bibliothèque/ suivent titres et libellés : le worker les remet à jour (§3.1)."""
-    if "renommer_fichiers" in gestionnaires():
-        planifier("renommer_fichiers", {"raison": raison})
 
 
 # ---------------------------------------------------------------------------
@@ -662,7 +656,7 @@ def modifier_oeuvre(utilisateur, uuid, champs):
             details={"avant": {c: avant[c] for c in changes}, "apres": _avant_apres(oeuvre, changes)},
         )
     if {"titre", "compositeur"} & set(changes):
-        _planifier_rangement(f"œuvre « {oeuvre.titre} » renommée par Claude")
+        planifier_rangement(f"œuvre « {oeuvre.titre} » renommée par Claude")
     return {
         "fait": f"Œuvre « {oeuvre.titre} » modifiée : {', '.join(changes)}.",
         "oeuvre": lectures.fiche_oeuvre(oeuvre),
@@ -740,7 +734,7 @@ def modifier_partie(utilisateur, uuid, champs):
             details={"avant": {c: avant[c] for c in changes}, "apres": {c: apres[c] for c in changes}},
         )
     if set(changes) - {"ordre_lecture"}:
-        _planifier_rangement(f"partie « {partie} » modifiée par Claude")
+        planifier_rangement(f"partie « {partie} » modifiée par Claude")
     return {"fait": f"Partie « {partie} » modifiée : {', '.join(changes)}.", "partie": lectures.resume_partie(partie)}
 
 
