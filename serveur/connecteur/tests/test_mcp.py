@@ -14,11 +14,13 @@ OUTILS_DE_L_ARCHITECTURE = {
     "voir_page", "lire_texte_page", "corriger_import", "valider_imports", "ecarter_import", "lister_setlists",
     "voir_setlist", "enregistrer_setlist", "manquants", "historique",
     "lister_instruments", "enregistrer_instrument",
+    "importer_liens", "lister_liens", "preparer_envoi",
 }  # fmt: skip
 OUTILS_D_ECRITURE = {
     "modifier_oeuvre", "modifier_partie", "modifier_repertoire", "corriger_import", "valider_imports",
     "ecarter_import", "enregistrer_setlist",
     "enregistrer_instrument",
+    "importer_liens", "preparer_envoi",
 }  # fmt: skip
 
 

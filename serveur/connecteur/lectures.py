@@ -521,6 +521,17 @@ def ce_que_ferait(imp, proposition=None):
     return resume
 
 
+def telechargements_en_cours():
+    """Les fichiers de Google Drive demandés et pas encore reçus (connecteur/liens.py), ou None."""
+    from .models import LienDrive
+
+    en_attente = LienDrive.objects.filter(etat=LienDrive.Etat.ATTENTE).count()
+    refuses = LienDrive.objects.filter(etat=LienDrive.Etat.REFUSE).count()
+    if not (en_attente or refuses):
+        return None
+    return {"en_attente": en_attente, "refuses": refuses, "detail": "lister_liens"}
+
+
 def resume_import(imp):
     """Un import en quelques champs, pour les listes."""
     from importation import services

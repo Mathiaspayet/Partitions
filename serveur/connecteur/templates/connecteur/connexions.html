@@ -77,6 +77,36 @@
   {% endif %}
 </section>
 
+{% if envois %}
+<section class="section" aria-labelledby="titre-envois">
+  <h2 id="titre-envois">Envois ouverts</h2>
+  <p class="discret">Claude a demandé une adresse pour envoyer des fichiers dans Import (30 minutes au plus). Elle ne
+     permet que cela : rien n'est lu ni rangé sans vous. Fermez-la si vous n'attendez rien.</p>
+  <div class="tableau-defilant">
+    <table class="tableau">
+      <thead><tr><th>Appli</th><th>Compte</th><th>Ouvert le</th><th>Se ferme à</th><th>Fichiers reçus</th><th><span class="visuellement-cache">Actions</span></th></tr></thead>
+      <tbody>
+        {% for ligne in envois %}
+        <tr>
+          <td>{{ ligne.appli }}</td>
+          <td>{{ ligne.compte }}</td>
+          <td>{{ ligne.envoi.ouvert_le|date:"j F Y à H:i" }}</td>
+          <td>{{ ligne.envoi.expire_le|date:"H:i" }}</td>
+          <td>{{ ligne.envoi.nombre_recus }} sur {{ ligne.envoi.nombre_max }}</td>
+          <td>
+            <form method="post" action="{% url 'connecteur:fermer_envoi' ligne.envoi.pk %}">
+              {% csrf_token %}
+              <button type="submit" class="bouton secondaire">{% icone "fermer" %}Fermer</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
 {% if nb_inutilises %}
 <section class="section" aria-labelledby="titre-inutilises">
   <h2 id="titre-inutilises">Enregistrements inutilisés</h2>
@@ -101,6 +131,9 @@
        avec la mention « Claude ». Il peut lire la bibliothèque, regarder les en-têtes des partitions
        importées, corriger et valider un import (avec votre accord), corriger les fiches, gérer les
        répertoires et les setlists.</p>
+    <p>Il peut aussi compléter la liste des instruments, et faire entrer des fichiers dans Import, où ils
+       attendent votre vérification : des fichiers Google Drive partagés par lien, que le NAS télécharge,
+       ou ceux qu'il a dans la conversation, par une adresse ouverte 30 minutes.</p>
     <p class="sans-marge">Il ne peut <strong>jamais</strong> effacer une partition, vider la corbeille,
        toucher aux fichiers reçus (gardés dans « Originaux »), ni gérer les comptes et les tablettes.</p>
   </div>

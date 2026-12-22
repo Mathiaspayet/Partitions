@@ -97,6 +97,8 @@
 </section>
 {% endif %}
 
+{% if google_drive.a_montrer %}{% include "connecteur/_liens_drive.html" %}{% endif %}
+
 {% if erreurs %}
 <section class="section" aria-labelledby="titre-erreurs">
   <div class="titre-section"><h2 id="titre-erreurs">Erreurs <span class="compte">{{ erreurs|length }}</span></h2></div>

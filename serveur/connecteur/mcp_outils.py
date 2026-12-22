@@ -1010,6 +1010,9 @@ def lister_imports(utilisateur, etat=None, depuis=None, decalage=0):
             f"{debut} ({sens}) sont listés sur {total} : decalage={decalage + len(liste)} pour les suivants"
             + ("." if recents_d_abord else ", ou depuis=AAAA-MM-JJ pour les plus récents.")
         )
+    a_suivre = lectures.telechargements_en_cours() if etat in (None, "en_cours", "erreur") else None
+    if a_suivre:
+        resultat["fichiers_google_drive"] = a_suivre
     if not total:
         resultat["remarque"] = "Aucun import dans cet état" + (" depuis cette date." if depuis else ".")
     elif not liste:
@@ -1865,4 +1868,4 @@ def historique_outil(utilisateur, depuis=None, limite=HISTORIQUE_DEFAUT, objet=N
 
 
 # Outils écrits dans leurs propres modules : les charger les ajoute à OUTILS.
-from . import outils_instruments  # noqa: E402,F401
+from . import outils_envois, outils_instruments  # noqa: E402,F401

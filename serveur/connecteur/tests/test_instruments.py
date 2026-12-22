@@ -45,6 +45,9 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
         oublier_dictionnaire()  # les révisions repartent en arrière entre deux tests, jamais en vrai
         self.addCleanup(oublier_dictionnaire)
 
+    def test_un_nom_deja_pris_est_dit_avant_ce_qui_manque(self):
+        self.assertIn("« Saxophone alto »", self.erreur("enregistrer_instrument", nom="Sax alto"))
+
     def test_un_instrument_cree_est_reconnu_a_l_import(self):
         self.assertIsNone(lire_etiquette("Theremin 1"))
         resultat = self.outil(

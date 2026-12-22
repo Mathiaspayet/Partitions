@@ -196,8 +196,8 @@ def _controler_adresse(url):
     connu = hote in HOTES or HOTE_CONTENU.fullmatch(hote)
     if morceaux.scheme != "https" or not connu or port not in (None, 443) or morceaux.username is not None:
         raise Refuse(
-            "Google a redirigé vers une adresse inattendue : rien n'a été téléchargé. Récupérez ce fichier vous-même, "
-            "puis envoyez-le avec preparer_envoi."
+            "Google a redirigé vers une adresse inattendue : rien n'a été téléchargé. Récupérez ce fichier autrement, "
+            "puis déposez-le dans la page Import."
         )
     return hote, (morceaux.path or "/") + (f"?{morceaux.query}" if morceaux.query else "")
 

@@ -1,11 +1,25 @@
-"""
-Gestionnaires des tâches de l'application « connecteur » (exécutées par le worker).
+"""Gestionnaires des tâches de l'application « connecteur » (exécutées par le worker, §10.1)."""
+from bibliotheque.taches import apres_plantage, gestionnaire
 
-Exemple :
+from . import liens
+from .models import LienDrive
 
-    from bibliotheque.taches import gestionnaire
 
-    @gestionnaire("nom_de_la_tache")
-    def ma_tache(tache):
-        ...  # tache.parametres ; renvoie un dict (rangé dans tache.resultat)
-"""
+def _lien_de(tache):
+    return (
+        LienDrive.objects.select_related("utilisateur", "import_recu").filter(uuid=(tache.parametres or {}).get("lien")).first()
+    )
+
+
+@gestionnaire(liens.TYPE_TACHE)
+def importer_lien(tache):
+    """Télécharge un fichier de Google Drive demandé par Claude (connecteur/liens.py)."""
+    lien = _lien_de(tache)
+    return liens.telecharger(lien) if lien is not None else {"introuvable": True}
+
+
+@apres_plantage(liens.TYPE_TACHE)
+def importer_lien_plante(tache, definitif):
+    lien = _lien_de(tache)
+    if lien is not None:
+        liens.telechargement_plante(lien, definitif)

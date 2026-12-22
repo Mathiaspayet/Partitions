@@ -28,6 +28,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from bibliotheque import fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
+from connecteur import liens
 
 from . import dossier, indications, services
 from .forms import DepotFormulaire
@@ -201,6 +202,7 @@ def _sections():
                 "commence": tache.etat == Tache.Etat.EN_COURS,
             }
         )
+    google_drive = liens.pour_la_page_import()  # demandés par Claude, pas encore arrivés
     a_suivre = [ligne for ligne in en_cours if ligne["progression"]["etape"] != "interrompu"]
     return {
         "a_verifier": a_verifier,
@@ -211,9 +213,10 @@ def _sections():
         "erreurs": erreurs,
         "recents": recents,
         "dossiers": dossiers,
+        "google_drive": google_drive,
         # La liste se recharge toute seule tant que quelque chose avance (analyse, validation, copie).
-        "actualiser": bool(a_suivre or dossiers or any(ligne["en_validation"] for ligne in a_verifier)),
-        "vide": not (a_verifier or en_cours or erreurs or recents or dossiers),
+        "actualiser": bool(a_suivre or dossiers or google_drive["bientot"] or any(ligne["en_validation"] for ligne in a_verifier)),
+        "vide": not (a_verifier or en_cours or erreurs or recents or dossiers or google_drive["a_montrer"]),
     }
 
 

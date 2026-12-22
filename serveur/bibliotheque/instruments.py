@@ -108,12 +108,12 @@ def enregistrer(instrument=None, *, par, via, **valeurs):
 def _creer(valeurs, *, par, via):
     if not valeurs.get("nom"):
         raise InstrumentRefuse("Pour créer un instrument, donnez son nom.")
+    instrument = Instrument(**valeurs)
+    _refuser_les_doublons(instrument)  # d'abord : il existe peut-être déjà
     if not valeurs.get("famille"):
         raise InstrumentRefuse(
             f"Pour créer « {valeurs['nom']} », donnez sa famille : {', '.join(Instrument.Famille.values)}."
         )
-    instrument = Instrument(**valeurs)
-    _refuser_les_doublons(instrument)
     if "ordre" not in valeurs:
         instrument.ordre = _apres_la_famille(instrument.famille)
     instrument.save()
