@@ -19,6 +19,22 @@ Si le morceau existe déjà dans la bibliothèque, Partitions vous le propose : 
 ce morceau plutôt que d'en créer un second. Un arrangeur différent de celui du morceau connu n'est
 jamais rattaché tout seul : Partitions vous laisse choisir.
 
+## Un fichier envoyé par Claude
+
+Claude peut joindre à un fichier ce qu'il en sait : le titre, l'instrument, le pupitre… Un encadré en haut de la page
+vous le dit :
+
+- **Complété d'après ce qu'a indiqué Claude** : la page ne le disait pas, ou elle était mal lisible.
+- **La page ne dit pas la même chose que ce qu'a indiqué Claude** : il s'est fié au nom du fichier. C'est ce qui est lu
+  sur la page qui est proposé.
+- **Partitions et Claude ne sont pas d'accord sur ce fichier** : Claude a indiqué que tout le fichier est une seule
+  partie, alors que Partitions l'avait découpé. Il n'y a qu'une partie dans ce qui est proposé.
+- **Claude a regardé la page et n'y a pas lu la même chose que Partitions.** C'est ce qu'il a vu qui est proposé, sauf
+  si le fichier contient plusieurs parties.
+
+Quand Partitions et Claude ne disent pas la même chose, les deux valeurs sont montrées : comparez avec l'image,
+corrigez s'il le faut, puis validez. Un tel import n'est jamais rangé d'un coup avec les imports sûrs.
+
 ## Nouvelle version d'une partie
 
 S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisissez-la dans
