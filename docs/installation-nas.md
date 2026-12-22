@@ -169,7 +169,8 @@ L'appli y crée elle-même ses sous-dossiers au premier démarrage :
   à la main) ;
 - `Originaux/` : chaque fichier reçu, tel quel ;
 - `Exports/`, `Corbeille/` et `index-bibliotheque.csv` (la liste de toutes les parties, lisible dans
-  un tableur, refaite chaque jour).
+  un tableur, refaite chaque jour ; un titre qui commence par `=`, `+`, `-` ou `@` y est précédé d'une
+  apostrophe, pour que le tableur l'affiche tel quel au lieu de le calculer).
 
 Accents, espaces et apostrophes dans les noms ne posent pas de problème (c'est vérifié par les tests
 automatiques, avec un nom encore plus piégé).

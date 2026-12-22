@@ -179,7 +179,10 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
   Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
   ou « (archivé) » selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
-  « fichier manquant » ou « fichier altéré » (§10.4).
+  « fichier manquant » ou « fichier altéré » (§10.4). Anti-formule : une cellule qui commence par
+  `=`, `+`, `-`, `@`, une tabulation ou un retour chariot est préfixée d'une apostrophe
+  (`verification.neutraliser_cellule`), pour qu'un tableur l'affiche au lieu de l'évaluer
+  (« -Intro- » devient « '-Intro- ») ; le chemin et l'empreinte ne sont jamais concernés.
 
 ### 3.2 Écritures (`bibliotheque/fichiers.py`, seul module qui écrit sur le NAS)
 
