@@ -1,0 +1,26 @@
+Nom d'alias : partitions
+Date de création : 22 déc. 2026
+Type d'entrée : PrivateKeyEntry
+Longueur de chaîne du certificat : 1
+Certificat[1]:
+Propriétaire : CN=Partitions
+Emetteur : CN=Partitions
+Numéro de série : 9736d776bf2978b3
+Valide du Tue Dec 22 05:57:53 UTC 2026 au Thu Nov 28 05:57:53 UTC 2126
+Empreintes du certificat :
+	 SHA 1: E6:93:05:57:AC:CF:AD:25:35:B8:0B:D1:8A:92:58:BF:60:0D:7D:4B
+	 SHA 256: FA:37:C3:67:F7:FD:8B:E8:29:30:BF:7E:6C:FF:1B:5A:41:B2:09:B8:4D:2B:41:08:E2:35:16:D5:89:74:F0:80
+Nom de l'algorithme de signature : SHA384withRSA
+Algorithme de clé publique du sujet : Clé RSA 2048 bits
+Version : 3
+
+Extensions : 
+
+#1: ObjectId: 2.5.29.14 Criticality=false
+SubjectKeyIdentifier [
+KeyIdentifier [
+0000: A2 FB CA B8 06 4D 04 D1   4E 22 5D 57 0A B5 75 04  .....M..N"]W..u.
+0010: B7 72 1C 47                                        .r.G
+]
+]
+

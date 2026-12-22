@@ -1,0 +1,26 @@
+Aliasname: partitions
+Erstellungsdatum: 22.12.2026
+Eintragstyp: PrivateKeyEntry
+Zertifikatskettenlänge: 1
+Zertifikat[1]:
+Eigentümer: CN=Partitions
+Aussteller: CN=Partitions
+Seriennummer: 9736d776bf2978b3
+Gültig von: Tue Dec 22 05:57:53 UTC 2026 bis: Thu Nov 28 05:57:53 UTC 2126
+Zertifikatsfingerprints:
+	 SHA1: E6:93:05:57:AC:CF:AD:25:35:B8:0B:D1:8A:92:58:BF:60:0D:7D:4B
+	 SHA256: FA:37:C3:67:F7:FD:8B:E8:29:30:BF:7E:6C:FF:1B:5A:41:B2:09:B8:4D:2B:41:08:E2:35:16:D5:89:74:F0:80
+Signaturalgorithmusname: SHA384withRSA
+Public-Key-Algorithmus von Subject: 2048-Bit-RSA-Schlüssel
+Version: 3
+
+Erweiterungen: 
+
+#1: ObjectId: 2.5.29.14 Criticality=false
+SubjectKeyIdentifier [
+KeyIdentifier [
+0000: A2 FB CA B8 06 4D 04 D1   4E 22 5D 57 0A B5 75 04  .....M..N"]W..u.
+0010: B7 72 1C 47                                        .r.G
+]
+]
+

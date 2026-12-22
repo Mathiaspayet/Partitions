@@ -113,7 +113,10 @@ signée par **votre** clé.
    keytool -list -v -keystore partitions.jks -alias partitions
    ```
 
-   Tapez le mot de passe. Repérez la ligne qui commence par `SHA256:` et copiez-la en entier.
+   Tapez le mot de passe. Repérez la ligne qui commence par `SHA256:` (ou `SHA 256:`, avec une
+   espace, si votre ordinateur est en français) et copiez-la en entier : elle se termine par 32 paires
+   de chiffres et de lettres séparées par « : ». Attention à ne pas prendre la ligne `SHA1:` juste
+   au-dessus, plus courte.
 2. Sur github.com, dans le dépôt, ouvrez le dossier `android`, puis **Add file**, puis **Create new
    file**.
 3. Nom du fichier : `certificat-attendu.txt`. Contenu : collez la ligne `SHA256: …`.

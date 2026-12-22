@@ -224,13 +224,10 @@ jobs:
           "$apksigner" verify --print-certs apk/partitions.apk > "$RUNNER_TEMP/certificat.txt"
           cat "$RUNNER_TEMP/certificat.txt"
           if [ -f android/certificat-attendu.txt ]; then
-            # Le fichier peut contenir la ligne telle que keytool l'affiche (« SHA256: AB:CD:… ») ou l'empreinte seule.
-            attendu="$(sed -E 's/^[[:space:]]*SHA-?256[^:]*://I' android/certificat-attendu.txt | tr -d ' :\n\r' | tr 'A-F' 'a-f')"
-            obtenu="$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/certificat.txt" | sed 's/.*: //' | tr -d ' :' | tr 'A-F' 'a-f')"
-            if [ "$attendu" != "$obtenu" ]; then
-              echo "::error::Le certificat de l'APK ($obtenu) n'est pas celui attendu ($attendu) : les tablettes refuseraient la mise à jour."
-              exit 1
-            fi
+            # Le fichier contient la ligne copiée depuis keytool, quelle que soit sa langue (« SHA256: AB:CD:… »,
+            # « SHA 256: AB:CD:… » en français), toute sa sortie, ou l'empreinte seule (ci/empreinte_attendue.py,
+            # testé par serveur/exploitation/tests/test_ci.py sur de vraies sorties de keytool).
+            python3 ci/empreinte_attendue.py android/certificat-attendu.txt "$RUNNER_TEMP/certificat.txt"
           else
             echo "::warning::android/certificat-attendu.txt manque : ajoutez-y l'empreinte SHA-256 du certificat (voir docs/installation-nas.md)."
           fi
