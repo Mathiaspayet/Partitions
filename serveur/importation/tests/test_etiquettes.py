@@ -315,6 +315,15 @@ class EtiquettesDifficilesTests(TestCase):
             self.assertTrue(lire_etiquette(texte)["sigle"], texte)
         self.assertFalse(lire_etiquette("Bar.")["sigle"])
 
+    def test_sigle_qui_est_aussi_une_note(self):
+        """« Bs » et « As » : l'instrument quand ils sont seuls, la tonalité seulement après « in »."""
+        for texte, attendu in {
+            "BS": ("Saxophone baryton", "mib", ""), "Bs 1": ("Saxophone baryton", "mib", "1"),
+            "AS": ("Saxophone alto", "mib", ""), "Trompete in As": ("Trompette", "lab", ""),
+        }.items():
+            lu = lire_etiquette(texte)
+            self.assertEqual((lu["instrument"], lu["transposition"], lu["pupitre"]), attendu, texte)
+
     def test_tonalite_sans_instrument(self):
         for texte, attendu in {"Solo Part in B♭": "sib", "Instrumant Ut": "ut", "C Instruments": "ut", "Partie en Ut": "ut", "Part 2": None,
                                "Part I": None, "Solo Instrument": None, "Cornet in C": None}.items():
