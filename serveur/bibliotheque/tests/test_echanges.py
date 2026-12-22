@@ -711,14 +711,14 @@ class PartieMiseSeuleALaCorbeilleTests(TestCase):
     """
 
     def setUp(self):
-        self.mathias = creer_compte("mathias")
+        self.dominique = creer_compte("dominique")
         self.camille = creer_compte("camille_corbeille")
-        self.appareil = creer_appareil(self.mathias, "Tablette de Mathias")
+        self.appareil = creer_appareil(self.dominique, "Tablette de Dominique")
         self.oeuvre = creer_oeuvre("Marche")
         self.partie = creer_partie(
             self.oeuvre, fichier=creer_fichier(nb_pages=4), pages=[dict(echanges.PAGE_VIERGE) for _ in range(4)]
         )
-        for compte in (self.mathias, self.camille):
+        for compte in (self.dominique, self.camille):
             annotation = Annotation(utilisateur=compte, partie=self.partie, page=0, type="trait", donnees={"points": []})
             annotation.save()
         self.partie.refresh_from_db()
@@ -740,7 +740,7 @@ class PartieMiseSeuleALaCorbeilleTests(TestCase):
     def envoyer(self, changement, appareil=None):
         return echanges.appliquer_changements(
             [changement],
-            utilisateur=self.mathias,
+            utilisateur=self.dominique,
             appareil=appareil,
             via="tablette" if appareil is not None else "web",
             horloge_envoi=None,
@@ -768,7 +768,7 @@ class PartieMiseSeuleALaCorbeilleTests(TestCase):
         self.assertTrue(seconde["objet"]["supprime"])
         self.verifier_toujours_a_la_corbeille()
         # Les réglages sont gardés avec la partie, et la restauration rend tout le lot.
-        self.assertEqual(corbeille.restaurer(self.partie, par=self.mathias, via="web"), 3)
+        self.assertEqual(corbeille.restaurer(self.partie, par=self.dominique, via="web"), 3)
         self.partie.refresh_from_db()
         self.assertEqual([page["rotation"] for page in self.partie.pages], [90, 90, 0, 0])
         self.assertEqual(Annotation.objets_actifs.filter(partie=self.partie).count(), 2)
@@ -807,11 +807,11 @@ class AuteurDeLaVersionPerdanteTests(TestCase):
     """
 
     def setUp(self):
-        self.mathias = creer_compte("mathias_auteur")
+        self.dominique = creer_compte("dominique_auteur")
         self.camille = creer_compte("camille_auteur")
-        self.tablette = creer_appareil(self.mathias, "Tablette de Mathias")
+        self.tablette = creer_appareil(self.dominique, "Tablette de Dominique")
         self.autre = creer_appareil(self.camille, "Liseuse de Camille")
-        self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.mathias, via="web")
+        self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.dominique, via="web")
         self.revision_vue = self.setlist.revision
 
     def envoyer(self, appareil, compte, donnees, base, base_revision):
@@ -827,7 +827,7 @@ class AuteurDeLaVersionPerdanteTests(TestCase):
         corbeille.mettre_a_la_corbeille(Setlist.objects.get(pk=self.setlist.pk), par=self.camille, via="web")
         # Une autre tablette voit son changement refusé : cela ne fait pas d'elle un auteur.
         self.envoyer(self.autre, self.camille, {"titre": ""}, {"titre": "Concert"}, self.revision_vue)
-        resultat = self.envoyer(self.tablette, self.mathias, {"lieu": "Salle B"}, {"lieu": "Salle A"}, self.revision_vue)
+        resultat = self.envoyer(self.tablette, self.dominique, {"lieu": "Salle B"}, {"lieu": "Salle A"}, self.revision_vue)
         self.assertEqual(resultat["statut"], "applique", resultat)
         self.assertIn("Concert (version de web)", resultat["message"])
         copie = Setlist.objects.get(titre="Concert (version de web)")

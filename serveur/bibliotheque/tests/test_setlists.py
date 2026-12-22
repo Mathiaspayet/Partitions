@@ -181,17 +181,17 @@ class FicheOuverteDepuisUnMomentTests(TestCase):
     def setUp(self):
         from synchro.models import Appareil
 
-        self.mathias = creer_compte("mathias")
+        self.dominique = creer_compte("dominique")
         self.camille = creer_compte("camille")
         self.appareil = Appareil.objects.create(
             utilisateur=self.camille, nom="Tablette de Camille", jeton_empreinte=uuid.uuid4().hex * 2
         )
         self.setlist = setlists.enregistrer_setlist(
             {"titre": "Concert de printemps", "lieu": "Salle des fêtes", "heure": "20:00", "date": "2027-04-10"},
-            par=self.mathias,
+            par=self.dominique,
             via="web",
         )
-        # Ce que la page de Mathias affiche (et renverra telle quelle dans les champs qu'il ne touche pas).
+        # Ce que la page de Dominique affiche (et renverra telle quelle dans les champs qu'il ne touche pas).
         self.affiche = {
             "titre": "Concert de printemps", "type": "concert", "ensemble": None, "date": datetime.date(2027, 4, 10),
             "heure": datetime.time(20, 0), "lieu": "Salle des fêtes", "notes": "",
@@ -212,7 +212,7 @@ class FicheOuverteDepuisUnMomentTests(TestCase):
     def enregistrer_la_page(self, **changes):
         envoye = {**self.affiche, **changes}
         return setlists.enregistrer_setlist(
-            {"uuid": str(self.setlist.uuid), **envoye}, par=self.mathias, via="web", base=self.affiche
+            {"uuid": str(self.setlist.uuid), **envoye}, par=self.dominique, via="web", base=self.affiche
         )
 
     def test_un_champ_change_par_une_tablette_reste(self):
@@ -252,6 +252,6 @@ class FicheOuverteDepuisUnMomentTests(TestCase):
     def test_sans_base_tous_les_champs_donnes_s_ecrivent(self):
         """Sans « base », le contrat ne change pas : les champs donnés sont écrits (Claude, worker)."""
         self.tablette_change_le_lieu()
-        setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "lieu": "Salle B"}, par=self.mathias, via="claude")
+        setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "lieu": "Salle B"}, par=self.dominique, via="claude")
         self.setlist.refresh_from_db()
         self.assertEqual(self.setlist.lieu, "Salle B")

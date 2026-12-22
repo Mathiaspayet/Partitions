@@ -1250,7 +1250,7 @@ TABLETTES = [
     *[scenario(
         "restauration_puis_retouche_sur_le_site" + suffixe + suffixe_nas,
         "La tablette renomme la setlist après la sauvegarde du matin (c'est acquitté) ; la base du NAS est "
-        "restaurée, puis Mathias corrige le lieu sur le site avant que la tablette ne se synchronise"
+        "restaurée, puis quelqu'un corrige le lieu sur le site avant que la tablette ne se synchronise"
         + explication + explication_nas + ". Après une restauration, la tablette ne compare jamais sa révision "
         "à celle reçue : la version qu'elle avait fait acquitter (b > M) et que le site a retouchée depuis "
         "(r > M) est renvoyée en « création rejouée » (tous ses champs, base_revision = REVISION_INCONNUE (0), "
