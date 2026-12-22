@@ -3,6 +3,7 @@ Télécharger un fichier de Google Drive (connecteur/drive.py) : lire un lien sa
 que Google, et ne garder que de vrais PDF ou photos. Google est joué par un faux serveur https local.
 """
 import io
+import time
 from unittest import mock
 
 from django.test import SimpleTestCase
@@ -15,6 +16,12 @@ from .faux_google import FauxGoogle
 
 ID = "1AbCdEfGhIjKlMnOpQrStUvWxYz012345"
 MO = 1024 * 1024
+LIMITE = "limite les téléchargements"
+PAGE_ROBOT = (
+    b"<html><head><title>Sorry...</title></head><body><h1>We&#39;re sorry...</h1><p>... but your computer or network may be "
+    b"sending automated queries. To protect our users, we can&#39;t process your request right now.</p></body></html>"
+)
+PAGE_TRAFIC = b"<!DOCTYPE html><html><body>Our systems have detected unusual traffic from your computer network.</body></html>"
 
 
 class LireLienTests(SimpleTestCase):
@@ -135,7 +142,9 @@ class TelechargerTests(SimpleTestCase):
         [(hote, chemin, entetes)] = self.google.recues
         self.assertEqual(hote, "drive.usercontent.google.com")
         self.assertEqual(chemin, f"/download?id={ID}&export=download&confirm=t&resourcekey=0-cle")
-        self.assertEqual(set(entetes), {"Host", "Accept-Encoding", "User-Agent", "Accept", "Connection"})  # ni cookie, ni identifiant
+        self.assertEqual(set(entetes), {"Host", "Accept-Encoding", "User-Agent", "Accept", "Accept-Language", "Connection"})
+        # ni cookie, ni identifiant ; la langue, pour des pages d'erreur toujours en anglais (_refuser_la_page)
+        self.assertEqual(entetes["Accept-Language"], "en")
 
     def test_les_photos_et_le_nom_en_latin1(self):
         for genre, contenu in (("jpeg", jpeg()), ("heic", heic()), ("png", b"\x89PNG\r\n\x1a\n" + b"0" * 50)):
@@ -180,12 +189,24 @@ class TelechargerTests(SimpleTestCase):
         for nom, reponse, attendu in (
             ("quota", self.google.limite, "limite les téléchargements"),
             ("429", self.google.reponse(b"", statut=429), "limite les téléchargements"),
+            ("robot, 302", self.google.redirection("https://www.google.com/sorry/index?continue=https://drive.google.com/uc"), LIMITE),
+            ("robot, 307", self.google.redirection("https://ipv4.google.fr/sorry/?q=x", statut=307), LIMITE),
+            ("robot, 403", self.google.reponse(PAGE_ROBOT, statut=403, genre="text/html"), LIMITE),
+            ("robot, 200", self.google.reponse(PAGE_TRAFIC, genre="text/html"), LIMITE),
             ("503", self.google.reponse(b"", statut=503), "indisponible"),
             ("coupé", self.google.reponse(contenu, annonce=len(contenu) + 10), "interrompu"),
             ("vide", self.google.reponse(b"", annonce=0), "vide"),
         ):
             with self.subTest(nom=nom):
                 self.assertIn(attendu, self.refus(reponse, drive.Passager))
+
+    def test_la_page_robot_n_est_jamais_demandee(self):
+        """Google redirige vers sa page « sorry » : reconnue à son adresse, elle n'est pas suivie."""
+        self.refus(self.google.redirection("https://www.google.com/sorry/index?continue=x"), drive.Passager)
+        self.assertEqual(self.google.reseau.demandes, ["drive.usercontent.google.com"])
+        for vers in ("https://www.google.com/sorryx", "https://www.google.com.exemple.fr/sorry/", "http://www.google.com/sorry/", "https://google.exemple.fr/sorry/"):
+            with self.subTest(vers=vers):
+                self.assertIn("inattendue", self.refus(self.google.redirection(vers)))
 
     def test_contenu_inattendu(self):
         self.assertIn("ni un PDF ni une photo", self.refus(self.google.fichier(b"PK\x03\x04 un document" * 100, nom="faux.pdf")))
@@ -205,6 +226,37 @@ class TelechargerTests(SimpleTestCase):
         plein = mock.Mock(write=mock.Mock(side_effect=OSError(28, "plein")))
         with self.assertRaisesMessage(drive.Passager, "disque plein"):
             drive.telecharger(ID, "", plein, taille_max=MO)
+
+    def test_la_duree_totale_compte_aussi_avant_le_fichier(self):
+        """Un serveur au goutte-à-goutte (en-têtes, premiers octets, page web) ne retient pas le worker."""
+
+        def goutte_a_goutte(avant, lent):
+            def repondre(gestionnaire):
+                gestionnaire.wfile.write(avant)
+                for octet in lent:
+                    gestionnaire.wfile.write(bytes([octet]))
+                    gestionnaire.wfile.flush()
+                    time.sleep(0.05)
+                gestionnaire.close_connection = True
+
+            return repondre
+
+        for nom, avant, lent in (
+            ("en-têtes", b"HTTP/1.1 200 OK\r\n", b"X-Lent: " + b"a" * 200),
+            ("premiers octets", b"HTTP/1.1 200 OK\r\n\r\n", b" " * 200),
+            ("page web", b"HTTP/1.1 200 OK\r\n\r\n<!DOCTYPE html>" + b" " * signatures.OCTETS_A_LIRE, b" " * 200),
+            ("page d'erreur", b"HTTP/1.1 403 Forbidden\r\n\r\n", b" " * 200),
+        ):
+            with self.subTest(nom=nom), mock.patch.object(drive, "DUREE_MAX_S", 1):
+                debut = time.monotonic()
+                self.assertIn("trop lent", self.refus(goutte_a_goutte(avant, lent), drive.Passager))
+                self.assertLess(time.monotonic() - debut, 4)
+
+    def test_un_serveur_muet_rend_la_main(self):
+        with mock.patch.object(drive, "DUREE_MAX_S", 1):
+            debut = time.monotonic()
+            self.assertIn("trop lent", self.refus(lambda gestionnaire: time.sleep(5), drive.Passager))
+            self.assertLess(time.monotonic() - debut, 4)
 
     def test_un_faux_certificat_est_refuse(self):
         """Quelqu'un qui se fait passer pour Google (sans son certificat) n'est pas écouté."""

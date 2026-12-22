@@ -10,7 +10,8 @@ Google, en https. Les défenses contre une demande détournée (SSRF), toutes ic
   - le nom d'hôte est résolu au moment de se connecter et la connexion est ouverte vers l'adresse
     vérifiée : jamais une adresse du réseau local, de la machine elle-même ou réservée ;
   - certificat vérifié contre le nom d'hôte ; aucun cookie, aucun identifiant, aucun proxy ;
-  - délais (connexion, lecture, durée totale) et taille maximale appliqués pendant la lecture ;
+  - délais (connexion, lecture) et taille maximale appliqués pendant la lecture ; durée totale
+    (DUREE_MAX_S) contrôlée à chaque lecture sur la prise, en-têtes et redirections compris ;
   - le contenu est reconnu à ses premiers octets (importation/signatures.py), pas au type annoncé.
 
 Deux sortes d'échec : Passager (réseau, Google indisponible ou limite atteinte) se retente ; Refuse, non.
@@ -18,6 +19,7 @@ Les essais (tests, essai de bout en bout) remplacent RESEAU par un faux Google l
 les contrôles ci-dessus, est le même code.
 """
 import http.client
+import io
 import ipaddress
 import re
 import socket
@@ -33,6 +35,9 @@ HOTES = {HOTE_DRIVE, HOTE_TELECHARGEMENT}
 # Serveurs de contenu de Drive, vers lesquels Google redirige parfois (« doc-0k-1c-docs... »).
 HOTE_CONTENU = re.compile(r"doc-[0-9a-z]{1,10}-[0-9a-z]{1,10}-docs\.googleusercontent\.com")
 HOTE_CONNEXION = "accounts.google.com"  # redirigé vers la connexion : le fichier n'est pas partagé par lien
+# Page « êtes-vous un robot ? » (www.google.com/sorry/…) : trop de demandes depuis cette adresse. Jamais demandée.
+HOTE_LIMITE = re.compile(r"(?:[a-z0-9-]+\.)*google\.(?:com|[a-z]{2}|com?\.[a-z]{2})")
+CHEMIN_LIMITE = re.compile(r"/sorry(?:/.*)?")
 
 LONGUEUR_MAX_LIEN = 500
 IDENTIFIANT = re.compile(r"[A-Za-z0-9_-]{10,100}")
@@ -52,6 +57,12 @@ MESSAGE_NON_PARTAGE = (
     "Drive, demandez à son propriétaire « Partager », « Tous les utilisateurs disposant du lien », puis redonnez le lien."
 )
 MESSAGE_LIMITE = "Google limite les téléchargements de ce fichier (trop de demandes récentes)."
+MESSAGE_LENT = "Le téléchargement était trop lent : il a été interrompu."
+# Ce qu'écrivent les pages de limite de Google (demandées en anglais, voir _suivre), en minuscules.
+TEXTES_LIMITE = (
+    "quota exceeded", "too many users", "download quota", "automated queries", "unusual traffic", "<title>sorry",
+    "trafic exceptionnel",
+)  # fmt: skip
 
 
 class LienRefuse(ValueError):
@@ -157,12 +168,58 @@ class Reseau:
 RESEAU = Reseau()
 
 
+def _delai(limite, au_plus):
+    """Combien de secondes attendre encore : au plus « au_plus », et jamais après « limite ». Lève Passager."""
+    reste = limite - time.monotonic()
+    if reste <= 0:
+        raise Passager(MESSAGE_LENT)
+    return min(reste, au_plus)
+
+
+class _LectureBornee(io.RawIOBase):
+    """
+    Ce qui arrive sur la prise, sans jamais dépasser la limite de durée : http.client lit les en-têtes et le
+    corps par ici, donc un serveur qui envoie un octet de temps en temps ne retient pas le worker.
+    """
+
+    def __init__(self, prise, limite):
+        self.prise, self.limite = prise, limite
+        self.brut = prise.makefile("rb", buffering=0)
+
+    def readable(self):
+        return True
+
+    def readinto(self, tampon):
+        self.prise.settimeout(_delai(self.limite, DELAI_LECTURE_S))
+        try:
+            return self.brut.readinto(tampon)
+        except TimeoutError:
+            _delai(self.limite, DELAI_LECTURE_S)  # la durée totale est épuisée : on le dit ainsi
+            raise
+
+    def close(self):
+        self.brut.close()
+        super().close()
+
+
+class _Prise:
+    """Ce que http.client demande d'une prise pour lire une réponse : makefile()."""
+
+    def __init__(self, prise, limite):
+        self.prise, self.limite = prise, limite
+
+    def makefile(self, _mode):
+        return io.BufferedReader(_LectureBornee(self.prise, self.limite))
+
+
 class _Connexion(http.client.HTTPSConnection):
     """Une connexion https ouverte vers une adresse vérifiée (http.client résoudrait le nom une seconde fois)."""
 
-    def __init__(self, hote, reseau):
+    def __init__(self, hote, reseau, limite):
         super().__init__(hote, timeout=DELAI_CONNEXION_S, context=reseau.contexte())
         self.reseau = reseau
+        self.limite = limite
+        self.response_class = lambda prise, **options: http.client.HTTPResponse(_Prise(prise, limite), **options)
 
     def connect(self):
         ips = [ip for ip in dict.fromkeys(self.reseau.adresses(self.host)) if self.reseau.permise(ip)]
@@ -174,18 +231,17 @@ class _Connexion(http.client.HTTPSConnection):
         derniere = None
         for ip in ips[:8]:
             try:
-                brute = socket.create_connection((ip, self.reseau.port), DELAI_CONNEXION_S)
+                brute = socket.create_connection((ip, self.reseau.port), _delai(self.limite, DELAI_CONNEXION_S))
             except OSError as erreur:
                 derniere = erreur
                 continue
             self.sock = self._context.wrap_socket(brute, server_hostname=self.host)
-            self.sock.settimeout(DELAI_LECTURE_S)
-            return
+            return  # chaque lecture règle ensuite son délai (_LectureBornee)
         raise derniere
 
 
 def _controler_adresse(url):
-    """Hôte et chemin d'une adresse à demander, si elle est permise. Lève Refuse."""
+    """Hôte et chemin d'une adresse à demander, si elle est permise. Lève Refuse, ou Passager (limite de Google)."""
     try:
         morceaux = urlsplit(url)
         hote, port = (morceaux.hostname or "").lower(), morceaux.port
@@ -193,6 +249,8 @@ def _controler_adresse(url):
         raise Refuse("Google a redirigé vers une adresse illisible : rien n'a été téléchargé.") from None
     if hote == HOTE_CONNEXION:
         raise Refuse(MESSAGE_NON_PARTAGE)
+    if morceaux.scheme == "https" and HOTE_LIMITE.fullmatch(hote) and CHEMIN_LIMITE.fullmatch(morceaux.path):
+        raise Passager(MESSAGE_LIMITE)
     connu = hote in HOTES or HOTE_CONTENU.fullmatch(hote)
     if morceaux.scheme != "https" or not connu or port not in (None, 443) or morceaux.username is not None:
         raise Refuse(
@@ -224,12 +282,20 @@ def telecharger(identifiant, cle, sortie, *, taille_max, rappel=None):
         raise Passager(f"Google Drive n'a pas répondu correctement ({type(erreur).__name__}).") from erreur
 
 
+ENTETES = {
+    "User-Agent": "Partitions",
+    "Accept": "*/*",
+    "Accept-Language": "en",  # sans elle, Google choisit la langue de ses pages d'erreur, reconnues à leur texte
+    "Connection": "close",
+}
+
+
 def _suivre(url, sortie, taille_max, limite, rappel):
     for _etape in range(REDIRECTIONS_MAX + 1):
         hote, chemin = _controler_adresse(url)
-        connexion = _Connexion(hote, RESEAU)
+        connexion = _Connexion(hote, RESEAU, limite)
         try:
-            connexion.request("GET", chemin, headers={"User-Agent": "Partitions", "Accept": "*/*", "Connection": "close"})
+            connexion.request("GET", chemin, headers=ENTETES)
             reponse = connexion.getresponse()
             if reponse.status in (301, 302, 303, 307, 308):
                 url = urljoin(url, reponse.getheader("Location") or "")
@@ -274,14 +340,13 @@ def _recevoir(reponse, sortie, taille_max, limite, rappel):
         if taille > taille_max:
             raise Refuse(_trop_gros(taille_max))
         if time.monotonic() > limite:
-            raise Passager("Le téléchargement était trop lent : il a été interrompu.")
+            raise Passager(MESSAGE_LENT)
         try:
             sortie.write(bloc)
         except OSError as erreur:
             raise Passager("Le NAS n'a pas pu écrire ce fichier (disque plein ?).") from erreur
         if rappel is not None:
             rappel()
-        # read1 rend ce qui est arrivé : la durée totale est contrôlée même si le serveur traîne.
         bloc = reponse.read1(BLOC) if taille != annoncee else b""
     if annoncee is not None and taille < annoncee:
         raise Passager("Le téléchargement s'est interrompu avant la fin du fichier.")
@@ -298,7 +363,7 @@ def _trop_gros(taille_max):
 def _refuser_la_page(contenu, statut):
     """Une page web (ou une erreur) à la place du fichier : limite de Google, fichier absent, ou pas partagé."""
     texte = contenu.decode("utf-8", "replace").lower()
-    if "quota exceeded" in texte or "too many users" in texte or "download quota" in texte:
+    if any(marque in texte for marque in TEXTES_LIMITE):
         raise Passager(MESSAGE_LIMITE)
     if statut == 404:
         raise Refuse(
