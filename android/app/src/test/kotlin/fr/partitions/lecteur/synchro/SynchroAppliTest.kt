@@ -117,6 +117,32 @@ class SynchroAppliTest {
     }
 
     @Test
+    fun `une panne imprevue ne ferme pas l appli - notee au NAS, dite a l ecran, reprise ensuite`() {
+        nas.remplir(aujourdHui)
+        appairer()
+        val placeLibre = c.declencheursSynchro.placeLibre
+        // Une fonction absente de cette version d'Android, au milieu de la synchro.
+        c.declencheursSynchro.placeLibre = { throw NoSuchMethodError("fonction absente") }
+        val r = synchroniser()
+        assertEquals(IssueSynchro.ERREUR, r.issue)
+        assertEquals(OrchestrateurSynchro.TEXTE_PANNE, r.message)
+        assertEquals(r, orchestrateur.dernier.value)
+        assertFalse("le verrou est rendu", orchestrateur.occupee)
+        assertFalse(orchestrateur.progression.value.enCours)
+        val note = nas.journaux.flatMap { it.evenements }.single { it.niveau == "erreur" }
+        assertTrue(note.message, note.message.startsWith("Synchronisation : panne imprévue") && "NoSuchMethodError (fonction absente)" in note.message)
+
+        // La vérification de la mise à jour, après la synchro : pareil.
+        c.declencheursSynchro.placeLibre = placeLibre
+        orchestrateur.apresSynchro = { throw NoSuchMethodError("autre fonction absente") }
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        orchestrateur.apresSynchro = null
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        assertTrue(nas.journaux.flatMap { it.evenements }.any { it.message.startsWith("Vérification de la mise à jour : panne imprévue") })
+        assertTrue("rien n'a été perdu : les PDF arrivent à la synchro suivante", present(FauxNas.partie(1, "clarinette")))
+    }
+
+    @Test
     fun `un telechargement coupe reprend la ou il s est arrete`() {
         nas.remplir(aujourdHui)
         appairer()

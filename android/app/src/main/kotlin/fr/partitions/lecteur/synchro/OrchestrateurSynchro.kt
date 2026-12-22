@@ -1,6 +1,7 @@
 package fr.partitions.lecteur.synchro
 
 import fr.partitions.lecteur.Conteneur
+import fr.partitions.lecteur.commun.Pannes
 import fr.partitions.lecteur.donnees.EtatsEnvoi
 import fr.partitions.lecteur.imports.ApiImportsClient
 import fr.partitions.lecteur.imports.SuiviRecues
@@ -13,6 +14,7 @@ import fr.partitions.noyau.reseau.Telechargeur
 import fr.partitions.noyau.synchro.BilanSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.MoteurSynchro
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +36,9 @@ import java.util.concurrent.ConcurrentHashMap
  *   (« déjà en cours »).
  * - En scène, rien ne part : le moteur relit le mode scène avant chaque lot et chaque fichier.
  * - Tablette pas encore reliée au NAS : rien n'est tenté.
+ * - Une panne imprévue (défaut de l'appli, fonction absente de cette version d'Android, réponse inattendue
+ *   du NAS) ne ferme jamais l'appli, où quelqu'un joue peut-être : elle est notée au journal avec sa trace
+ *   ([sansPlanter]) et l'écran d'état dit « Synchronisation impossible ».
  */
 class OrchestrateurSynchro(
     private val conteneur: Conteneur,
@@ -122,20 +127,38 @@ class OrchestrateurSynchro(
         avancer(EtapeSynchro.CONNEXION, 0, 0)
         val reglages = conteneur.reglages.actuels()
         val c = client()
-        val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
+        val resultat = sansPlanter("Synchronisation", { ResultatSynchro(IssueSynchro.ERREUR, conteneur.horloges.maintenant(), TEXTE_PANNE) }) {
+            withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
+        }
         if (resultat.issue == IssueSynchro.TERMINEE) {
             conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
         }
         etatDernier.value = resultat
         if (resultat.issue in setOf(IssueSynchro.TERMINEE, IssueSynchro.MAJ_REQUISE, IssueSynchro.ERREUR) && !conteneur.etatScene.enScene) {
             withContext(conteneur.io) { envoyerJournal(c) }
-            try {
-                apresSynchro?.invoke(resultat)
-            } catch (e: Exception) {
-                depot.journal("erreur", "Vérification de la mise à jour impossible : ${e.message}")
-            }
+            sansPlanter("Vérification de la mise à jour", {}) { apresSynchro?.invoke(resultat) }
         }
         return resultat
+    }
+
+    /**
+     * Exécute `bloc` ; une erreur imprévue (pas une annulation) est notée au journal, envoyé au NAS, avec sa
+     * trace, et remplacée par `sinon`. Même une [Error] : sur Android, une fonction absente de la version
+     * installée en est une (NoSuchMethodError), et elle fermerait l'appli au milieu d'un morceau.
+     */
+    private suspend fun <T> sansPlanter(quoi: String, sinon: () -> T, bloc: suspend () -> T): T = try {
+        bloc()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Pannes.logcat(quoi, e)
+        try {
+            // Écrit avant de continuer : la ligne part au NAS avec le journal de cette même synchro.
+            withContext(conteneur.io) { depot.journal("erreur", Pannes.texte(quoi, e)) }
+        } catch (journal: Exception) {
+            // Base illisible ou tablette pleine : la trace est dans logcat.
+        }
+        sinon()
     }
 
     /**
@@ -159,7 +182,9 @@ class OrchestrateurSynchro(
             val c = client()
             val (leve, bilan) = withContext(conteneur.io) {
                 val leve = depot.etat().gardeFou
-                leve to moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).confirmerRetrait()
+                leve to sansPlanter("Retrait confirmé", { BilanSynchro(IssueSynchro.ERREUR, message = TEXTE_PANNE) }) {
+                    moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).confirmerRetrait()
+                }
             }
             if (leve && bilan.issue == IssueSynchro.TERMINEE && !conteneur.etatScene.enScene) {
                 synchroniserSousVerrou(telecharger = true, arreter = { false }, setlistPrioritaire = null)
@@ -252,7 +277,9 @@ class OrchestrateurSynchro(
         return verrou.withLock {
             val reglages = conteneur.reglages.actuels()
             val c = client()
-            withContext(conteneur.io) { moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).envoyer() }
+            sansPlanter("Envoi au NAS", { BilanSynchro(IssueSynchro.ERREUR, message = TEXTE_PANNE) }) {
+                withContext(conteneur.io) { moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).envoyer() }
+            }
         }
     }
 
@@ -317,6 +344,9 @@ class OrchestrateurSynchro(
         const val TEXTE_JETON_REFUSE = "Tablette déconnectée du NAS : la ré-appairer."
         const val TEXTE_MAJ_REQUISE = "Mettez à jour l'appli pour synchroniser de nouveau. La lecture continue normalement."
         const val TEXTE_ERREUR = "La synchronisation n'a pas abouti. Elle sera retentée automatiquement."
+        const val TEXTE_PANNE =
+            "Synchronisation impossible : l'appli a rencontré un problème, noté dans son journal. Vos partitions et vos " +
+                "annotations restent sur la tablette ; elle réessaiera toute seule."
         const val TEXTE_LIBERER = "Libérez de la place sur la tablette ou gardez moins de partitions."
     }
 }

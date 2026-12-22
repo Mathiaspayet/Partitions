@@ -1,5 +1,9 @@
 package fr.partitions.noyau.perimetre
 
+import fr.partitions.noyau.regles.Motifs
+import fr.partitions.noyau.regles.Motifs.BLANC
+import fr.partitions.noyau.regles.Motifs.LETTRE
+
 /**
  * « Ma partie » (architecture §7.1 et §7.2) : quelle partie d'une œuvre ouvrir pour une personne.
  *
@@ -65,12 +69,7 @@ object Correspondance {
 
     private val ROMAINS = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4")
 
-    // Android n'a pas le moteur d'expressions régulières de la JVM : il refuse « (?U) », et l'appli tombait à la
-    // première synchro alors que tous les tests (sur la JVM) passaient. Les classes de caractères sont donc
-    // écrites en toutes lettres, pour dire la même chose des deux côtés (et en Python, côté serveur).
-    private const val BLANC = "[\\t-\\r\\u001C-\\u001F\\u0085\\p{Z}]"
-    private const val LETTRE = "[\\p{L}\\p{N}_]"
-    private val ORDINAL = Regex("^(\\p{Nd}+)(?:st|nd|rd|th|er|re|e|eme|ème|°|o|a)?\\.?$")
+    private val ORDINAL = Regex("^(${Motifs.CHIFFRE}+)(?:st|nd|rd|th|er|re|e|eme|ème|°|o|a)?\\.?$")
     private val SEPARATEURS = Regex("$BLANC*(?:&|\\+|/|-|,|(?<!$LETTRE)(?:et|and|und)(?!$LETTRE)|$BLANC)$BLANC*")
 
     /** « 1 & 2 » → {1, 2} ; « I-II » → {1, 2} ; « solo » → {solo} ; « » → {}. */
@@ -86,7 +85,7 @@ object Correspondance {
                 morceau = romain
             } else {
                 val ordinal = ORDINAL.matchEntire(morceau)
-                if (ordinal != null) morceau = ordinal.groupValues[1].toBigInteger().toString()
+                if (ordinal != null) morceau = Motifs.entier(ordinal.groupValues[1]).toString()
             }
             elements.add(morceau)
         }

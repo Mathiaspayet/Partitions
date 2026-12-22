@@ -2390,7 +2390,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
   `contrats/erreurs.json`, copié dans les ressources du noyau ; `NasInjoignable` quand aucune adresse ne
   répond), `ChoixAdresse` (l'adresse active passe en tête tant qu'elle a moins de 15 min, puis on revient
   à l'ordre donné par le NAS), `Telechargeur` (§12.4 ; la place libre lui est donnée par une fonction,
-  `StatFs` côté Android ; le `.partiel` vérifié est installé par un lien dur, jamais par écrasement).
+  `StatFs` côté Android ; le `.partiel` vérifié est installé par un lien dur, jamais par écrasement ; Android
+  refuse les liens durs aux applis, il est alors renommé si la place est libre).
   Sur une adresse `http://`, une tablette **révoquée** dont la preuve d'identité n'est plus en cache
   reçoit 404 à `/identite` : l'adresse est écartée comme le veut §6.6, la tablette affiche donc « NAS
   injoignable » ; elle ne voit « Tablette déconnectée » (401) que si la preuve est encore en cache ou en
@@ -3172,6 +3173,17 @@ des contrats font foi pour les cas limites résumés ici).
   fait tomber l'appli).
   Ce contrôle ne remplace pas un lancement : il ne voit que ce qui est dans ses listes. Testé par
   `serveur/exploitation/tests/test_controler_apk.py`, sur de vraies sorties de R8 (`ci/exemples-apk/`).
+- **Rien de plus récent qu'Android 9.** L'appli est compilée avec les fonctions du dernier Android, et le noyau
+  avec celles de Java 21, que Lint ne relit pas : une fonction absente des tablettes plus anciennes passe tous
+  les tests (JVM, Robolectric, émulateur récent) puis ferme l'appli. Juste après, `ci/controler_api_android.py`
+  compare donc chaque appel de l'APK release à `api-versions.xml` du SDK. Dans l'appli et le noyau, un appel
+  plus récent que `minSdk` est refusé, sauf si la même fonction lit `Build.VERSION.SDK_INT` ; les bibliothèques
+  ne sont pas jugées. Testé par `serveur/exploitation/tests/test_controler_api_android.py` (`ci/exemples-api/`).
+- **Ce que la JVM accepte et qu'Android fait autrement** (aucun test JVM ne le voit) : les expressions
+  régulières passent par ICU, qui refuse `(?U)`, `\pL` sans accolades, `\b{g}`, une accolade fermante seule et
+  une recherche arrière sans longueur maximale, et pour qui `\d`, `\w`, `\s` et `\b` sont Unicode. Dans le noyau, une
+  saisie se lit avec les classes de `regles/Motifs.kt` (les mêmes que celles de Python) ; un numéro, avec
+  `Motifs.entier`. Un lien dur est toujours refusé aux applis : prévoir l'autre voie, elle aussi d'un seul coup.
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
 - Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
   scène) est dans la liste « Essai sur appareils réels » du guide d'installation.
@@ -3228,7 +3240,10 @@ aucun et `EcranProvisoire` a été retiré.
 `reglages` et `reglagesActuels`, `coffre`, `moteurPdf`, `dossiers`, `horloges`, `bus`, `etatScene`,
 `gardien`, `partages`, `navigationDemandee`, `clientApi` (noyau, avec l'en-tête `X-Version-App`),
 `recepteurTouches`, `scene` (`ControleurScene`, §12.10), `rafraichisseur`, `nouvelleSaisie()`, `declencheursSynchro`, `journal(niveau,
-message)`, `siMemoireBasse { }`, `demarrer()`. Un service propre à un module vit dans le paquet du
+message)`, `panne(quoi, erreur)`, `siMemoireBasse { }`, `demarrer()`. Une erreur imprévue d'un travail de fond
+(synchro, mise à jour, `portee.launch`) ne ferme jamais l'appli, où quelqu'un joue peut-être : elle va dans
+logcat et, avec sa trace, dans le journal envoyé au NAS (`commun/Pannes`) ; la synchro dit « Synchronisation
+impossible » dans l'écran d'état. Un service propre à un module vit dans le paquet du
 module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce qui sert à plusieurs
 modules.
 

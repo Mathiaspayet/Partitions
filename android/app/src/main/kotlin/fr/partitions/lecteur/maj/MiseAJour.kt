@@ -22,6 +22,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 /**
  * La mise à jour de l'appli (§12.11, cahier S6).
@@ -41,6 +43,7 @@ class MiseAJour(
     private val client: () -> ClientApi,
     private val orchestrateur: OrchestrateurSynchro,
     private val placeLibre: () -> Long = { conteneur.dossiers.racine.usableSpace },
+    private val lier: (lien: Path, existant: Path) -> Unit = { lien, existant -> Files.createLink(lien, existant) },
 ) {
     /** Une version prête à installer (APK vérifié sur la tablette). */
     data class VersionPrete(val versionCode: Long, val versionNom: String, val fichier: File)
@@ -134,14 +137,20 @@ class MiseAJour(
         }
     }
 
-    /** L'APK vérifié (nommé par son empreinte) prend son nom de version, par lien dur (jamais d'écrasement). */
+    /**
+     * L'APK vérifié (nommé par son empreinte) prend son nom de version : par lien dur (jamais d'écrasement),
+     * sinon d'un seul coup. Android refuse les liens durs aux applis, c'est donc la seconde voie qui sert sur
+     * une tablette. Jamais de copie : coupée en route, elle laisserait un APK tronqué pris pour un bon.
+     */
     private fun poser(verifie: File, final: File) {
         try {
-            Files.createLink(final.toPath(), verifie.toPath())
+            lier(final.toPath(), verifie.toPath())
         } catch (e: FileAlreadyExistsException) {
             // Déjà là.
-        } catch (e: Exception) {
-            if (!final.exists()) verifie.copyTo(final)
+        } catch (e: IOException) {
+            if (!final.exists()) Files.move(verifie.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: UnsupportedOperationException) {
+            if (!final.exists()) Files.move(verifie.toPath(), final.toPath(), StandardCopyOption.ATOMIC_MOVE)
         }
         if (final.isFile) verifie.delete()
     }

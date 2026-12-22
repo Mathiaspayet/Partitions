@@ -126,7 +126,7 @@ class ChargementLecture(private val conteneur: Conteneur) {
                 base.envois().parUuid(e.import!!)?.takeIf { it.etat != EtatsEnvoi.SUPPRIMEE && fichierRecu(it) != null }
                     ?.let { e.import to recueLue(it, e.titre) }
             }.toMap()
-            val aujourdHui = LocalDate.ofInstant(conteneur.horloges.maintenant(), ZoneId.systemDefault())
+            val aujourdHui = conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate()
             ContenuLecture.Setlist(
                 uuid = s.resume.uuid,
                 titre = s.resume.titre,

@@ -58,7 +58,7 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
         runCatching { JsonApi.decodeFromJsonElement(serialiseur, objetJson(texte)) }.getOrDefault(defaut)
 
     /** Le jour d'aujourd'hui sur la tablette (horloge de l'appli : figée dans les tests). */
-    fun aujourdHui(): LocalDate = LocalDate.ofInstant(conteneur.horloges.maintenant(), ZoneId.systemDefault())
+    fun aujourdHui(): LocalDate = conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate()
 
     private fun instrumentLibelle(ligne: LigneInstrument?): Libelles.InstrumentLibelle? = ligne?.let {
         Libelles.InstrumentLibelle(it.nom, lire(it.sync.donnees, DonneesInstrument.serializer(), DonneesInstrument()).cleDefaut)

@@ -240,6 +240,11 @@ jobs:
       - name: Contrôle de l'APK publié (ce que R8 aurait pu retirer)
         if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
         run: python3 ci/controler_apk.py apk/partitions.apk android/app/build/outputs/mapping/release/mapping.txt .
+      # L'appli est compilée avec les fonctions du dernier Android et de Java 21 ; une fonction absente d'Android 9
+      # passe tous les tests (JVM, émulateur récent) et ferme l'appli sur les tablettes plus anciennes.
+      - name: Contrôle de l'APK publié (fonctions absentes des anciens Android)
+        if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
+        run: python3 ci/controler_api_android.py apk/partitions.apk android/app/build/outputs/mapping/release/mapping.txt
       - name: Contrôle du certificat de signature
         if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
         run: |
@@ -400,6 +405,8 @@ jobs:
       # fichier ou une bibliothèque perdus au compactage sont nommés tout de suite.
       - name: Contrôle de l'APK publié (ce que R8 aurait pu retirer)
         run: python3 ci/controler_apk.py android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/mapping/release/mapping.txt .
+      - name: Contrôle de l'APK publié (fonctions absentes des anciens Android)
+        run: python3 ci/controler_api_android.py android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/mapping/release/mapping.txt
       - name: Place sur le disque pour l'émulateur
         run: ci/faire_de_la_place.sh
       - name: Accélération matérielle (KVM)

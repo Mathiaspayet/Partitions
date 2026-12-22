@@ -1,5 +1,8 @@
 package fr.partitions.noyau.regles
 
+import fr.partitions.noyau.regles.Motifs.BLANC
+import fr.partitions.noyau.regles.Motifs.CHIFFRE
+
 /**
  * Ordre de lecture d'une partie (architecture §5.3) : reprises, D.S., D.C.
  *
@@ -13,9 +16,9 @@ object OrdreLecture {
     /** Erreur de saisie ; code : syntaxe, page_hors_limites, plage_inversee, trop_long. */
     class Erreur(val code: String, message: String) : IllegalArgumentException(message)
 
-    private val ELEMENT = Regex("^(\\d+)(?:\\s*[-–—]\\s*(\\d+))?$")
-    private val TIRET = Regex("\\s*([-–—])\\s*")
-    private val SEPARATEUR = Regex("[\\s,;]+")
+    private val ELEMENT = Regex("^($CHIFFRE+)(?:$BLANC*[-–—]$BLANC*($CHIFFRE+))?$")
+    private val TIRET = Regex("$BLANC*([-–—])$BLANC*")
+    private val SEPARATEUR = Regex("(?:$BLANC|[,;])+")
 
     private fun elements(texte: String): List<String> =
         TIRET.replace(texte.trim(), "$1").split(SEPARATEUR).filter { it.isNotEmpty() }
@@ -31,8 +34,8 @@ object OrdreLecture {
                     "« $element » n'est pas compris. Écrivez des numéros de pages et des plages, par exemple « 1-3, 1-2, 4 ».",
                 )
             // Python lit des entiers sans limite : un nombre trop long est forcément hors limites.
-            val debut = correspondance.groupValues[1].toBigInteger()
-            val fin = correspondance.groupValues[2].takeIf { it.isNotEmpty() }?.toBigInteger() ?: debut
+            val debut = Motifs.entier(correspondance.groupValues[1])
+            val fin = correspondance.groupValues[2].takeIf { it.isNotEmpty() }?.let(Motifs::entier) ?: debut
             if (fin < debut) throw Erreur("plage_inversee", "La plage « $element » va à l'envers : écrivez « $fin-$debut ».")
             for (numero in listOf(debut, fin)) {
                 if (numero < java.math.BigInteger.ONE || numero > nbPages.toBigInteger()) {

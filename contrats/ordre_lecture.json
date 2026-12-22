@@ -28,6 +28,16 @@
    ]
   },
   {
+   "texte": "1\u00a0–\u00a03,\u202f2",
+   "nb_pages": 4,
+   "attendu": [
+    0,
+    1,
+    2,
+    1
+   ]
+  },
+  {
    "texte": "1—2,,3",
    "nb_pages": 3,
    "attendu": [

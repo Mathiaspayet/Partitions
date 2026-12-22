@@ -45,7 +45,8 @@ class PerimetreLocal(
         .mapNotNull { o -> OutilsJson.lireDate(o.derniere)?.let { o.partie to it } }
         .toMap()
 
-    fun aujourdHui(maintenant: Instant): LocalDate = LocalDate.ofInstant(maintenant, zone)
+    // Jamais LocalDate.ofInstant : elle n'existe qu'à partir d'Android 14 (contrôlé par ci/controler_api_android.py).
+    fun aujourdHui(maintenant: Instant): LocalDate = maintenant.atZone(zone).toLocalDate()
 
     fun contexte(utilisateur: String, perimetre: String, inclureAutreCompte: Boolean, maintenant: Instant) = Perimetre.Contexte(
         utilisateur = utilisateur,

@@ -1,0 +1,63 @@
+# compiler: R8
+# compiler_version: 9.0.3-dev
+# min_api: 28
+# compiler_hash: 750a21b4f4281b1f453b649e0b84f1ba9c04f4fc
+# common_typos_disable
+# {"id":"com.android.tools.r8.mapping","version":"2.2"}
+# pg_map_id: ea5f22e52718dda20ddbb8ebb275e17fdaea8d6727b75d87b8942b89cf2a60df
+# pg_map_hash: SHA-256 ea5f22e52718dda20ddbb8ebb275e17fdaea8d6727b75d87b8942b89cf2a60df
+fr.partitions.exemple.Dates -> R8$$REMOVED$$CLASS$$0:
+# {"id":"sourceFile","fileName":"Dates.java"}
+fr.partitions.exemple.Dates$$ExternalSyntheticApiModelOutline0 -> a.a:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:java.time.LocalDate a.Dates$$ExternalSyntheticApiModelOutline0.m(java.time.Instant,java.time.ZoneId):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+fr.partitions.exemple.Ecran -> fr.partitions.exemple.Ecran:
+# {"id":"sourceFile","fileName":"Ecran.java"}
+    1:1:void <init>():2:2 -> <init>
+    1:3:void onCreate(android.os.Bundle):4:6 -> onCreate
+    4:4:java.lang.String fr.partitions.exemple.Dates.jour(java.time.Instant):2:2 -> onCreate
+    4:4:void onCreate(android.os.Bundle):6 -> onCreate
+    5:5:java.lang.String java.lang.String.strip():0:0 -> onCreate
+    5:5:void onCreate(android.os.Bundle):6 -> onCreate
+    6:6:void onCreate(android.os.Bundle) -> onCreate
+    7:7:java.util.List java.util.List.of(java.lang.Object):0:0 -> onCreate
+    7:7:void onCreate(android.os.Bundle):6 -> onCreate
+    8:8:java.util.List java.util.List.of(java.lang.Object[]):0:0 -> onCreate
+    8:8:java.util.List java.util.List.of(java.lang.Object):0 -> onCreate
+    8:8:void onCreate(android.os.Bundle):6 -> onCreate
+    9:9:void onCreate(android.os.Bundle):6:6 -> onCreate
+    10:10:java.lang.Object fr.partitions.exemple.Listes.premier(java.util.List):2:2 -> onCreate
+    10:10:void onCreate(android.os.Bundle):6 -> onCreate
+    11:11:void onCreate(android.os.Bundle):6:6 -> onCreate
+    12:12:java.lang.String org.exemple.Bibliotheque.nom(android.content.Context):3:3 -> onCreate
+    12:12:void onCreate(android.os.Bundle):7 -> onCreate
+    13:13:void onCreate(android.os.Bundle):7:7 -> onCreate
+fr.partitions.exemple.Ecran$$ExternalSyntheticApiModelOutline0 -> a.b:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:9:java.io.Serializable a.Ecran$$ExternalSyntheticApiModelOutline0.m(android.os.Bundle):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+fr.partitions.exemple.Listes -> R8$$REMOVED$$CLASS$$1:
+# {"id":"sourceFile","fileName":"Listes.java"}
+fr.partitions.exemple.Listes$$ExternalSyntheticApiModelOutline0 -> a.c:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:java.lang.Object a.Listes$$ExternalSyntheticApiModelOutline0.m(java.util.ArrayList):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+fr.partitions.exemple.Systeme -> a.d:
+# {"id":"sourceFile","fileName":"Systeme.java"}
+    1:1:long numero():2:2 -> a
+org.exemple.Bibliotheque -> R8$$REMOVED$$CLASS$$2:
+# {"id":"sourceFile","fileName":"Bibliotheque.java"}
+org.exemple.Bibliotheque$$ExternalSyntheticApiModelOutline0 -> b.a:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:java.lang.String b.Bibliotheque$$ExternalSyntheticApiModelOutline0.m(fr.partitions.exemple.Ecran):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}
+org.exemple.Bibliotheque$$ExternalSyntheticApiModelOutline1 -> b.b:
+# {"id":"sourceFile","fileName":"R8$$SyntheticClass"}
+# {"id":"com.android.tools.r8.synthesized"}
+    1:5:java.lang.String b.Bibliotheque$$ExternalSyntheticApiModelOutline1.m(fr.partitions.exemple.Ecran):0:0 -> a
+      # {"id":"com.android.tools.r8.synthesized"}

@@ -21,6 +21,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import java.nio.file.AccessDeniedException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -67,6 +71,25 @@ class MiseAJourTest {
     private fun installer(): Installation = runBlocking { maj.installer(appli) }
 
     private fun envoyee(): Boolean = annotation in nas.serveur.objets && !c.depot.ligne(annotation)!!.enAttente
+
+    @Test
+    fun `liens durs refuses par Android - l'APK verifie est pose d'un seul coup, jamais copie`() {
+        nas.proposerApk(3, "1.2")
+        var identite: Any? = null
+        fun identiteDe(f: Path) = Files.readAttributes(f, BasicFileAttributes::class.java).fileKey()
+        val tablette = MiseAJour(c, { c.declencheursSynchro.client }, c.declencheursSynchro.orchestrateur, lier = { lien, existant ->
+            identite = identiteDe(existant)
+            throw AccessDeniedException(lien.toString(), existant.toString(), "Permission denied")
+        })
+        runBlocking { tablette.verifier() }
+        val apk = tablette.disponible.value!!.fichier
+        assertEquals("partitions-3.apk", apk.name)
+        assertEquals(nas.apk!!.first.sha256, FauxNas.sha256(apk))
+        // Le même fichier, renommé : une copie coupée en route laisserait un APK tronqué pris pour un bon.
+        assertNotNull(identite)
+        assertEquals(identite, identiteDe(apk.toPath()))
+        assertEquals("rien d'autre ne reste", setOf("partitions-2.apk", "partitions-3.apk"), c.dossiers.maj.list()!!.filter { it.endsWith(".apk") }.toSet())
+    }
 
     @Test
     fun `autorisation donnee - la file part au NAS, puis PackageInstaller prend la main`() {

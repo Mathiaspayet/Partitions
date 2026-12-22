@@ -94,6 +94,8 @@ class CorrespondanceTest {
         assertEquals(setOf("1"), Correspondance.ensemblePupitres("1st"))
         assertEquals(setOf("2"), Correspondance.ensemblePupitres("2e"))
         assertEquals(emptySet<String>(), Correspondance.ensemblePupitres("  "))
+        // Comme int() en Python, même hors du plan de base (« 𝟏 » recopié d'un PDF) : jamais d'erreur pendant une synchro.
+        assertEquals(setOf("1", "2"), Correspondance.ensemblePupitres("\uD835\uDFCF & \u0662"))
         assertEquals(Correspondance.COMBINE, Correspondance.categoriePupitre("1+2", "1"))
         assertEquals(Correspondance.AUTRE, Correspondance.categoriePupitre("1", "1 & 2"))
     }
