@@ -4,6 +4,8 @@
 // Contrat d'environnement avec la CI (§12.1), tout est facultatif en local :
 //   ANDROID_KEYSTORE_FICHIER, ANDROID_KEYSTORE_MDP, ANDROID_CLE_ALIAS, ANDROID_CLE_MDP : clé de publication ;
 //   PARTITIONS_VERSION_CODE (numéro d'exécution de ci.yml), PARTITIONS_VERSION_NOM (AAAA.MM.JJ-sha7).
+// Propriété Gradle « -PessaiAppliPubliee » : l'APK release garde en plus l'architecture de l'émulateur
+// (x86_64). Seul le job CI « Appli publiée sur émulateur » l'utilise, jamais pour l'APK livré (§12.12).
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -28,6 +30,8 @@ val dossierContrats = dossierDepot.dir("contrats")
 val dossierAide = dossierDepot.dir("aide")
 // Essai contre un vrai serveur Django (ci/serveur_de_test.sh) : seulement avec « -Pintegration ».
 val avecIntegration = providers.gradleProperty("integration").isPresent
+// Essai de l'appli publiée sur émulateur (ci/essai_appli_publiee.py) : seulement avec « -PessaiAppliPubliee ».
+val essaiAppliPubliee = providers.gradleProperty("essaiAppliPubliee").isPresent
 
 android {
     namespace = "fr.partitions.lecteur"
@@ -75,6 +79,9 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (signatureDisponible) signingConfig = signingConfigs.getByName("publication")
+            // L'APK livré reste ARM seulement ; l'essai du même APK sur l'émulateur de la CI a besoin de
+            // x86_64. Rien d'autre ne change : mêmes règles R8, même compactage, même identifiant.
+            if (essaiAppliPubliee) ndk { abiFilters += listOf("x86_64") }
         }
     }
 
