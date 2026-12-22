@@ -595,7 +595,8 @@ body[data-theme="noir"] .bouton-menu {
 .etat-envoi {
   position: fixed;
   right: max(10px, env(safe-area-inset-right));
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px));
+  /* --au-dessus-d-ensuite : posée par placerBandeauEtat() s'il devait couper « Ensuite : … ». */
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px) + var(--au-dessus-d-ensuite, 0px));
   display: flex;
   align-items: center;
   gap: 0.6rem;

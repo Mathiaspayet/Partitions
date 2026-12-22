@@ -1769,7 +1769,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   exactement la réponse de `POST /api/v1/synchro` (§6.4), et appelle la même fonction. Le JavaScript
   ne tient un changement pour enregistré qu'après avoir lu le statut `applique` ou `conflit` ; les
   changements non acquittés restent dans IndexedDB, repartent au retour du réseau, et un bandeau en
-  affiche le nombre. Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
+  affiche le nombre (sans la position de lecture, qui part sans se dire). Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
   seule »).
 - PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
   `/fichiers/<sha256>/pages/<n>.jpg` ; PDF d'affichage d'une partition reçue (élément `fichier` d'une
@@ -1839,7 +1839,11 @@ Précisions (module lecteur) :
   l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;
   elles reprennent toute la hauteur quand on la ferme (K3 : en paysage 1024 × 768, la palette sur
   deux rangées cachait le titre et la première portée). En bas, le bandeau d'état, « Ensuite » et
-  « Retour » remontent au-dessus d'elle. Les traits sont simplifiés (Douglas-Peucker,
+  « Retour » remontent au-dessus d'elle. **Même mode, autre taille d'écran** (palette ouverte, déplacée ou
+  fermée, iPad ou fenêtre tournés, page tournée) : on reste au même endroit — vue demi-page, « Retour » d'un
+  lien et, en défilement, même hauteur dans la page (`navigation.redimensionner`, propre au lecteur web,
+  testé par node). Choisir un autre affichage dans le menu suit, lui, la règle commune
+  (`changer_mode`, §12.6 : haut de la position, sans demi-page ni « Retour »). Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
   « Annotations de l'autre compte »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
@@ -1848,9 +1852,12 @@ Précisions (module lecteur) :
   réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
-  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; bandeau « Hors ligne : les pages déjà
-  affichées restent lisibles, les autres reviendront avec le réseau. » (les outils d'annotation sont
-  grisés, « Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
+  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; le bandeau dit d'abord « Hors ligne : les
+  pages déjà affichées restent lisibles, les autres reviendront avec le réseau. » pendant 6 s, puis se
+  réduit à « Hors ligne » : il reste là toute une soirée (NAS éteint à 20 h) et ne doit ni cacher la
+  dernière portée ni couper « Ensuite : … » (`placerBandeauEtat` le range au-dessus s'ils se touchent) ;
+  la phrase entière reste dans l'infobulle et dans le menu (`#conseil-hors-ligne`). Les outils
+  d'annotation sont grisés (« Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
   sont dans `file_envoi.envoyerLot` (testé par node), partagé par le lecteur et par
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
@@ -1868,8 +1875,10 @@ Précisions (module lecteur) :
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
   répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
   ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
-  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page, les flèches
-  restant à la liste (navigation au clavier). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page. Les flèches (autre
+  réglage courant des pédales) tournent la page si la liste a été ouverte à la souris ou au doigt puis
+  refermée sans rien changer ; elles restent à la liste si ses choix sont encore déroulés ou si l'on y est
+  arrivé au clavier (Tab). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
   ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
@@ -2153,8 +2162,8 @@ comparé par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; 
 « manquant » parce qu'un **autre** PDF a pu prendre son nom : base restaurée (§10.3) alors que le
 rangement de la journée avait déplacé le bon PDF dans « Anciennes versions/ ». Le PDF qui occupe le nom
 n'est jamais touché : il est lui-même un candidat pour les autres fichiers cherchés (deux parties dont les
-PDF ont échangé leurs noms échangent leurs chemins en base, dans une transaction), sinon il est signalé «
-sans partie » (ci-dessous). S'il n'est pas retrouvé ainsi mais qu'un original intact de `Import.originaux`
+PDF ont échangé leurs noms échangent leurs chemins en base, dans une transaction), sinon il est signalé
+« sans partie » (ci-dessous). S'il n'est pas retrouvé ainsi mais qu'un original intact de `Import.originaux`
 a la même empreinte (le PDF de la bibliothèque glissé dans « À importer », que le dépôt a rangé dans
 `Originaux/`), il est **recopié** à sa place (à côté, avec le suffixe « (2) », si le nom est occupé) depuis
 cet original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais

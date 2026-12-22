@@ -2,7 +2,7 @@
 // zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture,
 // palette d'annotation en portrait.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu, touche } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, capture, centreAnnotation, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu, touche } = require("./lecteur-outils");
 
 const IPAD = devices["iPad Pro 11 landscape"];
 
@@ -340,6 +340,161 @@ test("iPad en paysage (1024 × 768) : la palette ne cache jamais la musique, où
   const pleine = await page.locator(".cadre-page").first().boundingBox();
   expect(pleine.y + pleine.height).toBeGreaterThan(700);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("bas");
+});
+
+// Ouvrir, déplacer ou fermer la palette change la hauteur de la scène, pas l'endroit que l'on lit (WG-01).
+const vue = (page) =>
+  page.evaluate(() => {
+    const { e } = window.lecteurPartitions.etat;
+    return { position: e.position, demi: e.demi, decalage: e.decalage, retour: Boolean(e.retour) };
+  });
+
+/** Fait un geste qui change la hauteur de la scène, puis attend le nouvel affichage. */
+async function avecNouvelAffichage(page, geste) {
+  const avant = await rendu(page);
+  await geste();
+  await attendreRendu(page, avant);
+}
+
+test("défilement : ouvrir, déplacer et fermer la palette garde l'endroit de la page (WG-01)", async ({ page }, testInfo) => {
+  await ouvrirPartie(page);
+  await choisirDansMenu(page, "#choix-mode", "defilement");
+  await page.mouse.move(600, 400);
+  await avecNouvelAffichage(page, () => page.mouse.wheel(0, 600));
+  const avant = await vue(page);
+  expect(avant.decalage).toBeGreaterThan(500);
+  await avecNouvelAffichage(page, () => ouvrirPalette(page));
+  expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);
+  await capture(page, testInfo, "ipad-defilement-palette");
+  await avecNouvelAffichage(page, () => page.click("#bouton-palette"));
+  expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);
+  await avecNouvelAffichage(page, () => page.click("#bouton-terminer"));
+  expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);
+  // iPad tourné : la page n'a plus la même hauteur, on reste au même endroit de la page.
+  const partDeLaPage = () =>
+    page.evaluate(() => {
+      const { e, setlist } = window.lecteurPartitions.etat;
+      const contexte = setlist.contextes.get(e.element);
+      return e.position + (e.decalage - contexte.hauts[e.position]) / contexte.hauteurs[e.position];
+    });
+  const part = await partDeLaPage();
+  await avecNouvelAffichage(page, () => page.setViewportSize({ width: 834, height: 1194 }));
+  expect(await partDeLaPage()).toBeCloseTo(part, 2);
+});
+
+test("demi-page : ouvrir et fermer la palette garde la vue demi-page (WG-01)", async ({ page }) => {
+  await ouvrirPartie(page);
+  await choisirDansMenu(page, "#choix-mode", "demi_page");
+  await touche(page, "ArrowRight");
+  expect((await etat(page)).pages).toBe("1,0");
+  await avecNouvelAffichage(page, () => ouvrirPalette(page));
+  expect(await etat(page)).toMatchObject({ demi: "1", pages: "1,0" });
+  await avecNouvelAffichage(page, () => page.click("#bouton-terminer"));
+  expect(await etat(page)).toMatchObject({ demi: "1", pages: "1,0" });
+});
+
+test("après un lien de saut, ouvrir et fermer la palette garde le bouton « Retour » (WG-01)", async ({ page }) => {
+  await ouvrirPartie(page);
+  const lien = await centreAnnotation(page, donnees.annotations_autre.lien);
+  await avecNouvelAffichage(page, () => page.touchscreen.tap(lien[0], lien[1]));
+  expect((await etat(page)).position).toBe("2");
+  await expect(page.locator("#bouton-retour")).toBeVisible();
+  await avecNouvelAffichage(page, () => ouvrirPalette(page));
+  await expect(page.locator("#bouton-retour")).toBeVisible();
+  await avecNouvelAffichage(page, () => page.click("#bouton-terminer"));
+  await expect(page.locator("#bouton-retour")).toBeVisible();
+  await avecNouvelAffichage(page, () => page.click("#bouton-retour"));
+  expect((await etat(page)).position).toBe("0");
+});
+
+test("changer d'affichage dans le menu garde la règle commune : haut de la position, sans demi-page (§12.6)", async ({ page }) => {
+  await ouvrirPartie(page);
+  await choisirDansMenu(page, "#choix-mode", "demi_page");
+  await touche(page, "ArrowRight");
+  await choisirDansMenu(page, "#choix-mode", "defilement");
+  expect(await vue(page)).toMatchObject({ position: 0, demi: false, decalage: 0 });
+});
+
+// Bandeau « Hors ligne » (WG-02) : il reste toute la soirée quand le NAS s'éteint à 20 h.
+const LARGEUR_MAX_HORS_LIGNE = 140;
+
+/** Rectangles de #etat-envoi et de « Ensuite » ; « coupe » : ils se recouvrent. */
+async function bandeaux(page) {
+  return page.evaluate(() => {
+    const boite = (id) => {
+      const element = document.querySelector(id);
+      if (element.hidden) return null;
+      const b = element.getBoundingClientRect();
+      return { gauche: b.left, droite: b.right, haut: b.top, bas: b.bottom, largeur: b.width, hauteur: b.height };
+    };
+    const envoi = boite("#etat-envoi");
+    const ensuite = boite("#ensuite");
+    const coupe = Boolean(
+      envoi && ensuite && envoi.gauche < ensuite.droite && ensuite.gauche < envoi.droite && envoi.haut < ensuite.bas && ensuite.haut < envoi.bas,
+    );
+    return { envoi, ensuite, coupe };
+  });
+}
+
+test("hors ligne toute la soirée : le bandeau devient court, l'explication reste dans le menu (WG-02)", async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 834, height: 1194 });
+  await ouvrirSetlist(page, donnees.setlist_longue);
+  await context.setOffline(true);
+  const bandeau = page.locator("#etat-envoi");
+  // À la coupure, la phrase entière quelques secondes ; ensuite, « Hors ligne » seulement.
+  await expect(bandeau).toContainText("Hors ligne : les pages déjà affichées restent lisibles");
+  expect((await bandeaux(page)).coupe).toBe(false);
+  await expect(page.locator("#etat-envoi-texte")).toHaveText("Hors ligne", { timeout: 12_000 });
+  let etatBandeaux = await bandeaux(page);
+  expect(etatBandeaux.envoi.largeur).toBeLessThan(LARGEUR_MAX_HORS_LIGNE);
+  expect(etatBandeaux.envoi.hauteur).toBeLessThan(45);
+  await capture(page, testInfo, "ipad-hors-ligne-portrait");
+  // Dans le menu : l'explication complète.
+  await page.touchscreen.tap(400, 20);
+  await expect(page.locator("#conseil-hors-ligne")).toContainText("les autres reviendront avec le réseau");
+  await capture(page, testInfo, "ipad-hors-ligne-menu");
+  await page.click("#bouton-fermer-barre");
+
+  // En deux pages, au dernier écran d'un morceau : « Ensuite : … » se lit en entier.
+  await page.setViewportSize({ width: 1194, height: 834 });
+  await choisirDansMenu(page, "#choix-mode", "deux_pages:2");
+  for (let essai = 0; essai < 6 && !(await page.locator("#ensuite").isVisible()); essai += 1) await touche(page, "PageDown");
+  await expect(page.locator("#ensuite")).toBeVisible();
+  etatBandeaux = await bandeaux(page);
+  expect(etatBandeaux.envoi.largeur).toBeLessThan(LARGEUR_MAX_HORS_LIGNE);
+  expect(etatBandeaux.coupe).toBe(false);
+  await capture(page, testInfo, "ipad-hors-ligne-deux-pages");
+  // Un très long titre à suivre : le bandeau se range au-dessus, il ne coupe pas le nom du morceau.
+  await page.evaluate(() => {
+    document.querySelector("#ensuite-texte").textContent = `Ensuite : 2/7 ${"Grande marche ".repeat(12)}`;
+    window.lecteurPartitions.placerBandeauEtat();
+  });
+  expect((await bandeaux(page)).coupe).toBe(false);
+
+  await context.setOffline(false);
+  await expect(bandeau).toBeHidden();
+  await expect(page.locator("#conseil-hors-ligne")).toBeHidden();
+});
+
+test("hors ligne, tourner les pages n'annonce pas de « modification » : la position de lecture ne compte pas (WG-02)", async ({ page, context }) => {
+  await ouvrirPartie(page);
+  await context.setOffline(true);
+  await expect(page.locator("#etat-envoi")).toBeVisible();
+  await touche(page, "PageDown");
+  // La position est mémorisée 4 s après la page tournée ; elle attend le réseau, sans bandeau.
+  await expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente()), { timeout: 10_000 }).toBe(1);
+  await expect(page.locator("#etat-envoi")).not.toContainText("modification");
+  // Retour en haut avant de rendre le réseau : la position retenue ne décale pas les essais suivants.
+  await touche(page, "Home");
+  await context.setOffline(false);
+  const positionRetenue = () =>
+    page.evaluate(async () => {
+      const html = await (await fetch(location.pathname)).text();
+      const donneesPage = new DOMParser().parseFromString(html, "text/html").querySelector("#config-lecteur").textContent;
+      return JSON.parse(donneesPage).lecture.derniere_position;
+    });
+  await expect.poll(positionRetenue, { timeout: 30_000 }).toBe(0);
 });
 
 // Setlist et réseau (constat WL-01). Le lecteur web ne garde en mémoire que les 4 derniers PDF ; sans

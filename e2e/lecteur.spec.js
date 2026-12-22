@@ -118,6 +118,26 @@ test.describe("lecture d'une partie", () => {
     await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
   });
 
+  test("liste ouverte à la souris puis refermée sans changer : la pédale en flèches tourne la page (WG-03)", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    // On regarde les choix, puis on reprend le même : la liste garde le focus, sans événement « change ».
+    await page.click("#choix-mode");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#choix-mode")).toBeFocused();
+    await page.waitForTimeout(300);
+    await touche(page, "ArrowDown");
+    expect(await etat(page)).toMatchObject({ mode: "une_page", position: "1" });
+    await expect(page.locator("#choix-mode")).toHaveValue("une_page");
+    // Même chose avec l'autre liste et une pédale réglée sur les flèches de côté.
+    await page.click("#choix-theme");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("2");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "original");
+  });
+
   test("Échap ferme le menu même quand le focus est sur une liste", async ({ page }) => {
     await ouvrirPartie(page);
     await page.click("#bouton-menu");
