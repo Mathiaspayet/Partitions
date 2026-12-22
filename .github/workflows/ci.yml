@@ -14,6 +14,13 @@ name: CI
 
 on:
   push:
+    # Un envoi qui ne touche QUE ces fichiers ne lance rien ici : ils n'entrent ni dans l'image ni dans
+    # l'appli. documentation.yml les relit en une minute. Ne jamais y ajouter aide/ (affichée dans l'appli)
+    # ni contrats/. Les deux listes doivent rester identiques (test_ci.py).
+    paths-ignore:
+      - "docs/**"
+      - "README.md"
+      - "CLAUDE.md"
   workflow_dispatch:
 
 permissions:

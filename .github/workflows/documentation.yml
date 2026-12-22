@@ -1,0 +1,43 @@
+# Contrôle rapide de la documentation (une minute environ).
+# Quand un envoi ne touche que ces fichiers, ci.yml ne se lance pas (« paths-ignore ») : ni tests, ni
+# émulateurs, ni nouvelle image, ni mise à jour du NAS et des tablettes, puisque rien n'y change. On
+# relance seulement les tests qui lisent la documentation : les commandes du guide sont celles que le code
+# accepte, l'ordre des étapes est le bon, aucune donnée personnelle.
+# À part de ci.yml, avec son propre groupe : un envoi de documentation n'annule jamais un contrôle complet
+# en cours ou en attente, et ne prend pas de numéro d'exécution (le versionCode de l'appli Android).
+name: Documentation
+
+on:
+  push:
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "CLAUDE.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+
+jobs:
+  documentation:
+    name: Documentation (contrôle rapide)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Bibliothèques
+        run: pip install -r requirements.txt
+      - name: Tests qui lisent la documentation
+        working-directory: serveur
+        run: python manage.py test exploitation.tests.test_ci exploitation.tests.test_docker exploitation.tests.test_guide_installation
