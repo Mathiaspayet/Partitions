@@ -2679,8 +2679,12 @@ des contrats font foi pour les cas limites résumés ici).
 - Tâche CI « android-appareil » sur `ubuntu-24.04` : activer KVM (règle udev), puis
   `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
+  par le moteur seul (`RenduPdfReelTest`) et par le chemin complet du lecteur (`RenduLecteurReelTest`),
+  avec le même critère (`ComparaisonRendu`, utilitaire commun des `androidTest`),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
-  `dispatchKeyEvent` de la pédale.
+  `dispatchKeyEvent` de la pédale (touche injectée seulement quand la fenêtre a le focus : Android jette
+  une touche arrivée avant ; en cas d'échec, le message donne focus, apprentissage, bus, réglages lus et
+  touches vues par la fenêtre).
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
   `-Pintegration` (et `-Ppython=…`) : `:noyau:test` (moteur seul, deux tablettes) et
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF

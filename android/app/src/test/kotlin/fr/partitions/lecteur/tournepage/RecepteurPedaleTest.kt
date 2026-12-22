@@ -1,9 +1,12 @@
 package fr.partitions.lecteur.tournepage
 
+import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import fr.partitions.lecteur.ActivitePrincipale
 import fr.partitions.lecteur.AppliPartitions
 import fr.partitions.lecteur.Conteneur
@@ -28,6 +31,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -256,6 +260,42 @@ class TouchesActiviteTest {
             // Lecteur fermé : la touche apprise n'est plus retenue par le tourne-page.
             banc.fermerLecteur()
             assertFalse(banc.recepteur.touche(touche(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, 4_000)))
+        }
+    }
+
+    /**
+     * Le scénario du test sur émulateur (PedaleReelleTest) : appli neuve (premier lancement pas
+     * terminé), activité lancée par ActivityScenario, touches injectées dans la FENÊTRE (comme le fait
+     * Android : la vue racine de la fenêtre qui a le focus, puis l'activité) et non par un appel direct
+     * à `dispatchKeyEvent`. Aucun apprentissage ne reste ouvert, la touche apprise tourne la page une
+     * seule fois, la touche inconnue suit son chemin.
+     */
+    @Test
+    fun `au premier lancement, une touche injectee dans la fenetre passe par l'activite et tourne la page`() {
+        val appli = ApplicationProvider.getApplicationContext<AppliPartitions>()
+        appli.installer(banc.conteneur)
+        banc.regler(ReglagesPedale(affectations = mapOf(KeyEvent.KEYCODE_PAGE_DOWN to ActionPedale.SUIVANTE)))
+        assertFalse(runBlocking { banc.conteneur.reglages.actuels().premierLancementTermine })
+        ActivityScenario.launch(ActivitePrincipale::class.java).use { scenario ->
+            shadowOf(Looper.getMainLooper()).idle()
+            banc.ouvrirLecteur()
+            var focus = false
+            scenario.onActivity { focus = it.hasWindowFocus() }
+            assertTrue("la fenêtre de l'activité doit avoir le focus des touches", focus)
+            assertNull("aucun apprentissage de la pédale ne doit être ouvert au premier lancement", banc.recepteur.apprentissageEnCours.value)
+            assertTrue(banc.conteneur.bus.ecoute)
+            val automate = InstrumentationRegistry.getInstrumentation().uiAutomation
+            val t = SystemClock.uptimeMillis()
+            for (evenement in listOf(
+                KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, 0),
+                KeyEvent(t, t + 60, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_PAGE_DOWN, 0),
+                KeyEvent(t + 100, t + 100, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SPACE, 0),
+                KeyEvent(t + 100, t + 160, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SPACE, 0),
+            )) {
+                assertTrue(automate.injectInputEvent(evenement, true))
+            }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(CommandeLecture(ActionLecture.SUIVANTE, SourceCommande.PEDALE)), banc.recues.toList())
         }
     }
 }

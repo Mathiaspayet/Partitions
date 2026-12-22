@@ -5,7 +5,8 @@ rendue par pypdfium2 (PDFium, le même moteur qu'Android) dans contrats/pdf/rend
 
 Ces PNG servent :
 - au lecteur Android dans les tests Robolectric/Roborazzi (MoteurPdfImages dessine ces images) ;
-- au test sur émulateur, qui compare le rendu réel de PdfRenderer à ces PNG (2 % de pixels au plus) ;
+- aux tests sur émulateur (moteur seul et chemin du lecteur), qui comparent le rendu réel de PdfRenderer
+  à ces PNG par carrés de 4 × 4 pixels (écart de plus de 40 niveaux sur au plus 3 % des carrés, §12.12) ;
 - au test du serveur, qui vérifie qu'ils correspondent toujours à ce que rend pypdfium2.
 
 Utilisation, depuis la racine du dépôt (Python du serveur, avec pypdfium2, Pillow et numpy) :
