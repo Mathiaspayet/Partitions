@@ -856,6 +856,9 @@ class Parcours:
         a.coquille("settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1")
         # L'écran ne doit pas s'éteindre pendant une longue attente (une minute, par défaut).
         a.coquille("settings put system screen_off_timeout 1800000; svc power stayon true")
+        # Comme une tablette à la maison : en Wi-Fi seulement. Sur le réseau mobile simulé, l'appli laisserait,
+        # à raison, les partitions attendre le Wi-Fi (architecture §12.4).
+        a.coquille("svc data disable")
         self.regler_ecran()
         memoire = a.coquille("getprop dalvik.vm.heapgrowthlimit; getprop dalvik.vm.heapsize; grep MemTotal /proc/meminfo")
         dire(f"    mémoire : {' / '.join(memoire.split()) or 'inconnue'}")  # utile si l'appli en manque

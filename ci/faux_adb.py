@@ -71,7 +71,7 @@ class Tablette:
             "nas": None, "jeton": None, "termine": False, "pedale": {}, "oeuvres": [], "setlists": {}, "defilement": 0,
             "rubrique": "accueil", "camera": False, "traits": 0, "dumps": 0, "inconnues": [], "pannes": {}, "perdus": [],
             "lecture": None, "camera_permise": False, "retour_lecteur": {}, "tete": False, "lectures": {},
-            "chargement": 0, "fenetre": False, "pidof": 0, "bibliotheques": [], "wifi_relance": False,
+            "chargement": 0, "fenetre": False, "pidof": 0, "bibliotheques": [], "wifi_relance": False, "donnees_mobiles": True,
         }
         if self.fichier.is_file():
             self.e.update(json.loads(self.fichier.read_text("utf-8")))
@@ -245,6 +245,8 @@ class Tablette:
         return [(t("tournepage_titre"),), (t("tournepage_assistant_etape", numero),), (t("tournepage_assistant_attente"),)]
 
     def ecran_synchro_finie(self, _):
+        if self.e["donnees_mobiles"]:  # les partitions attendent le Wi-Fi (architecture §12.4)
+            return [(t("synchro_attente_wifi_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
         return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
 
     def ecran_bibliotheque(self, _):
@@ -554,6 +556,8 @@ class Tablette:
             return reponses[commande]
         if commande == "svc wifi disable; sleep 3; svc wifi enable":
             self.e["wifi_relance"] = True
+        elif commande == "svc data disable":
+            self.e["donnees_mobiles"] = False
         elif m := re.fullmatch(r"input tap (\d+) (\d+)", commande):
             self.toucher(int(m.group(1)), int(m.group(2)))
         elif m := re.fullmatch(r"input swipe \d+ (\d+) \d+ (\d+) \d+", commande):
