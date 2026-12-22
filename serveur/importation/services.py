@@ -74,6 +74,10 @@ logger = logging.getLogger(__name__)
 EXTENSIONS_PDF = (".pdf",)
 EXTENSIONS_IMAGES = (".jpg", ".jpeg", ".png", ".heic", ".heif")
 EXTENSIONS_ACCEPTEES = EXTENSIONS_PDF + EXTENSIONS_IMAGES
+# Au-delà, un fichier occuperait le worker pendant des heures, ou plus de mémoire qu'il n'en a (1,5 Go,
+# §11.2) : il est refusé tout de suite, avec un message. Une page A3 à 600 ppp fait 70 millions de pixels.
+PAGES_MAX = 2000
+PIXELS_A_DECODER_MAX = 100_000_000  # photo à décoder en entier (HEIC, PNG avec transparence)
 
 # Priorités des tâches du worker (la plus grande passe en premier) : une validation demandée par la
 # personne ne doit pas attendre la fin d'une longue file d'analyses.
@@ -582,7 +586,7 @@ def verifier_lisible(chemin):
     Ouvre le fichier une fois (PDF par pypdfium2, photo par Pillow) et renvoie son nombre de pages.
     Un PDF est aussi lu par pypdf, qui copiera ses pages à la validation (extraire_pages) : un PDF que
     pypdf ne sait pas copier est signalé dès la réception, pas au moment de valider.
-    Lève FichierIllisible avec un message clair : vide, abîmé, protégé par un mot de passe.
+    Lève FichierIllisible avec un message clair : vide, abîmé, protégé par un mot de passe, trop de pages.
     """
     chemin = Path(chemin)
     nom = chemin.name
@@ -593,6 +597,12 @@ def verifier_lisible(chemin):
         )
     if extension(nom) in EXTENSIONS_PDF:
         nombre = _pages_pdf(chemin, nom)
+        if nombre > PAGES_MAX:
+            raise FichierIllisible(
+                f"« {nom} » a {nombre} pages, c'est trop pour un seul import ({PAGES_MAX} au plus) : l'analyse "
+                "occuperait le NAS pendant des heures. Coupez-le en plusieurs PDF (un par recueil ou par morceau), "
+                "puis déposez-les."
+            )
         _copiable_par_pypdf(chemin, nom)
         return nombre
     _ouvrir_photo(chemin, nom)
@@ -672,6 +682,16 @@ def _ouvrir_photo(chemin, nom):
         ) from None
 
 
+def _decodable(image, nom):
+    """L'image, si le worker a assez de mémoire pour la décoder en entier. Lève FichierIllisible."""
+    if image.width * image.height > PIXELS_A_DECODER_MAX:
+        raise FichierIllisible(
+            f"La photo « {nom} » est trop grande pour la mémoire du NAS ({image.width} × {image.height} pixels). "
+            "Réduisez-la, ou enregistrez-la en JPEG, puis déposez-la de nouveau."
+        )
+    return image
+
+
 def _octets_pour_pdf(chemin):
     """
     Les octets d'une photo, prêts pour img2pdf (§3.5) :
@@ -689,13 +709,14 @@ def _octets_pour_pdf(chemin):
             # pillow-heif applique déjà la rotation enregistrée dans la photo (irot) : pas d'EXIF ici,
             # sinon img2pdf tournerait la page une seconde fois.
             tampon = io.BytesIO()
-            image.convert("RGB").save(tampon, "JPEG", quality=92)
+            _decodable(image, chemin.name).convert("RGB").save(tampon, "JPEG", quality=92)
             return tampon.getvalue()
     if ext == ".png":
         with Image.open(chemin) as image:
             transparente = image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info)
             if transparente:
-                rgba = image.convert("RGBA")
+                _decodable(image, chemin.name)
+                rgba = image if image.mode == "RGBA" else image.convert("RGBA")  # jamais une copie inutile
                 fond = Image.new("RGB", rgba.size, (255, 255, 255))
                 fond.paste(rgba, mask=rgba.getchannel("A"))
                 tampon = io.BytesIO()
