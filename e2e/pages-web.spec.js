@@ -305,6 +305,36 @@ test.describe("pages web", () => {
     await page.goto("/bibliotheque/?q=greensleeves");
     await expect(page.locator(".grille-miniatures > li")).toHaveCount(1);
   });
+
+  test("fiche d'œuvre restée ouverte : ce que l'autre compte a changé entre-temps n'est pas écrasé", async ({ page, browser }) => {
+    await page.goto("/bibliotheque/?q=scarborough");
+    await page.click(".miniature");
+    await expect(page.locator("h1")).toContainText("Scarborough Fair");
+    const adresse = page.url();
+    // Sacha, sur son ordinateur, change le genre et les notes pendant que la fiche de Camille est ouverte.
+    const autre = await browser.newContext({ locale: "fr-FR" });
+    const sacha = await autre.newPage();
+    await connecter(sacha, "sacha");
+    await sacha.goto(adresse);
+    await sacha.click("[data-ouvrir-dialogue=dialogue-fiche]");
+    await sacha.fill("#dialogue-fiche [name=genre]", "Ballade (Sacha)");
+    await sacha.fill("#dialogue-fiche [name=notes]", "Notes écrites par Sacha");
+    await Promise.all([sacha.waitForURL(adresse), sacha.click("#dialogue-fiche button[type=submit]")]);
+    await expect(sacha.locator(".messages")).toContainText("Fiche enregistrée.");
+    await autre.close();
+    // Camille, sur la page ouverte avant, ne change que le genre : sa saisie gagne, les notes de Sacha restent.
+    await page.click("[data-ouvrir-dialogue=dialogue-fiche]");
+    await page.fill("#dialogue-fiche [name=genre]", "Folk (Camille)");
+    await page.click("#dialogue-fiche button[type=submit]");
+    const message = page.locator(".messages .message");
+    await expect(message).toContainText("Fiche enregistrée. Pendant que la page était ouverte, « Genre » avait aussi été changé ailleurs");
+    await expect(message).toContainText("l'ancienne valeur est notée dans l'Historique");
+    await page.click("[data-ouvrir-dialogue=dialogue-fiche]");
+    await expect(page.locator("#dialogue-fiche [name=genre]")).toHaveValue("Folk (Camille)");
+    await expect(page.locator("#dialogue-fiche [name=notes]")).toHaveValue("Notes écrites par Sacha");
+    await page.goto("/historique/?q=Conflit");
+    await expect(page.locator(".liste").first()).toContainText("genre « Ballade (Sacha) »");
+  });
 });
 
 test.describe("session terminée pendant qu'une page est ouverte", () => {
