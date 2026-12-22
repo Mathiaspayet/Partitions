@@ -258,10 +258,13 @@ fun TourneMinuteLecteur(
         }
     }
 
-    // Un filage ne survit ni à la scène, ni à la mise en veille, ni à la sortie du lecteur.
+    // Un filage ne survit ni à la scène, ni à la mise en veille, ni à la sortie du lecteur. En scène,
+    // aucun message sur la partition (L7) : la raison passe par le gardien, qui la note au journal.
     LaunchedEffect(enScene) {
+        if (!enScene) return@LaunchedEffect
+        message = null
         val f = filage
-        if (enScene && f != null) finirFilage(f, horlogeActuelle(), auBout = false, position = etatActuel.position, dansLEcran = true)
+        if (f != null) finirFilage(f, horlogeActuelle(), auBout = false, position = etatActuel.position, dansLEcran = false)
     }
     val cycle = LocalLifecycleOwner.current
     DisposableEffect(cycle, partie) {
@@ -293,7 +296,7 @@ fun TourneMinuteLecteur(
     Column(modifier.fillMaxWidth().testTag("tourne-minute"), horizontalAlignment = Alignment.End) {
         val f = filage
         val auBout = Navigation.auBout(contexte, etat)
-        message?.let { MessageMinute(it) }
+        if (!enScene) message?.let { MessageMinute(it) }
         when {
             f != null -> BandeauFilage(
                 auBout = auBout,

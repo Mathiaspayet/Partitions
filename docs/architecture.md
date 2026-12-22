@@ -2398,7 +2398,8 @@ des contrats font foi pour les cas limites résumés ici).
   (10 crans en profil e-ink) ; la pédale et le toucher restent prioritaires et recalent le minutage.
   Le temps d'un écran est attribué aux positions qui le quittent quand la première position affichée
   avance (à parts égales en ms entières) ; un filage qui recule, saute une position, s'interrompt ou
-  s'arrête avant la fin est refusé. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
+  s'arrête avant la fin est refusé. Entrer en scène pendant un filage l'interrompt sans rien afficher sur la
+  partition (L7) : la raison va au journal par `GardienScene`, et aucun message du minuté ne s'affiche en scène. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
   en demi-page, la fraction de la page au-dessus de sa coupure précède l'écran partagé ; pas de tourne-page
   minuté en défilement. Cas dans `contrats/minutage.json`.
 
