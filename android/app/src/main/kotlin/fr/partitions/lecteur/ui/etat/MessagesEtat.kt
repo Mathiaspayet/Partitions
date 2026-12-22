@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.etat
 
+import fr.partitions.lecteur.synchro.AttenteWifi
 import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.OrchestrateurSynchro
 import fr.partitions.lecteur.synchro.ResultatSynchro
@@ -71,9 +72,15 @@ object MessagesEtat {
             )
             e.gardeFou -> MessageEtat(TEXTE_GARDE_FOU, TonBandeau.ATTENTION, "Voir", RouteEtatSynchro)
             annotationsEtNas && s.dernier?.issue == IssueSynchro.NAS_INJOIGNABLE -> MessageEtat(NasInjoignable.TEXTE, TonBandeau.INFO)
+            s.dernier?.attenteWifi != null -> MessageEtat(attenteWifi(s.dernier.attenteWifi), TonBandeau.INFO, "Voir", RouteEtatSynchro)
             else -> null
         }
     }
+
+    /** « Données mobiles : 12 partitions (45 Mo) attendent le Wi-Fi. » (§12.4) */
+    fun attenteWifi(a: AttenteWifi): String =
+        "Données mobiles : ${Formats.nombre(a.partitions, "partition")} (${Formats.taille(a.octets)}) " +
+            (if (a.partitions <= 1) "attend" else "attendent") + " le Wi-Fi."
 
     /** Le nom affiché d'un type d'objet refusé. */
     fun libelleType(type: String): String = when (type) {

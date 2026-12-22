@@ -225,11 +225,23 @@ class SessionLecture(
     var dernierTournageMs: Double? = null
         private set
 
-    /** Le mode réellement utilisé : « deux pages » seulement sur un écran plus large que haut. */
+    /** Écran trop bas pour une page entière (téléphone couché), voir [dimensionner]. */
+    private var ecranBas = false
+
+    /**
+     * Le mode réellement utilisé. « Deux pages » seulement sur un écran plus large que haut. Sur un écran
+     * couché et bas (téléphone), une page entière serait haute comme la main : quel que soit le mode
+     * choisi, la page prend toute la largeur et avance par écran, comme en défilement. Le choix reste
+     * enregistré : il revient dès que l'écran est redressé.
+     */
     val modeEffectif: ModePage
         get() {
-            val e = ecran
-            return if (modeVoulu.type == ModePage.DEUX_PAGES && e != null && e.largeur <= e.hauteur) ModePage(ModePage.UNE_PAGE) else modeVoulu
+            val e = ecran ?: return modeVoulu
+            return when {
+                ecranBas && e.largeur > e.hauteur -> ModePage(ModePage.DEFILEMENT)
+                modeVoulu.type == ModePage.DEUX_PAGES && e.largeur <= e.hauteur -> ModePage(ModePage.UNE_PAGE)
+                else -> modeVoulu
+            }
         }
 
     // ------------------------------------------------------------------------------------------
@@ -261,11 +273,15 @@ class SessionLecture(
         if (contenu == null) probleme(ProblemeLecture.INTROUVABLE)
     }
 
-    /** Taille de la zone de lecture, en pixels. */
-    fun dimensionner(largeur: Int, hauteur: Int) {
+    /**
+     * Taille de la zone de lecture, en pixels. `ecranBas` : la fenêtre est trop basse pour une page
+     * entière (`TailleEcran.HAUTEUR_BASSE_DP`), voir [modeEffectif].
+     */
+    fun dimensionner(largeur: Int, hauteur: Int, ecranBas: Boolean = false) {
         if (largeur <= 0 || hauteur <= 0) return
         val nouvelle = Taille(largeur.toDouble(), hauteur.toDouble())
-        if (nouvelle == ecran) return
+        if (nouvelle == ecran && ecranBas == this.ecranBas) return
+        this.ecranBas = ecranBas
         ecran = nouvelle
         construire(garderPosition = true)
     }

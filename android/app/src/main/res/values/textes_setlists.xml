@@ -103,6 +103,12 @@
     <string name="setlists_ajouter_recue">Ajouter une partition reçue</string>
     <string name="setlists_ajouter_pause">Ajouter une pause</string>
     <string name="setlists_ajouter_texte">Ajouter un texte</string>
+    <!-- Téléphone : « Ajouter : » puis des boutons courts, sur une ou deux lignes. -->
+    <string name="setlists_ajouter_suivi">Ajouter :</string>
+    <string name="setlists_court_morceau">Morceau</string>
+    <string name="setlists_court_recue">Reçue</string>
+    <string name="setlists_court_pause">Pause</string>
+    <string name="setlists_court_texte">Texte</string>
     <string name="setlists_insertion_apres">Les ajouts se placent après « %1$s ». Touchez-le à nouveau pour ajouter à la fin.</string>
     <string name="setlists_insertion_fin">Les ajouts se placent à la fin. Touchez un élément pour ajouter juste après.</string>
     <string name="setlists_glisser">Faire glisser « %1$s » pour le déplacer</string>

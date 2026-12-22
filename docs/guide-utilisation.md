@@ -482,6 +482,13 @@ Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les part
 S'y ajoutent toujours les partitions reçues sur la tablette et celles ouvertes ces 30 derniers jours.
 Les fiches, les setlists et les annotations arrivent toujours toutes.
 
+**En données mobiles (4G, 5G) ou en partage de connexion**, l'appli ne consomme pas votre forfait sans
+vous le demander : les fiches, les setlists et vos annotations se synchronisent, mais les partitions
+attendent le Wi-Fi. La bibliothèque l'indique, par exemple « Données mobiles : 12 partitions (45 Mo)
+attendent le Wi-Fi. » Elles se téléchargent toutes seules à la synchronisation suivante en Wi-Fi. S'il
+vous les faut avant : touchez **Voir**, puis **Télécharger maintenant** ; ou, pour une seule setlist,
+ouvrez-la et touchez **Tout télécharger maintenant**.
+
 Deux règles de prudence : une partition n'est **jamais retirée juste après une synchronisation** (elle
 reste encore 7 jours) et **jamais** si elle sert dans une setlist à venir. Et si le NAS a tout à coup
 beaucoup moins de partitions que la tablette (après une restauration, par exemple), la tablette ne
@@ -524,6 +531,10 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 - **Annoter** (5.6) et **Scène** (5.9).
 
 ![La barre du lecteur dans une setlist de concert du jour, avec la proposition de passer en mode scène](images/guide/tablette-barre-lecteur.png)
+
+**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit.
+Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
+page choisi ; votre choix revient quand vous redressez le téléphone.
 
 **Le menu Page** règle la page affichée, pour vous deux et sur tous vos appareils, sans jamais toucher
 au PDF :
@@ -691,7 +702,7 @@ Détails : [Sur une liseuse](../aide/liseuse.md).
 ### 5.12 Mettre à jour l'appli
 
 Le NAS reçoit tout seul les nouvelles versions, et la tablette les télécharge pendant la
-synchronisation. Vous n'avez rien à chercher.
+synchronisation (en Wi-Fi seulement, sauf si vous le demandez). Vous n'avez rien à chercher.
 
 1. Un bandeau « Mise à jour disponible » apparaît dans la bibliothèque (jamais pendant la lecture ni
    en scène). Touchez **Voir** quand vous avez un moment, à la maison.

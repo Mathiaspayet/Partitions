@@ -18,27 +18,37 @@ import org.junit.runners.model.Statement
 import org.robolectric.RuntimeEnvironment
 
 /**
- * Les deux appareils de référence des captures d'écran (Roborazzi), pour tous les modules :
+ * Les appareils de référence des captures d'écran (Roborazzi). Pour tous les modules ([parametres]) :
  * - TABLETTE : tablette classique 10 pouces, à l'horizontale ;
  * - LISEUSE : liseuse e-ink 10,3 pouces (type Onyx Note Air), à la verticale, profil EINK.
  * Un écran laid, tronqué, illisible ou en anglais dans l'une des deux est un défaut.
+ *
+ * Pour les écrans qui changent le plus sur un téléphone (`CapturesTelephoneTest` seulement, afin de ne
+ * pas doubler la durée de la CI) : TELEPHONE, tenu droit, et TELEPHONE_COUCHE. Ce sont les plus petits
+ * téléphones courants : ce qui y tient tient sur les autres.
  */
 enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, val suffixe: String) {
     TABLETTE("w1280dp-h800dp-land-mdpi", ProfilEcran.CLASSIQUE, "tablette"),
     LISEUSE("w702dp-h936dp-port-xhdpi", ProfilEcran.EINK, "liseuse"),
+    TELEPHONE("w360dp-h780dp-port-hdpi", ProfilEcran.CLASSIQUE, "telephone"),
+    TELEPHONE_COUCHE("w780dp-h360dp-land-hdpi", ProfilEcran.CLASSIQUE, "telephone-couche"),
     ;
 
     companion object {
-        /** Pour `@ParameterizedRobolectricTestRunner.Parameters`. */
+        /** Pour `@ParameterizedRobolectricTestRunner.Parameters` : la tablette et la liseuse. */
         @JvmStatic
-        fun parametres(): List<Array<Any>> = entries.map { arrayOf(it) }
+        fun parametres(): List<Array<Any>> = listOf(TABLETTE, LISEUSE).map { arrayOf(it) }
+
+        /** Les deux tenues du téléphone. */
+        @JvmStatic
+        fun telephones(): List<Array<Any>> = listOf(TELEPHONE, TELEPHONE_COUCHE).map { arrayOf(it) }
     }
 }
 
 /**
  * Règle de capture : règle la taille d'écran du profil AVANT que la règle Compose lance l'activité,
  * puis [capturer] affiche un contenu dans le thème du profil et enregistre
- * `src/test/screenshots/<nom>-<tablette|liseuse>.png`.
+ * `src/test/screenshots/<nom>-<suffixe du profil>.png`. `police` : taille de texte choisie dans Android.
  *
  * Exemple (dans une classe `@RunWith(ParameterizedRobolectricTestRunner::class)`,
  * `@GraphicsMode(GraphicsMode.Mode.NATIVE)`) :
@@ -47,13 +57,14 @@ enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, va
  * @Test fun bibliotheque() = capture.capturer("bibliotheque") { EcranBibliotheque(NavigateurInerte) }
  * ```
  */
-class RegleCapture(val profil: ProfilsCapture) : TestRule {
+class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f) : TestRule {
     val compose: ComposeContentTestRule = createComposeRule()
 
     private val chaine: RuleChain = RuleChain.outerRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
                 RuntimeEnvironment.setQualifiers(profil.qualificatifs)
+                RuntimeEnvironment.setFontScale(police)
                 base.evaluate()
             }
         }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -58,6 +59,7 @@ import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -89,6 +91,20 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
     val detail = lue?.valeur?.takeIf { formations != null }
     val aujourdHui = remember(source) { source.aujourdHui() }
     val formation = formations?.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
+    val etroit = ecranEtroit
+    val dupliquer: () -> Unit = {
+        portee.launch {
+            try {
+                EnregistrementSetlist(conteneur).dupliquer(route.setlist)?.let { navigateur.aller(RouteEditionSetlist(it)) }
+            } catch (e: Exception) {
+                conteneur.gardien.signaler(Signalement("La setlist n'a pas pu être dupliquée (${e.message ?: "erreur inconnue"}). Réessayez."))
+            }
+        }
+    }
+    val actionsSetlist: @Composable () -> Unit = {
+        BoutonTexte(stringResource(R.string.setlists_modifier), { navigateur.aller(RouteEditionSetlist(route.setlist)) }, Modifier.testTag("modifier"))
+        BoutonTexte(stringResource(R.string.setlists_dupliquer), dupliquer, Modifier.testTag("dupliquer"))
+    }
     EcranAvecBarre(
         titre = detail?.resume?.titre?.ifBlank { null } ?: stringResource(R.string.setlists_titre_setlist),
         sousTitre = when {
@@ -99,22 +115,8 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
         retour = navigateur::retour,
         modifier = Modifier.testTag("ecran:Setlist"),
         actions = {
-            if (detail != null && !enScene) {
-                BoutonTexte(stringResource(R.string.setlists_modifier), { navigateur.aller(RouteEditionSetlist(route.setlist)) }, Modifier.testTag("modifier"))
-                BoutonTexte(
-                    stringResource(R.string.setlists_dupliquer),
-                    {
-                        portee.launch {
-                            try {
-                                EnregistrementSetlist(conteneur).dupliquer(route.setlist)?.let { navigateur.aller(RouteEditionSetlist(it)) }
-                            } catch (e: Exception) {
-                                conteneur.gardien.signaler(Signalement("La setlist n'a pas pu être dupliquée (${e.message ?: "erreur inconnue"}). Réessayez."))
-                            }
-                        }
-                    },
-                    Modifier.testTag("dupliquer"),
-                )
-            }
+            // Écran étroit : sous la barre, pour que le titre de la setlist se lise en entier.
+            if (detail != null && !enScene && !etroit) actionsSetlist()
         },
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -129,7 +131,7 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
                         action = stringResource(R.string.setlists_retour),
                         surAction = navigateur::retour,
                     )
-                    else -> ContenuSetlist(detail, etat, enScene, navigateur)
+                    else -> ContenuSetlist(detail, etat, enScene, navigateur, actionsSetlist.takeIf { etroit && !enScene })
                 }
             }
         }
@@ -137,14 +139,21 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
 }
 
 @Composable
-private fun ContenuSetlist(detail: SetlistDetaillee, etat: EtatSetlistHorsLigne?, enScene: Boolean, navigateur: Navigateur) {
+private fun ContenuSetlist(
+    detail: SetlistDetaillee,
+    etat: EtatSetlistHorsLigne?,
+    enScene: Boolean,
+    navigateur: Navigateur,
+    /** « Modifier », « Dupliquer » : ici sur un écran étroit, sinon dans la barre du haut. */
+    actions: (@Composable () -> Unit)?,
+) {
+    val etroit = ecranEtroit
     val conteneur = LocalConteneur.current
     val uuid = detail.resume.uuid
     var demande by rememberSaveable { mutableStateOf<Demande?>(null) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                EtiquetteEtat(etat)
+            val explication: @Composable (Modifier) -> Unit = { m ->
                 Text(
                     when {
                         etat == null -> ""
@@ -154,8 +163,12 @@ private fun ContenuSetlist(detail: SetlistDetaillee, etat: EtatSetlistHorsLigne?
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    modifier = m,
                 )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                EtiquetteEtat(etat)
+                if (etroit) Spacer(Modifier.weight(1f)) else explication(Modifier.weight(1f))
                 BoutonPrincipal(
                     stringResource(R.string.setlists_jouer),
                     { navigateur.aller(RouteLecture(setlist = uuid, element = etat?.premier?.cle)) },
@@ -163,13 +176,9 @@ private fun ContenuSetlist(detail: SetlistDetaillee, etat: EtatSetlistHorsLigne?
                     actif = etat?.premier != null,
                 )
             }
+            if (etroit) explication(Modifier.fillMaxWidth())
             if (etat != null && etat.aTelecharger > 0 && !enScene) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    BoutonSecondaire(
-                        stringResource(R.string.setlists_tout_telecharger),
-                        { demande = if (ServicesBibliotheque.synchro(conteneur).toutTelecharger(uuid)) Demande.LANCEE else Demande.IMPOSSIBLE },
-                        Modifier.testTag("tout-telecharger"),
-                    )
+                val message: @Composable (Modifier) -> Unit = { m ->
                     Text(
                         when (demande) {
                             Demande.LANCEE -> stringResource(R.string.setlists_telechargement_lance)
@@ -177,10 +186,20 @@ private fun ContenuSetlist(detail: SetlistDetaillee, etat: EtatSetlistHorsLigne?
                             null -> pluralStringResource(R.plurals.setlists_a_telecharger, etat.aTelecharger, etat.aTelecharger)
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f).testTag("message-telechargement"),
+                        modifier = m.testTag("message-telechargement"),
                     )
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BoutonSecondaire(
+                        stringResource(R.string.setlists_tout_telecharger),
+                        { demande = if (ServicesBibliotheque.synchro(conteneur).toutTelecharger(uuid)) Demande.LANCEE else Demande.IMPOSSIBLE },
+                        Modifier.testTag("tout-telecharger"),
+                    )
+                    if (!etroit) message(Modifier.weight(1f))
+                }
+                if (etroit) message(Modifier.fillMaxWidth())
             }
+            if (actions != null) Row { actions() }
             if (detail.donnees.notes.isNotBlank()) {
                 Text(detail.donnees.notes, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
@@ -272,8 +291,17 @@ fun LigneElement(e: ElementEtat, surAller: (() -> Unit)?, surChoisir: (() -> Uni
                 textAlign = TextAlign.End,
                 modifier = Modifier.width(28.dp),
             )
+            val texte = texteMarque(e.marque)
+            // Écran étroit : la marque et « Choisir » passent sous le titre, qui garde toute la largeur.
+            val etroit = ecranEtroit
+            val marque: @Composable (Modifier) -> Unit = { m ->
+                Etiquette(texte.orEmpty(), ok = !e.marque.probleme, modifier = m.testTag("marque:${e.cle}"))
+            }
+            val choisir: @Composable () -> Unit = {
+                BoutonTexte(stringResource(R.string.setlists_choisir_partie), { surChoisir?.invoke() }, Modifier.testTag("choisir:${e.cle}"))
+            }
             Column(Modifier.weight(1f)) {
-                Text(e.titre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(e.titre, style = MaterialTheme.typography.titleMedium, maxLines = if (etroit) 2 else 1, overflow = TextOverflow.Ellipsis)
                 val detail = listOfNotNull(
                     e.libelle.takeIf { it.isNotBlank() },
                     e.note.takeIf { it.isNotBlank() },
@@ -282,8 +310,9 @@ fun LigneElement(e: ElementEtat, surAller: (() -> Unit)?, surChoisir: (() -> Uni
                 if (detail.isNotBlank()) {
                     Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
+                if (etroit && texte != null) marque(Modifier.padding(top = 4.dp))
+                if (etroit && surChoisir != null) choisir()
             }
-            val texte = texteMarque(e.marque)
             if (e.marque == Marque.PRETE) {
                 Icon(
                     painterResource(R.drawable.setlists_pret),
@@ -291,12 +320,10 @@ fun LigneElement(e: ElementEtat, surAller: (() -> Unit)?, surChoisir: (() -> Uni
                     tint = if (estEink) MaterialTheme.colorScheme.onSurface else n.succes,
                     modifier = Modifier.testTag("marque:${e.cle}"),
                 )
-            } else if (texte != null) {
-                Etiquette(texte, ok = !e.marque.probleme, modifier = Modifier.padding(end = 8.dp).testTag("marque:${e.cle}"))
+            } else if (texte != null && !etroit) {
+                marque(Modifier.padding(end = 8.dp))
             }
-            if (surChoisir != null) {
-                BoutonTexte(stringResource(R.string.setlists_choisir_partie), surChoisir, Modifier.testTag("choisir:${e.cle}"))
-            }
+            if (surChoisir != null && !etroit) choisir()
         }
     }
 }

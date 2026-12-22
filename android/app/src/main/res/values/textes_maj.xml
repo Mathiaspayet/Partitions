@@ -14,4 +14,8 @@
     <string name="maj_verifier">Vérifier maintenant</string>
     <string name="maj_verification">Vérification…</string>
     <string name="maj_rien_de_neuf">Le NAS ne propose pas de version plus récente pour l\'instant (ou il ne répond pas).</string>
+    <string name="maj_attente_wifi">Une nouvelle version (%1$s) attend le Wi-Fi</string>
+    <string name="maj_attente_wifi_explication">Vous êtes en données mobiles : pour ne pas consommer votre forfait, l\'appli ne l\'a pas téléchargée (%1$s). Elle viendra toute seule à la prochaine synchronisation en Wi-Fi.</string>
+    <string name="maj_telecharger">Télécharger maintenant</string>
+    <string name="maj_telechargement">Téléchargement…</string>
 </resources>

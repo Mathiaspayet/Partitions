@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +49,7 @@ import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.geometrie.Boite
 import fr.partitions.noyau.geometrie.Geometrie
@@ -105,6 +108,7 @@ object CadreRognage {
 }
 
 /** L'éditeur du rognage d'une page (répétition seulement ; plein écran, sans animation). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditeurRognage(edition: EditionPage.Rognage, controleur: ControleurLecture, surFermer: () -> Unit) {
     val affichee = edition.page.affichee
@@ -114,12 +118,8 @@ fun EditeurRognage(edition: EditionPage.Rognage, controleur: ControleurLecture, 
     var cadre by remember(edition) { mutableStateOf(CadreRognage.depart(reglage?.rognage, reglage?.rognageAuto, rotation)) }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().testTag("editeur-rognage")) {
         Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
+            val explication: @Composable (Modifier) -> Unit = { m ->
+                Column(m) {
                     Text(stringResource(R.string.lecture_rognage_titre, numero + 1), style = MaterialTheme.typography.titleLarge)
                     Text(
                         stringResource(R.string.lecture_rognage_aide),
@@ -127,6 +127,8 @@ fun EditeurRognage(edition: EditionPage.Rognage, controleur: ControleurLecture, 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+            val boutons: @Composable () -> Unit = {
                 BoutonTexte(stringResource(R.string.lecture_annuler), surFermer)
                 BoutonSecondaire(stringResource(R.string.lecture_rognage_auto), {
                     controleur.ecritures.rognage(edition.partie.uuid, numero, null)
@@ -136,6 +138,25 @@ fun EditeurRognage(edition: EditionPage.Rognage, controleur: ControleurLecture, 
                     controleur.ecritures.rognage(edition.partie.uuid, numero, CadreRognage.aEnregistrer(cadre, rotation))
                     surFermer()
                 })
+            }
+            if (ecranEtroit) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    explication(Modifier.fillMaxWidth())
+                    FlowRow(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) { boutons() }
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    explication(Modifier.weight(1f))
+                    boutons()
+                }
             }
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(24.dp)) {
                 val densite = LocalDensity.current

@@ -39,6 +39,7 @@
     <string name="lecture_mode_defilement">Défilement continu</string>
     <string name="lecture_mode_defilement_eink">Défilement continu (déconseillé sur liseuse)</string>
     <string name="lecture_mode_deux_pages_portrait">En deux pages, la tablette doit être à l\'horizontale : une seule page est montrée à la verticale.</string>
+    <string name="lecture_mode_ecran_bas">Cet écran est trop bas pour une page entière : la partition prend toute la largeur et avance par écran. Redressez l\'appareil pour retrouver votre choix.</string>
     <string name="lecture_theme">Couleurs</string>
 
     <!-- Panneau « Aller à » -->

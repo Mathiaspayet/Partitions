@@ -259,7 +259,7 @@ fun ContenuTablette(navigateur: Navigateur, modifier: Modifier = Modifier) {
                     BoutonSecondaire("Libérer de la place…", { portee.launch { apercu = gestion.apercu() } }, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
                 } else {
                     TexteBloc(TextesTablette.liberation(a))
-                    Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (!a.vide) {
                             BoutonPrincipal("Libérer ${TextesRecues.taille(a.octets)}", {
                                 portee.launch {
@@ -290,7 +290,7 @@ fun ContenuTablette(navigateur: Navigateur, modifier: Modifier = Modifier) {
                         color = if (p.aucune) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).widthIn(max = 720.dp),
                     )
-                    Row(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    FlowRow(Modifier.padding(horizontal = 24.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         BoutonPrincipal("Tout effacer", {
                             portee.launch {
                                 runCatching { gestion.effacerTout() }.onSuccess { navigateur.remplacerTout(RoutePremierLancement) }.onFailure {

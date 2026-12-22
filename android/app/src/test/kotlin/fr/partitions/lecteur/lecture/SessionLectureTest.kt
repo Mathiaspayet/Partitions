@@ -156,6 +156,36 @@ class SessionLectureTest {
     }
 
     @Test
+    fun `telephone couche - la page prend toute la largeur, le choix revient en le redressant`() = runBlocking {
+        fun Affichage.largeurPage() = pages.first().affichee.rectangleEcran.width()
+        val session = SessionLecture(rendu, this, rappels)
+        session.dimensionner(540, 1170)
+        session.ouvrir(partie())
+        val droit = session.attendre { it.pages.size == 1 }
+        val lue = droit.pageLue
+        // Couché, sans changer de réglage : une page entière n'y prendrait qu'un tiers de la largeur.
+        session.dimensionner(1170, 540, ecranBas = true)
+        val couche = session.attendre { it.mode.type == ModePage.DEFILEMENT }
+        assertEquals("toute la largeur", 1170f, couche.largeurPage(), 12f)
+        assertEquals("la même page", lue, couche.pageLue)
+        // Suivante : un écran plus bas dans la même page, jamais une page sautée.
+        session.appliquer(Commande.Suivante)
+        val plusBas = session.attendre { it.numero != couche.numero }
+        assertEquals(lue, plusBas.pageLue)
+        // Redressé : de nouveau la page entière qu'on lisait, dans le mode choisi.
+        session.dimensionner(540, 1170)
+        val redresse = session.attendre { it.mode.type == ModePage.UNE_PAGE }
+        assertEquals(lue, redresse.pageLue)
+        assertEquals(1, redresse.pages.size)
+        // Une fenêtre large mais pas basse (tablette) garde le mode choisi : la page y tient entière.
+        session.dimensionner(1170, 540)
+        val tablette = session.attendre { it.numero != redresse.numero }
+        assertEquals(ModePage.UNE_PAGE, tablette.mode.type)
+        assertTrue("page de ${tablette.largeurPage()}", tablette.largeurPage() < 1170 * 0.6f)
+        session.fermer()
+    }
+
+    @Test
     fun `demi-page - la coupure se deplace au doigt et s'enregistre arrondie`() = runBlocking {
         val session = SessionLecture(rendu, this, rappels)
         session.dimensionner(1280, 800)

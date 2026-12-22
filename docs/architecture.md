@@ -2435,6 +2435,17 @@ et aucune sauvegarde vide n'est créée).
   Bluetooth ne recrée rien). La `SessionLecture` (MoteurPdf, caches, position) vit dans le scope de
   l'application. Aucun `android:screenOrientation` : le mode deux pages se choisit selon la largeur. Bord
   à bord : barres d'outils dans `WindowInsets.safeDrawing`.
+- **Téléphone pris en charge** : même appli, même APK, mêmes écrans ; ce sont les dispositions qui
+  s'adaptent à la fenêtre, jamais au type d'appareil (une tablette en écran partagé étroit en profite
+  aussi). Deux seuils, lus dans la configuration d'Android par `ui/theme/TailleEcran.kt` :
+  `ecranEtroit` (moins de 600 dp de large : téléphone tenu droit) et `ecranBas` (moins de 480 dp de haut :
+  téléphone couché). La taille de la fenêtre, pas la place restante : le clavier qui s'ouvre ne change
+  donc rien. Aucune tablette ni liseuse de 7 pouces ou plus n'est concernée en plein écran. Règles : sur
+  un écran étroit, ce qui était à droite d'un texte passe dessous, les boutons se replient sur plusieurs
+  lignes, un titre a droit à deux lignes ; sur un écran bas, tout ce qui n'est pas une liste défile. Cible
+  tactile de 48 dp partout, y compris avec la taille de texte d'Android à 1,3. Rien dans le manifeste
+  n'écarte un téléphone : aucun matériel exigé (caméras `required="false"`), pas de `supports-screens`
+  (`ManifesteTest`).
 - `res/xml/network_security_config.xml` = `<network-security-config><base-config
   cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors>
   </base-config></network-security-config>`, référencé par `android:networkSecurityConfig` ; la sécurité
@@ -2602,7 +2613,8 @@ scène ; le bouton « Synchroniser » ; en plus `enqueueUniquePeriodicWork("sync
 ExistingPeriodicWorkPolicy.UPDATE, 15 min, NetworkType.CONNECTED)` (un bonus : les liseuses gèlent
 souvent les applis en arrière-plan). Jamais de travail expedited, jamais de `setForeground`, aucune
 notification. Le premier remplissage se fait dans un écran « Première synchronisation » au premier plan
-(`FLAG_KEEP_SCREEN_ON`, progression).
+(`FLAG_KEEP_SCREEN_ON`, progression). Ces déclencheurs sont les mêmes en données mobiles : ce qui change
+alors, c'est ce que la synchro télécharge (§12.4).
 
 ### 12.4 Stockage local et fichiers
 
@@ -2617,6 +2629,19 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   l'erreur visible « Place insuffisante : il manque X Go ».
 - Ordre des téléchargements : setlists à venir (par date, ma partie d'abord), puis ma partie du
   répertoire, puis le reste.
+- **Données mobiles** : jamais de partition téléchargée en silence sur un forfait. Le réseau en cours est
+  « facturé » s'il n'a pas la capacité Android `NET_CAPABILITY_NOT_METERED` (`ReseauActuel.facture()` :
+  données mobiles, partage de connexion, Wi-Fi déclaré facturé à l'usage) ; c'est relu avant chaque
+  fichier. Sur un tel réseau, la synchro va quand même au bout : fiches, setlists et annotations passent
+  dans les deux sens (quelques Ko), les partitions reçues partent (la personne vient de les ajouter, elles
+  ne sont nulle part ailleurs) ; les PDF et les vignettes attendent le Wi-Fi. `ResultatSynchro.attenteWifi`
+  dit combien et quelle taille, et l'appli l'affiche : « Données mobiles : 128 partitions (312 Mo)
+  attendent le Wi-Fi. » (bandeau de la bibliothèque, dernier en priorité ; « Première synchronisation », qui
+  ne dit alors pas « C'est prêt » ; état de la synchro). Trois demandes explicites passent outre, pour
+  cette fois seulement : « Télécharger maintenant (312 Mo) » (`synchroniser(memeFacture = true)`), « Tout
+  télécharger maintenant » d'une setlist (ses partitions seulement) et, pour l'APK d'une mise à jour, le
+  « Télécharger maintenant » de son écran (sinon elle attend aussi le Wi-Fi, `MiseAJour.enAttenteDeWifi`).
+  Pas de réglage permanent. Sans réseau, ou si Android ne dit rien, rien n'est considéré comme facturé.
 - **Retrait** d'un PDF sorti du périmètre : colonne `hors_perimetre_depuis` ; le fichier n'est supprimé
   que si elle date de plus de 7 jours, que la partie n'est pas ouverte, que l'appli n'est pas en mode
   scène, que la partie n'appartient à aucune setlist datée d'aujourd'hui ou plus tard, n'est pas un
@@ -2774,6 +2799,13 @@ des contrats font foi pour les cas limites résumés ici).
   l'ouverture est notée dans `ouverture_partie` (parties récentes, périmètre).
 - Le défilement avance par pressions (zones, pédale), comme ci-dessus ; pas de glissement continu au
   doigt.
+- **Téléphone couché** (`ecranBas`, §12.1) : une page entière n'y prendrait qu'un tiers de la largeur,
+  illisible. Quel que soit le mode choisi, la partition prend toute la largeur et avance comme en
+  défilement (`SessionLecture.dimensionner(…, ecranBas)`). Le choix n'est pas modifié : il revient en
+  redressant l'appareil, à la page qu'on lisait ; le panneau « Affichage » le dit.
+- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne, les boutons de la barre dessous,
+  repliés si besoin ; les panneaux s'ouvrent sous la barre, à sa hauteur mesurée ; le bandeau « Ensuite »
+  met « → enchaîner » sous le titre du morceau.
 
 ### 12.7 Tourne-page
 
@@ -2909,9 +2941,11 @@ des contrats font foi pour les cas limites résumés ici).
     ciblePage, cibleY, libelle)` (le dernier dessiné l'emporte) ; `Liens.dePage(…)` les liste.
   - Barre d'outils : affichée par le calque le plus à gauche (outil fermé : un bouton « Annoter »),
     sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
-    bas », réglage de module `annotations.barre`), et à l'opposé d'un formulaire de texte ou de lien
-    ouvert. Ces formulaires vivent dans la barre : aucune fenêtre surgissante. Rien en scène, où
-    l'outil revient à « aucun ».
+    bas », réglage de module `annotations.barre` ; sans choix : en haut, mais en bas sur un téléphone tenu
+    droit, où la page laisse libre le bas de l'écran), et à l'opposé d'un formulaire de texte ou de lien
+    ouvert. Sur un écran étroit ou bas, elle est compacte : les outils, puis les couleurs et tailles, sur
+    des lignes qui glissent du doigt, « Terminer » toujours visible. Ces formulaires vivent dans la barre :
+    aucune fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
   - Annuler / Rétablir : 100 pas, pour la partie affichée (vidé quand elle ne l'est plus) ; annuler une
     suppression recrée l'annotation sous un **nouvel** uuid (une suppression peut déjà être partie au
     NAS, où l'uuid est à la corbeille). Toute écriture passe par
@@ -3414,7 +3448,13 @@ temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 
 `DonneesEssai.remplir(conteneur)` (2 comptes, Camille et Sacha ; 3 formations dont une harmonie ;
 12 œuvres avec les PDF de `contrats/pdf` ; 4 setlists dont une le jour même ; annotations des deux
 comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
-LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEPHONE_COUCHE, pour
+`EcransTelephoneTest` seulement) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+`ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
+de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
+contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
+agrandie (1,3) ; huit captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
 pool has been closed » quand un écran est encore affiché). Sur émulateur (androidTest) :

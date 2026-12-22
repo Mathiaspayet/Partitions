@@ -21,7 +21,8 @@ des PDF dispersés, et veulent passer au numérique.
    demi-page, ordre de lecture avec reprises, gestes, tourne-page minuté), annotations au stylet,
    modes répétition et scène.
 4. **Supporter deux familles de tablettes** : liseuses e-ink Android (Boox…), en noir et blanc et à
-   rafraîchissement lent, et tablettes Android classiques. Un **iPad** doit pouvoir dépanner : en
+   rafraîchissement lent, et tablettes Android classiques. Un **téléphone Android** reçoit la même appli
+   complète, pour consulter, travailler ou dépanner. Un **iPad** doit pouvoir dépanner : en
    ligne par le lecteur web, hors ligne par le livret PDF.
 5. **Préparer les programmes** (setlists) de chaque formation et les retrouver enchaînés sur la
    tablette, y compris les changements de dernière minute faits le soir, hors ligne.
@@ -134,6 +135,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 | S2 | Synchro automatique | Dès que le NAS est joignable (à la maison ou par l'adresse extérieure) : à l'ouverture de l'appli, toutes les 15 minutes tant qu'elle est ouverte, à la sortie du mode scène, et sur demande ; en arrière-plan quand le système le permet. Jamais pendant le mode scène. |
 | S3 | Périmètre | Par tablette : tout, mes formations, mes parties (avec les autres parties de mon instrument, les grilles, lead sheets et paroles, et par défaut celles de l'autre compte, pour dépanner si une tablette tombe en panne), ou aucun (téléphone qui sert seulement à scanner). |
 | S4 | Téléchargements sûrs | Reprise après coupure, empreinte vérifiée, place disponible contrôlée, priorité aux setlists à venir. |
+| S4 bis | Données mobiles | Hors du Wi-Fi, un forfait n'est jamais consommé en silence : les fiches, les setlists et les annotations se synchronisent, les partitions (PDF) et les mises à jour de l'appli attendent le Wi-Fi. L'appli dit combien attendent et leur taille, et un bouton permet de les télécharger quand même ; « Tout télécharger maintenant » d'une setlist marche aussi. |
 | S5 | État visible | Dernière synchro, éléments en attente (annotations non envoyées depuis plus de 24 h signalées), erreurs, place utilisée, état de chaque setlist à venir. NAS injoignable le soir = état normal, jamais affiché comme une erreur. |
 | S6 | Mise à jour de l'appli | Le NAS fournit la dernière version de l'appli ; la tablette la propose dans la bibliothèque (jamais dans le lecteur ni en scène) et envoie d'abord ses changements en attente. |
 | S7 | Tablette perdue ou révoquée | Une tablette révoquée continue de lire hors ligne et n'efface rien ; on la ré-appaire. Une tablette cassée se remplace : on appaire la nouvelle et tout revient, sauf ce qui n'avait pas été synchronisé. Une restauration de sauvegarde du NAS ne fait perdre aucune annotation présente sur une tablette. |
@@ -184,7 +186,8 @@ qu'elle ferait, puis l'accord explicite.
 - **Appli Android** « Partitions » : installée une fois depuis l'appli web (page « Installer l'appli » :
   un QR code valable 30 minutes, qui marche aussi hors de la maison et n'ouvre que le téléchargement),
   puis mise à jour depuis le NAS. Fonctionne sur tablette e-ink, tablette classique et
-  téléphone (le téléphone sert surtout à scanner).
+  téléphone : tous les écrans s'adaptent, droit ou couché (couché, la partition prend toute la largeur et
+  avance par écran). Pour jouer, une tablette reste bien plus confortable.
 - **Connecteur Claude** : `https://partitions.<domaine>/mcp`.
 
 ## 5. Architecture, en bref

@@ -41,6 +41,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.aide.BoutonAide
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.SetlistResume
+import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
@@ -53,6 +54,8 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.MoteurSynchro
 import fr.partitions.noyau.synchro.OutilsJson
@@ -225,6 +228,14 @@ private suspend fun rangerSansReseau(conteneur: Conteneur) = withContext(contene
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EnTete(scannerDisponible: Boolean, surImporter: () -> Unit, surScanner: () -> Unit) {
+    if (ecranBas) {
+        // Téléphone couché : les boutons seulement, la liste garde la hauteur.
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            BoutonPrincipal("Importer des fichiers", surImporter)
+            if (scannerDisponible) BoutonSecondaire("Scanner", surScanner)
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Les partitions partagées depuis une autre appli, importées ou scannées arrivent ici. Elles se lisent " +
@@ -242,7 +253,8 @@ private fun EnTete(scannerDisponible: Boolean, surImporter: () -> Unit, surScann
 
 @Composable
 private fun AucuneRecue(scannerDisponible: Boolean) {
-    Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+    val defile = if (ecranEtroit || ecranBas) defilementVertical() else Modifier
+    Column(Modifier.fillMaxSize().then(defile).padding(if (ecranBas) 16.dp else 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
         Text("Aucune partition reçue pour l'instant", style = MaterialTheme.typography.titleLarge)
         Text(
             "Depuis une autre appli (courriel, fichiers, navigateur), touchez « Partager » puis « Partitions »" +
@@ -306,25 +318,28 @@ private fun LigneRecue(envoi: EnvoiImport, navigateur: Navigateur, surSetlist: (
 }
 
 @Composable
-private fun Panneau(titre: String, contenu: @Composable () -> Unit) {
+private fun Panneau(titre: String, defilement: Modifier = Modifier, contenu: @Composable () -> Unit) {
+    val marge = if (ecranEtroit || ecranBas) 16.dp else 24.dp
     Surface(
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(LocalNuancier.current.bordure, if (estEink) MaterialTheme.colorScheme.outline else LocalNuancier.current.ligne),
         shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(20.dp).widthIn(max = 760.dp).fillMaxWidth(),
+        modifier = Modifier.padding(if (ecranBas) 8.dp else 20.dp).widthIn(max = 760.dp).fillMaxWidth(),
     ) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(defilement.padding(marge), verticalArrangement = Arrangement.spacedBy(if (ecranBas) 8.dp else 16.dp)) {
             Text(titre, style = MaterialTheme.typography.titleLarge)
             contenu()
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ConfirmationSuppression(p: Panneau.Supprimer, surConfirmer: () -> Unit, surAnnuler: () -> Unit) {
-    Panneau("Supprimer « ${p.envoi.titre} » ?") {
+    // Défile si l'écran est trop petit : « Annuler » reste toujours atteignable.
+    Panneau("Supprimer « ${p.envoi.titre} » ?", defilementVertical()) {
         Text(TextesRecues.confirmation(p.envoi, p.annotations, p.setlists), style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BoutonPrincipal(if (p.annotations > 0) "Supprimer avec les annotations" else "Supprimer", surConfirmer)
             BoutonSecondaire("Annuler", surAnnuler)
         }
@@ -340,7 +355,8 @@ private fun ChoixSetlist(envoi: EnvoiImport, surChoisir: (SetlistResume) -> Unit
     val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
     Column(Modifier.fillMaxSize()) {
         Panneau("Ajouter « ${envoi.titre} » à une setlist") {
-            Text(
+            // Téléphone couché : la hauteur va à la liste, le titre dit déjà quoi choisir.
+            if (!ecranBas) Text(
                 "Choisissez la setlist : la partition y sera ajoutée à la fin. Vous pourrez la déplacer en modifiant la setlist.",
                 style = MaterialTheme.typography.bodyLarge,
             )

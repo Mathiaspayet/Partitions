@@ -43,6 +43,7 @@ class MiseAJour(
     private val client: () -> ClientApi,
     private val orchestrateur: OrchestrateurSynchro,
     private val placeLibre: () -> Long = { conteneur.dossiers.racine.usableSpace },
+    private val reseauFacture: () -> Boolean = { false },
     private val lier: (lien: Path, existant: Path) -> Unit = { lien, existant -> Files.createLink(lien, existant) },
 ) {
     /** Une version prête à installer (APK vérifié sur la tablette). */
@@ -64,6 +65,14 @@ class MiseAJour(
 
     /** La version prête à installer, ou null. */
     val disponible: StateFlow<VersionPrete?> = etatDisponible.asStateFlow()
+
+    /** Une version plus récente que l'appli n'a pas téléchargée : on est en données mobiles. */
+    data class VersionEnAttente(val versionNom: String, val taille: Long)
+
+    private val etatEnAttente = MutableStateFlow<VersionEnAttente?>(null)
+
+    /** La version qui attend le Wi-Fi (ou « Télécharger maintenant »), ou null. */
+    val enAttenteDeWifi: StateFlow<VersionEnAttente?> = etatEnAttente.asStateFlow()
 
     private val etatMessage = MutableStateFlow<String?>(null)
 
@@ -94,8 +103,11 @@ class MiseAJour(
 
     private fun nomDe(code: Long): String = runCatching { File(dossier, "$PREFIXE$code.nom").readText().trim() }.getOrDefault("").ifEmpty { code.toString() }
 
-    /** Après une synchro : une version plus récente sur le NAS ? La télécharger (avec reprise). */
-    suspend fun verifier() = withContext(conteneur.io) {
+    /**
+     * Après une synchro : une version plus récente sur le NAS ? La télécharger (avec reprise). En données
+     * mobiles, elle attend le Wi-Fi ([enAttenteDeWifi]), sauf `memeFacture` : « Télécharger maintenant ».
+     */
+    suspend fun verifier(memeFacture: Boolean = false) = withContext(conteneur.io) {
         if (conteneur.etatScene.enScene) return@withContext
         val c = client()
         val version = try {
@@ -106,12 +118,17 @@ class MiseAJour(
         } catch (e: IOException) {
             null
         } ?: return@withContext
+        etatEnAttente.value = null
         if (version.versionCode <= conteneur.versionCode) {
             relire()
             return@withContext
         }
         dossier.mkdirs()
         val final = fichierVersion(version.versionCode)
+        if (!final.isFile && !memeFacture && reseauFacture()) {
+            etatEnAttente.value = VersionEnAttente(version.versionNom, version.taille)
+            return@withContext
+        }
         if (!final.isFile) {
             val telechargeur = Telechargeur(dossier, c, placeLibre, extension = "apk")
             val issue = try {

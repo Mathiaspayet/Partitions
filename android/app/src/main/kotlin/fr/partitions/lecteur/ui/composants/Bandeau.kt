@@ -18,7 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
+
+/** Au-delà de ce nombre de lettres (« Synchroniser »), l'action passe sous le texte sur un écran étroit. */
+private const val ACTION_COURTE = 12
 
 /** Le ton d'un bandeau : il change la couleur, jamais la forme. */
 enum class TonBandeau { INFO, SUCCES, ATTENTION, ERREUR }
@@ -46,6 +50,18 @@ fun BandeauInfo(
         TonBandeau.ATTENTION -> n.attentionFond to n.attention
         TonBandeau.ERREUR -> schema.errorContainer to schema.onErrorContainer
     }
+    val bouton: @Composable (Modifier) -> Unit = { m ->
+        if (action != null) {
+            TextButton(
+                onClick = surAction,
+                modifier = m.heightIn(min = 48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = encre),
+            ) { Text(action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
+        }
+    }
+    // Sur un téléphone, une action un peu longue (« Retirer quand même… ») ne laisserait au texte qu'une
+    // colonne de quelques lettres : elle passe dessous.
+    val dessous = ecranEtroit && action != null && action.length > ACTION_COURTE
     Surface(color = fond, contentColor = encre, modifier = modifier.fillMaxWidth()) {
         Column {
             Row(
@@ -54,14 +70,9 @@ fun BandeauInfo(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
-                if (action != null) {
-                    TextButton(
-                        onClick = surAction,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                        colors = ButtonDefaults.textButtonColors(contentColor = encre),
-                    ) { Text(action, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold) }
-                }
+                if (!dessous) bouton(Modifier)
             }
+            if (dessous) bouton(Modifier.align(Alignment.End).padding(end = 8.dp))
             HorizontalDivider(thickness = n.bordure, color = if (estEink) schema.outline else n.ligne)
         }
     }

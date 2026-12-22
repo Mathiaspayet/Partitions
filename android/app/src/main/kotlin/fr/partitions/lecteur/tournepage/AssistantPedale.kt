@@ -149,7 +149,7 @@ fun AssistantPedale(
                 color = if (refusee != null) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("assistant-attente"),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (etape != null) {
                     BoutonSecondaire(stringResource(R.string.tournepage_assistant_passer_etape), {
                         etape = if (etape == ActionPedale.SUIVANTE) ActionPedale.PRECEDENTE else null

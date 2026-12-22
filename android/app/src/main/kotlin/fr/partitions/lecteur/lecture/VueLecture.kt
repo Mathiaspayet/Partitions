@@ -61,6 +61,7 @@ import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.tournepage.pedaleDeconnectee
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -291,15 +292,17 @@ private fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, the
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .testTag("bandeau-ensuite"),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val suivant: @Composable (Modifier) -> Unit = { m ->
             Text(
                 texte,
                 style = MaterialTheme.typography.titleMedium,
                 color = encre,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = m,
             )
+        }
+        val suite: @Composable () -> Unit = {
             if (enchainer) {
                 Text(
                     stringResource(R.string.lecture_enchainer),
@@ -307,6 +310,16 @@ private fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, the
                     fontWeight = FontWeight.Bold,
                     color = encre,
                 )
+            }
+        }
+        if (ecranEtroit) {
+            // Téléphone tenu droit : côte à côte, « enchaîner » ne laisserait voir que deux lettres du titre.
+            suivant(Modifier)
+            suite()
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                suivant(Modifier.weight(1f, fill = false))
+                suite()
             }
         }
         if (!note.isNullOrBlank()) {

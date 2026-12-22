@@ -5,12 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -58,6 +62,8 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.map
@@ -133,7 +139,8 @@ private fun ContenuFiche(
 ) {
     val parties = remember(fiche) { partiesOrdonnees(fiche) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val large = maxWidth >= 840.dp
+        // Écran bas (téléphone couché) : deux colonnes aussi, sinon la fiche ne laisserait rien à la liste.
+        val large = maxWidth >= 840.dp || (ecranBas && !ecranEtroit)
         if (large) {
             Row(Modifier.fillMaxSize()) {
                 Column(Modifier.weight(0.42f).fillMaxHeight().then(defilementVertical()).padding(bottom = 16.dp)) {
@@ -143,6 +150,12 @@ private fun ContenuFiche(
                 Column(Modifier.weight(0.58f).fillMaxHeight()) {
                     ListeParties(fiche, parties, ensemble, navigateur, Modifier.weight(1f))
                 }
+            }
+        } else if (ecranEtroit && !estEink) {
+            // Téléphone tenu droit : la fiche et ses parties défilent ensemble.
+            Column(Modifier.fillMaxSize().then(defilementVertical()).padding(bottom = 16.dp)) {
+                EnTeteFiche(fiche, ensemble, formations, pupitres, navigateur)
+                ListeParties(fiche, parties, ensemble, navigateur, entiere = true)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
@@ -267,27 +280,44 @@ private fun CarteMaPartie(
     }
 }
 
-/** La liste des parties de l'œuvre (par pages en e-ink). */
+/** La liste des parties de l'œuvre (par pages en e-ink). `entiere` : toutes les lignes, dans une fiche qui défile. */
 @Composable
-private fun ListeParties(fiche: FicheOeuvre, parties: List<PartieResume>, ensemble: String?, navigateur: Navigateur, modifier: Modifier = Modifier) {
+private fun ListeParties(
+    fiche: FicheOeuvre,
+    parties: List<PartieResume>,
+    ensemble: String?,
+    navigateur: Navigateur,
+    modifier: Modifier = Modifier,
+    entiere: Boolean = false,
+) {
     val conteneur = LocalConteneur.current
     val portee = rememberCoroutineScope()
     val actions = remember(conteneur) { ActionsOeuvre(conteneur) }
     val mienne = (fiche.resume.maPartie as? MaPartie.Partie)?.uuid
     Column(modifier.fillMaxWidth()) {
         EnTeteSection(pluralStringResource(R.plurals.oeuvre_parties, parties.size, parties.size))
-        if (parties.isEmpty()) {
-            EcranVide(stringResource(R.string.oeuvre_aucune_partie_titre), stringResource(R.string.oeuvre_aucune_partie_message))
-            return@Column
+        val ligne: @Composable (PartieResume) -> Unit = { p ->
+            LignePartie(
+                partie = p,
+                mienne = p.uuid == mienne,
+                surLire = { navigateur.aller(RouteLecture(partie = p.uuid)) },
+                surChoisir = { ecrire(conteneur, portee, "Le choix de la partie") { actions.choisir(fiche.resume.uuid, ensemble, p.uuid) } },
+            )
         }
-        BoxWithConstraints(Modifier.weight(1f)) {
-            ListeAdaptee(parties, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { p ->
-                LignePartie(
-                    partie = p,
-                    mienne = p.uuid == mienne,
-                    surLire = { navigateur.aller(RouteLecture(partie = p.uuid)) },
-                    surChoisir = { ecrire(conteneur, portee, "Le choix de la partie") { actions.choisir(fiche.resume.uuid, ensemble, p.uuid) } },
-                )
+        when {
+            parties.isEmpty() && entiere -> Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.oeuvre_aucune_partie_titre), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.oeuvre_aucune_partie_message), style = MaterialTheme.typography.bodyMedium)
+            }
+            parties.isEmpty() -> EcranVide(stringResource(R.string.oeuvre_aucune_partie_titre), stringResource(R.string.oeuvre_aucune_partie_message))
+            entiere -> for (p in parties) {
+                key(p.uuid) {
+                    ligne(p)
+                    HorizontalDivider(color = LocalNuancier.current.ligne)
+                }
+            }
+            else -> BoxWithConstraints(Modifier.weight(1f)) {
+                ListeAdaptee(parties, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { ligne(it) }
             }
         }
     }
@@ -297,6 +327,7 @@ private fun ListeParties(fiche: FicheOeuvre, parties: List<PartieResume>, ensemb
 @Composable
 private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Unit, surChoisir: () -> Unit) {
     val absente = !partie.presente
+    val petit = ecranEtroit || ecranBas
     val detail = listOfNotNull(
         pluralStringResource(R.plurals.oeuvre_pages, partie.nbPages, partie.nbPages).takeIf { partie.nbPages > 0 },
         stringResource(R.string.oeuvre_pas_sur_tablette).takeIf { absente },
@@ -314,12 +345,18 @@ private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Un
     ) {
         Miniature(partie.sha256, Modifier.alpha(if (absente) OPACITE_ABSENTE else 1f))
         Column(Modifier.weight(1f).alpha(if (absente) OPACITE_ABSENTE else 1f)) {
-            Text(partie.libelle, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Sur un téléphone, le numéro du pupitre (« Trompette en Si♭ 2 ») ne doit pas disparaître.
+            Text(partie.libelle, style = MaterialTheme.typography.titleMedium, maxLines = if (petit) 3 else 1, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (petit) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        if (mienne) {
+        if (petit && !mienne && !partie.remplacee) {
+            // La place manque pour « Toujours celle-ci » sur une ligne : le bouton se replie sur deux,
+            // et le nom de la partie (« Trompette en Si♭ 2 ») reste lisible.
+            // `Min` : la largeur de son mot le plus long, quelle que soit la taille de texte d'Android.
+            BoutonTexte(stringResource(R.string.oeuvre_toujours_celle_ci), surChoisir, Modifier.width(IntrinsicSize.Min).testTag("choisir:${partie.uuid}"))
+        } else if (mienne) {
             Etiquette(stringResource(R.string.oeuvre_ma_partie), ok = true, modifier = Modifier.padding(end = 8.dp))
         } else if (!partie.remplacee) {
             BoutonTexte(stringResource(R.string.oeuvre_toujours_celle_ci), surChoisir, Modifier.testTag("choisir:${partie.uuid}"))

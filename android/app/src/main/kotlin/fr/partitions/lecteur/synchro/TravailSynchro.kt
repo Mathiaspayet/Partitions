@@ -15,7 +15,8 @@ import java.util.concurrent.TimeUnit
  * La synchro en arrière-plan (§12.3) : un travail périodique de WorkManager, toutes les 15 minutes quand
  * le réseau est là. C'est un bonus (les liseuses gèlent souvent les applis en arrière-plan) : les vrais
  * déclencheurs sont ceux de [DeclencheursSynchro]. Jamais « expedited », jamais `setForeground`, aucune
- * notification ; en scène ou avant la fin du premier lancement, il ne fait rien.
+ * notification ; en données mobiles, les fiches et les annotations passent, les PDF attendent le Wi-Fi
+ * ([OrchestrateurSynchro.synchroniser]) ; en scène ou avant la fin du premier lancement, il ne fait rien.
  */
 class TravailSynchro(contexte: Context, parametres: WorkerParameters) : CoroutineWorker(contexte, parametres) {
     override suspend fun doWork(): Result {

@@ -26,7 +26,8 @@ import java.io.IOException
  *    ces deux étapes, et le passage « rangée » d'une reçue après les téléchargements, sont celles du
  *    module imports ([SuiviRecues], propriétaire des reçues et de leurs messages) ;
  * 3. recalcul du périmètre et passe de retrait (jamais en scène) ;
- * 4. téléchargement des PDF manquants, dans l'ordre du noyau, avec reprise et contrôle de la place ;
+ * 4. téléchargement des PDF manquants, dans l'ordre du noyau, avec reprise et contrôle de la place ; en
+ *    données mobiles, seulement ce que la personne a demandé, le reste attend le Wi-Fi ([attenteWifi]) ;
  * 5. vignettes de la bibliothèque (`/fichiers/<sha>/pages/0.jpg?largeur=400`) ;
  * 6. calcul de l'état de la tablette, envoyé au NAS par le `PATCH /moi` du moteur.
  *
@@ -52,12 +53,19 @@ internal class SuiteAppli(
     private val recues: SuiviRecues,
     /** « Tout télécharger maintenant » d'une setlist : ses PDF passent en tête des téléchargements. */
     private val setlistPrioritaire: String? = null,
+    /** Le réseau en cours est-il payé au volume (données mobiles) ? Relu avant chaque fichier. */
+    private val reseauFacture: () -> Boolean = { false },
+    /** « Télécharger maintenant », demandé en sachant qu'on est en données mobiles : tout part. */
+    private val memeFacture: Boolean = false,
 ) : SuiteSynchro {
     /** Renseignés pendant la passe, lus par l'orchestrateur à la fin. */
     @Volatile var placeManquante: Long? = null
         private set
 
     @Volatile var fichiersManquants: Int = 0
+        private set
+
+    @Volatile var attenteWifi: AttenteWifi? = null
         private set
 
     private val local = PerimetreLocal(base, depot)
@@ -111,19 +119,17 @@ internal class SuiteAppli(
     }
 
     /**
-     * L'ordre des téléchargements du noyau, avec les PDF de la setlist prioritaire d'abord (ma partie de
-     * chaque morceau, puis les autres parties de ses œuvres retenues par le périmètre). Rien d'ajouté :
-     * seulement réordonné, le périmètre reste celui du noyau.
+     * Les PDF de la setlist prioritaire, dans l'ordre où ils passent devant les autres : ma partie de
+     * chaque morceau, puis les autres parties de ses œuvres. Rien n'est ajouté au périmètre du noyau : ses
+     * téléchargements sont seulement réordonnés. Vide sans setlist prioritaire.
      */
-    private fun enTete(calcul: PerimetreLocal.Calcul, manquants: List<Perimetre.Fichier>): List<Perimetre.Fichier> {
-        val setlist = calcul.donnees.setlists.firstOrNull { it.uuid == setlistPrioritaire && !it.supprime } ?: return manquants
+    private fun empreintesPrioritaires(calcul: PerimetreLocal.Calcul): Set<String> {
+        val setlist = calcul.donnees.setlists.firstOrNull { it.uuid == setlistPrioritaire && !it.supprime } ?: return emptySet()
         val d = calcul.donnees
         val ensemble = setlist.ensemble?.takeIf { it.isNotEmpty() }
         val miennes = setlist.oeuvres.mapNotNull { Correspondance.maPartie(d.correspondance, calcul.contexte.utilisateur, it, ensemble) }
         val autres = d.parties.filter { it.oeuvre in setlist.oeuvres }.map { it.uuid }
-        val shas = (miennes + autres).mapNotNull { d.fichiers[it]?.sha256 }.toCollection(LinkedHashSet())
-        val rang = shas.withIndex().associate { (i, sha) -> sha to i }
-        return manquants.sortedBy { rang[it.sha256] ?: Int.MAX_VALUE }
+        return (miennes + autres).mapNotNull { d.fichiers[it]?.sha256 }.toCollection(LinkedHashSet())
     }
 
     /** Une reçue validée dans SA partie quitte « Reçues » une fois le PDF rangé téléchargé. */
@@ -164,7 +170,11 @@ internal class SuiteAppli(
     }
 
     private fun telechargerManquants(calcul: PerimetreLocal.Calcul, peut: () -> Boolean) {
-        val manquants = enTete(calcul, calcul.voulus.filter { base.fichiers().parSha(it.sha256)?.etat != EtatsFichier.PRESENT })
+        val prioritaires = empreintesPrioritaires(calcul)
+        val rang = prioritaires.withIndex().associate { (i, sha) -> sha to i }
+        val manquants = calcul.voulus
+            .filter { base.fichiers().parSha(it.sha256)?.etat != EtatsFichier.PRESENT }
+            .sortedBy { rang[it.sha256] ?: Int.MAX_VALUE }
         if (manquants.isEmpty()) {
             placeManquante = null
             return
@@ -173,6 +183,13 @@ internal class SuiteAppli(
         placeManquante = null
         for ((i, f) in manquants.withIndex()) {
             if (!peut()) return
+            // Données mobiles : seulement ce qui a été demandé (cette setlist, ou tout). Les PDF de la
+            // setlist sont en tête : au premier autre, tout ce qui reste attend le Wi-Fi.
+            if (!memeFacture && f.sha256 !in prioritaires && reseauFacture()) {
+                val reste = manquants.drop(i)
+                attenteWifi = AttenteWifi(reste.size, reste.sumOf { it.taille })
+                return
+            }
             avancer(EtapeSynchro.FICHIERS, i.toLong(), manquants.size.toLong())
             val issue = telechargeur.telecharger(f.sha256, f.taille, client.cheminFichier(f.sha256))
             noter(f, issue)
@@ -219,7 +236,7 @@ internal class SuiteAppli(
             .map { it.sha256 }
         dossiers.miniatures.mkdirs()
         for ((i, sha) in aFaire.withIndex()) {
-            if (!peut()) return
+            if (!peut() || (!memeFacture && reseauFacture())) return
             avancer(EtapeSynchro.MINIATURES, i.toLong(), aFaire.size.toLong())
             try {
                 client.ouvrir(client.cheminMiniature(sha, 0, LARGEUR_VIGNETTE), 0, null).use { reponse ->
