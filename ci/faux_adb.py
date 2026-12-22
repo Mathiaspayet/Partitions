@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""
+Un faux `adb`, pour éprouver ci/essai_appli_publiee.py sans émulateur (l'émulateur n'existe que dans la CI,
+où un aller-retour prend une demi-heure).
+
+Il joue le rôle d'un émulateur et d'une appli simplifiée : les écrans que le parcours traverse, avec les
+vrais textes de l'appli (res/values), leurs boutons, une liste qui défile, une pédale à apprendre, un
+lecteur dont l'image change avec la page. La tablette simulée parle au VRAI serveur par la vraie API :
+liaison avec le code du lien, tirage des œuvres et des setlists, envoi de l'annotation et du journal. Le
+parcours est donc vérifié contre ce que le NAS de démonstration donne vraiment.
+
+Il est lancé par serveur/exploitation/tests/test_essai_appli_publiee.py. Son état (écran, page, liaison…)
+est dans le dossier $FAUX_ADB ; « pannes », dans cet état, fait échouer ce qu'on veut :
+  dump_illisible: N      un `uiautomator dump` sur N échoue (« could not get idle state »)
+  toucher_perdu: [...]   le premier toucher sur chacun de ces textes est perdu
+  plantage: écran        l'appli plante en ouvrant cet écran
+  exception_avalee: écran                 une exception écrite dans logcat, sans plantage
+  message_liaison: texte                  la liaison au NAS échoue avec ce message
+  page_vide, camera_muette, qr_muet: vrai la page reste blanche, la caméra ou le lecteur de QR ne part pas
+  tablette: vrai                          ce n'est pas un émulateur
+Une commande qu'il ne connaît pas échoue et est notée dans l'état : le test le voit.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import struct
+import sys
+import time
+import urllib.request
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from xml.sax.saxutils import quoteattr
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from essai_appli_publiee import PAQUET, Textes  # noqa: E402
+
+LARGEUR, HAUTEUR = 320, 640  # l'écran d'un émulateur créé sans modèle d'appareil
+LIGNE = 90  # hauteur d'un élément à l'écran
+VISIBLES = 12  # éléments visibles à la fois : le reste demande de défiler
+
+
+def t(nom: str, *valeurs: object) -> str:
+    global _TEXTES
+    try:
+        return _TEXTES(nom, *valeurs)
+    except NameError:
+        _TEXTES = Textes()
+        return _TEXTES(nom, *valeurs)
+
+
+class Tablette:
+    def __init__(self, dossier: Path):
+        self.dossier = dossier
+        self.fichier = dossier / "etat.json"
+        self.logcat = dossier / "logcat.txt"
+        self.e = {
+            "pile": [], "au_premier_plan": False, "pid": None, "installee": False, "lancee": 0, "echelle": 1,
+            "nas": None, "jeton": None, "termine": False, "pedale": {}, "oeuvres": [], "setlists": {}, "defilement": 0,
+            "rubrique": "accueil", "camera": False, "traits": 0, "dumps": 0, "inconnues": [], "pannes": {}, "perdus": [],
+            "lecture": None, "camera_permise": False, "retour_lecteur": {},
+        }
+        if self.fichier.is_file():
+            self.e.update(json.loads(self.fichier.read_text("utf-8")))
+
+    def garder(self) -> None:
+        self.fichier.write_text(json.dumps(self.e, ensure_ascii=False), encoding="utf-8")
+
+    def panne(self, nom: str):
+        return self.e["pannes"].get(nom)
+
+    def noter(self, texte: str, tag: str = "AndroidRuntime", niveau: str = "E", pid: int | None = None) -> None:
+        pid = pid or self.e["pid"] or 700
+        heure = datetime.now().strftime("%m-%d %H:%M:%S.%f")[:-3]
+        with self.logcat.open("a", encoding="utf-8") as f:
+            for ligne in texte.split("\n"):
+                f.write(f"{heure} {pid:5d} {pid:5d} {niveau} {tag}: {ligne}\n")
+
+    # --- Le NAS, par la vraie API ---
+
+    def api(self, methode: str, chemin: str, corps: dict | None = None) -> dict:
+        entetes = {"Content-Type": "application/json", "X-Version-App": "1"}
+        if self.e["jeton"]:
+            entetes["Authorization"] = f"Bearer {self.e['jeton']}"
+        # 10.0.2.2, vu de l'émulateur, est l'ordinateur qui le porte.
+        adresse = self.e["nas"].replace("10.0.2.2", "127.0.0.1")
+        donnees = None if corps is None else json.dumps(corps).encode()
+        requete = urllib.request.Request(adresse + chemin, donnees, entetes, method=methode)
+        ouvreur = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with ouvreur.open(requete, timeout=20) as r:
+            return json.loads(r.read())
+
+    def relier(self, lien: dict) -> bool:
+        if self.panne("message_liaison"):
+            self.e["message"] = self.panne("message_liaison")
+            return False
+        self.e["nas"] = lien["adresse"]
+        reponse = self.api(
+            "POST", "/api/v1/appairage", {"code": lien["code"], "nom": "Faux émulateur", "modele": "faux adb", "version_app": "1"}
+        )
+        self.e.update(jeton=reponse["jeton"], moi=reponse["utilisateur"]["uuid"], nom=reponse["utilisateur"]["nom_affiche"])
+        return True
+
+    def tirer(self) -> None:
+        """Le tirage complet, puis ce que ce compte joue dans chaque œuvre (son instrument, son pupitre)."""
+        objets, depuis = [], 0
+        while True:
+            r = self.api("GET", f"/api/v1/synchro?depuis={depuis}&limite=1000")
+            objets += [o for o in r["objets"] if not o["supprime"]]
+            depuis = r["revision"]
+            if not r["encore"]:
+                break
+        par_type = lambda type_: {o["uuid"]: o["donnees"] for o in objets if o["type"] == type_}  # noqa: E731
+        miens = {(p["instrument"], p["pupitre"]) for p in par_type("pupitre").values() if p["utilisateur"] == self.e["moi"]}
+        parties = {}
+        for cle, p in par_type("partie").items():
+            if (p["instrument"], p["pupitre"]) in miens:
+                parties.setdefault(p["oeuvre"], {"uuid": cle, "pages": p["fichier"]["nb_pages"]})
+        oeuvres = par_type("oeuvre")
+        self.e["oeuvres"] = sorted(
+            ({"titre": o["titre"], **parties[cle]} for cle, o in oeuvres.items() if cle in parties), key=lambda o: o["titre"]
+        )
+        self.e["setlists"] = {
+            s["titre"]: [
+                {"titre": oeuvres[x["oeuvre"]]["titre"], **parties[x["oeuvre"]]} if x["type"] == "oeuvre" else {"titre": x["type"], "pages": 1}
+                for x in s["elements"]
+                if x["type"] != "oeuvre" or x["oeuvre"] in parties
+            ]
+            for s in par_type("setlist").values()
+        }
+
+    def envoyer(self) -> None:
+        """Les traits en attente : une annotation chacun."""
+        maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        partie = self.e["lecture"]["morceaux"][0]["uuid"]
+        points = [[0.3, 0.6, 1.0], [0.7, 0.7, 1.0]]
+        changements = [
+            {
+                "type": "annotation", "uuid": str(uuid.uuid4()), "id_changement": str(uuid.uuid4()), "supprime": False,
+                "base_revision": None, "modifie_le": maintenant, "age_ms": 0,
+                "donnees": {
+                    "utilisateur": self.e["moi"], "partie": partie, "page": 0, "type": "trait", "cree_le_client": maintenant,
+                    "donnees": {"points": points, "couleur": "#000000", "epaisseur": 0.003, "opacite": 1.0},
+                },
+            }
+            for _ in range(self.e["traits"])
+        ]
+        if changements:
+            self.api("POST", "/api/v1/synchro", {"horloge_envoi": maintenant, "changements": changements})
+            self.e["traits"] = 0
+
+    def nas_repond(self) -> bool:
+        try:
+            self.api("GET", "/api/v1/moi")
+            return True
+        except OSError:
+            return False
+
+    # --- Les écrans : une liste de (texte, action, options) ---
+
+    def elements(self) -> list[tuple]:
+        ecran = self.e["pile"][-1]
+        return getattr(self, "ecran_" + ecran.partition(":")[0])(ecran.partition(":")[2])
+
+    def ecran_bienvenue(self, _):
+        return [(t("premierlancement_bienvenue_titre"),), (t("premierlancement_commencer"), "aller:liaison")]
+
+    def ecran_liaison(self, _):
+        if self.e["jeton"]:
+            return [(t("premierlancement_deja_relie"),), (t("premierlancement_continuer"), "aller:liseuse")]
+        return self.ecran_appairage(None)
+
+    def ecran_appairage(self, _):
+        lien = self.e.get("lien") or {"adresse": "http://", "code": ""}
+        elements = [(t("appairage_adresse"),), (lien["adresse"],), (t("appairage_code"),), (lien["code"],)]
+        if self.e.get("message"):
+            elements.append((self.e["message"],))
+        elements.append((t("appairage_relier"), "relier"))
+        elements.append((t("appairage_scanner_fermer" if self.e["camera"] else "appairage_scanner"), "camera"))
+        return elements
+
+    def etape(self, question: str, suite: str, passer: bool = False):
+        boutons = [(t("premierlancement_continuer"), suite)] + ([(t("premierlancement_plus_tard"), suite)] if passer else [])
+        return [(t(question),), *boutons]
+
+    def ecran_liseuse(self, _):
+        choix = [(t("premierlancement_liseuse_oui"), "rien"), (t("premierlancement_liseuse_non"), "rien")]
+        return choix + self.etape("premierlancement_liseuse_question", "aller:perimetre")
+
+    def ecran_perimetre(self, _):
+        return self.etape("premierlancement_perimetre_question", "aller:npd")
+
+    def ecran_npd(self, _):
+        return self.etape("premierlancement_npd_question", "aller:batterie", passer=True)
+
+    def ecran_batterie(self, _):
+        return self.etape("premierlancement_batterie_question", "aller:premiere_pedale", passer=True)
+
+    def ecran_premiere_pedale(self, _):
+        return [
+            (t("premierlancement_pedale_question"),),
+            (t("premierlancement_pedale_apprendre"), "ouvrir:pedale"),
+            (t("premierlancement_vers_synchro"), "premiere_synchro"),
+        ]
+
+    def ecran_pedale(self, _):
+        return [(t("tournepage_titre"),), (t("tournepage_pedale_titre"),), (t("tournepage_pedale_pas_a_pas"), "aller:assistant:1")]
+
+    def ecran_assistant(self, numero):
+        if numero == "3":
+            return [(t("tournepage_titre"),), (t("tournepage_assistant_pret"),), (t("tournepage_assistant_terminer"), "aller:pedale")]
+        return [(t("tournepage_titre"),), (t("tournepage_assistant_etape", numero),), (t("tournepage_assistant_attente"),)]
+
+    def ecran_synchro_finie(self, _):
+        return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
+
+    def ecran_bibliotheque(self, _):
+        etat = t("bibliotheque_synchronisee", "à l'instant")
+        tete = [(t("bibliotheque_titre"),), (f"{self.e['nom']} · {etat}",)]
+        if self.e.get("nas_absent"):
+            tete.append((t("bibliotheque_nas_injoignable"),))
+        liens = [
+            (t("bibliotheque_rubrique_toutes"), "toutes"),
+            (t("bibliotheque_lien_setlists"), "ouvrir:setlists"),
+            (t("bibliotheque_lien_synchro"), "rien"),
+            (t("bibliotheque_lien_reglages"), "ouvrir:reglages"),
+            (t("bibliotheque_lien_aide"), "ouvrir:aide"),
+        ]
+        liste = self.e["oeuvres"] if self.e["rubrique"] == "toutes" else []
+        return tete + liens + [(o["titre"], f"lire:{i}", {"defile": True}) for i, o in enumerate(liste)]
+
+    def ecran_lecteur(self, _):
+        lecture = self.e["lecture"]
+        morceau = lecture["morceaux"][lecture["morceau"]]
+        repere = t("lecture_page_sur", lecture["page"], morceau["pages"])
+        if lecture["setlist"]:
+            repere = f"{lecture['morceau'] + 1}/{len(lecture['morceaux'])} · {repere}"
+        if lecture["annote"]:
+            return [
+                (t("annotations_outil_stylo"), "rien"),
+                (t("annotations_annuler"), "rien", {"actif": self.e["traits"] > 0}),
+                (t("annotations_terminer"), "fin_annotation"),
+                (t("annotations_aide_stylo"),),
+            ]
+        # Comme la vraie appli : la barre couvre le repère, qu'Android ne donne alors plus.
+        if lecture["barre"]:
+            return [(t("lecture_fermer"), "fermer_lecteur", {"description": True}), (morceau["titre"],), (t("lecture_annoter"), "annoter")]
+        return [(repere,)]
+
+    def ecran_setlists(self, _):
+        return [(t("setlists_titre"),), (t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"])]
+
+    def ecran_setlist(self, titre):
+        morceaux = [(m["titre"], "rien") for m in self.e["setlists"][titre]]
+        return [(titre,), (t("setlists_prete"),), (t("setlists_jouer"), f"jouer:{titre}"), *morceaux]
+
+    def ecran_reglages(self, _):
+        rubriques = ("Affichage", "Tourne-page", "Synchronisation", "À propos")
+        return [(t("reglages_titre"),), *((r, f"ouvrir:rubrique:{r}") for r in rubriques)]
+
+    def ecran_rubrique(self, nom):
+        if nom == "À propos":
+            return [(nom,), ("Partitions",), ("Version essai (7)",)]
+        return [(nom,), ("Relier à nouveau au NAS", "ouvrir:appairage")]
+
+    def ecran_aide(self, _):
+        phrase = "Ces pages se lisent sans réseau. Certaines parlent du site du NAS, à ouvrir sur un ordinateur."
+        return [(t("aide_titre"),), (phrase,), ("Utiliser une pédale tourne-page", "ouvrir:sujet")]
+
+    def ecran_sujet(self, _):
+        return [("Utiliser une pédale tourne-page",), ("Une pédale Bluetooth (AirTurn, PageFlip, Donner…) tourne les pages",), ("Pendant la lecture",)]
+
+    # --- L'image et l'arbre ---
+
+    def places(self):
+        """Chaque élément visible, avec sa place à l'écran. Les éléments « defile » glissent sous les autres."""
+        elements = self.elements()
+        fixes = [x for x in elements if not (len(x) > 2 and x[2].get("defile"))]
+        liste = [x for x in elements if len(x) > 2 and x[2].get("defile")]
+        place = VISIBLES - len(fixes)
+        depart = min(self.e["defilement"], max(0, len(liste) - place))
+        for i, x in enumerate(fixes + liste[depart : depart + place]):
+            yield x, (20, 20 + i * LIGNE, self.largeur - 20, 20 + i * LIGNE + LIGNE - 10)
+
+    @property
+    def largeur(self) -> int:
+        return LARGEUR * self.e["echelle"]
+
+    @property
+    def hauteur(self) -> int:
+        return HAUTEUR * self.e["echelle"]
+
+    def xml(self) -> str:
+        ecran = f"[0,0][{self.largeur},{self.hauteur}]"
+        if not self.e["au_premier_plan"]:
+            noeuds = f'<node text="Phone" content-desc="Phone" package="com.android.launcher3" enabled="true" bounds="{ecran}"/>'
+        else:
+            noeuds = f'<node text="" content-desc="" package="{PAQUET}" enabled="true" scrollable="true" bounds="{ecran}">'
+            for (texte, *reste), (x0, y0, x1, y1) in self.places():
+                options = reste[1] if len(reste) > 1 else {}
+                bornes = f"[{x0},{y0}][{x1},{y1}]"
+                champ = "content-desc" if options.get("description") else "text"
+                contenu = f'<node {champ}={quoteattr(texte)} package="{PAQUET}" enabled="true" bounds="{bornes}"/>'
+                if reste:
+                    # Comme Compose : le bouton est un élément sans texte, grisé ou non, qui contient son texte.
+                    actif = str(options.get("actif", True)).lower()
+                    contenu = f'<node text="" package="{PAQUET}" clickable="true" enabled="{actif}" bounds="{bornes}">{contenu}</node>'
+                noeuds += contenu
+            noeuds += "</node>"
+        return f"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">{noeuds}</hierarchy>"
+
+    def image(self) -> bytes:
+        largeur, hauteur = self.largeur, self.hauteur
+        clair, sombre = b"\xff\xff\xff\xff", b"\x00\x00\x00\xff"
+        lignes = [clair * largeur] * hauteur
+        lecture = self.e["lecture"]
+        if self.e["au_premier_plan"] and self.e["pile"][-1] == "lecteur" and lecture and not self.panne("page_vide"):
+            marge = largeur // 10
+            portee = clair * marge + sombre * (largeur - 2 * marge) + clair * marge
+            for y in range(hauteur // 5 + 7 * lecture["page"] + 11 * lecture["morceau"], hauteur * 9 // 10, 24):
+                lignes[y] = portee
+        return struct.pack("<IIII", largeur, hauteur, 1, 1) + b"".join(lignes)
+
+    # --- Ce que fait la personne ---
+
+    def toucher(self, x: int, y: int) -> None:
+        if not self.e["au_premier_plan"]:
+            return
+        for (texte, *reste), (x0, y0, x1, y1) in self.places():
+            if reste and x0 <= x < x1 and y0 <= y < y1:
+                if (reste[1] if len(reste) > 1 else {}).get("actif", True):
+                    if texte in (self.panne("toucher_perdu") or []) and texte not in self.e["perdus"]:
+                        self.e["perdus"].append(texte)
+                        return
+                    self.agir(reste[0])
+                return
+        if self.e["pile"][-1] == "lecteur" and not self.e["lecture"]["annote"]:
+            if x > self.largeur * 0.7:
+                self.tourner(1)
+            elif x < self.largeur * 0.3:
+                self.tourner(-1)
+            else:
+                self.e["lecture"]["barre"] = not self.e["lecture"]["barre"]
+
+    def glisser(self, y0: int, y1: int) -> None:
+        if self.e["pile"][-1] == "lecteur":
+            self.e["traits"] += int(self.e["lecture"]["annote"])
+        else:
+            self.e["defilement"] = max(0, min(len(self.e["oeuvres"]), self.e["defilement"] + (3 if y0 > y1 else -3)))
+
+    def touche(self, code: int) -> None:
+        if code == 3:
+            self.e["au_premier_plan"] = False
+        if not self.e["au_premier_plan"]:
+            return
+        ecran = self.e["pile"][-1]
+        if ecran.startswith("assistant:") and ecran != "assistant:3" and code in (92, 93):
+            self.e["pedale"][str(code)] = 1 if ecran == "assistant:1" else -1
+            self.agir(f"aller:assistant:{int(ecran[-1]) + 1}")
+        elif code == 4 and ecran == "lecteur":
+            self.agir("fermer_lecteur")
+        elif code == 4 and len(self.e["pile"]) > 1:
+            self.e["pile"].pop()
+        elif ecran == "lecteur" and str(code) in self.e["pedale"]:
+            self.tourner(self.e["pedale"][str(code)])
+
+    def tourner(self, sens: int) -> None:
+        lecture = self.e["lecture"]
+        lecture["barre"] = False
+        page = lecture["page"] + sens
+        if page < 1 or page > lecture["morceaux"][lecture["morceau"]]["pages"]:
+            if not 0 <= lecture["morceau"] + sens < len(lecture["morceaux"]):
+                return
+            lecture["morceau"] += sens
+            page = 1
+        lecture["page"] = page
+
+    def lire(self, morceaux: list, setlist: bool) -> None:
+        page = 1 if setlist else self.e["retour_lecteur"].get(morceaux[0]["titre"], 1)
+        self.e["lecture"] = {"morceaux": morceaux, "morceau": 0, "page": page, "barre": True, "annote": False, "setlist": setlist}
+        self.montrer("lecteur")
+
+    def montrer(self, ecran: str, remplacer: bool = False) -> None:
+        if remplacer:
+            self.e["pile"].pop()
+        self.e["pile"].append(ecran)
+        self.e["defilement"] = 0
+        if self.panne("exception_avalee") == ecran:
+            self.noter("Écran incomplet\nv25: Serializer for class 'RouteSetlist' is not found.\n\tat h55.a(SourceFile:12)", "System.err", "W")
+        if self.panne("plantage") == ecran:
+            self.noter(
+                f"FATAL EXCEPTION: main\nProcess: {PAQUET}, PID: {self.e['pid']}\n"
+                "java.lang.NoSuchMethodError: No virtual method a()V in class Lh55;\n\tat h55.a(SourceFile:12)"
+            )
+            self.e.update(pid=None, au_premier_plan=False)
+
+    def agir(self, action: str) -> None:
+        verbe, _, reste = action.partition(":")
+        if verbe in ("aller", "ouvrir"):
+            self.montrer(reste, remplacer=verbe == "aller")
+        elif verbe == "relier":
+            if self.relier(self.e["lien"]) and self.e["pile"][-1] == "appairage":
+                self.e["pile"].pop()
+        elif verbe == "premiere_synchro":
+            self.tirer()
+            self.montrer("synchro_finie", remplacer=True)
+        elif verbe == "bibliotheque":
+            self.e.update(termine=True, pile=["bibliotheque"])
+        elif verbe == "toutes":
+            self.e.update(rubrique="toutes", defilement=0)
+        elif verbe == "lire":
+            self.lire([self.e["oeuvres"][int(reste)]], setlist=False)
+        elif verbe == "jouer":
+            self.lire(self.e["setlists"][reste], setlist=True)
+        elif verbe == "annoter":
+            self.e["lecture"].update(annote=True, barre=False)
+        elif verbe == "fin_annotation":
+            self.e["lecture"]["annote"] = False
+        elif verbe == "fermer_lecteur":
+            lecture = self.e["lecture"]
+            self.e["retour_lecteur"][lecture["morceaux"][0]["titre"]] = lecture["page"]
+            if self.e["traits"]:
+                self.envoyer()
+            self.e["pile"].pop()
+        elif verbe == "camera":
+            self.e["camera"] = not self.e["camera"]
+            if self.e["camera"] and self.e["camera_permise"]:
+                charges = ["libink.so"] + ([] if self.panne("qr_muet") else ["libbarhopper_v3.so"])
+                for nom in charges:
+                    self.noter(f"Load /data/app/~~x==/{PAQUET}-y==/base.apk!/lib/x86_64/{nom} using ns clns-4: ok", "nativeloader", "D")
+
+    def lancer(self) -> None:
+        if self.e["pid"] is None:
+            self.e["lancee"] += 1
+            self.e["pid"] = 4000 + self.e["lancee"]
+            self.noter(f"Start proc {self.e['pid']}:{PAQUET}/u0a123 for top-activity", "ActivityManager", "I", 700)
+            self.noter("java.lang.ClassNotFoundException: android.os.ServiceAbsent", "System.err", "W")
+            self.e["pile"] = ["bibliotheque" if self.e["termine"] else "bienvenue"]
+            self.e["rubrique"] = "accueil"
+            self.e["nas_absent"] = self.e["termine"] and not self.nas_repond()
+        self.e["au_premier_plan"] = True
+
+    # --- Les commandes ---
+
+    def coquille(self, commande: str) -> str:
+        """Une commande `adb shell` ; chaîne vide si elle n'affiche rien, KeyError si elle est inconnue."""
+        reponses = {
+            "getprop ro.boot.qemu; getprop ro.kernel.qemu": "\n\n" if self.panne("tablette") else "1\n\n",
+            "wm size": f"Physical size: {LARGEUR}x{HAUTEUR}\n",
+            f"pm list packages {PAQUET}": f"package:{PAQUET}\n" if self.e["installee"] else "",
+            f"dumpsys package {PAQUET}": "  primaryCpuAbi=x86_64\n  versionCode=7 minSdk=28 targetSdk=36\n  versionName=essai\n"
+            "  pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n",
+            f"pidof {PAQUET}": f"{self.e['pid']}\n" if self.e["pid"] else "",
+            "pm has-feature android.hardware.camera.any": "true\n",
+            "dumpsys media.camera": self.etat_camera(),
+            f"dumpsys activity exit-info {PAQUET}": "  reason=4 (APP CRASH(EXCEPTION))\n",
+        }
+        if commande in reponses:
+            return reponses[commande]
+        if m := re.fullmatch(r"input tap (\d+) (\d+)", commande):
+            self.toucher(int(m.group(1)), int(m.group(2)))
+        elif m := re.fullmatch(r"input swipe \d+ (\d+) \d+ (\d+) \d+", commande):
+            self.glisser(int(m.group(1)), int(m.group(2)))
+        elif m := re.fullmatch(r"input keyevent (\d+)", commande):
+            self.touche(int(m.group(1)))
+        elif re.match(r"rm -f \S+; uiautomator dump ", commande):
+            self.e["dumps"] += 1
+            if (n := self.panne("dump_illisible")) and self.e["dumps"] % n == 0:
+                return "ERROR: could not get idle state.\n"
+            return "UI hierchary dumped to: /data/local/tmp/ecran-essai.xml\n" + self.xml()
+        elif m := re.fullmatch(r"wm size (\d+)x\d+; wm density \d+", commande):
+            self.e["echelle"] = int(m.group(1)) // LARGEUR
+        elif commande.startswith("am start -a android.intent.action.MAIN "):
+            self.lancer()
+        elif m := re.fullmatch(r"am start -a android.intent.action.VIEW -d '(partitions://appairer\?[^']+)' " + re.escape(PAQUET), commande):
+            champs = parse_qs(urlsplit(m.group(1)).query)
+            if champs["v"] != ["1"]:
+                raise KeyError(commande)
+            self.e["lien"] = {"adresse": champs["adresse"][0], "code": champs["code"][0]}
+            self.montrer("appairage")
+        elif commande == f"am force-stop {PAQUET}":
+            self.e.update(pid=None, au_premier_plan=False)
+        elif commande == f"pm grant {PAQUET} android.permission.CAMERA":
+            self.e["camera_permise"] = True
+        elif not commande.startswith(("settings put ", "input keyevent 224; wm dismiss-keyguard", "dumpsys window | grep")):
+            raise KeyError(commande)
+        return ""
+
+    def etat_camera(self) -> str:
+        if not (self.e["camera"] and self.e["camera_permise"]) or self.panne("camera_muette"):
+            return "== Camera service events log (most recent at top): ==\n"
+        return f"  12-22 10:00:00 : CONNECT device 0 client for package {PAQUET} (PID {self.e['pid']})\n"
+
+
+def main(arguments: list[str]) -> int:
+    tablette = Tablette(Path(os.environ["FAUX_ADB"]))
+    commande, *reste = arguments
+    if commande == "wait-for-device":
+        return 0
+    if commande == "logcat":
+        if "-c" in reste:
+            tablette.logcat.write_text("", encoding="utf-8")
+            return 0
+        # Le vrai logcat affiche ce qui est gardé, puis suit : il s'arrête quand on le tue.
+        with tablette.logcat.open("rb") as f:
+            while True:
+                if octets := f.read():
+                    os.write(1, octets)
+                time.sleep(0.05)
+    if commande == "exec-out" and reste == ["screencap"]:
+        sys.stdout.buffer.write(tablette.image())
+        return 0
+    try:
+        if commande == "shell":
+            sys.stdout.write(tablette.coquille(" ".join(reste)))
+        elif commande in ("install", "uninstall"):
+            tablette.e["installee"] = commande == "install"
+        else:
+            raise KeyError(" ".join(arguments))
+    except KeyError as e:
+        tablette.e["inconnues"].append(str(e.args[0]))
+        print(f"faux adb : commande inconnue : {e}", file=sys.stderr)
+        return 1
+    finally:
+        tablette.garder()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
