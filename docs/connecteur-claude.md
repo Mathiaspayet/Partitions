@@ -136,8 +136,8 @@ regardez l'image, puis choisissez.
 
 **Plusieurs fichiers du même morceau** : le premier que vous validez crée le morceau, les autres fichiers du
 même dossier le complètent. Pour en faire un morceau à part, cliquez sur **Créer plutôt une nouvelle œuvre**.
-Si deux fichiers contiennent la même partie, le second attend votre réponse : **nouvelle version**, ou **une
-partie de plus**.
+Si deux fichiers contiennent la même partie, le second attend votre réponse à **Nouvelle version d'une partie
+existante ?** : la remplacer, ou **Non : une partie de plus**.
 
 ## Les outils, pour mémoire
 

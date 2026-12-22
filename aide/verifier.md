@@ -27,7 +27,7 @@ arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre**
 existantes ne sont alors pas touchées.
 
 Deux fichiers contiennent la même partie ? Le premier validé est rangé. Pour le second, Partitions vous
-demande s'il est une nouvelle version, ou **une partie de plus**.
+propose de remplacer la première : pour garder les deux, choisissez **Non : une partie de plus**.
 
 ## Aller plus vite au clavier
 
