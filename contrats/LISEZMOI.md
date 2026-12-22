@@ -25,7 +25,7 @@ fichiers sont copiés dans l'image Docker et dans l'APK.
 | `minutage.json` | tourne-page minuté T5 (§12.7) | `bibliotheque/navigation.py` |
 | `gestes_tete.json` | geste de la tête T4 (§12.7) | `bibliotheque/navigation.py` |
 | `adresses.json` | politique et normalisation des adresses (§6.6) | `bibliotheque/appairage.py` (aussi appelée par `exploitation/preparer_installation.py`) |
-| `appairage.json` | code, lien du QR, preuve d'identité (§6.6) | `bibliotheque/appairage.py` |
+| `appairage.json` | code de la maison et code à distance, lien du QR, ordre des essais, preuve d'identité (§6.6) | `bibliotheque/appairage.py` |
 | `api_v1/*.json` | réponses de référence de l'API des tablettes (§6.7) ; voir `api_v1/LISEZMOI.md` | `synchro/tests/test_contrats_api.py` |
 
 Les autres contrats de §15 (synchro, réponses de l'API…) sont ajoutés par les modules qui les

@@ -58,7 +58,10 @@ class AppairageContratTests(SimpleTestCase):
         cls.contrat = charger("appairage.json")
 
     def test_contrat_bien_rempli(self):
-        for section in ("codes", "empreintes_code", "qr", "liens", "preuves", "defis_invalides"):
+        for section in (
+            "codes", "codes_distants", "empreintes_code", "empreintes_code_distant", "qr", "liens", "essais", "preuves",
+            "defis_invalides",
+        ):
             with self.subTest(section=section):
                 cas = self.contrat[section]
                 self.assertGreaterEqual(len(cas), 4)
@@ -72,6 +75,20 @@ class AppairageContratTests(SimpleTestCase):
             with self.subTest(cas=cas["nom"]):
                 self.assertEqual(appairage.normaliser_code(cas["entree"]), cas["attendu"])
 
+    def test_codes_distants(self):
+        for cas in self.contrat["codes_distants"]:
+            with self.subTest(cas=cas["nom"]):
+                self.assertEqual(appairage.normaliser_code_distant(cas["entree"]), cas["attendu"])
+        for valeur in (None, 1234567890123456, ["ABCD"]):
+            self.assertIsNone(appairage.normaliser_code_distant(valeur))
+
+    def test_empreintes_code_distant(self):
+        for cas in self.contrat["empreintes_code_distant"]:
+            with self.subTest(cas=cas["nom"]):
+                self.assertEqual(appairage.afficher_code(cas["entree"]), cas["attendu"]["affiche"])
+                self.assertEqual(appairage.empreinte(cas["entree"]), cas["attendu"]["empreinte"])
+                self.assertEqual(appairage.normaliser_code_distant(cas["attendu"]["affiche"]), cas["entree"])
+
     def test_empreintes_code(self):
         for cas in self.contrat["empreintes_code"]:
             with self.subTest(cas=cas["nom"]):
@@ -82,12 +99,30 @@ class AppairageContratTests(SimpleTestCase):
     def test_qr(self):
         for cas in self.contrat["qr"]:
             with self.subTest(cas=cas["nom"]):
-                self.assertEqual(appairage.lien_qr(cas["entree"]["code"], cas["entree"]["adresses"]), cas["attendu"])
+                entree = cas["entree"]
+                self.assertEqual(appairage.lien_qr(entree["code"], entree["adresses"], entree.get("code_distant")), cas["attendu"])
 
     def test_liens(self):
         for cas in self.contrat["liens"]:
             with self.subTest(cas=cas["nom"]):
                 self.assertEqual(appairage.lire_lien_qr(cas["entree"]), cas["attendu"])
+
+    def test_essais(self):
+        for cas in self.contrat["essais"]:
+            with self.subTest(cas=cas["nom"]):
+                obtenus = appairage.essais_appairage(**cas["entree"])
+                self.assertEqual([{"adresse": adresse, "code": code} for adresse, code in obtenus], cas["attendu"])
+
+    def test_le_code_a_distance_ne_part_jamais_en_http(self):
+        """La règle de sécurité du §6.6, sur tous les cas du contrat : jamais le long en http, ni le court en https à côté du long."""
+        for cas in self.contrat["essais"]:
+            court, distant = cas["entree"]["code"], cas["entree"]["code_distant"]
+            for essai in cas["attendu"]:
+                with self.subTest(cas=cas["nom"], essai=essai):
+                    if essai["adresse"].startswith("http://"):
+                        self.assertNotEqual(essai["code"], distant)
+                    elif distant is not None:
+                        self.assertNotEqual(essai["code"], court)
 
     def test_aller_retour_qr(self):
         """Un lien produit par le serveur se relit à l'identique, quel que soit le code tiré."""
@@ -95,7 +130,10 @@ class AppairageContratTests(SimpleTestCase):
         for _ in range(50):
             code = "".join(secrets.choice(appairage.ALPHABET) for _ in range(appairage.LONGUEUR_CODE))
             lu = appairage.lire_lien_qr(appairage.lien_qr(code, adresses))
-            self.assertEqual(lu, {"code": code, "adresses": adresses, "refusees": []})
+            self.assertEqual(lu, {"code": code, "code_distant": None, "adresses": adresses, "refusees": []})
+            distant = "".join(secrets.choice(appairage.ALPHABET) for _ in range(appairage.LONGUEUR_CODE_DISTANT))
+            lu = appairage.lire_lien_qr(appairage.lien_qr(code, adresses, distant))
+            self.assertEqual(lu, {"code": code, "code_distant": distant, "adresses": adresses, "refusees": []})
 
     def test_preuves(self):
         for cas in self.contrat["preuves"]:

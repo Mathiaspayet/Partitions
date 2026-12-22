@@ -1,13 +1,15 @@
 {
   "version": 1,
-  "description": "Appairage d'une tablette (architecture §6.6) : normalisation et empreinte du code, lien du QR code, preuve d'identité (POST /api/v1/identite). Implémentation de référence : serveur/bibliotheque/appairage.py.",
+  "description": "Appairage d'une tablette (architecture §6.6) : normalisation et empreinte des codes, lien du QR code, ordre des essais, preuve d'identité (POST /api/v1/identite). Implémentation de référence : serveur/bibliotheque/appairage.py.",
   "regles": [
     "Code : 8 caractères de l'alphabet Crockford « 0123456789ABCDEFGHJKMNPQRSTVWXYZ » (ni I, L, O, U), tirés par secrets.choice, affichés « ABCD-EFGH ».",
+    "Code à distance (facultatif) : 16 caractères du même alphabet, tirés de la même façon, affichés « ABCD-EFGH-JKMN-PQRS » ; même saisie, mais il doit rester exactement 16 caractères. Il n'existe que si le NAS a une adresse https. Les deux codes appartiennent à la même demande : se servir de l'un consomme l'autre.",
     "Saisie : lettres ASCII a-z mises en majuscules (rien d'autre n'est converti) ; retirés : espace, tabulation, U+00A0, U+202F, « - », U+2010, U+2011, U+2013, U+2014, U+2212 ; puis O → 0, I → 1, L → 1 ; il doit rester exactement 8 caractères de l'alphabet, sinon le code est invalide (aucun appel au serveur).",
     "Empreinte (seule gardée en base) : SHA-256 de la forme normalisée (ASCII), en hexadécimal minuscule. Même calcul pour le jeton.",
-    "Lien du QR : « partitions://appairer?v=1&code=<code normalisé>&adresse=<…>&adresse=<…> » : adresses dans l'ordre de PARTITIONS_ADRESSES, encodées en pourcent (RFC 3986 : tout sauf A-Z a-z 0-9 - . _ ~, octets UTF-8, hexadécimal majuscule).",
-    "Lecture du lien : la partie avant « ? » doit valoir « partitions://appairer » (sans casse), sinon lien_invalide ; paramètres séparés par « & », nom et valeur décodés (« + » reste « + » ; « % » mal formé, caractère hors ASCII visible ou octets non UTF-8 : lien_invalide) ; premier v ≠ \"1\" ou absent : version_inconnue ; premier code absent ou invalide : code_invalide ; paramètres inconnus ignorés.",
+    "Lien du QR : « partitions://appairer?v=1&code=<code normalisé>&code_distant=<code à distance normalisé>&adresse=<…>&adresse=<…> » (code_distant absent s'il n'y en a pas) : adresses dans l'ordre de PARTITIONS_ADRESSES, encodées en pourcent (RFC 3986 : tout sauf A-Z a-z 0-9 - . _ ~, octets UTF-8, hexadécimal majuscule).",
+    "Lecture du lien : la partie avant « ? » doit valoir « partitions://appairer » (sans casse), sinon lien_invalide ; paramètres séparés par « & », nom et valeur décodés (« + » reste « + » ; « % » mal formé, caractère hors ASCII visible ou octets non UTF-8 : lien_invalide) ; premier v ≠ \"1\" ou absent : version_inconnue ; premier code absent ou invalide : code_invalide ; premier code_distant absent ou illisible : null, sans erreur (une appli qui ne le connaît pas l'ignore) ; paramètres inconnus ignorés.",
     "Adresses du lien : chacune doit contenir « :// » et être bien formée puis autorisée (adresses.json), après normalisation ; doublons retirés (le premier gardé) ; les autres sont rendues telles quelles dans « refusees ». Aucune adresse valable n'est pas une erreur : la tablette propose alors la saisie manuelle.",
+    "Essais de la tablette : avec un code à distance, d'abord chaque adresse https avec ce code, puis chaque adresse http (la maison) avec le code court ; sans code à distance, les adresses http puis les https, avec le code court. Le code à distance n'est JAMAIS envoyé en http ; le code court n'est jamais envoyé en https quand il existe un code à distance.",
     "Preuve d'identité : défi = 32 octets aléatoires en base64 standard (44 caractères dont un « = » final, écriture canonique) ; preuve = HMAC-SHA256(clé = empreinte du jeton en hexadécimal minuscule, prise comme 64 octets ASCII ; message = les 32 octets du défi décodé), en hexadécimal minuscule. Défi mal formé : 400 côté serveur, jamais envoyé par la tablette. La tablette compare en temps constant."
   ],
   "codes": [
@@ -26,6 +28,32 @@
     {"nom": "point non toléré", "entree": "K7QM.4XZP", "attendu": null},
     {"nom": "lettre accentuée", "entree": "K7QM-4XZÉ", "attendu": null},
     {"nom": "lettre pleine chasse : pas de majuscule hors ASCII", "entree": "ｋ7QM4XZP", "attendu": null},
+    {"nom": "vide", "entree": "", "attendu": null},
+    {
+      "nom": "code à distance (16 caractères) : ce n'est pas un code de la maison",
+      "entree": "ABCD-EFGH-JKMN-PQRS",
+      "attendu": null
+    }
+  ],
+  "codes_distants": [
+    {"nom": "forme affichée", "entree": "ABCD-EFGH-JKMN-PQRS", "attendu": "ABCDEFGHJKMNPQRS"},
+    {"nom": "minuscules, sans tiret", "entree": "abcdefghjkmnpqrs", "attendu": "ABCDEFGHJKMNPQRS"},
+    {"nom": "espaces", "entree": " abcd efgh jkmn pqrs ", "attendu": "ABCDEFGHJKMNPQRS"},
+    {
+      "nom": "tirets et espace insécable d'un correcteur automatique",
+      "entree": "ABCD–EFGH‑JKMN PQRS",
+      "attendu": "ABCDEFGHJKMNPQRS"
+    },
+    {"nom": "O lu 0, I et L lus 1", "entree": "OIL0-0000-1111-ZZZZ", "attendu": "011000001111ZZZZ"},
+    {"nom": "15 caractères", "entree": "ABCD-EFGH-JKMN-PQR", "attendu": null},
+    {"nom": "17 caractères", "entree": "ABCD-EFGH-JKMN-PQRST", "attendu": null},
+    {"nom": "U n'est pas dans l'alphabet", "entree": "ABCD-EFGH-JKMN-PQRU", "attendu": null},
+    {
+      "nom": "code de la maison (8 caractères) : ce n'est pas un code à distance",
+      "entree": "ABCD-EFGH",
+      "attendu": null
+    },
+    {"nom": "point non toléré", "entree": "ABCD.EFGH.JKMN.PQRS", "attendu": null},
     {"nom": "vide", "entree": "", "attendu": null}
   ],
   "empreintes_code": [
@@ -62,6 +90,40 @@
       }
     }
   ],
+  "empreintes_code_distant": [
+    {
+      "nom": "ABCDEFGHJKMNPQRS",
+      "entree": "ABCDEFGHJKMNPQRS",
+      "attendu": {
+        "affiche": "ABCD-EFGH-JKMN-PQRS",
+        "empreinte": "f598056127fcd4387651a49b3a4235d8ce50d71f4091068df51511cfc10f388f"
+      }
+    },
+    {
+      "nom": "0000000000000000",
+      "entree": "0000000000000000",
+      "attendu": {
+        "affiche": "0000-0000-0000-0000",
+        "empreinte": "fcdb4b423f4e5283afa249d762ef6aef150e91fccd810d43e5e719d14512dec7"
+      }
+    },
+    {
+      "nom": "ZZZZZZZZZZZZZZZZ",
+      "entree": "ZZZZZZZZZZZZZZZZ",
+      "attendu": {
+        "affiche": "ZZZZ-ZZZZ-ZZZZ-ZZZZ",
+        "empreinte": "1c712ecc21e27e374111d5a1beeaf75a4e343b3814c1847cba14013420809873"
+      }
+    },
+    {
+      "nom": "K7QM4XZPK7QM4XZP",
+      "entree": "K7QM4XZPK7QM4XZP",
+      "attendu": {
+        "affiche": "K7QM-4XZP-K7QM-4XZP",
+        "empreinte": "44a9ef693f26d269bee58bd6ee249716b5ec4bdad15bc54742ec7fced0ec1d60"
+      }
+    }
+  ],
   "qr": [
     {
       "nom": "deux adresses",
@@ -87,6 +149,20 @@
       "nom": "IPv6 entre crochets",
       "entree": {"code": "ABCDEFGH", "adresses": ["https://[2001:db8::1]:8050"]},
       "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=https%3A%2F%2F%5B2001%3Adb8%3A%3A1%5D%3A8050"
+    },
+    {
+      "nom": "code à distance, juste après le code",
+      "entree": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"]
+      },
+      "attendu": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGHJKMNPQRS&adresse=https%3A%2F%2Fpartitions.exemple.fr&adresse=http%3A%2F%2F192.168.1.10%3A8050"
+    },
+    {
+      "nom": "code à distance null : comme s'il n'y était pas",
+      "entree": {"code": "K7QM4XZP", "code_distant": null, "adresses": ["http://192.168.1.10:8050"]},
+      "attendu": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.10%3A8050"
     }
   ],
   "liens": [
@@ -95,6 +171,7 @@
       "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.20%3A8050&adresse=https%3A%2F%2Fpartitions.exemple.org",
       "attendu": {
         "code": "K7QM4XZP",
+        "code_distant": null,
         "adresses": ["http://192.168.1.20:8050", "https://partitions.exemple.org"],
         "refusees": []
       }
@@ -102,13 +179,14 @@
     {
       "nom": "préfixe en majuscules, code en minuscules avec tiret",
       "entree": "PARTITIONS://Appairer?v=1&code=k7qm-4xzp&adresse=http%3A%2F%2Fnas.local%3A8050",
-      "attendu": {"code": "K7QM4XZP", "adresses": ["http://nas.local:8050"], "refusees": []}
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": ["http://nas.local:8050"], "refusees": []}
     },
     {
       "nom": "adresse refusée par la politique, doublon après normalisation, paramètre inconnu ignoré",
       "entree": "partitions://appairer?v=1&code=K7QM4XZP&nom=Salon&adresse=http%3A%2F%2F8.8.8.8&adresse=http%3A%2F%2F192.168.1.20%3A8050%2F&adresse=HTTP%3A%2F%2F192.168.1.20%3A8050&adresse=192.168.1.21",
       "attendu": {
         "code": "K7QM4XZP",
+        "code_distant": null,
         "adresses": ["http://192.168.1.20:8050"],
         "refusees": ["http://8.8.8.8", "192.168.1.21"]
       }
@@ -116,17 +194,17 @@
     {
       "nom": "sans adresse",
       "entree": "partitions://appairer?v=1&code=K7QM4XZP",
-      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": []}
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": [], "refusees": []}
     },
     {
       "nom": "« + » n'est pas une espace",
       "entree": "partitions://appairer?v=1&code=K7QM4XZP&adresse=https%3A%2F%2Fa+b.exemple.org",
-      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": ["https://a+b.exemple.org"]}
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": [], "refusees": ["https://a+b.exemple.org"]}
     },
     {
       "nom": "premier code et première version comptent",
       "entree": "partitions://appairer?code=K7QM4XZP&v=1&code=AAAAAAAA&v=2",
-      "attendu": {"code": "K7QM4XZP", "adresses": [], "refusees": []}
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": [], "refusees": []}
     },
     {
       "nom": "autre schéma",
@@ -173,6 +251,132 @@
       "nom": "code invalide",
       "entree": "partitions://appairer?v=1&code=K7QM4XZU",
       "attendu": {"erreur": "code_invalide"}
+    },
+    {
+      "nom": "lien avec un code à distance, produit par le serveur",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGHJKMNPQRS&adresse=https%3A%2F%2Fpartitions.exemple.fr&adresse=http%3A%2F%2F192.168.1.10%3A8050",
+      "attendu": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"],
+        "refusees": []
+      }
+    },
+    {
+      "nom": "code à distance en minuscules avec tirets, placé avant le code",
+      "entree": "partitions://appairer?code_distant=abcd-efgh-jkmn-pqrs&v=1&code=K7QM4XZP&adresse=https%3A%2F%2Fpartitions.exemple.fr",
+      "attendu": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["https://partitions.exemple.fr"],
+        "refusees": []
+      }
+    },
+    {
+      "nom": "code à distance illisible : ignoré, le reste du lien sert",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGH&adresse=http%3A%2F%2F192.168.1.10%3A8050",
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": ["http://192.168.1.10:8050"], "refusees": []}
+    },
+    {
+      "nom": "code à distance vide : ignoré",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=",
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": [], "refusees": []}
+    },
+    {
+      "nom": "premier code à distance illisible : le second ne le remplace pas",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=trop-court&code_distant=ABCDEFGHJKMNPQRS",
+      "attendu": {"code": "K7QM4XZP", "code_distant": null, "adresses": [], "refusees": []}
+    },
+    {
+      "nom": "code à distance sans code de la maison",
+      "entree": "partitions://appairer?v=1&code_distant=ABCDEFGHJKMNPQRS",
+      "attendu": {"erreur": "code_invalide"}
+    },
+    {
+      "nom": "code de 16 caractères à la place du code de la maison",
+      "entree": "partitions://appairer?v=1&code=ABCDEFGHJKMNPQRS",
+      "attendu": {"erreur": "code_invalide"}
+    },
+    {
+      "nom": "code à distance mal encodé : tout le lien est abîmé",
+      "entree": "partitions://appairer?v=1&code=K7QM4XZP&code_distant=%4",
+      "attendu": {"erreur": "lien_invalide"}
+    }
+  ],
+  "essais": [
+    {
+      "nom": "les https d'abord, avec le code à distance ; puis la maison, avec le code court",
+      "entree": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"]
+      },
+      "attendu": [
+        {"adresse": "https://partitions.exemple.fr", "code": "ABCDEFGHJKMNPQRS"},
+        {"adresse": "http://192.168.1.10:8050", "code": "K7QM4XZP"}
+      ]
+    },
+    {
+      "nom": "même ordre quand le lien donne la maison en premier",
+      "entree": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["http://192.168.1.10:8050", "https://partitions.exemple.fr"]
+      },
+      "attendu": [
+        {"adresse": "https://partitions.exemple.fr", "code": "ABCDEFGHJKMNPQRS"},
+        {"adresse": "http://192.168.1.10:8050", "code": "K7QM4XZP"}
+      ]
+    },
+    {
+      "nom": "plusieurs adresses : l'ordre du lien est gardé dans chaque groupe",
+      "entree": {
+        "code": "K7QM4XZP",
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["http://nas.local:8050", "https://a.exemple.fr", "http://192.168.1.10:8050", "https://b.exemple.fr"]
+      },
+      "attendu": [
+        {"adresse": "https://a.exemple.fr", "code": "ABCDEFGHJKMNPQRS"},
+        {"adresse": "https://b.exemple.fr", "code": "ABCDEFGHJKMNPQRS"},
+        {"adresse": "http://nas.local:8050", "code": "K7QM4XZP"},
+        {"adresse": "http://192.168.1.10:8050", "code": "K7QM4XZP"}
+      ]
+    },
+    {
+      "nom": "sans adresse https, le code à distance ne part jamais",
+      "entree": {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS", "adresses": ["http://192.168.1.10:8050"]},
+      "attendu": [{"adresse": "http://192.168.1.10:8050", "code": "K7QM4XZP"}]
+    },
+    {
+      "nom": "sans adresse de la maison, le code court ne part jamais",
+      "entree": {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS", "adresses": ["https://partitions.exemple.fr"]},
+      "attendu": [{"adresse": "https://partitions.exemple.fr", "code": "ABCDEFGHJKMNPQRS"}]
+    },
+    {
+      "nom": "sans code à distance (NAS sans accès extérieur) : la maison d'abord",
+      "entree": {
+        "code": "K7QM4XZP",
+        "code_distant": null,
+        "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"]
+      },
+      "attendu": [
+        {"adresse": "http://192.168.1.10:8050", "code": "K7QM4XZP"},
+        {"adresse": "https://partitions.exemple.fr", "code": "K7QM4XZP"}
+      ]
+    },
+    {
+      "nom": "code à distance seul (saisie à la main) : jamais en http",
+      "entree": {
+        "code": null,
+        "code_distant": "ABCDEFGHJKMNPQRS",
+        "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"]
+      },
+      "attendu": [{"adresse": "https://partitions.exemple.fr", "code": "ABCDEFGHJKMNPQRS"}]
+    },
+    {
+      "nom": "aucune adresse",
+      "entree": {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS", "adresses": []},
+      "attendu": []
     }
   ],
   "preuves": [

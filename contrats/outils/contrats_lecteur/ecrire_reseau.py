@@ -119,8 +119,26 @@ CODES = [
     ("K7QM-4XZÉ", None, "lettre accentuée"),
     ("ｋ7QM4XZP", None, "lettre pleine chasse : pas de majuscule hors ASCII"),
     ("", None, "vide"),
+    ("ABCD-EFGH-JKMN-PQRS", None, "code à distance (16 caractères) : ce n'est pas un code de la maison"),
+]
+CODES_DISTANTS = [
+    ("ABCD-EFGH-JKMN-PQRS", "ABCDEFGHJKMNPQRS", "forme affichée"),
+    ("abcdefghjkmnpqrs", "ABCDEFGHJKMNPQRS", "minuscules, sans tiret"),
+    (" abcd efgh jkmn pqrs ", "ABCDEFGHJKMNPQRS", "espaces"),
+    ("ABCD\u2013EFGH\u2011JKMN\u00a0PQRS", "ABCDEFGHJKMNPQRS", "tirets et espace insécable d'un correcteur automatique"),
+    ("OIL0-0000-1111-ZZZZ", "01100000" "1111ZZZZ", "O lu 0, I et L lus 1"),
+    ("ABCD-EFGH-JKMN-PQR", None, "15 caractères"),
+    ("ABCD-EFGH-JKMN-PQRST", None, "17 caractères"),
+    ("ABCD-EFGH-JKMN-PQRU", None, "U n'est pas dans l'alphabet"),
+    ("ABCD-EFGH", None, "code de la maison (8 caractères) : ce n'est pas un code à distance"),
+    ("ABCD.EFGH.JKMN.PQRS", None, "point non toléré"),
+    ("", None, "vide"),
 ]
 LIEN_A = "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.20%3A8050&adresse=https%3A%2F%2Fpartitions.exemple.org"
+LIEN_DISTANT = (
+    "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGHJKMNPQRS"
+    "&adresse=https%3A%2F%2Fpartitions.exemple.fr&adresse=http%3A%2F%2F192.168.1.10%3A8050"
+)
 LIENS = [
     ("lien produit par le serveur", LIEN_A,
      {"code": "K7QM4XZP", "adresses": ["http://192.168.1.20:8050", "https://partitions.exemple.org"], "refusees": []}),
@@ -146,6 +164,30 @@ LIENS = [
     ("sans version", "partitions://appairer?code=K7QM4XZP", {"erreur": "version_inconnue"}),
     ("sans code", "partitions://appairer?v=1&adresse=http%3A%2F%2Fnas.local", {"erreur": "code_invalide"}),
     ("code invalide", "partitions://appairer?v=1&code=K7QM4XZU", {"erreur": "code_invalide"}),
+    ("lien avec un code à distance, produit par le serveur", LIEN_DISTANT,
+     {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS",
+      "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"], "refusees": []}),
+    ("code à distance en minuscules avec tirets, placé avant le code",
+     "partitions://appairer?code_distant=abcd-efgh-jkmn-pqrs&v=1&code=K7QM4XZP&adresse=https%3A%2F%2Fpartitions.exemple.fr",
+     {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS", "adresses": ["https://partitions.exemple.fr"], "refusees": []}),
+    ("code à distance illisible : ignoré, le reste du lien sert",
+     "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGH&adresse=http%3A%2F%2F192.168.1.10%3A8050",
+     {"code": "K7QM4XZP", "adresses": ["http://192.168.1.10:8050"], "refusees": []}),
+    ("code à distance vide : ignoré", "partitions://appairer?v=1&code=K7QM4XZP&code_distant=",
+     {"code": "K7QM4XZP", "adresses": [], "refusees": []}),
+    ("premier code à distance illisible : le second ne le remplace pas",
+     "partitions://appairer?v=1&code=K7QM4XZP&code_distant=trop-court&code_distant=ABCDEFGHJKMNPQRS",
+     {"code": "K7QM4XZP", "adresses": [], "refusees": []}),
+    ("code à distance sans code de la maison", "partitions://appairer?v=1&code_distant=ABCDEFGHJKMNPQRS", {"erreur": "code_invalide"}),
+    ("code de 16 caractères à la place du code de la maison", "partitions://appairer?v=1&code=ABCDEFGHJKMNPQRS", {"erreur": "code_invalide"}),
+    ("code à distance mal encodé : tout le lien est abîmé", "partitions://appairer?v=1&code=K7QM4XZP&code_distant=%4",
+     {"erreur": "lien_invalide"}),
+]
+# Un lien lu dit toujours s'il a un code à distance : null quand il n'y en a pas (ou qu'il est illisible).
+LIENS = [
+    (nom, lien, attendu if "erreur" in attendu else
+     {"code": attendu["code"], "code_distant": attendu.get("code_distant"), "adresses": attendu["adresses"], "refusees": attendu["refusees"]})
+    for nom, lien, attendu in LIENS
 ]
 QR = [
     {"nom": "deux adresses", "entree": {"code": "K7QM4XZP", "adresses": ["http://192.168.1.20:8050", "https://partitions.exemple.org"]},
@@ -157,6 +199,29 @@ QR = [
      "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=%C3%A9"},
     {"nom": "IPv6 entre crochets", "entree": {"code": "ABCDEFGH", "adresses": ["https://[2001:db8::1]:8050"]},
      "attendu": "partitions://appairer?v=1&code=ABCDEFGH&adresse=https%3A%2F%2F%5B2001%3Adb8%3A%3A1%5D%3A8050"},
+    {"nom": "code à distance, juste après le code",
+     "entree": {"code": "K7QM4XZP", "code_distant": "ABCDEFGHJKMNPQRS", "adresses": ["https://partitions.exemple.fr", "http://192.168.1.10:8050"]},
+     "attendu": LIEN_DISTANT},
+    {"nom": "code à distance null : comme s'il n'y était pas",
+     "entree": {"code": "K7QM4XZP", "code_distant": None, "adresses": ["http://192.168.1.10:8050"]},
+     "attendu": "partitions://appairer?v=1&code=K7QM4XZP&adresse=http%3A%2F%2F192.168.1.10%3A8050"},
+]
+
+# Ordre des essais d'une tablette : (nom, code, code à distance, adresses, [(adresse, code envoyé)]).
+HTTPS, HTTP = "https://partitions.exemple.fr", "http://192.168.1.10:8050"
+COURT, LONG = "K7QM4XZP", "ABCDEFGHJKMNPQRS"
+ESSAIS = [
+    ("les https d'abord, avec le code à distance ; puis la maison, avec le code court", COURT, LONG, [HTTPS, HTTP],
+     [(HTTPS, LONG), (HTTP, COURT)]),
+    ("même ordre quand le lien donne la maison en premier", COURT, LONG, [HTTP, HTTPS], [(HTTPS, LONG), (HTTP, COURT)]),
+    ("plusieurs adresses : l'ordre du lien est gardé dans chaque groupe", COURT, LONG,
+     ["http://nas.local:8050", "https://a.exemple.fr", HTTP, "https://b.exemple.fr"],
+     [("https://a.exemple.fr", LONG), ("https://b.exemple.fr", LONG), ("http://nas.local:8050", COURT), (HTTP, COURT)]),
+    ("sans adresse https, le code à distance ne part jamais", COURT, LONG, [HTTP], [(HTTP, COURT)]),
+    ("sans adresse de la maison, le code court ne part jamais", COURT, LONG, [HTTPS], [(HTTPS, LONG)]),
+    ("sans code à distance (NAS sans accès extérieur) : la maison d'abord", COURT, None, [HTTPS, HTTP], [(HTTP, COURT), (HTTPS, COURT)]),
+    ("code à distance seul (saisie à la main) : jamais en http", None, LONG, [HTTPS, HTTP], [(HTTPS, LONG)]),
+    ("aucune adresse", COURT, LONG, [], []),
 ]
 
 
@@ -190,29 +255,42 @@ DEFIS_INVALIDES = [
 APPAIRAGE = {
     "version": 1,
     "description": (
-        "Appairage d'une tablette (architecture §6.6) : normalisation et empreinte du code, lien du QR code, preuve d'identité "
+        "Appairage d'une tablette (architecture §6.6) : normalisation et empreinte des codes, lien du QR code, ordre des essais, preuve d'identité "
         "(POST /api/v1/identite). Implémentation de référence : serveur/bibliotheque/appairage.py."
     ),
     "regles": [
         "Code : 8 caractères de l'alphabet Crockford « 0123456789ABCDEFGHJKMNPQRSTVWXYZ » (ni I, L, O, U), tirés par secrets.choice, affichés « ABCD-EFGH ».",
+        "Code à distance (facultatif) : 16 caractères du même alphabet, tirés de la même façon, affichés « ABCD-EFGH-JKMN-PQRS » ; même saisie, mais il doit rester exactement 16 caractères. Il n'existe que si le NAS a une adresse https. Les deux codes appartiennent à la même demande : se servir de l'un consomme l'autre.",
         "Saisie : lettres ASCII a-z mises en majuscules (rien d'autre n'est converti) ; retirés : espace, tabulation, U+00A0, U+202F, « - », U+2010, U+2011, U+2013, U+2014, U+2212 ; puis O → 0, I → 1, L → 1 ; il doit rester exactement 8 caractères de l'alphabet, sinon le code est invalide (aucun appel au serveur).",
         "Empreinte (seule gardée en base) : SHA-256 de la forme normalisée (ASCII), en hexadécimal minuscule. Même calcul pour le jeton.",
-        "Lien du QR : « partitions://appairer?v=1&code=<code normalisé>&adresse=<…>&adresse=<…> » : adresses dans l'ordre de PARTITIONS_ADRESSES, encodées en pourcent (RFC 3986 : tout sauf A-Z a-z 0-9 - . _ ~, octets UTF-8, hexadécimal majuscule).",
-        "Lecture du lien : la partie avant « ? » doit valoir « partitions://appairer » (sans casse), sinon lien_invalide ; paramètres séparés par « & », nom et valeur décodés (« + » reste « + » ; « % » mal formé, caractère hors ASCII visible ou octets non UTF-8 : lien_invalide) ; premier v ≠ \"1\" ou absent : version_inconnue ; premier code absent ou invalide : code_invalide ; paramètres inconnus ignorés.",
+        "Lien du QR : « partitions://appairer?v=1&code=<code normalisé>&code_distant=<code à distance normalisé>&adresse=<…>&adresse=<…> » (code_distant absent s'il n'y en a pas) : adresses dans l'ordre de PARTITIONS_ADRESSES, encodées en pourcent (RFC 3986 : tout sauf A-Z a-z 0-9 - . _ ~, octets UTF-8, hexadécimal majuscule).",
+        "Lecture du lien : la partie avant « ? » doit valoir « partitions://appairer » (sans casse), sinon lien_invalide ; paramètres séparés par « & », nom et valeur décodés (« + » reste « + » ; « % » mal formé, caractère hors ASCII visible ou octets non UTF-8 : lien_invalide) ; premier v ≠ \"1\" ou absent : version_inconnue ; premier code absent ou invalide : code_invalide ; premier code_distant absent ou illisible : null, sans erreur (une appli qui ne le connaît pas l'ignore) ; paramètres inconnus ignorés.",
         "Adresses du lien : chacune doit contenir « :// » et être bien formée puis autorisée (adresses.json), après normalisation ; doublons retirés (le premier gardé) ; les autres sont rendues telles quelles dans « refusees ». Aucune adresse valable n'est pas une erreur : la tablette propose alors la saisie manuelle.",
+        "Essais de la tablette : avec un code à distance, d'abord chaque adresse https avec ce code, puis chaque adresse http (la maison) avec le code court ; sans code à distance, les adresses http puis les https, avec le code court. Le code à distance n'est JAMAIS envoyé en http ; le code court n'est jamais envoyé en https quand il existe un code à distance.",
         "Preuve d'identité : défi = 32 octets aléatoires en base64 standard (44 caractères dont un « = » final, écriture canonique) ; preuve = HMAC-SHA256(clé = empreinte du jeton en hexadécimal minuscule, prise comme 64 octets ASCII ; message = les 32 octets du défi décodé), en hexadécimal minuscule. Défi mal formé : 400 côté serveur, jamais envoyé par la tablette. La tablette compare en temps constant.",
     ],
     "codes": [{"nom": explication, "entree": entree, "attendu": attendu} for entree, attendu, explication in CODES],
+    "codes_distants": [{"nom": explication, "entree": entree, "attendu": attendu} for entree, attendu, explication in CODES_DISTANTS],
     "empreintes_code": [
         {"nom": code, "entree": code, "attendu": {"affiche": f"{code[:4]}-{code[4:]}", "empreinte": sha(code)}}
         for code in ("K7QM4XZP", "00000000", "ZZZZZZZZ", "ABCDEFG0")
     ],
+    "empreintes_code_distant": [
+        {"nom": code, "entree": code,
+         "attendu": {"affiche": "-".join(code[debut:debut + 4] for debut in range(0, 16, 4)), "empreinte": sha(code)}}
+        for code in ("ABCDEFGHJKMNPQRS", "0000000000000000", "ZZZZZZZZZZZZZZZZ", "K7QM4XZPK7QM4XZP")
+    ],
     "qr": QR,
     "liens": [{"nom": nom, "entree": lien, "attendu": attendu} for nom, lien, attendu in LIENS],
+    "essais": [
+        {"nom": nom, "entree": {"code": code, "code_distant": distant, "adresses": adresses},
+         "attendu": [{"adresse": adresse, "code": envoye} for adresse, envoye in attendu]}
+        for nom, code, distant, adresses, attendu in ESSAIS
+    ],
     "preuves": PREUVES,
     "defis_invalides": [{"nom": nom, "entree": defi, "attendu": {"erreur": "defi_invalide"}} for nom, defi in DEFIS_INVALIDES],
 }
 
 ecrire(sys.argv[1], ADRESSES)
 ecrire(sys.argv[2], APPAIRAGE)
-print(len(AUTORISEES) + len(REFUSEES), len(NORMALISATION), "/", len(CODES), len(QR), len(LIENS), len(PREUVES), len(DEFIS_INVALIDES))
+print(len(AUTORISEES) + len(REFUSEES), len(NORMALISATION), "/", len(CODES) + len(CODES_DISTANTS), len(ESSAIS), len(QR), len(LIENS), len(PREUVES), len(DEFIS_INVALIDES))
