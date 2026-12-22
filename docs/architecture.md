@@ -1611,7 +1611,15 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   qui corresponde à un pupitre de la personne connectée : c'est la liste de numérisation.
 - **État** (`exploitation:etat`) : dernière sauvegarde et sa vérification, dernière vérification de la
   bibliothèque, âge du signe de vie du worker, tâches en erreur, espace libre du volume
-  (`shutil.disk_usage('/bibliotheque')`). Ses boutons envoient un `POST` à la même adresse :
+  (`exploitation.outils.place_libre()`, `shutil.disk_usage('/bibliotheque')`, mesuré en direct, sans
+  lire ni écrire la base). **Disque presque plein** (moins de 5 Go ou de 5 % libres) : la même alerte
+  (`exploitation/_alerte_disque.html`, « Libérez de la place… ») s'affiche aussi sur le tableau de bord,
+  la liste des imports et la page de vérification d'un import, car sur un disque plein le message d'un
+  import en échec peut lui-même ne pas s'écrire (la base est sur le même volume). Une validation qui
+  échoue faute de place (`OSError` `ENOSPC` ou `EDQUOT`, SQLite « database or disk is full ») écrit
+  « Le disque du NAS est plein… Libérez de la place… » au lieu du conseil de réimprimer le PDF
+  (`services.disque_plein`) ; au dépôt, l'erreur est journalisée en erreur et le fichier, resté dans
+  « À importer », est repris au passage suivant. Ses boutons envoient un `POST` à la même adresse :
   `action=verifier` (tâche `verification`, priorité 3), `action=sauvegarder` (tâche `sauvegarde`,
   priorité 8), `action=relancer` avec `tache=<pk>` (tâche en erreur) ; une tâche déjà en attente ou en
   cours du même type n'est pas dédoublée. Pas de nom d'URL supplémentaire.

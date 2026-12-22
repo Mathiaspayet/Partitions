@@ -29,6 +29,7 @@ Règles d'or : un original n'est jamais modifié (Originaux/ ne reçoit que des 
 aucune suppression ici (seul bibliotheque.fichiers efface, et seulement sa liste fermée) ; aucune
 entrée/sortie de fichier dans une transaction.
 """
+import errno
 import importlib
 import io
 import logging
@@ -1988,6 +1989,31 @@ def _remplacer_dans_les_setlists(imp, *, par):
         logger.warning("Import %s : élément « partition reçue » non remplacé dans une setlist", imp.uuid, exc_info=True)
 
 
+MESSAGE_DISQUE_PLEIN = (
+    "Le disque du NAS est plein : la partition n'a pas pu être rangée. Libérez de la place (Corbeille de "
+    "DSM, fichiers inutiles), puis relancez la validation ; elle est aussi réessayée automatiquement."
+)
+
+
+def disque_plein(erreur):
+    """
+    Vrai si l'erreur (ou sa cause) dit que le disque du NAS est plein : OSError ENOSPC, ou EDQUOT (quota
+    d'un dossier partagé Synology), ou SQLite « database or disk is full » (la base est sur le même
+    volume, en général).
+    """
+    from django.db import OperationalError
+
+    vues = set()
+    while erreur is not None and id(erreur) not in vues:
+        vues.add(id(erreur))
+        if isinstance(erreur, OSError) and erreur.errno in (errno.ENOSPC, errno.EDQUOT):
+            return True
+        if isinstance(erreur, OperationalError) and "disk is full" in str(erreur).lower():
+            return True
+        erreur = erreur.__cause__ or erreur.__context__
+    return False
+
+
 def executer_validation(imp, *, par, via):
     """
     Corps de la tâche « valider_import » : valide avec la proposition enregistrée. Une erreur prévisible
@@ -2001,22 +2027,29 @@ def executer_validation(imp, *, par, via):
             imp.message = f"La validation n'a pas pu se faire : {erreur}"
             imp.save(update_fields=["message"])
         return {"erreur": str(erreur)}
-    except Exception:
+    except Exception as erreur:
         # Erreur imprévue (bibliothèque PDF, disque…) : l'import le dit, avec le numéro qui relie le
         # message au journal, au lieu de rester « à vérifier » sans un mot. L'exception repart vers la
-        # tâche, qui garde sa trace et réessaie (1 min, 10 min, 1 h ; §10.1).
+        # tâche, qui garde sa trace et réessaie (1 min, 10 min, 1 h ; §10.1). Disque plein (SFI-05) : le
+        # message dit de libérer de la place (réimprimer le PDF ajouterait encore un fichier). Comme ce
+        # message peut lui-même ne pas s'écrire (base sur le même volume), les pages Import, vérification,
+        # tableau de bord et État affichent aussi la place libre mesurée en direct.
         numero = secrets.token_hex(2).upper()
         logger.exception("Validation de l'import %s impossible (détail n° %s)", imp.uuid, numero)
+        if disque_plein(erreur):
+            message = MESSAGE_DISQUE_PLEIN
+        else:
+            message = (
+                f"La validation n'a pas pu se faire (détail n° {numero}). Elle est réessayée "
+                "automatiquement dans quelques minutes. Si cela recommence, ouvrez le PDF d'origine sur "
+                "un ordinateur, enregistrez-en une copie avec « Imprimer → Enregistrer en PDF », puis "
+                "déposez cette copie."
+            )
         try:
             with transaction.atomic():
                 imp.refresh_from_db()
                 if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR):
-                    imp.message = (
-                        f"La validation n'a pas pu se faire (détail n° {numero}). Elle est réessayée "
-                        "automatiquement dans quelques minutes. Si cela recommence, ouvrez le PDF d'origine sur "
-                        "un ordinateur, enregistrez-en une copie avec « Imprimer → Enregistrer en PDF », puis "
-                        "déposez cette copie."
-                    )
+                    imp.message = message
                     imp.save(update_fields=["message"])
         except Exception:  # noqa: BLE001 - la base occupée ne doit pas masquer l'erreur d'origine
             logger.warning("Message de l'import %s non écrit", imp.uuid, exc_info=True)

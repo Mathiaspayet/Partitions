@@ -262,6 +262,18 @@ class DepotTests(ImportsDEssai, TestCase):
         self.assertEqual(len(crees), 1)
         self.assertFalse(chemin.exists())
 
+    def test_disque_plein_journalise_en_erreur_et_fichier_garde(self):
+        """Disque plein (SFI-05) : une erreur au journal, pas un simple avertissement ; le fichier reste là."""
+        import errno
+
+        chemin = self.deposer("Marche.pdf", pdf_partie(1))
+        plein = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch.object(depot, "prendre", side_effect=plein), self.assertLogs("importation.depot", "ERROR") as journal:
+            self.assertEqual(self.deux_passages(), [])
+        self.assertTrue(any("plein" in ligne for ligne in journal.output), journal.output)
+        self.assertTrue(chemin.exists())
+        self.assertEqual(self.surveillance.ecartes, {}, "Réessayé au passage suivant, une fois la place libérée.")
+
     def test_une_erreur_imprevue_ne_bloque_pas_les_autres_fichiers(self):
         self.deposer("a.pdf", pdf_partie(1, graine=1))
         self.deposer("b.pdf", pdf_partie(1, graine=2))

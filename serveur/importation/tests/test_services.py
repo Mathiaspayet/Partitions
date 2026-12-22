@@ -762,6 +762,55 @@ class ValidationTests(ImportsDEssai, TestCase):
         self.assertIn("ne s'affiche pas", imp.message)
         self.assertFalse(Partie.objects.exists())
 
+    # -- disque plein (SFI-05) : le message dit de libérer de la place, pas de réimprimer le PDF -------
+
+    def test_disque_plein_pendant_l_ecriture(self):
+        import errno
+
+        imp = self.import_pret()
+        plein = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=plein), self.assertLogs("importation.services", "ERROR"):
+            with self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+        self.assertIn("plein", imp.message)
+        self.assertIn("place", imp.message)
+        self.assertNotIn("Imprimer", imp.message)
+
+    def test_quota_du_dossier_partage_atteint(self):
+        import errno
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=OSError(errno.EDQUOT, "Disk quota exceeded")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertIn("plein", imp.message)
+
+    def test_base_pleine_dans_la_transaction(self):
+        from django.db import OperationalError
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.historique.tracer", side_effect=OperationalError("database or disk is full")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OperationalError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+        self.assertIn("plein", imp.message)
+        self.assertIn("place", imp.message)
+
+    def test_autre_erreur_du_disque_message_habituel(self):
+        import errno
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=OSError(errno.EIO, "Input/output error")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertIn("Imprimer → Enregistrer en PDF", imp.message)
+        self.assertNotIn("plein", imp.message)
+
     def test_verifier_rendu_refuse_un_pdf_abime(self):
         with self.assertRaises(services.ValidationImpossible):
             services.verifier_rendu(b"%PDF-1.4 abime", "la partie « essai »")

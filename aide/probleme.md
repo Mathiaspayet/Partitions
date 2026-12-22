@@ -27,6 +27,10 @@ où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
   partie depuis la fiche du morceau.
 - **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
   **Sauvegardes**, et cliquez sur **Sauvegarder maintenant**.
+- **Le disque du NAS est presque plein** : les imports et les sauvegardes risquent d'échouer.
+  Libérez de la place sur le NAS (videz la **Corbeille** de DSM, retirez des fichiers inutiles), puis
+  relancez ce qui a échoué (bouton **Valider** de l'import, ou **Relancer** sur la page **État du
+  serveur**). Ne réimprimez pas le PDF : cela ajouterait encore un fichier.
 - **Adresse refusée** sur la page **État du serveur** : une adresse donnée aux tablettes est mal
   écrite dans la configuration du NAS. Le message dit laquelle et quoi corriger.
 

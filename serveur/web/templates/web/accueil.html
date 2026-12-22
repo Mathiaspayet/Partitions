@@ -12,8 +12,9 @@
   </div>
 </div>
 
-{% if imports_a_verifier or alertes or taches_en_erreur or fichiers_manquants or fichiers_alteres or imports_en_erreur %}
+{% if imports_a_verifier or alertes or taches_en_erreur or fichiers_manquants or fichiers_alteres or imports_en_erreur or alerte_disque %}
 <section class="section pile" aria-label="Alertes">
+  {% include "exploitation/_alerte_disque.html" %}
   {% if imports_a_verifier %}
   <div class="alerte attention">{% icone "attention" %}
     <p class="sans-marge"><strong>{{ imports_a_verifier }} import{{ imports_a_verifier|pluralize }} attend{{ imports_a_verifier|pluralize:"ent" }} votre vérification.</strong>
