@@ -64,8 +64,14 @@ object Correspondance {
     }
 
     private val ROMAINS = mapOf("i" to "1", "ii" to "2", "iii" to "3", "iv" to "4")
-    private val ORDINAL = Regex("(?U)^(\\d+)(?:st|nd|rd|th|er|re|e|eme|ème|°|o|a)?\\.?$")
-    private val SEPARATEURS = Regex("(?U)\\s*(?:&|\\+|/|-|,|\\bet\\b|\\band\\b|\\bund\\b|\\s)\\s*")
+
+    // Android n'a pas le moteur d'expressions régulières de la JVM : il refuse « (?U) », et l'appli tombait à la
+    // première synchro alors que tous les tests (sur la JVM) passaient. Les classes de caractères sont donc
+    // écrites en toutes lettres, pour dire la même chose des deux côtés (et en Python, côté serveur).
+    private const val BLANC = "[\\t-\\r\\u001C-\\u001F\\u0085\\p{Z}]"
+    private const val LETTRE = "[\\p{L}\\p{N}_]"
+    private val ORDINAL = Regex("^(\\p{Nd}+)(?:st|nd|rd|th|er|re|e|eme|ème|°|o|a)?\\.?$")
+    private val SEPARATEURS = Regex("$BLANC*(?:&|\\+|/|-|,|(?<!$LETTRE)(?:et|and|und)(?!$LETTRE)|$BLANC)$BLANC*")
 
     /** « 1 & 2 » → {1, 2} ; « I-II » → {1, 2} ; « solo » → {solo} ; « » → {}. */
     fun ensemblePupitres(texte: String?): Set<String> {
