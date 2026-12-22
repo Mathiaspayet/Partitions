@@ -51,11 +51,12 @@ import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
+import fr.partitions.noyau.appairage.PolitiqueAdresses
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Appairage (§6.6, §12.11) : adresse du NAS et code, ou QR code ; `route.lien` pré-remplit l'écran
+ * Appairage (§6.6, §12.11) : adresse du NAS et code, ou QR code, à la maison comme ailleurs ; `route.lien` pré-remplit l'écran
  * quand on arrive par un lien `partitions://appairer?…`. Un ré-appairage ne fait rien perdre.
  *
  * Après la réussite : si le premier lancement est fini, on revient en arrière et une synchro part ;
@@ -95,9 +96,11 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
     val portee = rememberCoroutineScope()
     val pre = remember(lien) { service.lireLien(lien) }
 
+    // Le lien qui a rempli les champs : celui de l'ouverture de l'écran, puis le dernier QR code scanné. Ses
+    // autres adresses et son autre code servent aussi (gardé pendant une rotation, comme les champs).
+    var lienLu by rememberSaveable(lien) { mutableStateOf(lien) }
     var adresse by rememberSaveable(lien) { mutableStateOf(pre?.adresse?.ifEmpty { null } ?: "http://") }
     var code by rememberSaveable(lien) { mutableStateOf(pre?.code ?: "") }
-    var autres by remember(lien) { mutableStateOf(pre?.adresses.orEmpty()) }
     var message by rememberSaveable(lien) { mutableStateOf(pre?.message) }
     var enCours by remember { mutableStateOf(false) }
     var reussi by remember { mutableStateOf<ServiceAppairage.Resultat.Reussi?>(null) }
@@ -109,7 +112,7 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
         enCours = true
         message = null
         portee.launch {
-            when (val r = service.appairer(adresse, code, autres)) {
+            when (val r = service.appairer(adresse, code, service.lireLien(lienLu)?.lien)) {
                 is ServiceAppairage.Resultat.Reussi -> {
                     reussi = r
                     surReussite(r)
@@ -131,11 +134,12 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
         if (lu != null) {
             if (lu.adresse.isNotEmpty()) adresse = lu.adresse
             if (lu.code.isNotEmpty()) code = lu.code
-            autres = lu.adresses
+            lienLu = l
             message = lu.message
             // Le QR code a été visé exprès : on relie aussitôt s'il est complet.
             if (lu.message == null && lu.code.isNotEmpty()) relier()
         }
+        lienScanne = null // le même QR code, visé de nouveau après un échec, compte aussi
     }
 
     Column(modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -161,7 +165,9 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
             value = code,
             onValueChange = { code = it },
             label = { Text(stringResource(R.string.appairage_code)) },
-            supportingText = { Text(stringResource(R.string.appairage_code_aide)) },
+            supportingText = {
+                Text(stringResource(if (PolitiqueAdresses.estHttps(adresse.trim())) R.string.appairage_code_aide_https else R.string.appairage_code_aide))
+            },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
