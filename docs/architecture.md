@@ -2714,15 +2714,16 @@ des contrats font foi pour les cas limites résumés ici).
   comme une pédale. Indicateur discret « pédale déconnectée » (rouge) dès que la pédale apprise n'est plus
   connectée.
 - **Aucun appui avalé avant l'activité.** Android distingue le « mode tactile » (le dernier geste était un
-  doigt) du mode clavier. Pour une touche de navigation (flèches, centre, Tab, Espace, Entrée, Page
-  suivante ou précédente, Début, Fin : ce qu'envoient les pédales), `ViewRootImpl` quitte le mode tactile
-  AVANT de livrer l'appui à la fenêtre ; si aucune vue n'a le focus, il le propose et, dès qu'une vue le
-  prend, il CONSOMME l'appui. Or, depuis Android 9, aucune vue n'a le focus en mode tactile tant qu'aucun
-  champ ne l'a pris : sans précaution, le premier appui de pédale après chaque toucher de l'écran est perdu
-  (seul le relâchement arrive). Règle : la vue racine de l'activité (`RacineFenetre`) refuse le focus
-  proposé à la sortie du mode tactile, et à ce moment-là seulement ; l'appui arrive donc à
-  `dispatchKeyEvent`. Si la pédale ne le prend pas, Android repropose le focus après coup pour Tab et les
-  flèches, et il est accepté : la navigation au clavier physique est inchangée.
+  doigt) du mode clavier. Pour une touche de navigation (flèches, centre, Tab, Espace, Entrée, Page suivante
+  ou précédente, Début, Fin : ce qu'envoient les pédales), `ViewRootImpl` quitte le mode tactile AVANT de
+  livrer l'appui à la fenêtre ; si aucune vue n'a le focus, il le propose et, dès qu'une vue le prend, il
+  CONSOMME l'appui (même ordre dans Android 9, 11, 14 et 16, vérifié). Or, depuis Android 9, aucune vue n'a
+  le focus en mode tactile tant qu'aucun champ ne l'a pris : sans précaution, le premier appui de pédale
+  après chaque toucher de l'écran est perdu (seul le relâchement arrive). Règle : la vue racine de
+  l'activité (`RacineFenetre`) refuse le focus proposé à la sortie du mode tactile, et à ce moment-là
+  seulement ; l'appui arrive donc à `dispatchKeyEvent`. Si la pédale ne le prend pas, Android repropose le
+  focus après coup pour Tab et les flèches, et il est accepté : la navigation au clavier physique est
+  inchangée.
   Aucune vue ne garde un focus factice : un conteneur focalisable qui garderait le focus marcherait pour la
   pédale, mais bloquerait les flèches d'un clavier physique (la vue Compose a la même taille que lui, Android
   ne la voit donc pas comme « la suivante ») et serait à reprendre à chaque champ fermé. Ne jamais donner le
