@@ -248,6 +248,58 @@ class ViderTests(Bibliotheque, DossiersTemporaires, TestCase):
         ligne = Historique.objects.get(action="vider_corbeille")
         self.assertIn("2 fichiers PDF", ligne.resume)
 
+    def test_le_dossier_vide_de_l_oeuvre_effacee_est_retire(self):
+        """Vider la corbeille ne laisse pas un dossier vide dans Bibliothèque/ (SFI-06, §3.6 f)."""
+        self.ecrire_fichier(self.trompette)
+        self.ecrire_fichier(self.grille, b"%PDF-1.4 grille")
+        dossier = self.bibliotheque / "Bibliothèque" / "Essai"
+        self.assertTrue(dossier.is_dir())
+        corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.camille, via="web")
+        bilan = corbeille.vider_corbeille(par=self.camille)
+        self.assertEqual(bilan["fichiers"], 2)
+        self.assertFalse(dossier.exists(), "Le dossier vide de l'œuvre effacée reste dans Bibliothèque/.")
+        self.assertTrue((self.bibliotheque / "Bibliothèque").is_dir(), "Bibliothèque/ elle-même n'est jamais retirée.")
+
+    def test_un_dossier_encore_occupe_reste(self):
+        """Un dossier qui contient le PDF d'une autre partie, ou un fichier caché, n'est jamais retiré."""
+        self.ecrire_fichier(self.trompette)
+        self.ecrire_fichier(self.grille, b"%PDF-1.4 grille")
+        autre = self.bibliotheque / "Bibliothèque" / "Essai" / "Autre - Flûte.pdf"
+        autre.write_bytes(b"%PDF autre")
+        corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.camille, via="web")
+        corbeille.vider_corbeille(par=self.camille)
+        self.assertEqual(autre.read_bytes(), b"%PDF autre")
+
+        oeuvre = creer_oeuvre("Bolero")
+        partie = creer_partie(oeuvre, "Trompette")
+        partie.fichier.chemin = "Bibliothèque/Bolero (Ravel)/Bolero - Trompette.pdf"
+        partie.fichier.save()
+        chemin = self.ecrire_fichier(partie)
+        cache = chemin.parent / ".DS_Store"
+        cache.write_bytes(b"mac")
+        corbeille.mettre_a_la_corbeille(oeuvre, par=self.camille, via="web")
+        corbeille.vider_corbeille(par=self.camille)
+        self.assertFalse(chemin.exists())
+        self.assertTrue(cache.exists(), "Un fichier caché garde son dossier (os.rmdir ne force jamais).")
+
+    def test_fichier_a_la_racine_de_bibliotheque_deja_en_corbeille_ou_absent(self):
+        """Ni Bibliothèque/ elle-même, ni Corbeille/ ne sont touchées ; un fichier absent ne fait aucune erreur."""
+        self.trompette.fichier.chemin = "Bibliothèque/Africa - Trompette.pdf"
+        self.trompette.fichier.save()
+        self.ecrire_fichier(self.trompette)
+        self.grille.fichier.chemin = "Corbeille/Africa - Grille.pdf"
+        self.grille.fichier.save()
+        self.ecrire_fichier(self.grille, b"%PDF-1.4 grille")
+        absente = creer_partie(self.oeuvre, "Flûte")  # son fichier n'est pas sur le disque
+        absente.fichier.chemin = "Bibliothèque/Absent/Africa - Flûte.pdf"
+        absente.fichier.save()
+        corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.camille, via="web")
+        with self.assertLogs("partitions.corbeille", "WARNING"):
+            corbeille.vider_corbeille(par=self.camille)
+        self.assertTrue((self.bibliotheque / "Bibliothèque").is_dir())
+        self.assertTrue((self.bibliotheque / "Corbeille" / "Africa - Grille.pdf").is_file())
+        self.assertTrue((self.bibliotheque / "Corbeille" / "Africa - Trompette.pdf").is_file())
+
     def test_fichier_encore_utilise_et_fichier_absent(self):
         partage = creer_partie(creer_oeuvre("Même fichier"), fichier=self.trompette.fichier)
         chemin = self.ecrire_fichier(self.trompette)

@@ -329,7 +329,8 @@ la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
 essais d'appairage (`EssaiAppairage`) de plus d'un jour ; (f) un dossier de `Bibliothèque/` resté
-**vide** après un rangement (tâche `renommer_fichiers`, §10.1), puis ses parents devenus vides, jamais
+**vide** après un rangement (tâche `renommer_fichiers`, §10.1) ou après le vidage de la corbeille (son
+dernier PDF parti dans `Corbeille/`, `corbeille._ranger_fichiers`), puis ses parents devenus vides, jamais
 `Bibliothèque/` elle-même (`os.rmdir` refuse un dossier qui contient quoi que ce soit, même un fichier
 caché ou un `@eaDir`) ; (g) un PDF de `Exports/Livrets/`, `Exports/Annotés/` ou `Exports/Feuilles/`
 remplacé par une fabrication plus récente du **même document** (même type, même objet, même compte,
@@ -433,7 +434,8 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   seules** : elles ne disparaissent qu'avec la ligne qu'elles désignent (ci-dessous).
 - `vider_corbeille()` concerne les lots des objets affichés dans la corbeille (œuvres, parties,
   formations, setlists). D'abord, hors transaction, les fichiers des parties concernées sont déplacés
-  dans `Corbeille/` (§3.2). Puis **une seule transaction** : les setlists actives qui désignent une
+  dans `Corbeille/` (§3.2) ; le dossier de `Bibliothèque/` que cela laisse vide est retiré (§3.6 f).
+  Puis **une seule transaction** : les setlists actives qui désignent une
   formation purgée reçoivent `ensemble = null` ; on liste explicitement toutes les lignes de ces lots,
   plus toutes les lignes (pierres tombales comprises) qui désignent une ligne purgée ; on écrit
   `seuil = max(seuil actuel, plus haute révision des lignes effacées)` dans

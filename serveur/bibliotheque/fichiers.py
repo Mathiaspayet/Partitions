@@ -670,8 +670,8 @@ def supprimer_export(chemin_rel, *, empreinte):
 
 def retirer_dossier_vide(dossier_rel):
     """
-    (f) Retire un dossier de Bibliothèque/ resté vide après un rangement (tâche renommer_fichiers),
-    puis ses parents devenus vides, sans jamais remonter jusqu'à Bibliothèque/ elle-même. os.rmdir
+    (f) Retire un dossier de Bibliothèque/ resté vide après un rangement (tâche renommer_fichiers) ou
+    le vidage de la corbeille (son dernier PDF parti dans Corbeille/), puis ses parents devenus vides, sans jamais remonter jusqu'à Bibliothèque/ elle-même. os.rmdir
     refuse un dossier qui contient quoi que ce soit (même un fichier caché ou un @eaDir) : un dossier
     non vide n'est jamais touché. Renvoie la liste des dossiers retirés (chemins relatifs).
     """

@@ -469,6 +469,7 @@ def _ranger_fichiers(parties_a_purger):
             fichier.etat = Fichier.Etat.CORBEILLE
             fichier.save(update_fields=["chemin", "etat"])
 
+        ancien = fichier.chemin
         try:
             fichiers.deplacer(fichier.chemin, f"{fichiers.DOSSIER_CORBEILLE}/{nom}", mise_a_jour=mise_a_jour)
         except FileNotFoundError:
@@ -478,7 +479,28 @@ def _ranger_fichiers(parties_a_purger):
             fichier.save(update_fields=["etat"])
             continue
         ranges.append(fichier.pk)
+        _retirer_dossier_devenu_vide(ancien)
     return ranges, marques
+
+
+def _retirer_dossier_devenu_vide(ancien):
+    """
+    Après le rangement d'un PDF dans Corbeille/ : son dossier de Bibliothèque/, s'il est resté vide, est
+    retiré, puis ses parents devenus vides (§3.6 f). Un dossier qui contient encore quoi que ce soit
+    (autre PDF, fichier caché, @eaDir) reste ; Bibliothèque/ elle-même n'est jamais retirée. Le vidage
+    de la corbeille n'échoue jamais pour ça.
+    """
+    dossier = fichiers.nfc(ancien).rsplit("/", 1)[0] if "/" in ancien else ""
+    if not dossier.startswith(fichiers.DOSSIER_BIBLIOTHEQUE + "/"):
+        return []
+    try:
+        retires = fichiers.retirer_dossier_vide(dossier)
+    except (OSError, fichiers.EcritureInterdite) as erreur:
+        journal.warning("Dossier vide %s non retiré après le vidage de la corbeille : %s", dossier, erreur)
+        return []
+    for retire in retires:
+        journal.info("Dossier vide retiré après le vidage de la corbeille : %s", retire)
+    return retires
 
 
 def _ordre_des_parties(pks):
