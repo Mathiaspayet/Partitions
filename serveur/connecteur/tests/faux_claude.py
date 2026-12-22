@@ -26,6 +26,7 @@ OUTILS_ATTENDUS = {
     "lister_ensembles", "voir_ensemble", "modifier_repertoire", "lister_imports", "voir_import", "voir_entetes",
     "voir_page", "lire_texte_page", "corriger_import", "valider_imports", "ecarter_import", "lister_setlists",
     "voir_setlist", "enregistrer_setlist", "manquants", "historique",
+    "lister_instruments", "enregistrer_instrument",
 }  # fmt: skip
 
 

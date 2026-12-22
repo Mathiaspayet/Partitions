@@ -1862,3 +1862,7 @@ def historique_outil(utilisateur, depuis=None, limite=HISTORIQUE_DEFAUT, objet=N
         resultat["remarque"] = f"Seules les {limite} plus récentes sont listées."
     return resultat
 
+
+
+# Outils écrits dans leurs propres modules : les charger les ajoute à OUTILS.
+from . import outils_instruments  # noqa: E402,F401

@@ -95,19 +95,19 @@ class ConnexionClaude:
 class AppelOutils:
     """Mixin : appeler un outil directement (sans passer par HTTP) au nom de self.compte."""
 
-    def appel(self, nom, **arguments):
+    def appel(self, nom_outil, /, **arguments):
         """Résultat MCP brut (content, isError)."""
-        return mcp_outils.appeler(nom, arguments, self.compte)
+        return mcp_outils.appeler(nom_outil, arguments, self.compte)
 
-    def outil(self, nom, **arguments):
+    def outil(self, nom_outil, /, **arguments):
         """Résultat décodé d'un outil qui doit réussir."""
-        resultat = self.appel(nom, **arguments)
+        resultat = self.appel(nom_outil, **arguments)
         self.assertFalse(resultat["isError"], resultat["content"][0]["text"])
         return json.loads(resultat["content"][0]["text"])
 
-    def erreur(self, nom, **arguments):
+    def erreur(self, nom_outil, /, **arguments):
         """Message d'un outil qui doit refuser."""
-        resultat = self.appel(nom, **arguments)
+        resultat = self.appel(nom_outil, **arguments)
         self.assertTrue(resultat["isError"], resultat["content"][0]["text"][:500])
         return resultat["content"][0]["text"]
 

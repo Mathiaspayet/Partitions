@@ -13,10 +13,12 @@ OUTILS_DE_L_ARCHITECTURE = {
     "lister_ensembles", "voir_ensemble", "modifier_repertoire", "lister_imports", "voir_import", "voir_entetes",
     "voir_page", "lire_texte_page", "corriger_import", "valider_imports", "ecarter_import", "lister_setlists",
     "voir_setlist", "enregistrer_setlist", "manquants", "historique",
+    "lister_instruments", "enregistrer_instrument",
 }  # fmt: skip
 OUTILS_D_ECRITURE = {
     "modifier_oeuvre", "modifier_partie", "modifier_repertoire", "corriger_import", "valider_imports",
     "ecarter_import", "enregistrer_setlist",
+    "enregistrer_instrument",
 }  # fmt: skip
 
 
