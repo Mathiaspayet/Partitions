@@ -124,6 +124,29 @@ class ReprendreAnnotationsTests(TestCase):
         # L'autre compte reprend les siennes de son côté.
         self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.sacha)["reprises"], 1)
 
+    def test_un_trait_ecrit_apres_la_proposition_n_empeche_pas_la_reprise(self):
+        # Même règle que la tablette (§4.1) : la fiche propose la reprise, Camille note une respiration
+        # depuis sa tablette, puis clique. Son trait reste, et ses anciennes annotations arrivent.
+        nouvelle = parties.remplacer_partie(self.ancienne, creer_fichier(nb_pages=3), par=self.camille, via="web")
+        self.assertEqual(len(parties.annotations_a_reprendre(nouvelle, self.camille)), 3)
+        respiration = {**TRAIT, "points": [[0.5, 0.5, 1.0], [0.6, 0.5, 1.0]]}
+        Annotation(utilisateur=self.camille, partie=nouvelle, page=0, type="trait", donnees=respiration).save()
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [], "plus rien n'est proposé")
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille), {"reprises": 3, "hors_pages": 0})
+        miennes = Annotation.objets_actifs.filter(partie=nouvelle, utilisateur=self.camille)
+        self.assertEqual(miennes.count(), 4)
+        self.assertTrue(any(a.donnees == respiration for a in miennes), "le trait écrit entre-temps reste")
+        # Un second clic (page restée ouverte) : les copies sont là, rien n'est doublé.
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille), {"reprises": 0, "hors_pages": 0})
+        self.assertEqual(miennes.count(), 4)
+
+    def test_une_seule_copie_deja_arrivee_suffit_a_refuser(self):
+        # La reprise faite sur la tablette arrive entre l'affichage de la fiche et le clic.
+        nouvelle = parties.remplacer_partie(self.ancienne, creer_fichier(nb_pages=3), par=self.camille, via="web")
+        Annotation(utilisateur=self.camille, partie=nouvelle, page=1, type="trait", donnees=TRAIT).save()
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille), {"reprises": 0, "hors_pages": 0})
+        self.assertEqual(Annotation.objets_actifs.filter(partie=nouvelle).count(), 1)
+
     def test_sans_version_precedente(self):
         self.assertIsNone(parties.version_precedente(self.ancienne))
         self.assertEqual(parties.annotations_a_reprendre(self.ancienne, self.camille), [])

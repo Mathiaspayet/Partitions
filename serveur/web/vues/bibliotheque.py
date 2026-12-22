@@ -252,7 +252,7 @@ def _action_oeuvre(request, objet, adresse):
         bilan = versions.reprendre_annotations(partie, par=par, via="web")
         if not bilan["reprises"] and not bilan["hors_pages"]:
             return retour(request, adresse + f"#partie-{partie.uuid}",
-                          "Rien à reprendre : vous avez déjà annoté cette version, ou l'ancienne n'a pas d'annotation de vous.")
+                          "Rien à reprendre : vos annotations sont déjà sur cette version, ou l'ancienne n'en a pas de vous.")
         if not bilan["reprises"]:
             return retour(request, adresse + f"#partie-{partie.uuid}",
                           "Rien n'a été repris : vos annotations sont sur des pages qui n'existent plus dans le nouveau PDF. "

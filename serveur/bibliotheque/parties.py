@@ -128,24 +128,35 @@ def version_precedente(partie):
 
 
 def _anciennes_annotations(partie, utilisateur):
-    """
-    Toutes les annotations de ce compte sur la version précédente de « partie » : [] s'il n'y a pas
-    de version précédente, ou si le compte a déjà annoté la nouvelle (pour ne jamais doubler un trait
-    déjà repris, ici ou sur une tablette).
-    """
+    """Toutes les annotations de ce compte sur la version précédente de « partie » ([] s'il n'y en a pas)."""
     ancienne = version_precedente(partie)
     if ancienne is None:
         return []
-    if Annotation.objets_actifs.filter(partie=partie, utilisateur=utilisateur).exists():
-        return []
     return list(Annotation.objets_actifs.filter(partie=ancienne, utilisateur=utilisateur).order_by("revision", "id"))
+
+
+def _deja_reprises(partie, utilisateur, anciennes):
+    """
+    « partie » porte déjà une copie de ces annotations : au moins une de ce compte, même page, même type,
+    même dessin. Un trait écrit sur la nouvelle version n'en est pas une. Même règle que la tablette
+    (ServiceAnnotations.dejaReprises, §4.1).
+    """
+    miennes = Annotation.objets_actifs.filter(partie=partie, utilisateur=utilisateur)
+    return any(
+        ancienne.page == mienne.page and ancienne.type == mienne.type and ancienne.donnees == mienne.donnees
+        for mienne in miennes
+        for ancienne in anciennes
+    )
 
 
 def annotations_a_reprendre(partie, utilisateur):
     """
     Les annotations de ce compte à proposer de reprendre sur « partie » : celles de la version
-    précédente dont la page existe encore dans le nouveau PDF (voir _anciennes_annotations).
+    précédente dont la page existe encore dans le nouveau PDF. [] si le compte a déjà annoté la
+    nouvelle version : la proposition ne sert plus.
     """
+    if Annotation.objets_actifs.filter(partie=partie, utilisateur=utilisateur).exists():
+        return []
     nb_pages = partie.fichier.nb_pages or 0
     return [annotation for annotation in _anciennes_annotations(partie, utilisateur) if annotation.page < nb_pages]
 
@@ -155,10 +166,14 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
     Copie les annotations du compte « par » de la version précédente sur « partie » (nouvelle
     version) : nouveaux uuid, même page, mêmes coordonnées. Les annotations d'une page qui
     n'existe plus dans le nouveau PDF ne sont pas copiées (elles restent sur l'ancienne version).
+    Rien n'est copié si la nouvelle version en porte déjà des copies (reprise faite sur une tablette, ou
+    second clic) : jamais de doublon. Un trait écrit entre l'affichage de la fiche et le clic n'empêche rien.
     Les copies passent par la même fonction que la synchro (echanges.appliquer_changements), donc
     chacune reçoit sa révision et part vers les tablettes. Renvoie {"reprises", "hors_pages"}.
     """
     a_reprendre = _anciennes_annotations(partie, par)
+    if _deja_reprises(partie, par, a_reprendre):
+        return {"reprises": 0, "hors_pages": 0}
     nb_pages = partie.fichier.nb_pages or 0
     maintenant = timezone.now()
     horodatage = maintenant.isoformat().replace("+00:00", "Z")

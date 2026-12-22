@@ -519,8 +519,9 @@ n'existe plus restent seulement sur l'ancienne version. L'appli Android propose 
 ne doit pas la proposer quand la nouvelle version porte déjà des annotations du compte (sinon doublons) :
 même règle que le NAS, seules comptent les annotations non supprimées du compte, et une annotation de
 l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre`, §12.11). Une fois la proposition
-affichée sur la tablette, un trait écrit avant de toucher « Reprendre » ne l'annule pas : seules des
-copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`).
+affichée, sur la tablette comme sur le site, un trait écrit avant de toucher « Reprendre » ne l'annule
+pas : seules des copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`,
+`parties.reprendre_annotations`).
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -1178,6 +1179,12 @@ identique d'une restitution déjà appliquée (même `id_changement`, réponse p
 vrai pour ses propres annotations) : une annotation créée après la sauvegarde, puis gommée et purgée
 de la corbeille avant la synchro de l'autre tablette, peut revenir ; mieux vaut qu'elle revienne que de
 la perdre.
+Limite connue, acceptée : une **correction** faite sur le lecteur web après la sauvegarde, que seule la
+tablette de l'autre compte avait tirée, revient à la version d'avant si la tablette de l'auteur (qui n'a
+que l'ancienne version) se synchronise la première après la restauration : le NAS connaît alors l'uuid,
+et l'autre tablette ne peut pas modifier l'annotation d'un autre compte. L'annotation reste, seule sa
+dernière retouche est à refaire. La fermer demanderait de laisser une tablette modifier les objets de
+l'autre compte, ce que la règle du propriétaire interdit.
 
 **6.4.2 Forme d'un changement.** `id_changement` : uuid tiré par la tablette pour chaque nouvelle
 version locale. Une création envoie tous les champs dans `donnees`, sans `base`. Une modification
@@ -2159,8 +2166,9 @@ accolades ; avec `--forcer`, la base illisible est d'abord copiée octet pour oc
 pas sauvegardée : la sortie le dit, « La base actuelle est vide »), puis **recopie la sauvegarde dans la base par
 l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
 son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
-l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
-présente sur une tablette.
+l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde
+du matin ne fait perdre aucune annotation présente sur une tablette (seule limite, sur une retouche faite
+sur le site : fin du §6.4.1).
 
 La ligne vise le projet `partitions` de Container Manager (§11.1) : même dossier, même nom (`name:` du
 fichier). Elle l'arrête et le redémarre elle-même ; elle reste une seule commande, pour que la base ne soit

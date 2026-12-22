@@ -45,6 +45,8 @@ Les annotations présentes sur les tablettes ne sont jamais perdues par une rest
 repartent au NAS à la synchronisation suivante. C'est vrai aussi pour celles de l'autre personne :
 si vous aviez annoté sur l'iPad après la sauvegarde et que seule la tablette de votre partenaire avait
 reçu l'annotation, c'est sa tablette qui la rend au NAS, à votre nom.
+Un seul cas demande un coup d'œil : une annotation corrigée sur le site ou l'iPad après la sauvegarde,
+et que votre propre tablette n'avait pas encore reçue, peut revenir telle qu'elle était avant sa correction.
 
 > Une restauration ne touche pas aux PDF du NAS. Et une partition supprimée part d'abord à la
 > corbeille ; le fichier reçu à l'origine reste toujours dans **Originaux**.

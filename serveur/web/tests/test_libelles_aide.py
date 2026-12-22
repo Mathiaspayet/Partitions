@@ -35,7 +35,7 @@ HORS_CODE = {
     },
     "Android": {"Paramètres", "Bluetooth", "Autoriser cette source", "Installer", "Partager"},
     "iPad et iPhone": {"Réglages > Luminosité et affichage > Verrouillage automatique", "Livres"},
-    "DSM et guide d'installation": {"File Station", "Dossiers", "Après une panne de disque"},
+    "DSM et guide d'installation": {"File Station", "Dossiers", "Après une panne de disque", "Nettoyer"},
 }
 
 

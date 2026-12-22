@@ -839,6 +839,8 @@ de [`installation-nas.md`](installation-nas.md).
 
 Une restauration ne touche pas aux PDF du NAS, et **ne fait perdre aucune annotation présente sur une
 tablette** : elles repartent au NAS à la synchronisation suivante.
+Un seul cas demande un coup d'œil : une annotation **corrigée sur le site ou l'iPad** après la sauvegarde,
+et que votre propre tablette n'avait pas encore reçue, peut revenir telle qu'elle était avant sa correction.
 
 ### 8.3 Le NAS éteint la nuit
 
