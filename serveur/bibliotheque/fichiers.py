@@ -67,7 +67,8 @@ NOMS_IGNORES = ("._*", ".DS_Store", "Thumbs.db", "desktop.ini", "~$*", "*.tmp", 
 PREFIXES_DOSSIERS_IGNORES = ("@", "#", ".", "_")
 EXTENSIONS_IMPORT = (".pdf", ".jpg", ".jpeg", ".png", ".heic", ".heif")
 
-# Sauvegardes de la base qui peuvent être effacées au-delà des 14 plus récentes (§3.6 a).
+# Sauvegardes de la base qui peuvent être effacées : hors des 14 plus récentes et datées d'au moins
+# 14 jours avant la plus récente (§3.6 a, exploitation.sauvegardes.supprimer_anciennes).
 MOTIF_SAUVEGARDE = re.compile(r"^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$")
 
 # Noms de fichiers (§3.1).

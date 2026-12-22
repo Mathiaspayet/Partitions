@@ -1,8 +1,8 @@
 # Sauvegardes
 
 Partitions sauvegarde **sa base** tout seul, chaque jour, et vérifie chaque sauvegarde. Si le NAS
-était éteint à l'heure prévue, la sauvegarde se fait à son prochain démarrage. Les 14 dernières sont
-gardées.
+était éteint à l'heure prévue, la sauvegarde se fait à son prochain démarrage. Au moins 14 jours de
+sauvegardes sont gardés (et toujours les 14 dernières).
 
 Ces sauvegardes restent sur le NAS. Pour être à l'abri d'une panne de disque, il faut aussi une copie
 ailleurs, avec **Hyper Backup**.

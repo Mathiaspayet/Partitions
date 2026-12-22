@@ -324,7 +324,10 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 
 Seules ces suppressions sont faites sans action humaine, toutes par `bibliotheque/fichiers.py` ou par
 la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
-`^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, au-delà des 14 plus récentes ;
+`^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, seulement si elles sont **à la fois**
+hors des 14 plus récentes **et** datées (d'après leur nom) d'au moins 14 jours avant la plus récente (on
+garde donc toujours au moins 14 jours, cahier des charges E3, et toujours les 14 plus récentes ; les
+sauvegardes « avant restauration » et à la demande ne poussent rien dehors) ;
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
@@ -1909,8 +1912,10 @@ un fichier de `<DONNEES>/tmp/`, passé en `journal_mode=DELETE` ; puis `PRAGMA i
 répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement la copie est écrite par
 `fichiers.ecrire_nouveau` (partiel caché, `fsync`, `os.link`, §3.2) sous
 `partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`, avec à côté `partitions_base_….json` (`sauvegarde`,
-`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; les
-14 plus récentes sont gardées (§3.6). La sauvegarde est aussitôt restaurée à l'essai dans
+`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; rétention
+(`supprimer_anciennes`, §3.6 a) : au moins 14 jours, et toujours les 14 plus récentes (une sauvegarde
+n'est effacée que hors des 14 plus récentes et datée d'au moins 14 jours avant la plus récente ; la date
+de référence est celle de la plus récente sauvegarde, pas l'horloge). La sauvegarde est aussitôt restaurée à l'essai dans
 `<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
 Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
 
