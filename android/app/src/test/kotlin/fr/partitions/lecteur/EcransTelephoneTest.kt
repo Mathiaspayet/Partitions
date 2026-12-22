@@ -1,9 +1,11 @@
 package fr.partitions.lecteur
 
+import android.content.pm.PackageManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -14,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import fr.partitions.lecteur.annotations.LocalFabriqueSaisie
 import fr.partitions.lecteur.annotations.SaisieFactice
+import fr.partitions.lecteur.appairage.EcranAppairage
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
@@ -49,6 +53,7 @@ import fr.partitions.lecteur.ui.etat.ActionsEtat
 import fr.partitions.lecteur.ui.etat.ContenuEtatSynchro
 import fr.partitions.lecteur.ui.etat.DonneesEtatSynchro
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
+import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
@@ -56,6 +61,7 @@ import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
 import fr.partitions.lecteur.ui.setlists.EcranEditionSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlist
+import fr.partitions.noyau.appairage.Appairage
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.MoteurSynchro
 import org.junit.After
@@ -67,6 +73,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 import java.util.TimeZone
 
@@ -75,7 +82,7 @@ import java.util.TimeZone
  * normale puis agrandie (1,3) : rien hors de portée du doigt, rien de caché sans défilement. Les écrans
  * sont ceux de la tablette ; ce sont leurs dispositions qui changent (`TailleEcran`).
  *
- * Huit captures seulement ([REFERENCES]) : les écrans qui changent le plus. Les autres cas sont contrôlés
+ * Neuf captures seulement ([REFERENCES]) : les écrans qui changent le plus. Les autres cas sont contrôlés
  * sans image, pour ne pas alourdir la CI.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -95,6 +102,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
             Triple("edition-setlist", TELEPHONE, 1.3f),
             Triple("oeuvre-ma-partie", TELEPHONE_COUCHE, 1f),
             Triple("synchro-premiere-donnees-mobiles", TELEPHONE, 1f),
+            Triple("synchro-appairage-lien-https", TELEPHONE, 1f),
         )
     }
 
@@ -243,6 +251,11 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         attendre(hasTestTag("element:e1"))
         for (bouton in listOf("Jouer la setlist", "Tout télécharger maintenant", "Modifier", "Dupliquer")) compose.onNodeWithText(bouton).assertExists()
         controler("setlist-probleme")
+        // Ici, aucune synchro ne peut partir. Le message ne demande pas d'être à la maison : la 4G suffit.
+        compose.onNodeWithTag("tout-telecharger").performClick()
+        compose.onNodeWithText("Le NAS ne répond pas pour l'instant", substring = true).assertExists()
+        compose.onNodeWithText("(Wi-Fi ou 4G)", substring = true).assertExists()
+        controler("setlist-telechargement-impossible")
     }
 
     @Test
@@ -284,6 +297,48 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         afficher { EcranVide("Cette tablette n'est pas encore reliée au NAS", texte.repeat(3), action = "Relier la tablette", surAction = { appuis++ }) }
         compose.onNodeWithText("Relier la tablette").performScrollTo().performClick()
         assertEquals(1, appuis)
+    }
+
+    // --- Relier au NAS, hors de la maison (§6.6) ---
+
+    /** Le lien du QR code d'un NAS qui a une adresse en https. */
+    private fun lienADistance(domaine: String, codeDistant: String = "ABCDEFGHJKMNPQRS") =
+        Appairage.lienQr("ABCD2345", listOf("https://$domaine", "http://192.168.1.10:8050"), codeDistant)
+
+    @Test
+    fun `relier hors de la maison - le code de 16 caracteres se lit en entier`() {
+        shadowOf(essai.conteneur.contexte.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
+        // Avec la taille de texte normale, même un code fait des lettres les plus larges doit tenir.
+        val code = if (police == 1f) "MWQHMWQHMWQHMWQH" else "ABCDEFGHJKMNPQRS"
+        afficher { EcranAppairage(RouteAppairage(lienADistance("partitions.exemple.fr", code)), NavigateurInerte) }
+        for (bouton in listOf("Relier la tablette", "Scanner le QR code")) compose.onNodeWithText(bouton).performScrollTo().assertIsDisplayed()
+        // Le code tient dans son champ, sans glisser : on le compare d'un coup d'œil à celui de la page.
+        val champ = compose.onNodeWithTag("appairage:code").performScrollTo().assert(hasText(Appairage.afficherCode(code))).fetchSemanticsNode()
+        val texte = mutableListOf<TextLayoutResult>().also { champ.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+        val dp = champ.layoutInfo.density.density
+        assertTrue("code de ${texte.size.width / dp} dp dans un champ de ${champ.size.width / dp} dp", texte.size.width <= champ.size.width - 32 * dp)
+        compose.onNodeWithTag("appairage:adresse").performScrollTo()
+        controler("synchro-appairage-lien-https")
+    }
+
+    @Test
+    fun `relier hors de la maison - un echec se lit, et les boutons restent atteignables`() {
+        afficher { EcranAppairage(RouteAppairage(lienADistance("partitions.un-domaine-assez-long.exemple.fr")), NavigateurInerte) }
+        // Un autre code long, tapé avec l'adresse de la maison : le plus long des messages qui disent quoi corriger.
+        compose.onNodeWithTag("appairage:adresse").performTextReplacement("192.168.1.10:8050")
+        compose.onNodeWithTag("appairage:code").performTextReplacement("ZZZZ-YYYY-XXXX-WWWW")
+        compose.onNodeWithText("Relier la tablette").performScrollTo().performClick()
+        attendre(hasText("Ce code long (16 caractères) va avec l'adresse en https://", substring = true))
+        controler("synchro-appairage-melange")
+        compose.onNodeWithText("Relier la tablette").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `premiere synchro, NAS muet - la 4G suffit, pas besoin d'etre a la maison`() {
+        afficher { ContenuPremiereSynchro(ResultatSynchro(IssueSynchro.NAS_INJOIGNABLE, HorlogesEssai().maintenant), Progression(), {}, {}, {}, {}) }
+        compose.onNodeWithText("Le NAS ne répond pas.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("4G", substring = true).assertExists()
+        controler("synchro-premiere-nas-eteint")
     }
 
     // --- Données mobiles (§12.4) ---

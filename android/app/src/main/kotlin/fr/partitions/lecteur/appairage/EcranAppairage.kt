@@ -154,7 +154,7 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
         }
         OutlinedTextField(
             value = adresse,
-            onValueChange = { adresse = it },
+            onValueChange = { adresse = ServiceAppairage.adresseTapee(it) },
             label = { Text(stringResource(R.string.appairage_adresse)) },
             supportingText = { Text(stringResource(R.string.appairage_adresse_aide)) },
             singleLine = true,

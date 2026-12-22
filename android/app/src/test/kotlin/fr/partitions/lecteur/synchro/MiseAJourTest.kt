@@ -118,6 +118,8 @@ class MiseAJourTest {
         nas.close()
         val r = installer()
         assertEquals(Installation.Refusee("${MiseAJour.TEXTE_FILE} ${MiseAJour.TEXTE_FILE_ACTION}"), r)
+        // Un appareil relié hors de la maison envoie sa file en 4G : pas besoin d'être à la maison.
+        assertFalse(MiseAJour.TEXTE_FILE_ACTION.contains("à la maison"))
         assertTrue("aucune session d'installation ouverte", installateur.allSessions.isEmpty())
         assertTrue("l'annotation attend toujours", c.depot.ligne(annotation)!!.enAttente)
         assertEquals((r as Installation.Refusee).message, maj.message.value)

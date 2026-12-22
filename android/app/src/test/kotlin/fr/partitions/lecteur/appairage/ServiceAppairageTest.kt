@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
@@ -291,6 +292,19 @@ class ServiceAppairageTest {
     }
 
     @Test
+    fun `NAS sans acces exterieur, l appli ne reclame pas un code que la page n affiche pas`() {
+        nas.brancher(c)
+        nas.maisonHorsDePortee = true
+        val parLeQr = echec(scanner(lien(nas.adresse())))
+        assertTrue(parLeQr, parLeQr.startsWith("Le NAS ne répond pas à cette adresse."))
+        assertTrue(parLeQr, parLeQr.contains("Ce QR code ne marche qu'à la maison"))
+        assertFalse(parLeQr, parLeQr.contains("16 caractères"))
+        // Tapé à la main, l'appli ne sait pas si le NAS a une adresse en https : elle le dit.
+        val aLaMain = echec(saisir(nas.adresse(), "ABCD-2345"))
+        assertTrue(aLaMain, aLaMain.endsWith("le code long (16 caractères), si la page Tablettes du site les affiche."))
+    }
+
+    @Test
     fun `sur un Wi-Fi etranger, l appareil qui repond a l adresse de la maison ne trompe pas`() {
         nasAvecAccesExterieur()
         nas.internetCoupe = true
@@ -399,6 +413,36 @@ class ServiceAppairageTest {
         compose.waitUntil(5_000) { reussi != null }
         assertEquals(listOf(HTTPS to DISTANT), nas.codesEnvoyes)
         compose.onNodeWithText("Tablette reliée", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `dans le formulaire vide, l adresse https tapee a la suite du http pre-rempli est comprise`() {
+        nasAvecAccesExterieur()
+        nas.maisonHorsDePortee = true
+        var reussi: ServiceAppairage.Resultat.Reussi? = null
+        compose.setContent {
+            ThemePartitions(c.reglagesActuels.value.profilEcran) {
+                CompositionLocalProvider(LocalConteneur provides c) { ContenuAppairage(lien = null, surReussite = { reussi = it }) }
+            }
+        }
+        // Comme sur une liseuse sans caméra : toucher le champ, puis taper l'adresse affichée par la page, en entier.
+        compose.onNodeWithTag("appairage:adresse").assert(hasText("http://"))
+        compose.onNodeWithTag("appairage:adresse").performClick()
+        for (lettre in HTTPS) compose.onNodeWithTag("appairage:adresse").performTextInput(lettre.toString())
+        compose.onNodeWithTag("appairage:adresse").assert(hasText(HTTPS))
+        compose.onNodeWithText("16 caractères", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag("appairage:code").performTextInput("ABCD-EFGH-JKMN-PQRS")
+        compose.onNodeWithText("Relier la tablette").performClick()
+        compose.waitUntil(5_000) { reussi != null }
+        assertEquals(listOf(HTTPS to DISTANT), nas.codesEnvoyes)
+    }
+
+    @Test
+    fun `une adresse illisible donne un exemple pour la maison et un pour ailleurs`() {
+        val message = echec(saisir("https:/partitions exemple", DISTANT))
+        assertTrue(message, message.startsWith("Cette adresse n'est pas lisible."))
+        assertTrue(message, message.contains("192.168.1.10:8050"))
+        assertTrue(message, message.contains(HTTPS))
     }
 
     @Test

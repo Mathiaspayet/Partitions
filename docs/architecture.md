@@ -1441,6 +1441,13 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   distance. Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
   gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la première
   synchro.
+- **Limite connue du repli en http** : une réponse en http n'a pas de certificat. Quelqu'un qui tient le
+  Wi-Fi, y bloque le https et fait tourner un faux serveur Partitions à l'adresse de la maison ne peut pas
+  relayer les codes au vrai NAS, mais il peut accepter lui-même le code court : la tablette se croit reliée,
+  et ne se synchronise plus avec le vrai NAS tant qu'on ne la relie pas de nouveau. Écarter les adresses
+  https absentes du QR n'y changerait rien : ce faux serveur les rendrait par `GET /moi` à la première
+  synchro. Pour fermer ce cas, il faudrait que le NAS prouve dans sa réponse qu'il connaît le code à
+  distance (HMAC avec son empreinte), donc une évolution du protocole.
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -3060,7 +3067,8 @@ des contrats font foi pour les cas limites résumés ici).
   première synchronisation avec progression. Chaque étape (sauf l'appairage) se retrouve dans les
   réglages.
 - **Appairage** : champ « Adresse du NAS » (pré-rempli `http://`, clavier URL ; `192.168.1.10:8050` est
-  complété en `http://192.168.1.10:8050`) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
+  complété en `http://192.168.1.10:8050` ; une adresse complète tapée ou collée à la suite du `http://`
+  pré-rempli le remplace) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
   que si `FEATURE_CAMERA_ANY` (ML Kit `barcode-scanning` embarqué et CameraX) ; le lien
   `partitions://appairer?…` ouvre directement l'écran pré-rempli. Deux codes, deux chemins (§6.6) : à la
   main, l'adresse en `https://` va avec le code de 16 caractères, l'adresse locale avec celui de 8 ; un
@@ -3457,7 +3465,7 @@ LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEP
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
 de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
-agrandie (1,3) ; huit captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+agrandie (1,3) ; neuf captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection

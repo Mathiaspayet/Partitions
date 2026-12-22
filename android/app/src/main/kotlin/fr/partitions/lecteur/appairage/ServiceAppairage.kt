@@ -71,13 +71,13 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
      */
     suspend fun appairer(adresseSaisie: String, codeSaisi: String, lien: Appairage.LectureLien.Valide? = null): Resultat {
         val c = client()
-        val essais = when (val preparation = essaisPour(adresseSaisie, codeSaisi, lien, c.choix::estPermise)) {
-            is Preparation.Refusee -> return Resultat.Echec(preparation.message)
-            is Preparation.Prete -> preparation.essais
+        val preparation = when (val p = essaisPour(adresseSaisie, codeSaisi, lien, c.choix::estPermise)) {
+            is Preparation.Refusee -> return Resultat.Echec(p.message)
+            is Preparation.Prete -> p
         }
         return withContext(conteneur.io) {
             var constat: Constat? = null
-            for ((adresse, code) in essais) {
+            for ((adresse, code) in preparation.essais) {
                 val requete = RequeteAppairage(
                     code = code,
                     nom = Appareil.modele(),
@@ -87,7 +87,7 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
                 val reponse = try {
                     c.appairer(adresse, requete)
                 } catch (e: NasInjoignable) {
-                    val nouveau = if (e.demandePartie) Constat(Constat.PERDUE, TEXTE_REPONSE_PERDUE) else Constat(Constat.INJOIGNABLE, texteInjoignable(essais))
+                    val nouveau = if (e.demandePartie) Constat(Constat.PERDUE, TEXTE_REPONSE_PERDUE) else Constat(Constat.INJOIGNABLE, texteInjoignable(preparation))
                     constat = nouveau.ou(constat)
                     continue
                 } catch (e: ErreurApi) {
@@ -134,7 +134,8 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
     }
 
     private sealed interface Preparation {
-        class Prete(val essais: List<Appairage.Essai>) : Preparation
+        /** [maisonSeulement] : le code vient d'un lien sans code à distance, le NAS n'a pas d'adresse https à proposer. */
+        class Prete(val essais: List<Appairage.Essai>, val maisonSeulement: Boolean) : Preparation
         class Refusee(val message: String) : Preparation
     }
 
@@ -169,7 +170,8 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
         }
         if (essais.isEmpty()) return Preparation.Refusee(TEXTE_ADRESSE_MAL_FORMEE)
         val permis = essais.filter { estPermise(it.adresse) }
-        return if (permis.isEmpty()) Preparation.Refusee(TEXTE_ADRESSE_REFUSEE) else Preparation.Prete(permis)
+        if (permis.isEmpty()) return Preparation.Refusee(TEXTE_ADRESSE_REFUSEE)
+        return Preparation.Prete(permis, maisonSeulement = codeDuLien && lien.codeDistant == null)
     }
 
     /**
@@ -203,6 +205,12 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
         /** Refus du code lui-même : inutile d'essayer une autre adresse. */
         private val REFUS_DU_CODE = setOf("code_invalide", "code_expire")
 
+        /** « http:// » suivi d'une adresse déjà complète : le début pré-rempli du champ, laissé devant ce qu'on a tapé ou collé. */
+        private val DEBUT_EN_TROP = Regex("^\\s*https?://\\s*(?=https?://)", RegexOption.IGNORE_CASE)
+
+        /** Ce que la personne tape dans le champ de l'adresse, sans le « http:// » pré-rempli resté devant une adresse complète. */
+        fun adresseTapee(texte: String): String = texte.replaceFirst(DEBUT_EN_TROP, "")
+
         /** Des adresses rendues par l'appairage : les https, dans l'ordre du NAS, et celle qui vient de servir. */
         fun adressesAGarder(rendues: List<String>, adresseUtilisee: String): List<String> =
             (rendues.mapNotNull { PolitiqueAdresses.normaliser(it) }.filter { it.startsWith("https://") || it == adresseUtilisee } + adresseUtilisee)
@@ -218,13 +226,19 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
             "Ce code long (16 caractères) va avec l'adresse en https://. Tapez-la en entier, avec https:// au début, " +
                 "comme sur la page Tablettes du site ; à la maison, vous pouvez aussi taper l'adresse locale et le code court (8 caractères)."
         const val TEXTE_ADRESSE_MAL_FORMEE =
-            "Cette adresse n'est pas lisible. Tapez l'adresse du NAS affichée sur la page Tablettes du site, par exemple 192.168.1.10:8050."
+            "Cette adresse n'est pas lisible. Recopiez celle de la page Tablettes du site : à la maison, par exemple 192.168.1.10:8050 ; " +
+                "ailleurs, par exemple https://partitions.exemple.fr."
         const val TEXTE_ADRESSE_REFUSEE =
             "Cette adresse n'est pas acceptée : à la maison, utilisez l'adresse locale du NAS (192.168…) ; ailleurs, " +
                 "l'adresse en https:// avec le code long (16 caractères)."
         const val TEXTE_NAS_INJOIGNABLE =
             "Le NAS ne répond pas à cette adresse. Vérifiez que la tablette est sur le Wi-Fi de la maison et que le NAS est allumé, " +
-                "puis réessayez. Ailleurs qu'à la maison, tapez l'adresse en https:// et le code long (16 caractères)."
+                "puis réessayez. Ailleurs qu'à la maison, tapez l'adresse en https:// et le code long (16 caractères), si la page " +
+                "Tablettes du site les affiche."
+        const val TEXTE_NAS_INJOIGNABLE_MAISON_SEULEMENT =
+            "Le NAS ne répond pas à cette adresse. Vérifiez que la tablette est sur le Wi-Fi de la maison et que le NAS est allumé, " +
+                "puis réessayez. Ce QR code ne marche qu'à la maison : la page « Ajouter une tablette ou un téléphone » du site dit " +
+                "comment en relier une d'ailleurs."
         const val TEXTE_NAS_INJOIGNABLE_HTTPS =
             "Le NAS ne répond pas à cette adresse. Vérifiez l'adresse, la connexion à Internet de la tablette et que le NAS est allumé, " +
                 "puis réessayez. À la maison, tapez plutôt l'adresse locale (192.168…) et le code court (8 caractères)."
@@ -249,12 +263,12 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
             "Ce n'est pas Partitions qui répond à cette adresse (réponse $statut). Vérifiez l'adresse affichée sur la page Tablettes du site ; " +
                 "si elle est juste, le NAS est peut-être en train de démarrer : réessayez dans quelques minutes."
 
-        /** Le message d'un NAS muet, selon les adresses essayées. */
-        fun texteInjoignable(essais: List<Appairage.Essai>): String {
-            val enHttps = essais.count { PolitiqueAdresses.estHttps(it.adresse) }
+        /** Le message d'un NAS muet, selon les adresses essayées et ce que le lien permettait. */
+        private fun texteInjoignable(preparation: Preparation.Prete): String {
+            val enHttps = preparation.essais.count { PolitiqueAdresses.estHttps(it.adresse) }
             return when (enHttps) {
-                0 -> TEXTE_NAS_INJOIGNABLE
-                essais.size -> TEXTE_NAS_INJOIGNABLE_HTTPS
+                0 -> if (preparation.maisonSeulement) TEXTE_NAS_INJOIGNABLE_MAISON_SEULEMENT else TEXTE_NAS_INJOIGNABLE
+                preparation.essais.size -> TEXTE_NAS_INJOIGNABLE_HTTPS
                 else -> TEXTE_NAS_INJOIGNABLE_PARTOUT
             }
         }

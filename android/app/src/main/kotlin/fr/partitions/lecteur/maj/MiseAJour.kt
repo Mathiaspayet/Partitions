@@ -243,7 +243,7 @@ class MiseAJour(
         const val TEXTE_SCENE = "Pas de mise à jour en mode scène. Sortez du mode scène pour l'installer."
         const val TEXTE_RIEN = "Aucune mise à jour n'est prête sur la tablette. Elle sera téléchargée à la prochaine synchronisation."
         const val TEXTE_FILE = "La mise à jour attend : les modifications de la tablette doivent d'abord partir au NAS, et l'envoi n'a pas abouti."
-        const val TEXTE_FILE_ACTION = "Réessayez quand la tablette est à la maison et le NAS allumé."
+        const val TEXTE_FILE_ACTION = "Réessayez quand la tablette a du réseau (Wi-Fi ou 4G) et que le NAS est allumé."
         const val TEXTE_FILE_REAPPAIRER = "Reliez d'abord la tablette au NAS (Synchronisation, « Relier de nouveau »), puis réessayez."
         const val TEXTE_AUTORISATION =
             "Android doit autoriser Partitions à installer sa mise à jour. Dans l'écran qui s'ouvre, activez « Autoriser cette source », puis revenez et touchez de nouveau « Installer »."

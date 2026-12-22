@@ -21,7 +21,7 @@
     <string name="synchro_relier">Relier la tablette</string>
     <string name="synchro_relier_de_nouveau">Relier de nouveau</string>
     <string name="synchro_mettre_a_jour">Mettre à jour l\'appli</string>
-    <string name="synchro_nas_injoignable">Le NAS ne répond pas. Vérifiez que la tablette est sur le Wi-Fi de la maison et que le NAS est allumé.</string>
+    <string name="synchro_nas_injoignable">Le NAS ne répond pas. Vérifiez qu\'il est allumé et que la tablette a du réseau : le Wi-Fi de la maison ; ailleurs, un Wi-Fi ou la 4G, si le NAS a une adresse en https://.</string>
     <string name="synchro_reprise_seule">Vous pouvez réessayer, ou continuer sans attendre : la synchronisation se fera toute seule dès que le NAS répondra.</string>
     <string name="synchro_reessayer">Réessayer</string>
     <string name="synchro_continuer_sans_attendre">Continuer sans attendre</string>
