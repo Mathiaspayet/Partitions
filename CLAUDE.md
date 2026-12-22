@@ -65,8 +65,10 @@ travailler en parallèle sans se marcher dessus.
 - NAS Synology **DS1522+** (8 Go de RAM, pas de carte graphique), DSM 7, **Container Manager**.
 - **Éteint de 20 h à 8 h** : toute tâche automatique se fait dans la journée et se rattrape au
   démarrage.
-- **Pas de SSH** : installation par une commande unique dans le **Planificateur de tâches** de DSM
-  (utilisateur root), sur le modèle de triphotos (`preparer-installation`, à blanc par défaut).
+- **Pas de SSH** : une commande unique dans le **Planificateur de tâches** de DSM (utilisateur root)
+  écrit les fichiers, sur le modèle de triphotos (`preparer-installation`, à blanc par défaut) ; puis un
+  **projet `partitions`** créé dans Container Manager à partir de ces fichiers démarre les deux
+  conteneurs ensemble (architecture §11).
 - **Déploiement** : push sur `main` → GitHub Actions (tests, APK, image) → `ghcr.io/mathiaspayet/partitions`
   → le **Watchtower partagé** (portée `gestion-locative`, étiquette
   `com.centurylinklabs.watchtower.scope=gestion-locative`) l'installe en 5 minutes environ. Ne jamais
