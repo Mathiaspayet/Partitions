@@ -275,7 +275,9 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
    bibliothèque**). Sinon, **Rattacher à une autre œuvre de la bibliothèque…** permet de le choisir.
    Si c'est en fait un autre arrangement, cliquez sur **Créer plutôt une nouvelle œuvre**.
 6. C'est une nouvelle édition d'une partie que vous avez déjà ? Choisissez-la dans **Nouvelle version
-   d'une partie existante ?** : l'ancienne reste lisible, avec ses annotations.
+   d'une partie existante ?** : l'ancienne reste lisible, avec ses annotations. Si vous venez de ranger la
+   même partie depuis un autre fichier, Partitions la propose tout seul ; pour garder les deux, choisissez
+   **Non : une partie de plus**.
 7. Quand tout est juste, cliquez sur **Valider** (ou **Valider et passer au suivant**). Les parties
    sont rangées dans la bibliothèque en quelques secondes.
 
@@ -810,6 +812,10 @@ Pour lui retirer l'accès : **Réglages**, **Connexions de Claude**, **Retirer**
 8. « Pour ma partie de trompette de *Libertango*, l'ordre de lecture est 1-3, 1-2, 4. »
 9. « Trouve toutes les marches que nous avons pour l'harmonie, avec leur durée. »
 10. « Qui a modifié la fiche de *Maple Leaf Rag* cette semaine, et qu'est-ce qui a changé ? »
+
+Claude peut aussi apporter les fichiers : « Voici un dossier Google Drive partagé, importe tout », ou
+« Importe les pièces jointes de cet e-mail ». Ils arrivent dans **Import** et attendent votre vérification
+([mode d'emploi](connecteur-claude.md#faire-importer-des-fichiers-par-claude)).
 
 Le NAS est éteint de 20 h à 8 h : pendant ce temps, Claude ne peut pas joindre Partitions.
 

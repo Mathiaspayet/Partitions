@@ -528,9 +528,9 @@ def ce_que_ferait(imp, proposition=None):
     pages, confiance), les copies écartées, les pages ignorées, les formations où l'œuvre entrera au
     répertoire et les nouvelles versions.
     """
-    from importation import services
+    from importation import actualisation, indications, services
 
-    proposition = proposition if proposition is not None else imp.proposition or {}
+    proposition = actualisation.actualiser(imp, proposition if proposition is not None else imp.proposition or {})
     segments = proposition.get("segments") or []
     gardes = [s for s in segments if not s.get("ecarte")]
     utilisees = {s.get("oeuvre") for s in gardes}
@@ -572,6 +572,8 @@ def ce_que_ferait(imp, proposition=None):
         "confiance_min": min((float(s.get("confiance") or 0) for s in gardes), default=None),
         "sur": services.est_sur(imp),
     }
+    if indications.pour_affichage(imp):
+        resume["indications"] = indications.pour_affichage(imp)
     ecartes = [s for s in segments if s.get("ecarte")]
     if ecartes:
         resume["parties_ecartees"] = [
@@ -589,6 +591,17 @@ def ce_que_ferait(imp, proposition=None):
     if formations:
         resume["ajout_au_repertoire_de"] = formations
     return resume
+
+
+def telechargements_en_cours():
+    """Les fichiers de Google Drive demandés et pas encore reçus (connecteur/liens.py), ou None."""
+    from .models import LienDrive
+
+    en_attente = LienDrive.objects.filter(etat=LienDrive.Etat.ATTENTE).count()
+    refuses = LienDrive.objects.filter(etat=LienDrive.Etat.REFUSE).count()
+    if not (en_attente or refuses):
+        return None
+    return {"en_attente": en_attente, "refuses": refuses, "detail": "lister_liens"}
 
 
 def resume_import(imp):
@@ -626,6 +639,8 @@ def resume_import(imp):
         resume["parties_proposees"] = len(gardes)
         resume["confiance_min"] = min((float(s.get("confiance") or 0) for s in gardes), default=None)
         resume["sur"] = services.est_sur(imp)
+        if (imp.indications or {}).get("ecarts"):
+            resume["page_et_indications_en_desaccord"] = True
     if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR) and services.validation_en_cours(imp):
         resume["validation_en_cours"] = True
     if imp.etat == Import.Etat.VALIDE:

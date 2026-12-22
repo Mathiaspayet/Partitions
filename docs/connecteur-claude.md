@@ -13,6 +13,8 @@ pouvez demander par exemple :
 - « Mets *Africa* à travailler dans le répertoire du big band. »
 - « Crée la formation *Quintette du Lac*. J'y joue de la clarinette, premier pupitre. »
 - « Qui a modifié la fiche de *Libertango* ? »
+- « Voici un dossier Google Drive partagé : importe toutes les partitions dans Partitions. »
+- « Importe dans Partitions les pièces jointes de cet e-mail. »
 
 Ce que Claude **ne peut jamais faire** par ce connecteur : effacer une partition, vider la corbeille,
 toucher aux fichiers reçus (gardés tels quels dans `Originaux/`), mettre une formation à la corbeille,
@@ -107,6 +109,39 @@ Claude fait la conversion quand il vous parle. Seule exception : l'**ordre de le
 (« 1-3, 1-2, 4 » pour les reprises) s'écrit comme dans l'appli, avec des pages à partir de 1, sans
 conversion.
 
+## Faire importer des fichiers par Claude
+
+Claude peut faire entrer lui-même des fichiers dans la page **Import**. Ils y attendent votre
+vérification, comme ceux que vous déposez : **rien n'est rangé sans vous**.
+
+**Un dossier Google Drive partagé par lien** (un sous-dossier par morceau, un PDF par instrument) :
+
+1. Donnez le lien du dossier à Claude, avec le connecteur **Google Drive** activé dans Claude : c'est avec
+   lui que Claude lit la liste des fichiers. Partitions, lui, ne sait pas lire un dossier.
+2. Claude donne à Partitions le lien de chaque fichier, avec ce qu'il a lu dans les noms (titre,
+   compositeur, instrument, pupitre). Le NAS les télécharge un par un, même si vous fermez la conversation.
+   S'il s'éteint à 20 h, il reprend à l'allumage.
+3. Demandez « Où en sont les fichiers ? ». Un fichier refusé est expliqué. Le plus fréquent : il n'est pas
+   **partagé par lien**. Dans Google Drive, son propriétaire choisit **Partager**, puis **Tous les
+   utilisateurs disposant du lien**, et Claude redonne le lien.
+
+**Des pièces jointes, ou des fichiers donnés dans la conversation** : Claude demande à Partitions une
+adresse d'envoi, valable 30 minutes, et y envoie chaque fichier. Cette adresse ne sert qu'à déposer des
+fichiers dans Import. Elle apparaît dans **Réglages**, **Connexions de Claude**, **Envois ouverts** ; le bouton
+**Fermer** l'arrête tout de suite. Il faut que l'espace de travail de Claude ait le droit de joindre votre
+adresse : s'il répond que l'accès au réseau est bloqué, cherchez dans les **Paramètres** de Claude les
+domaines autorisés pour l'exécution de code (rubrique **Capacités** ; le nom peut changer) et ajoutez-y
+`partitions.<votre domaine>`. Sinon, déposez les fichiers vous-même dans la page Import.
+
+**À la vérification**, ce que Claude a lu dans les noms complète ce que la page ne dit pas. Si la page dit
+autre chose, Partitions montre les deux. Dans les deux cas, l'import n'est jamais compté comme « sûr » :
+regardez l'image, puis choisissez.
+
+**Plusieurs fichiers du même morceau** : le premier que vous validez crée le morceau, les autres fichiers du
+même dossier le complètent. Pour en faire un morceau à part, cliquez sur **Créer plutôt une nouvelle œuvre**.
+Si deux fichiers contiennent la même partie, le second attend votre réponse à **Nouvelle version d'une partie
+existante ?** : la remplacer, ou **Non : une partie de plus**.
+
 ## Les outils, pour mémoire
 
 | Outil | Ce qu'il fait |
@@ -124,12 +159,15 @@ conversion.
 | `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
 | `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
 | `corriger_import` | Enregistre une proposition corrigée (rien n'est encore rangé). |
-| `valider_imports` | Range les imports vérifiés ; au-delà d'un import, demande d'abord votre accord. |
+| `valider_imports` | Range les imports vérifiés ; au-delà d'un import, montre d'abord ce qui sera créé ou complété, et demande votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
 | `lister_setlists`, `voir_setlist` | Les setlists (à venir, ou retrouvées par un mot du titre, du lieu ou par dates : « le concert de Noël 2024 »), la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
 | `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
+| `lister_instruments`, `enregistrer_instrument` | La liste des instruments que Partitions reconnaît ; en ajoute un ou le corrige (nom, synonymes, transposition, clé). Un nom déjà pris est refusé, comme un mot que portent toutes les partitions (« solo », « 1 », « partie »). |
+| `importer_liens`, `lister_liens` | Fait télécharger par le NAS des fichiers Google Drive partagés par lien (50 par appel), puis dit où ils en sont : en attente, reçu, refusé et pourquoi. Le même lien donné deux fois n'est importé qu'une fois. |
+| `preparer_envoi` | Ouvre pour 30 minutes l'adresse où Claude envoie les fichiers qu'il a dans la conversation (100 au plus). |
 
 Les tablettes reçoivent les changements faits par Claude à leur prochaine synchronisation, comme
 ceux faits dans l'appli web.

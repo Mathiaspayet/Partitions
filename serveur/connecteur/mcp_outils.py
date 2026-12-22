@@ -1340,6 +1340,9 @@ def lister_imports(utilisateur, etat=None, depuis=None, decalage=0):
             f"{debut} ({sens}) sont listés sur {total} : decalage={decalage + len(liste)} pour les suivants"
             + ("." if recents_d_abord else ", ou depuis=AAAA-MM-JJ pour les plus récents.")
         )
+    a_suivre = lectures.telechargements_en_cours() if etat in (None, "en_cours", "erreur") else None
+    if a_suivre:
+        resultat["fichiers_google_drive"] = a_suivre
     if not total:
         resultat["remarque"] = "Aucun import dans cet état" + (" depuis cette date." if depuis else ".")
     elif not liste:
@@ -1402,7 +1405,7 @@ def _lecture_page(page):
     lecture_seule=True,
 )
 def voir_import(utilisateur, uuid):
-    from importation import services
+    from importation import actualisation, services
     from importation.models import Import
 
     imp = _import(uuid)
@@ -1410,6 +1413,7 @@ def voir_import(utilisateur, uuid):
     if imp.proposition:
         donnees["proposition"] = imp.proposition
     if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR) and imp.proposition:
+        donnees["proposition"] = actualisation.actualiser(imp, imp.proposition)
         donnees["ce_que_ferait_la_validation"] = lectures.ce_que_ferait(imp)
     pages = (imp.analyse or {}).get("pages") or []
     if pages:
@@ -1663,8 +1667,10 @@ def lire_texte_page(utilisateur, uuid, page, forcer_ocr=False):
     "avec cle, titre, compositeur..., ou « existante » = uuid d'une œuvre de la bibliothèque à compléter ; "
     "« segments » avec debut, fin (index à partir de 0, inclus), oeuvre (cle), type, instrument, transposition, "
     "cle, pupitre, tonalite, libelle, ecarte, remplace (uuid d'une partie dont c'est la nouvelle version) ; "
-    "« ensembles » = uuid des formations où ajouter les œuvres au répertoire). Une page hors de tout segment "
-    "est ignorée. Rien n'est encore rangé : renvoie ce que la validation fera.",
+    "« ensembles » = uuid des formations où ajouter les œuvres au répertoire). Garder existante_proposee et "
+    "remplace_propose comme lus : à côté, existante ou remplace mis à null veut dire « non, une nouvelle œuvre » ou "
+    "« non, une partie de plus ». Une page hors de tout segment est ignorée. Rien n'est encore rangé : renvoie ce que "
+    "la validation fera.",
     {"uuid": UUID, "proposition": {**OBJET, "description": "La proposition complète corrigée (§5.2)."}},
     requis=["uuid", "proposition"],
 )
@@ -1721,7 +1727,9 @@ def _probleme_validation(imp):
     "proposition enregistrée. Seulement après l'accord explicite de la personne. Au-delà d'un import, le premier "
     "appel ne fait rien et répond ce qu'il ferait (a_confirmer) : le montrer à la personne, puis rappeler avec "
     "confirmer=true seulement après son accord explicite. Le rangement est fait par le worker en quelques "
-    "secondes : relire ensuite lister_imports ou voir_import.",
+    "secondes : relire ensuite lister_imports ou voir_import. « a_choisir », ou un refus parce qu'un autre fichier "
+    "contient la même partie : relire voir_import, demander à la personne (nouvelle version, ou une partie de plus), "
+    "enregistrer sa réponse avec corriger_import, puis valider.",
     {
         "uuids": {"type": "array", "items": {"type": "string"}, "description": "uuid des imports à valider."},
         "confirmer": {**BOOLEEN, "description": "Accord explicite de la personne, obligatoire au-delà d'un import."},
@@ -1730,6 +1738,8 @@ def _probleme_validation(imp):
 )
 def valider_imports(utilisateur, uuids, confirmer=False):
     from importation import services
+
+    from . import apercu
 
     if not uuids:
         raise ErreurOutil("Donner au moins un uuid d'import.")
@@ -1751,7 +1761,7 @@ def valider_imports(utilisateur, uuids, confirmer=False):
                 "Montrer ce résumé à la personne. Après son accord explicite seulement, rappeler valider_imports "
                 "avec les mêmes uuids et confirmer=true."
             ),
-            "imports": [lectures.ce_que_ferait(imp) for imp in prets],
+            **apercu.du_lot(prets),
             "refuses": refuses,
         }
     lances = []
@@ -2192,3 +2202,7 @@ def historique_outil(utilisateur, depuis=None, limite=HISTORIQUE_DEFAUT, objet=N
         resultat["remarque"] = f"Seules les {limite} plus récentes sont listées."
     return resultat
 
+
+
+# Outils écrits dans leurs propres modules : les charger les ajoute à OUTILS.
+from . import outils_envois, outils_instruments  # noqa: E402,F401

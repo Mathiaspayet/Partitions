@@ -10,13 +10,14 @@ Chaque requête doit porter un jeton obtenu par la connexion OAuth (oauth.py) : 
 (mcp_outils.py) agissent alors au nom de la personne qui a autorisé Claude. /mcp est exempté du
 contrôle CSRF : il n'accepte que ce jeton, jamais la session du navigateur.
 """
-import json
 import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+
+from bibliotheque import textes
 
 from . import mcp_outils, oauth
 
@@ -54,6 +55,17 @@ INSTRUCTIONS = (
     "Au-delà d'un import, valider_imports répond d'abord ce qu'il ferait (a_confirmer) : le résumer à la "
     "personne, puis redemander avec confirmer=true seulement après son accord explicite. La validation est faite "
     "par le worker en quelques secondes : relire avec lister_imports ou voir_import. "
+    "Faire entrer des fichiers dans Import, jamais directement dans la bibliothèque. Un dossier Google Drive partagé : "
+    "lister toi-même ses sous-dossiers et ses fichiers (ton accès à Google Drive ; sinon, demander les liens), puis "
+    "importer_liens avec le lien de chaque fichier, 50 au plus par appel ; le NAS les télécharge, donc ils doivent être "
+    "partagés par lien (« Tous les utilisateurs disposant du lien »). Suivre avec lister_liens ; dire à la personne ceux "
+    "qui sont refusés et pourquoi. Des fichiers que tu as dans ton espace de travail (pièces jointes d'un e-mail) : "
+    "preparer_envoi, puis lancer la commande curl qu'il donne, une fois par fichier. Dans les deux cas : le même "
+    "« dossier » pour toutes les parties d'un morceau, et des « indications » lues dans les noms (« 123-TITRE-"
+    "COMPOSITEUR », « TITRE-SAX ALTO 1.pdf » : titre, compositeur, instrument, pupitre), sans rien deviner. Un "
+    "instrument inconnu : lister_instruments, puis demander à la personne avant de l'ajouter avec "
+    "enregistrer_instrument. Puis vérifier les imports comme les autres : si la page et les indications ne disent pas la "
+    "même chose, regarder l'image et montrer les deux ; ne rien valider sans accord. "
     "Listes longues : chaque liste donne « total » ; si elle est coupée, la remarque dit comment voir la suite "
     "(decalage) ; ne jamais conclure qu'un objet n'existe pas sans avoir tout parcouru ou cherché par texte. "
     "Fiches : modifier_oeuvre, modifier_partie (type, instrument, transposition, clé, pupitre, tonalité, "
@@ -178,8 +190,8 @@ def point_mcp(request):
     if len(request.body) > TAILLE_MAX_REQUETE:
         return _json(_erreur(None, -32600, "Requête trop grosse."), 413)
     try:
-        message = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        message = textes.lire_json(request.body)
+    except ValueError:
         return _json(_erreur(None, -32700, "JSON illisible."), 400)
 
     if isinstance(message, list):  # lot de messages (version 2025-03-26)

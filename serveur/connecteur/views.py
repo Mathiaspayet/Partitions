@@ -20,8 +20,8 @@ from django.views.decorators.http import require_POST
 
 from bibliotheque import historique
 
-from . import oauth
-from .models import ClientOAuth, JetonOAuth
+from . import envois, oauth
+from .models import ClientOAuth, Envoi, JetonOAuth
 
 # Un enregistrement plus récent peut servir à une connexion en cours (code valable 10 minutes).
 AGE_MIN_INUTILISE = datetime.timedelta(hours=1)
@@ -54,6 +54,10 @@ def connexions(request):
             "adresse_mcp": f"{adresse_publique}/mcp" if adresse_publique else "",
             "adresse_essai": oauth.url_mcp(request) if not adresse_publique and oauth.connecteur_disponible() else "",
             "nb_inutilises": _inutilises().count(),
+            "envois": [
+                {"envoi": envoi, "appli": envoi.jeton.client.nom or "Claude", "compte": _nom_compte(envoi.utilisateur)}
+                for envoi in envois.ouverts()
+            ],
         },
     )
 
@@ -83,6 +87,17 @@ def effacer_inutilises(request):
         messages.success(request, f"{texte}. Les applis Claude autorisées restent connectées.")
     else:
         messages.info(request, "Aucun enregistrement inutilisé à effacer.")
+    return redirect("connecteur:connexions")
+
+
+@login_required
+@require_POST
+def fermer_envoi(request, pk):
+    """Ferme une adresse d'envoi ouverte par Claude (connecteur/envois.py) : plus aucun fichier n'y entre."""
+    envois.fermer(get_object_or_404(Envoi, pk=pk), par=request.user)
+    messages.success(
+        request, "L'adresse d'envoi est fermée : Claude ne peut plus y déposer de fichier. Ceux déjà reçus restent dans Import."
+    )
     return redirect("connecteur:connexions")
 
 

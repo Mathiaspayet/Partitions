@@ -26,6 +26,9 @@ S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisisse
 arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
 existantes ne sont alors pas touchées.
 
+Deux fichiers contiennent la même partie ? Le premier validé est rangé. Pour le second, Partitions vous
+propose de remplacer la première : pour garder les deux, choisissez **Non : une partie de plus**.
+
 ## Aller plus vite au clavier
 
 Sur un ordinateur, la touche **?** affiche les raccourcis : flèches pour changer de page ou de
