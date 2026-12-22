@@ -82,9 +82,15 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
     val titreEcran = stringResource(if (nouvelle) R.string.setlists_titre_nouvelle else R.string.setlists_titre_modifier)
     val tag = if (nouvelle) "ecran:Nouvelle setlist" else "ecran:Modifier la setlist"
     val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val formations by remember(source) { source.formations() }.collectAsState(initial = emptyList())
-    val oeuvres by remember(source) { conteneur.bibliotheque.oeuvres() }.collectAsState(initial = emptyList())
-    val recues by remember(source) { source.recues() }.collectAsState(initial = emptyList())
+    // null : pas encore lues. L'éditeur les attend (§12.9) : sinon chaque morceau se dirait d'abord
+    // « Œuvre supprimée », et « Ajouter une partition reçue » pousserait les autres boutons.
+    val formationsLues by remember(source) { source.formations() }.collectAsState(initial = null)
+    val oeuvresLues by remember(source) { conteneur.bibliotheque.oeuvres() }.collectAsState(initial = null)
+    val recuesLues by remember(source) { source.recues() }.collectAsState(initial = null)
+    val formations = formationsLues.orEmpty()
+    val oeuvres = oeuvresLues.orEmpty()
+    val recues = recuesLues.orEmpty()
+    val lu = formationsLues != null && oeuvresLues != null && recuesLues != null
     val portee = rememberCoroutineScope()
 
     // L'état de l'éditeur, gardé pendant une rotation (texte JSON).
@@ -168,7 +174,7 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
         retour = { if (modifiee && !enScene && conteneur.gardien.peutInterrompre()) confirmerAbandon = true else navigateur.retour() },
         modifier = Modifier.testTag(tag),
         actions = {
-            if (brouillon != null && !enScene) {
+            if (brouillon != null && lu && !enScene) {
                 BoutonPrincipal(
                     stringResource(R.string.setlists_enregistrer),
                     { enregistrer() },
@@ -189,7 +195,7 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
                 action = stringResource(R.string.setlists_retour),
                 surAction = navigateur::retour,
             )
-            brouillon == null || saisies == null -> Chargement()
+            brouillon == null || saisies == null || !lu -> Chargement()
             else -> {
                 val titres = remember(oeuvres) { oeuvres.associate { it.uuid to it.titre } }
                 val affiches = elementsAffiches(brouillon, titres)

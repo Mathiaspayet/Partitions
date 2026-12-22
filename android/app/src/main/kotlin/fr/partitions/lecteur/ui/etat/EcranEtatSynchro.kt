@@ -22,8 +22,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -49,6 +51,7 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.Navigateur
@@ -60,6 +63,8 @@ import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.noyau.synchro.BilanSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.OutilsJson
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -73,8 +78,8 @@ data class ResumeFichiers(
     /** PDF présents et vérifiés. */
     val presents: Int = 0,
     val octets: Long = 0,
-    /** PDF du périmètre pas encore sur la tablette. */
-    val manquants: Int = 0,
+    /** PDF du périmètre pas encore sur la tablette (null : pas calculé, l'écran n'en dit rien). */
+    val manquants: Int? = 0,
     /** Place libre sur la tablette, en octets (null : inconnue). */
     val placeLibre: Long? = null,
     /** Fichiers en difficulté : message → nombre. */
@@ -96,7 +101,8 @@ data class DonneesEtatSynchro(
     val enScene: Boolean = false,
     /** Le garde-fou des 50 % est levé (§6.3 étape 5) : le bandeau et sa question s'affichent en tête. */
     val gardeFou: Boolean = false,
-    val enAttente: Int = 0,
+    /** Changements pas encore envoyés ; null : ils n'ont pas pu être comptés (l'écran le dit). */
+    val enAttente: Int? = 0,
     /** Changements d'autres comptes : nom affiché → nombre. */
     val enAttenteAutres: List<Pair<String, Int>> = emptyList(),
     val recuesAEnvoyer: Int = 0,
@@ -144,6 +150,10 @@ class ActionsEtat(
  * garde-fou des 50 % (bandeau en tête, [BandeauGardeFou], confirmé par
  * [OrchestrateurSynchro.confirmerRetrait] sous le verrou des synchros), « Libérer de la place » et
  * « Effacer les données de la tablette » (la seule façon de vider la base locale, §12.3 règle 9).
+ *
+ * L'écran attend que tout soit lu et calculé, puis s'affiche d'un coup (§12.9) : il ne dit jamais
+ * d'abord « Tout est envoyé au NAS » alors que des annotations attendent, et ses boutons ne descendent
+ * pas sous le doigt.
  */
 @Composable
 fun EcranEtatSynchro(navigateur: Navigateur) {
@@ -151,34 +161,57 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
     val declencheurs = conteneur.declencheursSynchro
     val orchestrateur = declencheurs.orchestrateur
     val portee = rememberCoroutineScope()
-    val situation = situationSynchro(conteneur)
+    val situationLue = situationSynchro(conteneur)
     val progression by orchestrateur.progression.collectAsStateWithLifecycle()
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
     val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
-    val rejets by remember { conteneur.bibliotheque.rejets() }.collectAsStateWithLifecycle(emptyList())
-    val journal by remember { conteneur.base.journal().fluxDerniers(8) }.collectAsStateWithLifecycle(emptyList())
-    val profils by remember { conteneur.bibliotheque.profils() }.collectAsStateWithLifecycle(emptyList())
-    val setlists by remember { conteneur.bibliotheque.setlists() }.collectAsStateWithLifecycle(emptyList())
-    val fichiers by remember { conteneur.base.fichiers().flux() }.collectAsStateWithLifecycle(emptyList())
+    // null : la base n'a pas encore répondu.
+    val rejetsLus by remember { conteneur.bibliotheque.rejets() }.collectAsStateWithLifecycle(null)
+    val journalLu by remember { conteneur.base.journal().fluxDerniers(8) }.collectAsStateWithLifecycle(null)
+    val profilsLus by remember { conteneur.bibliotheque.profils() }.collectAsStateWithLifecycle(null)
+    val setlistsLues by remember { conteneur.bibliotheque.setlists() }.collectAsStateWithLifecycle(null)
+    val fichiersLus by remember { conteneur.base.fichiers().flux() }.collectAsStateWithLifecycle(null)
     var rafraichir by remember { mutableIntStateOf(0) }
     var confirmation by remember { mutableStateOf<ConfirmationEtat?>(null) }
 
-    // Ce qui se calcule hors du fil principal : la file d'attente, le périmètre, la place libre.
-    val calcule by produceState<Calcule?>(null, situation.etat, situation.dernier, fichiers, rafraichir) {
-        value = runCatching {
-            val attente = orchestrateur.enAttente()
-            val calcul = orchestrateur.calculerPerimetre()
-            withContext(conteneur.io) {
-                Calcule(
-                    attente = attente,
-                    manquants = calcul?.manquants?.size ?: 0,
-                    setlists = calcul?.let { PerimetreLocal(conteneur.base, conteneur.depot).setlistsAVenir(it) }.orEmpty().associate { it.uuid to it.manquants },
-                    placeLibre = runCatching { declencheurs.placeLibre() }.getOrNull(),
-                )
+    // Ce qui se calcule hors du fil principal : la file d'attente, le périmètre, la place libre. Un calcul
+    // commencé va au bout, puis reprend si quelque chose a changé entre-temps : pendant une synchro, où
+    // chaque PDF reçu change la liste, l'écran garde le dernier résultat au lieu de l'attendre sans fin.
+    val declics by rememberUpdatedState(listOf(situationLue?.etat, situationLue?.dernier, fichiersLus, rafraichir))
+    val calcul by produceState<Calcul?>(null, conteneur) {
+        snapshotFlow { declics }.conflate().collect {
+            value = try {
+                val attente = orchestrateur.enAttente()
+                val perimetre = orchestrateur.calculerPerimetre()
+                withContext(conteneur.io) {
+                    Calcul.Fait(
+                        attente = attente,
+                        manquants = perimetre?.manquants?.size ?: 0,
+                        setlists = perimetre?.let { PerimetreLocal(conteneur.base, conteneur.depot).setlistsAVenir(it) }.orEmpty().associate { it.uuid to it.manquants },
+                        placeLibre = runCatching { declencheurs.placeLibre() }.getOrNull(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                conteneur.journal("erreur", "Écran Synchronisation : ce qui attend n'a pas pu être compté (${e.javaClass.simpleName} ${e.message}).")
+                Calcul.Rate
             }
-        }.getOrNull()
+        }
     }
 
+    val situation = situationLue
+    val rejets = rejetsLus
+    val journal = journalLu
+    val profils = profilsLus
+    val setlists = setlistsLues
+    val fichiers = fichiersLus
+    if (situation == null || rejets == null || journal == null || profils == null || setlists == null || fichiers == null || calcul == null) {
+        val titre = stringResource(R.string.etat_titre)
+        EcranAvecBarre(titre = titre, modifier = Modifier.testTag("ecran:$titre"), retour = navigateur::retour) { Chargement() }
+        return
+    }
+    val calcule = calcul as? Calcul.Fait
     val noms = profils.associate { it.uuid to it.nomAffiche }
     val donnees = DonneesEtatSynchro(
         message = MessagesEtat.principal(situation),
@@ -189,11 +222,11 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
         appairee = situation.etat.utilisateur != null && situation.jetonPresent,
         enScene = enScene,
         gardeFou = situation.etat.gardeFou,
-        enAttente = calcule?.attente?.file ?: 0,
+        enAttente = calcule?.attente?.file,
         enAttenteAutres = calcule?.attente?.autres.orEmpty().map { (uuid, n) -> (noms[uuid] ?: "un autre compte") to n },
         recuesAEnvoyer = calcule?.attente?.recues ?: 0,
         rejets = rejets,
-        fichiers = resumer(fichiers, calcule?.manquants ?: 0, calcule?.placeLibre),
+        fichiers = resumer(fichiers, calcule?.manquants, calcule?.placeLibre),
         setlists = calcule?.setlists.orEmpty().mapNotNull { (uuid, manquants) ->
             setlists.firstOrNull { it.uuid == uuid }?.let { SetlistAVenir(uuid, it.titre, it.date, manquants) }
         },
@@ -249,15 +282,20 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
 }
 
 /** Résultats calculés hors du fil principal. */
-private data class Calcule(
-    val attente: OrchestrateurSynchro.EnAttente,
-    val manquants: Int,
-    val setlists: Map<String, Int>,
-    val placeLibre: Long?,
-)
+private sealed interface Calcul {
+    data class Fait(
+        val attente: OrchestrateurSynchro.EnAttente,
+        val manquants: Int,
+        val setlists: Map<String, Int>,
+        val placeLibre: Long?,
+    ) : Calcul
+
+    /** Le calcul a échoué (noté au journal) : l'écran s'affiche, et dit qu'il ne sait pas. */
+    data object Rate : Calcul
+}
 
 /** Résume les lignes `fichier_local` pour l'écran. */
-fun resumer(fichiers: List<FichierLocal>, manquants: Int, placeLibre: Long?): ResumeFichiers {
+fun resumer(fichiers: List<FichierLocal>, manquants: Int?, placeLibre: Long?): ResumeFichiers {
     val presents = fichiers.filter { it.etat == EtatsFichier.PRESENT }
     val difficultes = fichiers
         .filter { it.etat != EtatsFichier.PRESENT && it.etat != EtatsFichier.RETIRE && !it.erreur.isNullOrBlank() }
@@ -320,7 +358,10 @@ fun ContenuEtatSynchro(donnees: DonneesEtatSynchro, confirmation: ConfirmationEt
 
                     // 2. Ce qui attend d'être envoyé
                     Section(stringResource(R.string.etat_section_attente)) {
-                        Text(MessagesEtat.enAttente(d.enAttente), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            d.enAttente?.let { MessagesEtat.enAttente(it) } ?: stringResource(R.string.etat_attente_inconnue),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                         if (d.recuesAEnvoyer > 0) {
                             Text(
                                 if (d.recuesAEnvoyer == 1) stringResource(R.string.etat_recues_une)
@@ -356,11 +397,13 @@ fun ContenuEtatSynchro(donnees: DonneesEtatSynchro, confirmation: ConfirmationEt
                             stringResource(R.string.etat_fichiers_presents, Formats.nombre(f.presents, "partition"), Formats.taille(f.octets)),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        Text(
-                            if (f.manquants == 0) stringResource(R.string.etat_fichiers_complets)
-                            else pluralStringResource(R.plurals.etat_fichiers_manquants, f.manquants, f.manquants),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        if (f.manquants != null) {
+                            Text(
+                                if (f.manquants == 0) stringResource(R.string.etat_fichiers_complets)
+                                else pluralStringResource(R.plurals.etat_fichiers_manquants, f.manquants, f.manquants),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                        }
                         f.placeLibre?.let { Text(stringResource(R.string.etat_place_libre, Formats.taille(it)), style = MaterialTheme.typography.bodyLarge) }
                         f.difficultes.forEach { (texte, n) ->
                             BandeauInfo(pluralStringResource(R.plurals.etat_fichiers_difficulte, n, n, texte), ton = TonBandeau.ATTENTION)

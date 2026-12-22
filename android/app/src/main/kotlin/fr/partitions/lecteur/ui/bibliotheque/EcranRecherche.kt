@@ -105,7 +105,8 @@ fun EcranRecherche(navigateur: Navigateur) {
     val catalogue by remember(source) { source.catalogue() }.collectAsState(initial = null)
     val oeuvres = catalogue?.oeuvres
     val parties = catalogue?.parties.orEmpty()
-    val recues by remember(source) { source.recues() }.collectAsState(initial = emptyList())
+    // null : pas encore lues ; de retour sur une recherche, jamais « Rien ne correspond » à tort (§12.9).
+    val recuesLues by remember(source) { source.recues() }.collectAsState(initial = null)
     var texte by rememberSaveable { mutableStateOf("") }
     val maintenant = remember { conteneur.horloges.maintenant() }
     val focus = remember { FocusRequester() }
@@ -117,8 +118,9 @@ fun EcranRecherche(navigateur: Navigateur) {
         Column(Modifier.fillMaxSize()) {
             ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
             val liste = oeuvres
+            val recues = recuesLues
             when {
-                liste == null -> Chargement()
+                liste == null || recues == null -> Chargement()
                 texte.isBlank() -> EcranVide(
                     titre = stringResource(R.string.bibliotheque_recherche_vide_titre),
                     message = stringResource(R.string.bibliotheque_recherche_vide_message),
