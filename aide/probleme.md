@@ -77,7 +77,7 @@ du serveur** : le « worker » (le programme qui analyse les imports) doit avoir
 récemment. Sinon, redémarrez Partitions :
 
 1. Dans DSM, ouvrez **Container Manager**, puis **Projet** : sélectionnez **partitions**, puis
-   **Action** et **Redémarrer**.
+   **Action** et **Redémarrer** (ou **Démarrer**, s'il est arrêté).
 2. Attendez deux minutes, puis rouvrez Partitions : l'import reprend tout seul.
 
 > N'utilisez jamais **Supprimer** ni **Nettoyer** sur ce projet : **Redémarrer** suffit.

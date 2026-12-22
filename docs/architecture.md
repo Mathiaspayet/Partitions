@@ -2165,9 +2165,9 @@ validation n'écrit pendant la vérification, donc pas de faux positif.
 `donnees/` (base SQLite, sur le disque local, jamais sur un partage réseau) et `sauvegardes/`.
 
 **Un projet de Container Manager.** Les deux conteneurs forment un seul projet, `partitions`, visible
-dans l'onglet Projet de Container Manager (démarrer, arrêter, journaux ensemble). Un projet lancé en
-ligne de commande n'est pas inscrit dans cet onglet (rapporté par des utilisateurs, pas par l'aide de
-Synology) : la tâche planifiée **écrit donc les fichiers sans rien démarrer**, puis le projet est créé
+dans l'onglet Projet de Container Manager (démarrer et arrêter ensemble ; les deux conteneurs, avec leurs
+journaux, au même endroit). Un projet lancé en ligne de commande n'est pas inscrit dans cet onglet
+(rapporté par des utilisateurs, pas par l'aide de Synology) : la tâche planifiée **écrit donc les fichiers sans rien démarrer**, puis le projet est créé
 dans Container Manager (nom `partitions`, chemin `docker/partitions`, `docker-compose.yml` déjà présent,
 sans portail Web Station), ce qui démarre les conteneurs. Le nom est le même des deux côtés
 (`NOM_DU_PROJET`, écrit en `name:` dans le fichier) : les commandes `docker compose` lancées ensuite par
@@ -2178,6 +2178,19 @@ une tâche dans `/volume1/docker/partitions` agissent sur ce projet. Trois cas :
 | Première installation | la création du projet dans Container Manager (guide, 5d) |
 | Adresse ou dossier partagé changé | la tâche, terminée par `--appliquer && docker compose up -d` (guide, 5f) : les conteneurs sont recréés ; le « Redémarrer » du projet garderait les anciens réglages |
 | Restauration, panne de disque | la ligne de restauration (§10.3) |
+
+Ce que DSM fait d'un projet, observé sur DSM 7.4.1 par les tests d'un outil tiers
+([emberstack/terraform-provider-synology](https://github.com/emberstack/terraform-provider-synology),
+`design/architecture.md`, « Container Manager »), jamais encore sur le NAS visé (DS1522+) :
+
+- créer un projet dans un dossier qui a déjà un `docker-compose.yml` garde ce fichier et son contenu ;
+- DSM lit, comme Docker, le premier de `compose.yaml`, `compose.yml`, `docker-compose.yml` : un
+  `compose.yaml` oublié dans le dossier ferait ignorer nos réglages sans un mot. `preparer-installation`
+  le refuse donc avant d'écrire (`verifier_seul_fichier_de_projet`), sans le supprimer ni le renommer ;
+- un nom de projet avec des majuscules est refusé, ainsi qu'un second projet dans le même dossier : un
+  projet mal nommé doit être supprimé puis recréé (guide, 5d) ;
+- « Supprimer » enlève le projet, ses conteneurs et leurs images, et laisse le dossier. L'aide de Synology
+  dit « les conteneurs et les données » : le guide continue donc à le déconseiller.
 
 Commande du Planificateur de tâches (utilisateur root), à blanc puis réelle (avec `--appliquer`) :
 
@@ -2190,8 +2203,8 @@ triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que le
 (NFC/NFD acceptés) ; la commande ne montre que `/volume1` : un dossier (bibliothèque ou partage) d'un
 autre volume (`/volume2`, `/volumeUSB1`…) non monté sous `/hote` est refusé avec la ligne exacte à
 ajouter à la commande (« -v /volumeN:/hote/volumeN:ro » juste après celle de `/volume1`,
-`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
-(`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
+`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse
+une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé (`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
 bibliothèque ou dans le dossier de l'appli (un partage absent d'un volume montré n'est qu'une
 remarque) ; refuse les
 chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les

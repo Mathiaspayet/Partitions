@@ -224,7 +224,7 @@ L'installation se fait en deux temps :
 - un **projet** dans **Container Manager** démarre l'appli à partir de ces fichiers (5d).
 
 Partitions, ce sont deux conteneurs qui vont ensemble. Le projet les regroupe : on les démarre et on les
-arrête d'un seul geste, et on retrouve leurs journaux au même endroit.
+arrête d'un seul geste, et on les retrouve tous les deux, avec leurs journaux, au même endroit.
 
 ### 5a. Créer la tâche
 
@@ -308,28 +308,42 @@ mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker
    retrouveraient pas le projet.
 3. **Chemin** : choisissez le dossier **existant** `docker/partitions` (`docker`, puis `partitions`). Ne
    créez pas de nouveau dossier.
-4. Container Manager voit qu'un `docker-compose.yml` est déjà dans ce dossier et propose de
-   **l'utiliser** : acceptez. Son texte s'affiche dans la fenêtre : n'y changez rien. Ne chargez pas
-   d'autre fichier et n'en créez pas un nouveau. Si la fenêtre reste vide, le dossier choisi n'est sans
-   doute pas le bon : revenez au point 3.
+4. Dès que le dossier est choisi, un message dit qu'un `docker-compose.yml` s'y trouve déjà et propose
+   de **l'utiliser** : acceptez (**OK** ou **Oui**). Son texte s'affiche dans la fenêtre : n'y changez
+   rien. Dans **Source**, vous n'avez rien à charger ni à créer. Si aucun message n'apparaît et que la
+   fenêtre reste vide, le dossier choisi n'est sans doute pas le bon : revenez au point 3.
 5. **Suivant**. L'écran sur le **portail Web** (**Web Station**) ne sert pas ici : ne cochez rien, puis
    **Suivant**. L'adresse de l'appli se règle à l'étape 7.
 6. Le dernier écran résume le projet. Si une case propose de **démarrer le projet** une fois créé,
    laissez-la cochée. Puis **Terminé**.
-7. Une fenêtre montre le démarrage, ligne par ligne. Attendez la fin, puis fermez-la.
+7. Une fenêtre montre le démarrage, ligne par ligne. Attendez la fin (la dernière ligne est
+   « Exit Code: 0 » quand tout s'est bien passé), puis fermez-la.
 8. Vérifiez : dans **Projet**, `partitions` est « En cours d'exécution » (pastille verte). Ouvrez-le
    (double-clic, ou **Action**, puis **Détails**) : il contient deux conteneurs, `partitions-app` (le
    site) et `partitions-worker` (le travail de fond : imports, sauvegardes, vérifications). Leur état
    passe à « Sain » au bout de deux ou trois minutes.
 
-Si le projet est créé mais arrêté : sélectionnez-le, puis **Action**, puis **Construire** (si elle est
-proposée), puis **Démarrer**.
+**Si quelque chose ne va pas**
 
-Si Container Manager refuse parce que le nom `partitions-app` ou `partitions-worker` est déjà pris (les
-conteneurs ont déjà été démarrés autrement) : dans **Conteneur**, arrêtez puis supprimez ces deux
-conteneurs, et eux seulement. Puis, dans **Projet**, faites **Construire** et **Démarrer** sur
-`partitions` (ou recréez-le s'il n'est pas dans la liste). Rien n'est perdu : la base, les sauvegardes et
-les partitions sont dans des dossiers du NAS, pas dans les conteneurs.
+- **Le projet est créé, mais arrêté ou en erreur** : sélectionnez-le, puis **Action**, puis
+  **Construire** (cette action démarre aussi l'appli, selon les versions), puis **Démarrer** s'il est
+  toujours arrêté. Si la fenêtre finit encore par une erreur, copiez son texte et transmettez-le à Claude.
+- **Container Manager dit que le nom `partitions-app` ou `partitions-worker` est déjà pris** (« already
+  in use » : les conteneurs ont déjà été démarrés autrement) : dans **Conteneur**, arrêtez puis supprimez
+  ces deux conteneurs, et eux seulement. Puis, dans **Projet**, faites **Construire** sur `partitions` (ou
+  créez-le s'il n'est pas dans la liste). Rien n'est perdu : la base, les sauvegardes et les partitions
+  sont dans des dossiers du NAS, pas dans les conteneurs.
+- **Vous avez donné un autre nom que `partitions` au projet** : corrigez-le tout de suite. Un projet ne se
+  renomme pas, et DSM n'accepte pas deux projets dans le même dossier : il faut l'enlever, puis le
+  recréer.
+  1. Sélectionnez le projet mal nommé, puis **Action**, puis **Arrêter**.
+  2. Seulement si vous avez déjà créé un compte ou importé des partitions : dans File Station, copiez
+     d'abord les dossiers `donnees` et `sauvegardes` de `docker/partitions` ailleurs, par précaution.
+  3. **Action**, puis **Supprimer** (c'est le seul cas où ce guide vous le demande).
+  4. Dans File Station, vérifiez que `docker/partitions` contient toujours `docker-compose.yml`. Sinon,
+     relancez la tâche de l'étape 5c. Si vous aviez copié `donnees` et `sauvegardes` et qu'ils ont
+     disparu, remettez-les à leur place.
+  5. Reprenez au point 1 ci-dessus, avec le bon nom.
 
 C'est fini pour l'installation. Gardez la tâche planifiée (désactivée) : elle ne sert plus qu'à changer
 un réglage (5f).
@@ -342,9 +356,13 @@ Tout se passe dans **Container Manager**, puis **Projet** : sélectionnez `parti
   projet arrêté à la main le reste, même après l'extinction du NAS la nuit : pensez à le démarrer.
 - **Détails** : les deux conteneurs et la mémoire qu'ils utilisent. Pour lire un **journal**, ouvrez
   l'un des conteneurs, puis son onglet **Journal** (on y arrive aussi par **Conteneur**).
-- N'utilisez jamais **Supprimer** sur ce projet : d'après l'aide de Synology, cette action supprime les
+- N'utilisez jamais **Supprimer** sur ce projet : l'aide de Synology dit que cette action supprime les
   conteneurs **et les données** du projet, et c'est dans son dossier que sont la base et ses sauvegardes.
   **Nettoyer** est à éviter aussi : il supprime les conteneurs, qu'il faudrait ensuite reconstruire.
+- Si vous l'avez fait par erreur : dans File Station, regardez si `docker/partitions` contient toujours
+  `donnees` et `sauvegardes`. Si oui, rien n'est perdu : après **Nettoyer**, faites **Action**, puis
+  **Construire** ; après **Supprimer**, recréez le projet (5d ; s'il manque `docker-compose.yml`, relancez
+  d'abord la tâche d'installation). Sinon, suivez « Après une panne de disque », plus bas.
 - Ne modifiez pas le fichier dans **Configurations YAML** : la tâche planifiée le récrit. Pour changer un
   réglage, voir 5f.
 - Les **mises à jour** ne passent pas par là : elles arrivent toutes seules (voir « Les mises à jour »).
@@ -629,9 +647,13 @@ aide beaucoup), et transmettez-le à Claude.
   (ou `partitions-app`), puis **Détails**, onglet **Journal**. On y arrive aussi par **Projet**, puis
   `partitions`, qui montre les deux.
 - **Redémarrer Partitions** : **Container Manager**, puis **Projet** : sélectionnez `partitions`, puis
-  **Action**, puis **Redémarrer**. L'appli revient en deux minutes environ, rien ne se perd.
+  **Action**, puis **Redémarrer** (ou **Démarrer**, s'il est arrêté). L'appli revient en deux minutes
+  environ, rien ne se perd.
 - **`partitions` n'est pas dans l'onglet Projet**, alors que l'appli marche : les conteneurs ont été
   démarrés par une commande et non par Container Manager. Créez le projet comme à l'étape 5d.
+- **« already in use »** dans `installation.log` ou `restauration.log`, à propos de `partitions-app` ou de
+  `partitions-worker` : le projet a sans doute été créé sous un autre nom que `partitions`. Voir « Si
+  quelque chose ne va pas », à la fin de l'étape 5d.
 - **« Le worker ne donne plus signe de vie »** (ou **« Le worker n'a encore jamais donné signe de
   vie »**) sur la page État : il redémarre peut-être après une mise à jour. Attendez deux minutes,
   puis rechargez la page. Sinon, redémarrez Partitions (ci-dessus).
@@ -752,7 +774,8 @@ pas de compte** : l'appli partirait d'une base vide.
 6. Connectez-vous avec votre compte habituel : œuvres, setlists et réglages sont revenus.
 7. **Maintenant seulement**, retrouvez le projet : **Container Manager**, puis **Projet**. Si `partitions`
    n'y est plus (il a disparu avec la panne), recréez-le comme à l'étape 5d. Il reprend les conteneurs
-   que la restauration vient de démarrer, avec la base restaurée.
+   que la restauration vient de démarrer, avec la base restaurée. S'il y est encore, mais arrêté ou en
+   erreur : **Action**, puis **Construire**.
 
 Les tablettes n'ont rien à faire : à leur synchronisation suivante, elles renvoient d'elles-mêmes ce
 que la sauvegarde n'avait pas encore (annotations, changements de la veille), sans rien effacer. Une
@@ -761,9 +784,9 @@ annotation faite sur le lecteur web après la sauvegarde) : elles reviennent au 
 l'**Historique** le note.
 
 Si les conteneurs ont démarré avant la restauration (projet créé trop tôt, étape 3 faite avec
-` && docker compose up -d`, ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base est vide alors que des
-sauvegardes ont du contenu. Elle ne sauvegarde pas cette base vide et garde l'ancien
-`index-bibliotheque.csv`. Reprenez simplement à l'étape 4.
+` && docker compose up -d`, ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base
+est vide alors que des sauvegardes ont du contenu. Elle ne sauvegarde pas cette base vide et garde
+l'ancien `index-bibliotheque.csv`. Reprenez simplement à l'étape 4.
 
 ## Les mises à jour
 
@@ -772,10 +795,9 @@ nouvelle version (dont une installation complète sur un « faux NAS »), constr
 signée avec votre clé, l'essaie sur un émulateur, publie l'image, et le **Watchtower partagé** du NAS
 l'installe en 5 minutes environ. Si un test échoue (croix rouge dans l'onglet **Actions**), rien n'est
 publié : le NAS et les tablettes gardent la version d'avant ; relancez ou transmettez à Claude comme
-à l'étape 2a. C'est le
-même Watchtower que pour vos autres applis (celui de la gestion locative) : les deux conteneurs du
-projet `partitions` portent son étiquette, et restent dans le projet après une mise à jour. **Ne créez jamais un second Watchtower** : deux Watchtower se
-disputeraient les mêmes conteneurs.
+à l'étape 2a. C'est le même Watchtower que pour vos autres applis (celui de la gestion locative) : les
+deux conteneurs du projet `partitions` portent son étiquette, et restent dans le projet après une mise à
+jour. **Ne créez jamais un second Watchtower** : deux Watchtower se disputeraient les mêmes conteneurs.
 
 Pendant une mise à jour, le worker ne prend plus de nouvelle tâche ; une tâche interrompue reprend
 toute seule au redémarrage, rien ne se perd. Les tablettes téléchargent la nouvelle version de l'appli

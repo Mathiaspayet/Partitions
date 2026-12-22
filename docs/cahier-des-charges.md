@@ -169,7 +169,7 @@ qu'elle ferait, puis l'accord explicite.
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| E1 | Installation | Une commande unique dans le Planificateur de tâches, à blanc d'abord, puis pour de vrai. Elle refuse une bibliothèque à la racine d'un dossier partagé. |
+| E1 | Installation | Une commande unique dans le Planificateur de tâches, à blanc d'abord, puis pour de vrai : elle écrit les fichiers. Puis un projet `partitions` créé dans Container Manager à partir de ces fichiers, qui démarre les deux conteneurs ensemble. La commande refuse une bibliothèque à la racine d'un dossier partagé. |
 | E2 | Mises à jour | Automatiques par le Watchtower partagé ; l'image contient aussi la dernière version de l'appli Android, toujours signée avec la même clé. |
 | E3 | Sauvegardes | Chaque jour (dans la journée, rattrapée au démarrage) : copie cohérente de la base dans `sauvegardes/`, vérifiée (intégrité, nombre de lignes), 14 jours gardés. Hyper Backup sauvegarde le dossier de la bibliothèque et `docker/partitions` **sans** `donnees/` (la base vivante), planifié entre 9 h et 19 h. Restauration par une commande du Planificateur, donnée par la page Sauvegardes. |
 | E4 | Vérification | Chaque jour : chaque fichier de la base existe et a la bonne empreinte ; un fichier déplacé est retrouvé ; un fichier manquant ou altéré est signalé. |
