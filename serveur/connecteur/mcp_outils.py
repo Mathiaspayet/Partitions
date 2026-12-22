@@ -1397,7 +1397,7 @@ def _probleme_validation(imp):
     "proposition enregistrée. Seulement après l'accord explicite de la personne. Au-delà d'un import, le premier "
     "appel ne fait rien et répond ce qu'il ferait (a_confirmer) : le montrer à la personne, puis rappeler avec "
     "confirmer=true seulement après son accord explicite. Le rangement est fait par le worker en quelques "
-    "secondes : relire ensuite lister_imports ou voir_import. Un refus parce qu'un autre fichier "
+    "secondes : relire ensuite lister_imports ou voir_import. « a_choisir », ou un refus parce qu'un autre fichier "
     "contient la même partie : relire voir_import, demander à la personne (nouvelle version, ou une partie de plus), "
     "enregistrer sa réponse avec corriger_import, puis valider.",
     {
@@ -1408,6 +1408,8 @@ def _probleme_validation(imp):
 )
 def valider_imports(utilisateur, uuids, confirmer=False):
     from importation import services
+
+    from . import apercu
 
     if not uuids:
         raise ErreurOutil("Donner au moins un uuid d'import.")
@@ -1429,7 +1431,7 @@ def valider_imports(utilisateur, uuids, confirmer=False):
                 "Montrer ce résumé à la personne. Après son accord explicite seulement, rappeler valider_imports "
                 "avec les mêmes uuids et confirmer=true."
             ),
-            "imports": [lectures.ce_que_ferait(imp) for imp in prets],
+            **apercu.du_lot(prets),
             "refuses": refuses,
         }
     lances = []
