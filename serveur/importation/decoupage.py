@@ -11,20 +11,27 @@ juste dans au moins 98 % des cas. Dans le doute, la confiance baisse : la person
 L'extraction des pages à la validation (pypdf, sans ré-encodage) est faite par
 importation/services.py (§3.5).
 """
-import re
-from pathlib import PurePath
-
-from rapidfuzz import fuzz
-
 from bibliotheque.normalisation import normaliser
 
 from . import proposition
 from .etiquettes import lire_etiquette, normaliser_pupitre
+from .titres import (
+    comparer_titres,
+    lire_nom_de_fichier,
+    reparer_titre,
+    titre_dans_l_entete,
+    titre_du_fichier,
+    titres_pareils,
+)
 
 SEUIL_COUPURE = 0.5
 DISTANCE_COPIE = 5  # bits de différence au plus entre deux vignettes « identiques » (§5.6.5, point 7)
 TYPES_AVEC_PORTEES = ("partie", "lead_sheet", "tablature")
 TYPES_SANS_PORTEE = ("grille", "paroles")
+# Plafonds de confiance, sous le seuil de la validation en masse (0,9) : la personne regarde.
+PLAFOND_DOUTE = 0.85  # le nom du fichier s'écarte de ce qui est lu (titre à une lettre près, pupitre)
+PLAFOND_CONTRADICTION = 0.6  # il nomme un autre instrument, ou une autre ligne de l'en-tête comme titre
+PLAFOND_DEUX_PARTIES = 0.5  # deux parties l'une sous l'autre sur la même page
 
 # ---------------------------------------------------------------------------------------------
 # Petits outils
@@ -38,45 +45,11 @@ def distance_empreintes(a, b):
     return bin(int(a, 16) ^ int(b, 16)).count("1")
 
 
-_MOTS_DE_SUITE = {"suite", "cont", "continued", "fortsetzung", "seguito", "continuacion"}
-
-
-def _titre_sans_suite(titre):
-    """« Summer Nights (suite) » -> « summer nights »."""
-    mots = normaliser(titre or "").split()
-    while mots and mots[-1] in _MOTS_DE_SUITE:
-        mots.pop()
-    return " ".join(mots)
-
-
-def titres_pareils(a, b):
-    """
-    Deux titres lus sont le même (à une erreur d'OCR près, « (suite) » ignoré). Deux titres qui ne
-    diffèrent que par leurs numéros (« Danse hongroise n° 5 » et « n° 6 ») sont deux œuvres.
-    """
-    a, b = _titre_sans_suite(a), _titre_sans_suite(b)
-    if not a or not b:
-        return False
-    if a == b:
-        return True
-    numeros_a, numeros_b = re.findall(r"\d+", a), re.findall(r"\d+", b)
-    if numeros_a and numeros_b and numeros_a != numeros_b:
-        return False
-    return fuzz.ratio(a, b) >= 85
-
-
 def _cle_etiquette(etiquette):
     if not etiquette:
         return None
     return (etiquette.get("nom") or etiquette.get("instrument"), etiquette.get("transposition") or "",
             normaliser_pupitre(etiquette.get("pupitre") or ""))
-
-
-def _titre_du_fichier(nom_fichier):
-    """« Marche_des_volontaires-clarinette.pdf » -> « Marche des volontaires clarinette »."""
-    racine = PurePath(nom_fichier or "").stem
-    racine = re.sub(r"[_\-.]+", " ", racine).strip()
-    return racine[:1].upper() + racine[1:] if racine else ""
 
 
 def _genre(page):
@@ -119,13 +92,14 @@ def proposer(analyse, nom_fichier, *, oeuvres_connues=None):
             signets.setdefault(signet["page"], signet.get("titre") or "")
 
     bruts = _segments_bruts(pages, signets)
-    etiquette_fichier = lire_etiquette(_titre_du_fichier(nom_fichier))
+    fichier = lire_nom_de_fichier(nom_fichier)
     segments = []
     for brut in bruts:
-        segments.append(_completer_segment(brut, pages, etiquette_fichier))
+        segments.append(_completer_segment(brut, pages, fichier["etiquette"]))
     _marquer_copies(segments, pages)
     oeuvres = _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues)
     _confiances(segments, bruts, pages)
+    _confronter_au_fichier(segments, oeuvres, pages, fichier)
 
     for segment, oeuvre in ((s, next(o for o in oeuvres if o["cle"] == s["oeuvre"])) for s in segments):
         segment["remplace"] = proposition.partie_remplacee(oeuvre["existante"], segment) \
@@ -216,8 +190,16 @@ def _completer_segment(brut, pages, etiquette_fichier):
     if genre == "conducteur" or genre in TYPES_SANS_PORTEE:
         # Conducteur : tous les instruments ; grille et paroles : pour tout le groupe.
         return segment
-    etiquette = choisir_etiquette([pages[i].get("instrument") for i in range(brut["debut"], brut["fin"] + 1)])
-    origine = "page" if etiquette and pages[brut["debut"]].get("instrument") else "suite"
+    seconde = pages[brut["debut"]].get("seconde_partie")
+    if seconde and _meme_instrument(etiquette_fichier, seconde) \
+            and not _meme_instrument(etiquette_fichier, pages[brut["debut"]].get("instrument")):
+        # Deux parties sur la page, et le nom du fichier désigne celle du bas.
+        etiquette, origine = seconde, "page"
+        if not titres_pareils(seconde.get("titre"), brut.get("titre")):
+            brut["titre"] = seconde.get("titre") or brut.get("titre")
+    else:
+        etiquette = choisir_etiquette([pages[i].get("instrument") for i in range(brut["debut"], brut["fin"] + 1)])
+        origine = "page" if etiquette and pages[brut["debut"]].get("instrument") else "suite"
     if etiquette is None and etiquette_fichier is not None and genre in TYPES_AVEC_PORTEES:
         etiquette = {"nom": etiquette_fichier["instrument"], "transposition": etiquette_fichier["transposition"],
                      "pupitre": etiquette_fichier["pupitre"], "cle": etiquette_fichier["cle"],
@@ -231,6 +213,14 @@ def _completer_segment(brut, pages, etiquette_fichier):
         })
         brut["confiance_etiquette"] = etiquette.get("confiance", 0.0)
     return segment
+
+
+def _meme_instrument(etiquette_fichier, etiquette_page):
+    """L'étiquette du nom de fichier est-elle celle d'une page (pupitre comparé s'il est écrit des deux côtés) ?"""
+    if not etiquette_fichier or not etiquette_page or etiquette_fichier["instrument"] != etiquette_page.get("nom"):
+        return False
+    pupitres = {etiquette_fichier["pupitre"], normaliser_pupitre(etiquette_page.get("pupitre") or "")} - {""}
+    return len(pupitres) < 2
 
 
 def choisir_etiquette(etiquettes):
@@ -321,14 +311,16 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
                 continue
             source = "fichier"
             if not titre:
-                titre = _titre_du_fichier(nom_fichier)
+                titre = titre_du_fichier(nom_fichier)
             else:
                 source = (page_titre or {}).get("source_texte") or "signet"
+                titre = reparer_titre(titre, _temoins_du_titre(titre, pages, nom_fichier))
             compositeur = (page_titre or {}).get("compositeur") or ""
             arrangeur = (page_titre or {}).get("arrangeur") or ""
+            parolier = (page_titre or {}).get("parolier") or ""
             courante = {
                 "cle": f"o{len(oeuvres) + 1}", "existante": None, "titre": titre, "sous_titre": "",
-                "compositeur": compositeur, "arrangeur": arrangeur, "parolier": "", "genre": "", "tonalite": "",
+                "compositeur": compositeur, "arrangeur": arrangeur, "parolier": parolier, "genre": "", "tonalite": "",
                 "annee": None, "editeur": "",
                 "confiance": {"titre": 0.0, "compositeur": 0.8 if compositeur else 0.0},
                 "candidats": [],
@@ -351,18 +343,28 @@ def _oeuvres(segments, bruts, pages, signets, nom_fichier, oeuvres_connues):
     if not oeuvres:
         # Aucune page de musique : une œuvre vide (la personne choisira quoi garder).
         oeuvres.append({
-            "cle": "o1", "existante": None, "titre": _titre_du_fichier(nom_fichier), "sous_titre": "",
+            "cle": "o1", "existante": None, "titre": titre_du_fichier(nom_fichier), "sous_titre": "",
             "compositeur": "", "arrangeur": "", "parolier": "", "genre": "", "tonalite": "", "annee": None,
             "editeur": "", "confiance": {"titre": 0.4, "compositeur": 0.0}, "candidats": [],
         })
     return oeuvres
 
 
+def _temoins_du_titre(titre, pages, nom_fichier):
+    """
+    Autres écritures du titre, pour en réparer les espaces : le nom du fichier, puis les lectures des
+    pages, la plus fréquente d'abord.
+    """
+    lus = [page["titre"] for page in pages if page.get("titre") and titres_pareils(page["titre"], titre)]
+    return [lire_nom_de_fichier(nom_fichier)["titre"], *sorted(dict.fromkeys(lus), key=lambda t: -lus.count(t))]
+
+
 def _completer_oeuvre(oeuvre, page_titre):
-    """Complète le compositeur et l'arrangeur d'une œuvre avec ce qu'une autre page a lu."""
+    """Complète le compositeur, le parolier et l'arrangeur d'une œuvre avec ce qu'une autre page a lu."""
     if page_titre:
         oeuvre["compositeur"] = oeuvre["compositeur"] or page_titre.get("compositeur") or ""
         oeuvre["arrangeur"] = oeuvre["arrangeur"] or page_titre.get("arrangeur") or ""
+        oeuvre["parolier"] = oeuvre["parolier"] or page_titre.get("parolier") or ""
         if oeuvre["compositeur"]:
             oeuvre["confiance"]["compositeur"] = max(oeuvre["confiance"].get("compositeur", 0.0), 0.8)
 
@@ -432,6 +434,8 @@ def _confiances(segments, bruts, pages):
                 fin = min(fin, 0.85)  # pupitre lu sur une page seulement : à vérifier d'un coup d'œil
             else:
                 fin = min(fin, 0.6)  # une page du segment porte une autre étiquette
+        if any(pages[i].get("seconde_partie") for i in range(segment["debut"], segment["fin"] + 1)):
+            fin = min(fin, PLAFOND_DEUX_PARTIES)
         if segment["type"] == "conducteur":
             lecture = 0.95
         elif segment["type"] in TYPES_SANS_PORTEE:
@@ -447,3 +451,36 @@ def _confiances(segments, bruts, pages):
             if brut.get("origine_etiquette") == "suite":
                 lecture *= 0.85
         segment["confiance"] = round(max(0.0, min(lecture, debut, fin)), 3)
+
+
+def _confronter_au_fichier(segments, oeuvres, pages, fichier):
+    """
+    Le nom du fichier contredit ce qui est lu : la confiance passe sous le seuil de la validation en masse,
+    sans rien changer à la proposition. Un nom qui ne dit rien (« scan001 ») ne compte pas ; un fichier de
+    plusieurs œuvres ou de plusieurs instruments non plus, son nom ne parle pas de chacune.
+    """
+    if len(oeuvres) != 1 or not segments:
+        return
+    oeuvre, etiquette = oeuvres[0], fichier["etiquette"]
+    plafond = 1.0
+    if oeuvre["confiance"]["titre"] >= 0.8:  # lu sur une page ou dans un signet, pas repris du nom de fichier
+        verdict = comparer_titres(oeuvre["titre"], fichier["titre"])
+        ailleurs = verdict == "autre" and any(titre_dans_l_entete(fichier["titre"], page.get("entete")) for page in pages)
+        if ailleurs:
+            plafond = PLAFOND_CONTRADICTION
+        elif verdict == "voisin" or (verdict == "autre" and etiquette):
+            plafond = PLAFOND_DOUTE
+        if plafond < 1.0:
+            oeuvre["confiance"]["titre"] = min(oeuvre["confiance"]["titre"], plafond)
+    instruments = {(s["instrument"], s["transposition"], s["pupitre"]) for s in segments}
+    if etiquette and not etiquette["approche"] and len(instruments) == 1:
+        nom, transposition, pupitre = instruments.pop()
+        # « Baryton » dit moins que « Saxophone baryton », pas autre chose.
+        if nom and not set(normaliser(etiquette["instrument"]).split()) <= set(normaliser(nom).split()):
+            plafond = min(plafond, PLAFOND_CONTRADICTION)
+        elif nom == etiquette["instrument"] and (
+                (etiquette["pupitre"] and etiquette["pupitre"] != pupitre)
+                or (etiquette["tonalite_ecrite"] and etiquette["transposition"] != transposition)):
+            plafond = min(plafond, PLAFOND_DOUTE)
+    for segment in segments:
+        segment["confiance"] = min(segment["confiance"], plafond)
