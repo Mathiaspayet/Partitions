@@ -43,9 +43,16 @@ from scipy import ndimage
 from bibliotheque.normalisation import normaliser
 
 from . import ocr
-from .credits import est_mention_legale, est_un_groupe, lire_credit, nettoyer_noms, ressemble_a_un_nom
+from .credits import (
+    est_mention_legale,
+    est_une_formation,
+    est_un_groupe,
+    lire_credit,
+    nettoyer_noms,
+    ressemble_a_un_nom,
+)
 from .etiquettes import corriger_alterations, lire_etiquette
-from .titres import titres_pareils
+from .titres import titres_identiques, titres_pareils
 
 VERSION = 1
 PPP_ANALYSE = 150
@@ -57,7 +64,9 @@ LONGUEUR_TEXTE_MAX = 4000
 SEUIL_RETRAIT = 0.03  # retrait du premier système (fraction de la largeur) qui signale un début (§5.6.5)
 CONFIANCE_TITRE_OCR = 0.75  # confiance d'OCR minimale d'un bloc pour en faire un titre
 SCORE_DE_SUITE = 0.2  # score de début le plus haut d'une page numérotée 2, 3… sous un en-tête courant
+SCORE_DE_SUITE_DOUTEUSE = 0.4  # le même, quand le titre n'est que voisin : pas de coupure, mais à vérifier
 TAILLE_FILIGRANE = 8  # points : taille maximale d'un texte de licence imprimé par-dessus la page
+PART_FILIGRANE = {False: 0.5, True: 0.3}  # sa longueur minimale, en part de la page ; sur_image en second
 ECART_NUMERO_PAGE = 0.05  # un numéro de page est à moins de 5 % de la page du haut de l'en-tête
 HAUTEUR_DU_MILIEU = 0.15  # hauteur lue au plus, en fraction de la page, pour l'en-tête d'une seconde partie
 ECART_DANS_UN_MOT = 0.12  # en cadratins : au-delà, un saut de ligne de PDFium sépare vraiment deux mots
@@ -1035,37 +1044,78 @@ def _est_tempo(texte):
     return bool(mots) and all(m in TEMPOS for m in mots)
 
 
+_SECTIONS = MOTS_SECTION | TEMPOS | {
+    "trio", "finale", "final", "fine", "fin", "minore", "maggiore", "mineur", "majeur", "grandioso", "stretto", "cadenza",
+    "cadence", "interlude", "reprise", "variation", "var", "theme", "tema", "strain", "episode", "segue", "da", "capo", "dc",
+    "ds", "al", "i", "ii", "iii", "iv", "v", "vi",
+}
+
+
+def _est_une_section(texte):
+    """« TRIO », « Trio II », « Andante » : le titre d'un passage de la même partie."""
+    mots = [m for m in normaliser(texte).split() if not m.isdigit()]
+    return all(m in _SECTIONS for m in mots)
+
+
+# Mots qui complètent une étiquette sans rien changer à l'instrument (« Cor en Fa 1 - Partie principale »).
+# Pas d'article : « Le Carillon », « Les Trompettes de la nuit » sont des titres.
+_COMPLEMENTS = {
+    "partie", "parties", "part", "parts", "stimme", "parte", "parti", "voce", "voix", "pupitre", "no", "nr", "n",
+    "principal", "principale", "solo", "soli", "soliste", "tutti", "tous", "ad", "lib", "libitum", "facultatif",
+    "facultative", "optional", "optionnel", "optionnelle", "opt", "divisi", "div", "obligato", "lead",
+}
+
+
+def _mots_de_trop(lu):
+    """Mots d'une étiquette lue qui n'ont rien à y faire."""
+    return [m for m in lu["reste"].split() if m not in _COMPLEMENTS]
+
+
 def _etiquette_nette(lu):
     """Une étiquette lue presque sans reste (pour ne pas prendre « Concerto pour trompette » pour un titre)."""
-    return lu is not None and lu["confiance"] >= 0.6 and len(lu["reste"].split()) <= 1
+    return lu is not None and lu["confiance"] >= 0.6 and (len(lu["reste"].split()) <= 1 or not _mots_de_trop(lu))
 
 
 def _est_une_etiquette(texte):
     lu = lire_etiquette(texte)
-    return _etiquette_nette(lu) and not lu["reste"]
+    return _etiquette_nette(lu) and not _mots_de_trop(lu)
 
 
 _RE_MORCEAUX = re.compile(r"\s+[-–—•·]\s+|\s*\|\s*")
-_RE_NUMERO_FINAL = re.compile(r"^(.*[^\W\d_].*?)\s*[-–—|]\s*(\d{1,3})\s*[-–—]?$")
-_RE_NUMERO_INITIAL = re.compile(r"^[-–—]?\s*(\d{1,3})\s*[-–—|]\s*(.*[^\W\d_].*)$")
-_RE_ANNOTATION = re.compile(r"\s*[(\[][^()\[\]]*\s:\s?[^()\[\]]*[)\]]\s*$")
+# Le numéro est détaché du texte : « Cor en Fa 1-2 » est un pupitre double.
+_RE_NUMERO_FINAL = re.compile(r"^(.*[^\W\d_].*?)(?:\s+[-–—]|\s*\|)\s*(\d{1,3})\s*[-–—]?$")
+_RE_NUMERO_INITIAL = re.compile(r"^[-–—]?\s*(\d{1,3})(?:\s+[-–—]|\s*\|)\s*(.*[^\W\d_].*)$")
+_RE_ANNOTATION = re.compile(r"\s*[(\[]([^()\[\]:]*):([^()\[\]]*)[)\]]\s*$")
+_MOTS_DE_PLAN = {"plan", "structure", "forme", "form", "schema", "aufbau", "ablauf", "struttura", "estructura", "forma"}
+_RE_SECTIONS = re.compile(r"\s*(?:[A-H]['’\d]*[\s,/–-]*){3,}")  # « AABA », « A-B-A-C »
 
 
-def lire_entete_courant(texte):
+def _peut_etre_le_titre_courant(morceau):
+    """Un morceau d'en-tête courant qui peut être le titre : ni étiquette, ni son complément, ni crédit, ni tempo."""
+    return sum(c.isalpha() for c in morceau) >= 3 and not _est_une_etiquette(morceau) and lire_credit(morceau) is None \
+        and not _est_tempo(morceau) and any(m not in _COMPLEMENTS for m in normaliser(morceau).split())
+
+
+def lire_entete_courant(texte, suite=False):
     """
     En-tête courant « Titre - Instrument[ - Éditeur - référence] » (§5.6.5, point 5) : renvoie {"titre",
-    "instrument"} quand un des morceaux est une étiquette nette, sinon None.
+    "instrument", "net"} quand un des morceaux est une étiquette nette, sinon None. « Clarinette en Sib - 2ème »
+    est une étiquette entière, pas un titre. « net » : l'étiquette porte une tonalité ou un pupitre, ou la page
+    est numérotée 2, 3… (suite) ; sinon le nom d'instrument peut être au titre (« Tambourin - Danse
+    provençale »), qui n'est jamais pris après lui.
     """
     morceaux = [m.strip() for m in _RE_MORCEAUX.split(texte or "") if m.strip()]
-    if len(morceaux) < 2:
+    if len(morceaux) < 2 or _est_une_etiquette(texte):
         return None
     for rang, morceau in enumerate(morceaux):
         lu = lire_etiquette(morceau)
         if lu is None or lu["reste"] or lu["confiance"] < 0.6:
             continue
-        autres = morceaux[:rang] or morceaux[rang + 1:]
-        titre = next((m for m in autres if sum(c.isalpha() for c in m) >= 3), None)
-        return {"titre": titre, "instrument": lu} if titre else None
+        net = suite or lu["tonalite_ecrite"] or bool(lu["pupitre"])
+        if not rang and not net:
+            return None
+        titre = next((m for m in morceaux[:rang] or morceaux[rang + 1:] if _peut_etre_le_titre_courant(m)), None)
+        return {"titre": titre, "instrument": lu, "net": net} if titre else None
     return None
 
 
@@ -1083,7 +1133,10 @@ def _sans_numero_de_page(texte):
 def nettoyer_titre(texte):
     """Titre sans les traits de bord ni l'annotation « (Plan : AABA) » qui le suit."""
     texte = re.sub(r"(?<=\w) -(?=\w)", "-", texte)  # « REVENEZ -NOUS » : espace de trop avant le trait d'union
-    return _RE_ANNOTATION.sub("", texte).strip(" |_") or texte.strip()
+    trouve = _RE_ANNOTATION.search(texte)
+    if trouve and (_MOTS_DE_PLAN & set(normaliser(trouve.group(1)).split()) or _RE_SECTIONS.fullmatch(trouve.group(2))):
+        texte = texte[: trouve.start()] or texte  # « (Acte I : Le bal) » reste au titre
+    return texte.strip(" |_") or texte.strip()
 
 
 def _reunir(haut, bas):
@@ -1146,17 +1199,11 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
     hauteurs = [b.hauteur for b in blocs if b.texte.strip()]
     hauteur_mediane = statistics.median(hauteurs) if hauteurs else 0.0
     credits = {id(b): lire_credit(b.texte) for b in blocs}
-    courants = {id(b): lire_entete_courant(b.texte) for b in blocs}
 
-    def lecture(bloc):
+    def hors_credit(bloc):
+        """« Clarinette en Sib 1 (arr. J. Duroc) » -> « Clarinette en Sib 1 » ; « » pour « Arranged by… »."""
         credit = credits[id(bloc)]
-        if credit is not None and not credit["douteux"]:
-            return None  # « Arranged by… » n'est pas une étiquette, même si un nom y ressemble
-        if courants[id(bloc)] is not None:
-            return courants[id(bloc)]["instrument"]
-        return lire_etiquette(bloc.texte)
-
-    lectures = {id(b): lecture(b) for b in blocs}
+        return bloc.texte if credit is None or (credit["douteux"] and not credit["avant"]) else credit["avant"]
 
     def position(bloc):
         milieu = (bloc.boite[0] + bloc.boite[2]) / 2
@@ -1171,7 +1218,7 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
         return "autre"
 
     resultat = {"titre": None, "titre_bloc": None, "compositeur": None, "parolier": None, "arrangeur": None,
-                "instrument": None, "instrument_bloc": None, "numero": None, "courant": False}
+                "instrument": None, "instrument_bloc": None, "numero": None, "courant": False, "groupe": None}
     # Numéro de page : un nombre seul dans un coin, ou centré, en haut de l'en-tête (plus bas, c'est un
     # numéro de mesure ou de repère).
     haut = min((b.boite[1] for b in blocs), default=0.0)
@@ -1185,16 +1232,31 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
             resultat["numero"] = numero
             break
 
+    courants = {id(b): lire_entete_courant(hors_credit(b), suite=(resultat["numero"] or 0) >= 2) for b in blocs}
+    for bloc in blocs:
+        lu = courants[id(bloc)]
+        # « Danse provençale - Tambourin », et ailleurs « Clarinette en Sib 1 » : un titre entier.
+        if lu is not None and not lu["net"] \
+                and any(b is not bloc and courants[id(b)] is None and _est_une_etiquette(hors_credit(b)) for b in blocs):
+            courants[id(bloc)] = None
+    lectures = {id(b): courants[id(b)]["instrument"] if courants[id(b)] else lire_etiquette(hors_credit(b)) for b in blocs}
+
     # Titre : la ligne centrée la plus grosse qui n'est ni un crédit, ni une étiquette, ni un tempo.
-    def peut_etre_titre(bloc):
-        credit = credits[id(bloc)]
-        if credit is not None and not credit["avant"]:
-            # « Musique de Nuit » : un titre seulement si rien n'est écrit plus gros.
-            if not credit["douteux"] or bloc.hauteur < max(hauteurs):
-                return False
+    def au_centre(bloc):
         return position(bloc) == "centre" and est_numero(bloc.texte) is None \
             and (courants[id(bloc)] is not None or not _etiquette_nette(lectures[id(bloc)])) \
             and not est_ligne_accords(bloc.texte)
+
+    def est_un_credit(bloc):
+        return credits[id(bloc)] is not None and not credits[id(bloc)]["avant"]
+
+    plus_gros = max((b.hauteur for b in blocs if au_centre(b) and not est_un_credit(b)), default=0.0)
+
+    def peut_etre_titre(bloc):
+        # « Musique de Nuit », « Selections from… » : un titre si rien d'autre au centre n'est écrit aussi gros.
+        if est_un_credit(bloc) and (not credits[id(bloc)]["douteux"] or bloc.hauteur <= 1.02 * plus_gros):
+            return False
+        return au_centre(bloc)
 
     candidats = [
         b for b in blocs
@@ -1227,9 +1289,9 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
         resultat["titre_bloc"] = bloc
     if (courant or pied) and resultat["titre"] is None:
         for bloc in blocs:
-            texte, numero = _sans_numero_de_page(bloc.texte)
+            texte, numero = _sans_numero_de_page(hors_credit(bloc))
             lu = lire_etiquette(texte) if numero is not None else None
-            if _etiquette_nette(lu):
+            if _etiquette_nette(lu) and resultat["numero"] in (None, numero):
                 lectures[id(bloc)] = lu
                 resultat["numero"] = resultat["numero"] or numero
 
@@ -1243,7 +1305,7 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
             continue
         if bloc is compositeur_bloc and not _etiquette_nette(lu):
             continue
-        if position(bloc) != "gauche" and lu["reste"]:
+        if position(bloc) != "gauche" and _mots_de_trop(lu):
             # Hors de la place habituelle de l'étiquette, il faut une étiquette sans mot de trop
             # (« Basse Ville » aligné à droite est un nom d'artiste, pas une guitare basse).
             continue
@@ -1260,7 +1322,8 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
     """
     Compositeur, parolier et arrangeur (§5.6.2) : les rôles écrits d'abord (« Music by », « Paroles : »,
     « Arrgt »…), où qu'ils soient ; à défaut de compositeur annoncé, le premier nom aligné à droite.
-    Complète « resultat » et renvoie le bloc du compositeur (None s'il est annoncé par un rôle).
+    Complète « resultat » et renvoie le bloc du compositeur (None s'il est annoncé par un rôle). Un nom de
+    groupe (« Les Rameurs ») est gardé à part, dans « groupe » : il n'est l'auteur que d'un morceau pop.
     """
     champs = {"compositeur": ("compositeur",), "parolier": ("parolier",), "auteurs": ("compositeur", "parolier"),
               "arrangeur": ("arrangeur",)}
@@ -1296,10 +1359,14 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
         annonce = dessous is not None and credits[id(dessous)] is not None and not credits[id(dessous)]["avant"]
         if position(bloc) != "droite" and not annonce:
             continue
-        if credit is not None and credit["avant"] and ressemble_a_un_nom(credit["avant"]):
+        if credit is not None and credit["avant"] and ressemble_a_un_nom(credit["avant"]) \
+                and not _etiquette_nette(lectures[id(bloc)]):
             resultat["compositeur"] = nettoyer_noms(credit["avant"]) or None  # « Ada Fontaine / Arrgt Jean Duroc »
             return bloc
-        if est_un_nom(bloc) and not est_un_groupe(bloc.texte):
+        if est_un_nom(bloc) and est_un_groupe(bloc.texte):
+            if not est_une_formation(bloc.texte):
+                resultat["groupe"] = resultat["groupe"] or nettoyer_noms(bloc.texte) or None
+        elif est_un_nom(bloc):
             resultat["compositeur"] = nettoyer_noms(bloc.texte) or None
             return bloc
     return None
@@ -1360,6 +1427,7 @@ class _Page:
     milieux: list = field(default_factory=list)  # grands blancs entre deux portées : [y0, y1] (§5.6.5, point 9)
     lignes_milieu: list = field(default_factory=list)  # leur texte
     entete_courant: bool = False  # « Titre - Instrument - … » en haut de la page
+    hauteur_etiquette: float = 0.0  # hauteur d'écriture de l'étiquette retenue (fraction de la page)
 
 
 def ppp_plafonne(largeur_pt, hauteur_pt, ppp):
@@ -1389,14 +1457,35 @@ def _texte_d_objet(objet, textpage):
     return tampon.raw[:longueur - 2].decode("utf-16-le", errors="ignore")
 
 
-def retirer_filigranes(page):
+def _page_en_image(page):
+    """Une image couvre presque toute la page : un scan, dont le texte éventuel a été ajouté par-dessus."""
+    largeur, hauteur = page.get_size()
+    for objet in page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE], max_depth=2):
+        gauche, bas, droite, haut = objet.get_bounds()
+        if (droite - gauche) * (haut - bas) >= 0.8 * largeur * hauteur:
+            return True
+    return False
+
+
+def _est_un_filigrane(ligne, hauteur_pt, sur_image):
+    """
+    Ligne minuscule qui traverse la moitié de la page (un tiers sur un scan, où tout texte est ajouté) : une
+    licence, quels que soient ses mots, sauf un en-tête courant (« Titre - Instrument - Éditeur »).
+    """
+    return ligne.hauteur * hauteur_pt <= TAILLE_FILIGRANE and any(
+        b.boite[2] - b.boite[0] >= PART_FILIGRANE[sur_image] and lire_entete_courant(b.texte) is None
+        for b in blocs_de_ligne(ligne))
+
+
+def retirer_filigranes(page, sur_image=False):
     """
     Retire de la page ouverte en mémoire (jamais du fichier) les textes de licence imprimés par-dessus
     l'en-tête, avant d'en faire une image à lire : mêlés aux lettres, ils empêchaient de les reconnaître.
     Un filigrane est une ligne minuscule (8 points au plus) qui traverse au moins la moitié de la page, en
     haut, en bas ou dans une marge, et dont le texte est une mention légale. Si ce texte est illisible
     (police sans table de caractères), il faut 6,5 points au plus et 70 % de la page : ni un titre, ni un
-    nom, ni une étiquette ne sont écrits ainsi. Renvoie le nombre d'objets retirés.
+    nom, ni une étiquette ne sont écrits ainsi. sur_image : la partition est une image, n'importe quel texte
+    de cette taille, long d'un tiers de la page, a été ajouté par-dessus. Renvoie le nombre d'objets retirés.
     """
     largeur, hauteur = page.get_size()
     if page.get_rotation() in (90, 270):
@@ -1426,13 +1515,13 @@ def retirer_filigranes(page):
         x1, y1 = max(o[3] for o in objets), max(o[4] for o in objets)
         longueur, cote = (x1 - x0, largeur) if couche else (y1 - y0, hauteur)
         milieu, etendue = ((y0 + y1) / 2, hauteur) if couche else ((x0 + x1) / 2, largeur)
-        if longueur < 0.5 * cote or 0.15 * etendue < milieu < 0.85 * etendue:
+        if longueur < PART_FILIGRANE[sur_image] * cote or 0.15 * etendue < milieu < 0.85 * etendue:
             continue
         objets.sort(key=lambda o: o[1] if couche else o[2])
         textes = [o[5] for o in objets]
         mots = [m for m in " ".join(textes).split() if len(m) >= 3]
         illisible = sum(map(_mot_plausible, mots)) < 0.4 * max(1, len(mots))
-        if not (est_mention_legale(" ".join(textes)) or est_mention_legale("".join(textes))
+        if not (sur_image or est_mention_legale(" ".join(textes)) or est_mention_legale("".join(textes))
                 or (illisible and longueur >= 0.7 * cote and max(o[6] for o in objets) <= 6.5)):
             continue
         for objet, *_reste in objets:
@@ -1577,6 +1666,7 @@ def _premiere_passe(document, index, rotation_precedente):
         caracteres = caracteres_pdf(page, textpage, largeur_px, hauteur_px)
     finally:
         textpage.close()
+    sur_image = _page_en_image(page)
     a_du_texte = any(not musical and c.strip() for c, musical, _b, _t, _g in caracteres)
     qualite = qualite_texte(caracteres)
 
@@ -1732,7 +1822,8 @@ def _premiere_passe(document, index, rotation_precedente):
         resultat["texte"] = "\n".join(l.texte for l in etat.lignes)[:LONGUEUR_TEXTE_MAX]
         # Un texte de licence imprimé par-dessus un scan ne dit rien de la partition : s'il est le seul
         # texte de l'en-tête, la page se lit par OCR.
-        utiles = [l for l in etat.lignes if not est_mention_legale(l.texte)]
+        utiles = [l for l in etat.lignes if not est_mention_legale(l.texte)
+                  and not _est_un_filigrane(l, cotes[0], sur_image)]
         entete = [l for l in utiles if _zone_de(etat, l) == "entete"]
         fiable = qualite >= 0.7 and entete and contient_mot_du_lexique(" ".join(l.texte for l in entete))
         if fiable or (qualite >= 0.7 and not portees.portees and utiles):
@@ -1744,7 +1835,7 @@ def _premiere_passe(document, index, rotation_precedente):
     if not ocr.tesseract_disponible():
         return etat, image300, page
     if image300 is None:
-        retirer_filigranes(page)  # après la lecture du texte, et seulement dans l'image à lire
+        retirer_filigranes(page, sur_image)  # après la lecture du texte, et seulement dans l'image à lire
         image300 = blanchir_bords(_image_page(page, PPP_OCR), bords)
     for rotation_ocr in rotations_possibles if rotation_decidee is None else (rotation,):
         retournee = rotation_ocr != rotation
@@ -2065,6 +2156,7 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     resultat["arrangeur"] = lecture["arrangeur"]
     resultat["numero_page"] = lecture["numero"]
     etat.entete_courant = lecture["courant"]
+    etat.hauteur_etiquette = lecture["instrument_bloc"].hauteur if lecture["instrument_bloc"] else 0.0
     resultat["instrument"] = _etiquette_de_page(lecture)
 
     # Lignes d'accords et type (§5.6.6).
@@ -2072,6 +2164,9 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     lignes_accords = [l for l in lignes_texte if est_ligne_accords(corriger_alterations(l.texte))]
     resultat["accords"] = round(len(lignes_accords) / len(lignes_texte), 3) if lignes_texte else 0.0
     resultat["type"] = _type_de_page(etat, lignes_texte, lignes_accords)
+    if resultat["type"] in ("grille", "paroles", "tablature", "lead_sheet"):
+        # Morceau pop : le groupe écrit à droite en est l'auteur, au moins pour le ranger.
+        resultat["compositeur"] = resultat["compositeur"] or lecture["groupe"]
     if resultat["type"] == "partie" and etat.milieux:
         resultat["seconde_partie"] = _seconde_partie(etat, resultat)
     if resultat["type"] in ("conducteur", "garde", "vide"):
@@ -2095,7 +2190,8 @@ def _seconde_partie(etat, resultat):
     """
     En-tête complet (titre et étiquette nette) d'une seconde partie, au milieu de la page (§5.6.5,
     point 8) : l'étiquette au format §5.1, avec son titre ; None s'il n'y en a pas, ou si c'est un second
-    exemplaire de la partie du haut.
+    exemplaire de la partie du haut. « TRIO » et une réplique (« Cornet solo », ou un nom d'instrument écrit
+    bien plus petit que l'étiquette du haut) n'annoncent pas une autre partie.
     """
     for y0, y1 in etat.milieux:
         lignes = etat.lignes_milieu or [l for l in etat.lignes if resultat["source_texte"] == "pdf"]
@@ -2105,7 +2201,12 @@ def _seconde_partie(etat, resultat):
         etiquette = _etiquette_de_page(lecture)
         if etiquette is None or not lecture["titre"] or lecture["instrument"]["reste"] or etiquette["confiance"] < 0.6:
             continue
-        if _meme_etiquette(etiquette, resultat["instrument"]) and titres_pareils(lecture["titre"], resultat["titre"]):
+        meme_titre = titres_pareils(lecture["titre"], resultat["titre"])
+        if _meme_etiquette(etiquette, resultat["instrument"]) and meme_titre:
+            continue
+        if _est_une_section(lecture["titre"]) or (not meme_titre and (
+                etiquette["pupitre"] == "solo"
+                or lecture["instrument_bloc"].hauteur < 0.75 * etat.hauteur_etiquette)):
             continue
         return dict(etiquette, titre=lecture["titre"])
     return None
@@ -2122,7 +2223,7 @@ def _lire_entete_page_double(blocs, contenu, milieu, limite=None):
     lecture = lire_entete(gauche, [contenu[0], contenu[1], milieu, contenu[3]], limite)
     lecture_droite = lire_entete(droite, [milieu, contenu[1], contenu[2], contenu[3]], limite)
     for cles in (("titre", "titre_bloc"), ("instrument", "instrument_bloc"), ("compositeur",), ("parolier",),
-                 ("arrangeur",), ("numero",)):
+                 ("arrangeur",), ("numero",), ("groupe",)):
         if lecture.get(cles[0]) is None and lecture_droite.get(cles[0]) is not None:
             for cle in cles:
                 lecture[cle] = lecture_droite[cle]
@@ -2136,10 +2237,12 @@ def _plus_grand_texte(lignes):
     """
     candidates = [l for l in lignes if sum(c.isalpha() for c in l.texte) >= 3 and est_numero(l.texte) is None
                   and not est_ligne_accords(corriger_alterations(l.texte)) and l.confiance >= 0.6
-                  and l.texte.count("|") < 2 and not est_mention_legale(l.texte) and lire_credit(l.texte) is None]
+                  and l.texte.count("|") < 2 and not est_mention_legale(l.texte)
+                  and (lire_credit(l.texte) or {"douteux": True})["douteux"]]
     if not candidates:
         return None
-    plus_grande = max(candidates, key=lambda l: l.hauteur)
+    # À taille égale, « Selections from… » laisse la place à une ligne qui n'est pas un crédit.
+    plus_grande = max(candidates, key=lambda l: (round(l.hauteur, 3), lire_credit(l.texte) is None))
     autres = [l.hauteur for l in candidates if l is not plus_grande]
     if autres and plus_grande.hauteur < 1.3 * statistics.median(autres):
         return None
@@ -2212,11 +2315,27 @@ def _meme_etiquette(a, b):
     return (a["nom"], a["transposition"], a["pupitre"]) == (b["nom"], b["transposition"], b["pupitre"])
 
 
+def _plafond_de_suite(page, precedente):
+    """Score le plus haut d'une page à en-tête courant numérotée 2, 3… d'après la page qui la précède."""
+    ici, avant = page["instrument"], precedente["instrument"]
+    # Un en-tête courant ne répète pas toujours le pupitre : seuls deux pupitres écrits se contredisent.
+    if ici and avant and min(ici["confiance"], avant["confiance"]) >= 0.8 and (
+            ici["nom"] != avant["nom"] or (ici["pupitre"] and avant["pupitre"] and ici["pupitre"] != avant["pupitre"])):
+        return 1.0
+    if not precedente["titre"] or titres_identiques(page["titre"], precedente["titre"]):
+        return SCORE_DE_SUITE
+    a, b = (normaliser(p["titre"]).replace(" ", "") for p in (page, precedente))
+    if titres_pareils(page["titre"], precedente["titre"]) or (min(len(a), len(b)) >= 5 and (a in b or b in a)):
+        return SCORE_DE_SUITE_DOUTEUSE
+    return 1.0
+
+
 def scores_de_debut(pages, retraits, suites=()):
     """
     Calcule debut_probable de chaque page (liste de dicts §5.1, modifiés sur place). suites : index des
-    pages qui portent un en-tête courant et un numéro de page à partir de 2 ; elles continuent toujours
-    la partie qui précède, même si sa première page n'a pas pu être lue.
+    pages qui portent un en-tête courant et un numéro de page à partir de 2 ; elles continuent la partie qui
+    précède, même si sa première page n'a pas pu être lue, sauf si le titre ou l'étiquette dit autre chose
+    (carnet d'un seul instrument, paginé d'un bout à l'autre).
     """
     avec_portees = [p for p in pages if p["portees"]]
     if not avec_portees:
@@ -2254,10 +2373,11 @@ def scores_de_debut(pages, retraits, suites=()):
             instrument = page["instrument"]
             if instrument is not None and not _meme_etiquette(instrument, precedente["instrument"]):
                 score += 0.3 * instrument["confiance"]
-            if page["titre"] and precedente["titre"] and not titres_pareils(page["titre"], precedente["titre"]):
-                score += 0.3
+            if page["titre"] and precedente["titre"] and not titres_identiques(page["titre"], precedente["titre"]):
+                # À quelques lettres près, le doute reste visible : pas de coupure, mais une confiance réduite.
+                score += 0.15 if titres_pareils(page["titre"], precedente["titre"]) else 0.3
             if page["index"] in suites:
-                score = min(score, SCORE_DE_SUITE)
+                score = min(score, _plafond_de_suite(page, precedente))
         page["debut_probable"] = round(min(1.0, score), 3)
         precedente = page
 

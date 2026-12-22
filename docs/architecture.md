@@ -865,22 +865,32 @@ au plus 30 % de la page (20 % s'il n'y a aucune portée) ; zone de pied = bande 
 pages de conducteur : en plus, la marge gauche des systèmes. Une ligne est coupée en blocs aux grands
 blancs (2,5 fois sa hauteur ; dans une ligne d'au moins 6 mots, un blanc 4 fois plus large que les autres
 suffit). Lecture :
-- **mentions légales** (licence, copyright, clé, commande d'œuvre, « photocopies interdites » ;
-  `credits.est_mention_legale`) : écartées d'abord, elles ne sont ni un titre, ni un nom ;
+- **mentions légales** (licence, copyright, clé, commande d'œuvre, exemplaire accordé à quelqu'un, une copie
+  et une interdiction dans la même ligne ; fr, en, de, it, es ; `credits.est_mention_legale`) : écartées
+  d'abord, elles ne sont ni un titre, ni un nom. « Tout droit devant », « La commande de la reine » sont des
+  titres : il faut une tournure de contrat ;
 - **crédits** (`credits.lire_credit`, fr, en, de, it, es) : « Music by », « Paroles & Musique : »,
   « Arrgt : », « arr. for band by », « Ada Fontaine / Arrgt Jean Duroc »… donnent compositeur, parolier et
   arrangeur où qu'ils soient dans l'en-tête, avec le nom à la ligne suivante s'il le faut ; « Performed
-  by », « Main theme from » sont reconnus pour n'en faire ni un titre ni un nom ;
+  by », « From the motion picture » sont reconnus pour n'en faire ni un titre ni un nom. Une ligne qui
+  commence par un rôle n'est jamais prise entière pour un nom. Ce qui précède le crédit dans le même bloc est
+  lu à part (« Clarinette en Sib 1 (arr. J. Duroc) ») ;
 - **titre** = bloc centré le plus haut en taille, qui n'est ni un crédit, ni une étiquette, ni un numéro
-  (un bloc large de 40 % de la page et bien centré est « centré » même s'il commence près de la marge) ;
-- **compositeur** sans crédit écrit = premier nom aligné à droite ; jamais un numéro de voix, une section, un
-  tempo, ni un nom de groupe (« Les… », « The… ») : mieux vaut un champ vide qu'un compositeur faux ;
+  (un bloc large de 40 % de la page et bien centré est « centré » même s'il commence près de la marge). Un
+  crédit qui peut être un titre (« Selections from Harbour Story », « Musique du film Le Phare », « Music by
+  Moonlight ») en est un s'il est écrit plus gros que tout le reste du centre. Une parenthèse n'est retirée du
+  titre que si c'est un plan de grille (« (Plan : AABA) ») ;
+- **compositeur** sans crédit écrit = premier nom aligné à droite (dates ôtées ; « van der Linden »,
+  « d'Arvor », « traditionnel » compris) ; jamais un numéro de voix, une section, un tempo, une formation, ni un
+  nom de groupe (« Les… », « The… ») : mieux vaut un champ vide qu'un compositeur faux. Seule exception, un
+  groupe sur une grille, des paroles, une tablature ou une lead sheet : c'est l'auteur du morceau ;
 - **instrument** = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; deux blocs l'un sous l'autre et
   alignés à gauche n'en font qu'un si, réunis, ils se lisent comme une étiquette plus complète
   (« Saxophone » puis « baryton ») ;
 - **numéro de page** = nombre seul dans un coin ou centré, à moins de 5 % de la page du haut de l'en-tête
   (plus bas, c'est un numéro de mesure), ou n'importe où en pied. Sur une page de suite sans titre et en
-  pied, « Clarinette 2 - 3 » est le pupitre 2, page 3.
+  pied, « Clarinette 2 - 3 » est le pupitre 2, page 3, sauf si un autre numéro est lu ailleurs ; sans espace
+  avant le tiret, « Cor en Fa 1-2 » est toujours un pupitre double.
 
 OCR des bandes : `tesseract stdin stdout --psm 6 --dpi 300 tsv` (jamais `--psm 11`), langues
 `fra+eng+deu+ita+spa` (celles qui sont installées) ; texte vertical ignoré. Un en-tête où une ligne
@@ -901,14 +911,15 @@ U+266F et U+E262 deviennent « # ». (4) Retirer les caractères sous U+0020 et 
 privée. (5) `qualite_texte_pdf` = part des caractères non blancs qui sont lettres, chiffres ou
 ponctuation courante ; il faut aussi au moins un mot de 3 lettres ou plus du lexique dans l'en-tête.
 (6) Qualité < 0,7 ou en-tête vide : OCR des bandes (`source_texte: "ocr"`), même si le PDF a du texte.
-Les mentions légales ne comptent pas comme texte d'en-tête : un scan dont le seul texte est une licence
-passe à l'OCR. (7) Taille d'un caractère = taille de police × agrandissement de sa matrice
+Les mentions légales ne comptent pas comme texte d'en-tête, ni les filigranes (point 9) : un scan dont le
+seul texte est une licence passe à l'OCR. (7) Taille d'un caractère = taille de police × agrandissement de sa matrice
 (`FPDFText_GetMatrix`) : certains logiciels écrivent tout en taille 1. (8) Un saut de ligne de PDFium ne
 coupe un mot que s'il y a un écart d'au moins 0,12 cadratin (une capitale accentuée le déclenche au milieu
 d'un mot). (9) Filigrane : avant de faire l'image à lire par OCR, les lignes de 8 points au plus qui
 traversent la moitié de la page en haut, en bas ou dans une marge et dont le texte est une mention légale
 (ou est illisible, avec 6,5 points au plus et 70 % de la page) sont retirées de la page ouverte en mémoire,
-jamais du fichier.
+jamais du fichier. Sur un scan (une image couvre au moins 80 % de la page), tout texte est ajouté par-dessus :
+une ligne de cette taille, longue d'un tiers de la page, est un filigrane quels que soient ses mots.
 
 **5.6.4 Étiquettes** (`importation/etiquettes.py`, `lire_etiquette(texte) -> {instrument,
 transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
@@ -922,13 +933,14 @@ transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
    confiance × 0,9 ; sinon un mot à 86 % au moins (rapidfuzz) d'un synonyme d'un seul mot, confiance
    × 0,85. Avant cette recherche, un mot de la famille sax (« sax », « saxo », « saxofono »…) à côté
    d'un mot de tessiture (« bariton », « baritono », « bar. », « tenore »…), dans les deux ordres et
-   même séparés par la tonalité ou le numéro, est remplacé par le nom du saxophone : une règle du
+   même séparés par la tonalité ou le numéro, est remplacé par un seul jeton, le nom du saxophone : une règle du
    code, pas des synonymes, donc une base déjà en service en profite sans migration. Un mot du nom
    retenu (« baryton » dans « saxophone baryton ») ne compte jamais comme un second instrument.
 4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
    H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
-   `transposition_defaut`, confiance × 0,8 (× 0,95 pour un saxophone nommé avec sa tessiture : il n'existe
-   que dans une tonalité, ce n'est pas une supposition).
+   `transposition_defaut`, confiance × 0,8 (× 0,95 pour un saxophone écrit avec sa tessiture : il n'existe
+   que dans une tonalité, ce n'est pas une supposition ; « Alto » ou « Ténor » seuls gardent × 0,8, rien n'y
+   dit « sax »).
 5. Pupitre : chiffres arabes ou romains de 1 à 4 ; ordinaux 1st, 2nd, 3rd, 1., 1er, 1re, 2e, 2ème,
    prima ; combinaisons par &, +, /, -, et, and, und, normalisées en « 1 & 2 ». Ne sont pas des
    pupitres : un nombre entre parenthèses suivi de mots, ou un nombre seul en fin de ligne.
@@ -946,10 +958,13 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
 3. `debut_probable` = somme de : retrait du 1er système sur les autres > 3 % de la largeur (0,35) ;
    `y_premiere` > médiane des pages + 0,04 (0,25) ; bloc titre présent (0,2) ; numéro imprimé absent
    ou égal à 1 (0,1) ; étiquette différente de la page précédente (0,3 × confiance) ; titre différent
-   de la page précédente (0,3 × confiance ; titres comparés aux espaces et à une lettre près). Coupure si
-   ≥ 0,5. Un en-tête courant (« Titre - Instrument[ - Éditeur - référence] » sur une seule ligne) donne le
-   titre et l'étiquette ; avec un numéro de page à partir de 2, la page continue toujours la partie
-   précédente (score 0,2 au plus).
+   de la page précédente (0,3 ; 0,15 à quelques lettres près : pas de coupure, mais une confiance réduite ; 0
+   s'ils ne diffèrent que par les espaces). Coupure si ≥ 0,5. Un en-tête courant (« Titre - Instrument[ -
+   Éditeur - référence] » sur une seule ligne) donne le titre et l'étiquette ; « Clarinette en Sib - 2ème » est
+   une étiquette entière, et un nom d'instrument sans tonalité ni pupitre reste au titre si une autre étiquette
+   est écrite sur la page (« Danse provençale - Tambourin »). Avec un numéro de page à partir de 2, la page
+   continue la partie précédente (score 0,2 au plus ; 0,4 si le titre n'est que voisin), sauf si son titre ou
+   son étiquette est nettement autre : un carnet paginé d'un bout à l'autre a un morceau par page.
 4. Si le PDF a des signets (`signets`), ils servent de première proposition de coupures et de titres.
 5. Une page de suite sans étiquette reste dans le segment en cours. Coupent aussi : une page identique
    à la 1re page du segment (exemplaire en double) ; une étiquette nette (≥ 0,8) d'un autre instrument
@@ -957,8 +972,9 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
    plus sur ses pages (somme des confiances, 1re page comptée double), puis sa lecture la plus sûre ;
    un pupitre manquant est repris d'une autre page du même instrument (confiance ≥ 0,8).
 6. Un changement de titre crée une nouvelle œuvre dans `oeuvres` (classeur scanné, recueil, Real Book) ;
-   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par leurs
-   numéros (« n° 5 », « n° 6 ») sont deux œuvres.
+   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par un numéro (« n° 5 »
+   et « n° 6 », « Menuet I » et « Menuet II ») ou une tonalité (« en la mineur », « en ré mineur ») sont deux
+   œuvres.
 7. Deux segments consécutifs de même étiquette, même nombre de pages et vignettes identiques (hachage
    perceptuel 64 bits, distance ≤ 5) : le second reçoit `copie_de`.
 8. Confiance d'un segment = la plus faible de : lecture de l'étiquette, netteté du début, netteté de la
@@ -972,14 +988,17 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
 9. **Deux parties sur une page** (deux demi-pages, chacune avec son en-tête) : un grand blanc entre
    deux portées (1,6 fois l'écart médian), entre 30 % et 70 % de la page, est lu comme un en-tête (sur
    15 % de la page au plus, juste au-dessus de la portée) ; avec un titre et une étiquette nette d'une
-   autre partie, il donne `seconde_partie`. Une page n'est toujours que dans un seul segment
+   autre partie, il donne `seconde_partie` ; pas « TRIO » suivi d'une réplique (« Cornet solo », ou un nom
+   d'instrument écrit bien plus petit que l'étiquette du haut). Une page n'est toujours que dans un seul segment
    (`verifier_proposition`) : celui de la partie que nomme le fichier, sinon celle du haut, avec 0,5 de
    confiance au plus. Signalé sur la vignette (« Deux parties ? ») et dans `voir_import`.
 10. **Nom du fichier** (`titres.py`) : `lire_nom_de_fichier` y sépare le titre de l'étiquette (la plus
     longue suite de mots qui se lit comme un instrument sans rien de trop, à une extrémité de
     préférence ; un instrument lié à la phrase, « Concerto pour trompette », reste au titre ; « (2) »,
     « - Copie » et un numéro d'ordre sont ignorés, jamais pris pour un pupitre). C'est un appui, pas
-    une preuve :
+    une preuve. Un seul mot d'instrument, sans tonalité ni vraie séparation (« Jingle Bells », « Ma vieille
+    guitare »), peut être au titre : le titre proposé garde le nom entier, et le mot ne contredit rien tant que
+    le titre lu sur la page ne dit pas le contraire :
     - il complète une étiquette ou un titre qui n'ont pas été lus, et remet les espaces d'un titre dont
       les lettres sont exactement les mêmes (« Ph are ») ; il ne corrige jamais une lettre ;
     - pour un fichier d'une seule œuvre, il plafonne la confiance quand il contredit la page : autre
