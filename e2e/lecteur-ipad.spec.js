@@ -269,3 +269,21 @@ test("iPad en portrait : la palette laisse libre le haut de la page, et se dépl
   await capture(page, testInfo, "ipad-portrait-palette-haut");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("haut");
 });
+
+test("à la maison (http) : le menu dit que l'écran peut se mettre en veille, et renvoie à l'aide", async ({ page }) => {
+  // http://127.0.0.1 compte comme sécurisé pour Chromium : on simule l'adresse http du NAS.
+  await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }));
+  await ouvrirPartie(page);
+  await page.touchscreen.tap(IPAD.viewport.width / 2, 20);
+  const conseil = page.locator("#conseil-veille");
+  await expect(conseil).toBeVisible();
+  await expect(conseil).toContainText("l'écran peut se mettre en veille");
+  await expect(conseil.locator("a")).toHaveAttribute("href", "/aide/ipad/");
+});
+
+test("en https (contexte sécurisé) : pas de conseil sur la veille dans le menu", async ({ page }) => {
+  await ouvrirPartie(page);
+  await page.touchscreen.tap(IPAD.viewport.width / 2, 20);
+  await expect(page.locator("#barre")).toBeVisible();
+  await expect(page.locator("#conseil-veille")).toBeHidden();
+});

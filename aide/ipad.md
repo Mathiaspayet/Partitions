@@ -18,6 +18,12 @@ Dans le menu :
 - **Sommaire** (dans une setlist) : aller directement à un morceau ;
 - **Plein écran** et **Tourner la page**.
 
+À la maison, avec l'adresse qui commence par `http://`, le navigateur ne peut pas garder l'écran
+allumé : l'iPad se verrouille au bout de quelques minutes, même au milieu d'un morceau. Avant de
+jouer, ouvrez **Réglages > Luminosité et affichage > Verrouillage automatique** et choisissez
+**Jamais**, puis remettez votre réglage après. Avec l'adresse en `https://`, l'écran reste allumé tout
+seul.
+
 Il faut que le NAS soit allumé et joignable. Si le réseau coupe, vos annotations attendent dans le
 navigateur et partent dès son retour : un bandeau en affiche le nombre. Gardez la page ouverte
 jusqu'à ce qu'il disparaisse.

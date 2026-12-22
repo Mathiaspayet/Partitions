@@ -1728,7 +1728,10 @@ Précisions (module lecteur) :
   la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
   partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
   titre du morceau s'y ajoute 4 s à chaque changement. L'écran reste allumé par l'API Wake Lock
-  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist affiche le PDF
+  quand le navigateur la permet (HTTPS seulement) ; sinon (adresse http de la maison), le menu
+  affiche une ligne discrète, sans fenêtre (`#conseil-veille` : « À cette adresse, l'écran peut se
+  mettre en veille pendant la lecture : réglez le verrouillage automatique de l'appareil (voir
+  l'aide) »), et l'aide iPad dit quel réglage changer. Un élément `fichier` de setlist affiche le PDF
   d'affichage de l'import (`fichiers:import_pdf`, clé `import:<uuid>` dans la configuration
   `recues`), **en lecture seule** : pas d'annotation ni de rotation tant qu'il n'est pas rangé (les
   outils l'annoncent : « Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page

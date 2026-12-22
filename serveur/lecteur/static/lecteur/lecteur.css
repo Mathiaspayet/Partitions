@@ -393,6 +393,15 @@ body[data-theme="noir"] .bouton-menu {
   color: #6a6255;
 }
 
+.barre-conseil {
+  color: var(--attention);
+}
+
+.barre-conseil a {
+  color: inherit;
+  font-weight: 700;
+}
+
 .bouton-barre,
 .outil {
   display: inline-flex;

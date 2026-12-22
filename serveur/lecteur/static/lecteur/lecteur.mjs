@@ -1640,9 +1640,15 @@ function basculerPleinEcran() {
 
 let verrouEcran = null;
 
+/** Wake Lock possible ? Seulement en HTTPS (contexte sécurisé) : à la maison (http), non. */
+function ecranGardable() {
+  return window.isSecureContext !== false && "wakeLock" in navigator;
+}
+
 async function garderEcranAllume() {
-  // Wake Lock : seulement en HTTPS (contexte sécurisé) ; ailleurs, réglez la mise en veille de l'appareil.
-  if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  // Sans Wake Lock, le menu le dit (« conseil-veille ») et renvoie à l'aide iPad : régler le
+  // verrouillage automatique de l'appareil (constat WL-07). Jamais de fenêtre surgissante.
+  if (!ecranGardable() || document.visibilityState !== "visible") return;
   try {
     verrouEcran = await navigator.wakeLock.request("screen");
   } catch (_erreur) {
@@ -1668,6 +1674,7 @@ function initialiserInterface() {
     appliquerTheme();
     afficher();
   });
+  $("conseil-veille").hidden = ecranGardable();
   $("bouton-menu").addEventListener("click", () => basculerBarre());
   $("bouton-fermer-barre").addEventListener("click", () => basculerBarre(false));
   $("bouton-rotation").addEventListener("click", tournerPage);
