@@ -1399,8 +1399,9 @@ def _lecture_page(page):
     "Voir un import",
     "Détail d'un import : état, proposition complète (format à renvoyer tel quel, corrigé, à corriger_import : "
     "oeuvres, segments avec debut/fin à partir de 0, ensembles), ce que la validation rangerait, avec les "
-    "« indications » jointes à l'envoi quand la page dit autre chose (« propose » : la valeur mise dans la proposition, "
-    "« lu » ou « indique » ; vide : rien) ou n'a rien dit, ce que "
+    "« indications » jointes à l'envoi quand la page dit autre chose (« propose » : la valeur qui est dans la proposition "
+    "actuelle, corrections comprises : « lu », « indique », ou « autre », donnée par « actuel » ; vide : rien) ou n'a rien "
+    "dit (« corrige » : changé depuis), ce que "
     "l'analyse a lu sur chaque page (en-tête, instrument et sa confiance, titre, numéro, rotation), et "
     "« a_regarder » : les pages à vérifier en priorité avec voir_entetes.",
     {"uuid": UUID},

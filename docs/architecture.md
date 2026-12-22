@@ -791,14 +791,18 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
  "verifie": true, "une_partie": true,       // absents s'ils sont faux
  "completes": ["titre", "pupitre"],         // champs pris dans les indications, à l'analyse
  "ecarts": [{"champ": "instrument", "lu": "Clarinette", "indique": "Saxophone alto",
-             "propose": "indique",          // la valeur mise dans la proposition : « lu » ou « indique »
-             "debut": 0, "fin": 1}]}        // null pour l'œuvre ; écart sans « propose » : « lu »
+             "debut": 0, "fin": 1}]}        // null pour la seule œuvre du fichier
 ```
 
 - Champs permis : `titre`, `compositeur`, `arrangeur`, `type`, `instrument`, `transposition`, `cle`,
   `pupitre`, `libelle` (textes), `verifie` et `une_partie` (booléens, faux par défaut). Contrôlés à la réception
   (`importation/indications.py`, `verifier`) ; un instrument absent du dictionnaire est refusé avec les choix
   proches. Une valeur vide est ignorée, sauf avec `verifie`.
+- Un écart sur l'œuvre a aussi `oeuvre` (sa `cle`), celui du découpage `coupes` (les pages des parties trouvées par
+  l'appli, `[[0, 0], [1, 1]]`). **Laquelle des deux valeurs est proposée n'est pas gardé** : la proposition se corrige
+  après l'analyse. `pour_affichage(imp, proposition)` le lit dans la proposition actuelle : `propose` vaut `lu`,
+  `indique`, ou `autre` (`actuel` donne alors la valeur) ; pour une œuvre rattachée, ce sont le titre et les noms de
+  l'œuvre de la bibliothèque qui comptent. Une valeur complétée puis changée porte `corrige`.
 - Appliquées en **un seul endroit**, `indications.appliquer()`, à la fin de `services.completer_proposition()`
   (donc aussi quand l'analyse est relancée) : la page n'a rien donné, ou sa confiance est ≤ 0,6 →
   l'indication complète la proposition (confiance 0,6) ; la page a été lue avec confiance et dit autre
@@ -808,21 +812,30 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   l'écart est montré. Un conducteur indiqué, lui, retire l'instrument mal lu.
 - Un écart, ou **une seule valeur** (même le compositeur) venue d'une indication, et l'import n'est **jamais
   « sûr »** (`indications.a_confirmer`, lu par `services.est_sur` : ni « Valider les imports sûrs », ni
-  « sur » pour Claude). Une indication que la page confirme ne change rien, sauf l'écriture d'un titre ou d'un
-  nom imprimé tout en capitales : mêmes lettres, il prend la casse et les accents indiqués. La page de vérification et
-  `voir_import` montrent les deux valeurs, et laquelle est proposée. Une indication ne valide rien.
+  « sur » pour Claude). Cela vaut aussi quand l'analyse a échoué : la proposition de secours n'est écrite que
+  corrigée (`enregistrer_proposition`, `demander_validation`), et ce qu'elle doit aux indications est noté avec elle.
+  Une indication que la page confirme ne change rien, sauf l'écriture d'un titre ou d'un nom imprimé tout en
+  capitales : mêmes lettres, il prend la casse et les accents indiqués. La page de vérification et `voir_import`
+  montrent les deux valeurs, et laquelle est proposée. Une indication ne valide rien.
 - **`verifie`** : « ces valeurs ont été vérifiées en regardant la page », jamais d'après le seul nom du fichier. Pour
   un fichier d'une seule partie (ou d'une seule œuvre, pour le titre et les noms), chaque champ donné remplace
   alors la lecture, **même confiante** ; un champ donné vide (`""`) veut dire « rien » et efface une valeur
-  mal lue (refusé pour `titre` et `type`) ; un champ absent garde la lecture. Toute valeur changée est notée (écart avec
-  `propose: "indique"`, ou `completes` si rien de sûr n'avait été lu), donc l'import n'est jamais « sûr ». Si
-  l'instrument change, la tonalité et la clé non données suivent le nouvel instrument, sauf quand la page en disait
+  mal lue (refusé pour `titre` et `type`) ; un champ absent garde la lecture. Toute valeur changée est notée (écart,
+  ou `completes` si rien de sûr n'avait été lu), donc l'import n'est jamais « sûr ». La comparaison se fait avec ce que
+  la page a donné, pas avec la proposition : un titre lu qui est aussi le nom du fichier y a déjà cédé la place au
+  nom du dossier (§3.4), et l'écart se note quand même.
+  Si l'instrument change, la tonalité et la clé non données suivent le nouvel instrument, sauf quand la page en disait
   d'autres que celles d'office de l'instrument mal lu (« Trompette en Ut »). L'œuvre et la partie existantes sont
-  cherchées de nouveau avec les valeurs vérifiées. Fichier à plusieurs parties : comparé seulement (`propose: "lu"`).
+  cherchées de nouveau avec les valeurs vérifiées. Fichier à plusieurs parties ou à plusieurs œuvres, ou instrument
+  désactivé depuis l'envoi : rien n'est changé, mais tout ce qui diffère est noté, partie par partie, **même là où la
+  page n'a rien donné** (`lu` vide). Aucune partie trouvée (pages lues comme vides) : si une valeur au moins n'est
+  pas vide, le fichier entier est proposé comme une partie, comme avec `une_partie`.
 - **`une_partie`** : « tout le fichier est une seule partie », avec ou sans `verifie`. La proposition devient une
-  œuvre (celle du début du fichier) et un segment de la première à la dernière page, pages blanches et exemplaires
-  écartés compris. Type et instrument : ceux du type le plus répandu en pages (à égalité, le premier). Un découpage
-  automatique différent est décrit dans un écart `decoupage` ; déjà identique, rien ne change. Appliqué avant les autres
+  œuvre (la première dont une page dit le titre, avec son rattachement ; à défaut la première) et un segment de la
+  première à la dernière page, pages blanches et exemplaires écartés compris. Type : le plus répandu en pages (à
+  égalité, le premier) ; instrument : le premier de ce type lu avec confiance, à défaut le premier lu. Un découpage
+  automatique différent est décrit dans un écart `decoupage`, qui nomme les œuvres et les parties quand elles
+  n'étaient pas les mêmes ; déjà identique, rien ne change. Appliqué avant les autres
   champs, qui portent donc sur la partie entière. `Import.analyse` n'est pas touchée : rotations, rognages et signaux
   de chaque page restent. La partie couvre toutes les pages : `uuid_partie` lui est donné comme d'habitude.
 - **`libelle`** : le nom affiché de la partie, quand le libellé automatique ne suffit pas (« Percussions (cymbales,
@@ -2089,7 +2102,7 @@ remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) ->
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/indications.py   (§5.2.1)
 verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
-appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp)
+appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp, proposition=None)
 # importation/proposition.py   (§5.2)
 partie_remplacee(oeuvre_uuid, segment) -> uuid | None ; parties_pareilles(oeuvre_uuid, segment) -> [uuid]
 # importation/actualisation.py   (§5.2)

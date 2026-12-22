@@ -30,7 +30,8 @@ DESCRIPTION_INDICATIONS = (
     "sûre ; un champ donné vide (\"\") veut dire « rien » et efface ce qui aurait été mal lu (un tampon pris pour "
     "l'arrangeur, un pupitre inventé) ; un champ absent garde la lecture. "
     "« une_partie » : true si tout le fichier est une seule partie (un conducteur, une partie de plusieurs pages) : l'appli "
-    "ne le découpe pas. Sans lui, un fichier que l'appli a découpé en plusieurs parties garde l'instrument et le pupitre lus. "
+    "ne le découpe pas. Sans lui, un fichier que l'appli a découpé en plusieurs parties garde l'instrument et le pupitre lus ; "
+    "ce que tu as donné est seulement montré à la personne. "
     "Rien de tout cela ne valide : la personne vérifie toujours."
 )
 SCHEMA_INDICATIONS = {

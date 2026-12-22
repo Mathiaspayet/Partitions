@@ -399,7 +399,7 @@ def _proposition_pour_verification(imp):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
         return actualisation.actualiser(imp, imp.proposition)
     # Analyse impossible : une proposition simple, à corriger à la main.
-    return services.completer_proposition(imp, services.proposition_minimale(imp), imp.analyse)
+    return services.proposition_de_secours(imp)
 
 
 def _oeuvres_existantes(proposition):
@@ -492,7 +492,7 @@ def verifier(request, uuid):
     }
     if contexte["editable"]:
         contexte["donnees"] = donnees_verification(imp)
-        contexte["indications"] = indications.pour_affichage(imp)
+        contexte["indications"] = indications.pour_affichage(imp, contexte["donnees"]["proposition"])
         contexte["dossier_de_claude"] = services.sous_dossier(imp) if imp.source == Import.Source.CLAUDE else ""
     return render(request, "importation/verifier.html", contexte)
 

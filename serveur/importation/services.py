@@ -1146,6 +1146,11 @@ def proposition_minimale(imp):
     }
 
 
+def proposition_de_secours(imp):
+    """La proposition minimale, complétée (dossier, indications) : ce que montre la page après une analyse impossible."""
+    return completer_proposition(imp, proposition_minimale(imp), imp.analyse)
+
+
 def completer_proposition(imp, proposition, analyse=None):
     """
     Complète la proposition du découpage : clés manquantes, titre tiré du sous-dossier du dépôt quand
@@ -1443,10 +1448,20 @@ def enregistrer_proposition(imp, proposition, *, par, via):
     if not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il n'y a rien à corriger.")
     propre = verifier_proposition(proposition, imp.nb_pages)
+    _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
-        imp.save(update_fields=["proposition"])
+        imp.save(update_fields=["proposition", "indications"])
     return propre
+
+
+def _noter_les_indications(imp):
+    """
+    Après une analyse impossible, la proposition de secours n'est écrite que corrigée : ce qu'elle doit aux
+    indications se note avec elle (à enregistrer par l'appelant), sinon l'import, repris, passerait pour sûr.
+    """
+    if imp.indications and not imp.proposition and "completes" not in imp.indications:
+        proposition_de_secours(imp)
 
 
 def validation_en_cours(imp):
@@ -1470,10 +1485,11 @@ def demander_validation(imp, proposition, *, par, via):
     propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     if not any(not segment["ecarte"] for segment in propre["segments"]):
         raise PropositionInvalide("Aucune partie à ranger : toutes sont écartées. Écartez plutôt l'import entier.")
+    _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
         imp.message = ""
-        imp.save(update_fields=["proposition", "message"])
+        imp.save(update_fields=["proposition", "message", "indications"])
         if validation_en_cours(imp):
             return Tache.objects.filter(type="valider_import", parametres__import=str(imp.uuid)).order_by("-id").first()
         return planifier(

@@ -138,7 +138,9 @@ autre chose, Partitions montre les deux et propose ce qui est lu sur la page.
 
 Claude peut aussi **regarder la première page** de chaque fichier avant de l'envoyer (demandez-le-lui :
 « regarde chaque page avant d'envoyer »). Il le signale alors à Partitions, et c'est ce qu'il a vu qui est proposé,
-même si Partitions a cru lire autre chose : vous n'avez plus qu'à contrôler. Il peut dire en plus :
+même si Partitions a cru lire autre chose : vous n'avez plus qu'à contrôler. Seule exception : quand Partitions trouve
+plusieurs parties dans le fichier, il ne sait pas de laquelle Claude parle, et montre seulement ce qu'il a indiqué.
+Claude peut dire en plus :
 
 - qu'un fichier est **une seule partie** (un conducteur, une partie de plusieurs pages) : Partitions ne le découpe
   pas ;

@@ -68,7 +68,7 @@ INSTRUCTIONS = (
     "fichier. une_partie=true quand tout le fichier est une seule partie. Un "
     "instrument inconnu : lister_instruments, puis demander à la personne avant de l'ajouter avec "
     "enregistrer_instrument. Puis vérifier les imports comme les autres : si la page et les indications ne disent pas la "
-    "même chose, regarder l'image et montrer les deux (« propose » dit laquelle est dans la proposition) ; ne rien "
+    "même chose, regarder l'image et montrer les deux (« propose » dit laquelle est dans la proposition actuelle) ; ne rien "
     "valider sans accord. "
     "Listes longues : chaque liste donne « total » ; si elle est coupée, la remarque dit comment voir la suite "
     "(decalage) ; ne jamais conclure qu'un objet n'existe pas sans avoir tout parcouru ou cherché par texte. "

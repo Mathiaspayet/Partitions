@@ -28,12 +28,14 @@ vous le dit :
 - **La page ne dit pas la même chose que ce qu'a indiqué Claude** : il s'est fié au nom du fichier. C'est ce qui est lu
   sur la page qui est proposé.
 - **Partitions et Claude ne sont pas d'accord sur ce fichier** : Claude a indiqué que tout le fichier est une seule
-  partie, alors que Partitions l'avait découpé. Il n'y a qu'une partie dans ce qui est proposé.
+  partie, alors que Partitions l'avait découpé. Il n'y a qu'une partie dans ce qui est proposé ; l'encadré rappelle le
+  découpage que Partitions avait fait.
 - **Claude a regardé la page et n'y a pas lu la même chose que Partitions.** C'est ce qu'il a vu qui est proposé, sauf
   si le fichier contient plusieurs parties.
 
 Quand Partitions et Claude ne disent pas la même chose, les deux valeurs sont montrées : comparez avec l'image,
-corrigez s'il le faut, puis validez. Un tel import n'est jamais rangé d'un coup avec les imports sûrs.
+corrigez s'il le faut, puis validez. Quand vous rouvrez la page, l'encadré tient compte de vos corrections. Un tel import
+n'est jamais rangé d'un coup avec les imports sûrs.
 
 ## Nouvelle version d'une partie
 

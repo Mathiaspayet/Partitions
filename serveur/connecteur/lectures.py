@@ -572,8 +572,9 @@ def ce_que_ferait(imp, proposition=None):
         "confiance_min": min((float(s.get("confiance") or 0) for s in gardes), default=None),
         "sur": services.est_sur(imp),
     }
-    if indications.pour_affichage(imp):
-        resume["indications"] = indications.pour_affichage(imp)
+    indiquees = indications.pour_affichage(imp, proposition)
+    if indiquees:
+        resume["indications"] = indiquees
     ecartes = [s for s in segments if s.get("ecarte")]
     if ecartes:
         resume["parties_ecartees"] = [

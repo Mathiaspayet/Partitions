@@ -6,14 +6,17 @@ n'autorisent aucune validation sans vérification.
 Sauf avec « verifie » (Claude a regardé la page) : ce qui est indiqué l'emporte alors, « une_partie » empêche
 le découpage, et « libelle » nomme la partie. La personne vérifie toujours.
 """
+import copy
+import json
+
 from django.test import TestCase
 from django.urls import reverse
 
 from bibliotheque.models import Ensemble, Instrument, Oeuvre, Partie
 from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie
 
-from connecteur import lectures
-from importation import indications, services
+from connecteur import apercu, lectures
+from importation import decoupage, indications, services
 from importation.models import Import
 
 from .test_services_outils import (
@@ -38,6 +41,12 @@ def segment_vide(debut, fin, **valeurs):
 def oeuvre_du_fichier(titre="AFRICA SAX ALTO 1", **valeurs):
     """L'œuvre proposée quand aucune page n'a donné de titre : le nom du fichier."""
     return oeuvre_proposee(titre=titre, compositeur="", confiance={"titre": 0.4, "compositeur": 0.0}, **valeurs)
+
+
+def ecarts_et_propose(imp):
+    """Chaque écart gardé, avec ce que la proposition contient maintenant (« lu », « indique » ou « autre »)."""
+    montres = (indications.pour_affichage(imp) or {"ecarts": []})["ecarts"]
+    return [(ecart, montre["propose"]) for ecart, montre in zip(imp.indications["ecarts"], montres, strict=True)]
 
 
 class VerifierTests(TestCase):
@@ -146,6 +155,30 @@ class EnvoisDeClaude(ImportsDEssai):
             services.analyser(imp)
         imp.refresh_from_db()
         return imp
+
+    def analyser_pour_de_vrai(self, imp, par_page):
+        """L'analyse, avec le vrai découpage des pages écrites à la main ({page: ce qui y a été lu})."""
+        analyse = analyse_ecrite(imp.nb_pages, par_page)
+        lue = decoupage.proposer(analyse, services.nom_affiche(imp), oeuvres_connues=services.oeuvres_connues())
+        with reconnaissance_simulee(analyse, lue):
+            services.analyser(imp)
+        imp.refresh_from_db()
+        return imp
+
+    def corriger(self, imp, segment=None, oeuvre=None):
+        """La personne corrige la première partie, ou la première œuvre, et la page l'enregistre toute seule."""
+        corrigee = copy.deepcopy(imp.proposition)
+        corrigee["segments"][0].update(segment or {})
+        corrigee["oeuvres"][0].update(oeuvre or {})
+        return self.enregistrer(imp, corrigee)
+
+    def enregistrer(self, imp, corrigee):
+        reponse = self.client.post(
+            reverse("importation:enregistrer", args=[imp.uuid]), json.dumps({"proposition": corrigee}), content_type="application/json"
+        )
+        self.assertEqual(reponse.status_code, 200, reponse.content)
+        imp.refresh_from_db()
+        return reponse.json()
 
 
 class IndicationsTests(EnvoisDeClaude, TestCase):
@@ -402,7 +435,7 @@ class VerifieTests(EnvoisDeClaude, TestCase):
     """« verifie » : Claude a regardé la page, ce qu'il donne l'emporte sur une lecture confiante mais fausse."""
 
     def ecarts(self, imp):
-        return {ecart["champ"]: (ecart["lu"], ecart["indique"], ecart["propose"]) for ecart in imp.indications["ecarts"]}
+        return {ecart["champ"]: (ecart["lu"], ecart["indique"], propose) for ecart, propose in ecarts_et_propose(imp)}
 
     def test_ce_qui_est_donne_l_emporte_sur_une_lecture_confiante(self):
         imp = self.recevoir_avec(
@@ -545,7 +578,7 @@ class VerifieTests(EnvoisDeClaude, TestCase):
         )  # fmt: skip
         self.assertEqual([(s["instrument"], s["pupitre"]) for s in imp.proposition["segments"]], [("Clarinette", "1"), ("Tuba", "")])
         self.assertEqual(
-            [(e["champ"], e["debut"], e["propose"]) for e in imp.indications["ecarts"]],
+            [(e["champ"], e["debut"], propose) for e, propose in ecarts_et_propose(imp)],
             [("titre", None, "indique"), ("instrument", 0, "lu"), ("pupitre", 0, "lu"), ("instrument", 1, "lu")],
         )
         self.assertEqual(imp.proposition["oeuvres"][0]["titre"], "Rosanna")  # une seule œuvre : son titre est vérifié
@@ -603,12 +636,242 @@ class VerifieTests(EnvoisDeClaude, TestCase):
         self.assertEqual((partie.oeuvre.titre, partie.instrument.nom, partie.transposition), ("Rosanna", "Saxophone alto", "mib"))
         self.assertEqual(partie.fichier.chemin, "Bibliothèque/Rosanna (Toto)/Rosanna - Saxophone alto en Mib 1.pdf")
 
+    def analyser_final(self, verifie, graine):
+        """« Suite alpine/Final.pdf » : le titre lu est aussi le nom du fichier, l'appli lui préfère celui du dossier."""
+        imp = self.recevoir_avec({"titre": "Suite alpine", "verifie": verifie}, "Final.pdf", dossier="Suite alpine", graine=graine)
+        lue = {"debut_probable": 0.9, "titre": "Final", "compositeur": "Louis Ganne", "instrument": etiquette("Clarinette", 0.97)}
+        return self.analyser_pour_de_vrai(imp, {0: lue})
+
+    def test_un_titre_confirme_par_le_nom_du_dossier_mais_pas_par_la_page(self):
+        """Claude dit comme le dossier, mais la page dit autre chose : l'écart se voit, et l'import n'est pas « sûr »."""
+        for graine, verifie in enumerate((True, False), 80):
+            with self.subTest(verifie=verifie):
+                imp = self.analyser_final(verifie, graine)
+                self.assertEqual(imp.proposition["oeuvres"][0]["titre"], "Suite alpine")
+                self.assertEqual(self.ecarts(imp), {"titre": ("Final", "Suite alpine", "indique")})
+                self.assertFalse(services.est_sur(imp, seuil=0.0))
+
+    def test_l_oeuvre_retrouvee_avec_le_titre_mal_lu_ne_reste_pas_rattachee(self):
+        final = creer_oeuvre("Final", compositeur="Louis Ganne")
+        imp = self.analyser_final(True, 1)
+        self.assertIsNone(imp.proposition["oeuvres"][0]["existante"])
+        self.assertEqual(self.ecarts(imp)["titre"][2], "indique")
+        # Sans « verifie » elle le reste : la partie serait rangée sous « Final », et c'est ce qui est dit.
+        imp = self.analyser_final(False, 2)
+        self.assertEqual(imp.proposition["oeuvres"][0]["existante"], str(final.uuid))
+        self.assertEqual(self.ecarts(imp)["titre"][2], "lu")
+
+    def test_plusieurs_parties_ce_que_la_page_n_a_pas_donne_se_voit_aussi(self):
+        """Une partie de deux pages coupée en deux, « une_partie » oublié : le pupitre vérifié n'est pas perdu sans rien dire."""
+        lue = {"debut_probable": 0.9, "titre": "Marche des Volontaires", "instrument": etiquette("Clarinette", 0.97, pupitre="")}
+        valeurs = {"titre": "Marche des Volontaires", "instrument": "Clarinette", "pupitre": "2"}
+        imp = self.recevoir_avec({**valeurs, "verifie": True}, pages=2)
+        self.analyser_pour_de_vrai(imp, {0: lue, 1: lue})
+        self.assertEqual([(s["instrument"], s["pupitre"]) for s in imp.proposition["segments"]], [("Clarinette", ""), ("Clarinette", "")])
+        self.assertEqual(
+            [(e["champ"], e["lu"], e["indique"], e["debut"], propose) for e, propose in ecarts_et_propose(imp)],
+            [("pupitre", "", "2", 0, "lu"), ("pupitre", "", "2", 1, "lu")],
+        )
+        self.assertFalse(services.est_sur(imp, seuil=0.0))
+        # Sans « verifie », rien ne change.
+        imp = self.recevoir_avec(valeurs, pages=2, graine=2)
+        self.analyser_pour_de_vrai(imp, {0: lue, 1: lue})
+        self.assertEqual((imp.indications["ecarts"], imp.indications["completes"]), ([], []))
+
+    def test_plusieurs_parties_un_instrument_tire_du_nom_du_fichier(self):
+        """Aucune page ne le porte : ce n'est pas « lu sur la page », et ce n'est pas non plus ce que Claude a vu."""
+        imp = self.recevoir_avec({"instrument": "Tuba", "verifie": True}, "Clarinette.pdf", dossier=None, pages=2)
+        self.analyser_pour_de_vrai(imp, {page: {"debut_probable": 0.9, "titre": "Marche des Volontaires"} for page in (0, 1)})
+        self.assertEqual([s["instrument"] for s in imp.proposition["segments"]], ["Clarinette", "Clarinette"])
+        self.assertEqual(
+            [(e["champ"], e["lu"], e["indique"], propose) for e, propose in ecarts_et_propose(imp)], [("instrument", "", "Tuba", "autre")] * 2
+        )
+        self.assertEqual([e["actuel"] for e in indications.pour_affichage(imp)["ecarts"]], ["Clarinette", "Clarinette"])
+
+    def test_plusieurs_oeuvres_un_compositeur_non_lu_se_voit_aussi(self):
+        imp = self.recevoir_avec({"compositeur": "Toto", "arrangeur": "", "verifie": True}, pages=3)
+        self.analyser(
+            imp, [oeuvre_proposee(compositeur=""), oeuvre_proposee("o2", "Coda", compositeur="Toto")],
+            [segment_propose(0, 1), segment_propose(2, 2, oeuvre="o2")], {0: etiquette("Clarinette", 0.97), 2: etiquette("Clarinette", 0.97)},
+        )  # fmt: skip
+        self.assertEqual(
+            indications.pour_affichage(imp)["ecarts"],
+            [{"champ": "Compositeur", "pages": "pages 1 à 2", "lu": "", "indique": "Toto", "propose": "lu"}],
+        )
+        self.assertFalse(services.est_sur(imp, seuil=0.0))
+
+    def test_un_instrument_desactive_depuis_l_envoi_ne_fait_pas_un_import_sur(self):
+        """Il ne se propose plus, mais Claude a vu autre chose que l'appli : les valeurs restent comparées."""
+        sax = Instrument.objects.get(nom="Saxophone alto")
+        valeurs = {"type": "partie", "instrument": "Saxophone alto", "pupitre": "2", "transposition": "mib"}
+        for graine, verifie in enumerate((True, False), 90):
+            with self.subTest(verifie=verifie):
+                imp = self.recevoir_avec({**valeurs, "verifie": verifie}, graine=graine)
+                sax.actif = False
+                sax.save()
+                self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+                segment = imp.proposition["segments"][0]
+                self.assertEqual((segment["instrument"], segment["transposition"], segment["pupitre"]), ("Clarinette", "sib", "1"))
+                self.assertEqual(services.est_sur(imp), not verifie)
+                self.assertEqual(
+                    self.ecarts(imp),
+                    {
+                        "instrument": ("Clarinette", "Saxophone alto", "lu"),
+                        "transposition": ("sib", "mib", "lu"),
+                        "pupitre": ("1", "2", "lu"),
+                    } if verifie else {},
+                )  # fmt: skip
+                sax.actif = True
+                sax.save()
+
+    def test_une_page_lue_comme_vide(self):
+        """Claude y a vu une partie : elle est proposée avec ce qu'il a donné, au lieu de rien."""
+        valeurs = {"titre": "Africa", "instrument": "Tuba", "libelle": "Basse du fond", "verifie": True}
+        vide = {"type": "vide", "portees": None}
+        imp = self.recevoir_avec(valeurs)
+        self.analyser_pour_de_vrai(imp, {0: vide})
+        [segment], [oeuvre] = imp.proposition["segments"], imp.proposition["oeuvres"]
+        self.assertEqual((segment["debut"], segment["fin"], segment["instrument"], segment["libelle"]), (0, 0, "Tuba", "Basse du fond"))
+        self.assertEqual(oeuvre["titre"], "Africa")
+        self.assertEqual(self.ecarts(imp), {"decoupage": ("aucune partie : page 1 laissée de côté", "une seule partie : page 1", "indique")})
+        self.assertFalse(services.est_sur(imp, seuil=0.0))
+        services.verifier_proposition(imp.proposition, imp.nb_pages)
+        # Sans « verifie », ou s'il n'a fait qu'effacer : rien à ranger, comme avant.
+        for graine, autres in enumerate(({**valeurs, "verifie": False}, {"arrangeur": "", "verifie": True}), 2):
+            with self.subTest(autres=autres):
+                imp = self.recevoir_avec(autres, graine=graine)
+                self.analyser_pour_de_vrai(imp, {0: vide})
+                self.assertEqual(imp.proposition["segments"], [])
+
+
+class PropositionCorrigeeTests(EnvoisDeClaude, TestCase):
+    """L'encadré et voir_import disent ce que la proposition contient maintenant, pas ce qu'elle contenait à l'analyse."""
+
+    def setUp(self):
+        super().setUp()
+        self.compte = creer_compte("lea")
+        self.client.force_login(self.compte)
+
+    def montre(self, imp):
+        return [
+            {cle: ecart[cle] for cle in ("champ", "propose", "actuel") if cle in ecart} for ecart in indications.pour_affichage(imp)["ecarts"]
+        ]
+
+    def test_la_personne_remet_ce_qui_etait_lu(self):
+        imp = self.recevoir_avec({"instrument": "Saxophone alto", "verifie": True})
+        self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        adresse = reverse("importation:verifier", args=[imp.uuid])
+        self.assertContains(self.client.get(adresse), "Ce qu'a indiqué Claude est proposé")
+        self.corriger(imp, {"instrument": "Clarinette", "transposition": "sib", "confiance": 1})
+        page = self.client.get(adresse)
+        self.assertNotContains(page, "Ce qu'a indiqué Claude est proposé")
+        self.assertContains(page, "La valeur lue sur la page est proposée")
+        ferait = lectures.ce_que_ferait(imp)
+        self.assertEqual((ferait["indications"]["propose"], ferait["indications"]["ecarts"][0]["propose"]), ("lu", "lu"))
+        self.assertFalse(ferait["sur"])  # la personne a tranché ; elle valide elle-même
+
+    def test_la_personne_choisit_autre_chose(self):
+        imp = self.recevoir_avec({"titre": "Rosanna", "instrument": "Saxophone alto", "verifie": True})
+        self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        self.corriger(imp, {"instrument": "Tuba", "transposition": "", "cle": "fa"})
+        self.assertEqual(
+            self.montre(imp), [{"champ": "Titre", "propose": "indique"}, {"champ": "Instrument", "propose": "autre", "actuel": "Tuba"}]
+        )
+        self.assertEqual(indications.pour_affichage(imp)["propose"], "selon_le_champ")
+        self.assertContains(self.client.get(reverse("importation:verifier", args=[imp.uuid])), "Proposé : <strong>« Tuba »</strong>")
+
+    def test_une_valeur_effacee_ou_une_oeuvre_choisie(self):
+        africa = creer_oeuvre("Africa", compositeur="Toto")
+        imp = self.recevoir_avec({"titre": "Rosanna", "pupitre": "2", "verifie": True})
+        self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        # L'œuvre choisie donne son titre à ce qui sera rangé.
+        self.corriger(imp, {"pupitre": ""}, {"existante": str(africa.uuid)})
+        self.assertEqual(
+            self.montre(imp), [{"champ": "Titre", "propose": "autre", "actuel": "Africa"}, {"champ": "Pupitre", "propose": "autre", "actuel": ""}]
+        )
+        self.assertContains(self.client.get(reverse("importation:verifier", args=[imp.uuid])), "Proposé : rien")
+
+    def test_le_decoupage_refait_a_la_main(self):
+        imp = self.recevoir_avec({"une_partie": True}, pages=3)
+        coupee = [segment_propose(0, 0), segment_propose(1, 2, instrument="Tuba", transposition="", pupitre="")]
+        self.analyser(imp, [oeuvre_proposee()], coupee, {0: etiquette("Clarinette", 0.97)})
+        self.assertEqual(self.montre(imp), [{"champ": "Découpage", "propose": "indique"}])
+        self.enregistrer(imp, proposition(segments=[{**coupee[0], "pupitre": "3"}, coupee[1]]))
+        self.assertEqual(self.montre(imp), [{"champ": "Découpage", "propose": "lu"}])  # les mêmes coupures, même corrigées
+        self.enregistrer(imp, proposition(segments=[segment_propose(0, 1), segment_propose(2, 2)]))
+        self.assertEqual(
+            self.montre(imp), [{"champ": "Découpage", "propose": "autre", "actuel": "2 parties : pages 1 à 2, page 3"}]
+        )
+
+    def test_ce_qui_etait_complete_puis_corrige(self):
+        imp = self.recevoir_avec({"titre": "Africa", "instrument": "Saxophone alto"})
+        self.analyser(imp, [oeuvre_du_fichier()], [segment_vide(0, 0)])
+        adresse = reverse("importation:verifier", args=[imp.uuid])
+        self.assertNotContains(self.client.get(adresse), "corrigé depuis")
+        self.corriger(imp, {"instrument": "Tuba", "transposition": "", "cle": "fa"})
+        completes = {complete["champ"]: complete for complete in indications.pour_affichage(imp)["completes"]}
+        self.assertEqual(completes["Titre"], {"champ": "Titre", "valeur": "Africa"})
+        self.assertEqual(completes["Instrument"], {"champ": "Instrument", "valeur": "Saxophone alto", "corrige": True})
+        self.assertContains(self.client.get(adresse), "Instrument « Saxophone alto » (corrigé depuis)")
+
+    def test_un_instrument_renomme_reste_le_meme(self):
+        """La proposition montre son nom actuel : ce n'est pas une correction."""
+        imp = self.recevoir_avec({"instrument": "Saxophone alto", "verifie": True})
+        autre = self.recevoir_avec({"instrument": "Saxophone alto"}, graine=2)
+        self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        self.analyser(autre, [oeuvre_du_fichier()], [segment_vide(0, 0)])
+        sax = Instrument.objects.get(nom="Saxophone alto")
+        sax.nom, sax.synonymes = "Saxo alto", [*sax.synonymes, "Saxophone alto"]
+        sax.save()
+        self.assertEqual(lectures.ce_que_ferait(imp)["indications"]["propose"], "indique")
+        self.assertFalse(any("corrige" in complete for complete in lectures.ce_que_ferait(autre)["indications"]["completes"]))
+
+    def test_un_ecart_note_avant_ce_calcul_se_montre_aussi(self):
+        """Écarts d'une version plus ancienne : ni « coupes », ni œuvre concernée."""
+        imp = self.recevoir_avec({"titre": "Rosanna"})
+        self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        imp.indications["ecarts"] = [{"champ": "titre", "lu": "Marche des Volontaires", "indique": "Rosanna", "debut": None, "fin": None}]
+        self.assertEqual(self.montre(imp), [{"champ": "Titre", "propose": "lu"}])
+
+    def analyse_impossible(self, verifie, graine):
+        """L'import en erreur, et la proposition de secours corrigée par la personne (le JavaScript met la confiance à 1)."""
+        imp = self.recevoir_avec(
+            {"titre": "Africa", "compositeur": "Toto", "instrument": "Tuba", "libelle": "Basse du fond", "verifie": verifie}, graine=graine
+        )
+        with reconnaissance_simulee(None, None, erreur=RuntimeError("panne")), self.assertLogs("importation.services", "ERROR"):
+            with self.assertRaises(RuntimeError):
+                services.analyser(imp)
+        corrigee = self.client.get(reverse("importation:verifier", args=[imp.uuid])).context["donnees"]["proposition"]
+        corrigee["segments"][0].update(pupitre="2", confiance=1)
+        return imp, corrigee
+
+    def test_la_validation_demandee_apres_une_analyse_impossible_garde_aussi_la_trace(self):
+        """Si elle échoue, l'import attend de nouveau, avec cette proposition."""
+        imp, corrigee = self.analyse_impossible(True, 1)
+        services.demander_validation(Import.objects.get(pk=imp.pk), corrigee, par=self.compte, via="web")
+        imp.refresh_from_db()
+        self.assertIn("libelle", imp.indications["completes"])
+
+    def test_apres_une_analyse_impossible_ce_qui_vient_de_claude_reste_dit(self):
+        """La page complète la proposition de secours ; corrigée puis reprise sans analyse, elle garde la trace."""
+        creer_oeuvre("Africa", compositeur="Toto")
+        for graine, verifie in enumerate((True, False), 1):
+            with self.subTest(verifie=verifie):
+                imp, corrigee = self.analyse_impossible(verifie, graine)
+                self.assertFalse(self.enregistrer(imp, corrigee)["sur"])
+                self.client.post(reverse("importation:reprendre", args=[imp.uuid]))
+                imp.refresh_from_db()
+                self.assertEqual((imp.etat, imp.proposition["segments"][0]["pupitre"]), (Import.Etat.A_VERIFIER, "2"))
+                self.assertIn("libelle", imp.indications["completes"])
+                self.assertFalse(services.est_sur(imp, seuil=0.0))
+                self.assertContains(self.client.get(reverse("importation:verifier", args=[imp.uuid])), "Libellé « Basse du fond »")
+
 
 class UnePartieTests(EnvoisDeClaude, TestCase):
     """« une_partie » : tout le fichier est une seule partie, quoi qu'en ait fait le découpage automatique."""
 
     def decoupage(self, imp):
-        return [(ecart["lu"], ecart["indique"], ecart["propose"]) for ecart in imp.indications["ecarts"] if ecart["champ"] == "decoupage"]
+        return [(ecart["lu"], ecart["indique"], propose) for ecart, propose in ecarts_et_propose(imp) if ecart["champ"] == "decoupage"]
 
     def test_une_partie_de_deux_pages_coupee_en_deux(self):
         imp = self.recevoir_avec({"une_partie": True}, pages=2)
@@ -619,7 +882,10 @@ class UnePartieTests(EnvoisDeClaude, TestCase):
         [segment], [oeuvre] = imp.proposition["segments"], imp.proposition["oeuvres"]
         self.assertEqual((segment["debut"], segment["fin"], segment["oeuvre"]), (0, 1, oeuvre["cle"]))
         self.assertEqual((segment["instrument"], segment["pupitre"], oeuvre["titre"]), ("Clarinette", "1", "Marche des Volontaires"))
-        self.assertEqual(self.decoupage(imp), [("2 parties dans 2 œuvres : page 1, page 2", "une seule partie : pages 1 à 2", "indique")])
+        self.assertEqual(self.decoupage(imp), [(
+            "2 parties dans 2 œuvres (« Marche des Volontaires » – Louis Ganne, « Trio ») : page 1 (Clarinette en Si♭ 1), page 2",
+            "une seule partie : pages 1 à 2", "indique",
+        )])
         self.assertFalse(services.est_sur(imp, seuil=0.0))
         services.verifier_proposition(imp.proposition, imp.nb_pages)
 
@@ -642,8 +908,52 @@ class UnePartieTests(EnvoisDeClaude, TestCase):
         self.assertEqual((segment["type"], segment["instrument"], segment["pupitre"]), ("conducteur", None, ""))
         self.assertEqual(
             self.decoupage(imp),
-            [("4 parties : page 1, page 2, pages 4 à 5, page 6 (écartée) ; page 3 laissée de côté", "une seule partie : pages 1 à 6", "indique")],
+            [(
+                "4 parties : page 1 (Clarinette en Si♭ 1), page 2 (Conducteur), pages 4 à 5 (Conducteur), page 6 (Conducteur, écartée) ; "
+                "page 3 laissée de côté",
+                "une seule partie : pages 1 à 6", "indique",
+            )],
         )
+
+    def test_le_titre_lu_sur_une_page_suivante_est_garde(self):
+        """La première page ne dit pas le titre : le nom du fichier ne passe pas avant ce qui est lu sur la deuxième."""
+        marche = creer_oeuvre("Marche des Volontaires", compositeur="Louis Ganne")
+        partie = creer_partie(marche, "Clarinette", transposition="sib", cle="sol", pupitre="1")
+        imp = self.recevoir_avec({"une_partie": True}, "scan 0012.pdf", dossier=None, pages=2)
+        self.analyser_pour_de_vrai(
+            imp,
+            {
+                0: {"debut_probable": 0.9},
+                1: {
+                    "debut_probable": 0.9, "titre": "Marche des Volontaires", "compositeur": "Louis Ganne",
+                    "instrument": etiquette("Clarinette", 0.97, transposition="sib"),
+                },
+            },
+        )  # fmt: skip
+        [segment], [oeuvre] = imp.proposition["segments"], imp.proposition["oeuvres"]
+        self.assertEqual((oeuvre["titre"], oeuvre["compositeur"], oeuvre["existante"]), ("Marche des Volontaires", "Louis Ganne", str(marche.uuid)))
+        self.assertEqual((segment["oeuvre"], segment["debut"], segment["fin"], segment["remplace"]), (oeuvre["cle"], 0, 1, str(partie.uuid)))
+        self.assertEqual(
+            self.decoupage(imp)[0][0],
+            "2 parties dans 2 œuvres (« Scan 0012 », « Marche des Volontaires » – Louis Ganne) : page 1, page 2 (Clarinette en Si♭ 1)",
+        )
+
+    def test_l_instrument_lu_avec_confiance_passe_avant_une_lecture_douteuse(self):
+        imp = self.recevoir_avec({"une_partie": True}, "scan.pdf", dossier=None, pages=2)
+        self.analyser_pour_de_vrai(
+            imp,
+            {
+                0: {
+                    "debut_probable": 0.9, "titre": "Marche des Volontaires",
+                    "instrument": etiquette("Alto (cordes)", 0.45, transposition="", cle="ut3", pupitre=""),
+                },
+                1: {"debut_probable": 0.9, "instrument": etiquette("Saxophone alto", 0.97)},
+            },
+        )  # fmt: skip
+        [segment] = imp.proposition["segments"]
+        self.assertEqual((segment["instrument"], segment["transposition"], segment["pupitre"]), ("Saxophone alto", "mib", "1"))
+        # L'autre lecture n'est pas perdue sans rien dire.
+        self.assertEqual(self.decoupage(imp)[0][0], "2 parties : page 1 (Alto (cordes)), page 2 (Saxophone alto en Mi♭ 1)")
 
     def test_deja_une_seule_partie_rien_ne_change(self):
         imp = self.recevoir_avec({"une_partie": True}, pages=2)
@@ -692,7 +1002,7 @@ class UnePartieTests(EnvoisDeClaude, TestCase):
         self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0), segment_propose(1, 1)], {0: etiquette("Clarinette", 0.97)})
         [oeuvre] = imp.proposition["oeuvres"]
         self.assertEqual((oeuvre["titre"], oeuvre["arrangeur"]), ("Marche des Volontaires", "Untel"))
-        self.assertEqual([(e["champ"], e["propose"]) for e in imp.indications["ecarts"]], [("decoupage", "indique"), ("titre", "lu")])
+        self.assertEqual([(e["champ"], propose) for e, propose in ecarts_et_propose(imp)], [("decoupage", "indique"), ("titre", "lu")])
         self.client.force_login(creer_compte("lea"))
         page = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
         self.assertContains(page, "Découpage : <strong>« 2 parties : page 1, page 2 »</strong> d'après la lecture automatique")
@@ -774,7 +1084,9 @@ class LibelleTests(EnvoisDeClaude, TestCase):
         imp = self.recevoir_avec({"libelle": self.LIBELLE}, pages=2)
         self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 0), segment_propose(1, 1)], {0: etiquette("Clarinette", 0.97)})
         self.assertEqual([s["libelle"] for s in imp.proposition["segments"]], ["", ""])
-        self.assertEqual([(e["champ"], e["lu"], e["indique"], e["propose"]) for e in imp.indications["ecarts"]], [("libelle", "", self.LIBELLE, "lu")])
+        self.assertEqual([(e["champ"], e["lu"], e["indique"], propose) for e, propose in ecarts_et_propose(imp)], [("libelle", "", self.LIBELLE, "lu")])
+        imp.proposition["segments"][1]["libelle"] = self.LIBELLE  # la personne l'a donné à la bonne partie
+        self.assertEqual([propose for _ecart, propose in ecarts_et_propose(imp)], ["indique"])
 
     def test_deux_libelles_differents_font_deux_parties(self):
         """Même instrument, même œuvre : cymbales et caisse claire ne sont pas deux versions l'une de l'autre."""
@@ -788,3 +1100,18 @@ class LibelleTests(EnvoisDeClaude, TestCase):
         self.assertEqual((Oeuvre.objects.count(), Partie.objects.count()), (1, 2))
         with self.assertRaises(services.PropositionInvalide):  # le même libellé, lui, est la même partie : à choisir
             services.valider(imports[2], None, par=compte, via="web")
+
+    def test_un_libelle_ecrit_autrement_ne_cache_pas_la_meme_partie(self):
+        """Même instrument, même pupitre : c'est la même partie, la question « nouvelle version ? » reste posée."""
+        compte, imports = creer_compte("lea"), []
+        for numero, libelle in enumerate((None, "1re clarinette"), start=1):
+            imp = self.recevoir_avec(
+                {"titre": "Africa", "instrument": "Clarinette", "pupitre": "1", "libelle": libelle, "verifie": True}, f"{numero}.pdf", graine=numero
+            )
+            self.analyser(imp, [oeuvre_du_fichier()], [segment_vide(0, 0)])
+            imports.append(imp)
+        self.assertEqual(["a_choisir" in resume for resume in apercu.du_lot(imports)["imports"]], [False, True])
+        services.valider(imports[0], None, par=compte, via="web")
+        with self.assertRaises(services.PropositionInvalide):
+            services.valider(imports[1], None, par=compte, via="web")
+        self.assertEqual(Partie.objects.count(), 1)
