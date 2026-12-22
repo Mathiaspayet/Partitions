@@ -821,5 +821,8 @@ toute seule au redémarrage, rien ne se perd. Les tablettes téléchargent la no
 Android à leur synchronisation suivante et l'annoncent par un bandeau discret dans l'écran
 Bibliothèque, jamais en mode scène.
 
-Le numéro de version, en bas de chaque page de l'appli, correspond au début du numéro du dernier
-commit de `main` sur GitHub.
+Quand seule la documentation change (ce guide, par exemple), GitHub ne fait qu'un contrôle d'une minute
+et ne publie rien : ni le NAS ni les tablettes ne se mettent à jour, puisque l'appli est la même.
+
+Le numéro de version, en bas de chaque page de l'appli, correspond au début du numéro du dernier commit
+de `main` qui a changé l'appli.

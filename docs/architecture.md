@@ -42,7 +42,7 @@ Partitions/
                              essai de l'appli publiée sur émulateur (§12.12)
   e2e/                       tests Playwright de l'interface web (§8.4) : serveur d'essai jetable
                              serveur_essai.py, données de chaque module dans <module>_donnees.py
-  Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
+  Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier) et documentation.yml
   .gitignore, .env.exemple   modèle du .env (aucune vraie valeur)
 ```
 
@@ -2317,6 +2317,19 @@ Watchtower, explorateur avec et sans jeton, rattrapage des tâches du jour, sauv
 restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation, et la
 panne de disque du guide (base perdue, réinstallation sans démarrage, restauration : le compte revient
 et aucune sauvegarde vide n'est créée).
+
+### 11.5 Contrôle complet ou contrôle rapide (CI)
+
+- `ci.yml` : le contrôle complet (serveur, interface, appli, émulateurs, image, faux NAS), environ
+  40 minutes. Sur `main`, il publie l'image.
+- `documentation.yml` : une minute. Il ne lance que les tests qui lisent la documentation. Quand un envoi
+  ne touche **que** `docs/`, `README.md` ou `CLAUDE.md`, il tourne seul : ces fichiers n'entrent ni dans
+  l'image ni dans l'appli, donc rien n'est publié et ni le NAS ni les tablettes ne se mettent à jour.
+- `aide/` et `contrats/` ne sont pas de la documentation au sens de la CI : ils sont livrés dans l'image et
+  dans l'appli, donc contrôle complet. Un envoi mélangé (code et documentation) aussi.
+- Les deux workflows ont des groupes séparés : un envoi de documentation n'annule jamais un contrôle
+  complet en cours ou en attente. `test_ci.py` (`DocumentationSeuleTests`) garde les deux listes égales,
+  refuse d'y mettre un dossier livré et vérifie que tout test qui lit la documentation est bien relancé.
 
 ## 12. Appli Android
 
