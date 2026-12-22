@@ -165,6 +165,10 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
             capture.compose.onAllNodes(hasText("Marche de Radetzky", substring = true)).fetchSemanticsNodes().isNotEmpty()
         }
         capture.compose.waitUntil(5_000) { capture.compose.onAllNodes(hasTestTag("reprendre-scene")).fetchSemanticsNodes().isNotEmpty() }
+        // Sur tablette, l'état hors ligne des setlists arrive juste après la liste (§12.9) : la photo l'attend.
+        capture.compose.waitUntil(10_000) {
+            capture.compose.onAllNodes(hasText("1 problème")).fetchSemanticsNodes().isNotEmpty()
+        }
         capture.compose.onNodeWithTag("repere-scene").assertExists()
         capture.compose.onNodeWithTag("quitter-scene").assertExists()
         capture.photographier("scene-bibliotheque")
