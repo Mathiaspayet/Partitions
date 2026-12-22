@@ -62,6 +62,7 @@ from bibliotheque.models import (
 )
 from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
 
+from . import indications as module_indications
 from .models import Import
 
 logger = logging.getLogger(__name__)
@@ -255,7 +256,9 @@ def _lier_arrivee(temporaire, dossier, nom, *, suffixer):
     raise ImportRefuse("Trop de fichiers portent ce nom dans cet envoi.")  # pragma: no cover
 
 
-def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None):
+def recevoir(
+    flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None
+):  # fmt: skip
     """
     Reçoit un fichier envoyé (web, tablette, Claude) : il est écrit dans <DONNEES>/arrivees/<uuid>/,
     l'Import est créé (état « recu ») et le worker est prévenu (tâche « recevoir_arrivee »).
@@ -264,6 +267,8 @@ def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie
       copie (un envoi rejoué ne crée jamais de doublon). L'Import renvoyé a alors deja_recu = True.
     - groupe : uuid d'un import groupé ouvert par creer_groupe() (photos qui forment une seule
       partition) ; le fichier s'y ajoute et rien n'est planifié avant terminer_groupe().
+    - dossier : nom du dossier d'où vient le fichier (envoi de Claude), gardé dans nom_origine comme pour
+      un sous-dossier de « À importer » ; indications : contenu de Import.indications (indications.a_garder()).
     Lève ImportRefuse (format non pris en charge, fichier trop gros, groupe inconnu ou fermé).
     """
     if source not in Import.Source.values:
@@ -321,8 +326,9 @@ def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie
                 uuid=uuid,
                 utilisateur=utilisateur if getattr(utilisateur, "is_authenticated", False) else None,
                 source=source,
-                nom_origine=nom,
+                nom_origine=f"{fichiers.nom_de_fichier(dossier)}/{nom}" if dossier else nom,
                 uuid_partie=uuid_partie,
+                indications=indications or {},
                 etat=Import.Etat.RECU,
             )
             planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=PRIORITE_RECEPTION)
@@ -1073,7 +1079,7 @@ def analyser(imp, *, tache=None):
         imp.analyse_le = timezone.now()
         imp.etat = Import.Etat.A_VERIFIER
         imp.message = ""
-        imp.save(update_fields=["analyse", "proposition", "nb_pages", "analyse_le", "etat", "message"])
+        imp.save(update_fields=["analyse", "proposition", "nb_pages", "analyse_le", "etat", "message", "indications"])
     # Miniatures préparées tout de suite : la page de vérification s'affiche d'un coup.
     preparer_miniatures(imp)
     return {
@@ -1119,9 +1125,11 @@ def proposition_minimale(imp):
 def completer_proposition(imp, proposition, analyse=None):
     """
     Complète la proposition du découpage : clés manquantes, titre tiré du sous-dossier du dépôt quand
-    l'en-tête n'en donne pas (§3.4), candidats parmi les œuvres existantes s'il n'y en a pas (B7).
+    l'en-tête n'en donne pas (§3.4), candidats parmi les œuvres existantes s'il n'y en a pas (B7), puis
+    indications jointes au fichier (indications.appliquer).
     """
-    proposition = dict(proposition or {})
+    lue = proposition or {}
+    proposition = dict(lue)
     oeuvres = []
     for numero, oeuvre in enumerate(proposition.get("oeuvres") or [], start=1):
         complete = _oeuvre_vide(oeuvre.get("cle") or f"o{numero}")
@@ -1180,7 +1188,7 @@ def completer_proposition(imp, proposition, analyse=None):
         if not proposition["oeuvres"]:
             proposition["oeuvres"] = minimale["oeuvres"]
         proposition["segments"] = [_segment_vide(0, imp.nb_pages - 1, proposition["oeuvres"][0]["cle"])]
-    return proposition
+    return module_indications.appliquer(imp, proposition, lue=lue, analyse=analyse)
 
 
 def _toutes_pages_vides(analyse):
@@ -1465,10 +1473,11 @@ def est_sur(imp, seuil=None):
     Vrai si l'import peut être validé en masse : à vérifier, une proposition dont chaque partie a une
     confiance ≥ seuil (0,9 par défaut, réglable) et chaque œuvre un titre sûr ou une œuvre existante.
     Un import qui remplacerait une partie existante (« nouvelle version de… ») n'est jamais sûr : ce
-    choix se confirme à l'œil, sur la page de vérification (I8).
+    choix se confirme à l'œil, sur la page de vérification (I8). Pas plus qu'un import complété, ou
+    contredit, par une indication de Claude (indications.a_confirmer).
     """
     seuil = seuil_validation_masse() if seuil is None else seuil
-    if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id:
+    if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id or module_indications.a_confirmer(imp):
         return False
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
@@ -1838,7 +1847,8 @@ def valider(imp, proposition, *, par, via):
         raise ValidationImpossible(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut pas être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise ValidationImpossible("Le fichier de cet import n'a pas pu être lu : il ne peut pas être validé.")
-    proposition = verifier_proposition(proposition if proposition is not None else imp.proposition, imp.nb_pages)
+    proposition = module_indications.rattacher(imp, proposition if proposition is not None else imp.proposition)
+    proposition = verifier_proposition(proposition, imp.nb_pages)
     a_creer = [segment for segment in proposition["segments"] if not segment["ecarte"]]
     if not a_creer:
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")

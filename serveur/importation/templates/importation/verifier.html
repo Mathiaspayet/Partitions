@@ -89,6 +89,28 @@
   </div>
   {% endif %}
 
+  {% if indications.ecarts %}
+  <div class="alerte attention">
+    {% icone "attention" %}
+    <div>
+      <p><strong>La page ne dit pas la même chose que ce qu'a indiqué Claude</strong> (lu dans le nom du dossier ou du fichier). La valeur lue sur la page est proposée ; corrigez-la si c'est l'autre qui est juste.</p>
+      <ul class="sans-marge">
+        {% for ecart in indications.ecarts %}<li>{{ ecart.champ }}{% if ecart.pages %} ({{ ecart.pages }}){% endif %} : <strong>« {{ ecart.lu }} »</strong> lu sur la page, <strong>« {{ ecart.indique }} »</strong> indiqué par Claude.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  {% if indications.completes %}
+  <div class="alerte">
+    {% icone "info" %}<p>Complété d'après ce qu'a indiqué Claude, à vérifier sur la page : {% for complete in indications.completes %}{{ complete.champ }}{% if complete.valeur %} « {{ complete.valeur }} »{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  </div>
+  {% endif %}
+
+  {% if dossier_de_claude %}
+  <p class="discret">Dossier « {{ dossier_de_claude }} » : les fichiers envoyés de ce dossier qui portent le même titre sont rangés dans une seule œuvre.</p>
+  {% endif %}
+
   <div id="verification" data-verification>
     <noscript><div class="alerte danger">{% icone "erreur" %}<p>La vérification a besoin de JavaScript : activez-le dans votre navigateur, puis rechargez la page.</p></div></noscript>
     <p class="discret chargement"><span class="indicateur visible" aria-hidden="true"></span> Préparation des pages…</p>

@@ -29,7 +29,7 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from bibliotheque import fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
 
-from . import dossier, services
+from . import dossier, indications, services
 from .forms import DepotFormulaire
 from .models import Import
 
@@ -394,7 +394,7 @@ def _pages_pour_verification(imp):
 
 def _proposition_pour_verification(imp):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
-        return imp.proposition
+        return indications.rattacher(imp, imp.proposition)
     # Analyse impossible : une proposition simple, à corriger à la main.
     return services.completer_proposition(imp, services.proposition_minimale(imp), imp.analyse)
 
@@ -489,6 +489,8 @@ def verifier(request, uuid):
     }
     if contexte["editable"]:
         contexte["donnees"] = donnees_verification(imp)
+        contexte["indications"] = indications.pour_affichage(imp)
+        contexte["dossier_de_claude"] = services.sous_dossier(imp) if imp.source == Import.Source.CLAUDE else ""
     return render(request, "importation/verifier.html", contexte)
 
 

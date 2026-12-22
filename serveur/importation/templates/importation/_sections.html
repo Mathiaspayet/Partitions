@@ -36,6 +36,7 @@
         <a class="titre" href="{% url 'importation:verifier' ligne.imp.uuid %}">{{ ligne.titre }}</a>
         <span class="meta">{{ ligne.nom }} · {{ ligne.imp.nb_pages|default:0 }} page{{ ligne.imp.nb_pages|pluralize }} · {{ ligne.nb_parties }} partie{{ ligne.nb_parties|pluralize }}{% if ligne.nb_oeuvres > 1 %} · {{ ligne.nb_oeuvres }} œuvres{% endif %} · {{ ligne.source }} le {{ ligne.imp.cree_le|date:"j F à H:i" }}</span>
         {% if ligne.imp.message %}<span class="meta texte-attention">{% icone "attention" 16 %}{{ ligne.imp.message }}</span>{% endif %}
+        {% if ligne.imp.indications.ecarts %}<span class="meta texte-attention">{% icone "attention" 16 %}La page ne dit pas la même chose que ce qu'a indiqué Claude.</span>{% endif %}
       </div>
       {% if ligne.en_validation %}
         <span class="badge accent"><span class="indicateur visible" aria-hidden="true"></span>Rangement en cours</span>
