@@ -13,6 +13,6 @@
     <a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>
   </div>
 </div>
-{% include "exploitation/_alerte_disque.html" %}
+{% include "exploitation/_alerte_disque.html" with marge=True %}
 {% include "importation/_sections.html" %}
 {% endblock %}
