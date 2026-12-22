@@ -312,10 +312,20 @@ jobs:
           retention-days: 14
 
   android-appareil:
-    name: Appli Android sur émulateur
+    # Deux fois : la plus ancienne version prise en charge (minSdk ; les liseuses en sont souvent proches) et
+    # une récente. Le job entier ne réussit que si les deux réussissent ; l'une n'arrête pas l'autre.
+    name: Appli Android sur émulateur (Android ${{ matrix.android }})
     needs: android
     if: needs.android.outputs.apk == 'oui'
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android: "9"
+            api-level: 28
+          - android: "14"
+            api-level: 34
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -330,18 +340,19 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Tests sur émulateur (rendu réel, migrations Room, réseau, pédale)
+      # Les tests du noyau tournent ici sur un vrai Android ; ci/compter_tests_android.py vérifie qu'aucun ne manque.
+      - name: Tests sur émulateur (noyau, rendu réel, base Room, réseau, pédale)
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           working-directory: android
-          script: ./gradlew --no-daemon connectedDebugAndroidTest || (../ci/afficher_echecs_android.sh . ; exit 1)
+          script: (./gradlew --no-daemon connectedDebugAndroidTest || (../ci/afficher_echecs_android.sh . ; exit 1)) && python3 ../ci/compter_tests_android.py .
       - name: Rapport des tests sur émulateur
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: rapport-tests-emulateur
+          name: rapport-tests-emulateur-api${{ matrix.api-level }}
           path: |
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
@@ -349,13 +360,22 @@ jobs:
 
   # -------------------------------------------------------------------------------------------
   appli-publiee:
-    name: Appli publiée sur émulateur
+    name: Appli publiée sur émulateur (Android ${{ matrix.android }})
     # L'APK que les musiciens installent est la variante release, compactée par R8 ; tous les autres essais
     # portent sur la variante debug, qui ne l'est pas. Ici, on lance donc l'APK publié (mêmes règles, même
     # compactage), avec en plus l'architecture de l'émulateur. Ce job n'en attend aucun autre : une classe
     # perdue au compactage se voit au plus vite. Tout échec s'explique dans le journal de la dernière étape.
+    # Deux fois, comme « android-appareil » : la plus ancienne version prise en charge et une récente.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - android: "9"
+            api-level: 28
+          - android: "14"
+            api-level: 34
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -414,12 +434,12 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # Le même émulateur que le job « Appli Android sur émulateur », avec en plus une caméra frontale simulée,
+      # Les mêmes émulateurs que le job « Appli Android sur émulateur », avec en plus une caméra frontale simulée,
       # pour le geste de la tête (les autres options sont celles de l'action, qu'il faut redire).
       - name: L'appli publiée, parcourue comme par un musicien
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
           script: python ci/essai_appli_publiee.py --apk android/app/build/outputs/apk/release/app-release.apk --mapping android/app/build/outputs/mapping/release/mapping.txt

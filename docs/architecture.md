@@ -3084,7 +3084,9 @@ des contrats font foi pour les cas limites résumés ici).
   (pypdfium2) et versionnés. Références enregistrées et vérifiées uniquement sous Linux
   (`verifyRoborazziDebug` en CI).
 - Tâche CI « android-appareil » sur `ubuntu-24.04` : activer KVM (règle udev), puis
-  `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
+  `reactivecircus/android-emulator-runner@v2` (x86_64), deux fois par une matrice : Android 9 (API 28,
+  le `minSdk`) et Android 14 (API 34) ; le job ne réussit, et l'image n'est publiée, que si les deux
+  passent. Elle lance un petit jeu d'`androidTest` :
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
   par le moteur seul (`RenduPdfReelTest`) et par le chemin complet du lecteur (`RenduLecteurReelTest`),
   avec le même critère (`ComparaisonRendu`, utilitaire commun des `androidTest`),
@@ -3093,13 +3095,29 @@ des contrats font foi pour les cas limites résumés ici).
   fois ; §12.7). La touche est injectée seulement quand la fenêtre a le focus (Android jette une touche
   arrivée avant) ; en cas d'échec, le message donne le mode tactile, la vue qui a le focus, le focus de la
   fenêtre et les touches vues par la fenêtre.
+- **Les tests du noyau tournent aussi sur ces deux Android** : la JVM accepte des choses qu'Android refuse
+  (`Regex("(?U)…")` a fait tomber l'appli à la première synchro). Rien n'est recopié : les classes de test
+  compilées par `:noyau` entrent dans l'APK de test (tâche `jarTestsNoyau`), avec les vecteurs de
+  `contrats/` en assets, que `LanceurEssais` copie sur l'appareil avant le premier test
+  (`partitions.contrats`). Le format DEX d'Android 9 interdit les espaces dans les noms : la tâche les
+  remplace par « _ » dans le jar, jamais dans les sources. Un test qui ne peut pas tourner sur l'appareil
+  s'écarte dans `ecartes` (`app/build.gradle.kts`), avec sa raison ; seul `noyau.integration` l'est (il
+  lance un vrai serveur Python).
+  - `app/src/essaisCommuns/` : tests de l'appli compilés à la fois pour Robolectric et pour l'appareil
+    (`ScenariosTablettesRoomTest`, car le SQLite d'Android 9 est bien plus ancien).
+  - `InitialisationClassesReelTest` initialise toutes les classes du projet trouvées dans l'APK (appli et
+    noyau) : une expression régulière ou un `object` qu'Android refuse se voit là, même sans autre test.
+  - `ci/compter_tests_android.py` compare les résultats à la liste écrite par `jarTestsNoyau` et échoue si
+    un test manque ou a été sauté ; comptes et tests écartés sont dans le journal du job. En cas d'échec,
+    `ci/afficher_echecs_android.sh` y met les traces et les plantages lus dans logcat.
 - Tâche CI « appli-publiee » (« Appli publiée sur émulateur ») : tous les autres essais portent sur la
   variante debug ; les musiciens installent la variante release, compactée par R8
   (`isMinifyEnabled`, `isShrinkResources`). Une classe, un constructeur ou une ressource retirés à tort ne
   se verraient que chez eux. Ce job construit donc l'APK publié avec `-PessaiAppliPubliee` et une clé
-  jetable (§12.1), le relit (`ci/controler_apk.py`, plus bas), puis `ci/essai_appli_publiee.py`
-  (bibliothèque standard seulement) l'installe sur le même émulateur que « android-appareil » (avec en plus
-  une caméra frontale simulée) et le parcourt comme un musicien, contre le vrai serveur
+  jetable (§12.1), le relit (`ci/controler_apk.py` et `ci/controler_api_android.py`, plus bas), puis
+  `ci/essai_appli_publiee.py` (bibliothèque standard seulement) l'installe sur les mêmes émulateurs que
+  « android-appareil » (Android 9 et 14, avec en plus une caméra frontale simulée) et le parcourt comme un
+  musicien, contre le vrai serveur
   (`ci/serveur_de_test.sh`, données de démonstration, vu en `http://10.0.2.2:<port>`) : premier lancement,
   liaison par le lien `partitions://appairer`, pédale apprise puis pages tournées par de vraies touches,
   première synchro, page rendue (assez de papier et d'encre dans la capture), annotation reçue dans la
@@ -3128,7 +3146,7 @@ des contrats font foi pour les cas limites résumés ici).
     photo muet… Une commande adb nouvelle dans le script s'ajoute aussi au faux adb. **Un texte
     d'écran changé dans l'appli** : ces tests vérifient que chaque texte cherché existe encore
     (ressources, ou liste `TEXTES_DU_CODE` du script).
-- Avant chacun des deux émulateurs, `ci/faire_de_la_place.sh` retire de la machine jetable de GitHub des
+- Avant chaque émulateur, `ci/faire_de_la_place.sh` retire de la machine jetable de GitHub des
   outils inutiles au projet : sous 7,2 Go libres, l'émulateur s'arrête aussitôt et l'action l'attend
   10 minutes pour rien. Le script échoue tout de suite, avec un message clair, sous 15 Go libres, et refuse
   de se lancer hors de GitHub Actions.
