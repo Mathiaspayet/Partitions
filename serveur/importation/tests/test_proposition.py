@@ -112,7 +112,10 @@ class PartieRemplaceeTests(TestCase):
         # Comparé à ce qui est affiché : une partie sans libellé saisi porte celui de l'appli.
         partie = creer_partie(self.oeuvre, "Clarinette", transposition="sib", pupitre="1")
         self.assertEqual(partie_remplacee(oeuvre, self.segment(libelle="Clarinette en Si♭ 1")), str(partie.uuid))
-        self.assertIsNone(partie_remplacee(oeuvre, self.segment(libelle="Clarinette solo")))
+        # Le même pupitre écrit autrement : la même partie. Sans pupitre, seul le nom peut les distinguer.
+        self.assertEqual(partie_remplacee(oeuvre, self.segment(libelle="1re clarinette")), str(partie.uuid))
+        creer_partie(self.oeuvre, "Clarinette", transposition="sib", pupitre="", libelle="Clarinette solo")
+        self.assertIsNone(partie_remplacee(oeuvre, self.segment(pupitre="", libelle="Clarinette d'écho")))
 
     def test_sans_instrument(self):
         grille = creer_partie(self.oeuvre, None, type="grille")

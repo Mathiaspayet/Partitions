@@ -750,9 +750,10 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
 - `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
-  partie de l'œuvre a les mêmes type, instrument, transposition et pupitre, et porte le même nom si le segment a son
-  propre `libelle` (deux feuilles de percussions ne sont pas deux versions ;
-  `proposition.parties_pareilles`). Il n'a de sens que
+  partie de l'œuvre a les mêmes type, instrument, transposition et pupitre
+  (`proposition.parties_pareilles`). Sans pupitre, un segment qui a son propre `libelle` ne remplace qu'une partie
+  du même nom (deux feuilles de percussions ne sont pas deux versions) ; avec le même pupitre, un libellé écrit
+  autrement ne cache pas la même partie. Il n'a de sens que
   si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**
   œuvre. `verifier_proposition` oublie un `remplace` sur un segment dont l'œuvre n'a pas d'`existante`
   (reste d'un rattachement abandonné : « Créer plutôt une nouvelle œuvre ») et refuse (422, message

@@ -7,7 +7,8 @@ Rapprochement d'une proposition d'import avec la bibliothèque (architecture §5
 - arrangeur_compatible : faux quand l'arrangeur lu ne ressemble pas à celui de l'œuvre connue (un
   autre arrangement du même morceau n'est jamais rattaché tout seul) ;
 - partie_remplacee : la partie existante dont un segment serait la nouvelle version (même œuvre,
-  même instrument, même transposition, même pupitre, même type ; et même libellé si le segment en a un).
+  même instrument, même transposition, même pupitre, même type ; sans pupitre, et si le segment a son propre
+  libellé, même libellé aussi).
 
 Les œuvres connues peuvent être des objets Oeuvre (queryset ou liste) ou des dictionnaires
 {"uuid", "titre", "compositeur", "arrangeur"[, "sous_titre"]} (c'est ce que passe services.py).
@@ -122,8 +123,7 @@ def partie_remplacee(oeuvre_uuid, segment):
 def parties_pareilles(oeuvre_uuid, segment):
     """
     uuid des parties actives (non remplacées) de l'œuvre de même type, instrument, transposition et pupitre que
-    ce segment. S'il a son propre libellé, elles doivent aussi porter ce nom : « Percussions (cymbales) » et
-    « Percussions (caisse claire) » sont deux parties.
+    ce segment. S'il n'a pas de pupitre mais son propre libellé, elles doivent aussi porter ce nom (porte_ce_nom).
     """
     from bibliotheque.models import Partie
 
@@ -142,5 +142,10 @@ def parties_pareilles(oeuvre_uuid, segment):
 
 
 def porte_ce_nom(segment, libelle):
-    """Vrai si le segment n'a pas de libellé à lui, ou si « libelle » (ce qu'affiche une partie) est le même."""
-    return not normaliser(segment.get("libelle") or "") or normaliser(segment["libelle"]) == normaliser(libelle)
+    """
+    Le libellé ne distingue deux parties par ailleurs pareilles que si aucun pupitre ne le fait : « Percussions
+    (cymbales) » et « Percussions (caisse claire) » sont deux parties, « 1re clarinette » et « Clarinette en Si♭ 1 »
+    la même. Faux seulement si le segment, sans pupitre, a un autre nom à lui que « libelle » (ce qu'affiche une partie).
+    """
+    nom = normaliser(segment.get("libelle") or "")
+    return bool(segment.get("pupitre")) or not nom or nom == normaliser(libelle)

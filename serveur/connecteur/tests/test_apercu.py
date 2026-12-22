@@ -16,12 +16,13 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
         self.compte = creer_compte("camille")
         self.graine = 0
 
-    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, libelle="", **oeuvre):
+    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, pupitre="1", libelle="", **oeuvre):
         self.graine += 1
         return self.import_a_verifier(
             pdf_partie(1, graine=self.graine), nom.rpartition("/")[2], nom_origine=nom, source=source,
             proposition_=proposition(
-                oeuvres=[oeuvre_proposee(titre=titre, **oeuvre)], segments=[segment_propose(0, 0, instrument=instrument, libelle=libelle)]
+                oeuvres=[oeuvre_proposee(titre=titre, **oeuvre)],
+                segments=[segment_propose(0, 0, instrument=instrument, pupitre=pupitre, libelle=libelle)],
             ),
         )  # fmt: skip
 
@@ -79,9 +80,9 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
 
     def test_deux_libelles_differents_sont_deux_parties(self):
         imports = [
-            self.fichier("123-AFRICA/cymbales.pdf", "Percussions", libelle="Percussions (cymbales)"),
-            self.fichier("123-AFRICA/caisse.pdf", "Percussions", libelle="Percussions (caisse claire)"),
-            self.fichier("123-AFRICA/cymbales bis.pdf", "Percussions", libelle="Percussions (cymbales)"),
+            self.fichier("123-AFRICA/cymbales.pdf", "Percussions", pupitre="", libelle="Percussions (cymbales)"),
+            self.fichier("123-AFRICA/caisse.pdf", "Percussions", pupitre="", libelle="Percussions (caisse claire)"),
+            self.fichier("123-AFRICA/cymbales bis.pdf", "Percussions", pupitre="", libelle="Percussions (cymbales)"),
         ]
         resultat = self.apercu(imports)
         self.assertNotIn("a_choisir", resultat["imports"][1])
