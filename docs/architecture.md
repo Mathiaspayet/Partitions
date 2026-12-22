@@ -516,7 +516,9 @@ par `echanges.appliquer_changements`, donc avec révision et historique), celles
 n'existe plus restent seulement sur l'ancienne version. L'appli Android propose la même reprise ; elle
 ne doit pas la proposer quand la nouvelle version porte déjà des annotations du compte (sinon doublons) :
 même règle que le NAS, seules comptent les annotations non supprimées du compte, et une annotation de
-l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre` et `reprendre`, §12.11).
+l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre`, §12.11). Une fois la proposition
+affichée sur la tablette, un trait écrit avant de toucher « Reprendre » ne l'annule pas : seules des
+copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`).
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -2760,8 +2762,13 @@ des contrats font foi pour les cas limites résumés ici).
   ne se remplit jamais après coup, et ses liens (« Synchronisation », « Réglages ») ne descendent pas
   sous le doigt. La fiche d'une œuvre attend de même ses formations et mes pupitres (« Au répertoire
   de », « Ces choix valent pour … »), la liste des setlists et la setlist le nom de leur formation.
-  Sur tous les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
-  « tablette pas encore reliée ») : il attend la première réponse. La barre d'annotations, par exemple,
+  Les bandeaux de l'accueil (`BandeauEtat`, annotations en attente, NAS éteint) sont lus avec le reste et
+  arrivent avec lui : après coup, ils feraient descendre « Jouer la setlist ». Le repère « Mode scène »,
+  lui, n'attend rien (§12.10). Sur tous les profils, un écran qui attend la base n'affiche jamais un
+  message faux (« Aucune setlist prévue », « tablette pas encore reliée », « Tout est envoyé au NAS »,
+  « Œuvre supprimée ») : il attend la première réponse (`collectAsState(initial = null)`, jamais une liste
+  vide). L'écran Synchronisation attend même ses calculs (ce qui reste à envoyer, ce qui manque) ; s'ils
+  échouent, il dit qu'il ne sait pas. La barre d'annotations, par exemple,
   lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
   complète (outils et bouton « Annotations de … » dans la même image). De même, une page tournée arrive avec ses
   annotations dans la même image, jamais la page nue puis ses annotations (§12.5).
@@ -2792,12 +2799,15 @@ des contrats font foi pour les cas limites résumés ici).
   la sortie de scène. Après un arrêt de l'appli en pleine scène, l'appli **ne rouvre jamais le lecteur
   toute seule** (une page qui fait planter l'appli la ferait replanter à chaque lancement) : le repère
   « Mode scène » de la bibliothèque propose « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 », qui ouvre
-  `RouteLecture(setlist, element, position)`.
+  `RouteLecture(setlist, element, position)`. La place est relue avant l'état de la scène
+  (`ControleurScene.chargerPlace`, puis `etatScene.charger`) et gardée en mémoire : le repère arrive
+  d'un coup, avec son bouton.
 - `GardienScene` : en scène, aucun Toast, Snackbar ni dialogue ; les erreurs vont au journal. Aucune
   synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
 - Hors du lecteur, la scène se voit et se quitte : on peut s'y retrouver en pleine scène (relance de
   l'appli dans les 6 h, « Revenir » depuis une partie illisible). La bibliothèque, les setlists et la
-  setlist affichent alors en haut le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
+  setlist affichent alors en haut, sur toute la largeur et sans attendre la lecture de la base (une grande
+  bibliothèque est longue à lire), le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
   avec la même icône « Quitter la scène » (appui de 2 s) ; l'écran Synchronisation écrit sous son bouton
   grisé pourquoi il l'est et comment sortir de scène (`etat:scene`). Les réglages restent ouverts en
   scène ; ceux qui ouvriraient une fenêtre d'Android y sont désactivés.

@@ -164,6 +164,7 @@ class Conteneur(
     suspend fun demarrer() {
         if (!demarre.compareAndSet(false, true)) return
         dossiers.creer()
+        scene.chargerPlace() // avant la scène : son repère arrive avec « Reprendre » (§12.10)
         etatScene.charger()
         scene.demarrer() // « Ne pas déranger » remis après un arrêt en pleine scène (§12.10)
         declencheursSynchro.demarrer()

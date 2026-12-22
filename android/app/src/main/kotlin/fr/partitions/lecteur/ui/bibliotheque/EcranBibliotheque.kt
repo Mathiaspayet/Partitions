@@ -61,6 +61,8 @@ import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.etat.BandeauEtat
+import fr.partitions.lecteur.ui.etat.SituationSynchro
+import fr.partitions.lecteur.ui.etat.situationSynchro
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
@@ -136,19 +138,21 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     // du compte) et contenu attendent ensemble la première réponse de la base, puis arrivent d'un coup.
     // Sinon les formations s'insèrent dans la colonne après coup : second rafraîchissement sur une
     // liseuse, et les liens du bas (« Synchronisation », « Réglages ») descendent sous le doigt.
-    val lu = etat != null && catalogue != null && profilsLus != null && formationsLues != null && recuesLues != null
+    // Les bandeaux aussi : arrivés après coup, ils feraient descendre « Jouer la setlist » sous le doigt.
+    val enScene by conteneur.etatScene.modeScene.collectAsState()
+    val maintenant = remember { conteneur.horloges.maintenant() }
+    val avis = lireAvis(conteneur, maintenant)
+    val lu = etat != null && catalogue != null && profilsLus != null && formationsLues != null && recuesLues != null && (enScene || avis != null)
     val profils = profilsLus.orEmpty()
     val formations = formationsLues.orEmpty()
     val recues = recuesLues.orEmpty()
-    val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val maintenant = remember { conteneur.horloges.maintenant() }
     var rubrique by rememberSaveable { mutableStateOf(Rubriques.ACCUEIL) }
     var recherche by rememberSaveable { mutableStateOf("") }
 
     val moi = etat?.utilisateur
     val nomMoi = profils.firstOrNull { it.uuid == moi }?.nomAffiche
     val sousTitre = when {
-        !lu -> null
+        !lu -> "" // sa ligne est gardée : la barre ne grandit pas ensuite en poussant le repère de scène
         moi == null -> stringResource(R.string.bibliotheque_pas_reliee)
         else -> listOfNotNull(
             nomMoi,
@@ -181,46 +185,49 @@ fun EcranBibliotheque(navigateur: Navigateur) {
         sousTitre = sousTitre,
         modifier = Modifier.testTag("ecran:Bibliothèque"),
     ) {
-        if (!lu) Chargement() else BoxWithConstraints(Modifier.fillMaxSize()) {
-            val large = maxWidth >= 600.dp
-            val contenu: @Composable (Modifier) -> Unit = { m ->
-                Column(m.fillMaxHeight()) {
-                    // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, et la sortie.
-                    RepereScene(navigateur)
-                    ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
-                    // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
-                    if (!enScene) Bandeaux(conteneur, navigateur, maintenant, etatSynchro = !(moi == null && liste.isEmpty()))
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        when {
-                            oeuvres == null -> Chargement()
-                            recherche.isNotBlank() -> {
-                                val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
-                                ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)
-                            }
-                            moi == null && liste.isEmpty() -> EcranVide(
-                                titre = stringResource(R.string.bibliotheque_pas_reliee_titre),
-                                message = stringResource(R.string.bibliotheque_pas_reliee_message),
-                                action = stringResource(R.string.bibliotheque_relier),
-                                surAction = { navigateur.aller(RouteAppairage()) },
-                            )
-                            else -> key(rubrique) {
-                                ContenuRubrique(rubrique, flux, source, liste, parties, recues, formations, maintenant, navigateur) { rubrique = it }
+        Column(Modifier.fillMaxSize()) {
+            // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, la sortie et
+            // « Reprendre », sans attendre la base (une grande bibliothèque est longue à lire, §12.10).
+            RepereScene(navigateur)
+            if (!lu) Chargement() else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val large = maxWidth >= 600.dp
+                val contenu: @Composable (Modifier) -> Unit = { m ->
+                    Column(m.fillMaxHeight()) {
+                        ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+                        // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
+                        if (!enScene && avis != null) Bandeaux(avis, navigateur, etatSynchro = !(moi == null && liste.isEmpty()))
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            when {
+                                oeuvres == null -> Chargement()
+                                recherche.isNotBlank() -> {
+                                    val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
+                                    ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)
+                                }
+                                moi == null && liste.isEmpty() -> EcranVide(
+                                    titre = stringResource(R.string.bibliotheque_pas_reliee_titre),
+                                    message = stringResource(R.string.bibliotheque_pas_reliee_message),
+                                    action = stringResource(R.string.bibliotheque_relier),
+                                    surAction = { navigateur.aller(RouteAppairage()) },
+                                )
+                                else -> key(rubrique) {
+                                    ContenuRubrique(rubrique, flux, source, liste, parties, recues, formations, maintenant, navigateur) { rubrique = it }
+                                }
                             }
                         }
                     }
                 }
-            }
-            if (large) {
-                Row(Modifier.fillMaxSize()) {
-                    ColonneRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens, Modifier.width(if (estEink) 250.dp else 270.dp))
-                    VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                    contenu(Modifier.weight(1f))
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    RangeeRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens)
-                    HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                    contenu(Modifier.weight(1f))
+                if (large) {
+                    Row(Modifier.fillMaxSize()) {
+                        ColonneRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens, Modifier.width(if (estEink) 250.dp else 270.dp))
+                        VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
+                        contenu(Modifier.weight(1f))
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        RangeeRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens)
+                        HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
+                        contenu(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -236,18 +243,29 @@ private data class EntreeRubrique(
     val couleur: String? = null,
 )
 
+/** Ce que disent les bandeaux de l'accueil. */
+private class Avis(val situation: SituationSynchro, val enAttente: Int, val nasInjoignable: Boolean)
+
+/** Lit ce que disent les bandeaux ; null : tout n'est pas encore lu. */
+@Composable
+private fun lireAvis(conteneur: Conteneur, maintenant: Instant): Avis? {
+    val situation = situationSynchro(conteneur)
+    val enAttente by remember(conteneur, maintenant) {
+        conteneur.bibliotheque.annotationsEnAttenteDepuis(maintenant.minus(DELAI_ANNOTATIONS))
+    }.collectAsState(initial = null)
+    val nasInjoignable by remember(conteneur) { ServicesBibliotheque.synchro(conteneur).nasInjoignable }.collectAsState(initial = null)
+    return Avis(situation ?: return null, enAttente ?: return null, nasInjoignable ?: return null)
+}
+
 /**
  * Les bandeaux discrets de l'accueil (jamais rouges, jamais en scène). `etatSynchro = false` : sans le
  * bandeau d'état de la synchro (tablette pas encore reliée, que l'écran vide dit déjà).
  */
 @Composable
-private fun Bandeaux(conteneur: Conteneur, navigateur: Navigateur, maintenant: Instant, etatSynchro: Boolean = true) {
-    val enAttente by remember(conteneur, maintenant) {
-        conteneur.bibliotheque.annotationsEnAttenteDepuis(maintenant.minus(DELAI_ANNOTATIONS))
-    }.collectAsState(initial = 0)
-    val nasInjoignable by remember(conteneur) { ServicesBibliotheque.synchro(conteneur).nasInjoignable }.collectAsState(initial = false)
+private fun Bandeaux(avis: Avis, navigateur: Navigateur, etatSynchro: Boolean = true) {
+    val enAttente = avis.enAttente
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (etatSynchro) BandeauEtat(Modifier.fillMaxWidth(), annotationsEtNas = false)
+        if (etatSynchro) BandeauEtat(Modifier.fillMaxWidth(), annotationsEtNas = false, situation = avis.situation)
         BandeauMiseAJour(Modifier.fillMaxWidth())
         if (enAttente > 0) {
             BandeauInfo(
@@ -258,7 +276,7 @@ private fun Bandeaux(conteneur: Conteneur, navigateur: Navigateur, maintenant: I
                 modifier = Modifier.testTag("bandeau-annotations"),
             )
         }
-        if (nasInjoignable) {
+        if (avis.nasInjoignable) {
             BandeauInfo(
                 texte = stringResource(R.string.bibliotheque_nas_injoignable),
                 ton = TonBandeau.INFO,
@@ -410,8 +428,12 @@ private fun ContenuRubrique(
             EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
         }
         rubrique == Rubriques.RECENTS -> {
-            val recentes by flux.recentes.collectAsState(initial = emptyList())
-            if (recentes.isEmpty()) {
+            // null : la base n'a pas encore répondu (jamais « Aucune partition ouverte récemment » à tort).
+            val recentesLues by flux.recentes.collectAsState(initial = null)
+            val recentes = recentesLues
+            if (recentes == null) {
+                Chargement()
+            } else if (recentes.isEmpty()) {
                 EcranVide(stringResource(R.string.bibliotheque_recents_vide_titre), stringResource(R.string.bibliotheque_recents_vide_message))
             } else {
                 BoxWithConstraints(Modifier.fillMaxSize()) {

@@ -91,7 +91,11 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
     val formation = formations?.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
     EcranAvecBarre(
         titre = detail?.resume?.titre?.ifBlank { null } ?: stringResource(R.string.setlists_titre_setlist),
-        sousTitre = detail?.let { d -> listOfNotNull(Formats.quandEtOu(d.resume.date, d.resume.heure, d.resume.lieu, aujourdHui), formation).joinToString(" · ") },
+        sousTitre = when {
+            lue == null || formations == null -> "" // sa ligne est gardée : la barre ne grandit pas ensuite
+            detail == null -> null
+            else -> listOfNotNull(Formats.quandEtOu(detail.resume.date, detail.resume.heure, detail.resume.lieu, aujourdHui), formation).joinToString(" · ")
+        },
         retour = navigateur::retour,
         modifier = Modifier.testTag("ecran:Setlist"),
         actions = {

@@ -11,7 +11,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -35,14 +34,17 @@ import fr.partitions.lecteur.ui.theme.estEink
  * Avec un `navigateur`, et si une place lue en scène a été gardée ([ControleurScene.place]) : le
  * bouton « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 » rouvre le lecteur au même endroit. Le
  * lecteur ne se rouvre jamais tout seul au lancement : une page qui ferait planter l'appli la ferait
- * replanter à chaque fois, en plein concert.
+ * replanter à chaque fois, en plein concert. Le bouton arrive avec le repère, d'un coup, et l'écran
+ * place le repère hors de ce qui attend la base (§12.9) : ils servent tout de suite.
  */
 @Composable
 fun RepereScene(navigateur: Navigateur? = null, modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
-    val place by remember(conteneur) { conteneur.scene.place }.collectAsStateWithLifecycle(null)
-    if (!enScene) return
+    // Pas encore relue (jamais dans l'appli, qui la relit au lancement) : rien, plutôt qu'un repère qui
+    // grandirait ensuite et pousserait l'écran sous le doigt.
+    val gardee = conteneur.scene.place.collectAsStateWithLifecycle().value
+    if (!enScene || gardee == null) return
     val n = LocalNuancier.current
     Surface(color = n.accentFond, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth().testTag("repere-scene")) {
         Column {
@@ -55,7 +57,7 @@ fun RepereScene(navigateur: Navigateur? = null, modifier: Modifier = Modifier) {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.scene_repere_titre), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.scene_repere_explication), style = MaterialTheme.typography.bodyMedium)
-                    val p = place
+                    val p = gardee.place
                     if (navigateur != null && p != null) {
                         BoutonPrincipal(
                             stringResource(R.string.scene_reprendre, p.description()),
