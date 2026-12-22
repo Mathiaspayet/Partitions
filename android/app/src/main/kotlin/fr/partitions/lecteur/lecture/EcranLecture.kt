@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
@@ -191,6 +192,13 @@ fun EcranLecture(
                 if (annotationsEnAttente(conteneur, ouvertes)) synchro.demander()
             }
         }
+    }
+
+    // Retour au premier plan (autre appli, mise en veille) : les pages voisines, jetées pendant que
+    // l'appli était cachée, sont préparées de nouveau (§12.5, L2).
+    LifecycleStartEffect(session) {
+        session.preparerVoisins()
+        onStopOrDispose { }
     }
 
     LaunchedEffect(session, reglages.modePage) { session.definirMode(reglages.modePage) }

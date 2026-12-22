@@ -329,6 +329,22 @@ class SessionLecture(
         afficher(tournage = true)
     }
 
+    /**
+     * Retour au premier plan : les images des écrans voisins ont pu être rendues à Android pendant que
+     * l'appli était cachée (`onTrimMemory`, seul l'écran affiché est gardé). On les prépare de nouveau,
+     * sans rien republier : l'écran affiché ne bouge pas (pas de nettoyage e-ink), et la page suivante
+     * redevient immédiate (L2).
+     */
+    fun preparerVoisins() {
+        if (etatFlux.value !is EtatSession.Pret) return
+        val vue = vueCourante() ?: return
+        val plan = ArrayList<Pair<Tuile, Priorite>>()
+        cibler(vue).tuiles.forEach { plan.add(it to Priorite.VISIBLE) }
+        tuilesDe(vueApres(Commande.Suivante)).forEach { plan.add(it to Priorite.SUIVANTE) }
+        tuilesDe(vueApres(Commande.Precedente)).forEach { plan.add(it to Priorite.PRECEDENTE) }
+        rendu.planifier(plan)
+    }
+
     /** Fermeture de l'écran : plus rien à épingler, plus d'attente. */
     fun fermer() {
         preparation?.cancel()

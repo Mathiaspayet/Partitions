@@ -2269,8 +2269,13 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
 - Rendu : `bitmap.eraseColor(Color.WHITE)`, puis `page.render(bitmap, null, matrice,
   RENDER_MODE_FOR_DISPLAY)`, la matrice combinant rognage, rotation et échelle (§5.3) pour que la zone
   affichée remplisse un bitmap à la taille de l'écran en pixels (jamais plus, sauf zoom).
-- Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé sur
-  `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`.
+- Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé (sauf
+  les images de l'écran affiché et du précédent) sur `onTrimMemory` à partir de `TRIM_MEMORY_RUNNING_LOW`,
+  y compris `TRIM_MEMORY_UI_HIDDEN` et `TRIM_MEMORY_BACKGROUND` (les seuls niveaux encore envoyés depuis
+  Android 14) : l'appli cachée rend sa mémoire et risque moins d'être arrêtée. Au retour au premier plan
+  (`LifecycleStartEffect` du lecteur), `SessionLecture.preparerVoisins()` replanifie l'écran affiché, le
+  suivant et le précédent, sans rien republier (aucun nettoyage e-ink) : le premier tourne-page qui suit
+  reste immédiat (L2).
 - Tourner une page : l'ancienne page reste affichée jusqu'à ce que le bitmap suivant soit prêt, sans
   état intermédiaire (un seul rafraîchissement e-ink).
 - `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.

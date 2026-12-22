@@ -63,7 +63,9 @@ data class Tuile(
  * - **au plus 2 documents ouverts** : la partie courante et le premier morceau suivant de la setlist
  *   ([garder]) ; un troisième fait fermer d'abord celui qui ne sert plus ;
  * - un **cache LRU** de bitmaps borné à 6 écrans (6 × largeur × hauteur × 4 octets), images
- *   réutilisées, vidé quand la mémoire manque (`conteneur.siMemoireBasse`) ;
+ *   réutilisées, vidé quand Android demande de la mémoire, appli cachée comprise
+ *   (`conteneur.siMemoireBasse`) ; le lecteur prépare de nouveau les voisins au retour
+ *   (`SessionLecture.preparerVoisins`) ;
  * - le **seuil d'Otsu** de chaque page (contraste élevé), gardé par (fichier, page).
  *
  * Le rendu lui-même est fait par le `MoteurPdf` du conteneur (PdfRenderer sur la tablette,
