@@ -123,8 +123,11 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   déconnecterait Partitions. Le JavaScript lit le jeton CSRF dans `<meta name="csrf-token">`, et à
   défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
   une fois, à la mise à jour.
-- Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
-  `refresh_token` OAuth (filtre de journal commun, testé).
+- Journalisation : jamais l'en-tête `Authorization`, un jeton (y compris celui du lien d'installation,
+  §8.1), un code d'appairage (court ou à distance), ni les `code` et `refresh_token` OAuth (filtre de
+  journal commun, testé). Le journal des accès de gunicorn (adresse complète et page d'origine de chaque
+  demande) a sa propre sortie, hors de `LOGGING` : `config/wsgi.py` y pose le même filtre
+  (`journal.proteger_journaux_des_acces()`).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
   `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
   `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
@@ -612,8 +615,8 @@ Compléments (module import) :
 | Modèle | Champs |
 | --- | --- |
 | `Appareil` | `uuid`, `utilisateur` FK, `nom`, `modele`, `jeton_empreinte` (SHA-256 hexadécimal du jeton, unique), `cree_le`, `vu_le`, `version_app`, `perimetre` (`tout`, `mes_ensembles`, `mes_parties`, `aucun`), `inclure_autre_compte` (bool, défaut vrai), `revision_vue`, `etat` (JSON, envoyé par la tablette : §6.1 `PATCH /moi`), `decalage_horloge_s` (int), `derniere_synchro_reussie`, `actif` |
-| `CodeAppairage` | `code_empreinte` (SHA-256), `utilisateur` FK, `expire_le` (10 min), `utilise` |
-| `EssaiAppairage` | `ip`, `quand`, `reussi` |
+| `CodeAppairage` | `code_empreinte` (SHA-256 du code de la maison), `code_distant_empreinte` (SHA-256 du code à distance ; null sans adresse https), `utilisateur` FK, `expire_le` (10 min), `utilise` (commun aux deux codes) |
+| `EssaiAppairage` | `ip`, `quand`, `reussi`, `distant` (arrivé par Internet : compté à part, §6.6) |
 | `JournalAppareil` | `appareil` FK, `quand`, `niveau`, `message` (≤ 2 000 caractères), `details` (JSON ≤ 8 Ko), `recu_le` ; purgé après 30 jours |
 
 ### 4.4 `comptes`
@@ -984,7 +987,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 403 `appairage_hors_maison` (demande qui ne vient pas directement du réseau de la maison, §6.6 : vérifiée avant tout le reste, le code n'est pas consommé et aucun essai n'est compté), 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. « code » : 8 caractères (code de la maison) ou 16 (code à distance). Refus : 403 `appairage_hors_maison` (8 caractères, demande qui ne vient pas directement du réseau de la maison) et 403 `appairage_sans_https` (16 caractères, demande qui n'arrive pas en https), vérifiés avant tout le reste : le code n'est pas consommé et aucun essai n'est compté (§6.6) ; 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
@@ -1341,34 +1344,54 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
 - Fonctions pures de référence (politique des adresses, normalisation, code, lien du QR, preuve
   d'identité) : `bibliotheque/appairage.py`, utilisées par le module `synchro` et par la validation de
   `PARTITIONS_ADRESSES` ; mêmes règles dans le noyau Kotlin.
-- **Code** : 8 caractères Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), tirés par
-  `secrets.choice`, affichés `ABCD-EFGH`. À la saisie : lettres ASCII mises en majuscules, retrait de la
-  liste fermée des espaces et tirets (espace, tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013,
-  U+2014, U+2212 : ceux qu'un clavier ou un correcteur automatique produit), O → 0, I et L → 1 ; il doit
-  rester exactement 8 caractères de l'alphabet. Seul son SHA-256 (hexadécimal minuscule de la forme
-  normalisée) est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule les codes non
+- **Deux codes** : « Afficher un code » crée **un** `CodeAppairage` avec le **code de la maison** (8
+  caractères) et, s'il existe une adresse https acceptée, le **code à distance** (16 caractères : 80
+  bits). Tirés par `secrets.choice` dans l'alphabet Crockford base32
+  (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), affichés `ABCD-EFGH` et `ABCD-EFGH-JKMN-PQRS`. À la saisie :
+  lettres ASCII mises en majuscules, retrait de la liste fermée des espaces et tirets (espace,
+  tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013, U+2014, U+2212 : ceux qu'un clavier ou un
+  correcteur automatique produit), O → 0, I et L → 1 ; il doit rester exactement 8 (ou 16) caractères de
+  l'alphabet. Seuls leurs SHA-256 (hexadécimal minuscule de la forme normalisée) sont gardés. Valables
+  10 minutes ; **se servir de l'un consomme les deux**, et un nouveau code annule les deux codes non
   utilisés du même compte (leur `expire_le` passe à maintenant). Deux tablettes qui envoient le même
-  code en même temps : une seule l'emporte (mise à jour conditionnelle de `utilise`).
+  code (ou l'une le court et l'autre le long) en même temps : une seule l'emporte (mise à jour
+  conditionnelle de `utilise`).
+- **Qui accepte quoi** (`synchro/vues_api.appairage`) : 8 caractères, seulement une demande directe du
+  réseau de la maison (`est_reseau_local`), sinon 403 `appairage_hors_maison` ; 16 caractères, seulement
+  une demande arrivée en https (`request.is_secure()` : `X-Forwarded-Proto` posé par le proxy de DSM),
+  sinon 403 `appairage_sans_https`. Ces deux refus passent avant tout le reste : le code n'est pas
+  consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
 - **Limites** : 5 essais ratés par adresse réelle (`comptes/reseau.py`) et par 10 minutes → 429
-  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés) ; après 20
-  échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés (`expire_le` =
-  maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas une par
-  échec).
+  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés). Les essais venus
+  d'Internet (`EssaiAppairage.distant`) et ceux de la maison sont **deux comptes séparés**. À la maison,
+  après 20 échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés
+  (`expire_le` = maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas
+  une par échec). Les essais venus d'Internet n'annulent **jamais** rien et ne bloquent jamais un
+  appairage à la maison : sinon n'importe qui empêcherait d'ajouter une tablette, alors que 80 bits ne se
+  devinent pas. Au plus 200 essais ratés venus d'Internet sont gardés par fenêtre de 10 minutes
+  (`ESSAIS_DISTANTS_GARDES`) : au-delà, le refus est le même mais rien n'est écrit en base.
 - **Jeton** : `secrets.token_urlsafe(32)`, renvoyé une seule fois ; seul son SHA-256 est gardé.
-- **QR** : `partitions://appairer?v=1&code=ABCDEFGH&adresse=<url encodée>&adresse=<…>` (toutes les
-  adresses de `PARTITIONS_ADRESSES`, dans l'ordre), produit côté serveur en SVG inséré dans la page
-  (bibliothèque `qrcode`, déjà épinglée dans `requirements.txt`, sortie `SvgPathImage`, correction M),
-  jamais par une URL qui contient le code. Le code n'est créé que par un POST (bouton « Afficher un
-  code ») ; la session ne garde que la clé du `CodeAppairage`, jamais le code. La page
-  `synchro:ajouter_tablette` affiche aussi en gros l'adresse locale (la première en `http`) et le
-  code, et un bouton « Ouvrir dans l'appli Partitions » (même lien) pour appairer l'appareil sur lequel
-  elle est ouverte ; elle suit l'appairage en rechargeant `synchro:etat_code` toutes les 3 s (htmx), qui
-  répond 286 (fin du suivi) dès que le code est utilisé ou n'est plus valable. Adresses encodées en pourcent
-  (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`, hexadécimal majuscule). À la lecture : préfixe
-  `partitions://appairer` sans casse (sinon `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`,
-  premier `code` invalide → `code_invalide`, paramètres inconnus ignorés, adresses normalisées, sans
-  doublon, celles que la politique refuse écartées (aucune adresse valable : saisie manuelle). Vecteurs
-  dans `contrats/appairage.json` (format du QR, normalisation du code, calcul de la preuve d'identité).
+- **QR** : `partitions://appairer?v=1&code=ABCDEFGH&code_distant=<16 caractères>&adresse=<url
+  encodée>&adresse=<…>` (codes sans tiret ; `code_distant` absent sans adresse https ; toutes les
+  adresses de `PARTITIONS_ADRESSES`, dans l'ordre). Une appli qui ne connaît pas `code_distant`
+  l'ignore. Produit côté serveur en SVG inséré dans la page (bibliothèque `qrcode`, déjà épinglée dans
+  `requirements.txt`, sortie `SvgPathImage`, correction M), jamais par une URL qui contient le code. Le
+  code n'est créé que par un POST (bouton « Afficher un code ») ; la session ne garde que la clé du
+  `CodeAppairage`, jamais les codes ; la page n'est pas gardée en cache. La page
+  `synchro:ajouter_tablette` (« Ajouter une tablette ou un téléphone ») montre **un seul QR**, qui
+  marche partout, puis pour la saisie à la main deux cadres : « Ailleurs qu'à la maison » (la première
+  adresse `https` et le code à distance) et « À la maison » (la première adresse `http` et le code
+  court). Un bouton « Ouvrir dans l'appli Partitions » (même lien) appaire l'appareil sur lequel elle
+  est ouverte. Sans adresse https : pas de code à distance, et la page dit que l'ajout à distance
+  demande l'accès extérieur (guide d'installation, étape 7). Elle suit l'appairage en rechargeant
+  `synchro:etat_code` toutes les 3 s (htmx), qui répond 286 (fin du suivi) dès que le code est utilisé
+  ou n'est plus valable. Adresses encodées en pourcent (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`,
+  hexadécimal majuscule). À la lecture : préfixe `partitions://appairer` sans casse (sinon
+  `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`, premier `code` invalide → `code_invalide`,
+  premier `code_distant` illisible → ignoré (le reste du lien sert), paramètres inconnus ignorés,
+  adresses normalisées, sans doublon, celles que la politique refuse écartées (aucune adresse valable :
+  saisie manuelle). Vecteurs dans `contrats/appairage.json` (format du QR, normalisation des deux codes,
+  ordre des essais, calcul de la preuve d'identité).
 - **Politique des adresses** (`noyau`, `PolitiqueAdresses.estAutorisee(url)`) : `https` toujours ;
   `http` seulement si l'hôte est une IPv4 littérale de 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 ou
   169.254.0.0/16, ou un nom en `.local`. L'adresse est analysée à la main, sans bibliothèque d'URL (elles
@@ -1399,22 +1422,21 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
   travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
   au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
-- **`/appairage` ne répond qu'au réseau de la maison** (même règle que `/identite`) : sinon 403
-  `appairage_hors_maison` (« Une tablette se relie au NAS seulement depuis la maison. »), vérifié avant
-  tout le reste : le code n'est pas consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
-  Le code est un secret court qui peut circuler en clair en http ; racheté à travers le proxy de DSM,
-  il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger reçoit le code en http, l'envoie
-  au vrai NAS par https et garde le jeton). Une preuve tirée du code (HMAC) n'y changerait rien : le
-  jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors ligne ; il faudrait un PAKE,
-  disproportionné ici. Appairer à distance n'est donc pas possible ; si un jour il le fallait : un
-  second secret long, présent seulement dans le QR et accepté seulement en https. Côté tablette
-  (`ServiceAppairage`) : les adresses `http://` (de la maison) sont essayées avant les `https://`, quel
-  que soit l'ordre du QR (il met https en premier) ; un NAS muet ou un refus `appairage_hors_maison`
-  fait passer à l'adresse suivante, et si rien ne marche ce refus l'emporte sur « le NAS ne répond
-  pas ». Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
-  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la
-  première synchro. La page `synchro:ajouter_tablette` le rappelle (« Pour relier une tablette, soyez à
-  la maison, sur le même Wi-Fi que le NAS. ») quand elle est ouverte à travers le proxy.
+- **Pourquoi deux codes** : le code de la maison est un secret court qui peut circuler en clair en http ;
+  racheté à travers le proxy de DSM, il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger
+  reçoit le code en http, l'envoie au vrai NAS par https et garde le jeton). Une preuve tirée du code
+  (HMAC) n'y changerait rien : le jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors
+  ligne ; il faudrait un PAKE, disproportionné ici. Il reste donc réservé à la maison. Le code à distance
+  prend l'autre chemin : il n'est envoyé qu'en https, où le certificat prouve à la tablette qu'elle parle
+  au bon NAS, et le NAS le refuse s'il arrive en http. Les deux chemins ne se croisent jamais.
+- **Ordre des essais, côté tablette** (`essais_appairage` dans `bibliotheque/appairage.py`, vecteurs
+  « essais ») : avec un code à distance, d'abord les adresses `https://` avec ce code (délai de connexion
+  court), puis les adresses `http://` de la maison avec le code court (une box ne sait pas toujours
+  revenir sur sa propre adresse publique) ; sans code à distance, la maison d'abord. Le code à distance
+  n'est **jamais** envoyé en http ; le code court n'est jamais envoyé en https quand il existe un code à
+  distance. Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
+  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la première
+  synchro.
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -1541,8 +1563,14 @@ Noms réservés (chaque module implémente les siens) :
   **les seules pages ouvertes sans connexion**, et seulement depuis le réseau de la maison
   (`comptes/reseau.est_reseau_local`) : la tablette neuve télécharge l'APK sans avoir de compte sur le
   NAS ; la page publique ne montre que le bouton de téléchargement et les étapes d'installation (ni
-  tablettes, ni code, ni lien vers le reste). Depuis Internet, sans session : page de connexion,
-  comme partout ;
+  tablettes, ni code). Depuis Internet, sans session : page de connexion, comme partout, **sauf avec le
+  lien du QR** de la page « Installer l'appli » : `https://…/tablettes/installer/?jeton=<jeton>`, un jeton
+  signé (`synchro/installation.py`, `TimestampSigner` avec son propre sel) valable 30 minutes, qui ouvre
+  cette page publique et l'APK, et rien d'autre (aucune session, aucune API). La page ouverte ainsi n'a ni
+  en-tête, ni pied de page, ni lien vers le site ; `Referrer-Policy: no-referrer`, jamais gardée en cache,
+  jeton masqué dans tous les journaux (§2.2). Jeton périmé ou faux : message clair et page de connexion
+  (le jeton ne passe pas dans `next`). Sans adresse https, le QR donne l'adresse de la maison ; avec, un
+  second QR replié donne celle de la maison (box qui ne revient pas sur sa propre adresse publique) ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
   `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
@@ -1658,11 +1686,12 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 ### 8.3 Pages particulières
 
 - **Tableau de bord** (`web:accueil`) : carte « Pour bien démarrer », calculée et cachée quand tout est
-  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la tablette
-  ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette ;
-  5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
-  (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
-  la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
+  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la
+  tablette ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette
+  ou un téléphone ; 5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines
+  setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
+  jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
+  des sauvegardes.
 - **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
@@ -2995,7 +3024,10 @@ des contrats font foi pour les cas limites résumés ici).
 - **Appairage** : champ « Adresse du NAS » (pré-rempli `http://`, clavier URL ; `192.168.1.10:8050` est
   complété en `http://192.168.1.10:8050`) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
   que si `FEATURE_CAMERA_ANY` (ML Kit `barcode-scanning` embarqué et CameraX) ; le lien
-  `partitions://appairer?…` ouvre directement l'écran pré-rempli.
+  `partitions://appairer?…` ouvre directement l'écran pré-rempli. Deux codes, deux chemins (§6.6) : à la
+  main, l'adresse en `https://` va avec le code de 16 caractères, l'adresse locale avec celui de 8 ; un
+  mélange donne un message qui dit quoi corriger, sans rien envoyer. Avec le QR, l'appli essaie d'abord
+  l'https avec le code à distance, puis la maison avec le code court.
 - **Recevoir une partition** : filtres d'intent `ACTION_SEND` et `ACTION_SEND_MULTIPLE` pour
   `application/pdf`, `image/jpeg`, `image/png`, `image/heic` ; bouton « Importer des fichiers »
   (`ActivityResultContracts.OpenMultipleDocuments`, PDF et images) ; bouton « Scanner » seulement si
@@ -3652,8 +3684,8 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
-| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
-| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
+| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; les deux codes, lien du QR, ordre des essais, preuve d'identité) |
+| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `appairage_sans_https` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
 

@@ -408,29 +408,36 @@ Détails : [Préparer une setlist](../aide/setlists.md).
 
 ### 5.1 Installer l'appli
 
-À faire une seule fois par tablette, à la maison, en Wi-Fi. Les mises à jour arrivent ensuite toutes
-seules.
+À faire une seule fois par tablette ou téléphone. Les mises à jour arrivent ensuite toutes seules.
 
-1. Sur la tablette, ouvrez Chrome à l'adresse `http://<IP du NAS>:8050/tablettes/installer/`.
-   L'adresse exacte est affichée sur la page **Tablettes** du site (bouton **Installer l'appli**).
-   À la maison, cette page s'ouvre sans se connecter.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**, et scannez le QR code
+   avec l'appareil photo de la tablette ou du téléphone. Il marche à la maison comme ailleurs, sans se
+   connecter au site, pendant 30 minutes (rechargez la page pour en avoir un nouveau).
+   Sans appareil photo : ouvrez Chrome à l'adresse écrite sous le QR code. À la maison, c'est
+   `http://<IP du NAS>:8050/tablettes/installer/`, et la page s'ouvre sans se connecter.
 2. Touchez **Télécharger l'appli**, puis ouvrez le fichier téléchargé.
 3. Android demande l'autorisation d'installer une appli venue du navigateur : acceptez (selon la
    marque, **Paramètres**, puis **Autoriser cette source**), revenez, puis touchez **Installer**.
 
 ### 5.2 Relier la tablette au NAS (appairage)
 
-Relier la tablette, c'est la présenter au NAS une fois pour toutes. **Cela ne marche qu'à la maison,
-la tablette sur le Wi-Fi de la maison** : le NAS refuse de relier une tablette depuis un autre réseau
-(salle de répétition, 4G), pour que personne ne puisse intercepter le code.
+Relier la tablette, c'est la présenter au NAS une fois pour toutes. Cela marche à la maison comme
+ailleurs (autre Wi-Fi, 4G), si l'accès depuis l'extérieur est en place
+([`installation-nas.md`](installation-nas.md), étape 7) ; sinon, seulement sur le Wi-Fi de la maison. Un
+téléphone Android se relie de la même façon.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette**, puis sur
-   **Afficher un code**. La page montre l'**Adresse du NAS**, un **Code** de 8 caractères (valable
-   10 minutes) et un QR code.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
+   sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. L'écran « Bienvenue dans Partitions » s'affiche : touchez
    **Commencer**.
-3. À l'étape **Relier la tablette au NAS**, tapez l'adresse et le code, puis touchez **Relier la
-   tablette**. Si la tablette a un appareil photo, **Scanner le QR code** va plus vite.
+3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
+   de liseuses), tapez l'adresse et le code affichés à côté du QR code, puis touchez **Relier la
+   tablette**. Prenez les deux dans le même cadre, car ils vont ensemble :
+   - **Ailleurs qu'à la maison** : l'adresse en `https://` et le code long (16 caractères) ;
+   - **À la maison** : l'adresse locale et le code court (8 caractères).
+
+   Le code court ne marche que sur le réseau de la maison, et le code long seulement en `https://` :
+   ainsi, personne ne peut intercepter un code sur un Wi-Fi inconnu.
 4. Répondez aux étapes suivantes. Chacune se change plus tard dans les **Réglages** de l'appli, et
    **Plus tard** permet de passer :
    - « Est-ce une liseuse ? » : **Oui, c'est une liseuse** ou **Non, c'est une tablette classique** ;

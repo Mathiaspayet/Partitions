@@ -438,8 +438,8 @@ import, première tablette.
 ## Étape 7 — Accès depuis l'extérieur : proxy inversé et certificat
 
 Pour ouvrir l'appli à l'adresse `https://partitions.<votre domaine>`, depuis la maison comme de
-l'extérieur (et pour que les tablettes se synchronisent hors de la maison). C'est aussi l'adresse du
-connecteur Claude.
+l'extérieur. Grâce à elle, on ajoute une tablette ou un téléphone de n'importe où (4G, autre Wi-Fi), et
+les tablettes se synchronisent aussi hors de la maison. C'est aussi l'adresse du connecteur Claude.
 
 1. **Panneau de configuration**, puis **Portail de connexion**, onglet **Avancé**, puis **Proxy
    inversé**, puis **Créer**.
@@ -563,7 +563,9 @@ le rappelle.
 Ce qui n'a pas pu se faire à l'heure (NAS éteint) se fait dès le démarrage du NAS.
 
 L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
-**Tablettes**, puis **Ajouter une tablette**.
+**Tablettes**, puis **Installer l'appli** : un QR code à scanner avec la tablette ou le téléphone. Puis
+**Ajouter une tablette ou un téléphone** pour relier l'appareil au NAS. Avec l'accès depuis l'extérieur
+(étape 7), les deux marchent aussi hors de la maison.
 
 ## Étape 11 — Essai sur appareils réels
 
@@ -579,9 +581,10 @@ suffit pour les points 13 à 15).
 
 1. **Installer l'appli** sur chaque tablette (aide de l'appli : « Relier une tablette », partie 1).
    Elle s'installe sans message d'erreur.
-2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette** sur l'ordinateur) : une
-   fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le code sur la
-   liseuse.
+2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette ou un téléphone** sur
+   l'ordinateur) : une fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le
+   code du cadre « À la maison » sur la liseuse. Si vous avez un téléphone Android, coupez son Wi-Fi et
+   reliez-le en 4G avec le QR code : c'est l'essai de l'accès depuis l'extérieur.
 3. Au premier lancement, à l'étape **Synchroniser aussi en arrière-plan ?**, touchez **Autoriser en
    arrière-plan** et acceptez. Puis dans les **Paramètres** d'Android : **Applications**,
    **Partitions**, **Batterie**, choisissez **Non restreinte** (le nom varie un peu selon la marque).
@@ -685,6 +688,11 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
   seul à la vérification suivante (bouton **Vérifier maintenant**). Un fichier abîmé se remplace par
   son original, toujours intact dans `Originaux/`.
 - **Place insuffisante** : libérez de la place sur le volume (la page État dit combien il reste).
+- **Un téléphone se relie à la maison, mais pas en 4G** : ouvrez `https://partitions.<votre domaine>` dans
+  son navigateur, Wi-Fi coupé. Si la page ne s'ouvre pas, reprenez l'étape 7. Si elle s'ouvre mais que
+  l'appli dit « Ce code long ne marche qu'avec l'adresse du NAS en https:// », le proxy inversé ne dit pas
+  à Partitions que la demande est en HTTPS : à l'étape 7, dans **En-tête personnalisé**, ajoutez
+  `X-Forwarded-Proto` avec la valeur `https`, puis enregistrez.
 
 ### Mot de passe oublié
 

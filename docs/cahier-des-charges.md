@@ -130,7 +130,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| S1 | Appairage | Dans l'appli web, « Ajouter une tablette » affiche l'adresse locale du NAS, un code de 8 caractères et un QR code (qui contient les deux). Sur la tablette, on tape l'adresse et le code (les liseuses n'ont souvent pas de caméra) ou on scanne le QR ; un bouton permet d'appairer l'appareil sur lequel la page est ouverte. L'appairage se fait à la maison, sur le Wi-Fi de la maison : le NAS le refuse depuis un autre réseau, pour que le code ne puisse pas être intercepté. |
+| S1 | Appairage | Dans l'appli web, « Ajouter une tablette ou un téléphone » affiche un QR code qui marche partout : à la maison, sur un autre Wi-Fi ou en 4G. Pour les appareils sans caméra (beaucoup de liseuses), on tape une adresse et un code : ailleurs, l'adresse extérieure en `https://` et un code long (16 caractères) ; à la maison, l'adresse locale et un code court (8 caractères). Un bouton permet d'appairer l'appareil sur lequel la page est ouverte. Le code court ne marche qu'à la maison et le code long seulement en https, pour qu'aucun des deux ne puisse être intercepté. Sans accès extérieur, l'ajout se fait à la maison. |
 | S2 | Synchro automatique | Dès que le NAS est joignable (à la maison ou par l'adresse extérieure) : à l'ouverture de l'appli, toutes les 15 minutes tant qu'elle est ouverte, à la sortie du mode scène, et sur demande ; en arrière-plan quand le système le permet. Jamais pendant le mode scène. |
 | S3 | Périmètre | Par tablette : tout, mes formations, mes parties (avec les autres parties de mon instrument, les grilles, lead sheets et paroles, et par défaut celles de l'autre compte, pour dépanner si une tablette tombe en panne), ou aucun (téléphone qui sert seulement à scanner). |
 | S4 | Téléchargements sûrs | Reprise après coupure, empreinte vérifiée, place disponible contrôlée, priorité aux setlists à venir. |
@@ -181,8 +181,9 @@ qu'elle ferait, puis l'accord explicite.
   Identifiant + mot de passe, verrouillage 15 minutes après 5 essais ratés (par identifiant et par
   adresse, l'adresse réelle étant lue derrière le proxy de DSM). Création du premier compte libre
   depuis la maison, avec un code lu dans le journal du conteneur depuis l'extérieur.
-- **Appli Android** « Partitions » : installée une fois depuis l'appli web (page Tablettes, avec la
-  session web), puis mise à jour depuis le NAS. Fonctionne sur tablette e-ink, tablette classique et
+- **Appli Android** « Partitions » : installée une fois depuis l'appli web (page « Installer l'appli » :
+  un QR code valable 30 minutes, qui marche aussi hors de la maison et n'ouvre que le téléchargement),
+  puis mise à jour depuis le NAS. Fonctionne sur tablette e-ink, tablette classique et
   téléphone (le téléphone sert surtout à scanner).
 - **Connecteur Claude** : `https://partitions.<domaine>/mcp`.
 
