@@ -175,6 +175,7 @@ _SELON_TRANSPOSITION = {
 FAMILLE_SAXOPHONE = {
     "sax", "saxo", "saxos", "saxes", "saxs", "saxoph", "saxophon", "saxophons", "saxophone", "saxophones",
     "saxophono", "saxof", "saxofon", "saxofone", "saxofones", "saxofono", "saxofoni", "saxofonos",
+    "sassofono", "sassofoni", "sassofon", "sassof",
 }
 TESSITURES_SAXOPHONE = {
     "sopranino": "sopranino",
@@ -188,6 +189,10 @@ TESSITURES_SAXOPHONE = {
     "bari": "baryton", "bar": "baryton",
     "basse": "basse", "basses": "basse", "bass": "basse", "basso": "basse", "bassi": "basse", "bajo": "basse",
 }
+
+# « Sax ténor » devient un seul jeton, « saxophone+ténor » : « saxophone » ne peut plus s'accrocher au mot
+# d'avant (« Baritone (Tenor Sax) » n'est pas un saxophone baryton).
+LIEN_SAXOPHONE = "+"
 
 LONGUEUR_MAX_SYNONYME = 4  # jetons
 # Chiffres que l'OCR met à la place de lettres dans un mot (« Tromb0ne », « C1arinette »).
@@ -221,6 +226,8 @@ class _Dictionnaire:
                 jetons = tuple(forme.split())
                 if not jetons or len(jetons) > LONGUEUR_MAX_SYNONYME:
                     continue
+                if len(jetons) == 2 and jetons[0] == "saxophone":
+                    self.par_forme.setdefault((LIEN_SAXOPHONE.join(jetons),), description)  # _reunir_saxophones
                 # Un synonyme ne désigne jamais deux instruments (testé sur la liste initiale) ;
                 # si la personne en crée un en double, le premier dans l'ordre du conducteur gagne.
                 self.par_forme.setdefault(jetons, description)
@@ -364,21 +371,35 @@ def _tessiture(jeton):
     return TESSITURES_SAXOPHONE[proche[0]] if proche else None
 
 
-def _tonalite_fixe(nom):
+def _tonalite_fixe(nom, jetons):
     """
-    Un saxophone nommé avec sa tessiture n'existe que dans une tonalité (alto et baryton en Mi♭, soprano
+    Un saxophone écrit avec sa tessiture n'existe que dans une tonalité (alto et baryton en Mi♭, soprano
     et ténor en Si♭) : ne pas l'écrire ne laisse aucun doute, au contraire d'une clarinette ou d'un cor.
+    Il faut que l'étiquette dise « sax » : « Alto » ou « Ténor » seuls peuvent être une voix ou une corde.
     """
     mots = normaliser(nom).split()
-    return len(mots) == 2 and mots[0] == "saxophone"
+    return len(mots) == 2 and mots[0] == "saxophone" and any("sax" in j or _de_la_famille_sax(j) for j in jetons)
+
+
+def _saxophone_suivant(jetons, i, j, dictionnaire):
+    """
+    « Baryton, Sax ténor » : le premier mot est un instrument à lui seul et le mot « sax » va avec la tessiture
+    qui le suit. « Alto sax, tenor sax » : chaque tessiture a le sien.
+    """
+    seul = dictionnaire.par_forme.get((jetons[i],))
+    return (
+        bool(seul) and not normaliser(seul["nom"]).startswith("saxophone")
+        and j + 1 < len(jetons) and jetons[j + 1] in TESSITURES_SAXOPHONE
+        and not (j + 2 < len(jetons) and _de_la_famille_sax(jetons[j + 2]))
+    )
 
 
 def _reunir_saxophones(jetons, dictionnaire):
     """
     Un mot de la famille sax et un mot de tessiture côte à côte, dans un ordre ou dans l'autre, ou
     séparés par la seule tonalité ou le numéro (« Saxophone en Mi♭ baryton », « Sax 1 alto »), sont
-    remplacés par le nom de ce saxophone, tel qu'il est écrit dans le dictionnaire : [« saxophone »,
-    « baryton »]. Un saxophone absent du dictionnaire (instrument désactivé) ne change rien.
+    remplacés par un seul jeton, « saxophone+baryton », que le dictionnaire connaît. Un saxophone absent du
+    dictionnaire (instrument désactivé) ne change rien.
     """
     entre_deux = MOTS_EN | set(NOTES_SURES) | set(PUPITRES)
     resultat = []
@@ -390,12 +411,13 @@ def _reunir_saxophones(jetons, dictionnaire):
         if j < len(jetons):
             if _de_la_famille_sax(jetons[i]):
                 tessiture = _tessiture(jetons[j])
-            elif _de_la_famille_sax(jetons[j]):
+            elif _de_la_famille_sax(jetons[j]) and not _saxophone_suivant(jetons, i, j, dictionnaire):
                 tessiture = _tessiture(jetons[i])
             else:
                 tessiture = None
-            if tessiture and ("saxophone", tessiture) in dictionnaire.par_forme:
-                resultat.extend(["saxophone", tessiture, *jetons[i + 1 : j]])
+            jeton = f"saxophone{LIEN_SAXOPHONE}{tessiture}"
+            if tessiture and (jeton,) in dictionnaire.par_forme:
+                resultat.extend([jeton, *jetons[i + 1 : j]])
                 i = j + 1
                 continue
         resultat.append(jetons[i])
@@ -587,7 +609,7 @@ def lire_etiquette(texte):
     else:
         cle = description["cle_defaut"]
 
-    reste = [jetons[j] for j in range(len(jetons)) if not pris[j]]
+    reste = [mot for j in range(len(jetons)) if not pris[j] for mot in jetons[j].split(LIEN_SAXOPHONE)]
 
     # Confiance : 1 pour une étiquette entièrement expliquée, moins pour chaque doute.
     confiance = 1.0
@@ -599,7 +621,7 @@ def lire_etiquette(texte):
         confiance *= 0.7
     if cuivre_en_sib_suppose:
         confiance *= 0.9
-    if not explicite and _tonalite_fixe(nom):
+    if not explicite and _tonalite_fixe(nom, jetons):
         confiance *= 0.95
     elif not explicite and description["transposition_defaut"] not in ("", "ut"):
         # Instrument transpositeur sans transposition écrite : la valeur par défaut est une supposition.

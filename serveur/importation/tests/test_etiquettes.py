@@ -84,6 +84,17 @@ class ConfianceTests(TestCase):
         self.assertFalse(lire_etiquette("Saxophone baryton")["tonalite_ecrite"])
         self.assertTrue(lire_etiquette("Clarinette en La")["tonalite_ecrite"])
 
+    def test_tessiture_seule_reste_une_supposition(self):
+        # « Alto » ou « Ténor » seuls peuvent être une voix, un cuivre ou l'alto des cordes : rien n'écrit
+        # « saxophone », la partie se vérifie.
+        for texte in ("Alto", "Ténor", "Tenor 2", "Bs.", "As", "TS"):
+            lu = lire_etiquette(texte)
+            self.assertTrue(lu["instrument"].startswith("Saxophone"), texte)
+            self.assertEqual(lu["confiance"], 0.8, texte)
+        for texte in ("Alto sax 2", "Sax. T. 2", "Altsaxophon", "Bari Sax", "Saxophcne alto"):
+            self.assertGreaterEqual(lire_etiquette(texte)["confiance"], 0.8, texte)
+        self.assertGreaterEqual(lire_etiquette("Altsaxophon 1")["confiance"], 0.9)
+
     def test_nom_reconnu_a_une_lettre_pres(self):
         self.assertTrue(lire_etiquette("Clarinctte 1")["approche"])
         self.assertFalse(lire_etiquette("Clarinette 1")["approche"])
@@ -120,7 +131,7 @@ class SaxophonesTests(TestCase):
         etiquettes.oublier_dictionnaire()
 
     def test_toutes_les_ecritures(self):
-        for famille in ("Sax", "SAX.", "Saxo", "Saxophone", "Saxofono", "Saxophon"):
+        for famille in ("Sax", "SAX.", "Saxo", "Saxophone", "Saxofono", "Saxophon", "Sassofono", "Saxofón"):
             for mot, tessiture in (("bariton", "baryton"), ("Baritono", "baryton"), ("bar.", "baryton"),
                                    ("alto", "alto"), ("ténor", "ténor"), ("soprano", "soprano")):
                 for texte in (f"{famille} {mot}", f"{mot} {famille}"):
@@ -129,6 +140,20 @@ class SaxophonesTests(TestCase):
     def test_les_cuivres_restent_des_cuivres(self):
         for texte in ("Bariton", "Baryton 1", "Saxhorn baryton"):
             self.assertEqual(lire_etiquette(texte)["instrument"], "Baryton", texte)
+
+    def test_sassofono(self):
+        lu = lire_etiquette("Sassofono contralto 1 in Mib")
+        self.assertEqual((lu["instrument"], lu["transposition"], lu["pupitre"]), ("Saxophone alto", "mib", "1"))
+        lu = lire_etiquette("Sassofono baritono in Mib")
+        self.assertEqual((lu["instrument"], lu["transposition"]), ("Saxophone baryton", "mib"))
+
+    def test_un_cuivre_a_cote_d_un_saxophone(self):
+        # Le mot « sax » va avec la tessiture qui le touche, pas avec l'instrument d'avant.
+        for texte in ("Baritone (Tenor Sax)", "Baryton, Sax ténor"):
+            lu = lire_etiquette(texte)
+            self.assertEqual((lu["instrument"], lu["transposition"]), ("Baryton", "sib"), texte)
+            self.assertLess(lu["confiance"], 0.7, texte)
+            self.assertIn("tenor", lu["reste"], texte)
 
     def test_saxophone_desactive(self):
         # L'instrument choisi par la personne passe avant la règle : rien n'est inventé.
