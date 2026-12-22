@@ -327,7 +327,13 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
-  qu'Android) : une page qui ne se rend pas bloque la validation avec un message clair.
+  qu'Android) : une page qui ne se rend pas bloque la validation avec un message clair. **Toutes** les
+  parties sont extraites et rendues avant que la première soit écrite dans `Bibliothèque/` : chacune
+  attend dans `<DONNEES>/tmp/validation-<n>/` (effaçable, §3.6 b ; sur disque et non en mémoire, pour
+  un gros scan), dossier retiré à la fin, réussite ou échec. Une partie qui ne s'affiche pas ne laisse
+  donc aucun PDF orphelin sous `Bibliothèque/`. Un arrêt brutal ou un disque plein pendant l'écriture
+  peut encore en laisser : la validation relancée les reprend (même empreinte), sinon la vérification
+  quotidienne les signale (§10.4).
 
 ### 3.6 Suppressions automatiques permises (liste fermée)
 
@@ -1995,6 +2001,14 @@ introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`
 sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
 est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
 dit (« index CSV gardé tel quel … restaurez »).
+
+**PDF sans partie.** Les PDF de `Bibliothèque/` qu'aucune ligne `Fichier` ne décrit (une fois les
+fichiers retrouvés mis à part : validation interrompue puis écartée, PDF posé à la main) sont
+**signalés, jamais effacés ni déplacés** (règle d'or n° 2) : comptés dans le résumé (« N PDF sans partie
+dans Bibliothèque/ (laissés en place) »), journalisés, et listés (50 au plus) sur la page État avec
+l'action proposée : « Ce PDF n'appartient à aucune partie : importez-le ou mettez-le de côté. »
+(`Reglage("etat_verification")`, clés `inconnus` et `nb_inconnus`). Le worker est seul : aucune
+validation n'écrit pendant la vérification, donc pas de faux positif.
 
 ## 11. Conteneurs et installation
 

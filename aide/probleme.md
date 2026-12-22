@@ -27,6 +27,10 @@ où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
   partie depuis la fiche du morceau.
 - **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
   **Sauvegardes**, et cliquez sur **Sauvegarder maintenant**.
+- **PDF sans partie** sur la page **État du serveur** : un PDF du dossier des partitions ne
+  correspond à aucune partie (une validation interrompue, ou un fichier posé à la main). Partitions
+  ne le touche pas. S'il vous sert, glissez-le dans **À importer** ; sinon, déplacez-le hors du
+  dossier **Bibliothèque** avec File Station.
 - **Le disque du NAS est presque plein** : les imports et les sauvegardes risquent d'échouer.
   Libérez de la place sur le NAS (videz la **Corbeille** de DSM, retirez des fichiers inutiles), puis
   relancez ce qui a échoué (bouton **Valider** de l'import, ou **Relancer** sur la page **État du

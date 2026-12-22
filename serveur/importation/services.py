@@ -30,6 +30,7 @@ aucune suppression ici (seul bibliotheque.fichiers efface, et seulement sa liste
 entrée/sortie de fichier dans une transaction.
 """
 import errno
+import hashlib
 import importlib
 import io
 import logging
@@ -1696,10 +1697,27 @@ def _intact(chemin_rel, empreinte, taille):
         return False
 
 
-def _ranger_fichier(contenu, chemin_rel):
+def _dossier_validation():
+    """Un dossier neuf <DONNEES>/tmp/validation-<n>/ pour les parties extraites (effaçable, §3.6 b)."""
+    dossier = Path(settings.PARTITIONS_DONNEES) / "tmp" / f"validation-{uuid_module.uuid4().hex}"
+    dossier.mkdir(parents=True)
+    return dossier
+
+
+def _retirer_dossier_validation(dossier):
+    """Retire le dossier temporaire d'une validation ; un échec ici n'empêche rien (le nettoyage le reprendra)."""
+    try:
+        fichiers.supprimer_technique(dossier)
+    except (OSError, fichiers.EcritureInterdite):
+        logger.warning("Validation : le dossier temporaire %s n'a pas pu être retiré", dossier, exc_info=True)
+
+
+def _ranger_fichier(contenu, chemin_rel, *, empreinte=None, taille=None):
     """
     Écrit le PDF d'une partie dans la bibliothèque, ou retrouve celui d'un essai précédent interrompu
     (même empreinte, déjà rangé) : une validation relancée ne crée jamais de second fichier.
+    « contenu » : les octets, ou le chemin du PDF préparé dans <DONNEES>/tmp/validation-<n>/ (avec
+    son empreinte et sa taille, déjà calculées).
     Renvoie (chemin relatif, Fichier existant ou None, empreinte SHA-256).
 
     Un Fichier de même empreinte n'est repris tel quel que s'il est hors corbeille et intact à son
@@ -1707,11 +1725,11 @@ def _ranger_fichier(contenu, chemin_rel):
     ou altéré), un nouveau PDF est écrit sous Bibliothèque/ et valider() remet cette même ligne
     Fichier (l'empreinte est unique) sur ce chemin, à l'état « présent ».
     """
-    import hashlib
-
-    empreinte = hashlib.sha256(contenu).hexdigest()
+    if isinstance(contenu, (bytes, bytearray)):
+        empreinte = hashlib.sha256(contenu).hexdigest()
+        taille = len(contenu)
     existant = Fichier.objects.filter(sha256=empreinte).first()
-    if existant is not None and existant.etat != Fichier.Etat.CORBEILLE and _intact(existant.chemin, empreinte, len(contenu)):
+    if existant is not None and existant.etat != Fichier.Etat.CORBEILLE and _intact(existant.chemin, empreinte, taille):
         return existant.chemin, existant, empreinte
     dossier, nom = chemin_rel.rsplit("/", 1)
     for numero in range(1, 50):
@@ -1723,16 +1741,24 @@ def _ranger_fichier(contenu, chemin_rel):
         if not absolu.exists():
             if pris_en_base:
                 continue
-            return fichiers.ecrire_nouveau(candidat, contenu), None, empreinte
+            return _ecrire_partie(candidat, contenu), None, empreinte
         if (
             not pris_en_base
             and absolu.is_file()
-            and absolu.stat().st_size == len(contenu)
+            and absolu.stat().st_size == taille
             and fichiers.sha256_fichier(absolu) == empreinte
         ):
             # Écrit par un essai précédent interrompu (ou par une validation qui a rétabli cette ligne).
             return candidat, None, empreinte
-    return fichiers.ecrire_nouveau(chemin_rel, contenu), None, empreinte
+    return _ecrire_partie(chemin_rel, contenu), None, empreinte
+
+
+def _ecrire_partie(chemin_rel, contenu):
+    """fichiers.ecrire_nouveau avec les octets, ou en recopiant le PDF préparé (par blocs)."""
+    if isinstance(contenu, (bytes, bytearray)):
+        return fichiers.ecrire_nouveau(chemin_rel, contenu)
+    with open(contenu, "rb") as flux:
+        return fichiers.ecrire_nouveau(chemin_rel, flux)
 
 
 def _retablir_fichier(fichier, element, *, imp, par, via):
@@ -1766,8 +1792,11 @@ def _retablir_fichier(fichier, element, *, imp, par, via):
 def valider(imp, proposition, *, par, via):
     """
     Range l'import dans la bibliothèque (tâche « valider_import », dans le worker) :
-    1. hors transaction : extraction de chaque partie (sans perte), rendu de contrôle, écriture du PDF
-       dans Bibliothèque/<Titre> (<Compositeur>)/<Titre> - <Libellé>.pdf (jamais d'écrasement) ;
+    1. hors transaction : extraction de CHAQUE partie (sans perte) et rendu de contrôle, chacune posée
+       dans <DONNEES>/tmp/validation-<n>/ (effaçable, §3.6 b ; pas en mémoire, pour un gros scan) ;
+       puis, seulement si toutes ont passé le rendu, écriture des PDF dans
+       Bibliothèque/<Titre> (<Compositeur>)/<Titre> - <Libellé>.pdf (jamais d'écrasement). Une partie
+       qui ne s'affiche pas ne laisse donc aucun PDF orphelin sous Bibliothèque/ (SFI-04) ;
     2. une transaction courte : Fichier, Oeuvre (ou complète l'existante), Partie (pages de l'analyse,
        nouvelle version par bibliotheque.parties.remplacer_partie), Repertoire, Import « validé »,
        historique.
@@ -1796,31 +1825,56 @@ def valider(imp, proposition, *, par, via):
 
     # -- 1. Fichiers (aucune transaction ouverte pendant les entrées/sorties) ------------------
     plan = []
-    for segment in a_creer:
-        oeuvre_prop = oeuvres_prop[segment["oeuvre"]]
-        oeuvre_existante = existantes.get(oeuvre_prop["existante"] or "")
-        titre = oeuvre_existante.titre if oeuvre_existante else oeuvre_prop["titre"]
-        compositeur = (oeuvre_existante.compositeur if oeuvre_existante else "") or oeuvre_prop["compositeur"]
-        instrument = instruments.get(normalisation.normaliser(segment["instrument"] or "")) if segment["instrument"] else None
-        libelle = _libelle(segment, instrument)
-        description = f"la partie « {libelle} » (pages {segment['debut'] + 1} à {segment['fin'] + 1})"
-        contenu = extraire_pages(source, segment["debut"], segment["fin"])
-        verifier_rendu(contenu, description)
-        chemin_rel, fichier_existant, empreinte = _ranger_fichier(contenu, fichiers.chemin_partie(titre, compositeur, libelle))
-        absolu = fichiers.chemin_absolu(chemin_rel)
-        statistiques = absolu.stat()
-        plan.append(
-            {
-                "segment": segment,
-                "instrument": instrument,
-                "chemin": chemin_rel,
-                "fichier": fichier_existant,
-                "sha256": empreinte,
-                "taille": statistiques.st_size,
-                "mtime": statistiques.st_mtime,
-                "nb_pages": segment["fin"] - segment["debut"] + 1,
-            }
-        )
+    temporaire = _dossier_validation()
+    try:
+        # 1a. Toutes les parties sont extraites et rendues AVANT d'écrire la première dans
+        # Bibliothèque/ : une partie qui ne s'affiche pas ne laisse aucun PDF orphelin (SFI-04).
+        preparees = []
+        for numero, segment in enumerate(a_creer, start=1):
+            oeuvre_prop = oeuvres_prop[segment["oeuvre"]]
+            oeuvre_existante = existantes.get(oeuvre_prop["existante"] or "")
+            titre = oeuvre_existante.titre if oeuvre_existante else oeuvre_prop["titre"]
+            compositeur = (oeuvre_existante.compositeur if oeuvre_existante else "") or oeuvre_prop["compositeur"]
+            instrument = instruments.get(normalisation.normaliser(segment["instrument"] or "")) if segment["instrument"] else None
+            libelle = _libelle(segment, instrument)
+            description = f"la partie « {libelle} » (pages {segment['debut'] + 1} à {segment['fin'] + 1})"
+            contenu = extraire_pages(source, segment["debut"], segment["fin"])
+            verifier_rendu(contenu, description)
+            chemin_tmp = temporaire / f"partie-{numero:03d}.pdf"
+            with open(chemin_tmp, "xb") as sortie:
+                sortie.write(contenu)
+            preparees.append(
+                {
+                    "segment": segment,
+                    "instrument": instrument,
+                    "tmp": chemin_tmp,
+                    "sha256": hashlib.sha256(contenu).hexdigest(),
+                    "taille": len(contenu),
+                    "standard": fichiers.chemin_partie(titre, compositeur, libelle),
+                }
+            )
+            del contenu  # une seule partie en mémoire à la fois (SFI-01)
+
+        # 1b. Écriture dans Bibliothèque/ (jamais d'écrasement ; un essai interrompu est repris).
+        for preparee in preparees:
+            chemin_rel, fichier_existant, empreinte = _ranger_fichier(
+                preparee["tmp"], preparee["standard"], empreinte=preparee["sha256"], taille=preparee["taille"]
+            )
+            statistiques = fichiers.chemin_absolu(chemin_rel).stat()
+            plan.append(
+                {
+                    "segment": preparee["segment"],
+                    "instrument": preparee["instrument"],
+                    "chemin": chemin_rel,
+                    "fichier": fichier_existant,
+                    "sha256": empreinte,
+                    "taille": statistiques.st_size,
+                    "mtime": statistiques.st_mtime,
+                    "nb_pages": preparee["segment"]["fin"] - preparee["segment"]["debut"] + 1,
+                }
+            )
+    finally:
+        _retirer_dossier_validation(temporaire)
 
     # -- 2. Base : une transaction courte -----------------------------------------------------
     from bibliotheque import parties as module_parties
