@@ -100,6 +100,20 @@ class PartieRemplaceeTests(TestCase):
         ancienne.save()
         self.assertEqual(partie_remplacee(str(self.oeuvre.uuid), self.segment()), str(nouvelle.uuid))
 
+    def test_un_libelle_donne_distingue_deux_parties(self):
+        """Trois feuilles de percussions d'un même morceau : seul le libellé les distingue."""
+        cymbales = creer_partie(self.oeuvre, "Percussions", libelle="Percussions (cymbales)")
+        segment = self.segment(instrument="Percussions", transposition="", pupitre="")
+        oeuvre = str(self.oeuvre.uuid)
+        self.assertEqual(partie_remplacee(oeuvre, {**segment, "libelle": "percussions (Cymbales)"}), str(cymbales.uuid))
+        self.assertIsNone(partie_remplacee(oeuvre, {**segment, "libelle": "Percussions (caisse claire)"}))
+        # Sans libellé, la question se pose toujours.
+        self.assertEqual(partie_remplacee(oeuvre, {**segment, "libelle": ""}), str(cymbales.uuid))
+        # Comparé à ce qui est affiché : une partie sans libellé saisi porte celui de l'appli.
+        partie = creer_partie(self.oeuvre, "Clarinette", transposition="sib", pupitre="1")
+        self.assertEqual(partie_remplacee(oeuvre, self.segment(libelle="Clarinette en Si♭ 1")), str(partie.uuid))
+        self.assertIsNone(partie_remplacee(oeuvre, self.segment(libelle="Clarinette solo")))
+
     def test_sans_instrument(self):
         grille = creer_partie(self.oeuvre, None, type="grille")
         segment = self.segment(type="grille", instrument=None, transposition="", pupitre="")

@@ -6,8 +6,8 @@ Pris un par un (lectures.ce_que_ferait), trois fichiers du même dossier annonce
 alors que le premier rangé la crée et que les autres la rejoignent (importation/actualisation.py). Cet aperçu
 suit donc l'ordre du rangement, sans rien écrire : ce qu'un fichier de la liste crée compte pour les suivants.
 """
-from bibliotheque.models import Partie
 from importation import actualisation, services
+from importation import proposition as rapprochement
 from importation.models import Import
 
 from . import lectures
@@ -23,7 +23,7 @@ class _Lot:
     def __init__(self):
         self.creees = []  # œuvres créées par les fichiers précédents : fiche, import et « numéro »
         self.completees = set()  # uuid des œuvres déjà dans la bibliothèque
-        self.rangees = {}  # (œuvre, partie) -> noms des fichiers qui l'ont rangée
+        self.rangees = []  # (œuvre, segment, nom du fichier) de chaque partie rangée avant
         self.remplacees = set()  # uuid des parties qui auront une nouvelle version
         self.parties = 0
 
@@ -61,7 +61,7 @@ class _Lot:
         self.completees |= {cible for cible in cibles.values() if isinstance(cible, str)}
         self.parties += len(segments)
         for segment in segments:
-            self.rangees.setdefault((cibles[segment["oeuvre"]], _partie(segment)), []).append(services.nom_affiche(imp))
+            self.rangees.append((cibles[segment["oeuvre"]], segment, services.nom_affiche(imp)))
             if segment.get("remplace"):
                 self.remplacees.add(str(segment["remplace"]))
         return resume
@@ -81,14 +81,14 @@ class _Lot:
     def _meme_partie(self, segments, cibles):
         """Un message si un fichier précédent de la liste range la même partie de la même œuvre, ou None."""
         for segment in segments:
-            cible, partie = cibles[segment["oeuvre"]], _partie(segment)
-            fichiers = self.rangees.get((cible, partie))
+            cible = cibles[segment["oeuvre"]]
+            fichiers = [nom for oeuvre, rangee, nom in self.rangees if oeuvre == cible and _pareils(segment, rangee)]
             if not fichiers:
                 continue
             if segment.get("remplace"):
                 a_demander = str(segment["remplace"]) in self.remplacees
             else:
-                a_demander = not segment.get(actualisation.MARQUE_PARTIE) and self._actives(cible, partie) == 1
+                a_demander = not segment.get(actualisation.MARQUE_PARTIE) and len(fichiers) + self._deja_la(cible, segment) == 1
             if a_demander:
                 return (
                     f"« {lectures.libelle_segment(segment)} » est aussi dans « {fichiers[-1]} », rangé avant : ce fichier-ci "
@@ -97,22 +97,14 @@ class _Lot:
                 )
         return None
 
-    def _actives(self, cible, partie):
-        """Combien de parties identiques l'œuvre aura quand viendra ce fichier (proposition.partie_remplacee)."""
-        nombre = len(self.rangees[(cible, partie)])
-        if isinstance(cible, str):
-            type_, instrument, transposition, pupitre = partie
-            deja = Partie.objets_actifs.filter(
-                oeuvre__uuid=cible, type=type_, transposition=transposition, pupitre=pupitre, remplacee_par__isnull=True
-            )
-            deja = deja.filter(instrument__nom=instrument) if instrument else deja.filter(instrument__isnull=True)
-            nombre += deja.exclude(uuid__in=self.remplacees).count()
-        return nombre
+    def _deja_la(self, cible, segment):
+        """Combien de parties pareilles l'œuvre a déjà dans la bibliothèque, sans celles que la liste remplacera."""
+        if not isinstance(cible, str):
+            return 0
+        return len(set(rapprochement.parties_pareilles(cible, segment)) - self.remplacees)
 
 
-def _partie(segment):
-    """Ce qui fait que deux parties d'une œuvre sont la même (proposition.partie_remplacee)."""
-    return (
-        segment.get("type") or "partie", segment.get("instrument") or "",
-        segment.get("transposition") or "", segment.get("pupitre") or "",
-    )  # fmt: skip
+def _pareils(segment, rangee):
+    """La même partie qu'un segment rangé avant : mêmes règles que proposition.parties_pareilles()."""
+    memes = all((segment.get(champ) or "") == (rangee.get(champ) or "") for champ in ("type", "instrument", "transposition", "pupitre"))
+    return memes and rapprochement.porte_ce_nom(segment, lectures.libelle_segment(rangee))

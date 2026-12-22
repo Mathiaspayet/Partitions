@@ -16,12 +16,12 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
         self.compte = creer_compte("camille")
         self.graine = 0
 
-    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, **oeuvre):
+    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, libelle="", **oeuvre):
         self.graine += 1
         return self.import_a_verifier(
             pdf_partie(1, graine=self.graine), nom.rpartition("/")[2], nom_origine=nom, source=source,
             proposition_=proposition(
-                oeuvres=[oeuvre_proposee(titre=titre, **oeuvre)], segments=[segment_propose(0, 0, instrument=instrument)]
+                oeuvres=[oeuvre_proposee(titre=titre, **oeuvre)], segments=[segment_propose(0, 0, instrument=instrument, libelle=libelle)]
             ),
         )  # fmt: skip
 
@@ -76,6 +76,22 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
         self.assertNotIn("nouvelle_version_de", corrige["ce_que_ferait_la_validation"]["oeuvres"][0]["parties"][0])
         self.ranger(imports[1:])
         self.assertEqual((Oeuvre.objects.count(), Partie.objets_actifs.filter(remplacee_par__isnull=True).count()), (1, 2))
+
+    def test_deux_libelles_differents_sont_deux_parties(self):
+        imports = [
+            self.fichier("123-AFRICA/cymbales.pdf", "Percussions", libelle="Percussions (cymbales)"),
+            self.fichier("123-AFRICA/caisse.pdf", "Percussions", libelle="Percussions (caisse claire)"),
+            self.fichier("123-AFRICA/cymbales bis.pdf", "Percussions", libelle="Percussions (cymbales)"),
+        ]
+        resultat = self.apercu(imports)
+        self.assertNotIn("a_choisir", resultat["imports"][1])
+        self.assertIn("« cymbales.pdf »", resultat["imports"][2]["a_choisir"])
+        self.assertEqual(resultat["en_tout"]["parties"], 2)
+        # Et c'est bien ce que le worker fait.
+        self.ranger(imports)
+        self.assertEqual(set(Partie.objects.values_list("libelle", flat=True)), {"Percussions (cymbales)", "Percussions (caisse claire)"})
+        imports[2].refresh_from_db()
+        self.assertEqual(imports[2].etat, Import.Etat.A_VERIFIER)
 
     def test_une_oeuvre_detachee_reste_a_part(self):
         premier, second = self.fichier("123-AFRICA/flute.pdf", "Flûte"), self.fichier("123-AFRICA/tuba.pdf", "Tuba")

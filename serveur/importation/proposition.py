@@ -7,7 +7,7 @@ Rapprochement d'une proposition d'import avec la bibliothèque (architecture §5
 - arrangeur_compatible : faux quand l'arrangeur lu ne ressemble pas à celui de l'œuvre connue (un
   autre arrangement du même morceau n'est jamais rattaché tout seul) ;
 - partie_remplacee : la partie existante dont un segment serait la nouvelle version (même œuvre,
-  même instrument, même transposition, même pupitre, même type).
+  même instrument, même transposition, même pupitre, même type ; et même libellé si le segment en a un).
 
 Les œuvres connues peuvent être des objets Oeuvre (queryset ou liste) ou des dictionnaires
 {"uuid", "titre", "compositeur", "arrangeur"[, "sous_titre"]} (c'est ce que passe services.py).
@@ -110,11 +110,21 @@ def arrangeur_compatible(arrangeur_lu, oeuvre_uuid, oeuvres_connues):
 
 def partie_remplacee(oeuvre_uuid, segment):
     """
-    uuid de la partie existante dont ce segment serait la nouvelle version, ou None.
-    Il faut exactement une partie active (non remplacée) de même type, instrument, transposition et pupitre.
+    uuid de la partie existante dont ce segment serait la nouvelle version, ou None : il faut qu'une seule
+    partie de l'œuvre soit la même (parties_pareilles).
     """
     if not oeuvre_uuid or segment.get("ecarte"):
         return None
+    trouvees = parties_pareilles(oeuvre_uuid, segment)
+    return trouvees[0] if len(trouvees) == 1 else None
+
+
+def parties_pareilles(oeuvre_uuid, segment):
+    """
+    uuid des parties actives (non remplacées) de l'œuvre de même type, instrument, transposition et pupitre que
+    ce segment. S'il a son propre libellé, elles doivent aussi porter ce nom : « Percussions (cymbales) » et
+    « Percussions (caisse claire) » sont deux parties.
+    """
     from bibliotheque.models import Partie
 
     parties = Partie.objets_actifs.filter(
@@ -128,5 +138,9 @@ def partie_remplacee(oeuvre_uuid, segment):
         parties = parties.filter(instrument__nom=segment["instrument"])
     else:
         parties = parties.filter(instrument__isnull=True)
-    trouvees = list(parties.values_list("uuid", flat=True)[:2])
-    return str(trouvees[0]) if len(trouvees) == 1 else None
+    return [str(partie.uuid) for partie in parties.select_related("instrument") if porte_ce_nom(segment, partie.libelle_affiche)]
+
+
+def porte_ce_nom(segment, libelle):
+    """Vrai si le segment n'a pas de libellé à lui, ou si « libelle » (ce qu'affiche une partie) est le même."""
+    return not normaliser(segment.get("libelle") or "") or normaliser(segment["libelle"]) == normaliser(libelle)
