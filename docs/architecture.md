@@ -3119,6 +3119,10 @@ des contrats font foi pour les cas limites résumés ici).
     et des touchers perdus, plantage, écran inattendu, page blanche, appareil photo muet… **Un texte
     d'écran changé dans l'appli** : ces tests vérifient que chaque texte cherché existe encore
     (ressources, ou liste `TEXTES_DU_CODE` du script).
+- Avant chacun des deux émulateurs, `ci/faire_de_la_place.sh` retire de la machine jetable de GitHub des
+  outils inutiles au projet : sous 7,2 Go libres, l'émulateur s'arrête aussitôt et l'action l'attend
+  10 minutes pour rien. Le script échoue tout de suite, avec un message clair, sous 15 Go libres, et refuse
+  de se lancer hors de GitHub Actions.
 - L'image embarque l'APK : le job « image » attend donc aussi ces deux tâches (`needs`), et sur `main` ne
   publie que si « android-appareil » a réussi (ou a été sautée faute d'appli) et si « appli-publiee » a
   réussi ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,

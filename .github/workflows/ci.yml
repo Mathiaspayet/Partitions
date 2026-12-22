@@ -324,6 +324,8 @@ jobs:
           distribution: temurin
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v4
+      - name: Place sur le disque pour l'émulateur
+        run: ci/faire_de_la_place.sh
       - name: Accélération matérielle (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -400,6 +402,8 @@ jobs:
             echo "::error::L'APK essayé est débogable : ce n'est pas la variante publiée."
             exit 1
           fi
+      - name: Place sur le disque pour l'émulateur
+        run: ci/faire_de_la_place.sh
       - name: Accélération matérielle (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
