@@ -196,6 +196,20 @@ jobs:
         # déjà testé à l'étape précédente. Les tests sur émulateur sont compilés ici aussi (une erreur
         # de compilation se voit tout de suite, sans attendre l'émulateur).
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:assembleDebugAndroidTest
+      # La construction (KSP) réécrit android/app/schemas/…/<version>.json d'après le code : un schéma changé
+      # sans monter la version passerait sans bruit, puis Room refuserait d'ouvrir la base des tablettes déjà
+      # installées. « git status » voit aussi un N.json nouveau et pas encore versionné (architecture §12.4).
+      - name: Le schéma de la base de la tablette n'a pas changé pendant la construction
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          changes="$(git status --porcelain -- android/app/schemas)"
+          if [ -n "$changes" ]; then
+            echo "$changes"
+            git --no-pager diff --stat -- android/app/schemas
+            echo "::error::Le schéma de la base de la tablette a changé pendant la construction ($(echo "$changes" | sed 's|.*/||' | tr '\n' ' ')) : les tablettes déjà installées ne pourraient plus ouvrir leur base. Montez BaseLecteur.VERSION à N+1, écrivez MIGRATION_N_N+1 et son test (MigrationBaseTest), ajoutez l'empreinte de la version N+1 à SchemaBaseTest, puis versionnez android/app/schemas/…/N+1.json sans toucher aux anciens."
+            exit 1
+          fi
+          echo "Schéma de la base inchangé."
       # Paquet integration/ : SynchroServeurReelTest (appairage, synchro dans Room) et ParcoursMusicienTest,
       # le scénario de bout en bout (import sur le site et analyse par le vrai worker, deux tablettes,
       # pédale, demi-page, annotations hors ligne, setlist, sauvegarde et restauration du NAS, garde-fou,

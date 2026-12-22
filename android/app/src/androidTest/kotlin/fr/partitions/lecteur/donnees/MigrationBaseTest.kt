@@ -16,10 +16,15 @@ import org.junit.runner.RunWith
 /**
  * Les migrations de la base de la tablette (§12.3), sur l'émulateur : chaque version exportée dans
  * app/schemas doit être créée, puis migrée jusqu'à la dernière sans perte. Aujourd'hui, la version 1
- * seule : le test vérifie que le schéma exporté et le code sont d'accord.
+ * seule : le test vérifie que la base créée d'après app/schemas/…/1.json s'ouvre avec le code.
  *
- * Ajouter une version N : écrire la Migration(N-1, N) dans BaseLecteur.MIGRATIONS, puis ajouter ici un
- * test « créer N-1, insérer des lignes, migrer vers N, relire les lignes ».
+ * Attention : la construction réécrit le schéma de la version actuelle d'après le code. Ce test ne voit
+ * donc pas, à lui seul, une table changée sans que la version monte : c'est SchemaBaseTest (empreintes
+ * figées, test JVM) et la CI (app/schemas inchangé pendant la construction) qui le voient.
+ *
+ * Ajouter une version N : écrire la Migration(N-1, N) dans BaseLecteur.MIGRATIONS, puis ajouter ici le
+ * test `migration_de_<N-1>_a_<N>` : créer N-1 (`createDatabase(N-1)`), insérer des lignes, migrer
+ * (`runMigrationsAndValidate(N, …)`), relire les lignes. SchemaBaseTest vérifie qu'il existe.
  */
 @RunWith(AndroidJUnit4::class)
 class MigrationBaseTest {

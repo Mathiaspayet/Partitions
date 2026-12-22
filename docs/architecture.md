@@ -2259,7 +2259,13 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   largeur=400`) dans `filesDir/miniatures`, jamais calculées pendant la lecture.
 - **Room** : `exportSchema = true`, `room.schemaLocation = android/app/schemas` (versionné), une
   `Migration` explicite par version, testée par `MigrationTestHelper`. `fallbackToDestructiveMigration`
-  est interdit (une vérification CI par recherche de texte échoue s'il apparaît).
+  est interdit (une vérification CI par recherche de texte échoue s'il apparaît). La construction
+  (KSP) réécrit le schéma de la version actuelle d'après le code : un schéma changé sans monter la
+  version est refusé deux fois, par `SchemaBaseTest` (test JVM : l'`identityHash` de chaque
+  `N.json` est figé dans une table version → empreinte, aucun `N.json` au-delà de la version, et pour
+  chaque N > 1 une `MIGRATION_<N-1>_<N>` et un test `migration_de_<N-1>_a_<N>` dans
+  `MigrationBaseTest`) et par la CI (`git status --porcelain -- android/app/schemas` vide après la
+  construction, nouveau fichier non versionné compris).
 - Données propres à l'appareil, non synchronisées et perdues avec lui : pédale, zones tactiles, thème,
   profil d'écran, réglages de lecture.
 
@@ -2814,9 +2820,10 @@ en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (au
 e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
 
 **Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
-monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et un test
-`MigrationTestHelper` (androidTest) qui crée la version N-1, insère des lignes, migre et les relit ;
-committer le nouveau schéma de `app/schemas/`. Pour un **type synchronisable** : en plus, une entrée
+monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et le test
+`migration_de_<N-1>_a_<N>` de `MigrationBaseTest` (androidTest) qui crée la version N-1, insère des
+lignes, migre et les relit ; ajouter l'empreinte de N à `SchemaBaseTest.EMPREINTES` et committer le
+nouveau schéma de `app/schemas/` (jamais modifier les anciens). Pour un **type synchronisable** : en plus, une entrée
 dans `tablesSynchro()` (`Conversions.kt`), et le type doit exister dans le noyau (`TypesObjet`).
 
 **Ajouter un écran** : une route `@Serializable` dans `Routes.kt`, une ligne `composable<Route…>` dans
