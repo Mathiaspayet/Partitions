@@ -180,3 +180,38 @@ describe("envoyerLot", () => {
     assert.equal(f.reste.size, 0);
   });
 });
+
+describe("resumerResultats (envoi depuis une page du site)", () => {
+  test("acquittées, refus groupés par phrase, erreur_serveur ni l'un ni l'autre", () => {
+    const efface = "L'élément auquel cette modification se rattache a été mis à la corbeille.";
+    const bilan = file.resumerResultats([
+      { statut: "applique" },
+      { statut: "conflit", message: "Les deux versions sont gardées." },
+      { statut: "refuse", erreur: "parent_efface", message: efface },
+      { statut: "refuse", erreur: "parent_efface", message: efface },
+      { statut: "refuse", erreur: "proprietaire" },
+      { statut: "refuse", erreur: "erreur_serveur", message: "Le serveur n'a pas pu enregistrer cette modification." },
+    ]);
+    assert.equal(bilan.acquittees, 2);
+    assert.deepEqual(bilan.refus, [
+      { nombre: 2, message: efface },
+      { nombre: 1, message: "Le serveur l'a refusée." },
+    ]);
+  });
+
+  test("rien reçu : rien à dire", () => {
+    assert.deepEqual(file.resumerResultats([]), { acquittees: 0, refus: [] });
+    assert.deepEqual(file.resumerResultats(undefined), { acquittees: 0, refus: [] });
+  });
+});
+
+test("resumerResultats : la position de lecture (ignorée) ne fait pas dire « enregistrée »", () => {
+  const bilan = file.resumerResultats(
+    [
+      { id_changement: "lecture-1", statut: "applique" },
+      { id_changement: "trait-1", statut: "refuse", erreur: "objet_efface", message: "Mis à la corbeille." },
+    ],
+    new Set(["lecture-1"]),
+  );
+  assert.deepEqual(bilan, { acquittees: 0, refus: [{ nombre: 1, message: "Mis à la corbeille." }] });
+});

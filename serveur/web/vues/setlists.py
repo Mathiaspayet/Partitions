@@ -165,9 +165,10 @@ def _action(request, objet, adresse):
             return retour(
                 request,
                 adresse,
-                "La setlist avait été modifiée entre-temps ailleurs (tablette ou Claude). Vos changements sont "
-                "enregistrés ; la version qu'ils remplacent est gardée dans la setlist "
-                f"« {resultat.version_gardee.titre} » : comparez les deux, puis mettez celle qui ne sert plus à la corbeille.",
+                "Pendant que vous la modifiiez, cette setlist a aussi été modifiée ailleurs (tablette, Claude ou "
+                "une autre page). Vos changements sont enregistrés ; la version qu'ils remplacent est gardée dans la "
+                f"setlist « {resultat.version_gardee.titre} » : comparez les deux, puis mettez celle qui ne sert plus "
+                "à la corbeille.",
                 messages.WARNING,
             )
         return retour(request, adresse, "Setlist enregistrée." if resultat.revision != revision else "Rien n'a changé.")
@@ -178,7 +179,12 @@ def _action(request, objet, adresse):
         except ValueError:
             return HttpResponseBadRequest("Ordre illisible.")
         if not isinstance(ordre, list) or sorted(ordre) != sorted(par_cle):
-            return HttpResponseBadRequest("La setlist a changé entre-temps : rechargez la page.")
+            # La page montrait une liste qui n'est plus celle du NAS (morceau ajouté ou retiré sur une
+            # tablette, par Claude ou dans un autre onglet) : rien n'est écrit, la personne sait quoi faire.
+            raise SetlistInvalide(
+                "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une "
+                "autre page) : rechargez la page, puis refaites le déplacement."
+            )
         _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre])
         return None
 

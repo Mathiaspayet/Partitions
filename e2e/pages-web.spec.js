@@ -13,6 +13,20 @@ async function ouvrirSetlist(page, titre) {
   await expect(page.locator("#elements")).toBeVisible();
 }
 
+/** Glisse l'élément n° « de » de la setlist jusque sur l'élément n° « vers » (poignée, comme à la souris). */
+async function glisser(page, de, vers) {
+  const lignes = page.locator("#elements li[data-uuid]");
+  const depart = await lignes.nth(de).locator(".poignee").boundingBox();
+  const cible = await lignes.nth(vers).boundingBox();
+  const x = depart.x + depart.width / 2;
+  await page.mouse.move(x, depart.y + depart.height / 2);
+  await page.mouse.down();
+  for (let pas = 1; pas <= 12; pas += 1) {
+    await page.mouse.move(x, depart.y + ((cible.y + cible.height * 0.8 - depart.y) * pas) / 12, { steps: 2 });
+  }
+  await page.mouse.up();
+}
+
 function titresSetlist(page) {
   return page.$$eval("#elements li[data-uuid] .principal > .titre", (liens) => liens.map((lien) => lien.textContent.trim()));
 }
@@ -63,6 +77,33 @@ test.describe("pages web", () => {
     expect([...apres].sort(), "aucun élément perdu").toEqual([...avant].sort());
   });
 
+  test("glisser-déposer après un ajout fait ailleurs : refusé avec une phrase claire, rien n'est perdu", async ({ page, context, erreursJavascript }) => {
+    await ouvrirSetlist(page, "Répétition du jeudi");
+    const avant = await titresSetlist(page);
+    expect(avant.length).toBeGreaterThanOrEqual(3);
+    // Pendant que la page est ouverte, un autre onglet (ou une tablette) ajoute une pause.
+    const autre = await context.newPage();
+    await autre.goto(page.url());
+    await autre.fill("input[placeholder=Entracte]", "Pause café");
+    await autre.click("button:has-text('Pause')");
+    await expect(autre.locator("#elements li[data-uuid]")).toHaveCount(avant.length + 1);
+    await autre.close();
+    const refus = page.waitForResponse((r) => r.request().method() === "POST" && r.status() === 400);
+    await glisser(page, 0, 2);
+    await refus;
+    const message = page.locator(".messages .message.error");
+    await expect(message).toContainText("Pendant que la page était ouverte, cette setlist a changé ailleurs");
+    await expect(message).toContainText("rechargez la page, puis refaites le déplacement");
+    await page.reload();
+    const apres = await titresSetlist(page);
+    expect(apres.slice(0, avant.length), "l'ordre n'a pas bougé").toEqual(avant);
+    expect(apres[apres.length - 1], "la pause ajoutée ailleurs est gardée").toBe("Pause café");
+    // Le refus (statut 400, voulu) est noté dans la console par le navigateur et par htmx : rien d'autre.
+    const attendues = erreursJavascript.filter((texte) => /status of 400|Response Status Error Code 400/.test(texte));
+    expect(attendues.length).toBeGreaterThanOrEqual(1);
+    erreursJavascript.splice(0, erreursJavascript.length, ...erreursJavascript.filter((texte) => !attendues.includes(texte)));
+  });
+
   test("ajouter une pause puis la retirer, sans recharger la page (htmx)", async ({ page }) => {
     await ouvrirSetlist(page, "Fête de la musique");
     const lignes = page.locator("#elements li[data-uuid]");
@@ -100,6 +141,10 @@ test.describe("pages web", () => {
     await page.click("#dialogue-oeuvre button:has-text(\"Créer l'œuvre\")");
     await expect(page).toHaveURL(/\/oeuvres\/[0-9a-f-]{36}\/$/);
     const nouvelle = page.url().match(/oeuvres\/([0-9a-f-]{36})/)[1];
+    // Cet arrangement-là est celui du big band.
+    await page.click("button:has-text('Modifier la fiche')");
+    await page.fill("#dialogue-fiche input[name=arrangeur]", "Big band");
+    await Promise.all([page.waitForNavigation(), page.click("#dialogue-fiche button[type=submit]")]);
 
     await ouvrirSetlist(page, "Fête de la musique");
     const options = await page.$$eval("#liste-oeuvres option", (liste) => liste.map((o) => ({ valeur: o.value, uuid: o.dataset.uuid })));
@@ -117,9 +162,22 @@ test.describe("pages web", () => {
     await expect(page.locator("#choix-oeuvre")).toHaveValue("");
     await expect(page.locator("[data-uuid-oeuvre]")).toHaveValue("");
     await page.click("button:has-text(\"Ajouter l'œuvre\")");
-    await expect(page.locator("#choix-oeuvre:invalid, .messages .message.error")).not.toHaveCount(0);
+    await expect(page.locator("#choix-oeuvre:invalid")).toHaveCount(1);
+    expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
+      "Tapez le titre d'une œuvre, puis choisissez-la dans la liste.",
+    );
     await page.waitForTimeout(500);
     await expect(lignes).toHaveCount(nombre + 1);
+    // Un texte qui ne désigne aucune proposition n'est pas envoyé non plus.
+    await page.fill("#choix-oeuvre", "Amazing");
+    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
+      "Choisissez une œuvre parmi celles proposées sous le champ.",
+    );
+    await page.waitForTimeout(500);
+    await expect(lignes).toHaveCount(nombre + 1);
+    // La liste montre l'arrangeur : deux arrangements d'un même morceau se distinguent aussi dans la setlist.
+    await expect(lignes.last().locator(".meta")).toContainText("arr. Big band");
   });
 
   test("setlist : une modification refusée rouvre le dialogue avec l'erreur et la saisie", async ({ page, erreursJavascript }) => {
@@ -136,7 +194,7 @@ test.describe("pages web", () => {
     });
     await dialogue.locator("button[type=submit]:has-text('Enregistrer')").click();
     await expect(page.locator("#dialogue-fiche[open]")).toBeVisible();
-    await expect(dialogue.locator(".erreurs-champ")).toBeVisible();
+    await expect(dialogue.locator(".erreurs-champ")).toContainText("Cette formation n'est plus proposée");
     await expect(dialogue.locator("textarea[name=notes]")).toHaveValue("Tenue noire");
     // Le formulaire refusé revient avec le statut 400 (voulu) : le navigateur le note dans la console.
     const attendue = erreursJavascript.findIndex((texte) => texte.includes("status of 400"));
@@ -148,11 +206,14 @@ test.describe("pages web", () => {
     await page.goto("/bibliotheque/");
     const statut = page.locator("select[name=statut]");
     await expect(statut).toBeDisabled();
+    const etiquette = page.locator("label.filtre:has(select[name=statut])");
+    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
     const resultats = page.locator(".grille-miniatures > li");
     let reponse = page.waitForResponse((r) => r.url().includes("formation="));
     await page.selectOption("select[name=formation]", { label: "Harmonie de démonstration" });
     await reponse;
     await expect(statut).toBeEnabled();
+    expect(await etiquette.getAttribute("title")).toBeFalsy();
     const toutes = await resultats.count();
     reponse = page.waitForResponse((r) => r.url().includes("statut=a_travailler"));
     await statut.selectOption("a_travailler");
@@ -165,6 +226,7 @@ test.describe("pages web", () => {
     await page.selectOption("select[name=formation]", "");
     await reponse;
     await expect(statut).toBeDisabled();
+    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
     await expect(statut).toHaveValue("");
     await expect(resultats).not.toHaveCount(1);
   });
@@ -285,6 +347,9 @@ test.describe("petits écrans", () => {
     for (const adresse of await adressesAVisiter(page)) {
       const reponse = await page.goto(adresse);
       expect(reponse.status(), adresse).toBe(200);
+      // Les parties repliées aussi (« Modifier cette partie » et son bouton « Mettre cette partie à la
+      // corbeille ») : on les ouvre comme sur le téléphone.
+      await page.evaluate(() => document.querySelectorAll("details.aide-repliable").forEach((d) => (d.open = true)));
       const mesure = await debordement(page, 375);
       expect(mesure.largeur, `${adresse} déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(375);
       if (process.env.E2E_CAPTURES) {

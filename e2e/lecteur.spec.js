@@ -328,6 +328,42 @@ test.describe("annotations", () => {
     expect(restants).toBe(0);
   });
 
+  test("une modification refusée pour de bon pendant l'envoi depuis une autre page : on le dit, la file se vide", async ({ page }) => {
+    await page.route("**/lecteur/api/synchro", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" }));
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-annoter");
+    await dessinerTrait(page, [450, 420], [650, 420]);
+    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
+    // Le serveur revient, mais la partie a été mise à la corbeille entre-temps : l'annotation est refusée.
+    const message = "L'élément auquel cette modification se rattache a été mis à la corbeille.";
+    await page.unroute("**/lecteur/api/synchro");
+    await page.route("**/lecteur/api/synchro", (route) => {
+      const resultats = route.request().postDataJSON().changements.map((c) =>
+        c.type === "annotation"
+          ? { uuid: c.uuid, id_changement: c.id_changement, statut: "refuse", erreur: "parent_efface", message }
+          : { uuid: c.uuid, id_changement: c.id_changement, statut: "applique" },
+      );
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ resultats }) });
+    });
+    await page.goto("/setlists/");
+    await expect(page.locator(".messages .message.error")).toContainText(
+      `Une modification faite dans le lecteur n'a pas pu être enregistrée : ${message}`,
+    );
+    await expect(page.locator(".messages")).not.toContainText("maintenant enregistrée");
+    const restants = await page.evaluate(
+      () =>
+        new Promise((resoudre) => {
+          const requete = indexedDB.open("partitions-lecteur");
+          requete.onsuccess = () => {
+            const compte = requete.result.transaction("changements").objectStore("changements").count();
+            compte.onsuccess = () => resoudre(compte.result);
+          };
+        }),
+    );
+    expect(restants).toBe(0);
+  });
+
   test("une partie mise à la corbeille pendant la lecture : la rotation est gardée avec elle, et on le dit", async ({ page, context }) => {
     await ouvrirPartie(page, donnees.partie_corbeille);
     const revisionAvant = await page.evaluate((uuid) => window.lecteurPartitions.etat.parties.get(uuid).revision, donnees.partie_corbeille);

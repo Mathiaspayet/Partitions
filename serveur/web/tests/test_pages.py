@@ -97,9 +97,11 @@ class OuvertureDesPagesTests(Base):
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertIsNotNone(statut)
         self.assertIn("disabled", statut.group(0))
+        self.assertIn("Choisissez d'abord une formation", page)
         page = self.client.get(reverse("web:bibliotheque"), {"formation": str(self.harmonie.uuid)}).content.decode()
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertNotIn("disabled", statut.group(0))
+        self.assertNotIn("Choisissez d'abord une formation", page)
 
     def test_fiche_montre_ma_partie(self):
         page = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
@@ -284,9 +286,17 @@ class SetlistsTests(Base):
         self.assertGreaterEqual(Historique.objects.filter(objet_uuid=setlist.uuid, action="modifier").count(), 4)
 
     def test_ordre_perime_refuse(self):
+        """La liste affichée n'est plus celle du NAS : le glisser-déposer est refusé, avec ce qu'il faut faire."""
         setlist = self.setlist()
-        reponse = self.client.post(reverse("web:setlist", args=[setlist.uuid]), {"action": "ordre", "ordre": '["e1"]'})
+        avant, revision = list(setlist.elements), setlist.revision
+        adresse = reverse("web:setlist", args=[setlist.uuid])
+        reponse = self.client.post(adresse, {"action": "ordre", "ordre": '["e1"]'}, HTTP_HX_REQUEST="true")
         self.assertEqual(reponse.status_code, 400)
+        self.assertIn("rechargez la page, puis refaites le déplacement", reponse.json()["message"])
+        reponse = self.client.post(adresse, {"action": "ordre", "ordre": '["e1"]'}, follow=True)
+        self.assertContains(reponse, "cette setlist a changé ailleurs")
+        setlist.refresh_from_db()
+        self.assertEqual((setlist.elements, setlist.revision), (avant, revision))
 
     def test_erreur_lisible_en_htmx(self):
         setlist = self.setlist()
@@ -310,6 +320,11 @@ class SetlistsTests(Base):
         for oeuvre in (harmonie, jazz, sans_arrangeur):
             self.assertTrue(par_uuid[str(oeuvre.uuid)].startswith("Amazing Grace (John Newton)"))
         self.assertIn("arr. F. Dupont", par_uuid[str(harmonie.uuid)])
+        # Dans la liste des morceaux aussi, l'arrangeur distingue les deux arrangements.
+        setlist = self.setlist([{"type": "oeuvre", "oeuvre": str(harmonie.uuid)}, {"type": "oeuvre", "oeuvre": str(sans_arrangeur.uuid)}])
+        elements = self.client.get(reverse("web:setlist", args=[setlist.uuid])).content.decode()
+        elements = elements[elements.index('id="elements"'):elements.index('id="titre-ajouter"')]
+        self.assertEqual(elements.count("arr. F. Dupont"), 1)
 
     def test_feuille_a4(self):
         setlist = self.setlist()

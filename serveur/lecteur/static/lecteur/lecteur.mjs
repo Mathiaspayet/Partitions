@@ -1002,6 +1002,9 @@ scene.addEventListener("pointerdown", (evenement) => {
       styletActif = true;
       // La main s'est posée juste avant le stylet (« Dessiner au doigt ») : sa tache est abandonnée.
       if (trait && trait.genre === "touch") abandonnerTrait();
+      // Le doigt ne dessine pas : la main posée juste avant le stylet avait commencé un geste, annulé
+      // (en glissant pendant l'écriture puis en se relevant, elle tournerait la page).
+      if (geste.pointeur !== null) geste.autres += 1;
       if (gommeActive && gommeActive.genre === "touch") gommeActive = null;
       if (saisieDemandee !== null && saisieDemandee !== evenement.pointerId) saisieDemandee = null;
     }

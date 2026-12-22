@@ -152,8 +152,13 @@ class FormulairePupitre(forms.Form):
 
 
 class FormulaireSetlist(AvecBase, forms.ModelForm):
-    ensemble = ChoixParUuid(label="Formation", queryset=Ensemble.objets_actifs.none(), required=False,
-                            empty_label="Aucune (setlist libre)", modele=Ensemble)
+    ensemble = ChoixParUuid(
+        label="Formation", queryset=Ensemble.objets_actifs.none(), required=False,
+        empty_label="Aucune (setlist libre)", modele=Ensemble,
+        # Cas réel : l'autre compte a mis la formation à la corbeille pendant que la fiche était ouverte.
+        error_messages={"invalid_choice": "Cette formation n'est plus proposée (elle a peut-être été mise à la "
+                                          "corbeille entre-temps) : choisissez-en une autre, ou « Aucune »."},
+    )
     champs_base = ("titre", "type", "ensemble", "date", "heure", "lieu", "notes")
 
     class Meta:

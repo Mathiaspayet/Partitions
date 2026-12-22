@@ -108,6 +108,27 @@ export function issue(resultat) {
 }
 
 /**
+ * Bilan des résultats d'un envoi, pour prévenir la personne depuis une page du site
+ * (envoi_differe.mjs) : { acquittees, refus: [{nombre, message}] }. Les refus définitifs sont groupés
+ * par phrase du serveur ; ceux qu'on réessaiera (erreur_serveur) ne comptent ni d'un côté ni de l'autre.
+ * « ignorer » : les id_changement dont on ne parle pas (la position de lecture, enregistrée sans bruit).
+ */
+export function resumerResultats(resultats, ignorer = new Set()) {
+  let acquittees = 0;
+  const refus = new Map();
+  for (const resultat of resultats || []) {
+    if (resultat && ignorer.has(resultat.id_changement)) continue;
+    const suite = issue(resultat);
+    if (suite === "acquitte") acquittees += 1;
+    else if (suite === "refuse") {
+      const message = resultat.message || "Le serveur l'a refusée.";
+      refus.set(message, (refus.get(message) || 0) + 1);
+    }
+  }
+  return { acquittees, refus: [...refus].map(([message, nombre]) => ({ nombre, message })) };
+}
+
+/**
  * Envoie un lot de changements (POST /lecteur/api/synchro) et range la file selon les résultats :
  * un changement acquitté (« applique », « conflit ») ou refusé pour de bon quitte la file ; les autres
  * y restent, rien n'est perdu.

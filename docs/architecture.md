@@ -1305,11 +1305,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   par `parties.modifier_partie` (une partie n'est jamais écrite par `web.ecritures.modifier`, qui
   enregistre la ligne entière). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
   personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
-  (attribut `version_gardee` de la setlist renvoyée, annoncé : « La setlist avait été modifiée
-  entre-temps ailleurs (tablette ou Claude). Vos changements sont enregistrés ; la version qu'ils
-  remplacent est gardée dans la setlist « … » ») ; pour une partie, elle est notée dans l'historique
-  (« conflit »). Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs modifiés sont
-  enregistrés (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes ramenées à « \n ».
+  (attribut `version_gardee` de la setlist renvoyée, annoncé : « Pendant que vous la modifiiez, cette
+  setlist a aussi été modifiée ailleurs (tablette, Claude ou une autre page). Vos changements sont
+  enregistrés ; la version qu'ils remplacent est gardée dans la setlist « … » ») ; pour une partie, elle
+  est notée dans l'historique (« conflit »). Une formation passée à la corbeille pendant que la fiche
+  était ouverte : le formulaire revient, dialogue rouvert, avec « Cette formation n'est plus proposée
+  (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en une autre, ou « Aucune ». ».
+  Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs modifiés sont enregistrés
+  (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes ramenées à « \n ».
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1322,14 +1325,18 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
   (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
   la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre ; pour chacun des deux comptes, la partie
-  trouvée (§7.2) de chaque élément et les manques ; l'état de chaque tablette (« prête » ou « N fichiers
-  manquants », d'après `Appareil.etat`) ; durée totale et durée cumulée (somme des `duree_secondes`).
+- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre (si la liste a changé ailleurs depuis
+  l'ouverture de la page, rien n'est écrit : « Pendant que la page était ouverte, cette setlist a changé
+  ailleurs (tablette, Claude ou une autre page) : rechargez la page, puis refaites le déplacement. ») ;
+  pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
+  chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
+  durée cumulée (somme des `duree_secondes`).
   « Ajouter l'œuvre » propose chaque œuvre sous un libellé **unique** (`libelles_distincts`) :
   « Titre (Compositeur) », précisé seulement pour des homonymes (arrangements d'un même morceau) par
   « arr. … », le sous-titre, « éd. … », « répertoire de <formations> », puis « n° k ». Le champ caché de
-  l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un texte qui ne
-  désigne pas exactement une proposition est refusé par le navigateur.
+  l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un champ vide ou
+  un texte qui ne désigne pas exactement une proposition est refusé par le navigateur, avec un message en
+  français (`setCustomValidity`). Dans la liste des morceaux, une œuvre arrangée montre « arr. … ».
 - **Livret** (`web:livret`, tâche `livret_setlist`) : pour un compte, dans l'ordre de la setlist : une
   page sommaire (avec liens), puis la partie trouvée de chaque élément, avec la rotation appliquée mais
   pas le rognage, et ses annotations (case cochée par défaut ; liens de saut exclus). Dans la marge haute
@@ -1359,10 +1366,10 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   par morceau, sans descendre sous 24 pt (au-delà : « … et N de plus »).
 - **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
   étiquettes, sans accents), filtres formation, statut au répertoire (toujours affiché, désactivé et
-  vidé tant qu'aucune formation n'est choisie), instrument, genre, « où j'ai une partie », favoris,
-  corbeille exclue ; tris titre, compositeur, derniers ajouts, durée ; 48 œuvres par
-  page ; vignette de la première page de ma partie (`/fichiers/<sha256>/pages/0.jpg?largeur=400`,
-  servie par le module lecteur).
+  vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
+  choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
+  compositeur, derniers ajouts, durée ; 48 œuvres par page ; vignette de la première page de ma partie
+  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur).
 - **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
   sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
   liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est
@@ -1449,7 +1456,8 @@ Précisions (module lecteur) :
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
-  stylet touche. Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
+  stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
+  l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
   qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
   sortie). **Palette** : en haut en paysage, en bas en portrait (le haut de la page, titre et premières
   portées, reste libre) ; le bouton « Mettre la palette en haut / en bas » la déplace, choix retenu

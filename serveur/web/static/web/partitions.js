@@ -297,6 +297,9 @@
       const actif = !!(formation && formation.value);
       statut.disabled = !actif;
       if (!actif) statut.value = "";
+      // L'indication « Choisissez d'abord une formation » ne reste que tant que le filtre est grisé.
+      const etiquette = statut.closest("label");
+      if (etiquette) etiquette.title = actif ? "" : "Choisissez d'abord une formation";
     });
   }
 

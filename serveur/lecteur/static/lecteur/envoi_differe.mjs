@@ -11,7 +11,7 @@
  * Le module ne crée jamais la base : sans modification en attente, il ne fait rien (ni requête, ni
  * message). Il ne tourne pas dans le lecteur lui-même, qui vide la file à sa façon.
  */
-import { changementAEnvoyer, envoyerLot, FileEnvoi, lots } from "./file_envoi.mjs";
+import { changementAEnvoyer, envoyerLot, FileEnvoi, lots, resumerResultats } from "./file_envoi.mjs";
 
 // Les modules n'ont pas de document.currentScript : la balise est retrouvée par son attribut.
 const script = document.querySelector("script[data-envoi-differe]");
@@ -71,6 +71,20 @@ function reessayer(attente = null) {
   delai = Math.min(delai * 2, 60000);
 }
 
+const estDiscret = (enregistrement) => enregistrement.changement.type === "lecture";
+
+/** Un refus définitif (élément mis à la corbeille entre-temps…) : la personne le sait, avec la phrase du serveur. */
+function signalerRefus(refus) {
+  if (!window.Partitions || !window.Partitions.message) return;
+  for (const { nombre, message } of refus) {
+    const debut =
+      nombre === 1
+        ? "Une modification faite dans le lecteur n'a pas pu être enregistrée"
+        : `${nombre} modifications faites dans le lecteur n'ont pas pu être enregistrées`;
+    window.Partitions.message(`${debut} : ${message}`, "error");
+  }
+}
+
 async function vider(file) {
   if (enCours) return;
   enCours = true;
@@ -79,12 +93,17 @@ async function vider(file) {
   try {
     const enregistrements = await file.lister(compte);
     if (!enregistrements.length) return;
+    // La position de lecture part aussi, mais sans message (comme dans le lecteur, elle ne compte pas
+    // parmi les modifications « en attente » dont on prévient la personne).
+    const discrets = new Set(enregistrements.filter(estDiscret).map((e) => e.changement.id_changement));
     for (const paquet of lots(enregistrements.map((e) => changementAEnvoyer(e)))) {
       const bilan = await envoyerLot(paquet, { requete, file });
-      envoyees += bilan.resultats.length;
+      const { acquittees, refus } = resumerResultats(bilan.resultats, discrets);
+      envoyees += acquittees;
+      signalerRefus(refus);
       if (bilan.suite === "session") return; // la page elle-même renvoie vers la connexion
       if (bilan.suite === "reessayer") {
-        const restants = (await file.lister(compte)).length;
+        const restants = (await file.lister(compte)).filter((e) => !estDiscret(e)).length;
         if (restants) prevenir(texteEnAttente(restants), "warning");
         reessayer(bilan.attente);
         return;

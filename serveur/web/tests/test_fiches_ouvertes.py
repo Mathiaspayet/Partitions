@@ -101,7 +101,7 @@ class SetlistOuverteDepuisUnMomentTests(Base):
         self.assertEqual(self.setlist.lieu, "Salle polyvalente")
         copie = Setlist.objets_actifs.exclude(pk=self.setlist.pk).get()
         self.assertEqual(copie.lieu, "Église Saint-Martin")
-        self.assertContains(reponse, "La setlist avait été modifiée entre-temps")
+        self.assertContains(reponse, "cette setlist a aussi été modifiée ailleurs")
         self.assertContains(reponse, f"« {copie.titre} »")
 
     def test_formation_mise_a_la_corbeille_entre_temps(self):
@@ -113,6 +113,8 @@ class SetlistOuverteDepuisUnMomentTests(Base):
         self.assertEqual(reponse.status_code, 400)
         self.assertTrue(reponse.context["ouvrir_fiche"])
         self.assertContains(reponse, "data-ouvrir", status_code=400)
+        self.assertContains(reponse, "Cette formation n&#x27;est plus proposée", status_code=400)
+        self.assertContains(reponse, "Changées", status_code=400)  # la saisie revient avec le formulaire
 
 
 class PartieOuverteDepuisUnMomentTests(Base):

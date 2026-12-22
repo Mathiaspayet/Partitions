@@ -31,6 +31,10 @@
     }
     champ.addEventListener("input", mettreAJour);
     champ.addEventListener("change", mettreAJour);
+    // Champ vide : la bulle du navigateur le dit en français, quelle que soit la langue de l'appareil.
+    champ.addEventListener("invalid", function () {
+      if (champ.validity.valueMissing) champ.setCustomValidity("Tapez le titre d'une œuvre, puis choisissez-la dans la liste.");
+    });
     // Après un ajout, le formulaire est remis à zéro : l'œuvre choisie aussi (un champ caché garde sinon
     // sa valeur, et un second clic ajouterait encore la même œuvre).
     champ.form.addEventListener("reset", function () {

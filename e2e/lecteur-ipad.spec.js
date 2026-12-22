@@ -141,6 +141,29 @@ test("Apple Pencil : le stylet dessine avec sa pression, le doigt continue de to
   expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
 });
 
+test("la main posée juste avant le stylet, qui glisse pendant l'écriture, ne tourne pas la page", async ({ page }) => {
+  // Un stylet a déjà été vu : le doigt ne dessine pas, il tourne les pages.
+  await page.addInitScript(() => localStorage.setItem("partitions-lecteur:preferences", JSON.stringify({ stylet_vu: true })));
+  await ouvrirPartie(page);
+  await ouvrirPalette(page);
+  await expect(page.locator("#case-doigt")).not.toBeChecked();
+  const stylet = ligne(41, "pen", [450, 690], 500, 0.6, 20);
+  const creees = await annotationsCreees(page, () =>
+    pointeurs(page, [
+      ["pointerdown", 7, "touch", [950, 650], 0.5], // la main se pose d'abord
+      ...stylet.slice(0, 11),
+      ["pointermove", 7, "touch", [880, 652], 0.5], // elle glisse pendant l'écriture
+      ...stylet.slice(11),
+      ["pointermove", 7, "touch", [820, 655], 0.5],
+      ["pointerup", 41, "pen", [690, 500], 0],
+      ["pointerup", 7, "touch", [820, 655], 0],
+    ]),
+  );
+  expect(creees).toHaveLength(1);
+  await page.waitForTimeout(400);
+  expect((await etat(page)).position).toBe("0");
+});
+
 test("setlist sur iPad, en portrait", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 834, height: 1194 });
   await ouvrirSetlist(page);

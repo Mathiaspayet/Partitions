@@ -677,6 +677,16 @@ kbd {
   transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
 }
 
+/* Téléphone : un long libellé (« Mettre cette partie à la corbeille ») passe à la ligne plutôt que
+   d'élargir la page. */
+@media (max-width: 600px) {
+  .bouton {
+    max-width: 100%;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
 .bouton:hover {
   background: var(--accent-fond-survol);
   border-color: var(--accent-fond-survol);
