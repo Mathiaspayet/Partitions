@@ -22,5 +22,15 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
+# --- ML Kit : QR code de l'appairage et geste de la tête (§12.7, §12.11) ---
+# ML Kit démarre ses modules par réflexion : il lit leurs noms (« …Registrar ») dans le manifeste, puis
+# appelle leur constructeur sans argument. La règle livrée avec firebase-components (« -keep class * ») ne
+# garde que la classe : avec les règles strictes d'AGP 9, R8 retire ce constructeur. ML Kit ne trouve
+# alors plus ses modules, ne laisse qu'un avertissement dans le journal, et BarcodeScanning.getClient ou
+# FaceDetection.getClient font tomber l'appli. Invisible en debug, qui n'est pas compacté.
+-keepclassmembers class * implements com.google.firebase.components.ComponentRegistrar {
+    <init>();
+}
+
 # --- Mise à jour de l'appli : le récepteur de l'installateur est nommé dans le manifeste ---
 -keep class fr.partitions.lecteur.maj.RecepteurInstallation { *; }
