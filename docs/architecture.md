@@ -124,9 +124,7 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
   une fois, à la mise à jour.
 - Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
-  `refresh_token` OAuth (filtre de journal commun, testé). Le journal d'accès de gunicorn et celui du proxy
-  de DSM écrivent l'adresse demandée sans passer par ce filtre : un secret ne va donc jamais dans une
-  adresse (celui d'un envoi de Claude voyage dans `Authorization`, §14.1).
+  `refresh_token` OAuth (filtre de journal commun, testé).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
   `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
   `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
@@ -3724,8 +3722,9 @@ jamais une adresse reçue (demande détournée, « SSRF ») :
 travail. `POST /oauth/envois/` (multipart : `fichier`, `dossier?`, `indications?` en JSON), un fichier par
 demande, et rien d'autre : ni lecture, ni autre écriture.
 - Ouverte seulement si une adresse `https://` est déclarée ; refusée hors https (sauf poste de développement).
-- Secret de 256 bits montré une seule fois, dans l'en-tête `Authorization: Bearer` de la commande `curl`
-  (§2.2) ; seule son empreinte est gardée ; ni l'historique ni les journaux ne le contiennent.
+- Secret de 256 bits montré une seule fois, dans l'en-tête `Authorization: Bearer` de la commande `curl`,
+  jamais dans l'adresse (que les journaux d'accès gardent) ; seule son empreinte est gardée ; ni
+  l'historique ni les journaux ne le contiennent.
 - 30 minutes, 100 fichiers et 1 Go au plus. Une nouvelle adresse ferme la précédente de la même connexion.
 - Rattachée au jeton OAuth de la connexion qui l'a ouverte : la retirer, désactiver le compte, laisser
   expirer la connexion ou appuyer sur **Fermer** (page « Connexions de Claude ») la ferme aussitôt.

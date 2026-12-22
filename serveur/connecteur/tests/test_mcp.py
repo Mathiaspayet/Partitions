@@ -17,10 +17,9 @@ OUTILS_DE_L_ARCHITECTURE = {
     "importer_liens", "lister_liens", "preparer_envoi",
 }  # fmt: skip
 OUTILS_D_ECRITURE = {
+    "enregistrer_instrument", "importer_liens", "preparer_envoi",
     "modifier_oeuvre", "modifier_partie", "modifier_repertoire", "corriger_import", "valider_imports",
     "ecarter_import", "enregistrer_setlist",
-    "enregistrer_instrument",
-    "importer_liens", "preparer_envoi",
 }  # fmt: skip
 
 
