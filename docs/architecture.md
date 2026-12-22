@@ -2504,7 +2504,9 @@ des contrats font foi pour les cas limites résumés ici).
   changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
   jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. Sur tous
   les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
-  « tablette pas encore reliée ») : il attend la première réponse.
+  « tablette pas encore reliée ») : il attend la première réponse. La barre d'annotations, par exemple,
+  lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
+  complète (outils et bouton « Annotations de … » dans la même image).
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,

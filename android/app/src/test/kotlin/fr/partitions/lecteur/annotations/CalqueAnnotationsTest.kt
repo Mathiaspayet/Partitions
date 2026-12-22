@@ -81,6 +81,11 @@ class CalqueAnnotationsTest {
         }
     }
 
+    /** La barre attend le compte lu dans la base pour s'afficher en une fois (§12.9) : on l'attend aussi. */
+    private fun attendreBarre() {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("barre-annotations").fetchSemanticsNodes().isNotEmpty() }
+    }
+
     /** Position dans la boîte des touchers du calque (partie visible de la page) d'un point du repère. */
     private fun local(u: Double, v: Double): Offset {
         val p = page!!
@@ -100,6 +105,7 @@ class CalqueAnnotationsTest {
         compose.onNodeWithTag("annoter").performClick()
         compose.waitForIdle()
         assertEquals(Outil.STYLO, service.choix.value.outil)
+        attendreBarre()
         compose.onNodeWithTag("barre-annotations").assertExists()
         assertTrue("saisie active sur la page", fausse.estActive)
         assertEquals(page!!.rectangleEcran, fausse.zone)
@@ -138,6 +144,7 @@ class CalqueAnnotationsTest {
         afficher()
         service.choisirOutil(Outil.SYMBOLE)
         compose.waitForIdle()
+        attendreBarre()
         compose.onNodeWithTag("symbole-point_orgue").performClick()
         compose.onNodeWithTag("calque-entree").performTouchInput { click(local(0.7, 0.55)) }
         compose.waitUntil(5_000) { lignes().any { it.dessin["symbole"]?.jsonPrimitive?.content == "point_orgue" } }
@@ -179,6 +186,11 @@ class CalqueAnnotationsTest {
         compose.waitForIdle()
         assertFalse(fausse.estActive)
         compose.onNodeWithTag("calque-annotations").assert(SemanticsMatcher.expectValue(NombreAnnotations, 2))
+        // Même une fois le compte lu dans la base (une barre ne s'affiche qu'à ce moment-là) : aucune barre.
+        Thread.sleep(200)
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        compose.onNodeWithTag("barre-annotations").assertDoesNotExist()
     }
 
     @Test
@@ -212,6 +224,7 @@ class CalqueAnnotationsTest {
         afficher()
         compose.onNodeWithTag("annoter").performClick()
         compose.waitForIdle()
+        attendreBarre()
         val hauteur = compose.onNodeWithTag("calque-annotations").fetchSemanticsNode().boundsInRoot.height
         fun hautDeLaBarre() = compose.onNodeWithTag("barre-annotations").fetchSemanticsNode().boundsInRoot.top
         assertTrue("barre en haut par défaut", hautDeLaBarre() < 1f)
@@ -269,19 +282,40 @@ class CalqueAnnotationsTest {
 
     @Test
     fun `la barre ne dit pas « pas encore reliee » a une tablette reliee pendant que la base repond`() {
-        // Première image, avant toute réponse de la base (horloge de Compose arrêtée) : les outils sont
-        // là tout de suite, et jamais le message des tablettes pas reliées (faux, et sur une liseuse un
-        // rafraîchissement de plus).
+        // Première image, avant toute réponse de la base (horloge de Compose arrêtée) : jamais le message
+        // des tablettes pas reliées (faux, et sur une liseuse un rafraîchissement de plus), ni une barre
+        // à moitié lue : elle attend la réponse de la base pour s'afficher en une fois (§12.9).
         compose.mainClock.autoAdvance = false
         afficherBarre(conteneur)
-        compose.onNodeWithTag("barre-annotations").assertExists()
-        compose.onNodeWithTag("symbole-point_orgue").assertExists()
         compose.onAllNodesWithText("pas encore reliée", substring = true).assertCountEquals(0)
+        compose.onAllNodesWithTag("barre-annotations").assertCountEquals(0)
         // Puis la base a répondu : toujours les outils, et l'autre compte de la maison.
         compose.mainClock.autoAdvance = true
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("autre-compte").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("symbole-point_orgue").assertExists()
         compose.onAllNodesWithText("pas encore reliée", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `la barre s'affiche en une fois, complete - jamais les outils sans le bouton de l'autre compte`() {
+        // Sur une liseuse, chaque changement est un rafraîchissement : la barre ne doit pas montrer ses
+        // outils puis, un instant après, le bouton « Annotations de … » (§12.9). On regarde chaque image.
+        compose.mainClock.autoAdvance = false
+        afficherBarre(conteneur)
+        var images = 0
+        var complete = false
+        while (!complete && images < 400) {
+            val outils = compose.onAllNodesWithTag("symbole-point_orgue").fetchSemanticsNodes().isNotEmpty()
+            val autre = compose.onAllNodesWithTag("autre-compte").fetchSemanticsNodes().isNotEmpty()
+            assertEquals("image $images : les outils et l'autre compte arrivent ensemble", outils, autre)
+            compose.onAllNodesWithText("pas encore reliée", substring = true).assertCountEquals(0)
+            complete = outils && autre
+            Thread.sleep(5)
+            compose.mainClock.advanceTimeByFrame()
+            images++
+        }
+        assertTrue("la barre finit par s'afficher", complete)
+        compose.mainClock.autoAdvance = true
     }
 
     @Test

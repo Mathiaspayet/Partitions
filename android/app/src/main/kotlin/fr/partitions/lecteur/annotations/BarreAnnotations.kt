@@ -57,12 +57,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.donnees.Profil
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /** Les outils de la barre, dans l'ordre d'affichage. */
@@ -141,13 +142,18 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     val selection by service.selection.collectAsState()
     val demande by service.demande.collectAsState()
     val reglages by conteneur.reglagesActuels.collectAsState()
-    // `moiLu` reste null tant que la base n'a pas répondu : la barre ne dit pas « pas encore reliée »
-    // pendant ce court instant (un message faux, et un rafraîchissement de plus sur une liseuse), elle
-    // montre tout de suite les outils. Le compte lui-même est `moi` (null : tablette pas reliée).
-    val moiLu by remember(conteneur) { conteneur.bibliotheque.moi().map { CompteLu(it) } }.collectAsState(initial = null)
-    val moi = moiLu?.uuid
-    val profils by remember(conteneur) { conteneur.bibliotheque.profils() }.collectAsState(initial = emptyList())
-    val autre = profils.firstOrNull { moi != null && it.uuid != moi }
+    // Le compte de la tablette et l'autre compte de la maison, lus ensemble. Tant que la base n'a pas
+    // répondu (quelques millisecondes), la barre n'est pas affichée : ni « pas encore reliée » (faux
+    // pour une tablette reliée), ni des outils auxquels s'ajouterait un instant après le bouton de
+    // l'autre compte. Sur une liseuse, chaque changement est un rafraîchissement (§12.9) : la barre
+    // apparaît une fois, complète.
+    val compte by remember(conteneur) {
+        combine(conteneur.bibliotheque.moi(), conteneur.bibliotheque.profils()) { moi, profils ->
+            CompteLu(moi, profils.firstOrNull { moi != null && it.uuid != moi })
+        }
+    }.collectAsState(initial = null)
+    val lu = compte ?: return
+    val autre = lu.autre
     val portee = conteneur.portee
     val nuancier = LocalNuancier.current
 
@@ -202,7 +208,7 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
             val d = demande
             val s = selection
             when {
-                moiLu != null && moi == null -> Aide(stringResource(R.string.annotations_pas_appairee))
+                lu.uuid == null -> Aide(stringResource(R.string.annotations_pas_appairee))
                 d is Demande.Texte -> FormulaireTexte(d, service)
                 d is Demande.Lien -> FormulaireLien(d, service)
                 choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
@@ -212,8 +218,11 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     }
 }
 
-/** Le compte de la tablette, une fois lu dans la base (`uuid` null : tablette pas reliée au NAS). */
-private data class CompteLu(val uuid: String?)
+/**
+ * Le compte de la tablette une fois lu dans la base (`uuid` null : tablette pas reliée au NAS), et
+ * l'autre compte de la maison s'il y en a un.
+ */
+private data class CompteLu(val uuid: String?, val autre: Profil?)
 
 @Composable
 private fun Separateur() {
