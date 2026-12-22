@@ -263,7 +263,8 @@ jobs:
         if: steps.presence.outputs.gradle == 'oui' && needs.tri.outputs.tests == 'oui'
         working-directory: android
         run: ./gradlew --no-daemon :noyau:test -Pintegration -Ppython="$(command -v python)"
-      # Paquet integration/ : SynchroServeurReelTest (appairage, synchro dans Room) et ParcoursMusicienTest,
+      # Paquet integration/ : SynchroServeurReelTest (appairage, synchro dans Room), AppairageDistanceReelTest
+      # (relier hors de la maison, à travers un vrai HTTPS comme celui du proxy de DSM) et ParcoursMusicienTest,
       # le scénario de bout en bout (import sur le site et analyse par le vrai worker, deux tablettes,
       # pédale, demi-page, annotations hors ligne, setlist, sauvegarde et restauration du NAS, garde-fou,
       # scène, révocation et ré-appairage). Ses captures vont dans app/build/captures-integration.

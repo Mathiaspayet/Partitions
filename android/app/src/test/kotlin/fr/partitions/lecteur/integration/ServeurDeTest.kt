@@ -16,7 +16,7 @@ import java.util.concurrent.TimeUnit
  * Pour les essais `integration/` seulement (`-Pintegration`) : si le serveur ne démarre pas, l'essai
  * échoue (jamais sauté). [arreter] arrête tout et efface le dossier jetable.
  */
-class ServeurDeTest private constructor(val codes: List<String>, private val avecWorker: Boolean) {
+class ServeurDeTest private constructor(val codes: List<String>, private val avecWorker: Boolean, private val adresses: List<String>) {
     private val dossier: File = Files.createTempDirectory("partitions-integration-appli").toFile()
     private val dossierServeur = File(dossier, "serveur").apply { mkdirs() }
     val port: Int = ServerSocket(0).use { it.localPort }
@@ -41,6 +41,7 @@ class ServeurDeTest private constructor(val codes: List<String>, private val ave
     private fun environnement(pb: ProcessBuilder) = pb.apply {
         environment()["DOSSIER"] = dossierServeur.absolutePath
         environment()["PYTHON"] = python
+        environment()["ADRESSES"] = adresses.joinToString(",")
         System.getProperty("partitions.serveur")?.let { environment()["SERVEUR"] = it }
     }
 
@@ -124,6 +125,8 @@ class ServeurDeTest private constructor(val codes: List<String>, private val ave
         /** L'interpréteur Python du serveur (`-Ppython=…`). */
         val python: String = System.getProperty("partitions.python") ?: "python3"
 
-        fun demarrer(codes: List<String>, avecWorker: Boolean = false) = ServeurDeTest(codes, avecWorker)
+        /** `adresses` : celles que le NAS donne aux tablettes (PARTITIONS_ADRESSES), aucune par défaut. */
+        fun demarrer(codes: List<String>, avecWorker: Boolean = false, adresses: List<String> = emptyList()) =
+            ServeurDeTest(codes, avecWorker, adresses)
     }
 }

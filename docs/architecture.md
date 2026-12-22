@@ -3083,10 +3083,26 @@ des contrats font foi pour les cas limites résumés ici).
     où le lecteur donne les parties ouvertes (jamais retirées) ; `BandeauEtat()` et `BandeauMiseAJour()`
     se posent en haut de la Bibliothèque (ils ne montrent rien en scène).
   - **Appairage** : le QR code scanné relie aussitôt la tablette (le code est dedans) ; le lien
-    `partitions://appairer` ne fait que **pré-remplir** le formulaire (une personne confirme). L'adresse
-    tapée est essayée d'abord, puis les autres adresses du lien. Un jeton n'est enregistré (coffre, puis
-    `apresAppairage` du noyau) qu'après la réponse du NAS ; la preuve d'identité des adresses `http` est
-    celle du noyau.
+    `partitions://appairer` ne fait que **pré-remplir** le formulaire (une personne confirme) avec le
+    premier essai de `Appairage.essais` (§6.6) : l'adresse https et le code long, ou l'adresse de la maison
+    et le code court. Tant que le code du formulaire est un de ceux du lien, tout le lien sert : chaque
+    adresse reçoit son code, l'adresse tapée passe avant les autres de son groupe. Un jeton n'est enregistré
+    (coffre, puis `apresAppairage` du noyau) qu'après la réponse du NAS ; la preuve d'identité des adresses
+    `http` est celle du noyau.
+  - **Le code à distance ne part jamais en http**, avec deux barrières : l'ordre des essais, puis
+    `ClientApi.appairer`, qui refuse 16 caractères vers une adresse `http` quoi que demande l'appelant.
+  - **Quand un essai échoue** : un code refusé par le NAS (`code_invalide`, `code_expire`) arrête tout,
+    car les deux codes n'en font qu'un ; tout autre échec fait passer à l'adresse suivante, et le message
+    affiché est celui de l'essai qui en dit le plus (réponse perdue, puis autre refus du NAS, proxy mal
+    réglé, mauvais chemin, réponse étrangère en https, NAS muet, réponse étrangère en http). Une réponse
+    sans code d'erreur de Partitions (`ErreurApi.duNas` faux : proxy sans l'appli derrière lui, box, autre
+    appareil sur un Wi-Fi étranger) n'est jamais prise pour celle du NAS. Délai de connexion en https :
+    5 s pendant l'appairage (10 s pour la synchro).
+  - **Réponse perdue** (`NasInjoignable.demandePartie`) : la demande est partie, la connexion s'est coupée
+    avant la réponse ; le NAS a peut-être accepté le code. L'appli dit d'en afficher un nouveau, et rien n'a
+    bougé sur la tablette. La demande d'appairage n'est jamais renvoyée toute seule (OkHttp le ferait après
+    une coupure : le second envoi ferait croire à un code périmé). Il peut rester sur la page Tablettes un
+    appareil jamais synchronisé, à révoquer.
   - **Premier lancement** : juste après l'appairage, une synchro « données seulement » (fiches, sans
     PDF) donne l'estimation de taille de chaque périmètre ; la première synchronisation complète vient à la
     dernière étape. L'accès « Ne pas déranger » et l'exemption de batterie se demandent ici, jamais en
@@ -3230,6 +3246,12 @@ des contrats font foi pour les cas limites résumés ici).
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF
   vérifiés par SHA-256, vignettes, annotation créée par `EcrituresLocales` puis envoyée). Sans cette
   option, les tests `integration/` sont écartés.
+- Relier hors de la maison (`integration/AppairageDistanceReelTest`, même commande) : le vrai serveur
+  derrière `ProxyInverse`, qui joue le proxy inversé de DSM (vrai HTTPS, certificat jetable fait par
+  `keytool`, en-têtes `X-Forwarded-Proto: https` et `X-Real-IP`). Les codes et le lien du QR sont ceux du
+  serveur (`PARTITIONS_ADRESSES` réglable par la variable `ADRESSES` de `ci/serveur_de_test.sh`). Le QR relie
+  par https ; la première synchro, PDF compris, n'a que cette adresse, puis `GET /moi` rend celle de la
+  maison ; avec un certificat refusé, la maison prend le relais et le code à distance n'est jamais parti.
 - Essai de bout en bout (`integration/ParcoursMusicienTest`, même commande, même job de CI) : la vraie
   appli (`ActivitePrincipale`, Compose, Room, PDFium) face au vrai serveur **et à son worker**
   (`serveur_de_test.sh --worker`). Étapes : import d'une partition d'harmonie du jeu d'essai par le site
