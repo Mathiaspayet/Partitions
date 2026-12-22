@@ -23,8 +23,9 @@ sealed interface GesteLecture {
  *   module tourne-page, [CLE_SENS_ZONES]) : en haut la précédente, en bas la suivante ;
  * - un balayage (au moins 8 % de l'écran dans le sens des zones, nettement plus dans ce sens que dans
  *   l'autre) : vers la gauche (ou vers le haut), page suivante, comme dans un livre ;
- * - zones coupées (réglage, ou « en scène, pédale seulement ») : les bandes ne font plus rien (un
- *   doigt qui frôle le bord de l'écran sur scène ne fait rien surgir) ; le milieu montre la barre.
+ * - zones coupées (réglage, ou « en scène, pédale seulement » tant que la pédale est connectée) : les
+ *   bandes ne font plus rien (un doigt qui frôle le bord de l'écran sur scène ne fait rien surgir) ;
+ *   le milieu montre la barre.
  *
  * Les liens de saut passent avant (voir [LienSaut.touche]).
  */
@@ -37,9 +38,13 @@ object GestesLecture {
     /** Le sens des zones est-il « haut et bas » ? */
     fun vertical(sens: String?): Boolean = sens == "VERTICAL"
 
-    /** Les zones tournent-elles les pages maintenant ? */
-    fun zonesActives(zones: ZonesTactiles, enScene: Boolean, pedaleSeulementEnScene: Boolean): Boolean =
-        zones.actives && !(enScene && pedaleSeulementEnScene)
+    /**
+     * Les zones tournent-elles les pages maintenant ? Pas si elles sont coupées, ni en scène avec
+     * « pédale seulement »… sauf tant que la pédale apprise est déconnectée (indicateur allumé) : le
+     * toucher reprend alors le relais, le temps de la rallumer (aide « La pédale »).
+     */
+    fun zonesActives(zones: ZonesTactiles, enScene: Boolean, pedaleSeulementEnScene: Boolean, pedaleDeconnectee: Boolean = false): Boolean =
+        zones.actives && !(enScene && pedaleSeulementEnScene && !pedaleDeconnectee)
 
     /** Un toucher en (`x`, `y`) sur une page de `largeur` × `hauteur` pixels. */
     fun toucher(

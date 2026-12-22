@@ -50,6 +50,7 @@ import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.donnees.SetlistResume
 import fr.partitions.lecteur.maj.BandeauMiseAJour
+import fr.partitions.lecteur.scene.RepereScene
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
@@ -115,7 +116,8 @@ private class DonneesAccueil(conteneur: Conteneur, source: SourceBibliotheque) {
  *
  * Sur un grand écran, les rubriques sont dans une colonne à gauche ; sur un écran étroit, dans une
  * rangée de boutons en haut. Les bandeaux discrets (annotations en attente, NAS hors de portée, mise
- * à jour) ne s'affichent jamais en mode scène.
+ * à jour) ne s'affichent jamais en mode scène ; à leur place, le repère « Mode scène » et sa sortie
+ * ([RepereScene]).
  */
 @Composable
 fun EcranBibliotheque(navigateur: Navigateur) {
@@ -174,6 +176,8 @@ fun EcranBibliotheque(navigateur: Navigateur) {
             val large = maxWidth >= 600.dp
             val contenu: @Composable (Modifier) -> Unit = { m ->
                 Column(m.fillMaxHeight()) {
+                    // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, et la sortie.
+                    RepereScene(navigateur)
                     ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
                     // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
                     if (!enScene) Bandeaux(conteneur, navigateur, maintenant, etatSynchro = !(moi == null && liste.isEmpty()))

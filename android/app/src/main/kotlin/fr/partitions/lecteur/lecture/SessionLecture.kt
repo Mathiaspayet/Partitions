@@ -57,6 +57,11 @@ sealed interface ContenuLecture {
         val recues: Map<String, PartieLue> = emptyMap(),
         /** Élément par lequel commencer (null : le premier). */
         val element: String? = null,
+        /**
+         * Position où reprendre dans cet élément (place gardée à la recréation de l'écran, ou
+         * « Reprendre » en scène) ; null : son début. Ignorée si l'élément n'existe plus.
+         */
+        val position: Int? = null,
         /** Setlist de concert datée d'aujourd'hui : le lecteur propose le mode scène. */
         val concertDuJour: Boolean = false,
     ) : ContenuLecture
@@ -337,6 +342,22 @@ class SessionLecture(
         afficher(tournage = true)
     }
 
+    /**
+     * Retour au premier plan : les images des écrans voisins ont pu être rendues à Android pendant que
+     * l'appli était cachée (`onTrimMemory`, seul l'écran affiché est gardé). On les prépare de nouveau,
+     * sans rien republier : l'écran affiché ne bouge pas (pas de nettoyage e-ink), et la page suivante
+     * redevient immédiate (L2).
+     */
+    fun preparerVoisins() {
+        if (etatFlux.value !is EtatSession.Pret) return
+        val vue = vueCourante() ?: return
+        val plan = ArrayList<Pair<Tuile, Priorite>>()
+        cibler(vue).tuiles.forEach { plan.add(it to Priorite.VISIBLE) }
+        tuilesDe(vueApres(Commande.Suivante)).forEach { plan.add(it to Priorite.SUIVANTE) }
+        tuilesDe(vueApres(Commande.Precedente)).forEach { plan.add(it to Priorite.PRECEDENTE) }
+        rendu.planifier(plan)
+    }
+
     /** Fermeture de l'écran : plus rien à épingler, plus d'attente. */
     fun fermer() {
         preparation?.cancel()
@@ -454,7 +475,8 @@ class SessionLecture(
                             else -> nouveauFlux.ouvrir(ancienEtat.element, ancienEtat.position)
                         }
                     }
-                    else -> nouveauFlux.ouvrir(s.element)
+                    // La position de reprise ne vaut que pour son élément : s'il a disparu, début de la setlist.
+                    else -> nouveauFlux.ouvrir(s.element, s.position?.takeIf { morceaux.any { m -> m.cle == s.element } })
                 }
                 flux = nouveauFlux
                 morceauxFlux.value = morceaux

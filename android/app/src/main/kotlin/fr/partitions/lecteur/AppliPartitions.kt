@@ -36,6 +36,11 @@ class AppliPartitions : Application() {
         }
     }
 
+    /**
+     * Android demande de rendre de la mémoire : dès `TRIM_MEMORY_RUNNING_LOW`, appli cachée comprise
+     * (`UI_HIDDEN`, `BACKGROUND` : depuis Android 14, les seuls niveaux encore envoyés), le cache des
+     * pages est vidé sauf l'écran affiché ; le lecteur prépare de nouveau les voisins au retour (§12.5).
+     */
     override fun onTrimMemory(niveau: Int) {
         super.onTrimMemory(niveau)
         @Suppress("DEPRECATION")

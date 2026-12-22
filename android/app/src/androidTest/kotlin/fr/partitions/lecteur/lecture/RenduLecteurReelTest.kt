@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import fr.partitions.lecteur.pdf.ComparaisonRendu
 import fr.partitions.lecteur.pdf.MoteurPdfAndroid
 import fr.partitions.noyau.geometrie.Point
 import fr.partitions.noyau.geometrie.Taille
@@ -31,8 +32,10 @@ import kotlin.math.ceil
 /**
  * Le rendu du LECTEUR sur un vrai Android (PdfRenderer), par son propre chemin : la file de rendu à
  * un seul fil, le cache, les images découpées par [MiseEnPage] et le contrat [PageAffichee].
- * - chaque page de contrats/pdf ressemble à son rendu de référence (moins de 2 % de pixels
- *   différents, §12.12) ;
+ * - chaque page de contrats/pdf ressemble à son rendu de référence, avec le même critère que le
+ *   moteur seul (RenduPdfReelTest) : luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40
+ *   niveaux sur au plus 3 % des carrés (§12.12, [ComparaisonRendu]). Comparer pixel à pixel compterait
+ *   le lissage différent des deux PDFium (6 % de pixels sur partie-essai.pdf, images pourtant justes) ;
  * - sur reperes.pdf (rotations et CropBox du PDF), le carré noir tombe à l'écran exactement là où le
  *   repère des annotations l'attend, pour chaque rotation choisie dans l'appli (0, 90, 180, 270°).
  *
@@ -75,8 +78,8 @@ class RenduLecteurReelTest {
             assertEquals(r.getInt("largeur"), ceil(t.largeur * ppp / 72 - 1e-6).toInt())
             val s = ppp / 72
             val tuile = Tuile.de(fichier, r.getInt("page"), listOf(s, 0.0, 0.0, s, 0.0, 0.0), ref.width, ref.height)
-            val part = proportionDifferente(rendu.image(tuile), ref)
-            if (part > 0.02) ecarts += "${r.getString("png")} : ${"%.1f".format(part * 100)} % de pixels différents"
+            val part = ComparaisonRendu.proportionDifferente(rendu.image(tuile), ref)
+            if (part > ComparaisonRendu.SEUIL) ecarts += ComparaisonRendu.decrire(r.getString("png"), part)
             assertTrue("au plus deux PDF ouverts", rendu.documentsOuverts.size <= 2)
         }
         assertTrue(ecarts.joinToString("\n"), ecarts.isEmpty())
@@ -159,17 +162,5 @@ class RenduLecteurReelTest {
         }
         assertTrue("aucun pixel sombre", x1 >= 0)
         return listOf(x0.toDouble(), y0.toDouble(), x1.toDouble(), y1.toDouble())
-    }
-
-    private fun proportionDifferente(a: Bitmap, b: Bitmap): Double {
-        val pa = IntArray(a.width * a.height).also { a.getPixels(it, 0, a.width, 0, 0, a.width, a.height) }
-        val pb = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-        var n = 0
-        for (i in pa.indices) {
-            val x = pa[i]
-            val y = pb[i]
-            if (maxOf(abs(Color.red(x) - Color.red(y)), abs(Color.green(x) - Color.green(y)), abs(Color.blue(x) - Color.blue(y))) > 32) n++
-        }
-        return n.toDouble() / pa.size
     }
 }

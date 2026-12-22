@@ -217,13 +217,21 @@ class AideTests(SimpleTestCase):
         self.assertIn("(lecture.md)", self._texte("pedale"))
 
     def test_pedale_deconnectee_en_scene(self):
-        """Avec « En scène, pédale seulement », toucher l'écran ne tourne plus rien : il faut sortir de la scène."""
+        """
+        Pédale déconnectée en scène avec « En scène, pédale seulement » : le toucher reprend le relais tant
+        que le voyant est allumé (architecture §12.6/§12.7, SCN-02). Une pédale connectée qui ne répond
+        plus, elle, laisse le toucher inerte : il faut d'abord quitter la scène.
+        """
         texte = self._texte("pedale")
         debut = texte.index("Pédale déconnectée")
         passage = texte[debut : debut + 600]
         self.assertIn("pédale seulement", passage)
-        self.assertIn("**Quitter la scène**", passage)
-        self.assertIn("## La pédale ne tourne plus les pages", (aide.dossier() / "pedale.md").read_text(encoding="utf-8"))
+        self.assertIn("le toucher reprend le relais", passage)
+        self.assertNotIn("toucher l'écran ne tourne plus rien", passage)
+        source = (aide.dossier() / "pedale.md").read_text(encoding="utf-8")
+        self.assertIn("## La pédale ne tourne plus les pages", source)
+        section = source[source.index("## La pédale ne tourne plus les pages") :]
+        self.assertIn("**Quitter la scène**", section)
         self.assertIn("**Apprendre pas à pas**", texte)
         self.assertIn("**Essayez**", texte)
 

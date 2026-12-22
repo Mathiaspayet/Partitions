@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -221,6 +222,37 @@ class TourneMinuteTest {
         pedale()
         compose.onNodeWithText("Le filage est revenu en arrière : recommencez-le sans arrêt.").assertExists()
         assertNull(runBlocking { fluxMinutage(conteneur, partie).first() })
+    }
+
+    @Test
+    fun `entrer en scene pendant un filage - aucun message sur la partition, la raison va au journal`() {
+        preparer()
+        var maintenant = 0L
+        afficher { maintenant }
+        compose.onNodeWithTag("filage-lancer").performClick()
+        compose.onNodeWithTag("bandeau-filage").assertExists()
+        maintenant = 5_000
+        pedale()
+        // Le chef annonce le début : on entre en scène (bouton « Scène » ou proposition du concert).
+        runBlocking { conteneur.scene.entrer() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("bandeau-filage").assertDoesNotExist()
+        // L7 : en scène, aucun message par-dessus la musique (ni pendant 8 s, ni après).
+        compose.onAllNodesWithTag("message-minute", useUnmergedTree = true).assertCountEquals(0)
+        compose.waitUntil(5_000) {
+            conteneur.base.journal().aEnvoyer(100).any { it.message.contains("En scène, message retenu : Le filage a été interrompu") }
+        }
+        assertNull("rien n'est enregistré", runBlocking { fluxMinutage(conteneur, partie).first() })
+    }
+
+    @Test
+    fun `hors scene, annuler un filage affiche toujours son message`() {
+        preparer()
+        afficher { 0L }
+        compose.onNodeWithTag("filage-lancer").performClick()
+        compose.onNodeWithText("Annuler").performClick()
+        compose.onNodeWithTag("message-minute").assertExists()
+        compose.onNodeWithText("Filage annulé : rien n'a été enregistré.").assertExists()
     }
 
     /** Attend (horloge réelle) que le minutage enregistré arrive jusqu'à l'écran. */

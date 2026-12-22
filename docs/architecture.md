@@ -2486,8 +2486,13 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
 - Rendu : `bitmap.eraseColor(Color.WHITE)`, puis `page.render(bitmap, null, matrice,
   RENDER_MODE_FOR_DISPLAY)`, la matrice combinant rognage, rotation et échelle (§5.3) pour que la zone
   affichée remplisse un bitmap à la taille de l'écran en pixels (jamais plus, sauf zoom).
-- Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé sur
-  `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`.
+- Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé (sauf
+  les images de l'écran affiché et du précédent) sur `onTrimMemory` à partir de `TRIM_MEMORY_RUNNING_LOW`,
+  y compris `TRIM_MEMORY_UI_HIDDEN` et `TRIM_MEMORY_BACKGROUND` (les seuls niveaux encore envoyés depuis
+  Android 14) : l'appli cachée rend sa mémoire et risque moins d'être arrêtée. Au retour au premier plan
+  (`LifecycleStartEffect` du lecteur), `SessionLecture.preparerVoisins()` replanifie l'écran affiché, le
+  suivant et le précédent, sans rien republier (aucun nettoyage e-ink) : le premier tourne-page qui suit
+  reste immédiat (L2).
 - Tourner une page : l'ancienne page reste affichée jusqu'à ce que le bitmap suivant soit prêt, sans
   état intermédiaire (un seul rafraîchissement e-ink). Les annotations de la nouvelle page sont prêtes
   elles aussi : la session ne publie un écran qu'une fois les annotations de ses parties lues
@@ -2529,7 +2534,11 @@ des contrats font foi pour les cas limites résumés ici).
 - **Setlist** : les pages forment un seul flux. Après la dernière position d'un morceau, « suivante »
   affiche directement la première page du morceau suivant, sans écran entre les deux ; « précédente » sur
   la première position revient à la dernière position du morceau précédent. En setlist, chaque morceau
-  commence à sa première position (la reprise L11 ne s'applique pas). Un élément `pause` ou `texte`, un
+  commence à sa première position (la reprise L11 ne s'applique pas). Exception : si Android recrée
+  l'écran (processus arrêté pendant la veille ou derrière une autre appli), le lecteur revient au même
+  morceau et à la même page : la cible, l'élément et la position affichés sont gardés par
+  `rememberSaveable` dans `EcranLecture` (un élément disparu entre-temps : début de la setlist). La route
+  peut aussi porter une `position` (`RouteLecture.position`, « Reprendre » en scène, §12.10). Un élément `pause` ou `texte`, un
   morceau tacet, sans partie, à la corbeille ou reçu non disponible devient une page plein écran dans le
   flux (titre en gros, motif : « Tacet », « Partition manquante »…), passée d'une pression. En mode deux
   pages, chaque morceau commence sur un nouvel écran. Sur la dernière page d'un morceau, un bandeau
@@ -2565,7 +2574,11 @@ des contrats font foi pour les cas limites résumés ici).
   la largeur `BALAYAGE` : le tourne-page minuté les entend comme la pédale. Avec le réglage du module
   tourne-page `tournepage.zones_sens` à `VERTICAL`, les bandes sont en haut (précédente) et en bas
   (suivante), et le balayage se fait vers le haut. Un toucher au milieu montre ou cache la barre d'outils. Zones coupées (réglage, ou « en scène, pédale seulement ») : les bandes ne
-  font rien (un doigt qui frôle le bord sur scène ne fait rien surgir), le milieu montre la barre. Un
+  font rien (un doigt qui frôle le bord sur scène ne fait rien surgir), le milieu montre la barre.
+  Exception : tant que l'indicateur « pédale déconnectée » est allumé (pédale apprise absente), « en scène,
+  pédale seulement » ne coupe plus les zones : le toucher reprend le relais le temps de rallumer la pédale,
+  et les bords redeviennent inertes dès qu'elle revient (`GestesLecture.zonesActives(…, pedaleDeconnectee)`,
+  même règle dans `ZonesTourneePage.actives`). Un
   stylet ne tourne jamais la page en mode « stylet seulement ». Le calque d'annotations reçoit le
   toucher en premier : ce qu'il prend n'est pas compté deux fois.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
@@ -2600,7 +2613,10 @@ des contrats font foi pour les cas limites résumés ici).
   consommé que si T3 est activé ; `KEYCODE_PAGE_UP/PAGE_DOWN` (boutons de certaines liseuses) s'apprend
   comme une pédale. Indicateur discret « pédale déconnectée » (rouge) dès que la pédale apprise n'est plus
   connectée.
-- **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page.
+- **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page,
+  sauf tant que l'indicateur « pédale déconnectée » est allumé (le toucher prend alors le relais). La source
+  des périphériques (`SourcePeripheriques`, vraie par défaut) peut être posée pour tout un écran par
+  `LocalPeripheriques` (tests) : l'indicateur et les zones voient alors la même pédale.
 - **Geste de tête** (T4, option désactivée par défaut, seulement si `FEATURE_CAMERA_FRONT`) : ML Kit
   `face-detection` embarqué, `PERFORMANCE_MODE_FAST`, sans repères ni classification ; CameraX
   `ImageAnalysis` 640 × 480, `STRATEGY_KEEP_ONLY_LATEST`, au plus 10 images par seconde ; aucune image
@@ -2620,7 +2636,8 @@ des contrats font foi pour les cas limites résumés ici).
   (10 crans en profil e-ink) ; la pédale et le toucher restent prioritaires et recalent le minutage.
   Le temps d'un écran est attribué aux positions qui le quittent quand la première position affichée
   avance (à parts égales en ms entières) ; un filage qui recule, saute une position, s'interrompt ou
-  s'arrête avant la fin est refusé. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
+  s'arrête avant la fin est refusé. Entrer en scène pendant un filage l'interrompt sans rien afficher sur la
+  partition (L7) : la raison va au journal par `GardienScene`, et aucun message du minuté ne s'affiche en scène. Délai = durée × 100 / vitesse (vitesse ramenée entre 50 et 200 %) ;
   en demi-page, la fraction de la page au-dessus de sa coupure précède l'écran partagé ; pas de tourne-page
   minuté en défilement. Cas dans `contrats/minutage.json`.
 
@@ -2745,10 +2762,25 @@ des contrats font foi pour les cas limites résumés ici).
   lancement ou dans les réglages (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`), **jamais** à
   l'entrée en scène. S'il est accordé : on mémorise le filtre courant dans DataStore, puis
   `setInterruptionFilter(INTERRUPTION_FILTER_NONE)`, et on le restaure en sortant ; au démarrage de
-  l'appli, si `modeScene` était resté vrai (plantage), on restaure le filtre. S'il manque, on entre quand
-  même en scène, sans aucune fenêtre.
+  l'appli, si `modeScene` était resté vrai (plantage) et que la scène continue (moins de 6 h), on recoupe
+  aussitôt les notifications (l'accès a déjà été accordé : aucune fenêtre ; le filtre d'avant la scène
+  reste mémorisé) ; si la scène est trop ancienne, on restaure le filtre et on sort de scène. S'il
+  manque, on entre quand même en scène, sans aucune fenêtre (une ligne au journal).
+- Place lue en scène : le lecteur la note (`ControleurScene.noterPlace`, clé de module `scene.place`,
+  `PlaceScene` en JSON : setlist ou partie, élément, position, et de quoi l'afficher), au plus une écriture
+  3 s après le dernier changement, tout de suite à la fermeture du lecteur ; rien hors scène ; effacée à
+  la sortie de scène. Après un arrêt de l'appli en pleine scène, l'appli **ne rouvre jamais le lecteur
+  toute seule** (une page qui fait planter l'appli la ferait replanter à chaque lancement) : le repère
+  « Mode scène » de la bibliothèque propose « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 », qui ouvre
+  `RouteLecture(setlist, element, position)`.
 - `GardienScene` : en scène, aucun Toast, Snackbar ni dialogue ; les erreurs vont au journal. Aucune
   synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
+- Hors du lecteur, la scène se voit et se quitte : on peut s'y retrouver en pleine scène (relance de
+  l'appli dans les 6 h, « Revenir » depuis une partie illisible). La bibliothèque, les setlists et la
+  setlist affichent alors en haut le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
+  avec la même icône « Quitter la scène » (appui de 2 s) ; l'écran Synchronisation écrit sous son bouton
+  grisé pourquoi il l'est et comment sortir de scène (`etat:scene`). Les réglages restent ouverts en
+  scène ; ceux qui ouvriraient une fenêtre d'Android y sont désactivés.
 - Écran toujours allumé dès qu'une partition est ouverte, en répétition comme en scène.
 - Ouvrir une setlist de type `concert` datée du jour propose d'entrer en mode scène.
 
@@ -2758,9 +2790,10 @@ des contrats font foi pour les cas limites résumés ici).
   mémorisé dans `ReglagesAppareil.filtreNePasDeranger`) si `nePasDerangerEnScene` et l'accès sont là ;
   `sortir()` remet le filtre puis `modeScene = false`. Un appel direct à `etatScene.entrer()/sortir()`
   par un autre module a les mêmes effets (le contrôleur suit `modeScene`).
-- Au démarrage (`Conteneur.demarrer()` → `scene.demarrer()`) après un arrêt en pleine scène : le filtre
-  est toujours remis ; la scène **continue** si elle a commencé il y a moins de 6 heures (le lecteur
-  coupe de nouveau les notifications), sinon on en sort pour que la synchro ne reste pas arrêtée.
+- Au démarrage (`Conteneur.demarrer()` → `scene.demarrer()`) après un arrêt en pleine scène : la scène
+  **continue** si elle a commencé il y a moins de 6 heures, et les notifications sont recoupées tout de
+  suite (`appliquerNePasDeranger`, sans fenêtre ; le lecteur rouvert ne refait rien) ; sinon le filtre est
+  remis et on sort de scène (place effacée) pour que la synchro ne reste pas arrêtée.
 - L'épinglage (`startLockTask`, option `epinglageEnScene`) n'est demandé qu'à une entrée explicite en
   scène, jamais après une relance (Android afficherait sa confirmation) ; il est retiré à la sortie.
 - `EffetsScene()` : appelé **une fois** par le lecteur dans la Box plein écran de la page (il se dessine
@@ -2910,8 +2943,12 @@ des contrats font foi pour les cas limites résumés ici).
 - Tâche CI « android-appareil » sur `ubuntu-24.04` : activer KVM (règle udev), puis
   `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
+  par le moteur seul (`RenduPdfReelTest`) et par le chemin complet du lecteur (`RenduLecteurReelTest`),
+  avec le même critère (`ComparaisonRendu`, utilitaire commun des `androidTest`),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
-  `dispatchKeyEvent` de la pédale. L'image embarque l'APK : le job « image » attend donc aussi cette
+  `dispatchKeyEvent` de la pédale (touche injectée seulement quand la fenêtre a le focus : Android jette
+  une touche arrivée avant ; en cas d'échec, le message donne focus, apprentissage, bus, réglages lus et
+  touches vues par la fenêtre). L'image embarque l'APK : le job « image » attend donc aussi cette
   tâche (`needs`), et sur `main` ne publie que si elle a réussi (ou a été sautée faute d'appli) ; sur
   les autres branches, l'image est quand même construite et essayée dès que serveur, interface et appli
   sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par

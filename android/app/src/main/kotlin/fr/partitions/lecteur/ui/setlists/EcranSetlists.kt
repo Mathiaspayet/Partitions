@@ -1,7 +1,10 @@
 package fr.partitions.lecteur.ui.setlists
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -13,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.SetlistResume
+import fr.partitions.lecteur.scene.RepereScene
 import fr.partitions.lecteur.ui.bibliotheque.EnTeteSection
 import fr.partitions.lecteur.ui.bibliotheque.SourceBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
@@ -96,28 +100,34 @@ fun EcranSetlists(navigateur: Navigateur) {
             if (!enScene) BoutonTexte(stringResource(R.string.setlists_nouvelle), { navigateur.aller(RouteEditionSetlist()) }, Modifier.testTag("nouvelle-setlist"))
         },
     ) {
-        when {
-            // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
-            // rafraîchissement de l'écran, sans étiquettes qui arrivent après coup.
-            setlists == null || (estEink && !aSuivre.all { it in etats }) -> Chargement()
-            lignes.isEmpty() -> EcranVide(
-                titre = stringResource(R.string.setlists_vide_titre),
-                message = stringResource(R.string.setlists_vide_message),
-                action = if (enScene) null else stringResource(R.string.setlists_nouvelle),
-                surAction = { navigateur.aller(RouteEditionSetlist()) },
-            )
-            else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                ListeAdaptee(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = false) { l ->
-                    when (l) {
-                        is LigneListe.Titre -> EnTeteSection(titreGroupe(l.groupe))
-                        is LigneListe.Setlist -> LigneSetlist(
-                            setlist = l.setlist,
-                            etat = if (l.passee) null else etats[l.setlist.uuid],
-                            aujourdHui = aujourdHui,
-                            surClic = { navigateur.aller(RouteSetlist(l.setlist.uuid)) },
-                            formation = noms[l.setlist.ensemble],
-                            estompee = l.passee,
-                        )
+        Column(Modifier.fillMaxSize()) {
+            // En scène : le repère « Mode scène » et sa sortie (§12.10).
+            RepereScene(navigateur)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
+                    // rafraîchissement de l'écran, sans étiquettes qui arrivent après coup.
+                    setlists == null || (estEink && !aSuivre.all { it in etats }) -> Chargement()
+                    lignes.isEmpty() -> EcranVide(
+                        titre = stringResource(R.string.setlists_vide_titre),
+                        message = stringResource(R.string.setlists_vide_message),
+                        action = if (enScene) null else stringResource(R.string.setlists_nouvelle),
+                        surAction = { navigateur.aller(RouteEditionSetlist()) },
+                    )
+                    else -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                        ListeAdaptee(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = false) { l ->
+                            when (l) {
+                                is LigneListe.Titre -> EnTeteSection(titreGroupe(l.groupe))
+                                is LigneListe.Setlist -> LigneSetlist(
+                                    setlist = l.setlist,
+                                    etat = if (l.passee) null else etats[l.setlist.uuid],
+                                    aujourdHui = aujourdHui,
+                                    surClic = { navigateur.aller(RouteSetlist(l.setlist.uuid)) },
+                                    formation = noms[l.setlist.ensemble],
+                                    estompee = l.passee,
+                                )
+                            }
+                        }
                     }
                 }
             }

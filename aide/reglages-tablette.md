@@ -1,7 +1,8 @@
 # Régler la tablette
 
 Les réglages de l'appli sont propres à chaque tablette. Ouvrez **Réglages** depuis la bibliothèque
-de l'appli (jamais pendant un concert : ils ne s'ouvrent pas en mode scène).
+de l'appli. En mode scène, les réglages qui ouvriraient une fenêtre d'Android sont désactivés : réglez
+la tablette avant le concert.
 
 ## Affichage
 
@@ -27,7 +28,9 @@ réglages de page valent pour vous deux. Tout l'écran de lecture est expliqué 
 - **Apprendre pas à pas** (rubrique **Tourne-page**) : voir [Utiliser une pédale tourne-page](pedale.md).
 - **Zones tactiles** : toucher à droite (ou en bas) pour avancer, à gauche (ou en haut) pour
   reculer. Leur taille se règle, ainsi que le balayage du doigt.
-- **En scène, pédale seulement** : pour qu'un frôlement de l'écran ne tourne jamais la page.
+- **En scène, pédale seulement** : pour qu'un frôlement de l'écran ne tourne jamais la page (si la
+  pédale se déconnecte, le toucher reprend le relais tant que le voyant « Pédale déconnectée » est
+  allumé).
 - **Boutons de volume** : en option, ils peuvent tourner les pages.
 
 ## Mode scène

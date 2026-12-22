@@ -3,7 +3,6 @@ package fr.partitions.lecteur.pdf
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.graphics.Matrix
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -15,12 +14,11 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import kotlin.math.abs
 import kotlin.math.ceil
 
 /**
  * Le vrai rendu PDFium (MoteurPdfAndroid) des PDF de contrats/pdf, comparé aux PNG de référence de
- * pypdfium2 (§12.12) : moins de 3 % de zones vraiment différentes (voir proportionDifferente).
+ * pypdfium2 (§12.12) : au plus 3 % de zones vraiment différentes (critère partagé : [ComparaisonRendu]).
  * Les fichiers de contrats/pdf sont dans les assets de l'APK de test (build.gradle.kts).
  */
 @RunWith(AndroidJUnit4::class)
@@ -48,8 +46,8 @@ class RenduPdfReelTest {
                 val image = Bitmap.createBitmap(reference.width, reference.height, Bitmap.Config.ARGB_8888)
                 val echelle = (ppp / 72).toFloat()
                 doc.rendre(r.getInt("page"), image, Matrix().apply { setScale(echelle, echelle) })
-                val part = proportionDifferente(image, reference)
-                if (part > 0.03) ecarts += "${r.getString("png")} : ${"%.1f".format(part * 100)} % de pixels différents"
+                val part = ComparaisonRendu.proportionDifferente(image, reference)
+                if (part > ComparaisonRendu.SEUIL) ecarts += ComparaisonRendu.decrire(r.getString("png"), part)
             }
         }
         assertTrue(ecarts.joinToString("\n"), ecarts.isEmpty())
@@ -64,36 +62,5 @@ class RenduPdfReelTest {
         } catch (e: PdfIllisible) {
             assertEquals(PdfIllisible.TEXTE, e.message)
         }
-    }
-
-    /**
-     * Part des zones vraiment différentes. Le PDFium d'Android et celui de pypdfium2 ne lissent pas les
-     * bords (traits de portée, lettres, crochets) exactement pareil : comparer pixel à pixel compterait
-     * ces nuances. On compare donc des carrés de 4 × 4 pixels (luminance moyenne) : une zone est
-     * différente si sa luminance moyenne s'écarte de plus de 40 niveaux. Calibrage (ci/ et §12.12) : deux
-     * moteurs de rendu différents s'écartent de 0,1 à 3,5 % ; une échelle fausse de 1 % donne 17 %, une
-     * rotation de 1° 16 %, un décalage de 3 pixels 6 %. Seuil retenu : 3 %.
-     */
-    private fun proportionDifferente(a: Bitmap, b: Bitmap): Double {
-        val la = luminancesReduites(a)
-        val lb = luminancesReduites(b)
-        var n = 0
-        for (i in la.indices) if (abs(la[i] - lb[i]) > 40.0) n++
-        return n.toDouble() / la.size
-    }
-
-    private fun luminancesReduites(image: Bitmap, cote: Int = 4): DoubleArray {
-        val largeur = image.width / cote
-        val hauteur = image.height / cote
-        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
-        val sortie = DoubleArray(largeur * hauteur)
-        for (y in 0 until hauteur * cote) {
-            for (x in 0 until largeur * cote) {
-                val p = pixels[y * image.width + x]
-                sortie[(y / cote) * largeur + x / cote] += 0.299 * Color.red(p) + 0.587 * Color.green(p) + 0.114 * Color.blue(p)
-            }
-        }
-        for (i in sortie.indices) sortie[i] /= (cote * cote).toDouble()
-        return sortie
     }
 }

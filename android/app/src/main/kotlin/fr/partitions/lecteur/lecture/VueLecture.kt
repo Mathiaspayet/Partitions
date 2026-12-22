@@ -59,6 +59,7 @@ import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
+import fr.partitions.lecteur.tournepage.pedaleDeconnectee
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlin.math.abs
@@ -87,7 +88,9 @@ fun VueLecture(
 ) {
     val session = controleur.session
     val encre = Color(ThemesLecture.encre(affichage.theme))
-    val zonesActives = GestesLecture.zonesActives(reglages.zones, enScene, reglages.pedaleSeulementEnScene)
+    // « En scène, pédale seulement » : si la pédale apprise se déconnecte, le toucher reprend le relais.
+    val deconnectee = pedaleDeconnectee()
+    val zonesActives = GestesLecture.zonesActives(reglages.zones, enScene, reglages.pedaleSeulementEnScene, deconnectee)
     // Sens des zones (gauche/droite ou haut/bas) : réglage du module tourne-page.
     val sens by remember(controleur) {
         controleur.conteneur.reglages.fluxModule(GestesLecture.CLE_SENS_ZONES, "HORIZONTAL")

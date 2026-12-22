@@ -3,6 +3,7 @@ package fr.partitions.lecteur.ui.setlists
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.SetlistDetaillee
+import fr.partitions.lecteur.scene.RepereScene
 import fr.partitions.lecteur.ui.bibliotheque.Etiquette
 import fr.partitions.lecteur.ui.bibliotheque.Formats
 import fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque
@@ -108,15 +110,21 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
             }
         },
     ) {
-        when {
-            lue == null -> Chargement()
-            detail == null -> EcranVide(
-                titre = stringResource(R.string.setlists_absente_titre),
-                message = stringResource(R.string.setlists_absente_message),
-                action = stringResource(R.string.setlists_retour),
-                surAction = navigateur::retour,
-            )
-            else -> ContenuSetlist(detail, etat, enScene, navigateur)
+        Column(Modifier.fillMaxSize()) {
+            // En scène : le repère « Mode scène » et sa sortie (§12.10).
+            RepereScene(navigateur)
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    lue == null -> Chargement()
+                    detail == null -> EcranVide(
+                        titre = stringResource(R.string.setlists_absente_titre),
+                        message = stringResource(R.string.setlists_absente_message),
+                        action = stringResource(R.string.setlists_retour),
+                        surAction = navigateur::retour,
+                    )
+                    else -> ContenuSetlist(detail, etat, enScene, navigateur)
+                }
+            }
         }
     }
 }

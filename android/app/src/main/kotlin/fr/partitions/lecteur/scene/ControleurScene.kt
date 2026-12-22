@@ -3,8 +3,14 @@ package fr.partitions.lecteur.scene
 import android.app.NotificationManager
 import android.content.Context
 import fr.partitions.lecteur.Conteneur
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -52,9 +58,13 @@ class NePasDerangerAndroid(contexte: Context) : NePasDeranger {
  * - [sortir] : le filtre mémorisé est remis, puis `modeScene = false` (la synchro reprend : le module
  *   synchro tente une synchro à la sortie de scène).
  * - [demarrer] (une fois au lancement de l'appli) : si l'appli s'était arrêtée en pleine scène
- *   (plantage), le filtre est remis comme avant. La scène continue si elle a commencé il y a moins de
- *   [DUREE_MAX_SCENE] (le lecteur re-coupe alors les notifications) ; au-delà (le lendemain, par
- *   exemple), on en sort, pour que la synchro ne reste pas arrêtée.
+ *   (plantage), la scène continue si elle a commencé il y a moins de [DUREE_MAX_SCENE] : les
+ *   notifications sont coupées de nouveau tout de suite (sans fenêtre : l'accès a été accordé avant),
+ *   le filtre d'avant la scène restant mémorisé ; au-delà (le lendemain, par exemple), le filtre est
+ *   remis et on sort de scène, pour que la synchro ne reste pas arrêtée.
+ * - [noterPlace] : la place lue en scène ([PlaceScene]) est gardée dans DataStore ([CLE_PLACE]), au
+ *   plus une écriture toutes les 3 s, pour que la bibliothèque propose « Reprendre » après un arrêt ;
+ *   effacée à la sortie de scène.
  *
  * Un autre module qui appellerait directement `etatScene.entrer()` ou `sortir()` déclenche les mêmes
  * effets (le contrôleur suit `modeScene`).
@@ -67,6 +77,12 @@ class ControleurScene(
         /** Réglage du module : heure d'entrée en scène (ms depuis 1970), pour la reprise après plantage. */
         const val CLE_ENTREE = "scene.entree_ms"
 
+        /** Réglage du module : la place lue en scène ([PlaceScene] en JSON), pour « Reprendre » après un arrêt. */
+        const val CLE_PLACE = "scene.place"
+
+        /** Délai avant d'écrire la place lue (le même que pour la position de lecture, L11). */
+        const val DELAI_PLACE_MS = 3_000L
+
         /** Au-delà, une scène restée ouverte après un plantage est terminée au lancement suivant. */
         val DUREE_MAX_SCENE: Duration = Duration.ofHours(6)
 
@@ -75,7 +91,14 @@ class ControleurScene(
     }
 
     private val verrou = Mutex()
+    private val verrouPlace = Mutex()
     private var demarre = false
+
+    // La place lue en scène : en attente d'écriture (délai de 3 s), et la dernière écrite.
+    private val gardePlace = Any()
+    private var placeEnAttente: PlaceScene? = null
+    private var placeEcrite: PlaceScene? = null
+    private var minuteurPlace: Job? = null
     private val epinglageDemande = AtomicBoolean(false)
 
     /** Vrai quand « Ne pas déranger » a été coupé par CE processus (et pas encore remis). */
@@ -112,6 +135,7 @@ class ControleurScene(
         if (etatScene.enScene) conteneur.journal("info", "Sortie du mode scène.")
         etatScene.sortir()
         conteneur.reglages.ecrireModule(CLE_ENTREE, null)
+        effacerPlace()
     }
 
     /**
@@ -122,20 +146,29 @@ class ControleurScene(
         if (demarre) return
         demarre = true
         if (etatScene.enScene) {
-            // L'appli s'est arrêtée en pleine scène : les notifications reviennent comme avant.
-            restaurerNePasDeranger()
             val entree = conteneur.reglages.fluxModule(CLE_ENTREE, "").first().toLongOrNull()
             val maintenant = conteneur.horloges.maintenant()
             if (entree != null && Duration.between(Instant.ofEpochMilli(entree), maintenant) > DUREE_MAX_SCENE) {
+                // Scène oubliée (le lendemain…) : les notifications reviennent comme avant, la synchro reprend.
+                restaurerNePasDeranger()
                 conteneur.journal("info", "Appli relancée longtemps après une entrée en scène : mode scène terminé.")
                 etatScene.sortir()
                 conteneur.reglages.ecrireModule(CLE_ENTREE, null)
+                effacerPlace()
             } else {
+                // Arrêt en plein concert : la scène continue, et les notifications sont coupées de nouveau
+                // tout de suite, sans attendre qu'une partition soit rouverte. Aucune fenêtre : l'accès
+                // a été accordé avant (sinon, une ligne au journal). Le filtre d'avant reste mémorisé.
                 conteneur.journal("attention", "Appli relancée en pleine scène : la scène continue.")
+                if (conteneur.reglages.actuels().nePasDerangerEnScene) appliquerNePasDeranger() else restaurerNePasDeranger()
             }
-        } else if (conteneur.reglages.actuels().filtreNePasDeranger != null) {
-            // Un filtre mémorisé sans scène (arrêt au mauvais moment) : on le remet aussi.
-            restaurerNePasDeranger()
+        } else {
+            if (conteneur.reglages.actuels().filtreNePasDeranger != null) {
+                // Un filtre mémorisé sans scène (arrêt au mauvais moment) : on le remet aussi.
+                restaurerNePasDeranger()
+            }
+            // Une place restée d'une scène finie (arrêt au mauvais moment) : plus rien à reprendre.
+            if (conteneur.reglages.fluxModule(CLE_PLACE, "").first().isNotEmpty()) effacerPlace()
         }
         // Les changements de scène faits ailleurs ont les mêmes effets.
         conteneur.portee.launch {
@@ -143,6 +176,56 @@ class ControleurScene(
                 if (enScene) appliquerNePasDeranger() else restaurerNePasDeranger()
             }
         }
+    }
+
+    /** La place lue pendant la scène en cours (null : rien à reprendre). */
+    val place: Flow<PlaceScene?>
+        get() = conteneur.reglages.fluxModule(CLE_PLACE, "").map { PlaceScene.lire(it) }.distinctUntilChanged()
+
+    /**
+     * Le lecteur affiche une nouvelle place en scène : elle est écrite [DELAI_PLACE_MS] après le
+     * dernier changement (tourner dix pages ne fait qu'une écriture). Rien hors scène.
+     */
+    fun noterPlace(place: PlaceScene) {
+        if (!etatScene.enScene) return
+        synchronized(gardePlace) {
+            if (place == placeEnAttente || (placeEnAttente == null && place == placeEcrite)) return
+            placeEnAttente = place
+            minuteurPlace?.cancel()
+            minuteurPlace = conteneur.portee.launch {
+                delay(DELAI_PLACE_MS)
+                ecrirePlace()
+            }
+        }
+    }
+
+    /** Écrit tout de suite la place en attente (le lecteur se ferme). */
+    fun enregistrerPlace() {
+        if (synchronized(gardePlace) { placeEnAttente } == null) return
+        conteneur.portee.launch { ecrirePlace() }
+    }
+
+    private suspend fun ecrirePlace() = verrouPlace.withLock {
+        val p = synchronized(gardePlace) { placeEnAttente.also { placeEnAttente = null } } ?: return@withLock
+        // Sortie de scène entre-temps : la place n'a plus lieu d'être (sortir() l'efface après nous).
+        if (!etatScene.enScene) return@withLock
+        try {
+            conteneur.reglages.ecrireModule(CLE_PLACE, p.encoder())
+            synchronized(gardePlace) { placeEcrite = p }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            conteneur.journal("attention", "Mode scène : la place lue n'a pas pu être gardée (${e.message}).")
+        }
+    }
+
+    private suspend fun effacerPlace() = verrouPlace.withLock {
+        synchronized(gardePlace) {
+            minuteurPlace?.cancel()
+            placeEnAttente = null
+            placeEcrite = null
+        }
+        conteneur.reglages.ecrireModule(CLE_PLACE, null)
     }
 
     /** Le lecteur s'affiche en scène : coupe les notifications si ce n'est pas déjà fait (après une relance). */

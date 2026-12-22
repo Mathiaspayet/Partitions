@@ -92,6 +92,9 @@ class ZonesTourneePageTest {
         assertTrue(ZonesTourneePage.actives(zones, enScene = true, pedaleSeulementEnScene = false))
         assertFalse(ZonesTourneePage.actives(zones, enScene = true, pedaleSeulementEnScene = true))
         assertFalse(ZonesTourneePage.actives(zones.copy(actives = false), enScene = false, pedaleSeulementEnScene = false))
+        // Pédale apprise débranchée : le toucher reprend le relais (même règle que le lecteur).
+        assertTrue(ZonesTourneePage.actives(zones, enScene = true, pedaleSeulementEnScene = true, pedaleDeconnectee = true))
+        assertFalse(ZonesTourneePage.actives(zones, enScene = true, pedaleSeulementEnScene = true, pedaleDeconnectee = false))
     }
 
     private fun afficherPage() {

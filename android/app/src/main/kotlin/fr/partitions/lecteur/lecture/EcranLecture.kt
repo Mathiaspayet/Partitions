@@ -20,6 +20,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
@@ -42,6 +44,7 @@ import fr.partitions.lecteur.commun.Rafraichisseur
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.pdf.PdfIllisible
 import fr.partitions.lecteur.scene.EffetsScene
+import fr.partitions.lecteur.scene.PlaceScene
 import fr.partitions.lecteur.tournepage.TourneMinuteLecteur
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranVide
@@ -141,8 +144,13 @@ fun EcranLecture(
     }
     val controleur = remember(session) { ControleurLecture(conteneur, session, chargement, ecritures, portee) }
 
-    // La partie lue peut changer sans quitter l'écran (sélecteur rapide, hors setlist).
-    var cible by remember { mutableStateOf(route) }
+    // La partie lue peut changer sans quitter l'écran (sélecteur rapide, hors setlist). Elle est gardée,
+    // avec la place lue (élément, position), si Android recrée l'écran : processus arrêté pendant la
+    // veille ou derrière une autre appli (§12.6). Le lecteur revient alors au même morceau, même page.
+    var cible by rememberSaveable(stateSaver = SauvegardeRoute) { mutableStateOf(route) }
+    var placeDe by rememberSaveable { mutableStateOf<String?>(null) }
+    var placeElement by rememberSaveable { mutableStateOf<String?>(null) }
+    var placePosition by rememberSaveable { mutableStateOf<Int?>(null) }
     val reglages by conteneur.reglagesActuels.collectAsState()
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val etat by session.etat.collectAsState()
@@ -190,11 +198,19 @@ fun EcranLecture(
             val ouvertes = partiesOuvertes(session.contenuCourant.value)
             session.fermer()
             ecritures.enregistrerPosition()
+            conteneur.scene.enregistrerPlace()
             serviceAnnotations.terminer()
             conteneur.portee.launch {
                 if (annotationsEnAttente(conteneur, ouvertes)) synchro.demander()
             }
         }
+    }
+
+    // Retour au premier plan (autre appli, mise en veille) : les pages voisines, jetées pendant que
+    // l'appli était cachée, sont préparées de nouveau (§12.5, L2).
+    LifecycleStartEffect(session) {
+        session.preparerVoisins()
+        onStopOrDispose { }
     }
 
     LaunchedEffect(session, reglages.modePage) { session.definirMode(reglages.modePage) }
@@ -210,10 +226,20 @@ fun EcranLecture(
                 c == null -> if (!ouvert) session.introuvable()
                 c == dernier -> Unit
                 !ouvert -> {
-                    val depart = if (c is ContenuLecture.Partie && c.partie.modifiable) {
-                        c.copy(position = chargement.dernierePosition(c.partie.uuid))
-                    } else {
-                        c
+                    // Place gardée à la recréation de l'écran (pour cette cible seulement), sinon la
+                    // position de la route (« Reprendre » en scène), sinon le début ou L11.
+                    val reprise = placeDe == cleCible(cible)
+                    val depart = when (c) {
+                        is ContenuLecture.Setlist -> when {
+                            reprise -> c.copy(element = placeElement ?: c.element, position = placePosition)
+                            else -> c.copy(position = cible.position)
+                        }
+                        is ContenuLecture.Partie -> when {
+                            reprise && placePosition != null -> c.copy(position = placePosition!!)
+                            cible.position != null -> c.copy(position = cible.position!!)
+                            c.partie.modifiable -> c.copy(position = chargement.dernierePosition(c.partie.uuid))
+                            else -> c
+                        }
                     }
                     session.ouvrir(depart)
                     ouvert = true
@@ -222,6 +248,16 @@ fun EcranLecture(
             }
             if (c != null) dernier = c
         }
+    }
+
+    // La place affichée : gardée pour une recréation de l'écran, et, en scène, dans DataStore pour
+    // « Reprendre » après un arrêt de l'appli (§12.10 ; jamais de réouverture automatique).
+    LaunchedEffect(affichage?.numero, enScene) {
+        val a = affichage ?: return@LaunchedEffect
+        placeDe = cleCible(cible)
+        placeElement = a.element
+        placePosition = a.position
+        if (enScene) conteneur.scene.noterPlace(placeScene(cible, a, contenu))
     }
 
     // Les commandes du tourne-page (pédale, zones, geste de tête, minuté) et de l'interface.
@@ -431,3 +467,28 @@ internal suspend fun annotationsEnAttente(conteneur: Conteneur, parties: Set<Str
             l.type == TypesObjet.ANNOTATION && (l.donnees["partie"] as? JsonPrimitive)?.contentOrNull in parties
         }
     }
+
+/** La cible du lecteur, gardée à la recréation de l'écran (navigation typée : rien de plus qu'elle). */
+private val SauvegardeRoute = listSaver<RouteLecture, String?>(
+    save = { listOf(it.partie, it.setlist, it.element, it.recue, it.position?.toString()) },
+    restore = { RouteLecture(partie = it[0], setlist = it[1], element = it[2], recue = it[3], position = it[4]?.toIntOrNull()) },
+)
+
+/** Ce que lit le lecteur (sans l'endroit) : la place gardée ne vaut que pour la même cible. */
+private fun cleCible(r: RouteLecture): String = "${r.partie}|${r.setlist}|${r.recue}"
+
+/** La place affichée, à garder en scène ([PlaceScene]) : de quoi rouvrir le lecteur et le dire. */
+internal fun placeScene(cible: RouteLecture, a: Affichage, contenu: ContenuLecture?): PlaceScene {
+    val setlist = contenu as? ContenuLecture.Setlist
+    return PlaceScene(
+        setlist = cible.setlist,
+        partie = cible.partie,
+        recue = cible.recue,
+        element = a.element,
+        position = a.position,
+        titre = setlist?.titre ?: a.titre,
+        repere = a.repere,
+        morceau = if (setlist != null) a.titre.ifBlank { null } else null,
+        page = a.pageLue,
+    )
+}

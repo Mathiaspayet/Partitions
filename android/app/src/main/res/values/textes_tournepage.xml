@@ -69,7 +69,7 @@
     <string name="tournepage_zones_balayage_explication">Glisser le doigt comme dans un livre : vers la gauche (ou vers le haut) pour la page suivante.</string>
     <string name="tournepage_zones_scene_titre">Sur scène</string>
     <string name="tournepage_zones_scene">En scène, pédale seulement</string>
-    <string name="tournepage_zones_scene_explication">Sur scène, toucher l\'écran ne tourne plus les pages : un geste involontaire ne peut rien changer.</string>
+    <string name="tournepage_zones_scene_explication">Sur scène, toucher l\'écran ne tourne plus les pages : un geste involontaire ne peut rien changer. Si la pédale se déconnecte, le toucher reprend le relais.</string>
     <string name="tournepage_zones_apercu_precedente">Précédente</string>
     <string name="tournepage_zones_apercu_suivante">Suivante</string>
     <string name="tournepage_zones_apercu_milieu">Libre</string>
