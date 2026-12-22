@@ -3073,7 +3073,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
-| `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
+| `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte ; `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
 
@@ -3088,8 +3088,17 @@ concernent (même liste que la page « Il me manque »). `enregistrer_setlist` :
 ignorés, `oeuvre` ramenée à son uuid ; une œuvre à la corbeille ou effacée déjà présente dans la setlist
 y reste) ; « oeuvres » remplace toute la liste : sur une setlist existante, chaque morceau déjà présent
 garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamais prise dans cette setlist,
-les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
-un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+et l'outil refuse si la setlist contient une pause, un texte ou une partition reçue (ils seraient
+effacés). Les éléments retirés (morceaux, pauses, textes, partitions reçues, comparés par leur clé) sont
+annoncés dans « fait ». **Modifier une setlist exige la révision lue** (`revision`, donnée par
+`voir_setlist` et par la fiche que renvoie chaque écriture), passée en `revision_attendue` à
+`setlists.enregistrer_setlist` (§9) : entre la lecture de Claude et son écriture, il y a au moins le
+temps de la réponse de la personne, pendant lequel l'autre compte, le site ou une tablette peut changer
+la setlist. Si elle a changé, rien n'est écrit et l'outil répond « La setlist « … » a été modifiée
+depuis votre lecture (par <compte>, <d'où>, le <date>) : rien n'a été enregistré. La relire avec
+voir_setlist, puis refaire le changement sur la liste à jour. » (verrou optimiste plutôt que fusion :
+Claude relit et refait, rien ne se perd). Sans `revision` : « Pour modifier une setlist, donner
+« revision » telle que voir_setlist l'a renvoyée. ». Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
 la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
 Une modification de titre ou de libellé planifie `renommer_fichiers` par la même fonction que le web
 (`exploitation.rangement.planifier_rangement`) : une seule tâche en attente à la fois, puisqu'elle range tout.

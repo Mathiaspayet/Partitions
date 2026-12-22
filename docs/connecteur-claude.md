@@ -120,7 +120,7 @@ conversion.
 | `valider_imports` | Range les imports vérifiés ; au-delà d'un import, demande d'abord votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
 | `lister_setlists`, `voir_setlist` | Les setlists, la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
-| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. |
+| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
 

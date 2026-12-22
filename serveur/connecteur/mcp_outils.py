@@ -1436,6 +1436,8 @@ def _fiche_setlist(setlist):
     detail = lectures.elements_setlist(setlist)
     fiche = {
         **lectures.resume_setlist(setlist, avec_manquants=False),
+        # À redonner à enregistrer_setlist pour la modifier : si elle a changé depuis, rien n'est écrit.
+        "revision": setlist.revision,
         "notes": setlist.notes,
         "elements": detail["elements"],
         "duree_totale": detail["duree_totale"],
@@ -1454,8 +1456,8 @@ def _fiche_setlist(setlist):
     "voir_setlist",
     "Voir une setlist",
     "Une setlist en détail : chaque élément (morceau, pause, texte) avec sa clé, la partie trouvée pour chaque "
-    "compte concerné (« pas de partie » sinon), les durées cumulées, et l'état de chaque tablette (prête ou "
-    "fichiers manquants).",
+    "compte concerné (« pas de partie » sinon), les durées cumulées, l'état de chaque tablette (prête ou "
+    "fichiers manquants) et sa « revision », à redonner à enregistrer_setlist pour la modifier.",
     {"uuid": UUID},
     requis=["uuid"],
     lecture_seule=True,
@@ -1498,9 +1500,13 @@ def _verifier_elements(elements, setlist=None):
     "renvoyer telle quelle, en ajoutant, retirant ou déplaçant des éléments ; garder la « cle » de chaque "
     "élément existant) ; un nouvel élément s'écrit {\"type\": \"oeuvre\", \"oeuvre\": uuid, \"note\"?, "
     "\"enchainer\"?}, {\"type\": \"pause\", \"texte\"} ou {\"type\": \"texte\", \"texte\"}. "
+    "Pour modifier, « revision » est obligatoire : celle que voir_setlist (ou la dernière écriture) a renvoyée. "
+    "Si la setlist a changé depuis (tablette, site, autre compte), rien n'est écrit : la relire avec "
+    "voir_setlist, puis refaire le changement sur la liste à jour. La réponse cite les éléments retirés. "
     "Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
     {
         "uuid": {**UUID, "description": "uuid de la setlist à modifier (absent pour en créer une)."},
+        "revision": {**ENTIER, "description": "Pour modifier : la « revision » renvoyée par voir_setlist (obligatoire avec uuid)."},
         "titre": TEXTE,
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact) ; « » pour aucune."},
         "type": {**TEXTE, "enum": list(Setlist.Type.values)},
@@ -1514,7 +1520,7 @@ def _verifier_elements(elements, setlist=None):
 )
 def enregistrer_setlist(
     utilisateur, uuid=None, titre=None, ensemble=None, type=None, date=None, heure=None,  # noqa: A002 - nom du champ
-    lieu=None, notes=None, oeuvres=None, elements=None,
+    lieu=None, notes=None, oeuvres=None, elements=None, revision=None,
 ):
     setlist = None
     donnees = {}
@@ -1530,9 +1536,8 @@ def enregistrer_setlist(
         donnees["ensemble"] = _ensemble(ensemble) if ensemble != "" else None
     if oeuvres is not None and elements is not None:
         raise ErreurOutil("Donner « oeuvres » ou « elements », pas les deux.")
-    retires = []
     if oeuvres is not None:
-        elements, retires = _elements_depuis_oeuvres(oeuvres, setlist)
+        elements = _elements_depuis_oeuvres(oeuvres, setlist)
     elif elements is not None:
         elements = _elements_lus(elements)
     if elements is not None:
@@ -1542,8 +1547,16 @@ def enregistrer_setlist(
         raise ErreurOutil("Pour créer une setlist, donner au moins son titre.")
     if setlist is not None and len(donnees) == 1:
         raise ErreurOutil("Rien à modifier : donner au moins un champ.")
+    if setlist is not None and revision is None:
+        raise ErreurOutil("Pour modifier une setlist, donner « revision » telle que voir_setlist l'a renvoyée.")
     revision_avant = setlist.revision if setlist else None
-    enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA)
+    try:
+        enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA, revision_attendue=revision)
+    except setlists.SetlistModifieeEntretemps as e:
+        raise ErreurOutil(
+            f"La setlist « {e.setlist.titre} » a été modifiée depuis votre lecture{e.origine()} : rien n'a été "
+            "enregistré. La relire avec voir_setlist, puis refaire le changement sur la liste à jour."
+        ) from None
     enregistree = _setlist(enregistree.uuid)
     if setlist is None:
         fait = f"Setlist « {enregistree.titre} » créée."
@@ -1551,9 +1564,35 @@ def enregistrer_setlist(
         fait = "Rien n'a changé : la setlist avait déjà ces valeurs."
     else:
         fait = f"Setlist « {enregistree.titre} » modifiée."
+        retires = _elements_retires(setlist.elements, elements) if elements is not None else []
         if retires:
-            fait += f" Retirés de la liste : {', '.join(f'« {titre} »' for titre in retires)}."
+            fait += f" Retirés de la liste : {', '.join(retires)}."
     return {"fait": fait, "setlist": _fiche_setlist(enregistree)}
+
+
+def _elements_retires(avant, envoyes):
+    """
+    Les éléments de la liste lue qui ne sont plus dans la liste envoyée (comparés par leur clé), décrits
+    pour la réponse : morceau « … », pause « … », texte « … », partition reçue « … ».
+    """
+    gardees = {e.get("cle") for e in envoyes or [] if isinstance(e, dict) and e.get("cle")}
+    retires = [e for e in avant or [] if e.get("cle") not in gardees]
+    titres = {
+        str(o.uuid): o.titre
+        for o in Oeuvre.objects.filter(uuid__in=[e.get("oeuvre") for e in retires if e.get("type") == "oeuvre"])
+    }
+    descriptions = []
+    for element in retires:
+        genre = element.get("type")
+        if genre == "oeuvre":
+            descriptions.append(f"morceau « {titres.get(element.get('oeuvre'), '(œuvre supprimée)')} »")
+        elif genre == "pause":
+            descriptions.append(f"pause « {element.get('texte') or 'Pause'} »")
+        elif genre == "texte":
+            descriptions.append(f"texte « {element.get('texte') or ''} »")
+        elif genre == "fichier":
+            descriptions.append(f"partition reçue « {element.get('titre') or 'sans titre'} »")
+    return descriptions
 
 
 # Champs que voir_setlist ajoute pour la lecture : ils ne s'écrivent pas (§5.4).
@@ -1583,7 +1622,7 @@ def _elements_depuis_oeuvres(oeuvres, setlist):
     « oeuvres » (liste d'uuid) -> éléments de §5.4. Sur une setlist existante : refus si elle contient
     autre chose que des morceaux (ils seraient effacés) ; chaque morceau déjà présent garde son élément
     (clé, note, « enchaîner ») ; un nouveau morceau reçoit une clé jamais prise dans cette setlist.
-    Renvoie (éléments, titres des morceaux retirés).
+    Renvoie les éléments (les morceaux retirés sont annoncés par _elements_retires).
     """
     if not isinstance(oeuvres, list):
         raise ErreurOutil("« oeuvres » est une liste d'uuid d'œuvres.")
@@ -1609,10 +1648,7 @@ def _elements_depuis_oeuvres(oeuvres, setlist):
             numero += 1
         prises.add(f"e{numero}")
         elements.append({"cle": f"e{numero}", "type": "oeuvre", "oeuvre": identifiant})
-    restants = [e for i, e in enumerate(existants) if i not in repris]
-    titres = {str(o.uuid): o.titre for o in Oeuvre.objects.filter(uuid__in=[e.get("oeuvre") for e in restants])}
-    retires = [titres.get(e.get("oeuvre"), "(œuvre supprimée)") for e in restants]
-    return elements, retires
+    return elements
 
 
 # ---------------------------------------------------------------------------

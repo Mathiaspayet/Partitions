@@ -632,18 +632,24 @@ class SetlistsTests(BibliothequeDEssai, TestCase):
         self.assertEqual([e["oeuvre"] for e in setlist.elements], [str(self.marche.uuid), str(self.valse.uuid)])
         self.assertTrue(all(e.get("cle") for e in setlist.elements))
         self.assertTrue(self.lignes_claude("creer").filter(objet_uuid=setlist.uuid).exists())
+        # La fiche renvoyée donne la révision, à redonner pour la modifier ensuite.
+        self.assertEqual(resultat["setlist"]["revision"], setlist.revision)
         # Modifier seulement la date, en gardant les éléments.
-        resultat = self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")
+        resultat = self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, date="2027-01-21")
         self.assertIn("modifiée", resultat["fait"])
         setlist.refresh_from_db()
         self.assertEqual(setlist.date, datetime.date(2027, 1, 21))
         self.assertEqual(len(setlist.elements), 2)
+        self.assertEqual(resultat["setlist"]["revision"], setlist.revision)
         # Remettre les éléments dans l'autre ordre, au format complet, avec une pause.
         elements = [setlist.elements[1], {"type": "pause", "texte": "Pause"}, setlist.elements[0]]
-        self.outil("enregistrer_setlist", uuid=str(setlist.uuid), elements=elements)
+        self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, elements=elements)
         setlist.refresh_from_db()
         self.assertEqual([e["type"] for e in setlist.elements], ["oeuvre", "pause", "oeuvre"])
-        self.assertIn("Rien n'a changé", self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")["fait"])
+        self.assertIn(
+            "Rien n'a changé",
+            self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, date="2027-01-21")["fait"],
+        )
 
     def test_refus(self):
         self.assertIn("titre", self.erreur("enregistrer_setlist", oeuvres=[str(self.marche.uuid)]))
@@ -688,7 +694,8 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
 
     def test_oeuvres_refuse_d_effacer_pauses_textes_et_partitions_recues(self):
         message = self.erreur(
-            "enregistrer_setlist", uuid=str(self.complete.uuid), oeuvres=[str(self.marche.uuid), str(self.valse.uuid)]
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=self.complete.revision,
+            oeuvres=[str(self.marche.uuid), str(self.valse.uuid)],
         )
         self.assertIn("elements", message)
         self.assertIn("voir_setlist", message)
@@ -709,7 +716,7 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         )
         africa = creer_oeuvre("Africa")
         resultat = self.outil(
-            "enregistrer_setlist", uuid=str(setlist.uuid), oeuvres=[str(africa.uuid), str(self.marche.uuid)]
+            "enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, oeuvres=[str(africa.uuid), str(self.marche.uuid)]
         )
         self.assertIn("Valse lente", resultat["fait"])  # le morceau retiré est annoncé
         setlist.refresh_from_db()
@@ -724,7 +731,7 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
     def test_aller_retour_de_voir_setlist(self):
         vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
         elements = vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
-        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), elements=elements)
+        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"], elements=elements)
         self.complete.refresh_from_db()
         self.assertEqual([e["cle"] for e in self.complete.elements][:4], ["a", "b", "c", "d"])
         self.assertEqual(
@@ -745,15 +752,74 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         vue = self.outil("voir_setlist", uuid=str(setlist.uuid))
         self.assertEqual(vue["elements"][0]["oeuvre"]["titre"], "(œuvre supprimée)")
         self.outil(
-            "enregistrer_setlist", uuid=str(setlist.uuid), elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+            "enregistrer_setlist", uuid=str(setlist.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
         )
         setlist.refresh_from_db()
         self.assertEqual([e["oeuvre"] for e in setlist.elements], [fantome, str(self.marche.uuid), str(self.valse.uuid)])
         # Une œuvre inconnue qui n'y était pas reste refusée.
         self.assertIn(
             "aucune œuvre active",
-            self.erreur("enregistrer_setlist", uuid=str(setlist.uuid), elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}]),
+            self.erreur(
+                "enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision,
+                elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}],
+            ),
         )
+
+    # CC-01 : Claude ne remplace jamais en silence une setlist changée depuis sa lecture.
+
+    def ajouter_pause_sur_le_web(self, texte="Entracte de Sacha"):
+        """Sacha ajoute une pause sur le site (écriture avec base, comme la page de la setlist)."""
+        actuelle = Setlist.objects.get(pk=self.complete.pk)
+        return setlists.enregistrer_setlist(
+            {"uuid": str(actuelle.uuid), "elements": actuelle.elements + [{"type": "pause", "texte": texte}]},
+            par=self.sacha, via="web", base={"elements": actuelle.elements},
+        )
+
+    def test_lecture_perimee_refusee(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        self.assertEqual(vue["revision"], self.complete.revision)
+        self.ajouter_pause_sur_le_web()
+        message = self.erreur(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
+        )
+        self.assertIn("a été modifiée depuis votre lecture (par sacha, depuis le site web, le ", message)
+        self.assertIn("rien n'a été enregistré", message)
+        self.assertIn("voir_setlist", message)  # Claude sait quoi faire : relire, puis refaire
+        self.complete.refresh_from_db()
+        self.assertIn("Entracte de Sacha", [e.get("texte") for e in self.complete.elements], "la pause de Sacha reste")
+        self.assertNotIn(str(self.valse.uuid), [e.get("oeuvre") for e in self.complete.elements])
+        self.assertFalse(self.lignes_claude().exists(), "rien n'a été écrit par Claude")
+
+    def test_relue_puis_modifiee(self):
+        self.ajouter_pause_sur_le_web()
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        resultat = self.outil(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
+        )
+        self.assertIn("modifiée", resultat["fait"])
+        self.complete.refresh_from_db()
+        self.assertEqual([e.get("texte") for e in self.complete.elements if e["type"] == "pause"], ["Entracte", "Entracte de Sacha"])
+        self.assertEqual(self.complete.elements[-1]["oeuvre"], str(self.valse.uuid))
+
+    def test_modifier_sans_revision_refuse(self):
+        message = self.erreur("enregistrer_setlist", uuid=str(self.complete.uuid), lieu="Kiosque")
+        self.assertIn("revision", message)
+        self.assertIn("voir_setlist", message)
+        self.assertIn("revision", mcp_outils.OUTILS["enregistrer_setlist"][0]["inputSchema"]["properties"])
+        self.complete.refresh_from_db()
+        self.assertEqual(self.complete.lieu, "")
+
+    def test_elements_retires_annonces(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        sans = [e for e in vue["elements"] if e["cle"] not in ("b", "d")]
+        resultat = self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"], elements=sans)
+        self.assertIn("Retirés de la liste", resultat["fait"])
+        self.assertIn("pause « Entracte »", resultat["fait"])
+        self.assertIn("partition reçue « Africa (reçue) »", resultat["fait"])
+        self.assertNotIn("Marche", resultat["fait"])
 
 
 # ---------------------------------------------------------------------------
