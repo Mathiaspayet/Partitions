@@ -11,11 +11,14 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
  * La base locale de la tablette (Room 3). Version 1.
  *
  * Le schéma de chaque version est exporté dans `android/app/schemas/` (versionné dans Git) : c'est
- * lui que le test de migration compare. Pour changer le schéma :
+ * lui que le test de migration compare. La construction le réécrit d'après le code : un schéma changé
+ * sans nouvelle version est refusé par SchemaBaseTest (empreintes figées) et par la CI. Pour changer
+ * le schéma :
  *  1. modifier les tables dans Tables.kt ;
- *  2. passer `version` à 2 ;
- *  3. écrire `MIGRATION_1_2` (une `Migration` explicite) et l'ajouter dans [ouvrir] ;
- *  4. compléter le test de migration (androidTest, MigrationTestHelper).
+ *  2. passer [VERSION] à 2 ;
+ *  3. écrire `MIGRATION_1_2` (une `Migration` explicite) et l'ajouter à [MIGRATIONS] ;
+ *  4. ajouter le test `migration_de_1_a_2` à MigrationBaseTest (androidTest, MigrationTestHelper) ;
+ *  5. ajouter `2 to "<identityHash de 2.json>"` à SchemaBaseTest.EMPREINTES, et versionner 2.json.
  * Une migration manquante fait planter l'ouverture : c'est voulu (jamais de base recréée vide, ce
  * qui effacerait les annotations pas encore envoyées au NAS).
  */

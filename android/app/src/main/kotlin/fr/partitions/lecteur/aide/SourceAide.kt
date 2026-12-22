@@ -16,8 +16,8 @@ class SourceAide(private val assets: AssetManager) {
         /** Le même ordre que la page Aide du site (`serveur/web/aide.py`, SUJETS). */
         val ORDRE = listOf(
             "demarrer", "importer", "verifier", "formations", "setlists", "tablettes", "reglages-tablette",
-            "liseuse", "annotations", "pedale", "scene", "mise-a-jour", "tablette-cassee", "ipad", "sauvegardes",
-            "probleme",
+            "lecture", "liseuse", "annotations", "pedale", "scene", "mise-a-jour", "tablette-pleine",
+            "tablette-cassee", "ipad", "sauvegardes", "probleme",
         )
         private const val DOSSIER = "aide"
     }

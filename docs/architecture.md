@@ -1459,10 +1459,13 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
   422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
   JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
-- **Aide intégrée** : source unique `aide/*.md` (16 sujets, dans cet ordre : demarrer, importer,
-  verifier, formations, setlists, tablettes, reglages-tablette, liseuse, annotations, pedale, scene,
-  mise-a-jour, tablette-cassee, ipad, sauvegardes, probleme ; liste `web/aide.SUJETS`, un test vérifie
-  qu'aucun fichier n'est oublié et que les liens entre sujets mènent quelque part), servie par
+- **Aide intégrée** : source unique `aide/*.md` (18 sujets, dans cet ordre : demarrer, importer,
+  verifier, formations, setlists, tablettes, reglages-tablette, lecture, liseuse, annotations, pedale,
+  scene, mise-a-jour, tablette-pleine, tablette-cassee, ipad, sauvegardes, probleme ; liste
+  `web/aide.SUJETS`, un test vérifie qu'aucun fichier n'est oublié et que les liens entre sujets mènent
+  quelque part). Les pages qui décrivent les écrans de la tablette (`lecture`, `tablette-pleine`,
+  `reglages-tablette`) n'écrivent en gras que des libellés de l'appli, tels qu'affichés ; un test
+  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne). Markdown restreint : titres,
   paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
   paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
@@ -2041,8 +2044,13 @@ et aucune sauvegarde vide n'est créée).
   `signingConfigs.release` lit ces variables. Sur `main`, la CI échoue si l'une manque : jamais d'APK
   signé debug dans l'image. Sur les autres branches : build debug avec `applicationIdSuffix = ".essai"`.
   La CI vérifie par `apksigner verify --print-certs` que l'empreinte SHA-256 du certificat est celle de
-  `android/certificat-attendu.txt` (ajouté une fois la clé créée ; la ligne `SHA256: …` de `keytool -list
-  -v` ou l'empreinte seule, deux-points et casse indifférents ; s'il manque, simple avertissement).
+  `android/certificat-attendu.txt` (ajouté sur `main` juste après la première fusion, guide
+  d'installation étape 2b ; la ligne `SHA256: …` de `keytool -list -v`, écrite `SHA 256: …` par un
+  keytool en français, toute sa sortie ou l'empreinte seule ; s'il manque, simple avertissement). Le libellé changeant avec la langue, `ci/empreinte_attendue.py` ne le lit pas :
+  il cherche l'empreinte elle-même (32 paires hexadécimales séparées par « : », ou 64 chiffres
+  hexadécimaux isolés), casse, tabulations, CRLF et BOM indifférents ; la SHA-1 n'est jamais prise, et
+  deux empreintes différentes sont refusées. Testé sur de vraies sorties de keytool (fr, en, de) par
+  `serveur/exploitation/tests/test_ci.py`, qui lance l'étape de `ci.yml` telle quelle.
   Contrat d'environnement entre la CI et Gradle : `ANDROID_KEYSTORE_FICHIER` (chemin du fichier de clés
   décodé dans `$RUNNER_TEMP`), `ANDROID_KEYSTORE_MDP`, `ANDROID_CLE_ALIAS`, `ANDROID_CLE_MDP`,
   `PARTITIONS_VERSION_CODE`, `PARTITIONS_VERSION_NOM` ; sans les secrets (hors `main`), la CI construit
@@ -2254,7 +2262,13 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   largeur=400`) dans `filesDir/miniatures`, jamais calculées pendant la lecture.
 - **Room** : `exportSchema = true`, `room.schemaLocation = android/app/schemas` (versionné), une
   `Migration` explicite par version, testée par `MigrationTestHelper`. `fallbackToDestructiveMigration`
-  est interdit (une vérification CI par recherche de texte échoue s'il apparaît).
+  est interdit (une vérification CI par recherche de texte échoue s'il apparaît). La construction
+  (KSP) réécrit le schéma de la version actuelle d'après le code : un schéma changé sans monter la
+  version est refusé deux fois, par `SchemaBaseTest` (test JVM : l'`identityHash` de chaque
+  `N.json` est figé dans une table version → empreinte, aucun `N.json` au-delà de la version, et pour
+  chaque N > 1 une `MIGRATION_<N-1>_<N>` et un test `migration_de_<N-1>_a_<N>` dans
+  `MigrationBaseTest`) et par la CI (`git status --porcelain -- android/app/schemas` vide après la
+  construction, nouveau fichier non versionné compris).
 - Données propres à l'appareil, non synchronisées et perdues avec lui : pédale, zones tactiles, thème,
   profil d'écran, réglages de lecture.
 
@@ -2680,7 +2694,11 @@ des contrats font foi pour les cas limites résumés ici).
   `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
-  `dispatchKeyEvent` de la pédale.
+  `dispatchKeyEvent` de la pédale. L'image embarque l'APK : le job « image » attend donc aussi cette
+  tâche (`needs`), et sur `main` ne publie que si elle a réussi (ou a été sautée faute d'appli) ; sur
+  les autres branches, l'image est quand même construite et essayée dès que serveur, interface et appli
+  sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
+  `serveur/exploitation/tests/test_ci.py`.
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
   `-Pintegration` (et `-Ppython=…`) : `:noyau:test` (moteur seul, deux tablettes) et
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF
@@ -2805,9 +2823,10 @@ en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (au
 e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
 
 **Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
-monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et un test
-`MigrationTestHelper` (androidTest) qui crée la version N-1, insère des lignes, migre et les relit ;
-committer le nouveau schéma de `app/schemas/`. Pour un **type synchronisable** : en plus, une entrée
+monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et le test
+`migration_de_<N-1>_a_<N>` de `MigrationBaseTest` (androidTest) qui crée la version N-1, insère des
+lignes, migre et les relit ; ajouter l'empreinte de N à `SchemaBaseTest.EMPREINTES` et committer le
+nouveau schéma de `app/schemas/` (jamais modifier les anciens). Pour un **type synchronisable** : en plus, une entrée
 dans `tablesSynchro()` (`Conversions.kt`), et le type doit exister dans le noyau (`TypesObjet`).
 
 **Ajouter un écran** : une route `@Serializable` dans `Routes.kt`, une ligne `composable<Route…>` dans
@@ -2924,9 +2943,11 @@ sections du module tourne-page (`SectionPedale(complete = false)` avec l'apprent
 `AssistantPedale` dans la rubrique même, `SectionAntiRebond`, `EssaiPedale`, `SectionVolume`,
 `SectionZonesTactiles`, `SectionGesteTete`, `SectionTourneMinute`), une carte par bloc : sur liseuse, une
 par page, chacune tient à l'écran sans défilement. Les boutons « ? » des rubriques mènent à `reglages-tablette`
-(Affichage, Tablette), `pedale`, `annotations`, `scene`, `tablettes` (Synchronisation) et `mise-a-jour`
-(À propos) ; un test vérifie que chaque page existe et que l'ordre de `SourceAide.ORDRE` est celui de
-`web/aide.SUJETS`.
+(Affichage), `tablette-pleine` (Tablette : place utilisée, libérer de la place, effacer les données),
+`pedale`, `annotations`, `scene`, `tablettes` (Synchronisation) et `mise-a-jour` (À propos). Le
+lecteur n'a pas de « ? » (sa barre est déjà pleine, et rien ne doit s'ouvrir par erreur en scène) :
+le sujet `lecture` se trouve par le lien « Aide » de la bibliothèque ; un test vérifie que chaque
+page existe et que l'ordre de `SourceAide.ORDRE` est celui de `web/aide.SUJETS`.
 
 ### 12.15 Assemblage des modules (intégration)
 

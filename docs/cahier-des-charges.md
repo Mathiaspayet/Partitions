@@ -150,7 +150,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 | W6 | Tablettes | Appairer, renommer, révoquer, voir la dernière synchro réussie, les annotations reçues, l'état des setlists, l'écart d'horloge ; télécharger l'appli. |
 | W7 | Réglages | Comptes (deux au maximum, mêmes droits ; mot de passe réinitialisable par l'autre compte), connexions Claude, sauvegardes, corbeille, historique. |
 | W8 | Il me manque | Œuvres du répertoire actuel et des setlists à venir sans partie qui me corresponde : la liste de numérisation. |
-| W9 | Aide intégrée | Aide en français consultable depuis chaque page web (« ? ») et dans l'appli, hors ligne (démarrer, importer, setlists, tablettes, pédale, scène, tablette cassée, iPad, sauvegardes, problème). |
+| W9 | Aide intégrée | Aide en français consultable depuis chaque page web (« ? ») et dans l'appli, hors ligne (démarrer, importer, setlists, tablettes, lecture sur la tablette, pédale, scène, tablette pleine, tablette cassée, iPad, sauvegardes, problème). |
 
 L'interface web est en français, lisible sur ordinateur, tablette et téléphone (dès 375 px de large),
 sobre et contrastée. Les messages disent ce qui s'est passé puis ce que la personne peut faire, sans

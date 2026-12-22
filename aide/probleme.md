@@ -38,6 +38,7 @@ où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
 3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
    [Mettre à jour l'appli](mise-a-jour.md).
 4. Si la tablette a été déconnectée, reliez-la de nouveau avec un nouveau code : rien n'est perdu.
+5. Si elle dit « Place insuffisante », voir [La tablette est pleine](tablette-pleine.md).
 
 ## La tablette dit « Le NAS a beaucoup moins de partitions que la tablette »
 

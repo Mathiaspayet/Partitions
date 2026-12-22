@@ -1,0 +1,4 @@
+Signer #1 certificate DN: CN=Partitions
+Signer #1 certificate SHA-256 digest: fa37c367f7fd8be82930bf7e6cff1b5a41b209b84d2b4108e23516d58974f080
+Signer #1 certificate SHA-1 digest: e6930557accfad2535b80bd18a9258bf600d7d4b
+Signer #1 certificate MD5 digest: d730ecd8e2d52ca3076b508953758400
