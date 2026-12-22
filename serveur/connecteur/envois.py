@@ -17,7 +17,6 @@ Sa sécurité :
   - secret, taille annoncée et nombre sont contrôlés avant de garder un seul octet du fichier.
 """
 import hashlib
-import json
 import logging
 import secrets
 import shlex
@@ -33,7 +32,7 @@ from django.http.multipartparser import MultiPartParserError
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from bibliotheque import historique
+from bibliotheque import historique, textes
 from comptes.reseau import adresse_ip
 from importation import indications, services
 
@@ -231,7 +230,7 @@ def _recevoir(request, envoi):
     if len(dossier) > LONGUEUR_DOSSIER:
         raise _Refus(f"« dossier » a au plus {LONGUEUR_DOSSIER} caractères : donnez seulement le nom du dossier.", 422)
     try:
-        valeurs = json.loads(texte) if texte else None
+        valeurs = textes.lire_json(texte) if texte else None
     except ValueError:
         raise _Refus('« indications » n\'est pas du JSON lisible (exemple : {"titre": "Africa", "pupitre": "1"}).', 422) from None
     try:

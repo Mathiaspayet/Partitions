@@ -17,7 +17,7 @@ services.completer_proposition()) :
 """
 import uuid as uuid_module
 
-from bibliotheque import instruments, normalisation
+from bibliotheque import instruments, normalisation, textes
 from bibliotheque.models import Cle, Ensemble, Oeuvre, Partie, Transposition
 
 from . import proposition as rapprochement
@@ -59,6 +59,7 @@ def verifier(valeurs):
         return {}
     if not isinstance(valeurs, dict):
         raise IndicationRefusee(f"Les indications sont un objet JSON avec, au choix : {', '.join(CHAMPS)}.")
+    valeurs = textes.sans_demi_caracteres(valeurs)
     inconnues = sorted(str(champ) for champ in valeurs if champ not in CHAMPS)
     if inconnues:
         raise IndicationRefusee(f"Indication inconnue : {', '.join(inconnues)}. Possibles : {', '.join(CHAMPS)}.")

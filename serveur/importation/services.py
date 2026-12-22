@@ -47,7 +47,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from bibliotheque import fichiers, historique, normalisation
+from bibliotheque import fichiers, historique, normalisation, textes
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -1262,6 +1262,7 @@ def verifier_proposition(proposition, nb_pages):
     """
     if not isinstance(proposition, dict):
         raise PropositionInvalide("La proposition reçue n'est pas lisible : rechargez la page, puis recommencez.")
+    proposition = textes.sans_demi_caracteres(proposition)
     nb_pages = int(nb_pages or 0)
     oeuvres = proposition.get("oeuvres")
     segments = proposition.get("segments")

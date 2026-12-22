@@ -10,13 +10,14 @@ Chaque requête doit porter un jeton obtenu par la connexion OAuth (oauth.py) : 
 (mcp_outils.py) agissent alors au nom de la personne qui a autorisé Claude. /mcp est exempté du
 contrôle CSRF : il n'accepte que ce jeton, jamais la session du navigateur.
 """
-import json
 import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+
+from bibliotheque import textes
 
 from . import mcp_outils, oauth
 
@@ -183,8 +184,8 @@ def point_mcp(request):
     if len(request.body) > TAILLE_MAX_REQUETE:
         return _json(_erreur(None, -32600, "Requête trop grosse."), 413)
     try:
-        message = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        message = textes.lire_json(request.body)
+    except ValueError:
         return _json(_erreur(None, -32700, "JSON illisible."), 400)
 
     if isinstance(message, list):  # lot de messages (version 2025-03-26)

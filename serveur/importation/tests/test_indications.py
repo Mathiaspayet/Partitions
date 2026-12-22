@@ -57,6 +57,18 @@ class VerifierTests(TestCase):
             indications.verifier({"instrument": "Theremin"})
         self.assertIn("lister_instruments", str(refus.exception))
 
+    def test_un_demi_caractere_est_retire(self):
+        """Un texte coupé au milieu d'un emoji ne s'écrit pas en UTF-8 : gardé, il rendrait la page Import illisible."""
+        propres = indications.verifier({"titre": "Africa \ud83c", "compositeur": "\udfb5 Toto", "arrangeur": "\ud800"})
+        self.assertEqual(propres, {"titre": "Africa", "compositeur": "Toto"})
+        self.assertEqual(indications.verifier({"titre": "Africa \U0001f3b5"}), {"titre": "Africa \U0001f3b5"})  # un emoji entier reste
+        with self.assertRaises(indications.IndicationRefusee) as refus:
+            indications.verifier({"instrument": "Theremin \ud83c"})
+        str(refus.exception).encode()
+        with self.assertRaises(indications.IndicationRefusee) as refus:
+            indications.verifier({"\ud83c": "x"})
+        str(refus.exception).encode()
+
     def test_autres_refus(self):
         cas = [
             ("ce texte", "objet"),

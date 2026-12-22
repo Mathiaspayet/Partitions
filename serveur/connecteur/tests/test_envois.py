@@ -19,7 +19,17 @@ from bibliotheque.models import Historique, Partie, Tache
 from bibliotheque.tests.outils import creer_compte, creer_ensemble
 from importation import services
 from importation.models import Import
-from importation.tests.test_services_outils import ImportsDEssai, heic, jpeg, pdf_partie
+from importation.tests.test_services_outils import (
+    ImportsDEssai,
+    analyse_ecrite,
+    heic,
+    jpeg,
+    oeuvre_proposee,
+    pdf_partie,
+    proposition,
+    reconnaissance_simulee,
+    segment_propose,
+)
 
 from connecteur import envois
 from connecteur.models import Envoi, EssaiEnvoi, JetonOAuth
@@ -145,6 +155,7 @@ class DeposerTests(BaseEnvois):
             ({"contenu": b"", "nom": "vide.pdf"}, 415, "ni un PDF"),
             ({"indications": "pas du json"}, 422, "JSON"),
             ({"indications": '["liste"]'}, 422, "objet"),
+            ({"indications": "[" * 200_000}, 422, "JSON"),
             ({"indications": '{"instrument": "Theremin"}'}, 422, "lister_instruments"),
             ({"indications": '{"tempo": "120"}'}, 422, "tempo"),
             ({"dossier": "x" * 300}, 422, "200"),
@@ -163,6 +174,23 @@ class DeposerTests(BaseEnvois):
         self.assertFalse(Import.objects.exists())
         envoi = Envoi.objects.get()
         self.assertEqual((envoi.nombre_recus, envoi.taille_recue), (0, 0))
+
+    def test_un_texte_coupe_au_milieu_d_un_emoji_ne_bloque_pas_la_page_import(self):
+        reponse = self.envoyer(self.secret(), indications='{"titre": "Africa \\ud83c", "compositeur": "Toto"}')
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        imp = Import.objects.get()
+        services.traiter_arrivee(imp)
+        imp.refresh_from_db()
+        illisible = oeuvre_proposee(titre="AFRICA SAX ALTO 1", compositeur="", confiance={"titre": 0.4})
+        with reconnaissance_simulee(analyse_ecrite(1), proposition(oeuvres=[illisible], segments=[segment_propose(0, 0)])):
+            services.analyser(imp)
+        imp.refresh_from_db()
+        self.assertEqual(imp.proposition["oeuvres"][0]["titre"], "Africa")
+        self.client.force_login(self.compte)
+        for nom, arguments in (("liste", []), ("sections", []), ("verifier", [imp.uuid])):
+            self.assertEqual(self.client.get(reverse(f"importation:{nom}", args=arguments)).status_code, 200)
+        for nom, arguments in (("lister_imports", {}), ("voir_import", {"uuid": str(imp.uuid)}), ("etat_bibliotheque", {})):
+            self.assertFalse(self.outil(nom, **arguments)["isError"])
 
     def test_un_nom_de_fichier_n_est_jamais_un_chemin(self):
         secret = self.secret()
