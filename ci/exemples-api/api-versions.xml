@@ -1,0 +1,341 @@
+<?xml version='1.0' encoding='utf-8'?>
+<api version="4">
+ <sdk id="30" shortname="R-ext" name="R Extensions" reference="android/os/Build$VERSION_CODES$R" />
+ <sdk id="31" shortname="S-ext" name="S Extensions" reference="android/os/Build$VERSION_CODES$S" />
+ <sdk id="33" shortname="T-ext" name="T Extensions" reference="android/os/Build$VERSION_CODES$TIRAMISU" />
+ <sdk id="34" shortname="U-ext" name="U Extensions" reference="android/os/Build$VERSION_CODES$UPSIDE_DOWN_CAKE" />
+ <sdk id="35" shortname="V-ext" name="V Extensions" reference="android/os/Build$VERSION_CODES$VANILLA_ICE_CREAM" />
+ <sdk id="36" shortname="B-ext" name="B Extensions" reference="android/os/Build$VERSION_CODES$BAKLAVA" />
+ <sdk id="37" shortname="C-ext" name="C Extensions" reference="android/os/Build$VERSION_CODES$CINNAMON_BUN" />
+ <sdk id="1000000" shortname="AD_SERVICES-ext" name="Ad Services Extensions" reference="android/os/ext/SdkExtensions$AD_SERVICES" />
+ <class name="android/app/Activity" since="1">
+  <extends name="android/view/ContextThemeWrapper" />
+  <implements name="android/content/ComponentCallbacks" removed="14" />
+  <implements name="android/content/ComponentCallbacks2" since="14" />
+  <implements name="android/view/KeyEvent$Callback" />
+  <implements name="android/view/LayoutInflater$Factory" removed="11" />
+  <implements name="android/view/LayoutInflater$Factory2" since="11" />
+  <implements name="android/view/View$OnCreateContextMenuListener" />
+  <implements name="android/view/Window$Callback" />
+  <method name="&lt;init&gt;()V" />
+  <method name="getTitle()Ljava/lang/CharSequence;" />
+  <method name="onCreate(Landroid/os/Bundle;)V" />
+  <method name="onCreate(Landroid/os/Bundle;Landroid/os/PersistableBundle;)V" since="21" />
+  <method name="setTitle(I)V" />
+  <method name="setTitle(Ljava/lang/CharSequence;)V" />
+ </class>
+ <class name="android/content/ComponentCallbacks" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="android/content/ComponentCallbacks2" since="14">
+  <extends name="java/lang/Object" />
+  <implements name="android/content/ComponentCallbacks" />
+ </class>
+ <class name="android/content/Context" since="1">
+  <extends name="java/lang/Object" />
+  <method name="&lt;init&gt;()V" />
+  <method name="getAttributionTag()Ljava/lang/String;" since="30" />
+  <method name="getOpPackageName()Ljava/lang/String;" since="29" />
+ </class>
+ <class name="android/content/ContextWrapper" since="1">
+  <extends name="android/content/Context" />
+  <method name="&lt;init&gt;(Landroid/content/Context;)V" />
+ </class>
+ <class name="android/os/BaseBundle" since="21">
+  <extends name="java/lang/Object" />
+  <method name="remove(Ljava/lang/String;)V" />
+ </class>
+ <class name="android/os/Build$VERSION" since="1">
+  <extends name="java/lang/Object" />
+  <method name="&lt;init&gt;()V" />
+  <field name="SDK_INT" since="4" />
+ </class>
+ <class name="android/os/Bundle" since="1">
+  <extends name="android/os/BaseBundle" since="21" />
+  <extends name="java/lang/Object" removed="21" />
+  <implements name="android/os/Parcelable" />
+  <implements name="java/lang/Cloneable" />
+  <method name="&lt;init&gt;()V" />
+  <method name="&lt;init&gt;(I)V" />
+  <method name="&lt;init&gt;(Landroid/os/Bundle;)V" />
+  <method name="&lt;init&gt;(Landroid/os/PersistableBundle;)V" since="21" />
+  <method name="&lt;init&gt;(Ljava/lang/ClassLoader;)V" />
+  <method name="getSerializable(Ljava/lang/String;)Ljava/io/Serializable;" deprecated="33" />
+  <method name="getSerializable(Ljava/lang/String;Ljava/lang/Class;)Ljava/io/Serializable;" since="33" />
+  <method name="remove(Ljava/lang/String;)V" />
+ </class>
+ <class name="android/os/Parcelable" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="android/os/Process" since="1">
+  <extends name="java/lang/Object" />
+  <method name="&lt;init&gt;()V" />
+  <method name="myPid()I" />
+ </class>
+ <class name="android/view/ContextThemeWrapper" since="1">
+  <extends name="android/content/ContextWrapper" />
+  <method name="&lt;init&gt;()V" />
+  <method name="&lt;init&gt;(Landroid/content/Context;I)V" />
+  <method name="&lt;init&gt;(Landroid/content/Context;Landroid/content/res/Resources$Theme;)V" since="23" />
+ </class>
+ <class name="android/view/KeyEvent$Callback" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="android/view/LayoutInflater$Factory" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="android/view/LayoutInflater$Factory2" since="11">
+  <extends name="java/lang/Object" />
+  <implements name="android/view/LayoutInflater$Factory" />
+ </class>
+ <class name="android/view/View$OnCreateContextMenuListener" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="android/view/Window$Callback" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/io/Serializable" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/Appendable" since="1">
+  <extends name="java/lang/Object" />
+  <method name="append(C)Ljava/lang/Appendable;" />
+  <method name="append(Ljava/lang/CharSequence;)Ljava/lang/Appendable;" />
+  <method name="append(Ljava/lang/CharSequence;II)Ljava/lang/Appendable;" />
+ </class>
+ <class name="java/lang/CharSequence" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/Character" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/Comparable" />
+  <method name="&lt;init&gt;(C)V" deprecated="34" />
+  <method name="charCount(I)I" />
+  <method name="codePointAt(Ljava/lang/CharSequence;I)I" />
+  <method name="codePointAt([CI)I" />
+  <method name="codePointAt([CII)I" />
+  <method name="codePointBefore(Ljava/lang/CharSequence;I)I" />
+  <method name="codePointBefore([CI)I" />
+  <method name="codePointBefore([CII)I" />
+  <method name="isWhitespace(C)Z" />
+  <method name="isWhitespace(I)Z" />
+  <method name="toString(C)Ljava/lang/String;" />
+  <method name="toString(I)Ljava/lang/String;" since="35" />
+  <method name="valueOf(C)Ljava/lang/Character;" />
+ </class>
+ <class name="java/lang/Class" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/invoke/TypeDescriptor$OfField" since="34" />
+  <implements name="java/lang/reflect/AnnotatedElement" />
+  <implements name="java/lang/reflect/GenericDeclaration" />
+  <implements name="java/lang/reflect/Type" />
+ </class>
+ <class name="java/lang/Cloneable" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/Comparable" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/Iterable" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/Object" since="1">
+  <method name="&lt;init&gt;()V" />
+  <method name="toString()Ljava/lang/String;" />
+ </class>
+ <class name="java/lang/String" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/CharSequence" />
+  <implements name="java/lang/Comparable" />
+  <method name="&lt;init&gt;()V" />
+  <method name="&lt;init&gt;(Ljava/lang/String;)V" />
+  <method name="&lt;init&gt;(Ljava/lang/StringBuffer;)V" />
+  <method name="&lt;init&gt;(Ljava/lang/StringBuilder;)V" />
+  <method name="&lt;init&gt;([B)V" />
+  <method name="&lt;init&gt;([BI)V" deprecated="15" />
+  <method name="&lt;init&gt;([BII)V" />
+  <method name="&lt;init&gt;([BIII)V" deprecated="15" />
+  <method name="&lt;init&gt;([BIILjava/lang/String;)V" />
+  <method name="&lt;init&gt;([BIILjava/nio/charset/Charset;)V" since="9" />
+  <method name="&lt;init&gt;([BLjava/lang/String;)V" />
+  <method name="&lt;init&gt;([BLjava/nio/charset/Charset;)V" since="9" />
+  <method name="&lt;init&gt;([C)V" />
+  <method name="&lt;init&gt;([CII)V" />
+  <method name="&lt;init&gt;([III)V" />
+  <method name="codePointAt(I)I" />
+  <method name="codePointBefore(I)I" />
+  <method name="substring(I)Ljava/lang/String;" />
+  <method name="substring(II)Ljava/lang/String;" />
+  <method name="valueOf(C)Ljava/lang/String;" />
+  <method name="valueOf(D)Ljava/lang/String;" />
+  <method name="valueOf(F)Ljava/lang/String;" />
+  <method name="valueOf(I)Ljava/lang/String;" />
+  <method name="valueOf(J)Ljava/lang/String;" />
+  <method name="valueOf(Ljava/lang/Object;)Ljava/lang/String;" />
+  <method name="valueOf(Z)Ljava/lang/String;" />
+  <method name="valueOf([C)Ljava/lang/String;" />
+  <method name="valueOf([CII)Ljava/lang/String;" />
+ </class>
+ <class name="java/lang/StringBuilder" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/Appendable" />
+  <implements name="java/lang/CharSequence" />
+  <implements name="java/lang/Comparable" since="34" />
+  <method name="&lt;init&gt;()V" />
+  <method name="&lt;init&gt;(I)V" />
+  <method name="&lt;init&gt;(Ljava/lang/CharSequence;)V" />
+  <method name="&lt;init&gt;(Ljava/lang/String;)V" />
+  <method name="append(C)Ljava/lang/StringBuilder;" />
+  <method name="append(D)Ljava/lang/StringBuilder;" />
+  <method name="append(F)Ljava/lang/StringBuilder;" />
+  <method name="append(I)Ljava/lang/StringBuilder;" />
+  <method name="append(J)Ljava/lang/StringBuilder;" />
+  <method name="append(Ljava/lang/CharSequence;)Ljava/lang/StringBuilder;" />
+  <method name="append(Ljava/lang/CharSequence;II)Ljava/lang/StringBuilder;" />
+  <method name="append(Ljava/lang/Object;)Ljava/lang/StringBuilder;" />
+  <method name="append(Ljava/lang/String;)Ljava/lang/StringBuilder;" />
+  <method name="append(Ljava/lang/StringBuffer;)Ljava/lang/StringBuilder;" />
+  <method name="append(Z)Ljava/lang/StringBuilder;" />
+  <method name="append([C)Ljava/lang/StringBuilder;" />
+  <method name="append([CII)Ljava/lang/StringBuilder;" />
+  <method name="codePointAt(I)I" />
+  <method name="codePointBefore(I)I" />
+  <method name="substring(I)Ljava/lang/String;" />
+  <method name="substring(II)Ljava/lang/String;" />
+ </class>
+ <class name="java/lang/invoke/TypeDescriptor" since="34">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/invoke/TypeDescriptor$OfField" since="34">
+  <extends name="java/lang/Object" />
+  <implements name="java/lang/invoke/TypeDescriptor" />
+ </class>
+ <class name="java/lang/reflect/AnnotatedElement" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/lang/reflect/GenericDeclaration" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/lang/reflect/AnnotatedElement" since="26" />
+ </class>
+ <class name="java/lang/reflect/Type" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/time/Instant" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/Comparable" />
+  <implements name="java/time/temporal/Temporal" />
+  <implements name="java/time/temporal/TemporalAdjuster" />
+  <method name="atZone(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;" />
+  <method name="now()Ljava/time/Instant;" />
+  <method name="now(Ljava/time/Clock;)Ljava/time/Instant;" />
+ </class>
+ <class name="java/time/LocalDate" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/time/chrono/ChronoLocalDate" />
+  <implements name="java/time/temporal/Temporal" />
+  <implements name="java/time/temporal/TemporalAdjuster" />
+  <method name="now()Ljava/time/LocalDate;" />
+  <method name="now(Ljava/time/Clock;)Ljava/time/LocalDate;" />
+  <method name="now(Ljava/time/ZoneId;)Ljava/time/LocalDate;" />
+  <method name="ofInstant(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/LocalDate;" since="34" />
+ </class>
+ <class name="java/time/ZoneId" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <method name="systemDefault()Ljava/time/ZoneId;" />
+ </class>
+ <class name="java/time/ZonedDateTime" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/time/chrono/ChronoZonedDateTime" />
+  <implements name="java/time/temporal/Temporal" />
+  <method name="now()Ljava/time/ZonedDateTime;" />
+  <method name="now(Ljava/time/Clock;)Ljava/time/ZonedDateTime;" />
+  <method name="now(Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;" />
+  <method name="ofInstant(Ljava/time/Instant;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;" />
+  <method name="ofInstant(Ljava/time/LocalDateTime;Ljava/time/ZoneOffset;Ljava/time/ZoneId;)Ljava/time/ZonedDateTime;" />
+  <method name="toLocalDate()Ljava/time/LocalDate;" />
+ </class>
+ <class name="java/time/chrono/ChronoLocalDate" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/lang/Comparable" />
+  <implements name="java/time/temporal/Temporal" />
+  <implements name="java/time/temporal/TemporalAdjuster" />
+ </class>
+ <class name="java/time/chrono/ChronoZonedDateTime" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/lang/Comparable" />
+  <implements name="java/time/temporal/Temporal" />
+  <method name="toLocalDate()Ljava/time/chrono/ChronoLocalDate;" />
+ </class>
+ <class name="java/time/temporal/Temporal" since="26">
+  <extends name="java/lang/Object" />
+  <implements name="java/time/temporal/TemporalAccessor" />
+ </class>
+ <class name="java/time/temporal/TemporalAccessor" since="26">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/time/temporal/TemporalAdjuster" since="26">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/util/AbstractCollection" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/util/Collection" />
+  <method name="&lt;init&gt;()V" />
+ </class>
+ <class name="java/util/AbstractList" since="1">
+  <extends name="java/util/AbstractCollection" />
+  <implements name="java/util/List" />
+  <method name="&lt;init&gt;()V" />
+ </class>
+ <class name="java/util/ArrayList" since="1">
+  <extends name="java/util/AbstractList" />
+  <implements name="java/io/Serializable" />
+  <implements name="java/lang/Cloneable" />
+  <implements name="java/util/RandomAccess" />
+  <method name="&lt;init&gt;()V" />
+  <method name="&lt;init&gt;(I)V" />
+  <method name="&lt;init&gt;(Ljava/util/Collection;)V" />
+ </class>
+ <class name="java/util/Collection" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/lang/Iterable" />
+  <method name="add(Ljava/lang/Object;)Z" />
+  <method name="remove(Ljava/lang/Object;)Z" />
+ </class>
+ <class name="java/util/Collections" since="1">
+  <extends name="java/lang/Object" />
+  <method name="min(Ljava/util/Collection;)Ljava/lang/Object;" />
+  <method name="min(Ljava/util/Collection;Ljava/util/Comparator;)Ljava/lang/Object;" />
+  <method name="unmodifiableList(Ljava/util/List;)Ljava/util/List;" />
+ </class>
+ <class name="java/util/List" since="1">
+  <extends name="java/lang/Object" />
+  <implements name="java/util/Collection" />
+  <implements name="java/util/SequencedCollection" since="35" />
+  <method name="add(ILjava/lang/Object;)V" />
+  <method name="remove(I)Ljava/lang/Object;" />
+ </class>
+ <class name="java/util/Objects" since="19">
+  <extends name="java/lang/Object" />
+  <method name="requireNonNull(Ljava/lang/Object;)Ljava/lang/Object;" />
+  <method name="requireNonNull(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;" />
+  <method name="requireNonNull(Ljava/lang/Object;Ljava/util/function/Supplier;)Ljava/lang/Object;" since="24" />
+  <method name="toString(Ljava/lang/Object;)Ljava/lang/String;" />
+  <method name="toString(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/String;" />
+ </class>
+ <class name="java/util/RandomAccess" since="1">
+  <extends name="java/lang/Object" />
+ </class>
+ <class name="java/util/SequencedCollection" since="35">
+  <extends name="java/lang/Object" />
+  <implements name="java/util/Collection" />
+  <method name="removeFirst()Ljava/lang/Object;" />
+ </class>
+</api>

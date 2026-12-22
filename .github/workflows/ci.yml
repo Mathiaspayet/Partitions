@@ -246,6 +246,14 @@ jobs:
             apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
           fi
           python3 ci/controler_apk.py "$apk" android/app/build/outputs/mapping/release/mapping.txt .
+      # L'appli est compilée avec les fonctions du dernier Android et de Java 21 ; une fonction absente d'Android 9
+      # passe tous les tests (JVM, émulateur récent) et ferme l'appli sur les tablettes plus anciennes.
+      - name: Contrôle de l'APK publié (fonctions absentes des anciens Android)
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          apk=apk/partitions.apk
+          [ "$SIGNATURE" = "publication" ] || apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          python3 ci/controler_api_android.py "$apk" android/app/build/outputs/mapping/release/mapping.txt
       - name: Contrôle du certificat de signature
         if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
         run: |
