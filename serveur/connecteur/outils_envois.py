@@ -7,6 +7,7 @@ personne : aucun de ces outils ne valide rien.
 Chargé par connecteur/mcp_outils.py, qui tient la liste des outils.
 """
 from django.conf import settings
+from django.db import transaction
 
 from bibliotheque import historique
 from importation import indications
@@ -35,7 +36,7 @@ ENSEMBLE = {**TEXTE, "description": "Formation (nom ou uuid) au répertoire de l
     "indications}. « lien » : le lien de partage d'un FICHIER (https://drive.google.com/file/d/…) ; le lien d'un dossier "
     "est refusé, c'est à toi de lister son contenu. « nom » : le nom du fichier. « dossier » : le nom de son sous-dossier, "
     "le même pour toutes les parties d'un morceau. " + DESCRIPTION_INDICATIONS + " Le même lien redemandé ne donne pas "
-    "un second import ; un lien refusé est retenté.",
+    "un second import ; un lien refusé, ou dont l'import est en erreur, est retenté.",
     {
         "fichiers": {
             "type": "array",
@@ -61,6 +62,29 @@ def importer_liens(utilisateur, fichiers, ensemble=None):
     if len(fichiers) > liens.LIENS_MAX:
         raise ErreurOutil(f"Au plus {liens.LIENS_MAX} fichiers par appel : rappeler l'outil pour les suivants.")
     formation = _ensemble(ensemble) if ensemble else None
+    with transaction.atomic():  # une panne en cours de liste n'en laisse pas la moitié
+        reponses, nouveaux = _demander(fichiers, formation, utilisateur)
+        if nouveaux:
+            historique.tracer(
+                "importer_liens",
+                None,
+                par=utilisateur,
+                via=VIA,
+                resume=f"{nouveaux} fichier{'s' if nouveaux > 1 else ''} de Google Drive à télécharger dans Import, à la demande de Claude.",
+            )
+    refuses = sum(1 for reponse in reponses if reponse["etat"] == "refuse")
+    return {
+        "fait": f"{nouveaux} fichier(s) à télécharger" + (f", {refuses} refusé(s)" if refuses else "") + ". Rien n'est encore rangé.",
+        "fichiers": reponses,
+        "suite": (
+            "Suivre avec lister_liens jusqu'à ce que plus rien ne soit en attente, puis lister_imports et voir_import : "
+            "vérifier, montrer à la personne, et ne valider qu'après son accord."
+        ),
+    }
+
+
+def _demander(fichiers, formation, utilisateur):
+    """La réponse pour chaque fichier (un refus n'arrête pas les autres), et le nombre de nouvelles demandes."""
     reponses, vus, nouveaux = [], set(), 0
     for numero, demande in enumerate(fichiers, start=1):
         ligne = {"numero": numero, "nom": demande.get("nom") if isinstance(demande.get("nom"), str) else None}
@@ -74,24 +98,11 @@ def importer_liens(utilisateur, fichiers, ensemble=None):
             continue
         lien, nouveau = liens.demander(identifiant, cle, utilisateur=utilisateur, **valeurs)
         nouveaux += nouveau
-        reponses.append({**ligne, **_etat(lien), **({} if nouveau else {"deja_demande": True})})
-    if nouveaux:
-        historique.tracer(
-            "importer_liens",
-            None,
-            par=utilisateur,
-            via=VIA,
-            resume=f"{nouveaux} fichier{'s' if nouveaux > 1 else ''} de Google Drive à télécharger dans Import, à la demande de Claude.",
+        remarque = None if nouveau else liens.trop_tard(lien, **valeurs)
+        reponses.append(
+            {**ligne, **_etat(lien), **({} if nouveau else {"deja_demande": True}), **({"remarque": remarque} if remarque else {})}
         )
-    refuses = sum(1 for reponse in reponses if reponse["etat"] == "refuse")
-    return {
-        "fait": f"{nouveaux} fichier(s) à télécharger" + (f", {refuses} refusé(s)" if refuses else "") + ". Rien n'est encore rangé.",
-        "fichiers": reponses,
-        "suite": (
-            "Suivre avec lister_liens jusqu'à ce que plus rien ne soit en attente, puis lister_imports et voir_import : "
-            "vérifier, montrer à la personne, et ne valider qu'après son accord."
-        ),
-    }
+    return reponses, nouveaux
 
 
 def _lire_demande(demande, formation):

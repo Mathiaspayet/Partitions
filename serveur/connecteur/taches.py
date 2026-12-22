@@ -22,4 +22,4 @@ def importer_lien(tache):
 def importer_lien_plante(tache, definitif):
     lien = _lien_de(tache)
     if lien is not None:
-        liens.telechargement_plante(lien, definitif)
+        liens.telechargement_plante(lien, definitif, nouvel_essai=tache.pas_avant)

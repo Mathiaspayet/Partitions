@@ -876,6 +876,7 @@ def description_doublon(doublon, *, remis=False):
     return (
         f"Ce fichier a déjà été reçu le {quand} (import « {nom_affiche(autre)} ») : "
         "il n'a pas été importé une seconde fois."
+        + (" Cet import est en erreur : ouvrez-le pour savoir pourquoi." if autre.etat == Import.Etat.ERREUR else "")
     )
 
 

@@ -3,7 +3,8 @@ Les liens Google Drive demandés par Claude (outil importer_liens, architecture 
 suite, téléchargés un par un par le worker (tâche « importer_lien »), puis reçus comme n'importe quel envoi.
 
   - Le même fichier redemandé retrouve sa ligne (LienDrive, unique par identifiant Google) : en attente,
-    il n'est pas redemandé deux fois ; reçu, il ne donne pas un second import ; refusé, il est retenté.
+    il n'est pas redemandé deux fois ; reçu, il ne donne pas un second import ; refusé, ou reçu mais dont
+    l'import est en erreur, il est retenté (le fichier a pu être remplacé chez Google depuis).
   - Un échec passager (réseau, Google indisponible, limite de téléchargement) est retenté après les
     attentes ATTENTES, puis refusé avec la raison. La tâche suivante porte sa date (Tache.pas_avant) :
     rien ne se perd quand le NAS s'éteint, elle repart à l'allumage.
@@ -35,6 +36,9 @@ LIENS_MAX = 50  # par appel de l'outil
 # Attente avant chaque nouvel essai après un échec passager : 5 essais en tout.
 ATTENTES = (timedelta(minutes=1), timedelta(minutes=10), timedelta(hours=1), timedelta(hours=6))
 REFUS_MONTRES = timedelta(days=7)  # sur la page Import ; lister_liens les garde 30 jours
+# Ce que le worker écrit. Jamais le reste (nom, dossier, indications) : demander() a pu le changer pendant
+# le téléchargement, et un enregistrement complet remettrait les anciennes valeurs.
+CHAMPS_ETAT = ["etat", "message", "essais", "prochain_essai", "fini_le", "import_recu"]
 MESSAGE_COMPTE = "Le compte qui a demandé ce fichier est désactivé : rien n'a été téléchargé."
 
 
@@ -67,8 +71,32 @@ def demander(identifiant, cle, *, utilisateur, nom="", dossier="", indications=N
     return lien, True
 
 
+def trop_tard(lien, *, nom="", dossier="", indications=None):
+    """
+    Ce qui est redonné pour un fichier déjà reçu, et qui ne changera donc rien à son import : la remarque à
+    faire à Claude, ou None. Sans elle, une indication corrigée serait perdue en silence.
+    """
+    if lien.etat != LienDrive.Etat.RECU:
+        return None
+    redonnes = (("le nom", nom, lien.nom), ("le dossier", dossier, lien.dossier), ("les indications", indications, lien.indications))
+    changes = [libelle for libelle, donne, garde in redonnes if donne and donne != garde]
+    if not changes:
+        return None
+    liste = " et ".join(filter(None, [", ".join(changes[:-1]), changes[-1]]))
+    return (
+        f"Ce fichier est déjà reçu : {liste} de cette demande n'y changent rien. S'il attend sa vérification, corriger son "
+        "import avec voir_import puis corriger_import."
+    )
+
+
 def _encore_la(imp):
-    """Faux quand l'import a été écarté, ou ses parties effacées depuis : le fichier peut être redemandé (§4.2)."""
+    """
+    Faux quand le fichier peut être redemandé (§4.2) : import écarté, parties effacées depuis, ou import en
+    erreur (illisible, protégé... : son propriétaire l'a peut-être remplacé ; un contenu identique ne donnera
+    pas un second import).
+    """
+    if imp is not None and imp.etat == Import.Etat.ERREUR:
+        return False
     if imp is None or not imp.originaux:
         return imp is not None and imp.etat != Import.Etat.ECARTE
     return services.doublon_par_empreintes([original.get("sha256") for original in imp.originaux]) is not None
@@ -94,6 +122,8 @@ def telecharger(lien):
             )
         with open(temporaire, "rb") as fichier:
             empreinte = hashlib.file_digest(fichier, "sha256").hexdigest()
+        # Claude a pu redonner le nom, le dossier ou les indications pendant le téléchargement.
+        lien.refresh_from_db(fields=["nom", "dossier", "indications"])
         resultat = reception.recevoir(
             temporaire,
             lien.nom or recu["nom"] or "Fichier Google Drive",
@@ -114,14 +144,16 @@ def telecharger(lien):
     finally:
         if temporaire.exists():
             fichiers.supprimer_technique(temporaire)
-    lien.nom = lien.nom or recu["nom"][:300]
+    if not lien.nom and recu["nom"]:
+        lien.nom = recu["nom"][:300]
+        lien.save(update_fields=["nom"])
     return _finir(lien, LienDrive.Etat.RECU, "" if resultat.etat == "recu" else resultat.message, resultat.imp)
 
 
 def _finir(lien, etat, message, imp=None):
     lien.etat, lien.message, lien.import_recu = etat, message, imp
     lien.prochain_essai, lien.fini_le = None, timezone.now()
-    lien.save()
+    lien.save(update_fields=CHAMPS_ETAT)
     return {"etat": etat, **({"message": message} if message else {}), **({"import": str(imp.uuid)} if imp else {})}
 
 
@@ -138,16 +170,26 @@ def _plus_tard(lien, message):
     with transaction.atomic():
         lien.message = message
         lien.prochain_essai = timezone.now() + ATTENTES[lien.essais - 1]
-        lien.save()
+        lien.save(update_fields=CHAMPS_ETAT)
         tache = planifier(TYPE_TACHE, {"lien": str(lien.uuid)}, priorite=services.PRIORITE_RECEPTION)
         tache.pas_avant = lien.prochain_essai
         tache.save(update_fields=["pas_avant"])
     return {"etat": lien.etat, "message": message, "nouvel_essai": lien.prochain_essai.isoformat()}
 
 
-def telechargement_plante(lien, definitif):
-    """Le worker est tombé pendant ce téléchargement (§10.1) : après trois fois, le lien est refusé."""
-    if lien.etat == LienDrive.Etat.ATTENTE and definitif:
+def telechargement_plante(lien, definitif, nouvel_essai=None):
+    """
+    Le worker est tombé pendant ce téléchargement (§10.1). Sa tâche est réessayée plus tard, à l'heure
+    « nouvel_essai » : le lien la montre, comme après un échec passager. Au 4e arrêt (exploitation.execution),
+    la tâche est abandonnée (« definitif ») et le lien refusé.
+    """
+    if lien.etat != LienDrive.Etat.ATTENTE:
+        return
+    if not definitif:
+        lien.message = "Le service d'import s'est arrêté pendant le téléchargement de ce fichier : il sera réessayé."
+        lien.prochain_essai = nouvel_essai
+        lien.save(update_fields=["message", "prochain_essai"])
+    else:
         _finir(
             lien,
             LienDrive.Etat.REFUSE,

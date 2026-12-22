@@ -17,7 +17,7 @@ from bibliotheque.tests.outils import creer_compte, creer_ensemble
 from exploitation import execution
 from importation import services
 from importation.models import Import
-from importation.tests.test_services_outils import ImportsDEssai, pdf_partie
+from importation.tests.test_services_outils import ImportsDEssai, pdf_partie, pdf_protege
 
 from connecteur import drive, liens
 from connecteur.models import LienDrive
@@ -144,6 +144,90 @@ class ImporterLiensTests(BaseLiens):
         self.worker()
         self.assertEqual(Import.objects.exclude(etat=Import.Etat.ECARTE).count(), 1)
 
+    def test_un_import_en_erreur_est_retelecharge(self):
+        """Le propriétaire a remplacé le fichier chez Google : le même lien doit pouvoir repartir."""
+        self.en_ligne(1, pdf_protege())
+        self.outil("importer_liens", fichiers=[{"lien": lien(1)}])
+        self.worker()
+        abime = Import.objects.get()
+        services.traiter_arrivee(abime)
+        abime.refresh_from_db()
+        self.assertEqual(abime.etat, Import.Etat.ERREUR)
+        # Rien n'a changé chez Google : pas de second import, et l'état dit que le premier est en erreur.
+        self.outil("importer_liens", fichiers=[{"lien": lien(1)}])
+        self.worker()
+        [suivi] = self.outil("lister_liens")["fichiers"]
+        self.assertEqual((suivi["etat"], suivi["import"]), ("recu", {"uuid": str(abime.uuid), "etat": "erreur"}))
+        self.assertEqual(Import.objects.count(), 1)
+        # Une version lisible : elle entre.
+        self.en_ligne(1, pdf_partie(1))
+        self.assertNotIn("deja_demande", self.outil("importer_liens", fichiers=[{"lien": lien(1)}])["fichiers"][0])
+        self.worker()
+        nouveau = LienDrive.objects.get().import_recu
+        self.assertNotEqual(nouveau.pk, abime.pk)
+        services.traiter_arrivee(nouveau)
+        nouveau.refresh_from_db()
+        self.assertEqual(nouveau.etat, Import.Etat.ANALYSE)
+
+    def test_ce_qui_est_redonne_pendant_le_telechargement_compte(self):
+        self.en_ligne(1)
+        self.outil("importer_liens", fichiers=[{"lien": lien(1)}])
+        vrai = drive.telecharger
+
+        def telecharger(*arguments, **options):
+            encore = self.outil(
+                "importer_liens",
+                fichiers=[{"lien": lien(1), "nom": "AFRICA-FLUTE.pdf", "dossier": "123-AFRICA", "indications": {"instrument": "Flûte"}}],
+            )
+            self.assertTrue(encore["fichiers"][0]["deja_demande"])
+            return vrai(*arguments, **options)
+
+        with mock.patch.object(drive, "telecharger", side_effect=telecharger):
+            self.worker()
+        imp = Import.objects.get()
+        self.assertEqual(imp.nom_origine, "123-AFRICA/AFRICA-FLUTE.pdf")
+        self.assertEqual(imp.indications["valeurs"], {"instrument": "Flûte"})
+        suivi = LienDrive.objects.get()
+        self.assertEqual((suivi.etat, suivi.nom, suivi.dossier), ("recu", "AFRICA-FLUTE.pdf", "123-AFRICA"))
+
+    def test_ce_qui_est_redonne_pendant_un_essai_rate_compte_aussi(self):
+        self.google.fichiers[f"{ID}1"] = self.google.reponse(b"", statut=503)
+        self.outil("importer_liens", fichiers=[{"lien": lien(1)}])
+        vrai = drive.telecharger
+
+        def telecharger(*arguments, **options):
+            self.outil("importer_liens", fichiers=[{"lien": lien(1), "nom": "AFRICA-FLUTE.pdf"}])
+            return vrai(*arguments, **options)
+
+        with mock.patch.object(drive, "telecharger", side_effect=telecharger):
+            self.worker()
+        suivi = LienDrive.objects.get()
+        self.assertEqual((suivi.etat, suivi.essais, suivi.nom), ("en_attente", 1, "AFRICA-FLUTE.pdf"))
+
+    def test_ce_qui_est_redonne_apres_la_reception_est_dit_trop_tard(self):
+        self.en_ligne(1)
+        premiere = {"lien": lien(1), "nom": "AFRICA-FLUTE.pdf", "indications": {"titre": "Africa"}}
+        self.outil("importer_liens", fichiers=[premiere])
+        self.worker()
+        self.assertNotIn("remarque", self.outil("importer_liens", fichiers=[premiere])["fichiers"][0])
+        self.assertNotIn("remarque", self.outil("importer_liens", fichiers=[{"lien": lien(1)}])["fichiers"][0])
+        [encore] = self.outil("importer_liens", fichiers=[{**premiere, "indications": {"titre": "Rosanna"}, "dossier": "7-ROSANNA"}])["fichiers"]
+        self.assertIn("le dossier et les indications", encore["remarque"])
+        self.assertNotIn("nom", encore["remarque"])
+        self.assertIn("corriger_import", encore["remarque"])
+        self.assertEqual(Import.objects.get().indications["valeurs"], {"titre": "Africa"})
+
+    def test_une_panne_en_cours_de_liste_n_en_laisse_pas_la_moitie(self):
+        """« Erreur interne » veut dire que rien n'a été demandé : Claude peut tout redonner."""
+        vrai = liens.demander
+        with (
+            mock.patch.object(liens, "demander", side_effect=[mock.DEFAULT, OSError("panne")], wraps=vrai),
+            self.assertLogs("connecteur.mcp_outils", "ERROR"),
+        ):
+            self.assertIn("Erreur interne", self.erreur("importer_liens", fichiers=[{"lien": lien(1)}, {"lien": lien(2)}]))
+        self.assertFalse(LienDrive.objects.exists())
+        self.assertFalse(Tache.objects.exists())
+
     def test_le_meme_contenu_par_un_autre_lien(self):
         contenu = pdf_partie(1)
         self.en_ligne(1, contenu)
@@ -233,9 +317,19 @@ class EchecsTests(BaseLiens):
     def test_un_fichier_qui_fait_tomber_le_worker_est_refuse_au_bout_de_quatre_fois(self):
         self.en_ligne(1)
         self.outil("importer_liens", fichiers=[{"lien": lien(1)}])
-        for _ in range(4):
+        for essai in range(1, 5):
             Tache.objects.filter(type="importer_lien").update(etat=Tache.Etat.EN_COURS)
             execution.remettre_interrompues(plantage=True)
+            if essai == 4:
+                break
+            # L'attente réelle est montrée, comme pour un échec passager : à Claude et sur la page Import.
+            suivi = self.suivi()
+            self.assertEqual((suivi.etat, suivi.prochain_essai), ("en_attente", Tache.objects.get().pas_avant))
+            self.assertGreater(suivi.prochain_essai, timezone.now())
+            vu = self.outil("lister_liens")["fichiers"][0]
+            self.assertIn("s'est arrêté", vu["message"])
+            self.assertIn("nouvel_essai", vu)
+            self.assertFalse(liens.pour_la_page_import()["bientot"])
         self.assertEqual(self.suivi().etat, "refuse")
         self.assertIn("s'arrêter", self.suivi().message)
 
