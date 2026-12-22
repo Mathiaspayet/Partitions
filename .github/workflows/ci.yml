@@ -246,6 +246,27 @@ jobs:
           else
             echo "::warning::android/certificat-attendu.txt manque : ajoutez-y l'empreinte SHA-256 du certificat (voir docs/installation-nas.md)."
           fi
+      # Hors main, l'APK livré reste celui de debug. Mais si les secrets sont là, la clé de publication est
+      # essayée ici sur une copie jetable (jamais livrée) : un secret mal recopié (fichier, alias, mots de
+      # passe) ou une empreinte d'une autre clé se voit avant la fusion dans main, pas après.
+      - name: Essai de la clé de publication (hors main)
+        if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'debug' && env.ANDROID_KEYSTORE_FICHIER != ''
+        run: |
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          essai="$RUNNER_TEMP/essai-cle.apk"
+          if ! "$apksigner" sign --ks "$ANDROID_KEYSTORE_FICHIER" --ks-key-alias "$ANDROID_CLE_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_MDP --key-pass env:ANDROID_CLE_MDP --out "$essai" apk/partitions.apk; then
+            echo "::error::La clé de publication ne permet pas de signer : vérifiez les secrets ANDROID_KEYSTORE_B64, ANDROID_KEYSTORE_MDP, ANDROID_CLE_ALIAS et ANDROID_CLE_MDP (docs/installation-nas.md, étape 1c)."
+            exit 1
+          fi
+          "$apksigner" verify --print-certs "$essai" > "$RUNNER_TEMP/certificat.txt"
+          rm -f "$essai" "$essai.idsig"
+          cat "$RUNNER_TEMP/certificat.txt"
+          if [ -f android/certificat-attendu.txt ]; then
+            python3 ci/empreinte_attendue.py android/certificat-attendu.txt "$RUNNER_TEMP/certificat.txt"
+          else
+            echo "::warning::android/certificat-attendu.txt manque : l'empreinte de la clé n'est pas contrôlée."
+          fi
       - name: version.json
         if: steps.presence.outputs.present == 'oui'
         run: |

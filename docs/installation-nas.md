@@ -141,6 +141,10 @@ Cette empreinte (non secrète) permet à GitHub de vérifier, à chaque version,
 signée par **votre** clé. À faire juste après la fusion : le dossier `android` n'existe dans `main`
 qu'à partir de là.
 
+> **Déjà fait ?** Si vous avez donné l'empreinte à Claude avant la fusion, le fichier
+> `android/certificat-attendu.txt` est déjà dans `main` : vérifiez-le sur github.com (onglet **Code**,
+> dossier `android`), puis passez à 2c.
+
 1. Dans le terminal (rouvrez-le si besoin, puis tapez `cd ~/Documents`) :
 
    ```
