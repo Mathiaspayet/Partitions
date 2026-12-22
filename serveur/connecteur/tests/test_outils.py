@@ -394,6 +394,44 @@ class ImportsTests(BibliothequeDEssai, TestCase):
         self.assertEqual(self.outil("lister_imports", etat="erreur")["total"], 0)
         self.assertIn("valeurs permises", self.erreur("lister_imports", etat="perdu"))
 
+    def imports_nombreux(self):
+        """52 imports à vérifier déposés il y a une semaine, puis 1 scanné hier (CC-02)."""
+        il_y_a_une_semaine = timezone.now() - datetime.timedelta(days=7)
+        contenu = pdf_partie(2)
+        for numero in range(52):
+            imp = self.import_a_verifier(contenu, nom=f"Archive {numero:02d}.pdf")
+            imp.cree_le = il_y_a_une_semaine + datetime.timedelta(minutes=numero)
+            imp.save(update_fields=["cree_le"])
+        hier = timezone.localdate() - datetime.timedelta(days=1)
+        scan = self.import_a_verifier(contenu, nom="Scan d'hier.pdf")
+        scan.cree_le = timezone.make_aware(datetime.datetime.combine(hier, datetime.time(15, 0)))
+        scan.save(update_fields=["cree_le"])
+        return scan, hier
+
+    def test_imports_d_hier_avec_plus_de_50_en_attente(self):
+        scan, hier = self.imports_nombreux()
+        # Sans paramètre : les 50 plus anciens (une file d'attente), et la remarque dit comment voir la suite.
+        liste = self.outil("lister_imports")
+        self.assertEqual((liste["total"], len(liste["imports"])), (53, 50))
+        self.assertNotIn(str(scan.uuid), [i["uuid"] for i in liste["imports"]])
+        self.assertIn("decalage=50", liste["remarque"])
+        self.assertIn("depuis=", liste["remarque"])
+        # « Range les partitions importées hier » : depuis=<hier> donne exactement celui d'hier.
+        hier_seulement = self.outil("lister_imports", depuis=hier.isoformat())
+        self.assertEqual([i["uuid"] for i in hier_seulement["imports"]], [str(scan.uuid)])
+        self.assertEqual(hier_seulement["total"], 1)
+        self.assertNotIn("remarque", hier_seulement)
+        # decalage=50 : les 3 suivants, dont celui d'hier en dernier.
+        suite = self.outil("lister_imports", decalage=50)
+        self.assertEqual(len(suite["imports"]), 3)
+        self.assertEqual(suite["imports"][-1]["uuid"], str(scan.uuid))
+        self.assertEqual(suite["total"], 53)
+        self.assertNotIn("remarque", suite)
+        # Valeurs refusées, avec un message clair.
+        self.assertIn("decalage", self.erreur("lister_imports", decalage=-1))
+        self.assertIn("AAAA-MM-JJ", self.erreur("lister_imports", depuis="hier"))
+        self.assertIn("Aucun import", self.outil("lister_imports", decalage=60)["remarque"])
+
     def test_voir_import(self):
         imp = self.import_a_verifier(analyse=analyse_douteuse())
         detail = self.outil("voir_import", uuid=str(imp.uuid))

@@ -921,13 +921,22 @@ ETATS_IMPORT = ["recu", "analyse", "a_verifier", "valide", "ecarte", "erreur", "
     "Lister les imports",
     "Les fichiers reçus à ranger. Sans « etat » : ceux à vérifier, en cours et en erreur. « etat » : "
     "a_verifier, en_cours (reçu ou en analyse), erreur, valide (les plus récents), ecarte. Pour chaque import "
-    "à vérifier : œuvres et parties proposées, confiance la plus basse et « sur » (validable d'un coup).",
-    {"etat": {**TEXTE, "enum": ETATS_IMPORT}},
+    "à vérifier : œuvres et parties proposées, confiance la plus basse et « sur » (validable d'un coup). "
+    f"{IMPORTS_LISTES_MAX} au plus par appel, du plus ancien au plus récent (une file d'attente ; valide et "
+    "ecarte : du plus récent au plus ancien) : « depuis » (AAAA-MM-JJ) pour ceux reçus ce jour-là ou après "
+    "(« les partitions importées hier »), « decalage » pour voir la suite.",
+    {
+        "etat": {**TEXTE, "enum": ETATS_IMPORT},
+        "depuis": {**DATE, "description": "Seulement les imports reçus ce jour-là ou après (AAAA-MM-JJ)."},
+        "decalage": {**ENTIER, "description": f"Nombre d'imports à sauter (défaut 0) : {IMPORTS_LISTES_MAX} pour la page suivante."},
+    },
     lecture_seule=True,
 )
-def lister_imports(utilisateur, etat=None):
+def lister_imports(utilisateur, etat=None, depuis=None, decalage=0):
     from importation.models import Import
 
+    if decalage < 0:
+        raise ErreurOutil("« decalage » est un nombre positif ou nul (0 pour commencer au début).")
     imports = Import.objects.select_related("utilisateur__profil", "doublon_de")
     if etat is None:
         imports = imports.filter(etat__in=[Import.Etat.A_VERIFIER, Import.Etat.RECU, Import.Etat.ANALYSE, Import.Etat.ERREUR])
@@ -935,14 +944,24 @@ def lister_imports(utilisateur, etat=None):
         imports = imports.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE])
     else:
         imports = imports.filter(etat=etat)
-    ordre = ("-cree_le", "-id") if etat in ("valide", "ecarte") else ("cree_le", "id")
+    if depuis is not None:
+        imports = imports.filter(cree_le__gte=_date_debut(depuis, "depuis"))
+    recents_d_abord = etat in ("valide", "ecarte")
+    ordre = ("-cree_le", "-id") if recents_d_abord else ("cree_le", "id")
     total = imports.count()
-    liste = [lectures.resume_import(imp) for imp in imports.order_by(*ordre)[:IMPORTS_LISTES_MAX]]
+    liste = [lectures.resume_import(imp) for imp in imports.order_by(*ordre)[decalage : decalage + IMPORTS_LISTES_MAX]]
     resultat = {"total": total, "imports": liste}
-    if total > IMPORTS_LISTES_MAX:
-        resultat["remarque"] = f"Seuls les {IMPORTS_LISTES_MAX} premiers sont listés."
+    if decalage + len(liste) < total:
+        sens = "du plus récent au plus ancien" if recents_d_abord else "du plus ancien au plus récent"
+        debut = f"Seuls les {len(liste)} premiers" if not decalage else f"Seuls les n° {decalage + 1} à {decalage + len(liste)}"
+        resultat["remarque"] = (
+            f"{debut} ({sens}) sont listés sur {total} : decalage={decalage + len(liste)} pour les suivants"
+            + ("." if recents_d_abord else ", ou depuis=AAAA-MM-JJ pour les plus récents.")
+        )
     if not total:
-        resultat["remarque"] = "Aucun import dans cet état."
+        resultat["remarque"] = "Aucun import dans cet état" + (" depuis cette date." if depuis else ".")
+    elif not liste:
+        resultat["remarque"] = f"Aucun import à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
 
 
