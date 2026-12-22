@@ -308,6 +308,14 @@ fun ContenuEtatSynchro(donnees: DonneesEtatSynchro, confirmation: ConfirmationEt
                             modifier = Modifier.testTag("etat:synchroniser"),
                             actif = d.appairee && !d.enScene && !d.progression.enCours,
                         )
+                        // En scène, le bouton est grisé : dire pourquoi, et comment en sortir.
+                        if (d.enScene) {
+                            Text(
+                                stringResource(R.string.etat_scene_pas_de_synchro),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("etat:scene"),
+                            )
+                        }
                     }
 
                     // 2. Ce qui attend d'être envoyé

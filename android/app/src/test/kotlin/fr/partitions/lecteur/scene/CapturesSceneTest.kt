@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,9 +22,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.tournepage.PageFactice
+import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.noyau.tournepage.ActionPedale
 import fr.partitions.noyau.tournepage.ReglagesPedale
@@ -133,6 +136,21 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
         capture.compose.onNodeWithTag("entrer-scene").assertDoesNotExist()
         capture.compose.onNodeWithTag("proposer-scene").assertDoesNotExist()
         capture.compose.onNodeWithTag("quitter-scene").assertExists()
+    }
+
+    /** Relancée en pleine scène : la bibliothèque montre le repère « Mode scène » et sa sortie. */
+    @Test
+    fun bibliothequeEnScene() {
+        preparer(pedaleDebranchee = false)
+        DonneesEssai.remplir(conteneur)
+        runBlocking { conteneur.etatScene.entrer() }
+        avecConteneur { EcranBibliotheque(NavigateurInerte) }
+        capture.compose.waitUntil(10_000) {
+            capture.compose.onAllNodes(hasText("Marche de Radetzky", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        capture.compose.onNodeWithTag("repere-scene").assertExists()
+        capture.compose.onNodeWithTag("quitter-scene").assertExists()
+        capture.photographier("scene-bibliotheque")
     }
 
     @Test

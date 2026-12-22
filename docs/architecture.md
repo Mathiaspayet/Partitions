@@ -2537,6 +2537,12 @@ des contrats font foi pour les cas limites résumés ici).
   même en scène, sans aucune fenêtre.
 - `GardienScene` : en scène, aucun Toast, Snackbar ni dialogue ; les erreurs vont au journal. Aucune
   synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
+- Hors du lecteur, la scène se voit et se quitte : on peut s'y retrouver en pleine scène (relance de
+  l'appli dans les 6 h, « Revenir » depuis une partie illisible). La bibliothèque, les setlists et la
+  setlist affichent alors en haut le repère `RepereScene` (« Mode scène », ni synchronisation ni message)
+  avec la même icône « Quitter la scène » (appui de 2 s) ; l'écran Synchronisation écrit sous son bouton
+  grisé pourquoi il l'est et comment sortir de scène (`etat:scene`). Les réglages restent ouverts en
+  scène ; ceux qui ouvriraient une fenêtre d'Android y sont désactivés.
 - Écran toujours allumé dès qu'une partition est ouverte, en répétition comme en scène.
 - Ouvrir une setlist de type `concert` datée du jour propose d'entrer en mode scène.
 

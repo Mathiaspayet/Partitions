@@ -1,7 +1,8 @@
 # Régler la tablette
 
 Les réglages de l'appli sont propres à chaque tablette. Ouvrez **Réglages** depuis la bibliothèque
-de l'appli (jamais pendant un concert : ils ne s'ouvrent pas en mode scène).
+de l'appli. En mode scène, les réglages qui ouvriraient une fenêtre d'Android sont désactivés : réglez
+la tablette avant le concert.
 
 ## Affichage
 

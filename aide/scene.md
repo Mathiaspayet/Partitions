@@ -29,6 +29,11 @@ Sinon, touchez la partition pour afficher la barre du lecteur, puis **Scène**.
 Appuyez **2 secondes** sur la petite icône **Quitter la scène**. Un simple toucher ne suffit pas :
 c'est voulu, pour ne jamais sortir par erreur. La synchronisation reprend ensuite.
 
+Si l'appli s'est fermée pendant le concert (tablette éteinte, batterie vide), elle se rouvre dans la
+scène pendant 6 heures. La bibliothèque affiche alors en haut **Mode scène**, avec la même icône
+**Quitter la scène** : maintenez-la 2 secondes pour revenir à la normale. Tant que la scène continue,
+la tablette ne se synchronise pas.
+
 ## Les options
 
 Dans **Réglages**, puis **Mode scène** :
