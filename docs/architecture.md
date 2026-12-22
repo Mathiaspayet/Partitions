@@ -315,6 +315,13 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   que le document est ouvert, si bien que la mémoire d'un gros scan grandissait avec le nombre de
   pages. Mesures : photo de 12 Mpx (72 ppp) 1 613 Mo → 221 Mo ; photo de 24 Mpx 1 937 Mo → 231 Mo ;
   scan de 160 pages (290 Mo) 767 Mo → 506 Mo, pour 8 % de temps en plus.
+- **Mémoire de la validation et de la réception** : `extraire_pages()` (validation, et
+  `_copiable_par_pypdf` à la réception) passe à pypdf un **fichier ouvert**, lu à la demande, jamais un
+  chemin : avec un chemin, pypdf copie tout le fichier en mémoire, et cette copie ne part qu'au passage
+  du ramasse-miettes cyclique, une fois par partie. Un lecteur par appel (jamais partagé entre parties).
+  Mesures sur un scan de 160 pages (234 Mo) : validation en 40 parties 3 047 Mo → 169 Mo ; 6 scans
+  déposés ensemble dans « À importer » 1 423 Mo → 91 Mo. Test : `test_memoire_validation` (ramasse-miettes
+  coupé, la mémoire tenue après 10 extractions reste sous 2 fois la taille du fichier).
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
@@ -1855,7 +1862,9 @@ connecteur et le worker n'écrivent que par elles.
     autres tâches passent. La fonction `@apres_plantage(type)` du gestionnaire est alors appelée
     (`definitif` vrai au dernier échec), car son propre `except` n'a jamais tourné : pour
     `analyser_import`, l'import passe « en erreur » avec un message qui dit quoi faire (sinon il
-    resterait « en analyse »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
+    resterait « en analyse ») ; pour `valider_import`, l'import reste « à vérifier » mais porte un
+    message (« … trop gros pour la mémoire du NAS. Elle sera réessayée » ; au dernier essai : « Coupez le
+    PDF en plusieurs fichiers plus petits… ; vous pouvez écarter cet import »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
     tâches coupées, fichier du dépôt mis de côté) : la page État le signale dans son bandeau pendant 24 h,
     puis dans la carte du worker jusqu'au démarrage suivant.
 - Toujours au démarrage : `importation.services.reprendre_receptions_interrompues()` planifie la

@@ -558,6 +558,14 @@ def mettre_en_erreur(imp, message, *, via=None):
         )
 
 
+def noter_message(imp, message):
+    """Écrit un message sur l'import sans changer son état (validation qui a fait tomber le worker)."""
+    with transaction.atomic():
+        imp.refresh_from_db()
+        imp.message = message
+        imp.save(update_fields=["message"])
+
+
 def verifier_lisible(chemin):
     """
     Ouvre le fichier une fois (PDF par pypdfium2, photo par Pillow) et renvoie son nombre de pages.
@@ -1587,20 +1595,27 @@ def extraire_pages(chemin_pdf, debut, fin):
     Les pages debut..fin (incluses, 0 = première) d'un PDF, copiées sans ré-encodage par pypdf (§3.5),
     chaque page ne gardant dans /Resources que les images et polices qu'elle utilise. Le PDF source
     n'est jamais ouvert en écriture (les réductions se font en mémoire). Renvoie les octets du PDF.
+
+    Mémoire (SFI-01, le worker est limité à 1,5 Go) : pypdf reçoit un fichier OUVERT, qu'il lit à la
+    demande, jamais un chemin (avec un chemin, il copie tout le fichier en mémoire, et cette copie ne part
+    qu'au passage du ramasse-miettes cyclique : un scan de 234 Mo en 40 parties montait à 3 Go). Le
+    fichier reste ouvert jusqu'à l'écriture, qui relit les flux des pages. Un lecteur par appel (jamais
+    partagé entre parties : _reduire_ressources modifie en mémoire les pages qu'il copie).
     """
     from pypdf import PdfReader, PdfWriter
 
-    lecteur = PdfReader(str(chemin_pdf))
-    ecrivain = PdfWriter()
-    for index in range(debut, fin + 1):
-        page = lecteur.pages[index]
-        try:
-            _reduire_ressources(page, lecteur)
-        except Exception:  # noqa: BLE001 - flux de contenu illisible : la page garde toutes ses ressources
-            logger.warning("Ressources de la page %s de %s non réduites", index, chemin_pdf, exc_info=True)
-        ecrivain.add_page(page)
-    tampon = io.BytesIO()
-    ecrivain.write(tampon)
+    with open(chemin_pdf, "rb") as flux:
+        lecteur = PdfReader(flux)
+        ecrivain = PdfWriter()
+        for index in range(debut, fin + 1):
+            page = lecteur.pages[index]
+            try:
+                _reduire_ressources(page, lecteur)
+            except Exception:  # noqa: BLE001 - flux de contenu illisible : la page garde toutes ses ressources
+                logger.warning("Ressources de la page %s de %s non réduites", index, chemin_pdf, exc_info=True)
+            ecrivain.add_page(page)
+        tampon = io.BytesIO()
+        ecrivain.write(tampon)
     return tampon.getvalue()
 
 
