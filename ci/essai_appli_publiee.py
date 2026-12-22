@@ -585,6 +585,10 @@ class Serveur:
         """
         return self.journal.read_text("utf-8", "replace").count('"GET /api/v1/application HTTP')
 
+    def demandes_recues(self) -> int:
+        """Tout ce que le NAS a reçu : zéro veut dire que le réseau de l'émulateur ne passe pas."""
+        return len(re.findall(r'"[A-Z]+ /\S* HTTP/', self.journal.read_text("utf-8", "replace")))
+
     def erreurs_du_serveur(self) -> list[str]:
         lignes = self.journal.read_text("utf-8", "replace").splitlines()
         return [ligne for ligne in lignes if re.search(r'" 5\d\d \d+$|^Traceback', ligne)]
@@ -894,10 +898,33 @@ class Parcours:
         t, appli = self.t, self.appli
         self.adb.coquille(f"am start -a android.intent.action.VIEW -d '{self.serveur.lien}' {PAQUET}", obligatoire=True, delai=60)
         appli.attendre("l'adresse du NAS pré-remplie par le lien", montre(self.serveur.adresse))
-        appli.toucher_texte(t("appairage_relier"), montre(t("premierlancement_deja_relie")), "« Cette tablette est reliée au NAS »", 45)
+        relier = (t("appairage_relier"), montre(t("premierlancement_deja_relie")), "« Cette tablette est reliée au NAS »", 45)
+        try:
+            appli.toucher_texte(*relier)
+        except Plantage:
+            raise
+        except Echec:
+            if self.serveur.demandes_recues():
+                raise
+            self.relancer_le_wifi()
+            try:
+                appli.toucher_texte(*relier)
+            except Plantage:
+                raise
+            except Echec as e:
+                raise Echec(f"{e} ; le NAS n'a reçu aucune demande de l'émulateur, même après avoir relancé son Wi-Fi") from e
         tablettes = self.serveur.lire("SELECT nom FROM synchro_appareil")
         if len(tablettes) != 1:
             raise Echec(f"le NAS connaît {len(tablettes)} tablette(s) au lieu d'une")
+
+    def relancer_le_wifi(self) -> None:
+        """
+        Il arrive que le Wi-Fi simulé démarre sans rien laisser passer : l'appli dit, à raison, que le NAS ne
+        répond pas. Une seule relance, et seulement si le NAS n'a rien reçu : un défaut de l'appli reste un échec.
+        """
+        essai = self.adb.coquille(f"ping -c 2 -W 2 {HOTE_VU_DE_L_EMULATEUR}").strip().splitlines()
+        dire(f"::warning::Le NAS n'a reçu aucune demande : Wi-Fi de l'émulateur relancé (ping : {essai[-1] if essai else 'aucune réponse'})")
+        self.adb.coquille("svc wifi disable; sleep 3; svc wifi enable")
 
     def choisir_reglages(self) -> None:
         t, appli = self.t, self.appli

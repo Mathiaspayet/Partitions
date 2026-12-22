@@ -3162,7 +3162,9 @@ des contrats font foi pour les cas limites résumés ici).
   l'écran par `uiautomator dump` et agit par `input`.
   - Chaque attente est une condition avec un délai ; un toucher resté sans effet pendant 8 s est refait, où
     que soit alors le bouton ; la fenêtre d'erreur d'une autre appli de l'émulateur (« System UI isn't
-    responding ») est écartée ; un adb qui ne répond pas n'est pas pris pour une appli arrêtée. Après
+    responding ») est écartée ; un adb qui ne répond pas n'est pas pris pour une appli arrêtée ; si le
+    serveur n'a reçu aucune demande à la liaison, le Wi-Fi de l'émulateur est relancé une fois, avec un
+    avertissement (vu une fois : l'émulateur démarre sans réseau). Après
     chaque étape : le processus vit, et logcat ne contient ni plantage, ni ANR, ni exception de compactage venue de l'appli (`ClassNotFoundException`, `NoSuchMethodError`,
     `SerializationException`…, y compris sous le nom que R8 lui a donné, lu dans `mapping.txt`). Seules
     sont tolérées, et affichées, les classes d'Android absentes de l'appareil (liste fermée). Les erreurs
