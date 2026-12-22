@@ -27,8 +27,9 @@ elle la bonne.
   orange, puis importez la partie ou choisissez-en une sur la fiche du morceau.
 - **Tâche en erreur** : ouvrez **Réglages**, puis **État du serveur**, et cliquez sur **Relancer**.
 - **Fichier manquant ou altéré** : un fichier a été déplacé ou abîmé sur le NAS. Un fichier
-  simplement déplacé dans le dossier des partitions (même depuis un Mac) est retrouvé tout seul à la
-  vérification suivante, puis remis à sa place. Un PDF de la bibliothèque glissé par erreur dans
+  simplement déplacé dans le dossier des partitions (même depuis un Mac), ou dont un autre PDF a pris
+  le nom (après la restauration d'une sauvegarde), est retrouvé tout seul à la vérification suivante,
+  puis remis à sa place. Un PDF de la bibliothèque glissé par erreur dans
   **À importer** est remis à sa place tout de suite. Sinon, remettez-le à sa place, ou remplacez la
   partie depuis la fiche du morceau.
 - **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
@@ -65,10 +66,10 @@ beaucoup de partitions ont été supprimées d'un coup sur le site.
 
 Les changements pas encore envoyés partent d'abord au NAS : ils ne sont jamais retirés.
 
-## Le lecteur web dit « Reconnectez-vous »
+## Le lecteur web dit « Votre session a expiré »
 
-Votre session a expiré. Cliquez sur **Se reconnecter**, puis revenez au lecteur : les annotations
-pas encore envoyées partent toutes seules.
+Cliquez sur **Se reconnecter**, dans le bandeau en bas de la page : une fois votre mot de passe tapé,
+le lecteur revient et les annotations pas encore envoyées partent toutes seules.
 
 ## Un import reste « En cours » longtemps
 

@@ -95,7 +95,7 @@ test.describe("pages web", () => {
     await refus;
     const message = page.locator(".messages .message.error");
     await expect(message).toContainText("Pendant que la page était ouverte, cette setlist a changé ailleurs");
-    await expect(message).toContainText("rechargez la page, puis refaites le déplacement");
+    await expect(message).toContainText("La liste à jour est maintenant affichée : refaites le déplacement");
     // La liste du NAS (avec la pause ajoutée ailleurs) revient à l'écran sans recharger.
     await expect(page.locator("#elements li[data-uuid]")).toHaveCount(avant.length + 1);
     await page.reload();

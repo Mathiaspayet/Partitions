@@ -5,14 +5,15 @@ récupère pendant la synchronisation : vous n'avez rien à télécharger vous-m
 
 ## Installer une mise à jour
 
-1. Quand une nouvelle version est prête, un bandeau **Mise à jour disponible** apparaît dans la
-   bibliothèque de l'appli. Il n'apparaît jamais pendant la lecture ni en mode scène.
-2. Touchez le bandeau quand vous avez un moment, à la maison.
+1. Quand une nouvelle version est prête, un bandeau « Mise à jour disponible » apparaît dans la
+   bibliothèque de l'appli. Il n'apparaît jamais pendant la lecture ni en mode scène. Touchez **Voir**
+   quand vous avez un moment, à la maison.
+2. Touchez **Installer la mise à jour**.
 3. L'appli envoie d'abord au NAS tout ce qui n'est pas encore parti (annotations, setlists). Si
    l'envoi échoue, elle n'installe rien et dit pourquoi : réessayez une fois le NAS joignable.
 4. La première fois, Android demande d'autoriser Partitions à installer des applis : touchez
    **Paramètres**, activez **Autoriser cette source**, puis revenez.
-5. Touchez **Installer** et attendez quelques secondes. L'appli redémarre.
+5. Dans la fenêtre d'Android, touchez **Installer** et attendez quelques secondes. L'appli redémarre.
 
 Vos partitions, vos annotations et vos réglages restent en place.
 

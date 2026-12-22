@@ -161,10 +161,11 @@ def setlist(request, uuid):
     return render(request, "web/setlists/detail.html", _contexte(request, objet))
 
 
-# Architecture §8.3 : la liste affichée n'est plus celle du NAS (tablette, Claude, autre page).
+# Architecture §8.3 : la liste affichée n'est plus celle du NAS (tablette, Claude, autre page). Pour un
+# déplacement, setlist.js remet aussitôt la liste à jour à l'écran : rien à recharger.
 PAGE_PERIMEE_ORDRE = (
     "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "
-    "rechargez la page, puis refaites le déplacement."
+    "votre déplacement n'est pas enregistré. La liste à jour est maintenant affichée : refaites le déplacement."
 )
 PAGE_PERIMEE = (
     "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "

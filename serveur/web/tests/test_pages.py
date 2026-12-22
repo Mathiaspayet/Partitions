@@ -370,7 +370,7 @@ class SetlistsTests(Base):
         adresse = reverse("web:setlist", args=[setlist.uuid])
         reponse = self.client.post(adresse, {"action": "ordre", "ordre": '["e1"]'}, HTTP_HX_REQUEST="true")
         self.assertEqual(reponse.status_code, 400)
-        self.assertIn("rechargez la page, puis refaites le déplacement", reponse.json()["message"])
+        self.assertIn("La liste à jour est maintenant affichée : refaites le déplacement", reponse.json()["message"])
         reponse = self.client.post(adresse, {"action": "ordre", "ordre": '["e1"]'}, follow=True)
         self.assertContains(reponse, "cette setlist a changé ailleurs")
         setlist.refresh_from_db()
@@ -408,7 +408,7 @@ class SetlistsTests(Base):
         )
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("Pendant que la page était ouverte, cette setlist a changé ailleurs", reponse.json()["message"])
-        self.assertIn("rechargez la page, puis refaites le déplacement", reponse.json()["message"])
+        self.assertIn("La liste à jour est maintenant affichée : refaites le déplacement", reponse.json()["message"])
         setlist.refresh_from_db()
         self.assertEqual([e["cle"] for e in setlist.elements], ["e3", "e1", "e2"], "l'ordre de la tablette est gardé")
         self.assertEqual(setlist.revision, revision)
@@ -424,7 +424,7 @@ class SetlistsTests(Base):
                 donnees["avant"] = avant
             reponse = self.client.post(adresse, donnees, HTTP_HX_REQUEST="true")
             self.assertEqual(reponse.status_code, 400)
-            self.assertIn("rechargez la page", reponse.json()["message"])
+            self.assertIn("votre déplacement n'est pas enregistré", reponse.json()["message"])
         setlist.refresh_from_db()
         self.assertEqual([e["cle"] for e in setlist.elements], ["e1", "e2", "e3"])
 

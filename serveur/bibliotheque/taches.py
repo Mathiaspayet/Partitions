@@ -137,8 +137,8 @@ def planifier_rangement(raison):
     « renommer_fichiers ». Une seule tâche en attente suffit : elle range tout ce qui n'est pas à sa
     place, et 30 corrections de Claude ne font pas 30 passages sur toute la bibliothèque. Une tâche déjà
     EN COURS ne compte pas : elle a pu passer ce fichier avant la correction. Appelée par la page web,
-    par le connecteur Claude, par la validation d'un import (nouvelle version, compositeur complété) ;
-    peut l'être dans une transaction. Renvoie la tâche créée, ou None si une attendait déjà.
+    par le connecteur Claude, par la validation d'un import (nouvelle version, compositeur complété), par
+    la corbeille vidée (ancienne version redevenue courante) ; peut l'être dans une transaction. Renvoie la tâche créée, ou None si une attendait déjà.
     """
     from .models import Tache
 

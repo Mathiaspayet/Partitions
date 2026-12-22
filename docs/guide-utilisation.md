@@ -760,8 +760,9 @@ arrivent sur les tablettes à leur synchronisation suivante.
 - Le lecteur web a besoin du NAS. Si le réseau coupe, seules les pages déjà affichées restent
   lisibles (le navigateur garde les quatre derniers morceaux ouverts). Une page qui n'a pas pu venir
   le dit et revient toute seule avec le réseau.
-- Des annotations faites pendant une coupure attendent dans le navigateur et partent dès le retour du
-  réseau : gardez la page ouverte jusqu'à ce que le bandeau qui les compte disparaisse.
+- Hors ligne, on lit mais on n'annote plus (« Hors ligne : lecture seule »). Une annotation faite juste
+  avant la coupure n'est pas perdue : elle attend dans le navigateur et part dès le retour du réseau ;
+  gardez la page ouverte jusqu'à ce que le bandeau qui les compte disparaisse.
 - À la maison, avec l'adresse en `http://`, l'iPad se verrouille au bout de quelques minutes, même au
   milieu d'un morceau. Avant de jouer : **Réglages** de l'iPad, **Luminosité et affichage**,
   **Verrouillage automatique**, **Jamais** (et remettez votre réglage après). Avec l'adresse en

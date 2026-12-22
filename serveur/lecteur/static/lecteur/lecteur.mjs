@@ -83,7 +83,9 @@ const etat = {
   outil: null,
   horsLigne: !navigator.onLine,
   session: "ok", // ok | expiree | csrf
-  enAttente: 0,
+  enAttente: 0, // toutes les modifications de la file
+  aDire: 0, // sans la position de lecture, que le bandeau ne compte pas
+  phraseHorsLigne: false, // la phrase entière, quelques secondes après la coupure
   generation: 0,
   pageEchouee: false, // une page de l'écran n'a pas pu être rendue (réaffichée au retour du réseau)
   lecture: config.lecture ? { ...config.lecture, serveur: config.lecture.derniere_position, envoyee: config.lecture.derniere_position } : null,
@@ -193,6 +195,14 @@ function texteErreur(code, repli = "") {
   return erreur.action ? `${erreur.message} ${erreur.action}` : erreur.message;
 }
 
+const PHRASE_HORS_LIGNE = "Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.";
+const DUREE_PHRASE_HORS_LIGNE_MS = 6000;
+
+/**
+ * Bandeau d'état, en bas à droite. Il peut rester affiché toute une soirée (NAS éteint à 20 h) : il est
+ * alors réduit à « Hors ligne » (WG-02), la phrase entière étant donnée à la coupure, puis dans le menu
+ * et l'infobulle. La position de lecture en attente ne compte pas (comme pour « Fermer »).
+ */
 function majBandeauEtat() {
   const bandeau = $("etat-envoi");
   const texte = $("etat-envoi-texte");
@@ -200,7 +210,7 @@ function majBandeauEtat() {
   lien.hidden = true;
   let message = "";
   let niveau = "info";
-  const attente = etat.enAttente;
+  const attente = etat.aDire;
   const pluriel = attente > 1 ? "s" : "";
   // Sans IndexedDB (navigation privée…), la file n'est qu'en mémoire : fermer la page la perdrait.
   const conseil = file.memoire ? " : gardez cette page ouverte jusqu'à leur envoi" : "";
@@ -214,16 +224,30 @@ function majBandeauEtat() {
     message = texteErreur("csrf_invalide");
     niveau = "erreur";
   } else if (etat.horsLigne) {
-    message = "Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.";
+    message = etat.phraseHorsLigne ? PHRASE_HORS_LIGNE : "Hors ligne";
     niveau = "attention";
   }
   if (enAttente) message = message ? `${message} · ${enAttente}` : enAttente;
   bandeau.hidden = !message;
   bandeau.dataset.niveau = niveau;
-  texte.textContent = message;
+  bandeau.title = etat.horsLigne ? PHRASE_HORS_LIGNE : "";
+  if (texte.textContent !== message) texte.textContent = message; // inchangé : rien à relire à voix haute
+  $("conseil-hors-ligne").textContent = PHRASE_HORS_LIGNE;
+  $("conseil-hors-ligne").hidden = !etat.horsLigne;
   document.body.dataset.horsLigne = etat.horsLigne ? "1" : "0";
-  document.body.dataset.enAttente = String(attente);
+  document.body.dataset.enAttente = String(etat.enAttente);
+  placerBandeauEtat();
   majOutils();
+}
+
+/** Le bandeau d'état se range au-dessus de « Ensuite : … » s'il devait en couper le texte. */
+function placerBandeauEtat() {
+  const bandeau = $("etat-envoi");
+  bandeau.style.removeProperty("--au-dessus-d-ensuite");
+  if (bandeau.hidden || $("ensuite").hidden) return;
+  const a = bandeau.getBoundingClientRect();
+  const b = $("ensuite").getBoundingClientRect();
+  if (a.left < b.right && b.left < a.right) bandeau.style.setProperty("--au-dessus-d-ensuite", `${Math.ceil(b.height) + 6}px`);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -231,11 +255,18 @@ function majBandeauEtat() {
 // ---------------------------------------------------------------------------------------------
 
 let minuterieSonde = null;
+let minuteriePhrase = null;
 
 function passerHorsLigne(vrai) {
   if (etat.horsLigne === vrai) return;
   etat.horsLigne = vrai;
+  clearTimeout(minuteriePhrase);
+  etat.phraseHorsLigne = vrai;
   if (vrai) {
+    minuteriePhrase = setTimeout(() => {
+      etat.phraseHorsLigne = false;
+      majBandeauEtat();
+    }, DUREE_PHRASE_HORS_LIGNE_MS);
     if (etat.outil) choisirOutil(null);
     clearInterval(minuterieSonde);
     minuterieSonde = setInterval(sonder, 15000);
@@ -422,10 +453,15 @@ let envoiDemande = false;
 let minuterieEnvoi = null;
 let delaiReessai = 5000;
 
-async function compterEnAttente() {
-  if (!moi) return;
-  etat.enAttente = (await file.lister(moi)).length;
+/** Compte la file ; la position de lecture part aussi, mais elle ne se dit pas. */
+function noterEnAttente(enregistrements) {
+  etat.enAttente = enregistrements.length;
+  etat.aDire = enregistrements.filter((e) => e.changement.type !== "lecture").length;
   majBandeauEtat();
+}
+
+async function compterEnAttente() {
+  if (moi) noterEnAttente(await file.lister(moi));
 }
 
 async function ajouterChangement(changement, partie = null) {
@@ -452,8 +488,7 @@ function envoyer() {
       do {
         envoiDemande = false;
         const enregistrements = await file.lister(moi);
-        etat.enAttente = enregistrements.length;
-        majBandeauEtat();
+        noterEnAttente(enregistrements);
         if (!enregistrements.length) break;
         let continuer = true;
         for (const paquet of lots(enregistrements.map((e) => changementAEnvoyer(e)))) {
@@ -535,7 +570,12 @@ function morceauxPartie(info) {
   ];
 }
 
-/** (Re)construit la navigation pour le mode et l'écran actuels, en gardant la position. */
+/**
+ * (Re)construit la navigation pour le mode et l'écran actuels. Mode changé dans le menu : on garde la
+ * position (règle commune, changerMode). Même mode, mais la scène ou les pages ont changé de taille
+ * (palette ouverte ou fermée, iPad tourné, page tournée) : on garde aussi l'endroit de la page, la vue
+ * demi-page et le « Retour » (WG-01).
+ */
 function reconstruire() {
   const mode = modeNavigation();
   let hauteur = null;
@@ -552,7 +592,9 @@ function reconstruire() {
     etat.setlist = new N.Setlist(etat.morceaux, mode, hauteur, pagesDef);
     return;
   }
-  etat.e = etat.setlist.changerMode(etat.e, mode, hauteur, pagesDef);
+  const actuel = etat.setlist.mode;
+  if (actuel.type === mode.type && actuel.avance === mode.avance) etat.e = etat.setlist.redimensionner(etat.e, hauteur, pagesDef);
+  else etat.e = etat.setlist.changerMode(etat.e, mode, hauteur, pagesDef);
   afficher();
 }
 
@@ -904,6 +946,7 @@ function majBandeaux(aff) {
   } else {
     ensuite.hidden = true;
   }
+  placerBandeauEtat();
   $("bouton-retour").hidden = !(etat.e && etat.e.retour);
   majSelecteur();
 }
@@ -994,20 +1037,42 @@ function antiRebond(cle) {
 
 /** Touches d'une pédale (ou d'un clavier qui joue le rôle de pédale) : inutiles à une liste fermée. */
 const TOUCHES_PEDALE = ["PageDown", "PageUp", " "];
+/** Autre réglage courant des pédales ; au clavier, ce sont aussi les touches d'une liste. */
+const FLECHES = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"];
+
+/** Les choix de la liste sont-ils déroulés ? (navigateur sans « :open » : on suppose que non) */
+function listeDeroulee(liste) {
+  try {
+    return liste.matches(":open");
+  } catch (_erreur) {
+    return false;
+  }
+}
+
+/**
+ * La touche tourne-t-elle la page alors qu'une liste a le focus ? Oui pour les touches de pédale. Oui
+ * aussi pour les flèches si la liste a été ouverte à la souris ou au doigt puis refermée : même choix
+ * repris, donc pas d'événement « change » pour rendre le focus (WG-03). Non si l'on est arrivé sur la
+ * liste au clavier (Tab), ou si ses choix sont encore déroulés : les flèches les parcourent.
+ */
+function pourLaPedale(liste, touche) {
+  if (TOUCHES_PEDALE.includes(touche)) return true;
+  return FLECHES.includes(touche) && Boolean(liste.dataset.pointeur) && !listeDeroulee(liste);
+}
 
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
   if (cible && cible.tagName === "SELECT") {
     // Le focus est resté sur « Affichage » ou « Thème » (constat WL-05) : Échap ferme le menu, et la
-    // pédale tourne la page au lieu de changer la liste. Les flèches gardent leur rôle dans la liste
-    // (navigation au clavier) ; après un choix à la souris ou au doigt, la liste rend le focus.
+    // pédale tourne la page au lieu de changer la liste. Au clavier (Tab), les flèches gardent leur
+    // rôle dans la liste ; après un choix à la souris ou au doigt, la liste rend le focus.
     if (evenement.key === "Escape") {
       evenement.preventDefault();
       cible.blur();
       basculerBarre(false);
       return;
     }
-    if (!TOUCHES_PEDALE.includes(evenement.key)) return;
+    if (!pourLaPedale(cible, evenement.key)) return;
     cible.blur();
   } else if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.isContentEditable)) return;
   if (cible && cible.closest && cible.closest("dialog[open]")) return; // sommaire ou autres parties ouverts
@@ -2004,6 +2069,7 @@ window.lecteurPartitions = {
   file,
   config,
   enAttente: async () => (moi ? (await file.lister(moi)).length : 0),
+  placerBandeauEtat,
 };
 
 demarrer();

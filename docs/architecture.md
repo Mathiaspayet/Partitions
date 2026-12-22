@@ -463,7 +463,9 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   restent (chemin sous `Corbeille/`) et ne comptent plus comme doublons ; un PDF déjà absent du disque
   est seulement marqué. Une ancienne version de partie encore active dont la version suivante est
   purgée n'est pas effacée : son `remplacee_par` passe à la version suivante encore là, sinon `null`
-  (elle redevient la version courante, avec ses annotations).
+  (elle redevient la version courante, avec ses annotations) ; dans ce cas, la même transaction planifie
+  le rangement (`planifier_rangement`, §10.1) : son PDF quitte « Anciennes versions/ » et reprend le nom
+  standard, au moment même où celui de la version purgée part dans `Corbeille/`.
 - Le conteneur `app` voit la bibliothèque en lecture seule : le bouton « Vider la corbeille » planifie
   la tâche `vider_corbeille` (`{"par": <pk du compte>, "lots": corbeille.lots_a_vider()}`), exécutée
   par le worker ; seuls les lots affichés au moment de la confirmation sont effacés.
@@ -555,12 +557,21 @@ PDF est écrit sous `Bibliothèque/` et `valider()` remet cette **même** ligne 
 l'état `ok` avec le nouveau chemin (`_retablir_fichier`, trace `fichier_retabli`). Rien n'est jamais
 lié à un fichier de `Corbeille/`.
 
+Découper un gros PDF prend du temps : les œuvres **existantes** de la proposition sont donc relues après
+le découpage, juste avant d'écrire les PDF, puis encore dans la transaction finale
+(`services._oeuvres_existantes`). Une fiche corrigée entre-temps sur le site est complétée telle qu'elle
+est maintenant, jamais remise à son ancien contenu (si le titre ou le compositeur a changé pendant
+l'écriture des PDF, le rangement est planifié, §10.1). Une œuvre mise à la corbeille entre-temps n'est pas
+ressuscitée : la validation est refusée, l'import reste à vérifier et le message dit quoi faire
+(« L'œuvre « X » a été mise à la corbeille pendant ce temps. Restaurez-la depuis la page Corbeille, ou
+choisissez une autre œuvre pour cet import, puis validez de nouveau. »).
+
 Le PDF d'une partie active glissé de `Bibliothèque/` dans « À importer » est rangé par le dépôt dans
 `Originaux/` (règle d'or n° 1) puis écarté comme doublon du `Fichier` : `preparer()` voit que la copie
 de la bibliothèque manque et la **recopie** aussitôt à sa place depuis cet original
 (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais touché), et le
 message le dit (« sa copie y manquait, elle a été remise à sa place »). La vérification quotidienne
-fait de même pour un `Fichier` manquant dont un original intact a la même empreinte (§10.4).
+fait de même pour un `Fichier` manquant ou altéré dont un original intact a la même empreinte (§10.4).
 
 Compléments (module import) :
 - `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
@@ -1005,7 +1016,8 @@ fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponibl
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
 Si `os.stat` donne une taille ou une date différentes de celles mémorisées, l'empreinte est recalculée ;
 si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord
-(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; si
+(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; la
+première fois, une tâche `verification` est planifiée : elle cherche le bon PDF ailleurs (§10.4) ; si
 elle est identique (copie, restauration), la taille et la date mémorisées sont mises à jour (et un
 fichier marqué `manquant` ou `altere` redevient `ok`, ligne `fichier_retabli`). Aucune lecture de
 fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
@@ -1569,7 +1581,10 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `web/aide.SUJETS`, un test vérifie qu'aucun fichier n'est oublié et que les liens entre sujets mènent
   quelque part). Les pages qui décrivent les écrans de la tablette (`lecture`, `tablette-pleine`,
   `reglages-tablette`) n'écrivent en gras que des libellés de l'appli, tels qu'affichés ; un test
-  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Servie par
+  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Pour les 18
+  pages, un test du serveur (`web/tests/test_libelles_aide.py`) vérifie que chaque texte en gras existe
+  mot pour mot dans le site ou dans l'appli, sauf une liste d'exceptions motivées (insistance, libellés
+  d'Android, d'iPadOS ou de DSM) : un bouton renommé fait échouer le test tant que l'aide ne suit pas. Servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne). Markdown restreint : titres,
   paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
   paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
@@ -1645,8 +1660,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
   depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
   écrit (400) : « Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou
-  une autre page) : rechargez la page, puis refaites le déplacement. », et `setlist.js` remet aussitôt à
-  l'écran la liste du NAS (Sortable avait déjà déplacé les lignes). Chaque action sur les éléments
+  une autre page) : votre déplacement n'est pas enregistré. La liste à jour est maintenant affichée :
+  refaites le déplacement. », et `setlist.js` remet aussitôt à l'écran la liste du NAS (Sortable avait déjà
+  déplacé les lignes) : pas besoin de recharger la page. Chaque action sur les éléments
   (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
   (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
   la page, puis recommencez. ») ;
@@ -1769,7 +1785,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   exactement la réponse de `POST /api/v1/synchro` (§6.4), et appelle la même fonction. Le JavaScript
   ne tient un changement pour enregistré qu'après avoir lu le statut `applique` ou `conflit` ; les
   changements non acquittés restent dans IndexedDB, repartent au retour du réseau, et un bandeau en
-  affiche le nombre. Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
+  affiche le nombre (sans la position de lecture, qui part sans se dire). Hors ligne, les outils d'annotation sont désactivés (« Hors ligne : lecture
   seule »).
 - PDF : `/fichiers/<sha256>.pdf` (session, même service `Range` que §6.1), miniatures
   `/fichiers/<sha256>/pages/<n>.jpg` ; PDF d'affichage d'une partition reçue (élément `fichier` d'une
@@ -1839,7 +1855,11 @@ Précisions (module lecteur) :
   l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;
   elles reprennent toute la hauteur quand on la ferme (K3 : en paysage 1024 × 768, la palette sur
   deux rangées cachait le titre et la première portée). En bas, le bandeau d'état, « Ensuite » et
-  « Retour » remontent au-dessus d'elle. Les traits sont simplifiés (Douglas-Peucker,
+  « Retour » remontent au-dessus d'elle. **Même mode, autre taille d'écran** (palette ouverte, déplacée ou
+  fermée, iPad ou fenêtre tournés, page tournée) : on reste au même endroit — vue demi-page, « Retour » d'un
+  lien et, en défilement, même hauteur dans la page (`navigation.redimensionner`, propre au lecteur web,
+  testé par node). Choisir un autre affichage dans le menu suit, lui, la règle commune
+  (`changer_mode`, §12.6 : haut de la position, sans demi-page ni « Retour »). Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
   « Annotations de l'autre compte »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
@@ -1848,9 +1868,12 @@ Précisions (module lecteur) :
   réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
-  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; bandeau « Hors ligne : les pages déjà
-  affichées restent lisibles, les autres reviendront avec le réseau. » (les outils d'annotation sont
-  grisés, « Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
+  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; le bandeau dit d'abord « Hors ligne : les
+  pages déjà affichées restent lisibles, les autres reviendront avec le réseau. » pendant 6 s, puis se
+  réduit à « Hors ligne » : il reste là toute une soirée (NAS éteint à 20 h) et ne doit ni cacher la
+  dernière portée ni couper « Ensuite : … » (`placerBandeauEtat` le range au-dessus s'ils se touchent) ;
+  la phrase entière reste dans l'infobulle et dans le menu (`#conseil-hors-ligne`). Les outils
+  d'annotation sont grisés (« Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
   sont dans `file_envoi.envoyerLot` (testé par node), partagé par le lecteur et par
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
@@ -1868,8 +1891,10 @@ Précisions (module lecteur) :
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
   répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
   ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
-  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page, les flèches
-  restant à la liste (navigation au clavier). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page. Les flèches (autre
+  réglage courant des pédales) tournent la page si la liste a été ouverte à la souris ou au doigt puis
+  refermée sans rien changer ; elles restent à la liste si ses choix sont encore déroulés ou si l'on y est
+  arrivé au clavier (Tab). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
   ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
@@ -1960,7 +1985,7 @@ demander_validation(imp, proposition, *, par, via) -> Tache              # côt�
 reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
 traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
-remettre_depuis_original(fichier, original_rel, *, via, raison) -> chemin | None   # worker, §4.2 et §10.4
+remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
@@ -2017,9 +2042,11 @@ connecteur et le worker n'écrivent que par elles.
   son libellé affiché, ou l'ordre des parties quand un fichier est partagé), par le connecteur (§14),
   par la vérification quand elle retrouve un fichier déplacé (§10.4) et par la **validation d'un
   import** (dans sa transaction) quand un segment remplace une partie (nouvelle version : l'ancienne
-  part dans « Anciennes versions/ ») ou quand l'import complète le compositeur d'une œuvre existante
-  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »). Web, connecteur et validation
-  passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
+  part dans « Anciennes versions/ »), quand l'import complète le compositeur d'une œuvre existante
+  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ ») ou quand la fiche d'une œuvre a changé
+  pendant l'écriture des PDF ; enfin par la **corbeille vidée** (dans sa transaction) quand la version
+  courante d'une partie est purgée : l'ancienne version redevient la courante et quitte « Anciennes
+  versions/ » (§4.0.5). Web, connecteur, validation et corbeille passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
   `web.ecritures` et `exploitation.rangement`) : rien n'est planifié si une tâche `renommer_fichiers`
   est déjà **en attente** (elle rangera tout ; une tâche en cours ne compte pas, elle a pu passer le
   fichier avant la correction).
@@ -2148,16 +2175,22 @@ l'étape « panne de disque » du faux NAS (§11.4) le vérifient.
 
 ### 10.4 Vérification quotidienne
 
-Chaque `Fichier` existe et a la bonne empreinte (sinon `etat` = `manquant` ou `altere`, signalé). Un
-fichier manquant est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis comparé
-par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis à
-jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). S'il n'est pas retrouvé ainsi mais
-qu'un original intact de `Import.originaux` a la même empreinte (le PDF de la bibliothèque glissé dans
-« À importer », que le dépôt a rangé dans `Originaux/`), il est **recopié** à sa place depuis cet
-original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
-touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus
-par `fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté
-introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
+Chaque `Fichier` existe et a la bonne empreinte (sinon, et s'il n'est pas retrouvé, `etat` = `manquant`
+ou `altere`, signalé). D'abord tous les fichiers sont contrôlés ; ensuite seulement, chaque fichier
+manquant **ou altéré** est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis
+comparé par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis
+à jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). « Altéré » compte comme
+« manquant » parce qu'un **autre** PDF a pu prendre son nom : base restaurée (§10.3) alors que le
+rangement de la journée avait déplacé le bon PDF dans « Anciennes versions/ ». Le PDF qui occupe le nom
+n'est jamais touché : il est lui-même un candidat pour les autres fichiers cherchés (deux parties dont les
+PDF ont échangé leurs noms échangent leurs chemins en base, dans une transaction), sinon il est signalé
+« sans partie » (ci-dessous). S'il n'est pas retrouvé ainsi mais qu'un original intact de `Import.originaux`
+a la même empreinte (le PDF de la bibliothèque glissé dans « À importer », que le dépôt a rangé dans
+`Originaux/`), il est **recopié** à sa place (à côté, avec le suffixe « (2) », si le nom est occupé) depuis
+cet original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
+touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus par
+`fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté introuvable
+sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
 sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
 est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
 dit (« index CSV gardé tel quel … restaurez »).

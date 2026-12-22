@@ -10,9 +10,11 @@ découper.
 ## Depuis l'ordinateur, l'iPad ou le téléphone
 
 1. Cliquez sur **Import**, puis sur **Déposer des fichiers**.
-2. Glissez vos fichiers dans la zone, ou touchez-la pour les choisir.
-3. Plusieurs photos d'un même morceau ? Cochez **Ces photos forment une seule partition**.
-4. Cliquez sur **Envoyer les fichiers**.
+2. Plusieurs photos d'une même partie ? Cochez d'abord **Ces photos forment une seule partition**. Si
+   vous l'oubliez, la page pose la question avant l'envoi.
+3. Glissez vos fichiers dans la zone, ou touchez-la pour les choisir.
+4. L'envoi commence tout seul. Quand le site affiche **Tout est reçu.**, cliquez sur **Voir les
+   imports**.
 
 Chaque photo devient une page A4 (en largeur si la photo est en largeur), sans perte de qualité.
 Une photo prise en mode « 200 Mpx » (certains téléphones) est trop grande pour le NAS : l'import le
@@ -50,7 +52,7 @@ ses partitions y sont déjà.
 
 ## Depuis la tablette
 
-Dans l'appli, ouvrez **Reçues**, puis :
+Dans l'appli, touchez **Reçues (non rangées)**, puis **Gérer les partitions reçues** :
 
 - **Scanner** : photographiez les pages (le bouton n'apparaît que si la tablette a un appareil photo) ;
 - **Importer des fichiers** : choisissez un PDF ou une photo de la tablette ;
@@ -59,10 +61,10 @@ Dans l'appli, ouvrez **Reçues**, puis :
 La partition est lisible et annotable **tout de suite**, même sans réseau. Elle part au NAS à la
 prochaine synchronisation, où vous la vérifiez comme les autres. Vos annotations la suivent.
 
-Une fois rangée dans la bibliothèque, elle quitte la liste **Reçues** dès que la partition rangée est
-sur la tablette. La supprimer de la liste avant ce moment ne fait rien perdre : vos annotations restent
-sur la partition rangée. Si vous recevez de nouveau le même fichier (le chef renvoie le même PDF),
-l'appli vous dit dans quelle œuvre de la bibliothèque il est déjà rangé.
+Une fois rangée dans la bibliothèque, elle quitte la liste **Reçues (non rangées)** dès que la
+partition rangée est sur la tablette. La supprimer de la liste avant ce moment ne fait rien perdre :
+vos annotations restent sur la partition rangée. Si vous recevez de nouveau le même fichier (le chef
+renvoie le même PDF), l'appli vous dit dans quelle œuvre de la bibliothèque il est déjà rangé.
 
 ## Et ensuite ?
 

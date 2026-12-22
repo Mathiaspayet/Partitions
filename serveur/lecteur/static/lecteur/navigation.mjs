@@ -261,6 +261,25 @@ export function changerMode(contexte, e, mode, defilement = null) {
   return [nouveau, allerA(nouveau, e.position)];
 }
 
+/** Le même endroit d'une page, quand sa hauteur à l'écran a changé (« decalage », en défilement). */
+function memeEndroit(ancien, nouveau, e) {
+  if (nouveau.mode.type !== "defilement") return etat(e.position, e.demi, null);
+  const part = (e.decalage - ancien.hauts[e.position]) / ancien.hauteurs[e.position];
+  return defilerA(nouveau, nouveau.hauts[e.position] + part * nouveau.hauteurs[e.position]);
+}
+
+/**
+ * Lecteur web seulement (hors contrat) : la scène a changé de TAILLE, pas de mode (palette d'annotation
+ * ouverte, déplacée ou fermée, fenêtre ou iPad tournés). Contrairement à changerMode, rien ne bouge :
+ * on garde la vue demi-page, l'endroit de la page (défilement) et le « Retour » d'un lien (WG-01).
+ */
+export function redimensionner(contexte, e, defilement = null) {
+  const nouveau = contextePartie(contexte.positions, contexte.mode, defilement);
+  const resultat = memeEndroit(contexte, nouveau, e);
+  resultat.retour = e.retour ? memeEndroit(contexte, nouveau, e.retour) : null;
+  return [nouveau, resultat];
+}
+
 // ---------------------------------------------------------------------------------------------
 // Setlist (§12.6) : préparation des éléments, puis un seul flux de pages
 // ---------------------------------------------------------------------------------------------
@@ -469,6 +488,16 @@ export class Setlist {
     if (e === null || e === undefined) return null;
     if (this.contextes.has(e.element)) return this.avecElement(e.element, allerA(this.contextes.get(e.element), position));
     return this.avecElement(e.element, etat(null));
+  }
+
+  /** Même mode, autre taille d'écran (voir redimensionner, ci-dessus) : la vue ne bouge pas. */
+  redimensionner(e, hauteurEcran = null, pagesDefilement = null) {
+    const ancien = e ? this.contextes.get(e.element) : undefined;
+    this.initialiser(this.morceaux, this.mode, hauteurEcran, pagesDefilement);
+    if (e === null || e === undefined) return null;
+    if (ancien === undefined) return e; // page plein écran : rien à replacer
+    const defilement = this.mode.type === "defilement" ? { hauteur_ecran: hauteurEcran, pages: this.pagesDefilement[e.element] } : null;
+    return this.avecElement(e.element, redimensionner(ancien, Setlist.partie(e), defilement)[1]);
   }
 
   /** {ecran, special, repere, bandeau} pour l'état. */

@@ -30,8 +30,9 @@ restent lisibles : le navigateur ne garde que les quatre derniers morceaux ouver
 pas pu venir le dit (« Cette page n'a pas pu être chargée : le NAS ne répond pas ») et s'affiche toute
 seule dès le retour du réseau. Pour jouer sans réseau, utilisez le livret (plus bas).
 
-Vos annotations, elles, attendent dans le navigateur et partent dès le retour du réseau : un bandeau
-en affiche le nombre. Gardez la page ouverte jusqu'à ce qu'il disparaisse.
+Tant que le bandeau « Hors ligne » est là, on lit mais on n'annote plus. Une annotation faite juste
+avant la coupure n'est pas perdue : elle attend dans le navigateur et part dès le retour du réseau.
+Gardez la page ouverte jusqu'à ce que le bandeau qui les compte disparaisse.
 
 Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
 l'écran pendant que vous écrivez est ignorée. La palette des outils se met en haut en paysage et en

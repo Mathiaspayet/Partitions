@@ -18,6 +18,7 @@ const {
   ouvrirSetlist,
   opaciteDeCouleur,
   pixelsDeCouleur,
+  rechargerPartie,
   rendu,
   touche,
 } = require("./lecteur-outils");
@@ -116,6 +117,26 @@ test.describe("lecture d'une partie", () => {
     await touche(page, "ArrowRight");
     expect((await etat(page)).position).toBe("2");
     await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+  });
+
+  test("liste ouverte à la souris puis refermée sans changer : la pédale en flèches tourne la page (WG-03)", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    // On regarde les choix, puis on reprend le même : la liste garde le focus, sans événement « change ».
+    await page.click("#choix-mode");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#choix-mode")).toBeFocused();
+    await page.waitForTimeout(300);
+    await touche(page, "ArrowDown");
+    expect(await etat(page)).toMatchObject({ mode: "une_page", position: "1" });
+    await expect(page.locator("#choix-mode")).toHaveValue("une_page");
+    // Même chose avec l'autre liste et une pédale réglée sur les flèches de côté.
+    await page.click("#choix-theme");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("2");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "original");
   });
 
   test("Échap ferme le menu même quand le focus est sur une liste", async ({ page }) => {
@@ -231,8 +252,7 @@ test.describe("lecture d'une partie", () => {
     const corps = await (await reponse).json();
     expect(corps.resultats[0].statut).toBe("applique");
     expect(corps.resultats[0].objet.donnees.pages[0].rotation).toBe(90);
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     expect(await page.evaluate(() => window.lecteurPartitions.config.partie.pages[0].rotation)).toBe(90);
   });
 });
@@ -276,8 +296,7 @@ test.describe("annotations", () => {
       expect(y).toBeLessThan(0.8);
       expect(p).toBe(1);
     }
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2e, 0x7d, 0x32])).toBeGreaterThan(100);
   });
 
@@ -376,16 +395,15 @@ test.describe("annotations", () => {
   });
 
   test("une modification refusée pour de bon pendant l'envoi depuis une autre page : on le dit, la file se vide", async ({ page }) => {
-    await page.route("**/lecteur/api/synchro", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" }));
-    await ouvrirPartie(page);
-    await page.click("#bouton-menu");
-    await page.click("#bouton-annoter");
-    await dessinerTrait(page, [450, 420], [650, 420]);
-    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
-    // Le serveur revient, mais la partie a été mise à la corbeille entre-temps : l'annotation est refusée.
+    // Une seule interception pour tout le test (WG-04) : le bandeau paraît AVANT le premier envoi, et la
+    // retirer entre-temps laissait parfois cet envoi atteindre le vrai serveur, qui l'acceptait. Le
+    // lecteur reçoit toujours 502 (il réessaie toutes les 5 s, même pendant le changement de page) ; la
+    // partie a été mise à la corbeille entre-temps : une autre page du site reçoit le refus.
     const message = "L'élément auquel cette modification se rattache a été mis à la corbeille.";
-    await page.unroute("**/lecteur/api/synchro");
     await page.route("**/lecteur/api/synchro", (route) => {
+      if (new URL(route.request().headers().referer).pathname.startsWith("/lecteur/")) {
+        return route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" });
+      }
       const resultats = route.request().postDataJSON().changements.map((c) =>
         c.type === "annotation"
           ? { uuid: c.uuid, id_changement: c.id_changement, statut: "refuse", erreur: "parent_efface", message }
@@ -393,6 +411,13 @@ test.describe("annotations", () => {
       );
       return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ resultats }) });
     });
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-annoter");
+    const premierEnvoi = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro") && r.status() === 502);
+    await dessinerTrait(page, [450, 420], [650, 420]);
+    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
+    await premierEnvoi;
     await page.goto("/setlists/");
     await expect(page.locator(".messages .message.error")).toContainText(
       `Une modification faite dans le lecteur n'a pas pu être enregistrée : ${message}`,
@@ -477,8 +502,7 @@ test.describe("annotations", () => {
     await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     // Rechargée sans réseau vers le serveur : la modification est toujours là (IndexedDB).
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(1);
     await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
     const uuid = await page.evaluate(async () => (await window.lecteurPartitions.file.lister(window.lecteurPartitions.config.moi.uuid))[0].changement.uuid);

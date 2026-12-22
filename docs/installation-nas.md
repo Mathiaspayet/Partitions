@@ -535,7 +535,7 @@ pour un dossier `Scanner`).
 
 ## Étape 10 — Vérifier que tout va bien
 
-Dans l'appli : **Réglages**, puis **État** (ou directement `http://<IP du NAS>:8050/etat/`).
+Dans l'appli : **Réglages**, puis **État du serveur** (ou directement `http://<IP du NAS>:8050/etat/`).
 
 Ce que montre la page dépend de l'heure : chaque jour, la sauvegarde de la base se fait à 8 h 45, la
 vérification de la bibliothèque (et l'index CSV) à 13 h, le nettoyage des fichiers techniques à
@@ -710,7 +710,7 @@ avant la restauration, et sur le site après), le changement le plus récent l'e
 version est gardée à côté, sous le nom « <titre> (version de Tablette de …) » : supprimez-la si vous
 n'en avez pas besoin.
 
-1. Dans l'appli : **Réglages**, puis **État**, puis **Sauvegardes**.
+1. Dans l'appli : **Réglages**, puis **Sauvegardes**.
 2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
    étapes du Planificateur de tâches (tâche `root`, désactivée, exécutée une fois). Cette commande
    arrête le projet `partitions`, restaure la base, puis le redémarre : rien à faire dans Container
