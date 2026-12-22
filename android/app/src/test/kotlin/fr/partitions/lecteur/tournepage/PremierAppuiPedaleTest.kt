@@ -32,6 +32,7 @@ import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteLecture
@@ -78,6 +79,7 @@ class PremierAppuiPedaleTest {
     private val codesDePedale = listOf(
         KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT,
         KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_ENTER,
+        KeyEvent.KEYCODE_MOVE_HOME, KeyEvent.KEYCODE_MOVE_END,
     )
 
     @Before
@@ -137,6 +139,29 @@ class PremierAppuiPedaleTest {
                 assertEquals("touches arrivées à la fenêtre. ${entrees.etat()}", listOf("Page suivante appui", "Page suivante relâché"), entrees.vues)
             }
             attendre(hasTestTag("repere") and hasText("p. 3/3"))
+        }
+    }
+
+    /** En scène, un doigt au milieu de la page montre « Aller à » : un bouton, donc une vue prête à prendre le focus. */
+    @Test
+    fun `en scene, la barre montree au doigt ne mange pas l'appui de pedale qui suit`() {
+        DonneesEssai.remplir(conteneur)
+        ActivityScenario.launch(ActivitePrincipale::class.java).use { scenario ->
+            attendreBibliotheque()
+            conteneur.navigationDemandee.value = RouteLecture(setlist = CONCERT_DU_JOUR)
+            attendre(hasTestTag("repere") and hasText("1/5 · p. 1/3"))
+            runBlocking { conteneur.scene.entrer() }
+            val barre = hasTestTag("barre-lecture")
+            compose.waitUntil(5_000) { conteneur.etatScene.enScene && compose.onAllNodes(barre).fetchSemanticsNodes().isEmpty() }
+            scenario.onActivity { EntreesFenetre(it).toucher(it.window.decorView.width / 2f, it.window.decorView.height / 2f) }
+            attendre(barre)
+            scenario.onActivity { activite ->
+                val entrees = EntreesFenetre(activite)
+                entrees.touche(KeyEvent.KEYCODE_PAGE_DOWN)
+                assertEquals("touches arrivées à la fenêtre. ${entrees.etat()}", listOf("Page suivante appui", "Page suivante relâché"), entrees.vues)
+            }
+            attendre(hasTestTag("repere") and hasText("1/5 · p. 2/3"))
+            assertTrue(conteneur.etatScene.enScene)
         }
     }
 
