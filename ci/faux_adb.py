@@ -70,7 +70,7 @@ class Tablette:
             "nas": None, "jeton": None, "termine": False, "pedale": {}, "oeuvres": [], "setlists": {}, "defilement": 0,
             "rubrique": "accueil", "camera": False, "traits": 0, "dumps": 0, "inconnues": [], "pannes": {}, "perdus": [],
             "lecture": None, "camera_permise": False, "retour_lecteur": {}, "tete": False, "lectures": {},
-            "chargement": 0, "fenetre": False, "pidof": 0,
+            "chargement": 0, "fenetre": False, "pidof": 0, "bibliotheques": [],
         }
         if self.fichier.is_file():
             self.e.update(json.loads(self.fichier.read_text("utf-8")))
@@ -446,9 +446,13 @@ class Tablette:
         return self.e["tete"] and self.e["camera_permise"]
 
     def charger(self, nom: str) -> None:
-        """Une bibliothèque native de l'appli : Android le note (libnativeloader)."""
-        base = f"/data/app/~~x==/{PAQUET}-y==/base.apk!"
-        self.noter(f"Load {base}/lib/x86_64/{nom} using ns clns-4 from class loader (caller={base}classes2.dex): ok", "nativeloader", "D")
+        """Une bibliothèque native de l'appli : elle se voit dans sa mémoire (Android 14 ne la note pas dans logcat)."""
+        self.e["bibliotheques"].append(nom)
+
+    def memoire(self) -> str:
+        dossier = f"/data/app/~~x==/{PAQUET}-y=="
+        fichiers = ["/system/lib64/libc.so", f"{dossier}/base.apk", *(f"{dossier}/lib/x86_64/{nom}" for nom in self.e["bibliotheques"])]
+        return "".join(f"7f00{i:04x}0000-7f00{i:04x}4000 r-xp 00000000 fe:20 {i + 1}    {f}\n" for i, f in enumerate(fichiers))
 
     def montrer(self, ecran: str, remplacer: bool = False) -> None:
         if remplacer:
@@ -509,7 +513,7 @@ class Tablette:
     def lancer(self) -> None:
         if self.e["pid"] is None:
             self.e["lancee"] += 1
-            self.e["pid"] = 4000 + self.e["lancee"]
+            self.e.update(pid=4000 + self.e["lancee"], bibliotheques=[])
             self.noter(f"Start proc {self.e['pid']}:{PAQUET}/u0a123 for top-activity", "ActivityManager", "I", 700)
             self.noter("java.lang.ClassNotFoundException: android.os.ServiceAbsent", "System.err", "W")
             self.e["pile"] = ["bibliotheque" if self.e["termine"] else "bienvenue"]
@@ -547,6 +551,8 @@ class Tablette:
             self.toucher(int(m.group(1)), int(m.group(2)))
         elif m := re.fullmatch(r"input swipe \d+ (\d+) \d+ (\d+) \d+", commande):
             self.glisser(int(m.group(1)), int(m.group(2)))
+        elif commande == f"su 0 cat /proc/{self.e['pid']}/maps":
+            return self.memoire()
         elif m := re.fullmatch(r"input keyevent (\d+)", commande):
             self.touche(int(m.group(1)))
         elif re.match(r"rm -f \S+; uiautomator dump ", commande):

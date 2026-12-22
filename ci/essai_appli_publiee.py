@@ -44,6 +44,7 @@ import sys
 import tempfile
 import time
 import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -334,6 +335,18 @@ class Image:
 
 def part(zone: bytes, table: bytes) -> float:
     return zone.translate(table).count(1) / max(1, len(zone))
+
+
+def places_dans_l_apk(apk: Path, nom: str) -> list[tuple[int, int]]:
+    """Où commence et finit, dans l'APK, chaque bibliothèque de ce nom (une par processeur)."""
+    places = []
+    with zipfile.ZipFile(apk) as z, apk.open("rb") as f:
+        for x in z.infolist():
+            if x.filename.startswith("lib/") and nom in x.filename and x.compress_type == zipfile.ZIP_STORED:
+                f.seek(x.header_offset + 26)  # longueurs du nom et du complément, dans l'en-tête local
+                debut = x.header_offset + 30 + sum(struct.unpack("<HH", f.read(4)))
+                places.append((debut, debut + x.file_size))
+    return places
 
 
 def difference(a: bytes, b: bytes) -> float:
@@ -1121,31 +1134,40 @@ class Parcours:
     def verifier_bibliotheque(self, nom: str, role: str) -> None:
         """
         L'appli attrape l'erreur quand une de ses bibliothèques natives ne se charge pas, et continue sans
-        elle : rien à l'écran ne le dirait. Mais Android note chaque chargement dans logcat
-        (« nativeloader »). S'il en a noté d'autres pour l'appli et pas celui-là, c'est un échec ; s'il n'en
-        a noté aucun, on ne peut rien conclure.
+        elle : rien à l'écran ne le dirait. Deux preuves possibles : la bibliothèque est dans la mémoire de
+        l'appli, ou Android a noté son chargement dans logcat (« nativeloader » ; celui d'Android 14 ne le fait
+        pas). Si l'une des deux se lit et que la bibliothèque n'y est pas, c'est un échec ; si aucune ne se lit,
+        on ne peut rien conclure.
         """
         chargements = lambda: [m.groups() for x in self.appli.journal.de_l_appli() if (m := CHARGEMENT.search(x))]  # noqa: E731
+        preuve = lambda: [r for so, r in chargements() if nom in so] or (["ok"] if self.en_memoire(nom) else [])  # noqa: E731
         try:
-            reponse = self.appli.attendre_vrai(
-                f"{role} ne démarre pas ({nom} n'est jamais chargée)", lambda: [r for so, r in chargements() if nom in so], 20
-            )
+            reponse = self.appli.attendre_vrai(f"{role} ne démarre pas ({nom} n'est jamais chargée)", preuve, 20)
         except Plantage:
             raise
         except Echec:
-            if any(PAQUET in so for so, _ in chargements()):
+            if any(PAQUET in so for so, _ in chargements()) or self.en_memoire(nom) is not None:
                 raise
-            dire(f"::warning::Android n'a noté aucun chargement de bibliothèque : rien ne prouve que {role} démarre ({nom}).")
+            dire(f"::warning::Ni logcat ni la mémoire de l'appli ne se lisent : rien ne prouve que {role} démarre ({nom}).")
             return
         if "ok" not in reponse:
             raise Echec(f"{role} ne démarre pas : Android n'a pas pu charger {nom} ({reponse[0]})")
         dire(f"    {role} : {nom} chargée")
 
+    def en_memoire(self, nom: str) -> bool | None:
+        """La bibliothèque est-elle chargée par l'appli ? None si sa mémoire ne se lit pas (il faut un émulateur « root »)."""
+        cartes = [x.split(maxsplit=5) for x in self.adb.coquille(f"su 0 cat /proc/{self.appli.pid_courant()}/maps").splitlines()]
+        cartes = [x for x in cartes if len(x) == 6 and PAQUET in x[5]]
+        if not cartes:
+            return None
+        # Android lit les bibliothèques sans les sortir de l'APK : la mémoire dit alors « base.apk » et un endroit.
+        places = places_dans_l_apk(self.apk, nom)
+        return any(nom in x[5] or any(debut <= int(x[2], 16) < fin for debut, fin in places) for x in cartes)
+
     def verifier_encre(self) -> None:
         """
         Le trait de l'étape « Annotation » est passé par Jetpack Ink. S'il ne démarre pas, l'appli dessine le
-        trait elle-même : l'annotation arrive au NAS, mais l'écriture perd sa réactivité. Vérifié ici, après
-        le lecteur de QR codes, pour savoir si Android note les chargements.
+        trait elle-même : l'annotation arrive au NAS, mais l'écriture perd sa réactivité.
         """
         self.verifier_bibliotheque("libink.so", "l'encre du stylet")
 
