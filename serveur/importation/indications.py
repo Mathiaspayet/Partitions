@@ -13,7 +13,7 @@ services.completer_proposition()) :
   - la page a été lue avec confiance et dit autre chose : c'est elle qui reste proposée, et les deux
     valeurs sont montrées à la vérification (écart) ;
   - dans les deux cas, l'import n'est jamais « sûr » (a_confirmer(), lu par services.est_sur()) : une
-    indication ne valide rien, la personne vérifie.
+    indication ne valide rien, la personne vérifie. Une indication que la page confirme ne change rien.
 """
 from bibliotheque import instruments, normalisation, textes
 from bibliotheque.models import Cle, Ensemble, Oeuvre, Partie, Transposition
@@ -23,6 +23,8 @@ from . import proposition as rapprochement
 CHAMPS_OEUVRE = ("titre", "compositeur", "arrangeur")
 CHAMPS_PARTIE = ("type", "instrument", "transposition", "cle", "pupitre")
 CHAMPS = CHAMPS_OEUVRE + CHAMPS_PARTIE
+TYPES_SANS_INSTRUMENT = {Partie.Type.CONDUCTEUR.value, Partie.Type.PAROLES.value}
+PROPRES_A_UNE_PARTIE = {"instrument", "pupitre"}
 LIBELLES = {
     "titre": "Titre",
     "compositeur": "Compositeur",
@@ -206,13 +208,17 @@ def _indiquer_partie(segment, pages, valeurs, bilan, *, seule):
     indiquees = {champ: valeurs[champ] for champ in CHAMPS_PARTIE if valeurs.get(champ)}
     if not indiquees:
         return
+    if segment.get("type") in TYPES_SANS_INSTRUMENT and "type" not in indiquees and PROPRES_A_UNE_PARTIE & set(indiquees):
+        indiquees = {"type": "partie", **indiquees}  # « Saxophone alto 1 » veut dire : une partie, pas un conducteur
     if _lu_sur_la_page(segment, pages):
         ecarts = [
             champ for champ, indique in indiquees.items()
             if segment.get(champ) and not pareils(champ, segment[champ], indique)
         ]  # fmt: skip
+        if "type" in ecarts:  # deux documents différents : montrer tout ce que l'indication en disait
+            ecarts += [champ for champ in indiquees if champ in PROPRES_A_UNE_PARTIE and not segment.get(champ)]
         for champ in ecarts:
-            bilan.ecart(champ, segment[champ], indiquees[champ], segment)
+            bilan.ecart(champ, segment.get(champ) or "", indiquees[champ], segment)
         if "type" in ecarts or "instrument" in ecarts:
             return  # l'indication parle d'une autre partie : elle ne complète pas celle-ci
         a_completer = [champ for champ in indiquees if not segment.get(champ)]
@@ -223,6 +229,11 @@ def _indiquer_partie(segment, pages, valeurs, bilan, *, seule):
     for champ in a_completer:
         segment[champ] = indiquees[champ]
         bilan.complete(champ)
+    if "type" in a_completer and segment["type"] in TYPES_SANS_INSTRUMENT:
+        # L'instrument mal lu était celui d'une partie : un conducteur n'en a pas.
+        for champ in ("instrument", "transposition", "cle", "pupitre"):
+            if champ not in indiquees:
+                segment[champ] = None if champ == "instrument" else ""
     if "instrument" in a_completer:
         instrument = instruments.chercher(segment["instrument"])
         for champ, defaut in (("transposition", instrument.transposition_defaut), ("cle", instrument.cle_defaut)):
@@ -265,11 +276,11 @@ def pareils(champ, lu, indique):
 
 def a_confirmer(imp):
     """
-    Vrai si l'import ne peut pas passer pour « sûr » : la page et l'indication se contredisent, ou ce qui
-    décide du rangement (titre, partie) ne vient que de l'indication.
+    Vrai si l'import ne peut pas passer pour « sûr » : la page et l'indication se contredisent, ou une valeur,
+    même le compositeur seul (il décide du dossier et du rapprochement), ne vient que de l'indication.
     """
     donnees = imp.indications or {}
-    return bool(donnees.get("ecarts") or {"titre", *CHAMPS_PARTIE} & set(donnees.get("completes") or ()))
+    return bool(donnees.get("ecarts") or donnees.get("completes"))
 
 
 def valeur_affichee(champ, valeur):

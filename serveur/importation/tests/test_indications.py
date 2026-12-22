@@ -208,6 +208,51 @@ class IndicationsTests(EnvoisDeClaude, TestCase):
         self.assertEqual(imp.proposition["segments"][0]["type"], "partie")
         self.assertEqual(imp.indications["ecarts"][0]["champ"], "type")
 
+    def test_un_conducteur_lu_ne_recoit_pas_d_instrument(self):
+        """« Saxophone alto 1 » indiqué, mais la page est un conducteur : deux documents différents, la personne tranche."""
+        imp = self.recevoir_avec({"instrument": "Saxophone alto", "pupitre": "1"})
+        self.analyser(imp, [oeuvre_proposee()], [segment_vide(0, 0, type="conducteur", confiance=0.95)])
+        segment = imp.proposition["segments"][0]
+        self.assertEqual((segment["type"], segment["instrument"], segment["pupitre"], segment["confiance"]), ("conducteur", None, "", 0.95))
+        self.assertEqual(
+            [(e["champ"], e["lu"], e["indique"]) for e in imp.indications["ecarts"]],
+            [("type", "conducteur", "partie"), ("instrument", "", "Saxophone alto"), ("pupitre", "", "1")],
+        )
+        self.assertEqual(imp.indications["completes"], [])
+        self.assertFalse(services.est_sur(imp))
+        self.client.force_login(creer_compte("lea"))
+        page = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
+        self.assertContains(page, "« Conducteur »")
+        self.assertContains(page, "rien lu sur la page")
+        self.assertNotContains(page, "«  »")
+
+    def test_un_conducteur_peu_sur_devient_la_partie_indiquee(self):
+        imp = self.recevoir_avec({"instrument": "Saxophone alto", "pupitre": "1"})
+        self.analyser(imp, [oeuvre_proposee()], [segment_vide(0, 0, type="conducteur", confiance=0.4)])
+        segment = imp.proposition["segments"][0]
+        self.assertEqual((segment["type"], segment["instrument"], segment["pupitre"]), ("partie", "Saxophone alto", "1"))
+        self.assertIn("type", imp.indications["completes"])
+
+    def test_un_conducteur_indique_retire_l_instrument_mal_lu(self):
+        imp = self.recevoir_avec({"type": "conducteur"})
+        self.analyser(
+            imp, [oeuvre_proposee()],
+            [segment_propose(0, 0, instrument="Alto (cordes)", transposition="ut", cle="ut3", pupitre="2", confiance=0.4)],
+            {0: etiquette("Alto (cordes)", 0.4)},
+        )  # fmt: skip
+        segment = imp.proposition["segments"][0]
+        self.assertEqual(
+            [segment[champ] for champ in ("type", "instrument", "transposition", "cle", "pupitre")], ["conducteur", None, "", "", ""]
+        )
+
+    def test_un_compositeur_venu_de_claude_se_verifie(self):
+        """Rien de ce que Claude indique n'est validé d'un coup, même quand la page a donné tout le reste."""
+        imp = self.recevoir_avec({"compositeur": "Louis Ganne"})
+        self.analyser(imp, [oeuvre_proposee(compositeur="", confiance={"titre": 0.95})], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+        self.assertEqual(imp.indications["completes"], ["compositeur"])
+        self.assertFalse(services.est_sur(imp))
+        self.assertNotIn(imp, services.imports_surs())
+
     def test_une_oeuvre_de_la_bibliotheque_est_retrouvee_par_le_titre_indique(self):
         africa = creer_oeuvre("Africa", compositeur="Toto")
         partie = creer_partie(africa, "Saxophone alto", transposition="mib", cle="sol", pupitre="1")

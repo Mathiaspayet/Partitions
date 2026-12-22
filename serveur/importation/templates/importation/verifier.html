@@ -95,7 +95,7 @@
     <div>
       <p><strong>La page ne dit pas la même chose que ce qu'a indiqué Claude</strong> (lu dans le nom du dossier ou du fichier). La valeur lue sur la page est proposée ; corrigez-la si c'est l'autre qui est juste.</p>
       <ul class="sans-marge">
-        {% for ecart in indications.ecarts %}<li>{{ ecart.champ }}{% if ecart.pages %} ({{ ecart.pages }}){% endif %} : <strong>« {{ ecart.lu }} »</strong> lu sur la page, <strong>« {{ ecart.indique }} »</strong> indiqué par Claude.</li>
+        {% for ecart in indications.ecarts %}<li>{{ ecart.champ }}{% if ecart.pages %} ({{ ecart.pages }}){% endif %} : {% if ecart.lu %}<strong>« {{ ecart.lu }} »</strong> lu sur la page{% else %}rien lu sur la page{% endif %}, <strong>« {{ ecart.indique }} »</strong> indiqué par Claude.</li>
         {% endfor %}
       </ul>
     </div>
