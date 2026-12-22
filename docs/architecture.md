@@ -248,7 +248,11 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   par pypdf, l'outil de la validation (`services._copiable_par_pypdf`, extraction de sa première
   page) : un PDF que PDFium lit mais dont pypdf ne peut pas copier les pages est refusé tout de suite,
   avec la marche à suivre (« Imprimer → Enregistrer en PDF »), au lieu d'échouer plus tard à la
-  validation. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  validation. Une photo au-delà de la limite de Pillow (2 × `Image.MAX_IMAGE_PIXELS`, environ
+  179 millions de pixels : mode 200 Mpx de certains téléphones) n'est jamais décodée :
+  `services._ouvrir_photo`, par où passe toute photo, en fait une `FichierIllisible` (« trop grande…
+  reprenez-la en 12 ou 50 Mpx »), donc un import en erreur ou un fichier dans `_erreurs/`, jamais une
+  tâche qui échoue en boucle. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
   éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans

@@ -628,12 +628,25 @@ def _activer_heif():
 
 
 def _ouvrir_photo(chemin, nom):
+    """
+    Ouvre la photo une fois (sans la décoder). Toute photo passe par ici avant d'être convertie
+    (_fabriquer_pdf, verifier_lisible) : c'est donc ici que se règlent ses erreurs. Une photo au-delà de
+    la limite de Pillow (2 × Image.MAX_IMAGE_PIXELS, environ 179 millions de pixels : mode 200 Mpx de
+    certains téléphones) n'est jamais décodée ; elle donne un message clair au lieu de faire échouer la
+    tâche en boucle (SEC-03).
+    """
     from PIL import Image, UnidentifiedImageError
 
     _activer_heif()
     try:
         with Image.open(chemin) as image:
             image.verify()
+    except Image.DecompressionBombError:
+        raise FichierIllisible(
+            f"La photo « {nom} » est trop grande pour être traitée par le NAS (plus de 179 millions de pixels, "
+            "comme le mode 200 Mpx de certains téléphones). Reprenez-la en 12 ou 50 Mpx (réglage de l'appareil "
+            "photo), ou réduisez-la, puis déposez-la de nouveau."
+        ) from None
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
         raise FichierIllisible(
             f"La photo « {nom} » est abîmée ou n'est pas une image. Reprenez la photo, puis déposez-la de nouveau."
