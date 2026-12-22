@@ -22,7 +22,7 @@ from django.db.models import ProtectedError
 from django.utils import timezone
 
 from . import fichiers, historique, revisions
-from .taches import gestionnaire
+from .taches import gestionnaire, planifier_rangement
 from .models import (
     MODELES_SYNCHRONISABLES,
     Annotation,
@@ -586,6 +586,10 @@ def vider_corbeille(*, par, lots=None):
                     suivante = suivante.remplacee_par
                 partie.remplacee_par = suivante
                 partie.save(contenu=False)
+            if a_rediriger:
+                # Son PDF est dans « Anciennes versions/ » : redevenue la version courante, elle reprend le
+                # nom standard (règle d'or n° 3, §10.1). Le rangement ne fait rien s'il n'y a rien à faire.
+                planifier_rangement("ancienne version redevenue courante")
 
             nombres = {}
             with revisions.effacement_autorise():

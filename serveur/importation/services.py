@@ -1793,6 +1793,28 @@ def _retablir_fichier(fichier, element, *, imp, par, via):
     return fichier
 
 
+def _oeuvres_existantes(oeuvres_prop, a_creer):
+    """
+    {uuid: Oeuvre} des œuvres existantes auxquelles des parties seront rattachées, RELUES maintenant :
+    leur fiche a pu être corrigée sur le site pendant le découpage (CF-SRV-03). Lève
+    ValidationImpossible si l'une a été mise à la corbeille entre-temps : elle n'est pas ressuscitée.
+    """
+    utilisees = {segment["oeuvre"] for segment in a_creer}
+    existantes = {}
+    for cle, oeuvre_prop in oeuvres_prop.items():
+        if cle not in utilisees or not oeuvre_prop["existante"]:
+            continue
+        oeuvre = Oeuvre.objects.filter(uuid=oeuvre_prop["existante"]).first()
+        if oeuvre is None or oeuvre.supprime:
+            titre = oeuvre.titre if oeuvre is not None else oeuvre_prop["titre"]
+            raise ValidationImpossible(
+                f"L'œuvre « {titre} » a été mise à la corbeille pendant ce temps. Restaurez-la depuis la page "
+                "Corbeille, ou choisissez une autre œuvre pour cet import, puis validez de nouveau."
+            )
+        existantes[oeuvre_prop["existante"]] = oeuvre
+    return existantes
+
+
 def valider(imp, proposition, *, par, via):
     """
     Range l'import dans la bibliothèque (tâche « valider_import », dans le worker) :
@@ -1801,7 +1823,9 @@ def valider(imp, proposition, *, par, via):
        puis, seulement si toutes ont passé le rendu, écriture des PDF dans
        Bibliothèque/<Titre> (<Compositeur>)/<Titre> - <Libellé>.pdf (jamais d'écrasement). Une partie
        qui ne s'affiche pas ne laisse donc aucun PDF orphelin sous Bibliothèque/ (SFI-04) ;
-    2. une transaction courte : Fichier, Oeuvre (ou complète l'existante), Partie (pages de l'analyse,
+    2. une transaction courte : Fichier, Oeuvre (ou complète l'existante, relue dans la transaction :
+       une correction faite sur le site pendant le découpage n'est jamais écrasée, et une œuvre mise à la
+       corbeille entre-temps fait refuser la validation), Partie (pages de l'analyse,
        nouvelle version par bibliotheque.parties.remplacer_partie), Repertoire, Import « validé »,
        historique.
     Relancée, elle ne refait rien (import déjà validé) et réutilise les fichiers déjà écrits.
@@ -1820,10 +1844,6 @@ def valider(imp, proposition, *, par, via):
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")
 
     oeuvres_prop = {oeuvre["cle"]: oeuvre for oeuvre in proposition["oeuvres"]}
-    existantes = {
-        str(oeuvre.uuid): oeuvre
-        for oeuvre in Oeuvre.objets_actifs.filter(uuid__in=[o["existante"] for o in proposition["oeuvres"] if o["existante"]])
-    }
     instruments = _instruments_par_nom()
     source = chemin_pdf_absolu(imp)
 
@@ -1836,10 +1856,6 @@ def valider(imp, proposition, *, par, via):
         preparees = []
         for numero, segment in enumerate(a_creer, start=1):
             point_de_controle()  # le worker regarde aussi « À importer » pendant un long découpage (CO-01)
-            oeuvre_prop = oeuvres_prop[segment["oeuvre"]]
-            oeuvre_existante = existantes.get(oeuvre_prop["existante"] or "")
-            titre = oeuvre_existante.titre if oeuvre_existante else oeuvre_prop["titre"]
-            compositeur = (oeuvre_existante.compositeur if oeuvre_existante else "") or oeuvre_prop["compositeur"]
             instrument = instruments.get(normalisation.normaliser(segment["instrument"] or "")) if segment["instrument"] else None
             libelle = _libelle(segment, instrument)
             description = f"la partie « {libelle} » (pages {segment['debut'] + 1} à {segment['fin'] + 1})"
@@ -1855,21 +1871,30 @@ def valider(imp, proposition, *, par, via):
                     "tmp": chemin_tmp,
                     "sha256": hashlib.sha256(contenu).hexdigest(),
                     "taille": len(contenu),
-                    "standard": fichiers.chemin_partie(titre, compositeur, libelle),
+                    "libelle": libelle,
                 }
             )
             del contenu  # une seule partie en mémoire à la fois (SFI-01)
 
         # 1b. Écriture dans Bibliothèque/ (jamais d'écrasement ; un essai interrompu est repris).
+        # Les œuvres existantes sont lues ici, après le découpage, qui peut être long.
+        existantes = _oeuvres_existantes(oeuvres_prop, a_creer)
         for preparee in preparees:
+            oeuvre_prop = oeuvres_prop[preparee["segment"]["oeuvre"]]
+            oeuvre_existante = existantes.get(oeuvre_prop["existante"] or "")
+            titre = oeuvre_existante.titre if oeuvre_existante else oeuvre_prop["titre"]
+            compositeur = (oeuvre_existante.compositeur if oeuvre_existante else "") or oeuvre_prop["compositeur"]
+            standard = fichiers.chemin_partie(titre, compositeur, preparee["libelle"])
             chemin_rel, fichier_existant, empreinte = _ranger_fichier(
-                preparee["tmp"], preparee["standard"], empreinte=preparee["sha256"], taille=preparee["taille"]
+                preparee["tmp"], standard, empreinte=preparee["sha256"], taille=preparee["taille"]
             )
             statistiques = fichiers.chemin_absolu(chemin_rel).stat()
             plan.append(
                 {
                     "segment": preparee["segment"],
                     "instrument": preparee["instrument"],
+                    "libelle": preparee["libelle"],
+                    "standard": standard,
                     "chemin": chemin_rel,
                     "fichier": fichier_existant,
                     "sha256": empreinte,
@@ -1888,6 +1913,8 @@ def valider(imp, proposition, *, par, via):
         imp = Import.objects.get(pk=imp.pk)
         if imp.etat == Import.Etat.VALIDE:
             return {"oeuvres": list(imp.oeuvres), "parties": list(imp.parties), "deja_fait": True}
+        # Relues dans la transaction : on complète la fiche telle qu'elle est MAINTENANT (CF-SRV-03).
+        existantes = _oeuvres_existantes(oeuvres_prop, a_creer)
         oeuvres_creees = {}
         oeuvres_touchees = []
         for cle, oeuvre_prop in oeuvres_prop.items():
@@ -1927,6 +1954,13 @@ def valider(imp, proposition, *, par, via):
                 )
             oeuvres_creees[cle] = oeuvre
             oeuvres_touchees.append(oeuvre)
+            if any(
+                element["standard"] != fichiers.chemin_partie(oeuvre.titre, oeuvre.compositeur, element["libelle"])
+                for element in plan
+                if element["segment"]["oeuvre"] == cle
+            ):
+                # Titre ou compositeur corrigé pendant l'écriture des PDF : ils portent l'ancien nom.
+                planifier_rangement(f"œuvre « {oeuvre.titre} » modifiée pendant un import")
 
         nouvelles_parties = []
         ordres = {}

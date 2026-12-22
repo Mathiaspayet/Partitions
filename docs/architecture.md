@@ -463,7 +463,9 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   restent (chemin sous `Corbeille/`) et ne comptent plus comme doublons ; un PDF déjà absent du disque
   est seulement marqué. Une ancienne version de partie encore active dont la version suivante est
   purgée n'est pas effacée : son `remplacee_par` passe à la version suivante encore là, sinon `null`
-  (elle redevient la version courante, avec ses annotations).
+  (elle redevient la version courante, avec ses annotations) ; dans ce cas, la même transaction planifie
+  le rangement (`planifier_rangement`, §10.1) : son PDF quitte « Anciennes versions/ » et reprend le nom
+  standard, au moment même où celui de la version purgée part dans `Corbeille/`.
 - Le conteneur `app` voit la bibliothèque en lecture seule : le bouton « Vider la corbeille » planifie
   la tâche `vider_corbeille` (`{"par": <pk du compte>, "lots": corbeille.lots_a_vider()}`), exécutée
   par le worker ; seuls les lots affichés au moment de la confirmation sont effacés.
@@ -552,6 +554,15 @@ corbeille **et intact à son chemin** ; sinon (corbeille vidée, fichier manquan
 PDF est écrit sous `Bibliothèque/` et `valider()` remet cette **même** ligne (`sha256` est unique) à
 l'état `ok` avec le nouveau chemin (`_retablir_fichier`, trace `fichier_retabli`). Rien n'est jamais
 lié à un fichier de `Corbeille/`.
+
+Découper un gros PDF prend du temps : les œuvres **existantes** de la proposition sont donc relues après
+le découpage, juste avant d'écrire les PDF, puis encore dans la transaction finale
+(`services._oeuvres_existantes`). Une fiche corrigée entre-temps sur le site est complétée telle qu'elle
+est maintenant, jamais remise à son ancien contenu (si le titre ou le compositeur a changé pendant
+l'écriture des PDF, le rangement est planifié, §10.1). Une œuvre mise à la corbeille entre-temps n'est pas
+ressuscitée : la validation est refusée, l'import reste à vérifier et le message dit quoi faire
+(« L'œuvre « X » a été mise à la corbeille pendant ce temps. Restaurez-la depuis la page Corbeille, ou
+choisissez une autre œuvre pour cet import, puis validez de nouveau. »).
 
 Le PDF d'une partie active glissé de `Bibliothèque/` dans « À importer » est rangé par le dépôt dans
 `Originaux/` (règle d'or n° 1) puis écarté comme doublon du `Fichier` : `preparer()` voit que la copie
@@ -2005,9 +2016,11 @@ connecteur et le worker n'écrivent que par elles.
   son libellé affiché, ou l'ordre des parties quand un fichier est partagé), par le connecteur (§14),
   par la vérification quand elle retrouve un fichier déplacé (§10.4) et par la **validation d'un
   import** (dans sa transaction) quand un segment remplace une partie (nouvelle version : l'ancienne
-  part dans « Anciennes versions/ ») ou quand l'import complète le compositeur d'une œuvre existante
-  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »). Web, connecteur et validation
-  passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
+  part dans « Anciennes versions/ »), quand l'import complète le compositeur d'une œuvre existante
+  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ ») ou quand la fiche d'une œuvre a changé
+  pendant l'écriture des PDF ; enfin par la **corbeille vidée** (dans sa transaction) quand la version
+  courante d'une partie est purgée : l'ancienne version redevient la courante et quitte « Anciennes
+  versions/ » (§4.0.5). Web, connecteur, validation et corbeille passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
   `web.ecritures` et `exploitation.rangement`) : rien n'est planifié si une tâche `renommer_fichiers`
   est déjà **en attente** (elle rangera tout ; une tâche en cours ne compte pas, elle a pu passer le
   fichier avant la correction).
