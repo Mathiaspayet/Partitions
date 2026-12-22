@@ -23,7 +23,8 @@ Règles (§6.1) :
   « verification » ; 404 « fichier_introuvable » seulement si aucun Fichier n'a cette empreinte.
 - Si os.stat donne une taille ou une date différentes de celles mémorisées, l'empreinte est
   recalculée : différente -> 409 « fichier_altere » (historique, état du Fichier pour le tableau de
-  bord) ; identique -> la taille et la date mémorisées sont mises à jour.
+  bord, et une tâche « verification » la première fois : elle cherche une copie intacte ailleurs) ;
+  identique -> la taille et la date mémorisées sont mises à jour.
 
 Ce module ne fait qu'ouvrir des fichiers en lecture : le conteneur « app » voit la bibliothèque en
 lecture seule.
@@ -210,7 +211,7 @@ def _planifier_verification():
     if not deja:
         planifier(
             "verification",
-            {"raison": "fichier introuvable ou illisible au service des fichiers"},
+            {"raison": "fichier introuvable, illisible ou altéré au service des fichiers"},
             priorite=PRIORITE_VERIFICATION,
         )
 
@@ -231,6 +232,9 @@ def _noter_altere(fichier):
             resume=f"Le fichier « {actuel.chemin} » a changé (empreinte différente).",
             details={"chemin": actuel.chemin, "sha256": actuel.sha256, "constate_par": "service des fichiers"},
         )
+        # Le bon PDF est peut-être ailleurs (base restaurée, puis nom repris par un autre PDF) : la
+        # vérification le cherche tout de suite, sans attendre 13 h (§10.4).
+        _planifier_verification()
 
 
 def _noter_intact(fichier, etat_disque):

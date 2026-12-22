@@ -558,7 +558,7 @@ Le PDF d'une partie active glissé de `Bibliothèque/` dans « À importer » es
 de la bibliothèque manque et la **recopie** aussitôt à sa place depuis cet original
 (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais touché), et le
 message le dit (« sa copie y manquait, elle a été remise à sa place »). La vérification quotidienne
-fait de même pour un `Fichier` manquant dont un original intact a la même empreinte (§10.4).
+fait de même pour un `Fichier` manquant ou altéré dont un original intact a la même empreinte (§10.4).
 
 Compléments (module import) :
 - `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
@@ -1003,7 +1003,8 @@ fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponibl
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
 Si `os.stat` donne une taille ou une date différentes de celles mémorisées, l'empreinte est recalculée ;
 si elle diffère → 409 `fichier_altere`, inscrit dans l'historique et au tableau de bord
-(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; si
+(`Fichier.etat` = `altere`, une seule ligne `fichier_altere`, comme la vérification quotidienne) ; la
+première fois, une tâche `verification` est planifiée : elle cherche le bon PDF ailleurs (§10.4) ; si
 elle est identique (copie, restauration), la taille et la date mémorisées sont mises à jour (et un
 fichier marqué `manquant` ou `altere` redevient `ok`, ligne `fichier_retabli`). Aucune lecture de
 fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
@@ -1947,7 +1948,7 @@ demander_validation(imp, proposition, *, par, via) -> Tache              # côt�
 reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
 traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
-remettre_depuis_original(fichier, original_rel, *, via, raison) -> chemin | None   # worker, §4.2 et §10.4
+remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
@@ -2130,16 +2131,22 @@ l'étape « panne de disque » du faux NAS (§11.4) le vérifient.
 
 ### 10.4 Vérification quotidienne
 
-Chaque `Fichier` existe et a la bonne empreinte (sinon `etat` = `manquant` ou `altere`, signalé). Un
-fichier manquant est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis comparé
-par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis à
-jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). S'il n'est pas retrouvé ainsi mais
-qu'un original intact de `Import.originaux` a la même empreinte (le PDF de la bibliothèque glissé dans
-« À importer », que le dépôt a rangé dans `Originaux/`), il est **recopié** à sa place depuis cet
-original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
-touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus
-par `fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté
-introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
+Chaque `Fichier` existe et a la bonne empreinte (sinon, et s'il n'est pas retrouvé, `etat` = `manquant`
+ou `altere`, signalé). D'abord tous les fichiers sont contrôlés ; ensuite seulement, chaque fichier
+manquant **ou altéré** est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis
+comparé par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis
+à jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). « Altéré » compte comme
+« manquant » parce qu'un **autre** PDF a pu prendre son nom : base restaurée (§10.3) alors que le
+rangement de la journée avait déplacé le bon PDF dans « Anciennes versions/ ». Le PDF qui occupe le nom
+n'est jamais touché : il est lui-même un candidat pour les autres fichiers cherchés (deux parties dont les
+PDF ont échangé leurs noms échangent leurs chemins en base, dans une transaction), sinon il est signalé «
+sans partie » (ci-dessous). S'il n'est pas retrouvé ainsi mais qu'un original intact de `Import.originaux`
+a la même empreinte (le PDF de la bibliothèque glissé dans « À importer », que le dépôt a rangé dans
+`Originaux/`), il est **recopié** à sa place (à côté, avec le suffixe « (2) », si le nom est occupé) depuis
+cet original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
+touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus par
+`fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté introuvable
+sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
 sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
 est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
 dit (« index CSV gardé tel quel … restaurez »).

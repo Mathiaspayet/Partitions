@@ -888,9 +888,10 @@ def _chemin_de_remise(fichier):
     return f"{fichiers.DOSSIER_BIBLIOTHEQUE}/{Path(fichier.chemin).name}"
 
 
-def remettre_depuis_original(fichier, original_rel, *, via, raison):
+def remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False):
     """
-    Dans le worker seulement. Le PDF d'un Fichier manque à son chemin, mais un original intact de même
+    Dans le worker seulement. Le PDF d'un Fichier manque à son chemin (ou, « altere », un autre contenu
+    s'y trouve : il est laissé en place), mais un original intact de même
     empreinte est dans Originaux/ (le PDF de la bibliothèque a été glissé dans « À importer », puis
     rangé là par le dépôt) : il est COPIÉ vers le chemin du Fichier (l'original ne bouge jamais ;
     suffixe « (2) » si le nom est pris), puis la ligne Fichier est remise « présente » et tracée.
@@ -917,7 +918,8 @@ def remettre_depuis_original(fichier, original_rel, *, via, raison):
             par=None,
             via=via,
             resume=(
-                f"Le fichier « {ancien} » manquait dans la bibliothèque ({raison}) : il a été recopié à "
+                f"Le fichier « {ancien} » {'avait changé' if altere else 'manquait'} dans la bibliothèque "
+                f"({raison}) : il a été recopié à "
                 f"« {final} » depuis l'original « {original_rel} », qui reste dans Originaux."
             ),
             details={"ancien": ancien, "nouveau": final, "original": original_rel, "sha256": ligne.sha256},
