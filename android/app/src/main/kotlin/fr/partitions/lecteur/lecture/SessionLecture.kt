@@ -622,7 +622,8 @@ class SessionLecture(
             } catch (e: CancellationException) {
                 // Une image annulée par un autre plan alors que cet écran est toujours voulu : on relance.
                 if (isActive && numero == numeroCible && relances++ < 3) afficher(tournage = false) else throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Même une Error (mémoire insuffisante) : un message sur cette partie, jamais l'appli fermée en scène.
                 if (numero == numeroCible) renduImpossible(cible, e)
             }
         }
@@ -718,7 +719,7 @@ class SessionLecture(
     }
 
     /** Une page n'a pas pu être rendue : la partie (ou le morceau) devient « illisible », sans plantage. */
-    private fun renduImpossible(cible: Cible, e: Exception) {
+    private fun renduImpossible(cible: Cible, e: Throwable) {
         val f = cible.mise?.partie?.fichier ?: return
         illisibles[f] = (e as? PdfIllisible)?.message ?: PdfIllisible.TEXTE
         rappels.journal("erreur", "Rendu impossible (${f.name}) : ${e.message}")

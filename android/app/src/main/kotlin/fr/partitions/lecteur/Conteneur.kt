@@ -10,6 +10,7 @@ import fr.partitions.lecteur.commun.BusCommandes
 import fr.partitions.lecteur.commun.EtatScene
 import fr.partitions.lecteur.commun.GardienScene
 import fr.partitions.lecteur.commun.HorlogesAndroid
+import fr.partitions.lecteur.commun.Pannes
 import fr.partitions.lecteur.commun.Partages
 import fr.partitions.lecteur.commun.Rafraichisseur
 import fr.partitions.lecteur.commun.ReseauActuel
@@ -137,10 +138,16 @@ class Conteneur(
         portee.launch(io) {
             try {
                 depot.journal(niveau, message)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 // Le journal ne doit jamais faire planter l'appli.
             }
         }
+    }
+
+    /** Une panne imprévue d'un travail de fond : logcat et journal, l'appli continue ([Pannes]). */
+    fun panne(quoi: String, panne: Throwable) {
+        Pannes.logcat(quoi, panne)
+        journal("erreur", Pannes.texte(quoi, panne))
     }
 
     private val ecouteursMemoire = CopyOnWriteArrayList<() -> Unit>()
@@ -174,11 +181,11 @@ class Conteneur(
         /** Le conteneur de la vraie appli (base sur disque, DataStore, Keystore, PdfRenderer). */
         fun pourAppli(contexte: Context): Conteneur {
             val app = contexte.applicationContext
-            val portee = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            lateinit var conteneur: Conteneur
+            val portee = Pannes.portee(Dispatchers.Main.immediate) { conteneur.panne("Travail de fond", it) }
             val magasin = PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
                 app.preferencesDataStoreFile("reglages")
             }
-            lateinit var conteneur: Conteneur
             val coffre = CoffreJeton(File(app.noBackupFilesDir, "jeton.bin"), journal = { conteneur.journal("attention", it) })
             conteneur = Conteneur(
                 contexte = app,

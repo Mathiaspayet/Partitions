@@ -1,5 +1,7 @@
 package fr.partitions.lecteur.lecture
 
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
@@ -10,6 +12,8 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_TROMPETTE
 import fr.partitions.lecteur.essai.DonneesEssai.RECUE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.essai.MoteurPdfImages
+import fr.partitions.lecteur.pdf.DocumentPdf
+import fr.partitions.lecteur.pdf.MoteurPdf
 import fr.partitions.lecteur.pdf.PdfIllisible
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.ui.navigation.RouteLecture
@@ -250,6 +254,26 @@ class SessionLectureTest {
         assertEquals("e1", a.element)
         assertEquals("Trompette en Si♭ 2", a.libelle)
         assertEquals(4, a.nbPages)
+        session.fermer()
+    }
+
+    @Test
+    fun `memoire insuffisante pendant le rendu - un message, l'appli reste ouverte`() = runBlocking {
+        val images = MoteurPdfImages()
+        val pleine = object : MoteurPdf {
+            override suspend fun ouvrir(fichier: File): DocumentPdf {
+                val document = images.ouvrir(fichier)
+                return object : DocumentPdf by document {
+                    override suspend fun rendre(page: Int, cible: Bitmap, matrice: Matrix): Unit = throw OutOfMemoryError("Failed to allocate")
+                }
+            }
+        }
+        val renduPlein = RenduPages(pleine, porteeRendu, RenduPages.limite(1280, 800), RenduPages.nouveauFil(porteeRendu))
+        val session = SessionLecture(renduPlein, this, rappels)
+        session.dimensionner(1280, 800)
+        session.ouvrir(partie())
+        val e = withTimeout(20_000) { session.etat.first { it is EtatSession.Probleme } }
+        assertEquals(EtatSession.Probleme(ProblemeLecture.ILLISIBLE, PdfIllisible.TEXTE), e)
         session.fermer()
     }
 
