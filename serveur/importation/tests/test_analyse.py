@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 from importation import analyse, ocr
 from importation.analyse import AnalyseImpossible, analyser
+from importation.credits import lire_credit
 
 from .outils_recette import exiger_jeu_essai, exiger_tesseract
 
@@ -304,10 +305,10 @@ class TexteTests(SimpleTestCase):
         self.assertIsNone(analyse.est_numero("Clarinette 2"))
         self.assertTrue(analyse._est_tempo("Tempo di marcia"))
         self.assertFalse(analyse._est_tempo("Marche des Volontaires"))
-        self.assertTrue(analyse.est_arrangeur("arr. Jean Martin"))
-        self.assertTrue(analyse.est_arrangeur("Bearb.: Hans Weber"))
-        self.assertEqual(analyse.nettoyer_arrangeur("arrangement : Marie Dubois"), "Marie Dubois")
-        self.assertFalse(analyse.est_arrangeur("Arrivée"))
+        self.assertEqual(lire_credit("arr. Jean Martin")["roles"], [("arrangeur", "Jean Martin")])
+        self.assertEqual(lire_credit("Bearb.: Hans Weber")["roles"], [("arrangeur", "Hans Weber")])
+        self.assertEqual(lire_credit("arrangement : Marie Dubois")["roles"], [("arrangeur", "Marie Dubois")])
+        self.assertIsNone(lire_credit("Arrivée"))
 
     def test_bemol_musical_colle_a_la_note(self):
         # pdfium coupe la ligne au changement de police : « Clarinette Mi », saut, glyphe Emmentaler.
