@@ -117,6 +117,19 @@ class PartieRemplaceeTests(TestCase):
         creer_partie(self.oeuvre, "Clarinette", transposition="sib", pupitre="", libelle="Clarinette solo")
         self.assertIsNone(partie_remplacee(oeuvre, self.segment(pupitre="", libelle="Clarinette d'écho")))
 
+    def test_deux_cles_sont_deux_parties(self):
+        """L'éditeur donne souvent l'euphonium en clé de sol et en clé de fa : deux parties, pas deux versions."""
+        oeuvre = str(self.oeuvre.uuid)
+        sol = creer_partie(self.oeuvre, "Euphonium", transposition="sib", cle="sol")
+        segment = self.segment(instrument="Euphonium", pupitre="")
+        self.assertIsNone(partie_remplacee(oeuvre, {**segment, "cle": "fa"}))
+        self.assertEqual(partie_remplacee(oeuvre, {**segment, "cle": "sol"}), str(sol.uuid))
+        # Une clé inconnue ne distingue rien : la question se pose.
+        self.assertEqual(partie_remplacee(oeuvre, {**segment, "cle": ""}), str(sol.uuid))
+        fa = creer_partie(self.oeuvre, "Euphonium", transposition="sib", cle="fa")
+        self.assertEqual(partie_remplacee(oeuvre, {**segment, "cle": "fa"}), str(fa.uuid))
+        self.assertIsNone(partie_remplacee(oeuvre, {**segment, "cle": ""}))
+
     def test_sans_instrument(self):
         grille = creer_partie(self.oeuvre, None, type="grille")
         segment = self.segment(type="grille", instrument=None, transposition="", pupitre="")

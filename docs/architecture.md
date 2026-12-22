@@ -757,7 +757,8 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
 - `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
   partie de l'œuvre a les mêmes type, instrument, transposition et pupitre
-  (`proposition.parties_pareilles`). Sans pupitre, un segment qui a son propre `libelle` ne remplace qu'une partie
+  (`proposition.parties_pareilles`), et pas une autre clé : l'euphonium en clé de sol et celui en clé de fa sont
+  deux parties, pas deux versions (une clé inconnue ne distingue rien). Sans pupitre, un segment qui a son propre `libelle` ne remplace qu'une partie
   du même nom (deux feuilles de percussions ne sont pas deux versions) ; avec le même pupitre, un libellé écrit
   autrement ne cache pas la même partie. Il n'a de sens que
   si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**

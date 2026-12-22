@@ -123,7 +123,8 @@ def partie_remplacee(oeuvre_uuid, segment):
 def parties_pareilles(oeuvre_uuid, segment):
     """
     uuid des parties actives (non remplacées) de l'œuvre de même type, instrument, transposition et pupitre que
-    ce segment. S'il n'a pas de pupitre mais son propre libellé, elles doivent aussi porter ce nom (porte_ce_nom).
+    ce segment. Une autre clé en fait une autre partie (meme_cle). S'il n'a pas de pupitre mais son propre
+    libellé, elles doivent aussi porter ce nom (porte_ce_nom).
     """
     from bibliotheque.models import Partie
 
@@ -138,7 +139,18 @@ def parties_pareilles(oeuvre_uuid, segment):
         parties = parties.filter(instrument__nom=segment["instrument"])
     else:
         parties = parties.filter(instrument__isnull=True)
-    return [str(partie.uuid) for partie in parties.select_related("instrument") if porte_ce_nom(segment, partie.libelle_affiche)]
+    return [
+        str(partie.uuid) for partie in parties.select_related("instrument")
+        if meme_cle(segment, partie.cle) and porte_ce_nom(segment, partie.libelle_affiche)
+    ]  # fmt: skip
+
+
+def meme_cle(segment, cle):
+    """
+    Faux si les deux clés sont connues et différentes : l'euphonium ou le trombone en clé de sol et en clé de fa
+    sont deux parties que l'éditeur donne ensemble, pas deux versions. Une clé inconnue ne distingue rien.
+    """
+    return not segment.get("cle") or not cle or segment["cle"] == cle
 
 
 def porte_ce_nom(segment, libelle):

@@ -107,4 +107,8 @@ class _Lot:
 def _pareils(segment, rangee):
     """La même partie qu'un segment rangé avant : mêmes règles que proposition.parties_pareilles()."""
     memes = all((segment.get(champ) or "") == (rangee.get(champ) or "") for champ in ("type", "instrument", "transposition", "pupitre"))
-    return memes and rapprochement.porte_ce_nom(segment, lectures.libelle_segment(rangee))
+    return (
+        memes
+        and rapprochement.meme_cle(segment, rangee.get("cle"))
+        and rapprochement.porte_ce_nom(segment, lectures.libelle_segment(rangee))
+    )

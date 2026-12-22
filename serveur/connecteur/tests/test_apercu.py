@@ -16,13 +16,13 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
         self.compte = creer_compte("camille")
         self.graine = 0
 
-    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, pupitre="1", libelle="", **oeuvre):
+    def fichier(self, nom, instrument, *, titre="Africa", source=Import.Source.CLAUDE, pupitre="1", libelle="", cle="sol", **oeuvre):
         self.graine += 1
         return self.import_a_verifier(
             pdf_partie(1, graine=self.graine), nom.rpartition("/")[2], nom_origine=nom, source=source,
             proposition_=proposition(
                 oeuvres=[oeuvre_proposee(titre=titre, **oeuvre)],
-                segments=[segment_propose(0, 0, instrument=instrument, pupitre=pupitre, libelle=libelle)],
+                segments=[segment_propose(0, 0, instrument=instrument, pupitre=pupitre, libelle=libelle, cle=cle)],
             ),
         )  # fmt: skip
 
@@ -91,6 +91,22 @@ class ApercuDuLotTests(ImportsDEssai, AppelOutils, TestCase):
         # Et c'est bien ce que le worker fait.
         self.ranger(imports)
         self.assertEqual(set(Partie.objects.values_list("libelle", flat=True)), {"Percussions (cymbales)", "Percussions (caisse claire)"})
+        imports[2].refresh_from_db()
+        self.assertEqual(imports[2].etat, Import.Etat.A_VERIFIER)
+
+    def test_deux_cles_sont_deux_parties(self):
+        imports = [
+            self.fichier("123-AFRICA/trombone 1 sol.pdf", "Trombone", cle="sol"),
+            self.fichier("123-AFRICA/trombone 1.pdf", "Trombone", cle="fa"),
+            self.fichier("123-AFRICA/trombone 1 bis.pdf", "Trombone", cle="fa"),
+        ]
+        resultat = self.apercu(imports)
+        self.assertNotIn("a_choisir", resultat["imports"][1])
+        self.assertIn("« trombone 1.pdf »", resultat["imports"][2]["a_choisir"])
+        self.assertEqual(resultat["en_tout"]["parties"], 2)
+        # Et c'est bien ce que le worker fait.
+        self.ranger(imports)
+        self.assertEqual(set(Partie.objects.filter(remplacee_par__isnull=True).values_list("cle", flat=True)), {"sol", "fa"})
         imports[2].refresh_from_db()
         self.assertEqual(imports[2].etat, Import.Etat.A_VERIFIER)
 
