@@ -125,3 +125,7 @@ ligne en attente absente du tirage complet d'une réinitialisation est gardée e
 repose que ce qui a changé depuis l'envoi, `pages` réglage par réglage. La réconciliation après une
 restauration compare les contenus, jamais les numéros de révision (§12.3 règle 8 b) ; le banc et le
 noyau Kotlin appliquent la même règle (`TabletteSimulee.reconcilier`, `MoteurSynchro.prendreReconciliation`).
+Une version reçue ou acquittée garde la date que le NAS lui donne (`modifie_le_contenu`) : la réconciliation
+s'en sert pour savoir laquelle de deux versions est la plus récente, et la renvoie sans `horloge_envoi`,
+dans une requête à part (§6.4.4). Un rejet `parent_efface` n'empêche pas de rendre l'objet à la
+réconciliation suivante.

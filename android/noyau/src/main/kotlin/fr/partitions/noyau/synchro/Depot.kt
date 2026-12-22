@@ -12,7 +12,10 @@ import kotlinx.serialization.json.JsonObject
  * - `versionLocale` monte à chaque modification locale, `versionEnvoyee` à chaque accusé : la ligne
  *   est « en attente » tant que la première dépasse la seconde ;
  * - `auteur` : uuid du profil de l'auteur (un changement n'est envoyé qu'avec le jeton de son auteur) ;
- * - `modifieLe`, `ecouleMs`, `boot` : de quoi dater le changement (§6.4.4) ;
+ * - `modifieLe`, `ecouleMs`, `boot` : de quoi dater le changement (§6.4.4). Après une modification locale,
+ *   `modifieLe` est l'heure de la tablette ; pour une version reçue ou acquittée, c'est la date que le NAS lui
+ *   donne (`modifie_le_contenu`), sans `ecouleMs` ni `boot` ([dateDuNas]) : après une restauration de la
+ *   base, elle dit laquelle de deux versions est la plus récente (§12.3 règle 8 b) ;
  * - `idChangement` : l'identifiant tiré pour `idVersion` (un renvoi de la même version garde le même).
  */
 data class LigneLocale(
@@ -32,6 +35,9 @@ data class LigneLocale(
     val idVersion: Long? = null,
 ) {
     val enAttente: Boolean get() = versionLocale > versionEnvoyee
+
+    /** `modifieLe` est une heure du NAS (version reçue ou acquittée), pas une heure de la tablette. */
+    val dateDuNas: Boolean get() = modifieLe != null && ecouleMs == null
 }
 
 /** Un changement refusé par le NAS : gardé jusqu'à une action humaine (§12.3, règle 4). */

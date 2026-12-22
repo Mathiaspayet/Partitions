@@ -1148,7 +1148,12 @@ restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et s
 **création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
 `choix_partie` ou `lecture` dont le propriétaire est un **autre compte existant**, pour un uuid
 **inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
-L'objet est créé au nom de son auteur, daté de la réception, et tracé : `Historique` `creer`, résumé
+L'objet est créé au nom de son auteur et daté comme la tablette le dit : elle renvoie la date que le NAS
+lui avait donnée (`modifie_le_contenu` du tirage, gardée avec la ligne ; envoi sans `horloge_envoi`, donc
+prise telle quelle, §6.4.4). Jamais daté de la réception : une vieille copie passerait alors pour plus
+récente que la correction que son auteur a sur sa tablette, et l'écraserait partout. Sans date (copie
+reçue par une version de l'appli qui ne les gardait pas), `modifie_le_contenu` reste vide et l'auteur gagne
+toujours. L'objet est tracé : `Historique` `creer`, résumé
 « Annotation de « Camille » restituée par « Tablette de Sacha » après une restauration de la base. »,
 `details` = `{"restitution": true, "restituee_par": <nom de l'appareil>, "proprietaire": <profil>,
 "id_changement": …}`. Tout le reste ne change pas : uuid connu d'un autre compte (même effacé) ou envoi
@@ -1247,9 +1252,11 @@ envoi a une ligne de bilan (`action = "synchro"`).
 **6.4.4 Date d'un changement.** La tablette envoie `age_ms` = `SystemClock.elapsedRealtime()` à l'envoi
 moins sa valeur au moment de la modification, seulement si `Settings.Global.BOOT_COUNT` n'a pas changé
 entre les deux. Date = `maintenant_serveur − age_ms`. Sans `age_ms` : `modifie_le + (maintenant_serveur −
-horloge_envoi)`. Résultat plafonné à `maintenant_serveur`. Chaque envoi enregistre
-`Appareil.decalage_horloge_s = maintenant_serveur − horloge_envoi` ; la page Tablettes avertit au-delà
-de 120 s.
+horloge_envoi)`. Sans `horloge_envoi` non plus : `modifie_le` tel quel, c'est déjà une heure du NAS
+(réconciliation et restitution, §12.3 règle 8 : la tablette renvoie la date qu'il lui avait donnée ; ces
+lignes partent dans des requêtes à part). Résultat plafonné à `maintenant_serveur`. Chaque envoi enregistre
+`Appareil.decalage_horloge_s = maintenant_serveur − horloge_envoi` (rien sans `horloge_envoi`) ; la page
+Tablettes avertit au-delà de 120 s.
 
 Cas de test (`contrats/synchro/`) : renvoi d'un changement déjà appliqué ; modification locale pendant
 l'envoi ; version d'un autre appareil tirée sur une ligne en attente (le serveur fusionne ou répond
@@ -1279,11 +1286,12 @@ comprises), pour une ligne écrivable de `revision_base` b et la version reçue 
 - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée comme
   modification avec `base_revision` = r et pour base la version reçue (appliqué sans conflit) ;
 - b > M et r > M (objet modifié sur le serveur après la restauration ; alors r > b, puisque le compteur
-  ne recule pas) : si la ligne porte la dernière version que cette tablette a fait accepter, renvoi
+  ne recule pas) : si la ligne porte la dernière version que cette tablette a fait accepter, ou une
+  version reçue du NAS plus récente que celle qu'il a maintenant (dates du NAS des deux côtés), renvoi
   avec `base_revision` = `REVISION_INCONNUE` (**0**) et **sans** base, daté de sa vraie modification :
   le serveur voit un conflit (`revision` > 0), tranche champ par champ par la date et le trace (copie
-  « (version de …) » pour une setlist) ; sinon (version tirée d'un autre appareil), la version reçue
-  est prise.
+  « (version de …) » pour une setlist) ; sinon (version tirée d'un autre appareil, plus ancienne ou sans
+  date), la version reçue est prise.
 
 Pourquoi 0 et pas M dans le troisième cas : le serveur décide pareil (r > M ≥ 0, donc conflit et
 arbitrage par la date dans les deux cas), et la même valeur sert quand M est inconnu (NAS qui ne le
@@ -1296,7 +1304,10 @@ en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
 les annotations, favoris, choix et lectures de l'autre compte (le tirage n'est jamais filtré par
 utilisateur, §6.2). Après une restauration, ceux que le NAS n'a plus restent sur la tablette (en
 lecture seule, comme avant) et lui sont **rendus** (restitution, exception du §6.4.1) : ils reviennent
-au nom de leur auteur, tracés dans l'historique, et toutes les tablettes les retrouvent. Si le NAS a
+au nom de leur auteur, avec leur vraie date, tracés dans l'historique, et toutes les tablettes les
+retrouvent. Une copie périmée rendue la première ne défait donc jamais la correction de l'auteur : sa
+tablette la renvoie et le NAS garde la plus récente (scénarios `restauration_copie_perimee_*`,
+`restauration_ancien_choix_de_partie_*`, `restauration_correction_du_site_*`). Si le NAS a
 une panne passagère pendant la restitution (`erreur_serveur`), la tablette garde son ancienne époque :
 la synchro suivante refait la réconciliation et la restitution. Scénarios du contrat :
 `restauration_annotation_web_de_l_autre_compte` (et sa variante sans vérification écrite à la main,
@@ -2337,7 +2348,10 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
    `donnees_base` (JSON de cette version), `version_locale` (incrémentée à chaque modification locale),
    `version_envoyee`, et l'uuid de son auteur. Elle est « en attente » si `version_locale >
    version_envoyee`. Un changement envoyé = les champs où la donnée locale diffère de `donnees_base`, avec
-   `base` = les valeurs de `donnees_base` (création : tous les champs).
+   `base` = les valeurs de `donnees_base` (création : tous les champs). Sa date (`modifie_le`, `ecoule_ms`,
+   `boot`) est celle de la modification locale, à l'heure de la tablette ; une version reçue ou acquittée
+   prend celle du NAS (`modifie_le` = `modifie_le_contenu` de l'objet, `ecoule_ms` et `boot` vides :
+   `LigneLocale.dateDuNas`), que la réconciliation compare et renvoie (règle 8).
 4. **Accusé** (`applique` ou `conflit`) : si `version_locale` n'a pas bougé depuis l'envoi, la ligne
    prend `objet`, `revision_base = objet.revision`, `donnees_base = objet.donnees`, `version_envoyee =
    version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — seuls les champs modifiés
@@ -2386,21 +2400,23 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
      (`donnees_base`, jamais un changement refusé depuis, qui reste dans `rejets`) comme modification,
      base = la version reçue (`base_revision` = r), appliqué sans conflit ;
    - sinon, si la ligne porte la **dernière version que cette tablette a fait accepter** (`id_changement`
-     acquitté, pas dans `rejets`) : renvoi avec `base_revision` = `REVISION_INCONNUE` (0) et **sans
+     acquitté, pas dans `rejets`), ou une version **reçue** dont la date du NAS est postérieure à celle de
+     l'objet qu'il envoie (une autre tablette vient de lui rendre une copie périmée ; un objet sans date
+     compte comme plus ancien) : renvoi avec `base_revision` = `REVISION_INCONNUE` (0) et **sans
      base**, toutes les valeurs que la tablette écrit (`pages` page par page), daté de sa vraie
-     modification (`modifie_le`, `age_ms`, `boot` d'origine). Le NAS voit un conflit (r > 0), tranche
+     modification (celle du NAS part sans `horloge_envoi`, §6.4.4). Le NAS voit un conflit (r > 0), tranche
      champ par champ par la date, le trace et garde la version perdante (copie « (version de …) » pour
      une setlist) : la version acquittée puis perdue revient si elle est plus récente, la retouche faite
      sur le site depuis la restauration est gardée si elle l'est, et rien ne disparaît sans trace ;
-   - sinon (version tirée d'un autre appareil, sans date sûre) : version reçue prise ; c'est la tablette
-     auteur qui la renverra.
+   - sinon (version tirée d'un autre appareil, plus ancienne ou sans date) : version reçue prise.
    Les objets d'un **autre compte** (annotations, favoris, choix, lectures reçus) absents du NAS restauré,
-   non supprimés, pas en attente et qu'aucun rejet ne retient, ne sont jamais retirés : après l'envoi de
-   la file, ils partent comme créations entières (`base_revision: null`, nouvel `id_changement`, sans
-   date), dans des envois à part marqués `"restitution": true` (§6.4.1, exception ; mêmes lots de 200 et
+   non supprimés, pas en attente et qu'aucun rejet ne retient (sauf `parent_efface` : le parent est
+   peut-être revenu avec une autre sauvegarde, et l'objet repart à chaque restauration), ne sont jamais
+   retirés : après l'envoi de la file, ils partent comme créations entières (`base_revision: null`, nouvel
+   `id_changement`, datées de la date que le NAS leur avait donnée), dans des envois à part marqués `"restitution": true` (§6.4.1, exception ; mêmes lots de 200 et
    1 Mo, 413 coupé en deux). Réponse : `objet` présent (accepté, ou uuid déjà connu du NAS, même effacé)
    → la ligne prend la version du NAS (ou disparaît si le NAS l'a effacée depuis) ; refus sans `objet`
-   (parent purgé…) → gardé dans `rejets`, la ligne reste ; `erreur_serveur` → la ligne reste et
+   (parent purgé…) → gardé dans `rejets` (une seule fois par objet et par raison), la ligne reste ; `erreur_serveur` → la ligne reste et
    l'époque n'est pas mise à jour, pour refaire la réconciliation à la synchro suivante.
    Une ligne **en attente** garde sa base si le NAS l'a encore à l'identique ou si b ≤ M ; sinon, base =
    version reçue si r ≤ M, ou `REVISION_INCONNUE` : les champs modifiés depuis `donnees_base` partent

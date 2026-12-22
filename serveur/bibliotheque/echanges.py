@@ -789,7 +789,10 @@ class Contexte:
         return setlists.nom_source(appareil=self.appareil, via=self.via, par=self.utilisateur)
 
     def date_du(self, changement):
-        """Date d'un changement (§6.4.4), plafonnée à l'heure du serveur."""
+        """
+        Date d'un changement (§6.4.4), plafonnée à l'heure du serveur. Sans horloge_envoi, « modifie_le »
+        est déjà une heure du NAS (date qu'il avait donnée à la tablette) : elle est prise telle quelle.
+        """
         if changement.age_ms is not None:
             date = self.maintenant - datetime.timedelta(milliseconds=changement.age_ms)
         elif changement.modifie_le is not None and self.horloge_envoi is not None:
@@ -1016,8 +1019,15 @@ def _creer(changement, spec, ctx, date):
         _verifier_choix(ligne, resolus)
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
-    ligne.save(contenu=date)
-    if restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk:
+    rendue = restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk
+    if rendue and changement.modifie_le is None and changement.age_ms is None:
+        # Copie rendue sans date (la tablette l'avait reçue avant de garder les dates du NAS) : la dater
+        # d'aujourd'hui la ferait passer pour plus récente que la correction que son auteur a peut-être
+        # sur sa tablette. Sans date, elle ne gagne jamais contre lui (_plus_recent).
+        ligne.save(contenu=False)
+    else:
+        ligne.save(contenu=date)
+    if rendue:
         _tracer_restitution(ligne, changement, ctx)
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
 

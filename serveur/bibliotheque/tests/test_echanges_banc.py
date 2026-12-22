@@ -146,7 +146,7 @@ class LigneLocale:
     version_locale: int = 0
     version_envoyee: int = 0
     auteur: str = None  # uuid du Profil de l'auteur
-    modifie_le: datetime.datetime = None  # horloge de la tablette
+    modifie_le: datetime.datetime = None  # horloge de la tablette ; du NAS si ecoule_ms est None (date_du_nas)
     ecoule_ms: int = None  # « elapsedRealtime » au moment de la modification
     boot: int = 0
     ids: dict = field(default_factory=dict)  # version locale -> id_changement
@@ -154,6 +154,16 @@ class LigneLocale:
     @property
     def en_attente(self):
         return self.version_locale > self.version_envoyee
+
+    @property
+    def date_du_nas(self):
+        """La version de cette ligne porte la date donnée par le NAS (modifie_le_contenu, §12.3 règle 3)."""
+        return self.modifie_le is not None and self.ecoule_ms is None
+
+    def dater_du_nas(self, objet):
+        if objet.get("modifie_le_contenu") is not None:
+            self.modifie_le = echanges.lire_date_heure(objet["modifie_le_contenu"])
+            self.ecoule_ms = None
 
 
 class TabletteSimulee:
@@ -322,6 +332,20 @@ class TabletteSimulee:
             if ligne.en_attente and (ligne.type == "setlist" or ligne.auteur in (None, self.profil))
         ]
 
+    def _lots(self):
+        """
+        Les lots de 200 à envoyer, avec leur « horloge_envoi ». Une ligne rejouée avec la date que le NAS lui
+        avait donnée part à part, sans horloge : le NAS prend la date telle quelle (§6.4.4), au lieu de la
+        décaler comme une heure de la tablette.
+        """
+        file, lots = self.file(), []
+        for du_nas in (False, True):
+            lignes = [ligne for ligne in file if ligne.date_du_nas == du_nas]
+            for debut in range(0, len(lignes), echanges.NOMBRE_MAX_CHANGEMENTS):
+                horloge = None if du_nas else echanges.texte_date_heure(self.heure())
+                lots.append((lignes[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS], horloge))
+        return lots
+
     def envoyer(self, *, perdre_reponse=False, pendant=None):
         """
         Envoie toute la file (par lots de 200). Avec perdre_reponse, la réponse n'arrive jamais
@@ -329,15 +353,13 @@ class TabletteSimulee:
         pendant l'envoi).
         """
         resultats = []
-        file = self.file()
-        for debut in range(0, len(file), echanges.NOMBRE_MAX_CHANGEMENTS):
-            lot = file[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
+        for lot, horloge in self._lots():
             changements = [self.changement(ligne) for ligne in lot]
             envois = {
                 ligne.uuid: (ligne.version_locale, copy.deepcopy(ligne.donnees_base), aller_retour_json(changement))
                 for ligne, changement in zip(lot, changements)
             }
-            corps = aller_retour_json({"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": changements})
+            corps = aller_retour_json({"horloge_envoi": horloge, "changements": changements})
             with self.banc.horloge.active():
                 reponse = echanges.appliquer_changements(
                     corps["changements"],
@@ -394,6 +416,7 @@ class TabletteSimulee:
             if ligne.supprime:
                 del self.lignes[ligne.uuid]
                 return
+            ligne.dater_du_nas(objet)
         else:
             ligne.donnees = self._rebaser(ligne, objet["donnees"], base_envoyee, changement)
             ligne.version_envoyee = version_envoyee
@@ -454,7 +477,7 @@ class TabletteSimulee:
             self.lignes.pop(objet["uuid"], None)
             return
         auteur = objet["donnees"].get("utilisateur") if objet["type"] != "setlist" else None
-        self.lignes[objet["uuid"]] = LigneLocale(
+        self.lignes[objet["uuid"]] = nouvelle = LigneLocale(
             type=objet["type"],
             uuid=objet["uuid"],
             donnees=copy.deepcopy(objet["donnees"]),
@@ -462,6 +485,7 @@ class TabletteSimulee:
             donnees_base=copy.deepcopy(objet["donnees"]),
             auteur=auteur,
         )
+        nouvelle.dater_du_nas(objet)
 
     def tirer(self):
         """Tire jusqu'à « encore = false » ; passe en réinitialisation si le serveur le demande."""
@@ -538,6 +562,17 @@ class TabletteSimulee:
         self.seuil = seuil
         return 1
 
+    @staticmethod
+    def _plus_recente(ligne, objet):
+        """
+        La ligne porte une date du NAS, et l'objet reçu est plus ancien (ou sans date : copie rendue par une
+        tablette qui ne la connaissait pas) ? Les deux dates viennent de l'horloge du NAS.
+        """
+        if not ligne.date_du_nas:
+            return False
+        recue = objet.get("modifie_le_contenu")
+        return recue is None or ligne.modifie_le > echanges.lire_date_heure(recue)
+
     def _rejouer(self, ligne, revision_base, donnees_base):
         """
         La ligne repart (nouvelle version, nouvel id_changement) en gardant la date de sa dernière
@@ -590,8 +625,9 @@ class TabletteSimulee:
                 if ligne.donnees_base is not None:
                     ligne.donnees = copy.deepcopy(ligne.donnees_base)
                 self._rejouer(ligne, objet["revision"], copy.deepcopy(objet["donnees"]))
-            elif propre:
-                # Dernière version acceptée de CETTE tablette, et le NAS a autre chose : elle repart.
+            elif propre or self._plus_recente(ligne, objet):
+                # Dernière version acceptée de CETTE tablette, ou version reçue plus récente que celle du NAS
+                # (copie périmée rendue par une autre tablette) : elle repart, le NAS tranche par la date.
                 self._rejouer(ligne, REVISION_INCONNUE, copy.deepcopy(ligne.donnees))
             else:
                 self._prendre(objet, forcer=True)  # version tirée d'un autre appareil : celle du NAS fait foi
@@ -617,10 +653,11 @@ class TabletteSimulee:
         """
         Restitution (§6.4.1 exception, §6.5, §12.3 règle 8 c ; même règle que MoteurSynchro.restituer) : les
         lignes d'un autre compte que le NAS restauré n'a plus, et qu'aucun rejet ne retient, repartent comme
-        créations entières, nouvel id_changement, dans un envoi à part marqué « restitution ». Renvoie
-        (résultats, à refaire).
+        créations entières, nouvel id_changement, dans un envoi à part marqué « restitution », datées de la date
+        que le NAS leur avait donnée (sans horloge_envoi : prise telle quelle). Un rejet « parent_efface » ne
+        retient pas : le parent est peut-être revenu avec une autre sauvegarde. Renvoie (résultats, à refaire).
         """
-        retenues = {rejet["uuid"] for rejet in self.rejets}
+        retenues = {rejet["uuid"] for rejet in self.rejets if rejet.get("erreur") != "parent_efface"}
         lignes = [
             ligne
             for ligne in self.lignes.values()
@@ -635,12 +672,11 @@ class TabletteSimulee:
         for debut in range(0, len(lignes), echanges.NOMBRE_MAX_CHANGEMENTS):
             changements = [
                 {"type": ligne.type, "uuid": ligne.uuid, "id_changement": str(uuidlib.uuid4()), "supprime": False,
-                 "base_revision": None, "modifie_le": None, "age_ms": None, "donnees": copy.deepcopy(ligne.donnees)}
+                 "base_revision": None, "age_ms": None, "donnees": copy.deepcopy(ligne.donnees),
+                 "modifie_le": echanges.texte_date_heure(ligne.modifie_le) if ligne.date_du_nas else None}
                 for ligne in lignes[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
             ]
-            corps = aller_retour_json(
-                {"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": changements, "restitution": True}
-            )
+            corps = aller_retour_json({"horloge_envoi": None, "changements": changements, "restitution": True})
             with self.banc.horloge.active():
                 reponse = echanges.appliquer_changements(
                     corps["changements"],
@@ -660,7 +696,9 @@ class TabletteSimulee:
                 elif resultat.get("objet") is not None:
                     self._prendre(resultat["objet"], forcer=True)  # acceptée, ou déjà connue du NAS (même effacée)
                 elif resultat["statut"] == echanges.STATUT_REFUSE:
-                    self.rejets.append(resultat)  # refus sans version (parent effacé…) : la ligne reste
+                    # Refus sans version (parent effacé…) : la ligne reste. Déjà noté : pas de second rejet.
+                    if not any(r["uuid"] == ligne.uuid and r.get("erreur") == resultat.get("erreur") for r in self.rejets):
+                        self.rejets.append(resultat)
                 resultats.append(resultat)
         return resultats, a_refaire
 

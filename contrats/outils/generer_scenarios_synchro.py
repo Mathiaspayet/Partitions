@@ -1063,6 +1063,181 @@ def restauration_annotation_web_de_l_autre_compte(*, verifier_explicite=True, ti
     )
 
 
+def texte_annote(texte):
+    """Les « donnees » d'une annotation « Texte », comme ann_donnees(type_="texte", texte=…)."""
+    return ann_donnees(type_="texte", texte=texte)["donnees"]
+
+
+def restauration_copie_perimee(nom, description, *, avant, final, ordre=("S", "A"), reperes=(), **camille):
+    """
+    La tablette de Sacha a gardé une ancienne version d'un objet de Camille, corrigé depuis ; puis le NAS
+    revient à la sauvegarde du matin, qui n'a ni l'une ni l'autre. `avant` : ce qui se passe entre la
+    sauvegarde et la restauration ; `ordre` : qui se synchronise d'abord ensuite ; `camille` : réglages de
+    l'horloge de sa tablette. La dernière correction doit être partout à la fin.
+    """
+    etapes = [t("A", "synchroniser"), t("S", "synchroniser"), {"action": "sauvegarder"}, {"action": "avancer", "secondes": 3600}]
+    etapes += avant
+    etapes += [{"action": "avancer", "secondes": 3600}, {"action": "restaurer_sauvegarde"}, {"action": "avancer", "secondes": 600}]
+    for qui in (*ordre, *ordre):  # deux tours : chaque tablette reçoit aussi ce que l'autre a rendu
+        etapes += [t(qui, "synchroniser"), {"action": "avancer", "secondes": 60}]
+    attendu = {"uuid": final["uuid"], "donnees": final["donnees"]}
+    return scenario(
+        nom, description, ["§12.3 règle 8", "§6.4.1", "§6.5", "règle d'or n° 5", *reperes],
+        etat(tablettes=[{"nom": "A", "appareil": TAB, "compte": "camille", **camille},
+                        {"nom": "S", "appareil": TAB_S, "compte": "sacha"}]),
+        etapes,
+        {"objets": [{**final, "supprime": False}],
+         "historique": [{"action": "rejet", "nombre": 0}],
+         "tablettes": {"A": {"objets": [attendu], "en_attente": 0, "rejets": 0},
+                       "S": {"objets": [attendu], "en_attente": 0, "rejets": 0}}},
+    )
+
+
+def corrigee_sur_la_tablette(n, *, puis_hors_ligne=None):
+    """Camille écrit « rit. » sur sa tablette (reçu par Sacha), puis le corrige en « rit. molto »."""
+    etapes = [
+        t("A", "creer", type="annotation", uuid=A(n), donnees=ann_donnees(type_="texte", texte="rit.")),
+        t("A", "synchroniser"), t("S", "synchroniser"),
+        {"action": "avancer", "secondes": 3600},
+        t("A", "modifier", uuid=A(n), donnees={"donnees": texte_annote("rit. molto")}),
+        t("A", "synchroniser"), t("A", "verifier", en_attente=0),
+    ]
+    if puis_hors_ligne:
+        etapes += [{"action": "avancer", "secondes": 60},
+                   t("A", "modifier", uuid=A(n), donnees={"donnees": texte_annote(puis_hors_ligne)})]
+    return etapes
+
+
+def corrigee_sur_le_site(n, *, premiere, seconde):
+    """
+    Camille écrit « rit. » sur le lecteur web (iPad), la tablette `premiere` le tire ; elle le corrige en
+    « rit. molto », toujours sur l'iPad, et la tablette `seconde` tire la correction.
+    """
+    return [
+        envoyer([changement("annotation", A(n), ID(n), ann_donnees(type_="texte", texte="rit."), age_ms=None)],
+                compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(A(n), "applique")]}),
+        t(premiere, "synchroniser"),
+        {"action": "avancer", "secondes": 3600},
+        envoyer([changement("annotation", A(n), ID(n + 100), {"donnees": texte_annote("rit. molto")},
+                            base={"donnees": texte_annote("rit.")}, base_revision="actuelle:" + A(n), age_ms=None)],
+                compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(A(n), "applique")]}),
+        t(seconde, "synchroniser"),
+        t(seconde, "verifier", objets=[{"uuid": A(n), "donnees": {"donnees": {"texte": "rit. molto"}}}], en_attente=0),
+    ]
+
+
+def annotation_finale(n, texte="rit. molto"):
+    return {"type": "annotation", "uuid": A(n), "donnees": {"utilisateur": P_CAMILLE, "donnees": {"texte": texte}}}
+
+
+def mauvaise_sauvegarde_puis_la_bonne():
+    """
+    La mauvaise sauvegarde (d'avant l'import de la partie) est restaurée d'abord : l'annotation de Camille,
+    dont la tablette de Sacha a la seule copie, est refusée « parent_efface ». Puis la bonne sauvegarde
+    ramène la partie (jouée ici par sa création avec le même uuid) : l'annotation doit être rendue.
+    """
+    partie = {"action": "creer", "type": "partie", "uuid": PA_NOUVELLE,
+              "donnees": {"oeuvre": O1, "type": "partie", "instrument": "Trompette", "transposition": "sib", "pupitre": "1",
+                          "fichier": {"sha256": "b7" * 32, "nb_pages": 1}}}
+    de_camille = {"uuid": A(50), "donnees": {"utilisateur": P_CAMILLE, "donnees": {"texte": "rit."}}}
+    de_sacha = {"uuid": A(51), "donnees": {"utilisateur": P_SACHA}}
+    return scenario(
+        "restauration_mauvaise_sauvegarde_puis_la_bonne",
+        "Une nouvelle partie est importée après une vieille sauvegarde ; Camille l'annote sur l'iPad, Sacha sur sa "
+        "tablette, qui reçoit tout. La vieille sauvegarde est restaurée par erreur : la partie n'existe plus, les "
+        "annotations sont refusées (« parent_efface ») et gardées sur la tablette. La bonne sauvegarde est restaurée "
+        "ensuite : la partie revient, et la tablette rend les deux annotations, la sienne comme celle de Camille. Un "
+        "second refus identique ne s'ajoute pas aux rejets.",
+        ["§12.3 règle 8 c", "§6.4.1", "§6.5", "règle d'or n° 5"],
+        etat(tablettes=[{"nom": "S", "appareil": TAB_S, "compte": "sacha"}]),
+        [
+            {"action": "sauvegarder"},
+            partie,
+            envoyer([changement("annotation", A(50), ID(50), ann_donnees(partie=PA_NOUVELLE, type_="texte", texte="rit."), age_ms=None)],
+                    compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(A(50), "applique")]}),
+            t("S", "synchroniser"),
+            t("S", "creer", type="annotation", uuid=A(51), donnees=ann_donnees(partie=PA_NOUVELLE, utilisateur=P_SACHA)),
+            t("S", "synchroniser"),
+            {"action": "avancer", "secondes": 600},
+            {"action": "restaurer_sauvegarde"},
+            t("S", "synchroniser", attendu={"resultats": [res(A(50), "refuse", erreur="parent_efface")]}),
+            t("S", "verifier", objets=[de_camille, de_sacha], en_attente=0, rejets=2),
+            {"action": "verifier", "absents": [{"type": "annotation", "uuid": A(50)}, {"type": "annotation", "uuid": A(51)}]},
+            {"action": "avancer", "secondes": 600},
+            partie,
+            {"action": "sauvegarder"},
+            {"action": "restaurer_sauvegarde"},
+            t("S", "synchroniser", attendu={"resultats": [res(A(50), "applique"), res(A(51), "applique")]}),
+            t("S", "verifier", objets=[de_camille, de_sacha], en_attente=0, rejets=2),
+        ],
+        {"objets": [{"type": "annotation", "supprime": False, **de_camille}, {"type": "annotation", "supprime": False, **de_sacha}],
+         "historique": [{"action": "creer", "objet_uuid": A(50), "nombre": 1, "details_contient": "restitution"}]},
+    )
+
+
+def choix_donnees(partie):
+    return {"utilisateur": P_CAMILLE, "oeuvre": O1, "ensemble": None, "partie": partie}
+
+
+COPIES_PERIMEES = [
+    restauration_copie_perimee(
+        "restauration_copie_perimee_rendue_avant_la_correction_de_l_auteur",
+        "Camille écrit « rit. », que la tablette de Sacha reçoit, puis le corrige en « rit. molto ». Le NAS est "
+        "restauré depuis la sauvegarde du matin ; la tablette de Sacha, qui n'a que « rit. », se synchronise la "
+        "première et le rend au NAS, daté de sa vraie écriture. La correction de Camille est plus récente : elle gagne.",
+        avant=corrigee_sur_la_tablette(40), final=annotation_finale(40)),
+    restauration_copie_perimee(
+        "restauration_copie_perimee_apres_la_correction_de_l_auteur",
+        "Témoin : le même, mais la tablette de Camille se synchronise la première ; celle de Sacha prend sa correction.",
+        avant=corrigee_sur_la_tablette(41), final=annotation_finale(41), ordre=("A", "S")),
+    restauration_copie_perimee(
+        "restauration_ancien_choix_de_partie_rendu_par_l_autre_tablette",
+        "Camille choisit une partie, puis en change ; la tablette de Sacha n'a reçu que le premier choix et le rend "
+        "au NAS restauré. Camille garde sa dernière partie.",
+        avant=[
+            t("A", "creer", type="choix_partie", uuid=choix(P_CAMILLE, O1), donnees=choix_donnees(PA1)),
+            t("A", "synchroniser"), t("S", "synchroniser"),
+            {"action": "avancer", "secondes": 3600},
+            t("A", "modifier", uuid=choix(P_CAMILLE, O1), donnees={"partie": PA2}), t("A", "synchroniser"),
+        ],
+        final={"type": "choix_partie", "uuid": choix(P_CAMILLE, O1), "donnees": {"partie": PA2}}),
+    restauration_copie_perimee(
+        "restauration_copie_perimee_contre_une_correction_hors_ligne",
+        "Camille a corrigé deux fois son annotation, la seconde fois hors ligne ; la tablette de Sacha rend la "
+        "toute première version au NAS restauré. La correction pas encore envoyée gagne.",
+        avant=corrigee_sur_la_tablette(42, puis_hors_ligne="rit. molto, regarder le chef"),
+        final=annotation_finale(42, "rit. molto, regarder le chef")),
+    restauration_copie_perimee(
+        "restauration_correction_du_site_tiree_par_la_tablette_de_l_auteur",
+        "Camille annote puis corrige sur l'iPad ; sa tablette a la correction, celle de Sacha l'ancienne version, "
+        "qu'elle rend la première au NAS restauré. La tablette de Camille compare les dates données par le NAS et "
+        "renvoie la correction (elle ne l'a pas écrite elle-même). Son horloge avance de deux heures : une date "
+        "donnée par le NAS repart telle quelle, sans être décalée.",
+        avant=corrigee_sur_le_site(43, premiere="S", seconde="A"), final=annotation_finale(43),
+        reperes=("§6.4.4",), decalage_s=7200),
+    restauration_copie_perimee(
+        "restauration_correction_du_site_rendue_par_l_autre_tablette",
+        "L'inverse : seule la tablette de Sacha a la correction faite sur l'iPad ; celle de Camille en est restée à "
+        "l'ancienne version. Rendue au NAS avec sa vraie date, la correction n'est pas défaite par la vieille copie "
+        "de l'auteur.",
+        avant=corrigee_sur_le_site(44, premiere="A", seconde="S"), final=annotation_finale(44)),
+    restauration_copie_perimee(
+        "restauration_version_de_la_tablette_corrigee_sur_le_site_et_rendue_par_l_autre",
+        "Comme le précédent, mais la première version a été écrite sur la tablette de Camille (c'est la dernière "
+        "qu'elle a fait accepter) : elle la renvoie, et le NAS garde la correction, plus récente.",
+        avant=[
+            t("A", "creer", type="annotation", uuid=A(45), donnees=ann_donnees(type_="texte", texte="rit.")),
+            t("A", "synchroniser"),
+            {"action": "avancer", "secondes": 3600},
+            envoyer([changement("annotation", A(45), ID(45), {"donnees": texte_annote("rit. molto")},
+                                base={"donnees": texte_annote("rit.")}, base_revision="actuelle:" + A(45), age_ms=None)],
+                    compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(A(45), "applique")]}),
+            t("S", "synchroniser"),
+        ],
+        final=annotation_finale(45)),
+]
+
+
 TABLETTES = [
     scenario(
         "deux_appareils_annotent_la_meme_page_hors_ligne",
@@ -1644,6 +1819,8 @@ TABLETTES = [
                      "donnees": {"utilisateur": P_CAMILLE, "donnees": {"texte": "a tempo"}}}],
          "historique": [{"action": "creer", "objet_uuid": A(31), "nombre": 1, "details_contient": "restitution"}]},
     ),
+    *COPIES_PERIMEES,
+    mauvaise_sauvegarde_puis_la_bonne(),
 ]
 
 

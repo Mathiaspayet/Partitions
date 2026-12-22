@@ -949,6 +949,38 @@ class RestitutionApresRestaurationTests(TestCase):
         self.assertEqual(self.envoyer(changement)[0]["statut"], "applique")
         self.assertEqual(Historique.objects.filter(action="creer", objet_uuid=ligne.uuid).count(), 1)
 
+    def correction_de_l_auteur(self, changement, *, age_ms):
+        """La tablette de Camille renvoie sa correction, base inconnue (§12.3 règle 8 b), datée de sa vraie modification."""
+        donnees = {**changement["donnees"], "donnees": {**changement["donnees"]["donnees"], "texte": "rit. molto"}}
+        return echanges.appliquer_changements(
+            [{**changement, "id_changement": nouvel_id(), "base_revision": 0, "base": {}, "age_ms": age_ms, "donnees": donnees}],
+            utilisateur=self.camille, appareil=creer_appareil(self.camille, "Tablette de Camille"), via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+
+    def test_date_donnee_par_le_nas_gardee_telle_quelle(self):
+        """La tablette rend l'objet avec la date que le NAS lui avait donnée : la correction de l'auteur, plus récente, gagne."""
+        ecrite_le = timezone.now() - datetime.timedelta(hours=4)
+        changement = {**self.annotation(), "modifie_le": echanges.texte_date_heure(ecrite_le)}
+        self.assertEqual(self.envoyer(changement)[0]["statut"], "applique")
+        ligne = Annotation.objects.get(uuid=changement["uuid"])
+        self.assertEqual(echanges.texte_date_heure(ligne.modifie_le_contenu), changement["modifie_le"])
+        # Une correction plus ancienne que la copie rendue perd, une plus récente gagne : les deux sont tracées.
+        self.assertEqual(self.correction_de_l_auteur(changement, age_ms=5 * 3_600_000)["statut"], "conflit")
+        resultat = self.correction_de_l_auteur(changement, age_ms=3 * 3_600_000)
+        self.assertEqual((resultat["statut"], resultat["objet"]["donnees"]["donnees"]["texte"]), ("applique", "rit. molto"))
+        self.assertEqual(Historique.objects.filter(action="conflit", objet_uuid=ligne.uuid).count(), 2)
+
+    def test_copie_rendue_sans_date_ne_gagne_jamais_contre_son_auteur(self):
+        """
+        Copie reçue avant que la tablette ne garde les dates du NAS : elle arrive sans date. La dater de sa
+        réception la ferait passer devant la correction que Camille a faite ce matin sur sa tablette.
+        """
+        changement = self.annotation()
+        resultat = self.envoyer(changement)[0]
+        self.assertEqual((resultat["statut"], resultat["objet"]["modifie_le_contenu"]), ("applique", None))
+        resultat = self.correction_de_l_auteur(changement, age_ms=3 * 3_600_000)
+        self.assertEqual((resultat["statut"], resultat["objet"]["donnees"]["donnees"]["texte"]), ("applique", "rit. molto"))
+
     def test_favori_choix_et_lecture_aussi(self):
         favori = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid)}
         lecture = {"utilisateur": self.profil_camille, "partie": str(self.partie.uuid), "derniere_position": 1}
