@@ -5,6 +5,9 @@ acceptent, ce qu'elles refusent, et quand elles se ferment.
 import json
 import re
 import shlex
+import socket
+import threading
+import time
 from datetime import timedelta
 from pathlib import Path
 from unittest import mock
@@ -14,6 +17,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, RequestFactory, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from gunicorn.http.body import Body, LengthReader
+from gunicorn.http.unreader import SocketUnreader
 
 from bibliotheque.models import Historique, Partie, Tache
 from bibliotheque.tests.outils import creer_compte, creer_ensemble
@@ -338,6 +343,42 @@ class SecuriteTests(BaseEnvois):
             self.assertEqual(reste("faux"), 200_000)
         with mock.patch.object(envois, "DUREE_VIDAGE_S", -1):
             self.assertEqual(reste("faux"), 300_000)
+
+    def test_un_envoi_au_goutte_a_goutte_ne_retient_pas_l_appli(self):
+        """
+        gunicorn attend tout le bloc demandé : sans rien pour l'interrompre, un octet de temps en temps garderait
+        un fil de l'appli des heures, même sans secret. Les vraies classes de gunicorn lisent une vraie prise.
+        """
+        serveur, client = socket.socketpair()
+        self.addCleanup(client.close)
+        self.addCleanup(serveur.close)
+        fini = threading.Event()
+
+        def goutter():
+            while not fini.wait(0.05):
+                try:
+                    client.send(b"x")
+                except OSError:
+                    return
+
+        fil = threading.Thread(target=goutter, daemon=True)
+        fil.start()
+        self.addCleanup(fil.join, 5)
+        self.addCleanup(fini.set)
+        demande = RequestFactory().generic(
+            "POST", ADRESSE, HTTP_AUTHORIZATION="Bearer faux", CONTENT_LENGTH="10000000",
+            **{"wsgi.input": Body(LengthReader(SocketUnreader(serveur), 10_000_000)), "gunicorn.socket": serveur, **EN_HTTPS},
+        )  # fmt: skip
+        secours = threading.Timer(10, client.shutdown, [socket.SHUT_WR])  # l'essai se termine même si rien ne l'interrompt
+        secours.start()
+        self.addCleanup(secours.cancel)
+        debut = time.monotonic()
+        with mock.patch.object(envois, "DUREE_VIDAGE_S", 1):
+            reponse = envois.recevoir(demande)
+        self.assertLess(time.monotonic() - debut, 5)
+        self.assertEqual(reponse.status_code, 403)
+        serveur.sendall(b"HTTP/1.1 403 ")  # la réponse part encore : seule la lecture est fermée
+        self.assertEqual(client.recv(20), b"HTTP/1.1 403 ")
 
     def test_https_obligatoire(self):
         secret = self.secret()

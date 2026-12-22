@@ -16,10 +16,13 @@ Sa sécurité :
   - secret faux, périmé, fermé : exactement la même réponse, et les essais ratés sont limités par adresse ;
   - secret, taille annoncée et nombre sont contrôlés avant de garder un seul octet du fichier.
 """
+import contextlib
 import hashlib
 import logging
 import secrets
 import shlex
+import socket
+import threading
 import time
 from datetime import timedelta
 
@@ -167,8 +170,19 @@ def recevoir(request):
 
 
 def _vider(request, limite):
-    """Lit et oublie le reste de l'envoi (« limite » octets et DUREE_VIDAGE_S secondes au plus)."""
+    """
+    Lit et oublie le reste de l'envoi (« limite » octets et DUREE_VIDAGE_S secondes au plus).
+
+    Une lecture attend tout le bloc demandé : un envoi au goutte-à-goutte la bloquerait bien au-delà. Passé la
+    durée, la prise de gunicorn est donc fermée en lecture (la lecture en cours rend la main) ; elle reste
+    ouverte en écriture, pour la réponse.
+    """
     fin = time.monotonic() + DUREE_VIDAGE_S
+    prise = request.environ.get("gunicorn.socket")  # absente en développement et dans les tests
+    minuteur = threading.Timer(max(DUREE_VIDAGE_S, 0), _fermer_en_lecture, [prise]) if prise is not None else None
+    if minuteur is not None:
+        minuteur.daemon = True
+        minuteur.start()
     try:
         while limite > 0 and time.monotonic() < fin:
             bloc = request.read(min(limite, 256 * 1024))
@@ -177,6 +191,14 @@ def _vider(request, limite):
             limite -= len(bloc)
     except (OSError, RawPostDataException):  # envoi coupé (UnreadablePostError), ou corps déjà lu
         pass
+    finally:
+        if minuteur is not None:
+            minuteur.cancel()
+
+
+def _fermer_en_lecture(prise):
+    with contextlib.suppress(OSError):  # connexion déjà fermée par l'autre côté
+        prise.shutdown(socket.SHUT_RD)
 
 
 def _reponse(etat, message, statut, **plus):
