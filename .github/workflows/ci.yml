@@ -3,11 +3,13 @@
 #   1. tests du serveur (Python 3.11, avec Tesseract) ;
 #   2. tests de l'interface web (Playwright), s'il y a un dossier e2e/ ;
 #   3. appli Android, s'il y a un dossier android/ : tests, captures, APK signé (règles §12.1) ;
-#   4. image Docker (avec l'APK), tests de l'import DANS l'image avec le jeu d'essai, puis essai
+#   4. l'appli telle qu'elle est publiée (compactée par R8), installée sur un émulateur et parcourue
+#      comme par un musicien contre le vrai serveur (ci/essai_appli_publiee.py) ;
+#   5. image Docker (avec l'APK), tests de l'import DANS l'image avec le jeu d'essai, puis essai
 #      d'installation complet sur un faux NAS (ci/essai_integration.sh) ;
-#   5. sur la branche main seulement, et seulement si les tests sur émulateur ont réussi : publication
-#      de l'image testée sur ghcr.io. Le Watchtower partagé du NAS l'installe ensuite tout seul
-#      (5 minutes environ).
+#   6. sur la branche main seulement, et seulement si les deux essais sur émulateur ont réussi :
+#      publication de l'image testée sur ghcr.io. Le Watchtower partagé du NAS l'installe ensuite tout
+#      seul (5 minutes environ).
 name: CI
 
 on:
@@ -333,13 +335,81 @@ jobs:
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------------------------
+  appli-publiee:
+    name: Appli publiée sur émulateur
+    # L'APK que les musiciens installent est la variante release, compactée par R8 ; tous les autres essais
+    # portent sur la variante debug, qui ne l'est pas. Ici, on lance donc l'APK publié (mêmes règles, même
+    # compactage), avec en plus l'architecture de l'émulateur. Ce job n'en attend aucun autre : une classe
+    # perdue au compactage se voit au plus vite. Tout échec s'explique dans le journal de la dernière étape.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Bibliothèques Python (vrai serveur Django)
+        run: pip install -r requirements.txt
+      - name: Clé jetable, créée pour cet essai (jamais la clé de publication)
+        run: |
+          mot_de_passe="$(openssl rand -hex 16)"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/jetable.jks" -alias essai -storepass "$mot_de_passe" \
+            -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Essai jetable"
+          {
+            echo "ANDROID_KEYSTORE_FICHIER=$RUNNER_TEMP/jetable.jks"
+            echo "ANDROID_KEYSTORE_MDP=$mot_de_passe"
+            echo "ANDROID_CLE_ALIAS=essai"
+            echo "ANDROID_CLE_MDP=$mot_de_passe"
+          } >> "$GITHUB_ENV"
+      - name: Construction de l'APK publié, avec l'architecture de l'émulateur
+        working-directory: android
+        env:
+          PARTITIONS_VERSION_CODE: ${{ github.run_number }}
+          PARTITIONS_VERSION_NOM: essai-${{ github.sha }}
+        run: ./gradlew --no-daemon :app:assembleRelease -PessaiAppliPubliee
+      - name: Contrôle de l'APK essayé (identifiant, architectures, clé jetable)
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          outils="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          {
+            "$outils/aapt2" dump badging "$apk" | grep -E "^(package|native-code|application-debuggable)"
+            "$outils/apksigner" verify --print-certs "$apk"
+          } | tee "$RUNNER_TEMP/apk.txt"
+          grep -q "^package: name='fr.partitions.lecteur' " "$RUNNER_TEMP/apk.txt"
+          grep -q "^native-code: 'arm64-v8a' 'armeabi-v7a' 'x86_64'$" "$RUNNER_TEMP/apk.txt"
+          grep -q "CN=Essai jetable" "$RUNNER_TEMP/apk.txt"
+          if grep -q "application-debuggable" "$RUNNER_TEMP/apk.txt"; then
+            echo "::error::L'APK essayé est débogable : ce n'est pas la variante publiée."
+            exit 1
+          fi
+      - name: Accélération matérielle (KVM)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Le même émulateur que le job « Appli Android sur émulateur ».
+      - name: L'appli publiée, parcourue comme par un musicien
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          script: python ci/essai_appli_publiee.py --apk android/app/build/outputs/apk/release/app-release.apk --mapping android/app/build/outputs/mapping/release/mapping.txt
+
+  # -------------------------------------------------------------------------------------------
   image:
     name: Image Docker et essai sur un faux NAS
-    # L'image embarque l'APK : sur main, elle n'est publiée qu'après les tests sur émulateur
-    # (migrations Room, rendu PDF réel, pédale), d'où « android-appareil » ici. Sur toutes les branches,
-    # elle est construite et essayée dès que serveur, interface et appli sont verts, même si l'émulateur
-    # a échoué ; jamais après une annulation. Un job rouge se relance par « Re-run failed jobs ».
-    needs: [tests-serveur, e2e, android, android-appareil]
+    # L'image embarque l'APK : sur main, elle n'est publiée qu'après les deux essais sur émulateur
+    # (« android-appareil » : migrations Room, rendu PDF réel, pédale ; « appli-publiee » : l'APK compacté
+    # par R8, parcouru comme par un musicien), d'où leur présence ici. Sur toutes les branches, elle est
+    # construite et essayée dès que serveur, interface et appli sont verts, même si l'émulateur a échoué ;
+    # jamais après une annulation. Un job rouge se relance par « Re-run failed jobs ».
+    needs: [tests-serveur, e2e, android, android-appareil, appli-publiee]
     if: ${{ !cancelled() && needs.tests-serveur.result == 'success' && needs.e2e.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
@@ -375,18 +445,27 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           RESULTAT_EMULATEUR: ${{ needs.android-appareil.result }}
+          RESULTAT_APPLI_PUBLIEE: ${{ needs.appli-publiee.result }}
         run: |
+          echecs=""
           # « skipped » : pas d'appli Android dans le dépôt, donc rien à essayer sur émulateur.
           if [ "$RESULTAT_EMULATEUR" != "success" ] && [ "$RESULTAT_EMULATEUR" != "skipped" ]; then
-            echo "::error::Les tests sur émulateur n'ont pas réussi (${RESULTAT_EMULATEUR:-inconnu}) : l'image n'est pas publiée, les tablettes gardent la version d'avant. Ouvrez le job « Appli Android sur émulateur » : si l'échec vient d'un souci passager, cliquez sur Re-run failed jobs (l'image sera publiée ensuite) ; sinon, transmettez la page à Claude."
+            echecs="« Appli Android sur émulateur » (${RESULTAT_EMULATEUR:-inconnu})"
+          fi
+          # Ce job-là n'en attend aucun autre : il n'est jamais sauté, il doit avoir réussi.
+          if [ "$RESULTAT_APPLI_PUBLIEE" != "success" ]; then
+            echecs="${echecs:+$echecs et }« Appli publiée sur émulateur » (${RESULTAT_APPLI_PUBLIEE:-inconnu})"
+          fi
+          if [ -n "$echecs" ]; then
+            echo "::error::Les tests sur émulateur n'ont pas réussi : l'image n'est pas publiée, les tablettes gardent la version d'avant. Ouvrez $echecs : si l'échec vient d'un souci passager, cliquez sur Re-run failed jobs (l'image sera publiée ensuite) ; sinon, transmettez la page à Claude."
             exit 1
           fi
-          echo "Tests sur émulateur : $RESULTAT_EMULATEUR. Publication de l'image."
+          echo "Tests sur émulateur : $RESULTAT_EMULATEUR ; appli publiée : $RESULTAT_APPLI_PUBLIEE. Publication de l'image."
       - name: Connexion à ghcr.io
-        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped')
+        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped') && needs.appli-publiee.result == 'success'
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Publication de l'image testée
-        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped')
+        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped') && needs.appli-publiee.result == 'success'
         run: |
           # ghcr.io/<propriétaire du dépôt>/partitions, en minuscules (exigé par Docker).
           IMAGE_PUBLIEE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/partitions"
