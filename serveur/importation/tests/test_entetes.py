@@ -10,8 +10,11 @@ import io
 import tempfile
 from pathlib import Path
 
+import pikepdf
+
 from django.test import SimpleTestCase, TestCase
 
+from bibliotheque.tests.outils import creer_ensemble
 from importation import analyse
 from importation.analyse import analyser
 from importation.decoupage import proposer
@@ -198,7 +201,149 @@ class TitreEtCreditsTests(TestCase):
         self.assertIsNone(lu["compositeur"])
 
 
-class BlocsTests(SimpleTestCase):
+class TamponsEtTemposTests(TestCase):
+    """Tampon de la formation, tempo écrit gros, débris d'OCR : ni titre, ni compositeur."""
+
+    def test_un_accord_n_est_pas_un_titre(self):
+        lu = lire(bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.02), bloc("Gmaj7", 0.46, 0.12, 0.54, hauteur=0.026))
+        self.assertEqual(lu["titre"], "PAPER BOATS")
+
+    def test_formation_connue(self):
+        creer_ensemble("Harmonie L'Écho du Vallon")
+        lu = lire(
+            bloc("L'ECHO DU VALION", 0.3, 0.03, 0.7, hauteur=0.026, source="ocr"),
+            bloc("PAPER BOATS", 0.35, 0.065, 0.65, hauteur=0.022, source="ocr"),
+            bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24, source="ocr"),
+            bloc("Echo du Vallon", 0.78, 0.09, 0.95, source="ocr"), bloc("Ada Fontaine", 0.78, 0.11, 0.95, source="ocr"),
+        )
+        self.assertEqual((lu["titre"], lu["compositeur"]), ("PAPER BOATS", "Ada Fontaine"))
+
+    def test_edition_exclusive(self):
+        lu = lire(
+            bloc("PAPER BOATS", 0.35, 0.065, 0.65, hauteur=0.022), bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24),
+            bloc("Edición exclusiva para el Orfeón del Pinar", 0.6, 0.09, 0.95), bloc("Ada Fontaine", 0.78, 0.11, 0.95),
+        )
+        self.assertEqual((lu["titre"], lu["compositeur"]), ("PAPER BOATS", "Ada Fontaine"))
+
+    def test_nom_mal_lu(self):
+        # Sans mot de rôle, un nom lu sans netteté n'est pas repris ; net ou à moitié, sa sûreté est gardée.
+        for confiance, compositeur, surete in ((0.62, None, None), (0.8, "Ada Fontaine", 0.8), (0.96, "Ada Fontaine", 0.96)):
+            lu = lire(bloc("PAPER BOATS", 0.35, 0.065, 0.65, hauteur=0.022, source="ocr"),
+                      bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24, source="ocr"),
+                      bloc("Ada Fontaine", 0.78, 0.11, 0.95, source="ocr", confiance=confiance))
+            self.assertEqual((lu["compositeur"], lu["surete_compositeur"]), (compositeur, surete), confiance)
+        lu = lire(bloc("PAPER BOATS", 0.35, 0.065, 0.65, hauteur=0.022), bloc("Ada Fontaine", 0.78, 0.11, 0.95))
+        self.assertEqual((lu["compositeur"], lu["surete_compositeur"]), ("Ada Fontaine", None))
+
+    def test_tempo_ecrit_aussi_gros_que_le_titre(self):
+        etiquette = bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24)
+        for tempo in ("Andante (♩ = 88)", "Faster", "Poco meno mosso", "rit."):
+            lu = lire(bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.02), etiquette, bloc(tempo, 0.35, 0.13, 0.65, hauteur=0.024))
+            self.assertEqual(lu["titre"], "PAPER BOATS", tempo)
+            self.assertIsNone(lire(etiquette, bloc(tempo, 0.35, 0.13, 0.65, hauteur=0.024))["titre"], tempo)
+
+    def test_tempo_qui_est_le_titre(self):
+        # Tout en haut, plus gros que le reste, sans métronome : une pièce qui s'appelle « Adagio ».
+        for titre in ("Adagio", "Allegro barbaro", "Valse"):
+            lu = lire(bloc(titre, 0.4, 0.035, 0.6, hauteur=0.024), bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24),
+                      bloc("Ada Fontaine", 0.78, 0.1, 0.95))
+            self.assertEqual(lu["titre"], titre)
+
+    def test_grand_titre_qui_est_un_mot_de_tempo(self):
+        # L'étiquette est écrite plus haut, dans le coin ; le sous-titre, dessous et plus petit, n'est pas le titre.
+        for titre in ("Brillante", "Crescendo", "Tranquillo", "Misterioso", "Slow", "Adagio", "Cadenza", "Dolce"):
+            blocs = [bloc("Clarinette en Sib 1", 0.05, 0.025, 0.24, hauteur=0.0146), bloc(titre, 0.44, 0.052, 0.56, hauteur=0.0164),
+                     bloc("Ada Fontaine", 0.84, 0.09, 0.95, hauteur=0.013)]
+            self.assertEqual(lire(*blocs)["titre"], titre)
+            for sous_titre in ("Pièce brève", "pour quatuor de clarinettes", "Extrait de la suite en ré"):
+                lu = lire(*blocs, bloc(sous_titre, 0.4, 0.072, 0.6, hauteur=0.013))
+                self.assertEqual(lu["titre"], titre, sous_titre)
+
+    def test_tempo_au_dessus_de_la_musique(self):
+        # Sous l'étiquette et le nom, ou pas plus gros que le titre : un tempo.
+        blocs = [bloc("Clarinette en Sib 1", 0.05, 0.025, 0.24, hauteur=0.0146), bloc("Ada Fontaine", 0.84, 0.04, 0.95, hauteur=0.013)]
+        self.assertIsNone(lire(*blocs, bloc("Tranquillo", 0.44, 0.062, 0.56, hauteur=0.0164))["titre"])
+        lu = lire(bloc("Tranquillo", 0.44, 0.045, 0.56, hauteur=0.0164), bloc("PAPER BOATS", 0.35, 0.03, 0.65, hauteur=0.016), *blocs)
+        self.assertEqual(lu["titre"], "PAPER BOATS")
+
+    def test_trait_de_cadre_devant_le_titre(self):
+        for ecrit in ("——— PAPER BOATS", "{=== PAPER BOATS", "| PAPER BOATS"):
+            lu = lire(bloc(ecrit, 0.3, 0.05, 0.7, hauteur=0.022, source="ocr"), bloc("Clarinette en Sib 1", 0.06, 0.1, 0.24))
+            self.assertEqual(lu["titre"], "PAPER BOATS", ecrit)
+
+
+class EtiquettesACoteTests(TestCase):
+    """L'étiquette, le pupitre écrit à part, le second instrument entre parenthèses."""
+
+    def test_pupitres_ecrits_a_part(self):
+        titre = bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.022)
+        lu = lire(titre, bloc("Trombone", 0.06, 0.1, 0.16), bloc("3 & 4", 0.18, 0.1, 0.22))
+        self.assertEqual(lu["instrument"]["pupitre"], "3 & 4")
+        lu = lire(titre, bloc("Trombone 1", 0.06, 0.1, 0.16), bloc("3 & 4", 0.18, 0.1, 0.22))
+        self.assertEqual(lu["instrument"]["pupitre"], "1")
+        for autre in (bloc("3/4", 0.18, 0.1, 0.22), bloc("3 & 4", 0.9, 0.1, 0.95), bloc("3 & 4", 0.06, 0.3, 0.1)):
+            # Une mesure à trois temps, ou un texte loin de l'étiquette.
+            self.assertEqual(lire(titre, bloc("Trombone", 0.06, 0.1, 0.16), autre)["instrument"]["pupitre"], "")
+
+    def test_second_instrument(self):
+        titre = bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.022)
+        for second in ("(Triangle)", "or Bugle", "ou Contrebasse"):
+            lu = lire(titre, bloc(second, 0.06, 0.09, 0.2), bloc("Bass Clarinet", 0.06, 0.11, 0.2))
+            self.assertEqual(lu["instrument"]["instrument"], "Clarinette basse", second)
+        self.assertEqual(lire(titre, bloc("(Triangle)", 0.06, 0.09, 0.2))["instrument"]["instrument"], "Triangle")
+
+    def test_le_nom_de_la_partie_porte_le_numero(self):
+        titre = bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.022)
+        lu = lire(titre, bloc("PERCUSSION 1", 0.06, 0.09, 0.2, source="ocr", confiance=0.9),
+                  bloc("Batterie", 0.06, 0.11, 0.14, source="ocr", confiance=0.95))
+        self.assertEqual((lu["instrument"]["instrument"], lu["instrument"]["pupitre"]), ("Percussions", "1"))
+
+    def test_sigle_lu_dans_un_tampon(self):
+        titre = bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.022, source="ocr")
+        lu = lire(titre, bloc("As", 0.06, 0.08, 0.08, source="ocr"), bloc("Bass Clarinet", 0.06, 0.11, 0.2, source="ocr"))
+        self.assertEqual(lu["instrument"]["instrument"], "Clarinette basse")
+
+    def test_partie_pour_tout_instrument(self):
+        titre = bloc("PAPER BOATS", 0.35, 0.05, 0.65, hauteur=0.022)
+        lu = lire(titre, bloc("Solo Part in B♭", 0.06, 0.1, 0.24))
+        self.assertEqual((lu["instrument"], lu["tonalite"]), (None, "sib"))
+        # Tout l'en-tête sur une ligne : « C A » n'est pas un cor anglais.
+        lu = lire(bloc("Solo Part in C | A K, ~B.| PAPER BOATS", 0.06, 0.1, 0.7, source="ocr"))
+        self.assertEqual(lu["tonalite"] if lu["instrument"] is None else analyse._a_confirmer(lu["instrument"], bloc("", 0, 0, 1, source="ocr")), "sigle")
+        self.assertIsNone(lire(titre, bloc("Clarinet in B♭", 0.06, 0.1, 0.24))["tonalite"])
+
+
+def ligne_ocr(*mots):
+    """Une ligne lue par OCR : (mot, x0, x1, hauteur des capitales) de gauche à droite, posés sur la même ligne de base."""
+    morceaux = [(texte, [x0, 0.1 - corps, x1, 0.1]) for texte, x0, x1, corps in mots]
+    return analyse.Ligne(texte=" ".join(m[0] for m in morceaux), boite=[mots[0][1], 0.07, mots[-1][2], 0.1], hauteur=0.02,
+                         confiance=0.9, source="ocr", mots=morceaux, surete=[0.9] * len(morceaux))
+
+
+class CorpsDifferentsTests(TestCase):
+    """Une étiquette, un tampon et un titre que l'OCR a lus sur une même ligne."""
+
+    def test_etiquette_puis_titre(self):
+        blocs = analyse.blocs_de_ligne(ligne_ocr(
+            ("Bass", 0.06, 0.1, 0.009), ("in", 0.11, 0.12, 0.009), ("E♭", 0.13, 0.15, 0.009),
+            ("PAPER", 0.17, 0.3, 0.02), ("BOATS", 0.32, 0.45, 0.02)))
+        self.assertEqual([b.texte for b in blocs], ["Bass in E♭", "PAPER BOATS"])
+        self.assertGreater(blocs[1].hauteur, 1.8 * blocs[0].hauteur)
+
+    def test_un_seul_corps(self):
+        # Petites capitales, lettrine, mot sans lettre haute, signe isolé : une seule écriture.
+        for mots in (
+            (("Paper", 0.1, 0.2, 0.0155), ("Boats", 0.21, 0.3, 0.012), ("Song", 0.31, 0.4, 0.0155)),
+            (("Le", 0.1, 0.14, 0.012), ("son", 0.15, 0.2, 0.0088), ("creux", 0.21, 0.28, 0.0088), ("Bleu", 0.29, 0.35, 0.012)),
+            (("PAPER", 0.1, 0.2, 0.02), ("—", 0.21, 0.23, 0.002), ("BOATS", 0.24, 0.35, 0.02)),
+            # Deux tailles, mais aucune étiquette : un titre écrit ainsi, un nom dont une boîte est trop haute.
+            (("Music", 0.1, 0.15, 0.01), ("from", 0.16, 0.2, 0.01), ("THE", 0.21, 0.28, 0.02), ("HARBOUR", 0.29, 0.4, 0.02)),
+            (("Ada", 0.1, 0.15, 0.01), ("Fontaine", 0.16, 0.24, 0.018)),
+        ):
+            self.assertEqual(len(analyse.blocs_de_ligne(ligne_ocr(*mots))), 1, mots)
+
+
+class BlocsTests(TestCase):
     def ligne(self, *mots, hauteur=0.019):
         return analyse.Ligne(texte=" ".join(m[0] for m in mots), boite=[mots[0][1], 0.1, mots[-1][2], 0.12],
                              hauteur=hauteur, confiance=0.9, source="ocr",
@@ -267,6 +412,23 @@ class RelectureOcrTests(SimpleTestCase):
         self.assertFalse(analyse.lignes_melees(nette))
         melee = [self.ligne(("Traditionnel", [800, 100, 960, 130])), self.ligne(("Arrangement", [800, 105, 960, 175]))]
         self.assertTrue(analyse.lignes_melees(melee))
+
+    def test_mots_a_cheval_sur_deux_lignes(self):
+        mots = [("arr", [100, 100, 150, 130]), ("tor", [160, 100, 240, 175]), ("band", [250, 100, 320, 130]),
+                ("de", [330, 100, 370, 180]), ("Lina", [380, 100, 440, 130]), ("Roche", [450, 100, 540, 130])]
+        self.assertTrue(analyse.lignes_melees([self.ligne(*mots, confiance=0.68)]))
+        self.assertFalse(analyse.lignes_melees([self.ligne(*mots, confiance=0.9)]))  # une étiquette et un gros titre
+        self.assertFalse(analyse.lignes_melees([self.ligne(*mots[:3], *mots[4:], confiance=0.68)]))
+        # L'autre lecture a vu une vraie ligne au même endroit ; le reste de la première est gardé.
+        genre = ("Pasodoble", [10, 100, 60, 130])
+        froissee = self.ligne(genre, *mots, confiance=0.68)
+        for ecart in range(1, len(froissee["mots"])):
+            froissee["mots"][ecart]["boite"][0] += 100
+            froissee["mots"][ecart]["boite"][2] += 100
+        nette = self.ligne(("arr.", [205, 135, 250, 165]), ("for", [260, 135, 330, 165]), ("band", [350, 135, 420, 165]),
+                           ("Lina", [480, 125, 540, 160]), ("Roche", [550, 125, 640, 160]), confiance=0.9)
+        reunies = analyse.reunir_lectures([froissee], [nette])
+        self.assertIn(["arr.", "for", "band", "Lina", "Roche"], [[m["texte"] for m in ligne["mots"]] for ligne in reunies])
 
     def test_deux_lectures_reunies(self):
         titre = self.ligne(("PAPER", [195, 25, 420, 85]), ("BOATS", [430, 25, 680, 85]))
@@ -449,7 +611,8 @@ class TexteDuPdfTests(SimpleTestCase):
         self.assertEqual([l.texte for l in lignes], ["REVENEZ-NOUS"])
 
 
-def pdf_page(textes, *, nb_portees=8, haut=130, ecart=80, pages=1, filigrane="", paysage=False, avant_portees=None):
+def pdf_page(textes, *, nb_portees=8, haut=130, ecart=80, pages=1, filigrane="", paysage=False, avant_portees=None,
+             cle="sol"):
     """
     PDF d'une partie : textes = [(alignement, x, y depuis le haut, taille, texte)] (points), portées
     tracées. filigrane : texte minuscule imprimé en travers de l'en-tête, par-dessus le reste.
@@ -469,7 +632,7 @@ def pdf_page(textes, *, nb_portees=8, haut=130, ecart=80, pages=1, filigrane="",
             y = hauteur - y
             for ligne in range(5):
                 toile.line(40, y - ligne * 5, largeur - 40, y - ligne * 5)
-            toile.ellipse(42, y - 26, 54, y + 6, fill=1)
+            toile.ellipse(42, *((y - 26, 54, y + 6) if cle == "sol" else (y - 14, 54, y - 1)), fill=1)
             toile.rect(56, y - 15, 4, 10, fill=1)
             toile.line(largeur - 40, y, largeur - 40, y - 20)
         if filigrane:
@@ -667,15 +830,15 @@ class PdfFabriquesTests(TestCase):
                           ("Trompette", "2")])
 
     def test_page_de_suite_a_l_etiquette_seule(self):
-        for etiquette in ("Trumpet in Bb - Part 2", "Trombone 1 - Bass clef"):
-            octets = pdf_page([self.entete(etiquette=etiquette), [("c", 297, 30, 11, etiquette)]], pages=2)
+        for etiquette, cle in (("Trumpet in Bb - Part 2", "sol"), ("Trombone 1 - Bass clef", "fa")):
+            octets = pdf_page([self.entete(etiquette=etiquette), [("c", 297, 30, 11, etiquette)]], pages=2, cle=cle)
             segments = self.segments(self.proposer(octets))
             self.assertEqual([(s[0], s[1], s[4]) for s in segments], [(0, 1, "Danse du phare")], etiquette)
 
     def test_partie_double_de_deux_pages(self):
-        for etiquette in ("Cor en Fa 1-2", "Trombone 3-4"):
+        for etiquette, cle in (("Cor en Fa 1-2", "sol"), ("Trombone 3-4", "fa")):
             octets = pdf_page([self.entete(etiquette=etiquette), [("g", 40, 40, 13, etiquette), ("d", 555, 40, 11, "2")]],
-                              pages=2)
+                              pages=2, cle=cle)
             segment, = self.proposer(octets)["segments"]
             self.assertGreaterEqual(segment["confiance"], 0.9, etiquette)
 
@@ -780,6 +943,39 @@ class PdfFabriquesTests(TestCase):
         exiger_tesseract(self)
         octets = pdf_page(self.DEUX_PARTIES, avant_portees=self.PORTEES_EN_DEUX)
         self.verifier_deux_parties(scan_avec_filigrane(octets, LICENCE), "ocr")
+
+    def feuille_double(self, *droite):
+        """Deux pages A4 côte à côte sur une feuille A3 : « Clarinette 1 » à gauche, « droite » en face."""
+        gauche = [("g", 40, 30, 13, "Clarinette en Sib 1"), ("c", 297, 60, 18, "Danse du phare"), ("d", 555, 90, 11, "Lina Roche")]
+        moities = [pdf_page(textes) for textes in (gauche, list(droite))]
+        dessus, dessous = (pikepdf.open(io.BytesIO(octets)) for octets in moities)
+        page = dessus.pages[0]
+        x0, y0, x1, y1 = (float(v) for v in page.mediabox)
+        page.mediabox = [x0, y0, x0 + 2 * (x1 - x0), y1]
+        if "/CropBox" in page:
+            page.cropbox = page.mediabox
+        page.add_overlay(dessous.pages[0], pikepdf.Rectangle(x1, y0, 2 * x1 - x0, y1), expand=False)
+        sortie = io.BytesIO()
+        dessus.save(sortie)
+        return sortie.getvalue()
+
+    def test_deux_parties_cote_a_cote(self):
+        titre = [("c", 297, 60, 18, "Danse du phare"), ("d", 555, 90, 11, "Lina Roche")]
+        resultat = analyser(ecrire(self.dossier, "double.pdf", self.feuille_double(("g", 40, 30, 13, "Trompette en Sib 2"), *titre)))
+        page = resultat["pages"][0]
+        self.assertTrue(page["page_double"])
+        self.assertEqual(page["instrument"]["nom"], "Clarinette")
+        self.assertEqual((page["seconde_partie"]["nom"], page["seconde_partie"]["pupitre"]), ("Trompette", "2"))
+        segment, = proposer(resultat, "scan001.pdf")["segments"]
+        self.assertEqual(segment["instrument"], "Clarinette")
+        self.assertLess(segment["confiance"], 0.9)
+
+    def test_une_partie_sur_deux_pages_cote_a_cote(self):
+        for droite in ([], [("g", 40, 30, 11, "Clarinette en Sib 1"), ("d", 555, 30, 11, "2")], [("g", 40, 30, 11, "Clarinette - 2")],
+                       [("c", 297, 60, 18, "Trio")]):
+            page = analyser(ecrire(self.dossier, "double.pdf", self.feuille_double(*droite)))["pages"][0]
+            self.assertTrue(page["page_double"])
+            self.assertIsNone(page["seconde_partie"], droite)
 
     def test_titre_de_section_au_milieu_de_la_page(self):
         # Un grand blanc suivi d'un titre de mouvement ou d'un nom d'instrument à prendre : une seule partie.
