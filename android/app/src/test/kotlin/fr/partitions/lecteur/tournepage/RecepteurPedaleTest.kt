@@ -267,8 +267,9 @@ class TouchesActiviteTest {
      * Le scénario du test sur émulateur (PedaleReelleTest) : appli neuve (premier lancement pas
      * terminé), activité lancée par ActivityScenario, touches injectées dans la FENÊTRE (comme le fait
      * Android : la vue racine de la fenêtre qui a le focus, puis l'activité) et non par un appel direct
-     * à `dispatchKeyEvent`. Aucun apprentissage ne reste ouvert, la touche apprise tourne la page une
-     * seule fois, la touche inconnue suit son chemin.
+     * à `dispatchKeyEvent`. Ce que fait Android AVANT la fenêtre (sortie du mode tactile, qui peut avaler
+     * la touche) est sauté ici : voir PremierAppuiPedaleTest. Aucun apprentissage ne reste ouvert, la
+     * touche apprise tourne la page une seule fois, la touche inconnue suit son chemin.
      */
     @Test
     fun `au premier lancement, une touche injectee dans la fenetre passe par l'activite et tourne la page`() {
