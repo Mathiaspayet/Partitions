@@ -28,6 +28,7 @@ import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.tournepage.PageFactice
 import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
+import fr.partitions.lecteur.ui.bibliotheque.MontageEssai
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.noyau.tournepage.ActionPedale
 import fr.partitions.noyau.tournepage.ReglagesPedale
@@ -63,10 +64,14 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
     private val essai = ConteneurEssai.creer(profil.profil)
     private val conteneur get() = essai.conteneur
     private val fuseauAvant = TimeZone.getDefault()
+    private val montage = MontageEssai()
 
     @After
     fun fermer() {
         TimeZone.setDefault(fuseauAvant)
+        // L'écran d'abord, la base ensuite : un flux de Room encore en cours (la bibliothèque relit
+        // l'état de ses setlists) ne doit pas tomber sur une base fermée.
+        montage.demonter(capture.compose)
         essai.fermer()
     }
 
@@ -91,7 +96,7 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
     }
 
     private fun avecConteneur(contenu: @Composable () -> Unit) = capture.afficher {
-        CompositionLocalProvider(LocalConteneur provides conteneur) { contenu() }
+        montage.Contenu { CompositionLocalProvider(LocalConteneur provides conteneur) { contenu() } }
     }
 
     @Test

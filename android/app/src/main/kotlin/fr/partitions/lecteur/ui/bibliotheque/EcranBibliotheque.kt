@@ -125,12 +125,21 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val flux = remember(source) { DonneesAccueil(conteneur, source) }
     val etat by flux.etat.collectAsState(initial = null)
-    val profils by flux.profils.collectAsState(initial = emptyList())
-    val formations by flux.formations.collectAsState(initial = emptyList())
+    // null : la base n'a pas encore répondu (jamais confondu avec « aucune »).
+    val profilsLus by flux.profils.collectAsState(initial = null)
+    val formationsLues by flux.formations.collectAsState(initial = null)
     val catalogue by flux.catalogue.collectAsState(initial = null)
     val oeuvres = catalogue?.oeuvres
     val parties = catalogue?.parties.orEmpty()
-    val recues by flux.recues.collectAsState(initial = emptyList())
+    val recuesLues by flux.recues.collectAsState(initial = null)
+    // Un écran ne s'affiche pas par morceaux (§12.9) : rubriques (formations, nombres), sous-titre (nom
+    // du compte) et contenu attendent ensemble la première réponse de la base, puis arrivent d'un coup.
+    // Sinon les formations s'insèrent dans la colonne après coup : second rafraîchissement sur une
+    // liseuse, et les liens du bas (« Synchronisation », « Réglages ») descendent sous le doigt.
+    val lu = etat != null && catalogue != null && profilsLus != null && formationsLues != null && recuesLues != null
+    val profils = profilsLus.orEmpty()
+    val formations = formationsLues.orEmpty()
+    val recues = recuesLues.orEmpty()
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val maintenant = remember { conteneur.horloges.maintenant() }
     var rubrique by rememberSaveable { mutableStateOf(Rubriques.ACCUEIL) }
@@ -139,7 +148,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     val moi = etat?.utilisateur
     val nomMoi = profils.firstOrNull { it.uuid == moi }?.nomAffiche
     val sousTitre = when {
-        etat == null -> null
+        !lu -> null
         moi == null -> stringResource(R.string.bibliotheque_pas_reliee)
         else -> listOfNotNull(
             nomMoi,
@@ -172,7 +181,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
         sousTitre = sousTitre,
         modifier = Modifier.testTag("ecran:Bibliothèque"),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (!lu) Chargement() else BoxWithConstraints(Modifier.fillMaxSize()) {
             val large = maxWidth >= 600.dp
             val contenu: @Composable (Modifier) -> Unit = { m ->
                 Column(m.fillMaxHeight()) {
@@ -183,7 +192,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
                     if (!enScene) Bandeaux(conteneur, navigateur, maintenant, etatSynchro = !(moi == null && liste.isEmpty()))
                     Box(Modifier.weight(1f).fillMaxWidth()) {
                         when {
-                            etat == null || oeuvres == null -> Chargement()
+                            oeuvres == null -> Chargement()
                             recherche.isNotBlank() -> {
                                 val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
                                 ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)

@@ -96,8 +96,13 @@ fun EcranOeuvre(route: RouteOeuvre, navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val lue by remember(route) { conteneur.bibliotheque.ficheOeuvre(route.oeuvre, route.ensemble).map { Lu(it) } }.collectAsState(initial = null)
-    val formations by remember(source) { source.formations() }.collectAsState(initial = emptyList())
-    val pupitres by remember(source) { source.mesPupitres() }.collectAsState(initial = emptyList())
+    // null : la base n'a pas encore répondu. La fiche attend ses formations (« Au répertoire de »,
+    // « Ces choix valent pour … ») et mes pupitres : sinon elle s'afficherait d'abord avec un message
+    // faux (« toutes vos formations »), puis se corrigerait (second rafraîchissement sur liseuse, §12.9).
+    val formationsLues by remember(source) { source.formations() }.collectAsState(initial = null)
+    val pupitresLus by remember(source) { source.mesPupitres() }.collectAsState(initial = null)
+    val formations = formationsLues
+    val pupitres = pupitresLus
     val fiche = lue?.valeur
     EcranAvecBarre(
         titre = fiche?.resume?.titre ?: stringResource(R.string.oeuvre_titre),
@@ -106,7 +111,7 @@ fun EcranOeuvre(route: RouteOeuvre, navigateur: Navigateur) {
         modifier = Modifier.testTag("ecran:Œuvre"),
     ) {
         when {
-            lue == null -> Chargement()
+            lue == null || formations == null || pupitres == null -> Chargement()
             fiche == null -> EcranVide(
                 titre = stringResource(R.string.oeuvre_absente_titre),
                 message = stringResource(R.string.oeuvre_absente_message),

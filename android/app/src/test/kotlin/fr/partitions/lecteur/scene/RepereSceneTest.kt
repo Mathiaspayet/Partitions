@@ -22,6 +22,7 @@ import fr.partitions.lecteur.AppliPartitions
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlist
@@ -59,6 +60,15 @@ class RepereSceneTest {
 
     private fun present(tag: String) = compose.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
+    /**
+     * La bibliothèque affichée ET lue : elle montre « Chargement… » tant que la base n'a pas répondu,
+     * puis tout d'un coup (§12.9) ; ses liens ne bougent plus ensuite.
+     */
+    private fun attendreBibliotheque() {
+        attendre("ecran:Bibliothèque")
+        attendre("rubrique:" + Rubriques.ACCUEIL)
+    }
+
     @Test
     fun `relancee en pleine scene - la bibliotheque le dit et permet d'en sortir, la synchro l'explique`() {
         ApplicationProvider.getApplicationContext<AppliPartitions>().installer(conteneur)
@@ -69,7 +79,7 @@ class RepereSceneTest {
             conteneur.reglages.ecrireModule(ControleurScene.CLE_ENTREE, conteneur.horloges.maintenant().minusSeconds(3_600).toEpochMilli().toString())
         }
         ActivityScenario.launch(ActivitePrincipale::class.java).use {
-            attendre("ecran:Bibliothèque")
+            attendreBibliotheque()
             compose.waitForIdle()
             assertTrue(conteneur.etatScene.enScene)
             // Le repère et sa sortie.
@@ -84,7 +94,7 @@ class RepereSceneTest {
             compose.onNodeWithTag("etat:scene").assertExists()
             compose.onNodeWithText("Pas de synchronisation en mode scène", substring = true).assertExists()
             compose.onNode(hasContentDescription("Retour")).performClick()
-            attendre("ecran:Bibliothèque")
+            attendreBibliotheque()
 
             // Appui court : on reste en scène.
             compose.onNodeWithTag("quitter-scene").performTouchInput { down(center) }

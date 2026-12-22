@@ -81,14 +81,15 @@ fun EcranSetlists(navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val setlists by remember(source) { conteneur.bibliotheque.setlists() }.collectAsState(initial = null)
-    val formations by remember(source) { source.formations() }.collectAsState(initial = emptyList())
+    // null : pas encore lues ; la liste attend les noms des formations de ses lignes (§12.9).
+    val formations by remember(source) { source.formations() }.collectAsState(initial = null)
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val aujourdHui = remember(source) { source.aujourdHui() }
     val groupes = remember(setlists, aujourdHui) { grouperSetlists(setlists.orEmpty(), aujourdHui) }
     // L'état hors ligne n'est calculé que pour les setlists qui comptent encore (pas les passées).
     val aSuivre = remember(groupes) { groupes.filterKeys { it != GroupeSetlists.PASSEES }.values.flatten().map { it.uuid } }
     val etats by remember(aSuivre) { source.etatsSetlists(aSuivre) }.collectAsState(initial = emptyMap())
-    val noms = formations.associate { it.formation.uuid to it.formation.nom }
+    val noms = formations.orEmpty().associate { it.formation.uuid to it.formation.nom }
     val lignes = remember(groupes) {
         groupes.flatMap { (g, liste) -> listOf(LigneListe.Titre(g)) + liste.map { LigneListe.Setlist(it, g == GroupeSetlists.PASSEES) } }
     }
@@ -107,7 +108,7 @@ fun EcranSetlists(navigateur: Navigateur) {
                 when {
                     // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
                     // rafraîchissement de l'écran, sans étiquettes qui arrivent après coup.
-                    setlists == null || (estEink && !aSuivre.all { it in etats }) -> Chargement()
+                    setlists == null || formations == null || (estEink && !aSuivre.all { it in etats }) -> Chargement()
                     lignes.isEmpty() -> EcranVide(
                         titre = stringResource(R.string.setlists_vide_titre),
                         message = stringResource(R.string.setlists_vide_message),

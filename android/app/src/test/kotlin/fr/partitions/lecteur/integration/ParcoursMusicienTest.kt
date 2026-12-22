@@ -509,7 +509,8 @@ class ParcoursMusicienTest {
         assertEquals(apresPremiere.message, IssueSynchro.TERMINEE, apresPremiere.issue)
         assertEquals(0, apresPremiere.fichiersManquants)
         toucherTexte("Ouvrir la bibliothèque")
-        attendre("bibliothèque") { existe("ecran:Bibliothèque") }
+        // « Chargement… » jusqu'à la réponse de la base, puis tout l'accueil d'un coup (§12.9).
+        attendre("bibliothèque lue") { existe("ecran:Bibliothèque") && existe("rubrique:accueil") }
         assertTrue(runBlocking { t1.c.reglages.actuels().premierLancementTermine })
         // Ma partie (périmètre « mes parties ») est sur la tablette, vérifiée.
         val fichierPartie = t1.c.depot.ligne(partie)!!.donnees["fichier"]!!.jsonObject["sha256"]!!.jsonPrimitive.content

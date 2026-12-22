@@ -116,6 +116,8 @@ class NavigationTest {
                 ThemePartitions { NavigationPartitions(depart = RouteBibliotheque) }
             }
         }
+        // La bibliothèque montre « Chargement… » jusqu'à la réponse de la base, puis tout d'un coup (§12.9).
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("rubrique:accueil").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Réglages").performClick()
         compose.onNodeWithTag("ecran:Réglages").assertIsDisplayed()
         compose.onNodeWithText("Mode scène").performClick()

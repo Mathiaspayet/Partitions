@@ -80,12 +80,15 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val lue by remember(route) { conteneur.bibliotheque.setlist(route.setlist).map { Lue(it) } }.collectAsState(initial = null)
     val etat by remember(route) { source.etatSetlist(route.setlist) }.collectAsState(initial = null)
-    val formations by remember(source) { source.formations() }.collectAsState(initial = emptyList())
+    // null : pas encore lues. La setlist attend ses formations : son sous-titre (« … · Harmonie ») arrive
+    // en une fois, jamais complété un instant après (second rafraîchissement sur liseuse, §12.9).
+    val formationsLues by remember(source) { source.formations() }.collectAsState(initial = null)
+    val formations = formationsLues
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val portee = rememberCoroutineScope()
-    val detail = lue?.valeur
+    val detail = lue?.valeur?.takeIf { formations != null }
     val aujourdHui = remember(source) { source.aujourdHui() }
-    val formation = formations.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
+    val formation = formations?.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
     EcranAvecBarre(
         titre = detail?.resume?.titre?.ifBlank { null } ?: stringResource(R.string.setlists_titre_setlist),
         sousTitre = detail?.let { d -> listOfNotNull(Formats.quandEtOu(d.resume.date, d.resume.heure, d.resume.lieu, aujourdHui), formation).joinToString(" · ") },
@@ -115,7 +118,7 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
             RepereScene(navigateur)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
-                    lue == null -> Chargement()
+                    lue == null || formations == null -> Chargement()
                     detail == null -> EcranVide(
                         titre = stringResource(R.string.setlists_absente_titre),
                         message = stringResource(R.string.setlists_absente_message),

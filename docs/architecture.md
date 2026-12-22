@@ -2739,8 +2739,12 @@ des contrats font foi pour les cas limites résumés ici).
   qu'un défilement lancé ; stylo en noir et gris seulement (surligneur gris) ; annotations venues
   d'ailleurs affichées en noir ou gris (§5.5). Un écran ne s'affiche pas par morceaux (chaque
   changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
-  jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. Sur tous
-  les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
+  jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. L'accueil
+  attend de même ses rubriques (formations, nombres) et le nom du compte du sous-titre : la colonne
+  ne se remplit jamais après coup, et ses liens (« Synchronisation », « Réglages ») ne descendent pas
+  sous le doigt. La fiche d'une œuvre attend de même ses formations et mes pupitres (« Au répertoire
+  de », « Ces choix valent pour … »), la liste des setlists et la setlist le nom de leur formation.
+  Sur tous les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
   « tablette pas encore reliée ») : il attend la première réponse. La barre d'annotations, par exemple,
   lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
   complète (outils et bouton « Annotations de … » dans la même image). De même, une page tournée arrive avec ses
