@@ -23,7 +23,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 RETOUR = "https://claude.ai/api/mcp/auth_callback"
 OUTILS_ATTENDUS = {
     "etat_bibliotheque", "chercher_oeuvres", "voir_oeuvre", "modifier_oeuvre", "modifier_partie",
-    "lister_ensembles", "voir_ensemble", "modifier_repertoire", "lister_imports", "voir_import", "voir_entetes",
+    "lister_ensembles", "voir_ensemble", "enregistrer_ensemble", "enregistrer_pupitre", "modifier_repertoire",
+    "lister_imports", "voir_import", "voir_entetes",
     "voir_page", "lire_texte_page", "corriger_import", "valider_imports", "ecarter_import", "lister_setlists",
     "voir_setlist", "enregistrer_setlist", "manquants", "historique",
 }  # fmt: skip

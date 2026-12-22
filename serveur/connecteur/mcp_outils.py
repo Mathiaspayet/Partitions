@@ -10,7 +10,9 @@ corriger sa demande.
 Règles (règles d'or et architecture §9) :
   - aucune écriture directe : les outils n'écrivent que par les fonctions partagées
     (bibliotheque.historique.tracer, corbeille, setlists, Synchronisable.save qui attribue la
-    révision) et par importation.services ; chaque modification est tracée « via Claude » ;
+    révision), par importation.services, et par web.formulaires et web.ecritures pour les formations
+    et les pupitres (mêmes contrôles et mêmes écritures que la page Formations) ; chaque
+    modification est tracée « via Claude » ;
   - aucun outil ne prend un chemin de fichier, n'efface une partition, ne vide la corbeille ni ne
     touche aux originaux ; les réponses ne contiennent que des noms, des dates, des nombres et des
     uuid, et des images réduites seulement quand on les demande (tailles bornées, images.py) ;
@@ -25,13 +27,14 @@ import base64
 import datetime
 import json
 import logging
+import re
 import uuid as uuid_module
 
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from bibliotheque import corbeille, historique, miniatures, normalisation, ordre_lecture, setlists
+from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, setlists
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -39,6 +42,7 @@ from bibliotheque.models import (
     Historique,
     Oeuvre,
     Partie,
+    Pupitre,
     Repertoire,
     Setlist,
     Tache,
@@ -154,7 +158,7 @@ def _verifier_arguments(definition, arguments):
         if attendus and not any(_du_type(valeur, attendu) for attendu in attendus):
             raise ErreurOutil(f"« {cle} » doit être de type {' ou '.join(attendus)}.")
         if "enum" in propriete and valeur not in propriete["enum"]:
-            raise ErreurOutil(f"« {cle} » : valeurs permises {', '.join(map(str, propriete['enum']))}.")
+            raise ErreurOutil(f"« {cle} » : valeurs permises {', '.join(str(v) or '« »' for v in propriete['enum'])}.")
         if isinstance(valeur, list) and "items" in propriete:
             attendu = propriete["items"].get("type")
             if attendu and not all(_du_type(element, attendu) for element in valeur):
@@ -164,9 +168,11 @@ def _verifier_arguments(definition, arguments):
 def _erreurs_attendues():
     """Exceptions des fonctions partagées dont le message (en français) est fait pour être lu."""
     from importation import services
+    from web.ecritures import EcritureRefusee
 
     return (
         ErreurOutil,
+        EcritureRefusee,
         setlists.SetlistInvalide,
         services.PropositionInvalide,
         ordre_lecture.ErreurOrdreLecture,
@@ -235,7 +241,12 @@ def _ensemble(valeur, *, actif=True):
         ensemble = Ensemble.objects.filter(uuid=uuid_module.UUID(texte)).first()
     except ValueError:
         trouves = [e for e in Ensemble.objets_actifs.all() if e.nom.lower() == texte.lower()]
-        ensemble = trouves[0] if len(trouves) == 1 else None
+        if len(trouves) > 1:
+            raise ErreurOutil(
+                f"Plusieurs formations s'appellent « {texte} » : redonner l'uuid de la bonne "
+                f"({', '.join(str(e.uuid) for e in trouves)} ; lister_ensembles pour les distinguer)."
+            ) from None
+        ensemble = trouves[0] if trouves else None
     if ensemble is None:
         raise ErreurOutil(f"Formation « {texte} » inconnue (lister_ensembles donne les formations et leurs uuid).")
     if actif and ensemble.supprime:
@@ -359,7 +370,7 @@ def etat_bibliotheque(utilisateur):
         if not lectures.pupitres_de(compte):
             a_faire.append(
                 f"{lectures.nom_compte(compte)} n'a aucun pupitre : sans pupitre, la tablette ne sait pas quelle est sa "
-                "partie (à régler dans l'appli, Formations)."
+                "partie (enregistrer_pupitre avec ce que la personne indique, ou l'appli, Formations)."
             )
     if taches_erreur:
         a_faire.append(f"{len(taches_erreur)} tâche(s) du worker en erreur : la personne peut les relancer depuis la page État.")
@@ -804,13 +815,29 @@ def _valeur_partie(partie, champ):
 # ---------------------------------------------------------------------------
 
 
+def _pupitres(ensemble):
+    return Pupitre.objets_actifs.filter(ensemble=ensemble).select_related("utilisateur__profil", "instrument").order_by(
+        "-principal", "instrument__ordre", "pk"
+    )
+
+
 def _membres(ensemble):
     membres = {}
-    for pupitre in (
-        ensemble.pupitres.filter(supprime=False).select_related("utilisateur__profil", "instrument").order_by("-principal", "instrument__ordre")
-    ):
+    for pupitre in _pupitres(ensemble):
         membres.setdefault(lectures.nom_compte(pupitre.utilisateur), []).append(lectures.libelle_pupitre(pupitre))
     return [{"compte": compte, "pupitres": pupitres} for compte, pupitres in membres.items()]
+
+
+def _fiche_ensemble(ensemble):
+    return {
+        "uuid": str(ensemble.uuid),
+        "nom": ensemble.nom,
+        "type": ensemble.get_type_display(),
+        "couleur": ensemble.couleur,
+        "description": ensemble.description,
+        "archivee": ensemble.archive,
+        "membres": _membres(ensemble),
+    }
 
 
 @outil(
@@ -840,15 +867,20 @@ def lister_ensembles(utilisateur):
             }
         )
     if not resultat:
-        return {"formations": [], "remarque": "Aucune formation : la personne les crée dans l'appli (Formations)."}
+        return {
+            "formations": [],
+            "remarque": "Aucune formation : enregistrer_ensemble en crée une avec le nom que donne la personne, puis "
+            "enregistrer_pupitre dit ce que chacun y joue (ou la personne le fait dans l'appli, Formations).",
+        }
     return {"formations": resultat}
 
 
 @outil(
     "voir_ensemble",
     "Voir une formation",
-    "Une formation : membres et pupitres, répertoire (œuvres avec leur statut et, pour chaque membre, si une "
-    "partie lui correspond) et setlists à venir.",
+    "Une formation : membres et pupitres (avec l'uuid de chaque pupitre, à redonner à enregistrer_pupitre pour le "
+    "modifier), répertoire (œuvres avec leur statut et, pour chaque membre, si une partie lui correspond) et "
+    "setlists à venir.",
     {"uuid": {**TEXTE, "description": "uuid de la formation (ou son nom exact)."}},
     requis=["uuid"],
     lecture_seule=True,
@@ -880,18 +912,303 @@ def voir_ensemble(utilisateur, uuid):
         if s.ensemble_id == ensemble.pk
     ]
     fiche = {
-        "uuid": str(ensemble.uuid),
-        "nom": ensemble.nom,
-        "type": ensemble.get_type_display(),
-        "description": ensemble.description,
-        "archivee": ensemble.archive,
-        "membres": _membres(ensemble),
+        **_fiche_ensemble(ensemble),
+        "pupitres": [lectures.fiche_pupitre(p) for p in _pupitres(ensemble)],
         "repertoire": repertoire,
         "setlists_a_venir": setlists_,
     }
     if ensemble.supprime:
         fiche["a_la_corbeille"] = True
     return fiche
+
+
+COULEUR = re.compile(r"#[0-9a-fA-F]{6}")  # ce que produit le choix de couleur du site
+
+
+def _verifier_formulaire(formulaire, quoi):
+    """Contrôle la saisie par un formulaire du site ; ses messages, champ par champ, vont à Claude."""
+    if not formulaire.is_valid():
+        details = " ; ".join(f"« {champ} » : {' '.join(erreurs)}" for champ, erreurs in formulaire.errors.items())
+        raise ErreurOutil(f"{quoi}. {details} Corriger, puis recommencer.")
+
+
+def _meme_nom(nom):
+    """
+    Les formations (corbeille comprise) dont le nom est le même sans tenir compte des majuscules, des accents
+    ni des espaces, les actives d'abord. Un nom sans lettre ni chiffre se compare tel quel.
+    """
+
+    def cle(texte):
+        return normalisation.normaliser(texte).replace(" ", "") or "".join(texte.split())
+
+    cherche = cle(nom)
+    return [e for e in Ensemble.objects.order_by("supprime", "archive", "pk") if cle(e.nom) == cherche]
+
+
+@outil(
+    "enregistrer_ensemble",
+    "Créer ou modifier une formation",
+    "Sans uuid : crée une formation (harmonie, big band, groupe... ; nom obligatoire, tel que la personne le "
+    "donne). Si une formation porte déjà ce nom (majuscules, accents et espaces mis à part), rien n'est créé : la "
+    "réponse donne son uuid. Avec uuid : modifie seulement les champs donnés ; archivee=true range une formation "
+    "où l'on ne joue plus (elle ne compte plus dans « Il me manque »), false la ressort. Ensuite, "
+    "enregistrer_pupitre dit ce que chacun y joue. Mettre une formation à la corbeille se fait dans l'appli. Les "
+    "tablettes reçoivent la formation à leur prochaine synchronisation. Noté dans l'historique (via Claude).",
+    {
+        "uuid": {**TEXTE, "description": "Formation à modifier : uuid ou nom exact (absent pour en créer une)."},
+        "nom": {**TEXTE, "description": "Nom de la formation (150 caractères au plus)."},
+        "type": {**TEXTE, "enum": list(Ensemble.Type.values), "description": "Genre de formation (défaut : autre)."},
+        "couleur": {**TEXTE, "description": "Couleur qui repère la formation, « #RRGGBB »."},
+        "description": TEXTE,
+        "archivee": BOOLEEN,
+    },
+)
+def enregistrer_ensemble(
+    utilisateur, uuid=None, nom=None, type=None, couleur=None, description=None, archivee=None,  # noqa: A002 - nom du champ
+):
+    from web import ecritures
+    from web.formulaires import FormulaireEnsemble
+
+    if couleur is not None and not COULEUR.fullmatch(couleur):
+        raise ErreurOutil("« couleur » s'écrit « #RRGGBB » (« #1F4E79 »).")
+    donnes = {"nom": nom, "type": type, "couleur": couleur, "description": description}
+    donnes = {champ: valeur for champ, valeur in donnes.items() if valeur is not None}
+    if nom is not None:
+        donnes["nom"] = " ".join(nom.split())
+    formation = _ensemble(uuid) if uuid is not None else None
+    if formation is None and not donnes.get("nom"):
+        raise ErreurOutil("Pour créer une formation, donner au moins son nom.")
+    if formation is not None and not donnes and archivee is None:
+        raise ErreurOutil("Rien à modifier : donner au moins un champ.")
+    # Même contrôle que la page Formations : les champs non donnés gardent leur valeur (ou celle par défaut).
+    lue = Ensemble.objects.get(pk=formation.pk) if formation is not None else Ensemble()
+    formulaire = FormulaireEnsemble({champ: getattr(lue, champ) for champ in FormulaireEnsemble.Meta.fields} | donnes, instance=lue)
+    _verifier_formulaire(formulaire, "Formation non enregistrée")
+    champs = {champ: valeur for champ, valeur in formulaire.champs().items() if formation is None or champ in donnes}
+    if archivee is not None:
+        champs["archive"] = archivee
+    if formation is None:
+        return _creer_ensemble(champs, par=utilisateur)
+
+    ancien = formation.nom
+    if set(champs) == {"archive"}:
+        phrase = f"Formation « {ancien} » {'archivée' if archivee else 'sortie des archives'}."
+    else:
+        phrase = f"Formation « {ancien} » modifiée ({{champs}})."
+    changes = ecritures.modifier(formation, champs, par=utilisateur, via=VIA, resume=phrase)
+    reponse = {
+        "fait": phrase.replace("{champs}", ", ".join(changes)) if changes else "Rien n'a changé : la formation avait déjà ces valeurs.",
+        "formation": _fiche_ensemble(formation),
+    }
+    homonymes = [e for e in _meme_nom(formation.nom) if e.pk != formation.pk and not e.supprime] if "nom" in changes else []
+    if homonymes:
+        reponse["remarque"] = (
+            f"Une autre formation porte déjà ce nom ({homonymes[0].uuid}) : les désigner par leur uuid, ou "
+            "demander à la personne si c'est voulu."
+        )
+    return reponse
+
+
+def _creer_ensemble(champs, *, par):
+    from web import ecritures
+
+    with transaction.atomic():  # recherche du nom et création ensemble : deux demandes n'en créent pas deux
+        deja = next(iter(_meme_nom(champs["nom"])), None)
+        if deja is not None and deja.supprime:
+            raise ErreurOutil(
+                f"Rien n'a été créé : la formation « {deja.nom} » est à la corbeille. La personne peut la restaurer, avec "
+                "ses pupitres et son répertoire, depuis la page Corbeille de l'appli (Claude ne peut pas la "
+                "restaurer). Si c'est bien une autre formation : lui donner un autre nom, ou la créer dans l'appli."
+            )
+        if deja is not None:
+            suite = "pour la ressortir, archivee=false avec cet uuid" if deja.archive else "pour la modifier, redonner cet uuid"
+            return {
+                "fait": f"Rien n'a été créé : la formation « {deja.nom} » existe déjà{' (archivée)' if deja.archive else ''}, "
+                f"uuid {deja.uuid} ; {suite}. Si c'est bien une autre formation, lui donner un autre nom.",
+                "formation": _fiche_ensemble(deja),
+            }
+        formation = ecritures.creer_ensemble(champs, par=par, via=VIA)
+    return {
+        "fait": f"Formation « {formation.nom} » créée ({formation.get_type_display()}).",
+        "formation": _fiche_ensemble(formation),
+        "a_faire": "Ajouter le pupitre de chacun (enregistrer_pupitre), avec ce que la personne indique : sans "
+        "pupitre, la tablette ne sait pas quelle partie ouvrir.",
+    }
+
+
+def _instrument(texte):
+    """L'instrument de la liste de l'appli, par son nom ou un synonyme ; inconnu ou ambigu : refus avec les choix."""
+    trouves = lectures.instruments_nommes(texte)
+    if len(trouves) == 1:
+        return trouves[0]
+    if trouves:
+        raise ErreurOutil(
+            f"« {texte} » désigne plusieurs instruments : {', '.join(i.nom for i in trouves)}. Demander à la personne "
+            "lequel, puis l'écrire ainsi."
+        )
+    raise ErreurOutil(
+        f"Instrument « {texte} » inconnu. Les plus proches dans la liste de l'appli : "
+        f"{', '.join(lectures.instruments_proches(texte))}. Écrire le nom seul (la transposition et le pupitre ont "
+        "leurs champs) ; en cas de doute, demander à la personne."
+    )
+
+
+def _compte(texte):
+    comptes = lectures.comptes_designes(texte)
+    if len(comptes) == 1:
+        return comptes[0]
+    if comptes:
+        raise ErreurOutil(
+            f"Plusieurs comptes s'appellent « {texte} » : donner l'identifiant ({', '.join(c.get_username() for c in comptes)})."
+        )
+    raise ErreurOutil(
+        f"Compte « {texte} » inconnu. Comptes : {', '.join(lectures.nom_compte(c) for c in lectures.comptes())}. Un "
+        "compte se crée seulement dans l'appli."
+    )
+
+
+def _identite_pupitre(instrument, transposition, cle, pupitre):
+    """Deux pupitres d'une même personne ne font qu'un si l'appli leur trouve les mêmes parties (§7.1)."""
+    effective = correspondance.transposition_effective(
+        {"instrument": instrument.pk, "transposition": transposition},
+        {instrument.pk: {"transposition_defaut": instrument.transposition_defaut}},
+    )
+    return effective, cle, correspondance.ensemble_pupitres(pupitre)
+
+
+def _identite(pupitre):
+    return _identite_pupitre(pupitre.instrument, pupitre.transposition, pupitre.cle, pupitre.pupitre)
+
+
+def _avec_uuid(pupitres):
+    return ", ".join(f"« {lectures.libelle_pupitre(p)} » ({p.uuid})" for p in pupitres)
+
+
+@outil(
+    "enregistrer_pupitre",
+    "Ajouter, modifier ou retirer un pupitre",
+    "Ce qu'une personne joue dans une formation : la tablette s'en sert pour ouvrir sa partie. Sans uuid : ajoute "
+    "le pupitre (un pupitre identique n'est pas ajouté deux fois ; la même personne peut en avoir plusieurs). Avec "
+    "l'uuid d'un pupitre (voir_ensemble) : modifie seulement transposition, cle, pupitre ou principal ; pour "
+    "changer d'instrument, retirer ce pupitre et ajouter l'autre. retirer=true : le retire, à la demande de la "
+    "personne (instrument, transposition, cle, pupitre ou uuid disent lequel). Ne jamais deviner l'instrument ni "
+    "le pupitre : les demander. Le compte doit exister : aucun n'est créé ici. Noté dans l'historique (via Claude).",
+    {
+        "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
+        "compte": {**TEXTE, "description": "La personne : nom affiché ou identifiant de son compte (etat_bibliotheque les donne)."},
+        "instrument": {**TEXTE, "description": "Instrument seul, par son nom ou un synonyme (« Clarinette », « sax alto »)."},
+        "transposition": {
+            **TEXTE, "enum": list(Transposition.values),
+            "description": "« » (défaut) : celle de l'instrument.",
+        },
+        "cle": {**TEXTE, "enum": list(Cle.values), "description": "« » (défaut) : pas de clé particulière."},
+        "pupitre": {**TEXTE, "description": "« 1 », « 2 », « 1 & 2 », « solo »... ; « » (défaut) : aucun."},
+        "principal": {**BOOLEEN, "description": "Instrument principal de la personne dans cette formation (défaut : non)."},
+        "uuid": {**UUID, "description": "uuid du pupitre à modifier ou à retirer (absent pour en ajouter un)."},
+        "retirer": {**BOOLEEN, "description": "true : retirer ce pupitre de la formation."},
+    },
+    requis=["ensemble", "compte", "instrument"],
+)
+def enregistrer_pupitre(
+    utilisateur, ensemble, compte, instrument, transposition=None, cle=None, pupitre=None, principal=None, uuid=None,
+    retirer=False,
+):
+    from web import ecritures
+    from web.formulaires import FormulairePupitre
+
+    formation, personne, trouve = _ensemble(ensemble), _compte(compte), _instrument(instrument)
+    donnes = {"transposition": transposition, "cle": cle, "pupitre": pupitre, "principal": principal}
+    donnes = {champ: valeur for champ, valeur in donnes.items() if valeur is not None}
+    nom, lieu = lectures.nom_compte(personne), f"dans « {formation.nom} »"
+
+    with transaction.atomic():  # recherche du doublon et écriture ensemble
+        siens = list(_pupitres(formation).filter(utilisateur=personne))
+        du_meme_instrument = [p for p in siens if p.instrument_id == trouve.pk]
+        vise = _pupitre_vise(uuid, du_meme_instrument) if uuid is not None else None
+        if retirer:
+            candidats = [vise] if vise is not None else du_meme_instrument
+            objet = _pupitre_a_retirer(candidats, siens, trouve, donnes, nom, lieu)
+            ecritures.retirer_pupitre(objet, par=utilisateur, via=VIA)
+            return {
+                "fait": f"Pupitre retiré de « {formation.nom} » : {nom}, {objet}. Pour le remettre, l'ajouter de nouveau.",
+                "formation": _fiche_ensemble(formation),
+            }
+
+        # Même contrôle que la page Formations : les champs non donnés gardent leur valeur (vide à l'ajout).
+        champs = {c: getattr(vise, c) if vise is not None else "" for c in ("transposition", "cle", "pupitre")}
+        champs["principal"] = vise.principal if vise is not None else False
+        formulaire = FormulairePupitre({"utilisateur": personne.pk, "instrument": trouve.pk, **champs, **donnes})
+        _verifier_formulaire(formulaire, "Pupitre non enregistré")
+        champs = {c: formulaire.cleaned_data[c] for c in champs}
+
+        voulue = _identite_pupitre(trouve, champs["transposition"], champs["cle"], champs["pupitre"])
+        jumeau = next((p for p in du_meme_instrument if p != vise and _identite(p) == voulue), None)
+        if vise is not None and jumeau is not None and voulue != _identite(vise):
+            raise ErreurOutil(
+                f"Rien n'a été modifié : {nom} a déjà ce pupitre {lieu}, {_avec_uuid([jumeau])}. Retirer plutôt celui qui est en trop."
+            )
+        if vise is None and jumeau is None:
+            objet = ecritures.ajouter_pupitre(formation, personne, trouve, **champs, par=utilisateur, via=VIA)
+            reponse = {"fait": f"Pupitre ajouté {lieu} : {nom}, {lectures.libelle_pupitre(objet)}."}
+            if du_meme_instrument:
+                reponse["remarque"] = (
+                    f"{nom} avait déjà {_avec_uuid(du_meme_instrument)} {lieu} : si le nouveau pupitre le remplace, "
+                    "retirer l'ancien (retirer=true avec son uuid)."
+                )
+        else:
+            objet = vise or jumeau
+            avant = lectures.libelle_pupitre(objet)
+            # Un pupitre déjà là : seul « principal » peut encore changer, le reste dit déjà la même chose.
+            a_changer = {c: champs[c] for c in donnes if vise is not None or c == "principal"}
+            apres = lectures.libelle_pupitre(Pupitre(instrument=trouve, **{c: a_changer.get(c, getattr(objet, c)) for c in champs}))
+            phrase = f"Pupitre modifié {lieu} : {nom}, « {avant} » devient « {apres} » ({{champs}})."
+            changes = ecritures.modifier(objet, a_changer, par=utilisateur, via=VIA, action="pupitre", resume=phrase)
+            if changes:
+                reponse = {"fait": phrase.replace("{champs}", ", ".join(changes))}
+            else:
+                reponse = {"fait": f"Rien n'a changé : {nom} a déjà le pupitre « {avant} » {lieu}."}
+    reponse["pupitre"] = lectures.fiche_pupitre(objet)
+    if normalisation.normaliser(instrument) != normalisation.normaliser(trouve.nom):
+        lu = f"« {instrument} » a été lu comme « {trouve.nom} » (liste des instruments de l'appli) : le dire à la personne."
+        reponse["remarque"] = " ".join(filter(None, [lu, reponse.get("remarque")]))
+    reponse["formation"] = _fiche_ensemble(formation)
+    return reponse
+
+
+def _pupitre_vise(uuid, permis):
+    """Le pupitre désigné par son uuid, s'il est bien à cette personne, dans cette formation, pour cet instrument."""
+    identifiant = _uuid(uuid, "Pupitre")
+    vise = next((p for p in permis if str(p.uuid) == identifiant), None)
+    if vise is not None:
+        return vise
+    autre = Pupitre.objets_actifs.filter(uuid=identifiant).select_related("ensemble", "utilisateur__profil", "instrument").first()
+    if autre is None:
+        raise ErreurOutil("Aucun pupitre n'a cet uuid, ou il a été retiré (voir_ensemble donne les pupitres d'une formation).")
+    raise ErreurOutil(
+        f"Rien n'a été modifié : ce pupitre est « {autre} », de {lectures.nom_compte(autre.utilisateur)}, dans "
+        f"« {autre.ensemble.nom} ». Redonner cette formation, ce compte et cet instrument ; pour en changer, retirer ce "
+        "pupitre et en ajouter un autre."
+    )
+
+
+def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
+    """Le seul candidat qui a les champs donnés ; aucun ou plusieurs : refus, avec les pupitres de la personne."""
+
+    def convient(pupitre):
+        champs = {c: donnes.get(c, getattr(pupitre, c)) for c in ("transposition", "cle", "pupitre")}
+        memes = _identite(pupitre) == _identite_pupitre(instrument, **champs)
+        return memes and donnes.get("principal", pupitre.principal) == pupitre.principal
+
+    retenus = [p for p in candidats if convient(p)]
+    if len(retenus) == 1:
+        return retenus[0]
+    if retenus:
+        raise ErreurOutil(
+            f"Rien n'a été retiré : {nom} a plusieurs pupitres qui conviennent {lieu}, {_avec_uuid(retenus)}. Redonner "
+            "l'uuid de celui à retirer."
+        )
+    actuels = f"Ses pupitres : {_avec_uuid(siens)}." if siens else "Cette personne n'y a aucun pupitre."
+    raise ErreurOutil(f"Rien n'a été retiré : {nom} n'a pas ce pupitre {lieu}. {actuels}")
 
 
 @outil(
@@ -1804,7 +2121,7 @@ def manquants(connecte, **arguments):
         resultat["oeuvres"] = []
         resultat["remarque"] = (
             "Ce compte n'a aucun pupitre : sans pupitre, on ne peut pas savoir quelle partie lui manque "
-            "(à régler dans l'appli, Formations)."
+            "(enregistrer_pupitre avec ce que la personne indique, ou l'appli, Formations)."
         )
         return resultat
     liste = lectures.manquants_de(compte)

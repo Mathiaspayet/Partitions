@@ -17,7 +17,7 @@ import datetime
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from bibliotheque import correspondance, libelles, ordre_lecture
+from bibliotheque import correspondance, libelles, normalisation, ordre_lecture
 from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist
 
 # Statuts de répertoire qui comptent pour « Il me manque » : le répertoire joué ou en cours d'étude.
@@ -75,19 +75,25 @@ def nom_compte(utilisateur):
     return (profil.nom_affiche if profil is not None else "") or utilisateur.get_username()
 
 
-def trouver_compte(texte):
-    """Un compte par son identifiant, son nom affiché (sans tenir compte de la casse) ou l'uuid de son profil."""
-    texte = (texte or "").strip()
+def comptes_designes(texte):
+    """Les comptes qui portent cet identifiant, ce nom affiché (sans tenir compte de la casse) ou cet uuid de profil."""
+    texte = (texte or "").strip().lower()
     if not texte:
-        return None
+        return []
+    trouves = []
     for compte in comptes():
         profil = getattr(compte, "profil", None)
         candidats = {compte.get_username().lower()}
         if profil is not None:
             candidats |= {profil.nom_affiche.lower(), str(profil.uuid)}
-        if texte.lower() in candidats:
-            return compte
-    return None
+        if texte in candidats:
+            trouves.append(compte)
+    return trouves
+
+
+def trouver_compte(texte):
+    """Le premier compte désigné ainsi (comptes_designes), ou None."""
+    return next(iter(comptes_designes(texte)), None)
 
 
 def comptes_concernes(setlist):
@@ -210,7 +216,7 @@ def ma_partie_par_compte(oeuvre):
         pupitres = pupitres_de(compte)
         if not pupitres:
             resultat.append(
-                {"compte": nom_compte(compte), "remarque": "aucun pupitre : ajouter ses formations et pupitres dans l'appli"}
+                {"compte": nom_compte(compte), "remarque": "aucun pupitre : l'ajouter à ses formations (enregistrer_pupitre, ou dans l'appli)"}
             )
             continue
         contextes = [{"formation": None, "partie": ma_partie_texte(compte, oeuvre)}]
@@ -230,25 +236,67 @@ def formations_de(oeuvre):
     ]
 
 
-def instrument_par_nom(texte):
-    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None."""
-    from bibliotheque import normalisation
+def _instruments_proposes():
+    """Les instruments que proposent les listes de l'appli (actifs, dans l'ordre du conducteur)."""
+    return list(Instrument.objets_actifs.filter(actif=True).order_by("ordre", "nom"))
 
+
+def instruments_nommes(texte):
+    """
+    Les instruments désignés par ce texte (normalisé) : celui qui porte ce nom, sinon tous ceux dont
+    c'est un synonyme. Plusieurs : le texte est ambigu, à la personne de choisir.
+    """
     cherche = normalisation.normaliser(texte or "")
     if not cherche:
-        return None
-    synonymes = None
-    for instrument in Instrument.objets_actifs.filter(actif=True):
-        if normalisation.normaliser(instrument.nom) == cherche:
-            return instrument
-        if synonymes is None and cherche in (instrument.synonymes or []):
-            synonymes = instrument
-    return synonymes
+        return []
+    instruments = _instruments_proposes()
+    par_nom = [i for i in instruments if normalisation.normaliser(i.nom) == cherche]
+    return par_nom or [i for i in instruments if cherche in (i.synonymes or [])]
+
+
+def instrument_par_nom(texte):
+    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None."""
+    return next(iter(instruments_nommes(texte)), None)
+
+
+def instruments_proches(texte, limite=8):
+    """
+    Les noms d'instruments qui ressemblent à ce texte : d'abord ceux qui ont un mot commun d'au moins trois
+    lettres (« saxophone » -> les saxophones), puis ceux qui s'écrivent presque pareil (faute de frappe) ;
+    toute la liste si rien ne ressemble. Sert à proposer un choix, jamais à choisir.
+    """
+    from rapidfuzz import fuzz
+
+    cherche = normalisation.normaliser(texte or "")
+    mots = {mot for mot in cherche.split() if len(mot) >= 3}
+    instruments = _instruments_proposes()
+    notes = []
+    for instrument in instruments:
+        formes = [normalisation.normaliser(instrument.nom), *(instrument.synonymes or [])]
+        score = max(fuzz.ratio(cherche, forme) for forme in formes)
+        mot_commun = any(mots & set(forme.split()) for forme in formes)
+        if mot_commun or score >= 75:
+            notes.append((mot_commun, score, instrument.nom))
+    notes.sort(key=lambda note: note[:2], reverse=True)  # tri stable : à égalité, l'ordre du conducteur
+    return [nom for _mot, _score, nom in notes[:limite]] or [instrument.nom for instrument in instruments]
 
 
 def libelle_pupitre(pupitre):
     texte = str(pupitre)
     return f"{texte} (principal)" if pupitre.principal else texte
+
+
+def fiche_pupitre(pupitre):
+    return {
+        "uuid": str(pupitre.uuid),
+        "compte": nom_compte(pupitre.utilisateur),
+        "libelle": str(pupitre),
+        "instrument": pupitre.instrument.nom,
+        "transposition": pupitre.transposition,
+        "cle": pupitre.cle,
+        "pupitre": pupitre.pupitre,
+        "principal": pupitre.principal,
+    }
 
 
 # ---------------------------------------------------------------------------
