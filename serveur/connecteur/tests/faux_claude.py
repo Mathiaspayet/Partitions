@@ -13,6 +13,7 @@ ou à la main contre un serveur qui tourne :
 """
 import base64
 import hashlib
+import html
 import http.client
 import json
 import re
@@ -321,6 +322,30 @@ def parcours_imports_d_hier(session, hier, journal=print):
     suite = session.outil("lister_imports", decalage=len(tous["imports"]))
     session.ok(len(suite["imports"]) == tous["total"] - len(tous["imports"]), "decalage donne la suite")
     return d_hier
+
+
+def parcours_nouvelle_formation(session, nom, compte):
+    """
+    « Crée le groupe … » : la formation, puis ce que la personne y joue ; une seconde demande n'en crée pas
+    une autre ; un instrument imprécis est refusé avec les choix ; la page Formations du site montre le tout.
+    """
+    fait = session.outil("enregistrer_ensemble", nom=nom, type="harmonie")
+    uuid = fait["formation"]["uuid"]
+    encore = session.outil("enregistrer_ensemble", nom=nom.upper())
+    session.ok(encore["formation"]["uuid"] == uuid and "existe déjà" in encore["fait"], "redemandée, elle n'est pas créée deux fois")
+    message = session.erreur("enregistrer_pupitre", ensemble=uuid, compte=compte, instrument="saxophone")
+    session.ok("Saxophone alto" in message and "Saxophone ténor" in message, "instrument imprécis : les choix sont donnés")
+    pupitre = session.outil("enregistrer_pupitre", ensemble=uuid, compte=compte, instrument="sax alto", pupitre="1")["pupitre"]
+    session.outil("enregistrer_pupitre", ensemble=uuid, compte=compte, instrument="Saxophone alto", uuid=pupitre["uuid"], pupitre="2")
+    en_trop = session.outil("enregistrer_pupitre", ensemble=uuid, compte=compte, instrument="Clarinette")["pupitre"]
+    session.outil("enregistrer_pupitre", ensemble=uuid, compte=compte, instrument="Clarinette", retirer=True)
+    fiche = session.outil("voir_ensemble", uuid=uuid)
+    session.ok([p["libelle"] for p in fiche["pupitres"]] == ["Saxophone alto 2"], "la fiche a le seul pupitre gardé")
+    session.ok(en_trop["uuid"] not in json.dumps(fiche), "le pupitre retiré n'y est plus")
+    statut, _, page = session.personne.requete("GET", "/formations/")
+    session.ok(statut == 200 and html.escape(nom) in page, "page Formations : la formation y est")
+    session.ok("Saxophone alto 2" in page and "Clarinette" not in page, "page Formations : son pupitre aussi")
+    return fiche
 
 
 if __name__ == "__main__":

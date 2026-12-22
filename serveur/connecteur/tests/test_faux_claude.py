@@ -1,8 +1,8 @@
 """
 Essai de bout en bout : le « faux Claude » (faux_claude.py) contre un vrai serveur HTTP lancé par
-Django, avec une bibliothèque d'essai (une œuvre, une partie, deux imports à vérifier). Plus deux
-parcours réels : une setlist changée sur le site pendant que Claude attend (CC-01), et les imports
-d'hier derrière plus de 50 imports en attente (CC-02).
+Django, avec une bibliothèque d'essai (une œuvre, une partie, deux imports à vérifier). Plus trois
+parcours réels : une setlist changée sur le site pendant que Claude attend (CC-01), les imports
+d'hier derrière plus de 50 imports en attente (CC-02), et une formation créée avec ses pupitres.
 """
 import datetime
 
@@ -10,7 +10,7 @@ from django.test import LiveServerTestCase
 from django.utils import timezone
 
 from bibliotheque import setlists
-from bibliotheque.models import Historique, Oeuvre, Setlist
+from bibliotheque.models import Ensemble, Historique, Oeuvre, Setlist
 from bibliotheque.tests.outils import MOT_DE_PASSE, creer_compte, creer_ensemble, creer_oeuvre, creer_pupitre
 from importation.tests.test_services_outils import ImportsDEssai, pdf_partie
 
@@ -67,6 +67,14 @@ class ParcoursEcrituresTests(ImportsDEssai, LiveServerTestCase):
         # Une seule écriture de Claude (la seconde), après celle du site : rien d'écrasé.
         ecritures = list(Historique.objects.filter(objet_uuid=setlist.uuid, action="modifier").order_by("id").values_list("via", flat=True))
         self.assertEqual(ecritures, ["web", "claude"])
+
+    def test_nouvelle_formation_et_pupitres(self):
+        creer_compte("camille")
+        session = faux_claude.connecter(self.live_server_url, "camille", MOT_DE_PASSE, journal=lambda _ligne: None)
+        fiche = faux_claude.parcours_nouvelle_formation(session, "Harmonie de l'Écluse", "camille")
+        ensemble = Ensemble.objets_actifs.get()
+        self.assertEqual((str(ensemble.uuid), ensemble.nom, ensemble.type), (fiche["uuid"], "Harmonie de l'Écluse", "harmonie"))
+        self.assertEqual({ligne.via for ligne in Historique.objects.filter(objet_type__in=["ensemble", "pupitre"])}, {"claude"})
 
     def test_imports_d_hier_derriere_plus_de_50_en_attente(self):
         creer_compte("camille")
