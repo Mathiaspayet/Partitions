@@ -144,6 +144,34 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
         self.assertIn("en ut", resultat["remarque"])
         self.assertEqual(instruments.MOTS_MAX, LONGUEUR_MAX_SYNONYME)
 
+    def test_un_mot_des_etiquettes_n_est_pas_un_instrument(self):
+        """« solo », « 1 », « partie » : l'import les verrait partout, et lirait cet instrument à la place des autres."""
+        for valeurs in (
+            {"nom": "Solo"}, {"nom": "1st"}, {"nom": "Score"}, {"nom": "Conducteur"}, {"nom": "Sib"}, {"nom": "Partie de"},
+            *({"nom": "Flugabone", "synonymes": [mot]} for mot in ("solo", "1", "1st", "sib", "partie", "de", "full score", "Clef de sol", "b")),
+        ):  # fmt: skip
+            with self.subTest(valeurs=valeurs):
+                message = self.erreur("enregistrer_instrument", famille="cuivres", **valeurs)
+                self.assertIn("étiquettes", message)
+        self.assertFalse(Instrument.objects.filter(nom__in=["Solo", "Flugabone"]).exists())
+        self.assertEqual(lire_etiquette("Clarinette solo")["instrument"], "Clarinette")
+        # Accompagné d'un vrai mot, il ne gêne personne.
+        self.outil("enregistrer_instrument", nom="Flugabone", famille="cuivres", synonymes=["flug solo", "flugabone sib"])
+        # Un instrument du dictionnaire de départ qui en porterait déjà un reste modifiable.
+        chant = str(Instrument.objects.get(nom="Chant").uuid)
+        self.assertIn("modifié", self.outil("enregistrer_instrument", uuid=chant, synonymes=["voix", "chant solo", "c h"])["fait"])
+        self.assertIn("étiquettes", self.erreur("enregistrer_instrument", uuid=chant, synonymes=["voix", "solo"]))
+
+    def test_ceux_du_dictionnaire_de_depart(self):
+        """Choisis un par un, et essayés avec les étiquettes de contrats/ : la règle ne doit pas en gêner d'autres."""
+        genants = {
+            (instrument.nom, forme) for instrument in Instrument.objets_actifs.all()
+            for forme in instruments.formes(instrument) if instruments.mot_d_etiquette(forme)
+        }  # fmt: skip
+        self.assertEqual(
+            genants, {("Chant", "voix"), ("Chant", "voce"), ("Chant", "stimme"), ("Saxophone alto", "as"), ("Contrebasse", "db")}
+        )
+
     def test_valeurs_inconnues(self):
         self.assertIn("valeurs permises", self.erreur("enregistrer_instrument", nom="Flugabone", famille="vents"))
         self.assertIn("uuid", self.erreur("enregistrer_instrument", uuid="pas-un-uuid", nom="Flugabone"))

@@ -22,6 +22,7 @@ from .taches import planifier_rangement
 MOTS_MAX = 4
 SYNONYMES_MAX = 40
 ORDRE_MAX = 100_000
+MOTS_DU_CONDUCTEUR = {"conducteur", "conductor", "direction", "full", "score", "partition", "partitur", "partitura"}
 CHAMPS = ("nom", "famille", "transposition_defaut", "cle_defaut", "synonymes", "ordre", "actif")
 # Champs dont dépendent le libellé des parties, donc le nom de leurs fichiers (§3.1).
 CHAMPS_DU_LIBELLE = {"nom", "transposition_defaut", "cle_defaut"}
@@ -52,6 +53,24 @@ def par_forme():
         for forme in formes(instrument):
             trouves.setdefault(forme, instrument)
     return trouves
+
+
+def mot_d_etiquette(forme):
+    """
+    Vrai si cette forme normalisée n'est faite que de mots que toutes les étiquettes portent (« solo », « 1st »,
+    « sib », « partie de », « clé de sol », « conducteur ») : comme nom d'instrument, elle serait lue partout.
+    Des initiales (« g c », « b d ») n'en sont pas, même quand chaque lettre est aussi une note.
+    """
+    from importation import etiquettes
+
+    mots = forme.split()
+    if len(mots) > 1 and all(len(mot) == 1 and mot.isalpha() for mot in mots):
+        return False
+    courants = {
+        *etiquettes.MOTS_NEUTRES, *etiquettes.MOTS_SOLO, *etiquettes.MOTS_EN, *etiquettes.LIAISONS,
+        *etiquettes.PUPITRES, *etiquettes.NOTES_SURES, *etiquettes.NOTES_APRES_EN, *MOTS_DU_CONDUCTEUR, "cle", "clef",
+    }  # fmt: skip
+    return all(mot in courants for mot in mots) or tuple(mots) in {ecriture for ecriture, _cle in etiquettes.CLES_ECRITES}
 
 
 def chercher(texte, *, avec_inactifs=False):
@@ -123,6 +142,7 @@ def _creer(valeurs, *, par, via):
         raise InstrumentRefuse("Pour créer un instrument, donnez son nom.")
     instrument = Instrument(**valeurs)
     _refuser_les_doublons(instrument)  # d'abord : il existe peut-être déjà
+    _refuser_les_mots_d_etiquette(instrument)
     if not valeurs.get("famille"):
         raise InstrumentRefuse(
             f"Pour créer « {valeurs['nom']} », donnez sa famille : {', '.join(Instrument.Famille.values)}."
@@ -145,6 +165,7 @@ def _modifier(instrument, valeurs, *, par, via):
     if instrument.supprime:
         raise InstrumentRefuse(f"L'instrument « {instrument.nom} » a été supprimé : il ne se modifie plus.")
     avant = {champ: getattr(instrument, champ) for champ in CHAMPS}
+    formes_avant = formes(instrument)
     if not valeurs.get("nom", instrument.nom):
         raise InstrumentRefuse("Un instrument a toujours un nom : donnez-en un, ou ne changez pas le nom.")
     if not valeurs.get("famille", instrument.famille):
@@ -159,6 +180,7 @@ def _modifier(instrument, valeurs, *, par, via):
     if not changes:
         return instrument, []
     _refuser_les_doublons(instrument)
+    _refuser_les_mots_d_etiquette(instrument, sauf=formes_avant)
     instrument.save()
     historique.tracer(
         "modifier",
@@ -190,6 +212,17 @@ def _refuser_les_doublons(instrument):
             f"L'instrument « {autre.nom} » (uuid {autre.uuid}{etat}) porte déjà {quoi} : rien n'a été enregistré. "
             + ("Utilisez cet instrument" if autre.actif else "Réactivez cet instrument")
             + (", ou choisissez un autre nom." if communes[0] == nom else ", ou retirez ce synonyme de la liste.")
+        )
+
+
+def _refuser_les_mots_d_etiquette(instrument, *, sauf=()):
+    """« sauf » : ce que l'instrument porte déjà, pour qu'il reste modifiable."""
+    genantes = sorted(forme for forme in formes(instrument) - set(sauf) if mot_d_etiquette(forme))
+    if genantes:
+        raise InstrumentRefuse(
+            f"« {genantes[0]} » est un mot courant des étiquettes (pupitre, tonalité, solo, partie, conducteur…) : l'import "
+            f"lirait « {instrument.nom} » à la place d'autres instruments. Rien n'a été enregistré : ajoutez-y un mot qui ne "
+            "désigne que cet instrument, ou retirez-le."
         )
 
 
