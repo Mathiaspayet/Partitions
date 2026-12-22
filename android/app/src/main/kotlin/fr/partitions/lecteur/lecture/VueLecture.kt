@@ -70,6 +70,9 @@ import kotlin.math.roundToInt
  * « ← retour » après un lien et la ligne de la demi-page. Les gestes du doigt (liens, zones,
  * balayage, barre d'outils) sont lus ici, après le calque : un toucher qu'il a pris (stylet,
  * outil d'annotation) n'est jamais compté deux fois.
+ *
+ * `avecRepere = false` pendant qu'on annote : la barre d'outils du calque occupe le haut de l'écran,
+ * le repère se poserait sur son bouton « Terminer ».
  */
 @Composable
 fun VueLecture(
@@ -80,6 +83,7 @@ fun VueLecture(
     enScene: Boolean,
     gestesActifs: Boolean,
     surBarre: () -> Unit,
+    avecRepere: Boolean = true,
 ) {
     val session = controleur.session
     val encre = Color(ThemesLecture.encre(affichage.theme))
@@ -152,7 +156,7 @@ fun VueLecture(
 
         affichage.speciale?.let { PageSpecialeVue(it.titre, it.motif, encre) }
 
-        Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
+        if (avecRepere) Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             if (affichage.retourLien) {

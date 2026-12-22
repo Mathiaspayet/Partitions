@@ -12,6 +12,11 @@
 #   ci/serveur_de_test.sh --python 'code Python'
 #       Exécute du code dans la même base (manage.py shell -c), par exemple pour révoquer une
 #       tablette pendant l'essai. Demande la variable DOSSIER.
+#   ci/serveur_de_test.sh --worker
+#       Lance le worker (file des tâches : analyse et validation des imports, dossier « À importer »)
+#       sur la même base, comme le conteneur « worker » du NAS. Demande la variable DOSSIER (celui du
+#       serveur déjà lancé). Son serveur interne prend un port libre ; son signe de vie est écrit dans
+#       DOSSIER. Remplacé par le worker (exec) : arrêter le processus arrête le worker.
 #
 # Variables :
 #   DOSSIER  dossier de travail (base, bibliothèque, sauvegardes) ; par défaut un nouveau dossier
@@ -58,6 +63,16 @@ if [ "${1:-}" = "--python" ]; then
   preparer_environnement
   manage shell -c "$2"
   exit 0
+fi
+
+if [ "${1:-}" = "--worker" ]; then
+  [ -n "${DOSSIER:-}" ] || { echo "ERREUR : --worker demande la variable DOSSIER." >&2; exit 2; }
+  [ -e "$DOSSIER/donnees/base.sqlite3" ] || { echo "ERREUR : pas de base dans $DOSSIER (lancer d'abord le serveur)." >&2; exit 1; }
+  preparer_environnement
+  export PARTITIONS_FICHIER_SIGNE_DE_VIE="$DOSSIER/signe-de-vie"
+  echo "Worker de test : dossier $DOSSIER" >&2
+  cd "$SERVEUR"
+  exec "$PYTHON" manage.py worker --port-interne 0
 fi
 
 if [ $# -lt 2 ]; then

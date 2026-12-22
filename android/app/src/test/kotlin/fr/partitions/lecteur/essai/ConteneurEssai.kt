@@ -10,6 +10,8 @@ import fr.partitions.lecteur.reglages.CoffreJeton
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.reglages.Reglages
 import fr.partitions.noyau.synchro.Horloges
+import fr.partitions.lecteur.pdf.MoteurPdf
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -50,9 +52,14 @@ class ConteneurEssai private constructor(val conteneur: Conteneur, private val d
             profil: ProfilEcran = ProfilEcran.CLASSIQUE,
             contexte: Context = ApplicationProvider.getApplicationContext(),
             horloges: Horloges = HorlogesEssai(),
+            moteurPdf: MoteurPdf = MoteurPdfImages(),
+            // Par défaut tout s'exécute sur-le-champ (Unconfined) : les tests restent déterministes.
+            // L'essai de bout en bout prend les fils de la vraie appli (Main et IO), comme sur la tablette.
+            fils: CoroutineDispatcher = Dispatchers.Unconfined,
+            io: CoroutineDispatcher = Dispatchers.Unconfined,
         ): ConteneurEssai {
             val dossier = Files.createTempDirectory("partitions-essai").toFile()
-            val portee = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            val portee = CoroutineScope(SupervisorJob() + fils)
             val magasin = PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {
                 File(dossier, "reglages.preferences_pb")
             }
@@ -61,11 +68,11 @@ class ConteneurEssai private constructor(val conteneur: Conteneur, private val d
                 base = BaseLecteur.enMemoire(contexte),
                 reglages = Reglages(magasin, profil),
                 coffre = CoffreJeton(File(dossier, "jeton.bin"), { cleLogicielle }),
-                moteurPdf = MoteurPdfImages(),
+                moteurPdf = moteurPdf,
                 dossiers = Dossiers(File(dossier, "files")).creer(),
                 horloges = horloges,
                 portee = portee,
-                io = Dispatchers.Unconfined,
+                io = io,
                 versionCode = 1,
                 versionNom = "essai",
             )

@@ -25,7 +25,7 @@
     <string name="tournepage_assistant_passer_etape">Passer cette étape</string>
     <string name="tournepage_assistant_plus_tard">Plus tard</string>
     <string name="tournepage_assistant_pret">Votre pédale est prête.</string>
-    <string name="tournepage_assistant_rien">Aucune touche apprise. Vous pourrez le faire plus tard dans les réglages, rubrique « Pédale et tourne-page ».</string>
+    <string name="tournepage_assistant_rien">Aucune touche apprise. Vous pourrez le faire plus tard dans les réglages, rubrique « Tourne-page ».</string>
     <string name="tournepage_assistant_autres">Une 3e ou 4e touche peut servir à :</string>
     <string name="tournepage_assistant_terminer">Terminer</string>
     <string name="tournepage_assistant_annuler">Annuler</string>

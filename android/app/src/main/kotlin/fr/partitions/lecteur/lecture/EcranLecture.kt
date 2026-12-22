@@ -304,6 +304,7 @@ fun EcranLecture(
                         enScene = enScene,
                         gestesActifs = panneau == null && edition == null,
                         surBarre = { barreVisible = !barreVisible },
+                        avecRepere = !annote,
                     )
                 }
             }

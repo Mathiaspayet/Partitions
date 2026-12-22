@@ -1,5 +1,7 @@
 package fr.partitions.noyau.modeles
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -182,14 +184,19 @@ object Perimetres {
     const val AUCUN = "aucun"
 }
 
-/** État calculé par la tablette après chaque synchro, envoyé par PATCH /moi (§6.1). */
+/**
+ * État calculé par la tablette après chaque synchro, envoyé par PATCH /moi (§6.1). Tous ses champs
+ * partent toujours, zéros compris (`@EncodeDefault`) : le NAS lit un champ absent comme « inconnu »
+ * (page Tablettes : « En attente : inconnu »), pas comme zéro.
+ */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 data class EtatTablette(
-    val setlists: List<EtatSetlist> = emptyList(),
-    @SerialName("fichiers_manquants") val fichiersManquants: Int = 0,
-    @SerialName("place_libre") val placeLibre: Long = 0,
-    @SerialName("en_attente") val enAttente: Int = 0,
-    val rejets: Int = 0,
+    @EncodeDefault val setlists: List<EtatSetlist> = emptyList(),
+    @EncodeDefault @SerialName("fichiers_manquants") val fichiersManquants: Int = 0,
+    @EncodeDefault @SerialName("place_libre") val placeLibre: Long = 0,
+    @EncodeDefault @SerialName("en_attente") val enAttente: Int = 0,
+    @EncodeDefault val rejets: Int = 0,
 )
 
 @Serializable

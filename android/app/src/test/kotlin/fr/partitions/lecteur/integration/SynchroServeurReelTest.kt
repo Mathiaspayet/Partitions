@@ -24,12 +24,6 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.nio.file.Files
-import java.util.concurrent.TimeUnit
 
 /**
  * Essai d'intégration de l'APPLI contre un VRAI serveur Django (architecture §12.2), lancé par
@@ -44,62 +38,23 @@ import java.util.concurrent.TimeUnit
 class SynchroServeurReelTest {
     companion object {
         private val CODES = listOf("HJKM-NPQR")
-        private lateinit var dossier: File
-        private lateinit var serveur: Process
-        private var port = 0
-        private val depotGit = File(System.getProperty("partitions.depot") ?: error("propriété partitions.depot absente"))
-        private val script get() = File(depotGit, "ci/serveur_de_test.sh")
-        private val python = System.getProperty("partitions.python") ?: "python3"
-
-        private fun environnement(pb: ProcessBuilder) = pb.apply {
-            environment()["DOSSIER"] = File(dossier, "serveur").absolutePath
-            environment()["PYTHON"] = python
-            System.getProperty("partitions.serveur")?.let { environment()["SERVEUR"] = it }
-        }
+        private lateinit var serveur: ServeurDeTest
+        private val port get() = serveur.port
 
         @JvmStatic
         @BeforeClass
         fun demarrer() {
-            dossier = Files.createTempDirectory("partitions-integration-appli").toFile()
-            File(dossier, "serveur").mkdirs()
-            port = ServerSocket(0).use { it.localPort }
-            val journal = File(dossier, "serveur.log")
-            serveur = environnement(ProcessBuilder(listOf("bash", script.absolutePath, port.toString()) + CODES))
-                .redirectErrorStream(true).redirectOutput(journal).start()
-            val limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(120)
-            while (true) {
-                val pret = try {
-                    Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 500) }
-                    true
-                } catch (_: java.io.IOException) {
-                    false
-                }
-                if (pret) break
-                if (!serveur.isAlive || System.nanoTime() > limite) {
-                    serveur.destroy()
-                    throw AssertionError("Le serveur de test n'a pas démarré :\n" + journal.readText().takeLast(4000))
-                }
-                Thread.sleep(250)
-            }
+            serveur = ServeurDeTest.demarrer(CODES)
         }
 
         @JvmStatic
         @AfterClass
         fun arreter() {
-            if (::serveur.isInitialized) {
-                serveur.destroy()
-                if (!serveur.waitFor(10, TimeUnit.SECONDS)) serveur.destroyForcibly()
-            }
-            if (::dossier.isInitialized) dossier.deleteRecursively() // dossier jetable de l'essai
+            if (::serveur.isInitialized) serveur.arreter()
         }
 
         /** Du code Python dans la base du serveur (vérifications). Renvoie la dernière ligne affichée. */
-        fun python(code: String): String {
-            val p = environnement(ProcessBuilder("bash", script.absolutePath, "--python", code)).redirectErrorStream(true).start()
-            val sortie = p.inputStream.bufferedReader().readText()
-            assertTrue("python a échoué : $sortie", p.waitFor(60, TimeUnit.SECONDS) && p.exitValue() == 0)
-            return sortie.trim().lines().last()
-        }
+        fun python(code: String): String = serveur.python(code)
     }
 
     // Vraie heure : le serveur juge l'expiration des codes et l'ordre des modifications avec la sienne.

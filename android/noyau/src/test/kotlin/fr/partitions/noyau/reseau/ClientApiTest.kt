@@ -6,6 +6,7 @@ import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.RequeteAppairage
 import fr.partitions.noyau.modeles.RequeteEnvoi
 import fr.partitions.noyau.modeles.RequeteIdentite
+import fr.partitions.noyau.modeles.EtatTablette
 import fr.partitions.noyau.modeles.RequeteMoi
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -265,6 +266,14 @@ class ClientApiTest {
         val patch = recues.last()
         assertEquals("PATCH", patch.method)
         assertEquals("""{"perimetre":"tout"}""", patch.body!!.utf8())
+
+        // L'état de fin de synchro part en entier, zéros compris : pour le NAS, un champ absent est
+        // « inconnu » (page Tablettes), pas zéro.
+        c.modifierMoi(RequeteMoi(etat = EtatTablette()))
+        assertEquals(
+            """{"etat":{"setlists":[],"fichiers_manquants":0,"place_libre":0,"en_attente":0,"rejets":0}}""",
+            recues.last().body!!.utf8(),
+        )
     }
 
     @Test

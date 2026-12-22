@@ -286,9 +286,12 @@ class EcranLectureTest {
         // La barre d'outils du calque remplace celle du lecteur ; « Terminer » rend la main.
         attendre(hasTestTag("barre-annotations"))
         attendreAbsent(hasTestTag("barre-lecture"))
+        // Le repère « p. x/y » s'efface : il se poserait sur le bouton « Terminer » de la barre d'outils.
+        attendreAbsent(hasTestTag("repere"))
         compose.onNodeWithTag("terminer").performClick()
         compose.waitUntil(5_000) { service.choix.value.outil == Outil.AUCUN }
         attendreAbsent(hasTestTag("barre-annotations"))
+        attendre(hasTestTag("repere"))
         // L'écran fermé : plus rien d'épinglé.
         visible = false
         compose.waitForIdle()
