@@ -52,4 +52,5 @@ Sur la fiche d'un morceau, vous pouvez toujours corriger une partie : son libell
 sa place dans la liste (flèches « Placer avant » et « Placer après »), son ordre de lecture avec les
 reprises (« 1-3, 2, 4 »). Vous pouvez aussi **remplacer son PDF** par une meilleure version.
 L'ancienne version est gardée avec ses annotations, et un bouton vous propose de **reprendre vos
-annotations** sur la nouvelle.
+annotations** sur la nouvelle. Sur le NAS, la nouvelle version prend le nom habituel du fichier ;
+l'ancienne est rangée dans le sous-dossier **Anciennes versions** du morceau.

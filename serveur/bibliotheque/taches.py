@@ -14,6 +14,7 @@ File de tâches du worker (architecture §9 et §10.1).
           return {"pages": 12}      # rangé dans tache.resultat
 
 - Le worker (exploitation) retrouve la fonction par gestionnaire_de(tache.type).
+- planifier_rangement(raison) planifie « renommer_fichiers » s'il n'y en a pas déjà une en attente.
 - Facultatif : @apres_plantage("analyser_import") déclare fonction(tache, definitif), appelée quand une
   tâche de ce type a fait tomber le worker (processus tué : mémoire dépassée, plantage de PDFium...).
   Le gestionnaire n'a alors pas pu noter l'échec lui-même (son « except » n'a jamais tourné) : cette
@@ -113,3 +114,18 @@ def planifier(type, parametres=None, priorite=PRIORITE_NORMALE):  # noqa: A002 -
         etat=Tache.Etat.ATTENTE,
         cree_le=timezone.now(),
     )
+
+
+def planifier_rangement(raison):
+    """
+    Les dossiers et noms de Bibliothèque/ suivent titres, compositeurs et libellés (§3.1) : le worker
+    (seul à écrire dans la bibliothèque) remet les fichiers à leur place par la tâche
+    « renommer_fichiers ». Une seule tâche en attente suffit : elle range tout ce qui n'est pas à sa
+    place. Appelée par la page web, par la validation d'un import (nouvelle version, compositeur
+    complété) ; peut l'être dans une transaction. Renvoie la tâche créée, ou None si une attendait déjà.
+    """
+    from .models import Tache
+
+    if Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists():
+        return None
+    return planifier("renommer_fichiers", {"raison": raison})

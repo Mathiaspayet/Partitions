@@ -59,7 +59,7 @@ from bibliotheque.models import (
     Tache,
     Transposition,
 )
-from bibliotheque.taches import planifier
+from bibliotheque.taches import planifier, planifier_rangement
 
 from .models import Import
 
@@ -82,6 +82,9 @@ PRIORITE_ANALYSE = 5
 # Champs d'une œuvre proposée (§5.2) recopiés dans Oeuvre.
 CHAMPS_OEUVRE = ("titre", "sous_titre", "compositeur", "arrangeur", "parolier", "genre", "tonalite", "annee", "editeur")
 # Champs d'une œuvre existante qu'une validation peut compléter (seulement s'ils sont vides).
+# Champs de l'œuvre dont dépend le chemin de ses fichiers (« <Titre> (<Compositeur>)/ ») ; le titre
+# d'une œuvre existante n'est jamais changé par un import.
+CHAMPS_NOM_FICHIER = {"titre", "compositeur"}
 CHAMPS_A_COMPLETER = ("sous_titre", "compositeur", "arrangeur", "parolier", "genre", "tonalite", "annee", "editeur")
 
 TYPES_PARTIE = {choix.value for choix in Partie.Type}
@@ -1849,6 +1852,10 @@ def valider(imp, proposition, *, par, via):
                         resume=f"Œuvre « {oeuvre.titre} » complétée par l'import « {nom_affiche(imp)} ».",
                         details={"champs": modifies},
                     )
+                    if CHAMPS_NOM_FICHIER.intersection(modifies):
+                        # Le dossier de l'œuvre change de nom (« Africa/ » devient « Africa (Toto)/ ») :
+                        # les parties déjà rangées le rejoignent (SFI-03).
+                        planifier_rangement(f"œuvre « {oeuvre.titre} » complétée par un import")
             else:
                 oeuvre = Oeuvre(**{champ: oeuvre_prop[champ] for champ in CHAMPS_OEUVRE})
                 oeuvre.save()
@@ -1895,6 +1902,9 @@ def valider(imp, proposition, *, par, via):
                     )
                 except module_parties.RemplacementImpossible as erreur:
                     raise ValidationImpossible(str(erreur)) from erreur
+                # L'ancienne version laisse le nom standard à la nouvelle, et va dans « Anciennes
+                # versions/ » (SFI-02, règle d'or n° 3) : c'est le rangement qui le fait, sans risque.
+                planifier_rangement(f"nouvelle version de « {partie.libelle_affiche} » ({oeuvre.titre})")
             else:
                 if oeuvre.pk not in ordres:
                     derniere = Partie.objets_actifs.filter(oeuvre=oeuvre).order_by("-ordre").values_list("ordre", flat=True).first()

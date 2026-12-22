@@ -142,7 +142,9 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
     _erreurs/                 fichiers non importables, chacun avec un .txt explicatif
   Bibliothèque/
     <Titre> (<Compositeur>)/
-      <Titre> - <Libellé de la partie>.pdf
+      <Titre> - <Libellé de la partie>.pdf      version courante de la partie
+      Anciennes versions/
+        <Titre> - <Libellé de la partie>.pdf    partie remplacée (B2), gardée avec ses annotations
   Originaux/
     AAAA-MM/<nom d'origine>   fichier reçu, tel quel (suffixe « (2) » en cas de collision)
   Exports/
@@ -1837,7 +1839,11 @@ connecteur et le worker n'écrivent que par elles.
   déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
-  œuvre active, **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
+  œuvre active ; un fichier qui ne sert plus qu'à d'**anciennes versions** (parties remplacées, hors
+  corbeille, œuvre active) va dans `<Titre> (<Compositeur>)/Anciennes versions/`
+  (`fichiers.chemin_ancienne_version`), pour que le nom standard désigne toujours la version courante
+  (règle d'or n° 3) ; un fichier encore utilisé par une partie courante garde le nom de celle-ci. Le
+  tout **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
   une restauration de la base, dans `Exports/` ou dans un dossier créé à la racine) ; un fichier partagé
   par plusieurs parties n'existe qu'une fois et prend le nom de la première partie active (ordre de
   l'œuvre, puis l'œuvre la plus ancienne). Par `fichiers.deplacer` seulement (jamais d'écrasement,
@@ -1851,8 +1857,11 @@ connecteur et le worker n'écrivent que par elles.
   (`Corbeille/`, `Exports/`, dossier créé à la main) ; trace `fichier_renomme` (via `systeme`).
   Planifiée par la fiche d'œuvre du web (titre ou compositeur modifiés, un champ de la partie qui change
   son libellé affiché, ou l'ordre des parties quand un fichier est partagé ; une seule tâche en
-  attente), par le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé
-  (§10.4).
+  attente), par le connecteur (§14), par la vérification quand elle retrouve un fichier déplacé
+  (§10.4) et par la **validation d'un import** (dans sa transaction) quand un segment remplace une
+  partie (nouvelle version : l'ancienne part dans « Anciennes versions/ ») ou quand l'import complète le
+  compositeur d'une œuvre existante (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »).
+  Une seule tâche en attente : `bibliotheque.taches.planifier_rangement`, que `web.ecritures` reprend.
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).

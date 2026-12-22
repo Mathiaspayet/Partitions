@@ -269,16 +269,8 @@ CHAMPS_NOM_PARTIE = {"libelle", "instrument", "type", "transposition", "cle", "p
 
 
 def planifier_rangement(raison):
-    """
-    Les dossiers de Bibliothèque/ suivent titres et libellés (§3.1) : le worker (seul à écrire dans
-    la bibliothèque) remet les fichiers à leur place par la tâche « renommer_fichiers ». Une seule
-    tâche en attente suffit : elle range tout ce qui n'est pas à sa place.
-    """
-    from bibliotheque.models import Tache
-
-    deja = Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists()
-    if not deja:
-        taches.planifier("renommer_fichiers", {"raison": raison})
+    """Planifie la tâche « renommer_fichiers » (une seule en attente) : bibliotheque.taches.planifier_rangement."""
+    taches.planifier_rangement(raison)
 
 
 def maintenant():

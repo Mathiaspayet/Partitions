@@ -39,6 +39,8 @@ from django.utils import timezone
 DOSSIER_A_IMPORTER = "À importer"
 DOSSIER_ERREURS = "À importer/_erreurs"
 DOSSIER_BIBLIOTHEQUE = "Bibliothèque"
+# Sous-dossier d'une œuvre pour les anciennes versions de ses parties (§3.1, rangement).
+DOSSIER_ANCIENNES_VERSIONS = "Anciennes versions"
 DOSSIER_ORIGINAUX = "Originaux"
 DOSSIER_EXPORTS = "Exports"
 DOSSIER_ANNOTES = "Exports/Annotés"
@@ -241,6 +243,18 @@ def nom_fichier_partie(titre, libelle):
 def chemin_partie(titre, compositeur, libelle):
     """Chemin standard d'une partie : « Bibliothèque/<Titre> (<Compositeur>)/<Titre> - <Libellé>.pdf »."""
     return f"{DOSSIER_BIBLIOTHEQUE}/{nom_dossier_oeuvre(titre, compositeur)}/{nom_fichier_partie(titre, libelle)}"
+
+
+def chemin_ancienne_version(titre, compositeur, libelle):
+    """
+    Chemin d'une ancienne version de partie (remplacée, cahier des charges B2) :
+    « Bibliothèque/<Titre> (<Compositeur>)/Anciennes versions/<Titre> - <Libellé>.pdf ». Le nom standard
+    reste ainsi à la version courante.
+    """
+    return (
+        f"{DOSSIER_BIBLIOTHEQUE}/{nom_dossier_oeuvre(titre, compositeur)}/{DOSSIER_ANCIENNES_VERSIONS}/"
+        f"{nom_fichier_partie(titre, libelle)}"
+    )
 
 
 def chemin_original(nom_origine, quand=None):
