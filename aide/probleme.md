@@ -74,4 +74,10 @@ pas encore envoyées partent toutes seules.
 
 Un gros PDF scanné peut prendre quelques minutes. Si rien ne bouge après 10 minutes, ouvrez **État
 du serveur** : le « worker » (le programme qui analyse les imports) doit avoir donné signe de vie
-récemment. Sinon, redémarrez le projet Partitions dans **Container Manager**.
+récemment. Sinon, redémarrez Partitions :
+
+1. Dans DSM, ouvrez **Container Manager**, puis **Projet** : sélectionnez **partitions**, puis
+   **Action** et **Redémarrer**.
+2. Attendez deux minutes, puis rouvrez Partitions : l'import reprend tout seul.
+
+> N'utilisez jamais **Supprimer** ni **Nettoyer** sur ce projet : **Redémarrer** suffit.

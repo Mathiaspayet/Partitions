@@ -34,8 +34,9 @@ En cas de grosse erreur, on peut remettre la base dans l'état d'une sauvegarde.
 3. Onglet **Général** : utilisateur **root**, et décochez **Activé** (la tâche ne doit jamais se
    lancer toute seule).
 4. Onglet **Paramètres de tâche** : collez la commande, puis cliquez sur **OK**.
-5. Sélectionnez la tâche, cliquez sur **Exécuter** et confirmez. Attendez 2 minutes, puis rouvrez
-   Partitions.
+5. Sélectionnez la tâche, cliquez sur **Exécuter** et confirmez. La commande arrête Partitions,
+   restaure la base, puis redémarre tout : rien à faire dans Container Manager. Attendez 2 minutes,
+   puis rouvrez Partitions.
 6. Une fois la restauration réussie, supprimez la tâche du Planificateur.
 
 La page **Sauvegardes** redonne ces étapes en détail, avec l'endroit où lire le compte rendu.

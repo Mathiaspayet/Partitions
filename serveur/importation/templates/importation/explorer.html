@@ -19,7 +19,7 @@
   <div class="vide">
     <span class="medaillon">{% icone "dossier" %}</span>
     <h3>Aucun dossier partagé n'est ouvert à Partitions</h3>
-    <p>Pour importer un dossier existant, ajoutez son dossier partagé à la ligne <code>PARTITIONS_PARTAGES</code> du fichier <code>.env</code> (par exemple <code>/volume1/musique</code>), puis relancez l'installation depuis le Planificateur de tâches de DSM. Le guide d'installation explique chaque étape.</p>
+    <p>Pour importer un dossier existant, ajoutez son dossier partagé (par exemple <code>/volume1/musique</code>) à l'option <code>--partages</code> de la tâche d'installation, dans le Planificateur de tâches de DSM, puis relancez-la. Le guide d'installation explique chaque étape, partie « Changer une adresse ou un dossier partagé ».</p>
     <div class="actions"><a class="bouton secondaire" href="{% url 'web:aide_sujet' 'importer' %}">{% icone "aide" %}Lire l'aide</a></div>
   </div>
 {% else %}
@@ -89,7 +89,7 @@
       </ul>
     </section>
     {% elif not contenu.chemin %}
-      <div class="alerte attention">{% icone "attention" %}<p>Les dossiers partagés déclarés ne sont pas visibles par le service d'import. Vérifiez qu'ils existent toujours sur le NAS, puis relancez l'installation.</p></div>
+      <div class="alerte attention">{% icone "attention" %}<p>Les dossiers partagés déclarés ne sont pas visibles par le service d'import. Vérifiez qu'ils existent toujours sur le NAS, puis relancez l'installation (guide d'installation, « Changer une adresse ou un dossier partagé »).</p></div>
     {% endif %}
 
     {% if contenu.fichiers %}

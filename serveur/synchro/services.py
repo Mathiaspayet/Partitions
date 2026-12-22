@@ -72,6 +72,14 @@ def adresses_tablettes():
     return adresses
 
 
+# Fin de phrase des problèmes d'adresses : le .env est récrit par la tâche d'installation, le modifier à la
+# main ne servirait à rien.
+COMMENT_CHANGER = (
+    "dans l'option --adresses de la tâche d'installation, puis relancez l'installation (guide d'installation, "
+    "« Changer une adresse ou un dossier partagé »)."
+)
+
+
 def bilan_adresses():
     """
     Relecture complète de PARTITIONS_ADRESSES avec la même règle que les tablettes (§6.6) :
@@ -85,8 +93,8 @@ def bilan_adresses():
         if adresse is None:
             problemes.append(
                 f"L'adresse « {brute} » du fichier .env (PARTITIONS_ADRESSES) n'est pas valide : elle est ignorée. "
-                "Écrivez-la sous la forme http://192.168.1.10:8050 ou https://partitions.votre-domaine, "
-                "puis relancez l'installation."
+                "Écrivez-la sous la forme http://192.168.1.10:8050 ou https://partitions.votre-domaine "
+                + COMMENT_CHANGER
             )
         elif not regles.adresse_autorisee(adresse):
             problemes.append(
@@ -101,7 +109,7 @@ def bilan_adresses():
             problemes.append(
                 "Aucune adresse utilisable n'est déclarée (PARTITIONS_ADRESSES dans le fichier .env) : "
                 "les tablettes ne peuvent pas être appairées et le connecteur Claude est indisponible. "
-                "Ajoutez l'adresse du NAS, puis relancez l'installation."
+                "Ajoutez l'adresse du NAS " + COMMENT_CHANGER
             )
         return {"acceptees": acceptees, "problemes": problemes}
     if not any(adresse.startswith("https://") for adresse in acceptees):

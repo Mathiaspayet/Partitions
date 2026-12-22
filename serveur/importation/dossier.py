@@ -333,7 +333,8 @@ def demander_exploration(chemin):
         if settings.MODE_DEVELOPPEMENT:
             return explorer(chemin)
         raise ExplorationImpossible(
-            "Le jeton interne manque dans la configuration : relancez l'installation (« preparer-installation »)."
+            "Le jeton interne manque dans la configuration : relancez l'installation (guide d'installation, "
+            "« Changer une adresse ou un dossier partagé »)."
         )
     from exploitation import client_worker  # connexion directe au worker, jamais par un proxy
 
