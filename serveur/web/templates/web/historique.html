@@ -25,7 +25,7 @@
   {% for ligne in page.object_list %}
   <li>
     <div class="principal">
-      <span class="titre">{% if ligne.lien %}<a href="{{ ligne.lien }}">{{ ligne.resume }}</a>{% else %}{{ ligne.resume }}{% endif %}</span>
+      <span class="titre">{% if ligne.lien %}<a href="{{ ligne.lien }}">{{ ligne.resume }}</a>{% else %}{{ ligne.resume }}{% endif %}{% if ligne.a_la_corbeille %} <span class="discret">(à la corbeille)</span>{% endif %}</span>
       <span class="meta">{{ ligne.quand|date:"j F Y à H:i" }} · {% if ligne.utilisateur %}{{ ligne.utilisateur.profil.nom_affiche|default:ligne.utilisateur.get_username }}{% else %}Partitions{% endif %} · {{ ligne.get_via_display }}{% if ligne.appareil %} ({{ ligne.appareil.nom }}){% endif %}</span>
     </div>
   </li>

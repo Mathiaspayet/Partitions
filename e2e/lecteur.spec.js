@@ -7,6 +7,7 @@ const {
   RACINE,
   annotationsServeur,
   attendreRendu,
+  boiteAnnotation,
   capture,
   centreAnnotation,
   choisirDansMenu,
@@ -15,6 +16,7 @@ const {
   etat,
   ouvrirPartie,
   ouvrirSetlist,
+  opaciteDeCouleur,
   pixelsDeCouleur,
   rendu,
   touche,
@@ -45,7 +47,8 @@ test.describe("lecture d'une partie", () => {
     const e = await etat(page);
     expect(e.position).toBe("0");
     expect(e.pages).toBe("0");
-    // La page est rendue (encre noire) et le trait bleu de Sacha est dessiné par-dessus.
+    // La page est rendue (encre noire) et le trait bleu de Sacha est dessiné par-dessus, pâle (§5.5 :
+    // opacité × 0,45 pour l'autre compte, comme sur la tablette ; constat WL-04).
     const encre = await page.evaluate(() => {
       const canevas = document.querySelector(".page-rendue");
       const d = canevas.getContext("2d").getImageData(0, 0, canevas.width, canevas.height).data;
@@ -54,8 +57,14 @@ test.describe("lecture d'une partie", () => {
       return { n, largeur: canevas.width, hauteur: canevas.height };
     });
     expect(encre.n).toBeGreaterThan(5000);
-    expect(await pixelsDeCouleur(page, "#calque-annotations", [0x15, 0x65, 0xc0])).toBeGreaterThan(200);
-    expect(await pixelsDeCouleur(page, "#calque-annotations", [0xc6, 0x28, 0x28], 60)).toBeGreaterThan(20); // « rit. »
+    const autre = donnees.annotations_autre;
+    const traitSacha = await opaciteDeCouleur(page, "#calque-annotations", [0x15, 0x65, 0xc0], 40, await boiteAnnotation(page, autre.trait));
+    expect(traitSacha.pixels).toBeGreaterThan(200);
+    expect(traitSacha.alphaMax).toBeLessThanOrEqual(120);
+    expect(traitSacha.alphaMax).toBeGreaterThan(90);
+    const texteSacha = await opaciteDeCouleur(page, "#calque-annotations", [0xc6, 0x28, 0x28], 60, await boiteAnnotation(page, autre.texte)); // « rit. »
+    expect(texteSacha.pixels).toBeGreaterThan(20);
+    expect(texteSacha.alphaMax).toBeLessThanOrEqual(120);
     // Règle 4 (§5.3) : la boîte rognée est centrée horizontalement et alignée en haut.
     const cadre = await page.locator(".cadre-page").first().boundingBox();
     expect(cadre.y).toBeLessThan(1);
@@ -90,6 +99,44 @@ test.describe("lecture d'une partie", () => {
     await page.keyboard.press("PageDown"); // 2e appui en moins de 250 ms : ignoré
     await page.waitForTimeout(400);
     expect((await etat(page)).position).toBe("1");
+  });
+
+  test("pédale après un choix de thème à la souris : la page tourne, le thème reste", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    // Geste réaliste : clic sur la liste « Thème », flèche, Entrée (le focus reste sur la liste).
+    await page.click("#choix-theme");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+    await page.waitForTimeout(300);
+    await touche(page, "PageDown");
+    expect((await etat(page)).position).toBe("1");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("2");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+  });
+
+  test("Échap ferme le menu même quand le focus est sur une liste", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.focus("#choix-mode");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#barre")).toBeHidden();
+  });
+
+  test("au clavier (Tab), les flèches changent encore la liste : accessibilité gardée", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.focus("#choix-theme");
+    await page.keyboard.press("Shift+Tab"); // arrivée au clavier sur la liste « Affichage »
+    await expect(page.locator("#choix-mode")).toBeFocused();
+    const avant = await rendu(page);
+    await page.keyboard.press("ArrowDown");
+    await attendreRendu(page, avant);
+    expect((await etat(page)).mode).toBe("deux_pages");
+    expect((await etat(page)).position).toBe("0");
   });
 
   test("modes : deux pages, demi-page avec sa coupure, défilement", async ({ page }, testInfo) => {
@@ -399,12 +446,13 @@ test.describe("annotations", () => {
     const cree = (await (await reponse).json()).resultats[0].objet.uuid;
 
     await page.click('[data-outil="gomme"]');
-    // Gommer sur le trait de Sacha : rien ne part.
+    // Gommer sur le trait de Sacha : rien ne part, et le lecteur dit pourquoi (sans fenêtre).
     const trait = await centreAnnotation(page, donnees.annotations_autre.trait);
     await page.mouse.move(trait[0] - 60, trait[1]);
     await page.mouse.down();
     await page.mouse.move(trait[0] + 60, trait[1] + 20, { steps: 8 });
     await page.mouse.up();
+    await expect(page.locator("#annonce")).toHaveText("Cette annotation est celle de Sacha : vous ne pouvez gommer que les vôtres.");
     // Gommer sur mon trait.
     reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
     await page.mouse.move(550, 670);
@@ -426,7 +474,7 @@ test.describe("annotations", () => {
     await page.route("**/lecteur/api/synchro", (route) => route.abort("internetdisconnected"));
     await dessinerTrait(page, [450, 250], [600, 300]);
     await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
-    await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : lecture seule");
+    await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     // Rechargée sans réseau vers le serveur : la modification est toujours là (IndexedDB).
     await page.reload();
@@ -445,7 +493,7 @@ test.describe("annotations", () => {
   test("hors ligne : lecture seule, la lecture continue", async ({ page, context }) => {
     await ouvrirPartie(page);
     await context.setOffline(true);
-    await expect(page.locator("#etat-envoi")).toHaveText(/Hors ligne : lecture seule/);
+    await expect(page.locator("#etat-envoi")).toHaveText(/Hors ligne : les pages déjà affichées restent lisibles/);
     await page.click("#bouton-menu");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     await page.click("#bouton-fermer-barre");
@@ -574,10 +622,16 @@ test.describe("autres parties et partition reçue", () => {
     await expect(page.locator("#repere")).toHaveAttribute("data-complet", "1/2 · Tailles mélangées – Grille · p. 1/2");
     await expect(page.locator("#annonce")).toContainText("Grille : affichée pour ce morceau.");
     await page.waitForTimeout(260);
+    // Une page plus loin dans le même morceau : l'annonce reste.
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("1");
+    await expect(page.locator("#annonce")).toBeVisible();
     // Élément « fichier » : la partition reçue (pas encore rangée) s'affiche, sans menu « Autres parties ».
     await touche(page, "n");
     const e = await etat(page);
     expect([e.element, e.position, e.pages]).toEqual(["r2", "0", "0"]);
+    // L'annonce du morceau précédent s'efface tout de suite (K4), bien avant ses 3,5 s.
+    await expect(page.locator("#annonce")).toBeHidden({ timeout: 300 });
     await expect(page.locator("#special")).toBeHidden();
     await expect(page.locator("#repere")).toHaveAttribute("data-complet", /^2\/2 · Scan du concert – Partition reçue · p\. 1\//);
     await capture(page, testInfo, "setlist-partition-recue");

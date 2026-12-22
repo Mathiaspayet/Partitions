@@ -387,7 +387,11 @@ async function debordement(page, largeur) {
 }
 
 async function adressesAVisiter(page) {
-  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/aide/setlists/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/import/"];
+  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/import/"];
+  // Toutes les pages d'aide, lues sur /aide/ : une adresse d'exemple trop longue (« http://… ») ne
+  // doit faire déborder aucune d'elles sur un téléphone.
+  await page.goto("/aide/");
+  adresses.push(...(await page.locator("a.carte-aide").evaluateAll((liens) => liens.map((lien) => lien.getAttribute("href")))));
   await page.goto("/bibliotheque/");
   adresses.push(await page.getAttribute(".miniature", "href"));
   await page.goto("/setlists/");

@@ -9,8 +9,9 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
-(clavier). Il affiche vos annotations et celles de l'autre compte, et permet d'annoter simplement au
-stylet ou à la souris.
+(clavier). Il affiche vos annotations et, plus pâles, celles de l'autre compte (case **Annotations de
+l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
+que les vôtres.
 
 Dans le menu :
 
@@ -18,13 +19,24 @@ Dans le menu :
 - **Sommaire** (dans une setlist) : aller directement à un morceau ;
 - **Plein écran** et **Tourner la page**.
 
-Il faut que le NAS soit allumé et joignable. Si le réseau coupe, vos annotations attendent dans le
-navigateur et partent dès son retour : un bandeau en affiche le nombre. Gardez la page ouverte
-jusqu'à ce qu'il disparaisse.
+À la maison, avec l'adresse qui commence par `http://`, le navigateur ne peut pas garder l'écran
+allumé : l'iPad se verrouille au bout de quelques minutes, même au milieu d'un morceau. Avant de
+jouer, ouvrez **Réglages > Luminosité et affichage > Verrouillage automatique** et choisissez
+**Jamais**, puis remettez votre réglage après. Avec l'adresse en `https://`, l'écran reste allumé tout
+seul.
+
+Il faut que le NAS soit allumé et joignable. Si le réseau coupe, seules les pages déjà affichées
+restent lisibles : le navigateur ne garde que les quatre derniers morceaux ouverts. Une page qui n'a
+pas pu venir le dit (« Cette page n'a pas pu être chargée : le NAS ne répond pas ») et s'affiche toute
+seule dès le retour du réseau. Pour jouer sans réseau, utilisez le livret (plus bas).
+
+Vos annotations, elles, attendent dans le navigateur et partent dès le retour du réseau : un bandeau
+en affiche le nombre. Gardez la page ouverte jusqu'à ce qu'il disparaisse.
 
 Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
-l'écran pendant que vous écrivez est ignorée. En portrait, la palette des outils se met en bas ; la
-flèche de la palette la déplace en haut ou en bas.
+l'écran pendant que vous écrivez est ignorée. La palette des outils se met en haut en paysage et en
+bas en portrait ; la partition se range à côté d'elle, sans jamais passer dessous. La flèche de la
+palette la déplace en haut ou en bas, et l'iPad s'en souvient.
 
 Si le NAS ne répond plus pendant que vous annotez, vos modifications attendent dans le navigateur.
 **Fermer** vous prévient s'il en reste ; elles partiront toutes seules dès que vous rouvrirez une page

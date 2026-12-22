@@ -2,7 +2,7 @@
 // zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture,
 // palette d'annotation en portrait.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, capture, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu, touche } = require("./lecteur-outils");
 
 const IPAD = devices["iPad Pro 11 landscape"];
 
@@ -268,4 +268,126 @@ test("iPad en portrait : la palette laisse libre le haut de la page, et se dépl
   expect(creees).toHaveLength(1);
   await capture(page, testInfo, "ipad-portrait-palette-haut");
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("haut");
+});
+
+test("à la maison (http) : le menu dit que l'écran peut se mettre en veille, et renvoie à l'aide", async ({ page }) => {
+  // http://127.0.0.1 compte comme sécurisé pour Chromium : on simule l'adresse http du NAS.
+  await page.addInitScript(() => Object.defineProperty(window, "isSecureContext", { value: false }));
+  await ouvrirPartie(page);
+  await page.touchscreen.tap(IPAD.viewport.width / 2, 20);
+  const conseil = page.locator("#conseil-veille");
+  await expect(conseil).toBeVisible();
+  await expect(conseil).toContainText("l'écran peut se mettre en veille");
+  await expect(conseil.locator("a")).toHaveAttribute("href", "/aide/ipad/");
+});
+
+test("en https (contexte sécurisé) : pas de conseil sur la veille dans le menu", async ({ page }) => {
+  await ouvrirPartie(page);
+  await page.touchscreen.tap(IPAD.viewport.width / 2, 20);
+  await expect(page.locator("#barre")).toBeVisible();
+  await expect(page.locator("#conseil-veille")).toBeHidden();
+});
+
+/** Les rectangles de la palette et des pages affichées se recouvrent-ils ? (pixels CSS) */
+async function paletteSurLaMusique(page) {
+  return page.evaluate(() => {
+    const p = document.querySelector("#palette").getBoundingClientRect();
+    return Array.from(document.querySelectorAll(".cadre-page"))
+      .map((cadre) => cadre.getBoundingClientRect())
+      .filter((c) => c.width > 0 && c.height > 0)
+      .some((c) => p.left < c.right && c.left < p.right && p.top < c.bottom && c.top < p.bottom);
+  });
+}
+
+test("iPad en paysage (1024 × 768) : la palette ne cache jamais la musique, où qu'elle soit (K3)", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await ouvrirPartie(page);
+  const avant = await rendu(page);
+  await ouvrirPalette(page);
+  await attendreRendu(page, avant); // la page se range sous la palette
+  await expect(page.locator("#palette")).toHaveAttribute("data-position", "haut");
+  await capture(page, testInfo, "ipad-paysage-palette");
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  // Le haut de la première portée reçoit le stylet (la palette n'est pas dessus).
+  const cadre = await page.locator(".cadre-page").first().boundingBox();
+  const haut = Math.round(cadre.y + cadre.height * 0.15);
+  expect(await page.evaluate((y) => Boolean(document.elementFromPoint(512, y).closest("#palette")), haut)).toBe(false);
+  const creees = await annotationsCreees(page, () => pointeurs(page, [...ligne(41, "pen", [420, 600], haut, 0.6), ["pointerup", 41, "pen", [600, haut], 0]]));
+  expect(creees).toHaveLength(1);
+  expect(creees[0].donnees.donnees.points[0][1]).toBeLessThan(0.2);
+
+  // Déplacée en bas : toujours rien de caché ; le choix est retenu au retour dans le lecteur.
+  let precedent = await rendu(page);
+  await page.click("#bouton-palette");
+  await attendreRendu(page, precedent);
+  await expect(page.locator("#palette")).toHaveAttribute("data-position", "bas");
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  await capture(page, testInfo, "ipad-paysage-palette-bas");
+
+  // Deux pages côte à côte (toute la largeur) : la palette ne les couvre pas non plus.
+  await page.click("#bouton-terminer");
+  await choisirDansMenu(page, "#choix-mode", "deux_pages:2");
+  precedent = await rendu(page);
+  await ouvrirPalette(page);
+  await attendreRendu(page, precedent);
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  await capture(page, testInfo, "ipad-paysage-palette-deux-pages");
+
+  // Palette fermée : la page reprend toute la hauteur.
+  precedent = await rendu(page);
+  await page.click("#bouton-terminer");
+  await attendreRendu(page, precedent);
+  const pleine = await page.locator(".cadre-page").first().boundingBox();
+  expect(pleine.y + pleine.height).toBeGreaterThan(700);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("bas");
+});
+
+// Setlist et réseau (constat WL-01). Le lecteur web ne garde en mémoire que les 4 derniers PDF ; sans
+// réseau, une page qui n'y est plus ne peut pas venir : elle le dit, et revient seule avec le réseau.
+const MESSAGE_PAGE = "Cette page n'a pas pu être chargée : le NAS ne répond pas.";
+
+async function versMorceau(page, cle) {
+  for (let essai = 0; essai < 8 && (await etat(page)).element !== cle; essai += 1) await touche(page, "n");
+  expect((await etat(page)).element).toBe(cle);
+}
+
+async function pageRendueVisible(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll(".couche-pages:last-child .page-rendue")).some((c) => c.style.visibility === "visible" && c.width > 0),
+  );
+}
+
+test("setlist, réseau coupé en route : la page absente le dit, puis revient seule avec le réseau", async ({ page, context }, testInfo) => {
+  await ouvrirSetlist(page, donnees.setlist_longue);
+  await versMorceau(page, "l2");
+  await context.setOffline(true);
+  await versMorceau(page, "l5");
+  const message = page.locator(".page-echec");
+  await expect(message).toBeVisible();
+  await expect(message).toContainText(MESSAGE_PAGE);
+  await expect(message).toContainText("livret");
+  await expect(page.locator("#attente")).toBeHidden();
+  await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles");
+  await capture(page, testInfo, "ipad-setlist-hors-ligne");
+  // Le réseau revient : la page s'affiche sans toucher l'écran.
+  await context.setOffline(false);
+  await expect.poll(() => pageRendueVisible(page), { timeout: 15_000 }).toBe(true);
+  await expect(message).toHaveCount(0);
+  await expect(page.locator("#etat-envoi")).toBeHidden();
+  expect((await etat(page)).element).toBe("l5");
+});
+
+test("setlist, NAS muet alors que le Wi-Fi est là : bandeau, message, puis la sonde réaffiche la page", async ({ page }) => {
+  test.setTimeout(120_000);
+  await ouvrirSetlist(page, donnees.setlist_longue);
+  await versMorceau(page, "l2");
+  await page.route("**/fichiers/*.pdf", (route) => route.abort("connectionrefused"));
+  await versMorceau(page, "l5");
+  expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+  await expect(page.locator(".page-echec")).toContainText(MESSAGE_PAGE);
+  await expect(page.locator("#etat-envoi")).toContainText("Hors ligne");
+  // Le NAS répond de nouveau : la sonde (toutes les 15 s) le voit et la page revient.
+  await page.unroute("**/fichiers/*.pdf");
+  await expect.poll(() => pageRendueVisible(page), { timeout: 40_000 }).toBe(true);
+  await expect(page.locator(".page-echec")).toHaveCount(0);
 });

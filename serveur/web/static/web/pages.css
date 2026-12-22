@@ -288,6 +288,9 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
   padding: 0.05rem 0.3rem;
   border-radius: 4px;
   background: var(--surface-2);
+  /* Une adresse d'exemple (« http://…:8050/tablettes/installer/ ») se coupe au besoin : sinon, sur
+     un téléphone, toute la page défilerait de côté. Seul le code se coupe ainsi, pas le texte. */
+  overflow-wrap: anywhere;
 }
 .sommaire-aide {
   position: sticky;

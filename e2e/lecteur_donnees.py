@@ -16,6 +16,8 @@ Les identifiants fixes viennent de lecteur-donnees.json (lus aussi par les tests
   setlist (« Tailles mélangées » puis la partition reçue).
 - « Partie qui part à la corbeille » : une partie de démonstration que l'essai met à la corbeille
   pendant qu'elle est ouverte dans le lecteur (elle ne sert à aucun autre essai).
+- « Longue répétition » : 7 morceaux, chacun son PDF, soit plus de documents que le lecteur n'en
+  garde en mémoire (4) : l'essai d'une coupure réseau en pleine setlist (constat WL-01).
 """
 import json
 import os
@@ -189,6 +191,27 @@ def main():
                 {"cle": "r1", "type": "oeuvre", "oeuvre": DONNEES["oeuvre_mixte"], "note": ""},
                 {"cle": "r2", "type": "fichier", "import": DONNEES["import_recu"], "titre": "Scan du concert"},
             ],
+        ).save()
+
+    # Une longue setlist : 7 morceaux, chacun son PDF (fabriqué : contenu différent, empreinte différente).
+    espace = uuid.UUID(DONNEES["setlist_longue"])
+    elements = []
+    for numero in range(1, 8):
+        oeuvre, partie = creer_partie(
+            str(uuid.uuid5(espace, f"oeuvre-{numero}")), str(uuid.uuid5(espace, f"partie-{numero}")),
+            f"Morceau de répétition {numero}", "", None, "Clarinette en Sib 1", clarinette,
+        )
+        with transaction.atomic():
+            ChoixPartie(utilisateur=moi, oeuvre=oeuvre, ensemble=None, partie=partie).save()
+        elements.append({"cle": f"l{numero}", "type": "oeuvre", "oeuvre": str(oeuvre.uuid), "note": ""})
+    with transaction.atomic():
+        Setlist(
+            uuid=espace,
+            titre="Longue répétition",
+            ensemble=harmonie,
+            type=Setlist.Type.REPETITION,
+            proprietaire=moi,
+            elements=elements,
         ).save()
 
     # Annotations de l'autre compte, par la fonction d'échange de la synchronisation (via « web »).

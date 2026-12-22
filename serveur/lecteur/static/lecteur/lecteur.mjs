@@ -16,7 +16,7 @@
 import * as G from "./geometrie.mjs";
 import * as N from "./navigation.mjs";
 import { THEMES, couleurFond, estInverse } from "./themes.mjs";
-import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
+import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, ordreDeDessin, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
 import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
 import { ErreurFichier, Rendu } from "./rendu.mjs";
 import * as S from "./selecteur.mjs";
@@ -85,6 +85,7 @@ const etat = {
   session: "ok", // ok | expiree | csrf
   enAttente: 0,
   generation: 0,
+  pageEchouee: false, // une page de l'écran n'a pas pu être rendue (réaffichée au retour du réseau)
   lecture: config.lecture ? { ...config.lecture, serveur: config.lecture.derniere_position, envoyee: config.lecture.derniere_position } : null,
   symboles: new Map(),
   dernierePression: { cle: null, quand: 0 },
@@ -154,15 +155,33 @@ function coupuresDe(info) {
 // ---------------------------------------------------------------------------------------------
 
 let minuterieAnnonce = null;
+let morceauAnnonce = null; // annonce « du morceau » : l'élément de setlist dont elle parle, sinon null
 
-function annoncer(texte, duree = 3500) {
+/**
+ * Message bref, sans fenêtre. duMorceau : il parle du morceau affiché (« Grille : affichée pour ce
+ * morceau. ») et s'efface dès qu'on passe à un autre ; les autres (envoi, réseau) restent leur durée.
+ */
+function annoncer(texte, duree = 3500, { duMorceau = false } = {}) {
   const zone = $("annonce");
   zone.textContent = texte;
   zone.hidden = false;
+  morceauAnnonce = duMorceau && etat.e ? etat.e.element : null;
   clearTimeout(minuterieAnnonce);
-  minuterieAnnonce = setTimeout(() => {
-    zone.hidden = true;
-  }, duree);
+  minuterieAnnonce = setTimeout(effacerAnnonce, duree);
+}
+
+function effacerAnnonce() {
+  clearTimeout(minuterieAnnonce);
+  minuterieAnnonce = null;
+  $("annonce").hidden = true;
+}
+
+/**
+ * Une annonce parle du morceau affiché (« Grille : affichée pour ce morceau. ») : au morceau suivant,
+ * elle s'efface tout de suite au lieu de rester ses 3,5 s sur le nouveau (K4).
+ */
+function effacerAnnonceDUnAutreMorceau() {
+  if (morceauAnnonce !== null && !$("annonce").hidden && etat.e && etat.e.element !== morceauAnnonce) effacerAnnonce();
 }
 
 const MESSAGE_CORBEILLE =
@@ -195,7 +214,7 @@ function majBandeauEtat() {
     message = texteErreur("csrf_invalide");
     niveau = "erreur";
   } else if (etat.horsLigne) {
-    message = "Hors ligne : lecture seule";
+    message = "Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.";
     niveau = "attention";
   }
   if (enAttente) message = message ? `${message} · ${enAttente}` : enAttente;
@@ -222,6 +241,7 @@ function passerHorsLigne(vrai) {
     minuterieSonde = setInterval(sonder, 15000);
   } else {
     clearInterval(minuterieSonde);
+    if (etat.pageEchouee) afficher(); // la page restée sans PDF revient avec le réseau (WL-01)
   }
   majBandeauEtat();
 }
@@ -686,11 +706,13 @@ function afficher() {
 }
 
 function afficherMaintenant() {
+  effacerAnnonceDUnAutreMorceau();
   const resultat = dessinDe(etat.e);
   if (!resultat) return;
   const { aff, morceaux, separation, info } = resultat;
   etat.generation += 1;
   const generation = etat.generation;
+  etat.pageEchouee = false;
   const densite = window.devicePixelRatio || 1;
 
   // Page plein écran d'une setlist (pause, texte, tacet, partie manquante…).
@@ -742,12 +764,13 @@ function afficherMaintenant() {
     });
     if (!entree.fini) {
       const visible = canevas;
+      const cadreDeLaPage = cadre;
       attentes.push(
         entree.pret.then(
           () => {
             visible.style.visibility = "visible";
           },
-          (erreur) => console.error("Rendu impossible", erreur),
+          (erreur) => pageEchouee(cadreDeLaPage, erreur, generation),
         ),
       );
     }
@@ -788,6 +811,37 @@ function afficherMaintenant() {
   dataset.demi = etat.e.demi ? "1" : "0";
   dataset.mode = prefs.mode;
   dataset.pages = morceaux.map((m) => m.page).join(",");
+}
+
+/**
+ * Une page n'a pas pu être rendue (PDF plus en mémoire et NAS injoignable, le plus souvent) : au lieu
+ * d'une page blanche, un message dans son cadre, sans fenêtre (WL-01). Une erreur de réseau fait
+ * passer hors ligne, ce qui lance la sonde (toutes les 15 s, même si le Wi-Fi est là) ; au retour,
+ * passerHorsLigne(false) réaffiche la page : le cache a oublié l'échec, le PDF est redemandé.
+ */
+function pageEchouee(cadre, erreur, generation) {
+  if (generation !== etat.generation) return;
+  etat.pageEchouee = true;
+  const reseau = !(erreur instanceof ErreurFichier) || erreur.code === "reseau";
+  if (erreur instanceof ErreurFichier && erreur.code === "reseau") passerHorsLigne(true);
+  else if (!(erreur instanceof ErreurFichier)) console.error("Rendu impossible", erreur);
+  if (cadre.querySelector(".page-echec")) return;
+  const zone = document.createElement("div");
+  zone.className = "page-echec";
+  zone.setAttribute("role", "status");
+  const titre = document.createElement("p");
+  titre.className = "page-echec-titre";
+  const conseil = document.createElement("p");
+  if (reseau) {
+    titre.textContent = "Cette page n'a pas pu être chargée : le NAS ne répond pas.";
+    conseil.textContent =
+      "Elle reviendra dès que le réseau sera rétabli. Sans réseau, utilisez le livret de la setlist (PDF à télécharger depuis la page de la setlist).";
+  } else {
+    titre.textContent = `Cette page n'a pas pu être chargée : ${texteErreur(erreur.code, erreur.message)}`;
+    conseil.textContent = "Réessayez en tournant la page ; sans réseau, utilisez le livret de la setlist.";
+  }
+  zone.append(titre, conseil);
+  cadre.appendChild(zone);
 }
 
 /** Rend d'avance les pages des écrans voisins : la page suivante s'affiche sans attendre. */
@@ -868,10 +922,10 @@ function dessinerAnnotations() {
     contexte.beginPath();
     contexte.rect(x0, y0, x1 - x0, y1 - y0);
     contexte.clip();
-    for (const annotation of info.annotations.values()) {
-      if (annotation.page !== morceau.page) continue;
-      if (!prefs.autres && annotation.utilisateur !== moi) continue;
-      dessinerAnnotation(contexte, annotation, morceau, rotation, taille, symbole);
+    const dePage = Array.from(info.annotations.values()).filter((annotation) => annotation.page === morceau.page);
+    // L'autre compte dessous et pâle, puis les miennes ; surligneurs sous le reste (§5.5, WL-04).
+    for (const { annotation, attenuation } of ordreDeDessin(dePage, moi, prefs.autres)) {
+      dessinerAnnotation(contexte, annotation, morceau, rotation, taille, symbole, attenuation);
     }
     contexte.restore();
   }
@@ -938,9 +992,24 @@ function antiRebond(cle) {
   return meme;
 }
 
+/** Touches d'une pédale (ou d'un clavier qui joue le rôle de pédale) : inutiles à une liste fermée. */
+const TOUCHES_PEDALE = ["PageDown", "PageUp", " "];
+
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
-  if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.tagName === "SELECT" || cible.isContentEditable)) return;
+  if (cible && cible.tagName === "SELECT") {
+    // Le focus est resté sur « Affichage » ou « Thème » (constat WL-05) : Échap ferme le menu, et la
+    // pédale tourne la page au lieu de changer la liste. Les flèches gardent leur rôle dans la liste
+    // (navigation au clavier) ; après un choix à la souris ou au doigt, la liste rend le focus.
+    if (evenement.key === "Escape") {
+      evenement.preventDefault();
+      cible.blur();
+      basculerBarre(false);
+      return;
+    }
+    if (!TOUCHES_PEDALE.includes(evenement.key)) return;
+    cible.blur();
+  } else if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.isContentEditable)) return;
   if (cible && cible.closest && cible.closest("dialog[open]")) return; // sommaire ou autres parties ouverts
   if (evenement.altKey || evenement.ctrlKey || evenement.metaKey) return;
   const touche = evenement.key;
@@ -1254,7 +1323,7 @@ function maintenantIso() {
 /** Faux (avec un message) pour une partition reçue : on la lit, sans rien y écrire. */
 function modifiable(info) {
   if (!info || !info.recue) return true;
-  annoncer("Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page Import pour l'annoter.", 6000);
+  annoncer("Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page Import pour l'annoter.", 6000, { duMorceau: true });
   return false;
 }
 
@@ -1285,8 +1354,17 @@ function gommer(point) {
   const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
   const taille = info.tailles[morceau.page];
   for (const annotation of Array.from(info.annotations.values())) {
-    if (annotation.page !== morceau.page || annotation.utilisateur !== moi) continue; // seulement les miennes
-    if (!touche(annotation, point, morceau, rotation, taille, 12)) continue;
+    if (annotation.page !== morceau.page || !touche(annotation, point, morceau, rotation, taille, 12)) continue;
+    if (annotation.utilisateur !== moi) {
+      // Seulement les miennes (§8.4). Celle de l'autre compte, visible, reste : on dit pourquoi,
+      // une fois par geste, sans fenêtre (WL-04).
+      if (prefs.autres && gommeActive && !gommeActive.annonce) {
+        gommeActive.annonce = true;
+        const nom = config.comptes[annotation.utilisateur]?.nom || "l'autre compte";
+        annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez gommer que les vôtres.`, 3500, { duMorceau: true });
+      }
+      continue;
+    }
     info.annotations.delete(annotation.uuid);
     dessinerAnnotations();
     ajouterChangement(
@@ -1376,7 +1454,7 @@ function modifierPage(info, page, valeurs) {
     return;
   }
   if (info.corbeille) {
-    annoncer("Cette partie a été mise à la corbeille : restaurez-la depuis la corbeille du site pour changer ses réglages.", 6000);
+    annoncer("Cette partie a été mise à la corbeille : restaurez-la depuis la corbeille du site pour changer ses réglages.", 6000, { duMorceau: true });
     majCoupure();
     return;
   }
@@ -1577,6 +1655,12 @@ function positionPalette() {
   return window.matchMedia && window.matchMedia("(orientation: portrait)").matches ? "bas" : "haut";
 }
 
+/**
+ * Place la palette (haut ou bas) et lui réserve sa bande d'écran : tant qu'elle est ouverte, la scène
+ * s'arrête à son bord et les pages se rangent dans le reste. La palette ne cache donc jamais la
+ * musique, en portrait comme en paysage, quel que soit le mode (K3). Renvoie vrai si la place des
+ * pages a changé (à redessiner).
+ */
 function majPalette() {
   const palette = $("palette");
   const position = positionPalette();
@@ -1585,15 +1669,31 @@ function majPalette() {
   const libelle = position === "haut" ? "Mettre la palette en bas de l'écran" : "Mettre la palette en haut de l'écran";
   bouton.title = libelle;
   bouton.setAttribute("aria-label", libelle);
+  let [reserveHaut, reserveBas] = [0, 0];
+  if (!palette.hidden) {
+    const boite = palette.getBoundingClientRect();
+    if (position === "haut") reserveHaut = Math.ceil(boite.bottom) + 6;
+    else reserveBas = Math.ceil(window.innerHeight - boite.top) + 6;
+  }
+  const corps = document.body.style;
+  const avant = `${corps.getPropertyValue("--reserve-palette-haut")}/${corps.getPropertyValue("--reserve-palette-bas")}`;
+  corps.setProperty("--reserve-palette-haut", `${reserveHaut}px`);
+  corps.setProperty("--reserve-palette-bas", `${reserveBas}px`);
   // En bas, la palette remonte le bandeau d'état, « Ensuite » et « Retour » au-dessus d'elle.
-  const hauteur = !palette.hidden && position === "bas" ? palette.offsetHeight + 8 : 0;
-  document.body.style.setProperty("--hauteur-palette-bas", `${hauteur}px`);
+  corps.setProperty("--hauteur-palette-bas", `${!palette.hidden && position === "bas" ? palette.offsetHeight + 8 : 0}px`);
+  return avant !== `${reserveHaut}px/${reserveBas}px`;
+}
+
+/** La taille de la scène a changé (fenêtre tournée, palette ouverte ou déplacée) : on refait la mise en page. */
+function adapterALaScene() {
+  if (mesurerEcran()) reconstruire();
+  afficher();
 }
 
 function deplacerPalette() {
   prefs.palette = positionPalette() === "haut" ? "bas" : "haut";
   enregistrerPreferences();
-  majPalette();
+  if (majPalette()) adapterALaScene();
 }
 
 function choisirOutil(outil) {
@@ -1605,7 +1705,7 @@ function choisirOutil(outil) {
   fermerSaisieTexte();
   document.body.dataset.outil = outil || "";
   $("palette").hidden = !outil;
-  majPalette();
+  if (majPalette()) adapterALaScene();
   if (outil) basculerBarre(false);
   majOutils();
   majCoupure();
@@ -1640,9 +1740,15 @@ function basculerPleinEcran() {
 
 let verrouEcran = null;
 
+/** Wake Lock possible ? Seulement en HTTPS (contexte sécurisé) : à la maison (http), non. */
+function ecranGardable() {
+  return window.isSecureContext !== false && "wakeLock" in navigator;
+}
+
 async function garderEcranAllume() {
-  // Wake Lock : seulement en HTTPS (contexte sécurisé) ; ailleurs, réglez la mise en veille de l'appareil.
-  if (!("wakeLock" in navigator) || document.visibilityState !== "visible") return;
+  // Sans Wake Lock, le menu le dit (« conseil-veille ») et renvoie à l'aide iPad : régler le
+  // verrouillage automatique de l'appareil (constat WL-07). Jamais de fenêtre surgissante.
+  if (!ecranGardable() || document.visibilityState !== "visible") return;
   try {
     verrouEcran = await navigator.wakeLock.request("screen");
   } catch (_erreur) {
@@ -1652,6 +1758,17 @@ async function garderEcranAllume() {
 
 function initialiserInterface() {
   const choixMode = $("choix-mode");
+  const choixTheme = $("choix-theme");
+  for (const liste of [choixMode, choixTheme]) {
+    // Choix fait à la souris ou au doigt : la liste rend le focus au document, sinon la pédale (ou
+    // une flèche) changerait encore la liste au lieu de tourner la page (WL-05). Au clavier (Tab),
+    // le focus reste : les flèches parcourent la liste.
+    liste.addEventListener("pointerdown", () => (liste.dataset.pointeur = "1"));
+    liste.addEventListener("blur", () => delete liste.dataset.pointeur);
+    liste.addEventListener("change", () => {
+      if (liste.dataset.pointeur) liste.blur();
+    });
+  }
   choixMode.value = prefs.mode === "deux_pages" ? `deux_pages:${prefs.avance === 2 ? 2 : 1}` : prefs.mode;
   choixMode.addEventListener("change", () => {
     const [mode, avance] = choixMode.value.split(":");
@@ -1660,7 +1777,6 @@ function initialiserInterface() {
     enregistrerPreferences();
     reconstruire();
   });
-  const choixTheme = $("choix-theme");
   choixTheme.value = prefs.theme;
   choixTheme.addEventListener("change", () => {
     prefs.theme = choixTheme.value;
@@ -1668,6 +1784,7 @@ function initialiserInterface() {
     appliquerTheme();
     afficher();
   });
+  $("conseil-veille").hidden = ecranGardable();
   $("bouton-menu").addEventListener("click", () => basculerBarre());
   $("bouton-fermer-barre").addEventListener("click", () => basculerBarre(false));
   $("bouton-rotation").addEventListener("click", tournerPage);
@@ -1823,7 +1940,7 @@ async function choisirPartie(oeuvre, uuid) {
   reconstruire();
   etat.e = etat.setlist.ouvrir(cle);
   afficherMaintenant();
-  annoncer(`${preparation.parties[uuid].libelle} : affichée pour ce morceau.`);
+  annoncer(`${preparation.parties[uuid].libelle} : affichée pour ce morceau.`, 3500, { duMorceau: true });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1856,8 +1973,7 @@ async function demarrer() {
     clearTimeout(minuterieTaille);
     minuterieTaille = setTimeout(() => {
       majPalette(); // portrait ↔ paysage
-      if (mesurerEcran()) reconstruire();
-      else afficher();
+      adapterALaScene();
     }, 120);
   });
   window.addEventListener("online", () => {

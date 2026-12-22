@@ -809,7 +809,9 @@ pour un texte ou un symbole, seul le point d'ancrage suit la page, le dessin res
 Texte : corps de police = hauteur de ligne / 1,362 (ascendante + descendante de Noto Sans), ligne de
 base de la ligne n à (n × hauteur + 1,069 × corps) sous (x, y), lignes séparées par `\n`. Lien : cadre
 pointillé et libellé. Ordre : les annotations de l'autre compte d'abord (lecture seule, opacité × 0,45),
-puis les miennes ; dans chaque couche, les surligneurs sous le reste. Sur liseuse (§12.9), une couleur
+puis les miennes ; dans chaque couche, les surligneurs sous le reste (web : `ordreDeDessin` et le
+paramètre `attenuation` de `dessinerAnnotation`, qui multiplie toutes les opacités, comme
+`ATTENUATION_AUTRE_COMPTE` sur la tablette). Sur liseuse (§12.9), une couleur
 venue d'ailleurs est affichée en noir, ou en gris #555555 si elle est grise ou claire (luminance ≥ 0,5) ;
 un surligneur en gris ; l'annotation garde sa couleur. *Écart connu* : l'export PDF
 (`web/pdf/dessin.py`) prend corps = interligne / 1,2, ligne de base à 0,8 interligne et fait tourner le
@@ -1547,6 +1549,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
+- **Page introuvable, erreur** : `web/templates/404.html` (hérite de `web/page.html`, menu compris :
+  « Cette page n'existe pas, ou plus : l'élément a peut-être été mis à la corbeille… », liens
+  « Retour à la bibliothèque » et « Corbeille ») ; `web/templates/500.html` autonome (ni gabarit de
+  base ni requête SQL : « Une erreur est survenue sur le NAS. Réessayez dans un instant ; si cela
+  revient, ouvrez la page État »). Les API (`/api/v1/`, `/lecteur/api/`, `/fichiers/`) gardent leurs
+  réponses JSON. Dans l'**historique**, une ligne dont l'œuvre, la formation ou la setlist est à la
+  corbeille mène à la corbeille (« (à la corbeille) ») et non à sa fiche, qui n'existe plus ; un
+  élément effacé pour de bon n'a pas de lien.
 
 ### 8.3 Pages particulières
 
@@ -1629,7 +1639,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
   choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
   compositeur, derniers ajouts, durée ; 48 œuvres par page ; vignette de la première page de ma partie
-  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur).
+  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur). Page suivante ou
+  précédente par htmx (`hx-get`, `hx-target="#resultats"`, `hx-push-url`). **Volume** : les œuvres sont
+  filtrées et triées d'abord (aucun tri ne dépend de « ma partie »), puis seule la page affichée reçoit
+  « ma partie », vignette et favori (`web/recherche.Resultats`, découpée par `Paginator`) ; le filtre
+  « où j'ai une partie » calcule « ma partie » pour toutes les œuvres filtrées par
+  `Correspondances.uuid_partie` (parties lues en tuples `values_list`, sans objet Django). Nombre de
+  requêtes SQL indépendant du nombre d'œuvres (test `web/tests/test_recherche_volume.py`) ; moins
+  d'une seconde pour 2000 œuvres de 25 parties.
 - **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
   sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
   liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est
@@ -1714,7 +1731,14 @@ Précisions (module lecteur) :
 - **Rendu** : chaque page est rendue par pdf.js dans un canevas à la densité de l'écran (au plus 2,
   au plus 8 mégapixels par canevas), rognage et rotation dans la matrice de rendu (§5.3) ; cache des
   8 derniers canevas et des 4 derniers documents ; l'écran suivant est préparé à l'avance et
-  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt.
+  l'ancien reste affiché jusqu'à ce que le nouveau soit prêt. **Page qui ne vient pas** (PDF sorti
+  du cache et NAS injoignable, WL-01) : pas de page blanche, un message dans son cadre, sans fenêtre
+  (« Cette page n'a pas pu être chargée : le NAS ne répond pas. Elle reviendra dès que le réseau sera
+  rétabli. Sans réseau, utilisez le livret de la setlist… ») ; l'échec réseau fait passer hors ligne
+  (sonde toutes les 15 s, même si le navigateur se croit en ligne) et le retour en ligne (événement
+  `online` ou sonde) réaffiche la page, le cache ayant oublié l'échec. Le cache reste de 4 documents :
+  garder toute une setlist en mémoire ferait fermer l'onglet par Safari sur iPad ; la lecture sans
+  réseau reste celle du livret.
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -1724,7 +1748,9 @@ Précisions (module lecteur) :
 - **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
   point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
   (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
-  gomme (ses propres annotations seulement), texte ; au stylet (Pointer Events, Apple Pencil,
+  gomme (ses propres annotations seulement : sur une annotation de l'autre compte, une annonce
+  brève, sans fenêtre, une fois par geste : « Cette annotation est celle de <nom> : vous ne pouvez
+  gommer que les vôtres. »), texte ; au stylet (Pointer Events, Apple Pencil,
   pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »).
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
@@ -1732,10 +1758,14 @@ Précisions (module lecteur) :
   stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
   l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
   qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
-  sortie). **Palette** : en haut en paysage, en bas en portrait (le haut de la page, titre et premières
-  portées, reste libre) ; le bouton « Mettre la palette en haut / en bas » la déplace, choix retenu
-  (préférence `palette`) ; en bas, le bandeau d'état, « Ensuite » et « Retour » remontent au-dessus
-  d'elle. Les traits sont simplifiés (Douglas-Peucker,
+  sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
+  bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
+  qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
+  `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
+  l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;
+  elles reprennent toute la hauteur quand on la ferme (K3 : en paysage 1024 × 768, la palette sur
+  deux rangées cachait le titre et la première portée). En bas, le bandeau d'état, « Ensuite » et
+  « Retour » remontent au-dessus d'elle. Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
   « Annotations de l'autre compte »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
@@ -1744,7 +1774,9 @@ Précisions (module lecteur) :
   réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
-  (échec réseau), sondage toutes les 15 s. L'envoi d'un lot et le tri de la file selon les résultats
+  (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; bandeau « Hors ligne : les pages déjà
+  affichées restent lisibles, les autres reviendront avec le réseau. » (les outils d'annotation sont
+  grisés, « Hors ligne : lecture seule »). L'envoi d'un lot et le tri de la file selon les résultats
   sont dans `file_envoi.envoyerLot` (testé par node), partagé par le lecteur et par
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
@@ -1760,14 +1792,20 @@ Précisions (module lecteur) :
 - **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
   Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
-  répétition automatique ignorée. Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
+  ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
+  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page, les flèches
+  restant à la liste (navigation au clavier). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
   ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
   la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
   partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
   titre du morceau s'y ajoute 4 s à chaque changement. L'écran reste allumé par l'API Wake Lock
-  quand le navigateur la permet (HTTPS seulement). Un élément `fichier` de setlist affiche le PDF
+  quand le navigateur la permet (HTTPS seulement) ; sinon (adresse http de la maison), le menu
+  affiche une ligne discrète, sans fenêtre (`#conseil-veille` : « À cette adresse, l'écran peut se
+  mettre en veille pendant la lecture : réglez le verrouillage automatique de l'appareil (voir
+  l'aide) »), et l'aide iPad dit quel réglage changer. Un élément `fichier` de setlist affiche le PDF
   d'affichage de l'import (`fichiers:import_pdf`, clé `import:<uuid>` dans la configuration
   `recues`), **en lecture seule** : pas d'annotation ni de rotation tant qu'il n'est pas rangé (les
   outils l'annoncent : « Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page
@@ -1779,7 +1817,10 @@ Précisions (module lecteur) :
   d'abord (celles qui correspondent à un pupitre du compte, §7) puis « Les autres parties ». Hors
   setlist, choisir ouvre `lecteur:partie` de cette partie ; dans une setlist, la partie remplace la
   trouvée **pour ce morceau et cette lecture seulement** (rien n'est enregistré : pour changer de partie
-  pour de bon, la fiche de l'œuvre écrit un `ChoixPartie`).
+  pour de bon, la fiche de l'œuvre écrit un `ChoixPartie`). L'annonce « Grille : affichée pour ce
+  morceau. » est une annonce **du morceau** : elle s'efface dès qu'on passe à un autre morceau, comme
+  les autres annonces qui parlent du morceau affiché (partition reçue en lecture seule, partie à la
+  corbeille, gomme sur l'autre compte) ; celles de l'envoi et du réseau gardent leur durée.
 - **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;

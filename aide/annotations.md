@@ -31,7 +31,8 @@ bon endroit. Un bouton **← retour** reste affiché pour revenir d'où vous ven
 ## Les annotations de l'autre compte
 
 Vous pouvez afficher celles de l'autre personne (case **Voir les annotations de l'autre compte**, dans **Réglages**, puis **Annotations**). Elles
-restent en lecture seule : vous ne pouvez ni les modifier ni les effacer.
+s'affichent plus pâles, sous les vôtres, et restent en lecture seule : vous ne pouvez ni les modifier
+ni les effacer. C'est pareil sur la tablette et dans le lecteur web.
 
 ## Sur l'ordinateur ou l'iPad
 

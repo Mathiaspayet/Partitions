@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 
 from bibliotheque import corbeille, taches
-from bibliotheque.models import Historique, Profil, Reglage, Tache
+from bibliotheque.models import Ensemble, Historique, Oeuvre, Profil, Reglage, Setlist, Tache
 
 from .. import aide as aide_textes
 from .. import ecritures, manquants as calcul_manquants
@@ -140,6 +140,30 @@ def page_corbeille(request):
 # ---------------------------------------------------------------------------
 
 LIENS_OBJETS = {"oeuvre": "web:oeuvre", "ensemble": "web:ensemble", "setlist": "web:setlist"}
+MODELES_LIENS = {"oeuvre": Oeuvre, "ensemble": Ensemble, "setlist": Setlist}
+
+
+def _ajouter_liens(lignes):
+    """
+    Le lien de chaque ligne vers sa fiche (oeuvre, formation, setlist). Un élément à la corbeille n'a
+    plus de fiche : la ligne mène à la corbeille, avec « (à la corbeille) » ; un élément effacé pour de
+    bon n'a pas de lien. Une requête par type, pour les 50 lignes de la page (constat WL-06).
+    """
+    lignes = list(lignes)
+    etats = {}
+    for type_objet, modele in MODELES_LIENS.items():
+        uuids = {ligne.objet_uuid for ligne in lignes if ligne.objet_type == type_objet and ligne.objet_uuid}
+        if uuids:
+            etats[type_objet] = dict(modele.objects.filter(uuid__in=uuids).values_list("uuid", "supprime"))
+    for ligne in lignes:
+        ligne.lien, ligne.a_la_corbeille = "", False
+        nom = LIENS_OBJETS.get(ligne.objet_type)
+        if not nom or not ligne.objet_uuid or ligne.objet_uuid not in etats.get(ligne.objet_type, {}):
+            continue
+        if etats[ligne.objet_type][ligne.objet_uuid]:
+            ligne.lien, ligne.a_la_corbeille = reverse("web:corbeille"), True
+        else:
+            ligne.lien = reverse(nom, args=[ligne.objet_uuid])
 
 
 @login_required
@@ -164,9 +188,7 @@ def historique(request):
     if filtres["q"]:
         lignes = lignes.filter(resume__icontains=filtres["q"])
     page = Paginator(lignes, 50).get_page(request.GET.get("page"))
-    for ligne in page:
-        nom = LIENS_OBJETS.get(ligne.objet_type)
-        ligne.lien = reverse(nom, args=[ligne.objet_uuid]) if nom and ligne.objet_uuid else ""
+    _ajouter_liens(page.object_list)
     parametres = request.GET.copy()
     parametres.pop("page", None)
     return render(

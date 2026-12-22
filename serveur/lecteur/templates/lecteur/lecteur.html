@@ -85,6 +85,8 @@
       <button id="bouton-annoter" class="bouton-barre principal" type="button">{% icone "modifier" 20 %}Annoter</button>
     </div>
     <p class="barre-aide">Clavier et pédale : flèches, Page précédente / Page suivante, espace. R : retour après un lien. N / P : morceau suivant / précédent. F : plein écran.</p>
+    {# Adresse en http (à la maison) : pas de Wake Lock, l'écran se met en veille (affiché par lecteur.mjs). #}
+    <p id="conseil-veille" class="barre-aide barre-conseil" hidden>À cette adresse, l'écran peut se mettre en veille pendant la lecture : réglez le verrouillage automatique de l'appareil (<a href="{% url 'web:aide_sujet' 'ipad' %}">voir l'aide</a>).</p>
   </nav>
 
   <div id="palette" class="palette" hidden role="toolbar" aria-label="Outils d'annotation">

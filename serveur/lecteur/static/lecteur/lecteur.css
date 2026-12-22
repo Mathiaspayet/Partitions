@@ -55,10 +55,11 @@ body.lecteur {
   stroke-linejoin: round;
 }
 
-/* La scène : la partition, les annotations, le trait en cours. */
+/* La scène : la partition, les annotations, le trait en cours. Palette ouverte, la scène lui laisse
+   sa bande (en haut ou en bas) : la palette ne cache jamais la musique (K3, §8.4). */
 .scene {
   position: fixed;
-  inset: 0;
+  inset: var(--reserve-palette-haut, 0px) 0 var(--reserve-palette-bas, 0px) 0;
   overflow: hidden;
   background: #ffffff;
   touch-action: none;
@@ -82,6 +83,39 @@ body.lecteur {
 .page-rendue {
   position: absolute;
   display: block;
+}
+
+/* Page qui n'a pas pu venir (NAS injoignable, WL-01) : un message dans son cadre, ni rouge ni fenêtre. */
+.page-echec {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 1.5rem;
+  text-align: center;
+  color: #1d1b17;
+  background: #f7f3ea;
+  border: 1px dashed #b9ae98;
+}
+
+.page-echec p {
+  margin: 0;
+  max-width: 32rem;
+  line-height: 1.45;
+}
+
+.page-echec-titre {
+  font-weight: 700;
+}
+
+body[data-theme="anthracite"] .page-echec,
+body[data-theme="noir"] .page-echec {
+  color: #e2e2e2;
+  background: #26231f;
+  border-color: #5a5348;
 }
 
 .calque {
@@ -391,6 +425,15 @@ body[data-theme="noir"] .bouton-menu {
   margin: 8px 0 0;
   font-size: 0.85rem;
   color: #6a6255;
+}
+
+.barre-conseil {
+  color: var(--attention);
+}
+
+.barre-conseil a {
+  color: inherit;
+  font-weight: 700;
 }
 
 .bouton-barre,
