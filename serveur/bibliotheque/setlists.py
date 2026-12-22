@@ -65,8 +65,7 @@ class SetlistModifieeEntretemps(SetlistInvalide):
             return ""
         morceaux = []
         if ligne.utilisateur_id:
-            profil = getattr(ligne.utilisateur, "profil", None)
-            morceaux.append(f"par {getattr(profil, 'nom_affiche', '') or ligne.utilisateur.get_username()}")
+            morceaux.append(f"par {nom_du_compte(ligne.utilisateur)}")
         if ligne.appareil_id:
             morceaux.append(f"sur la tablette « {ligne.appareil.nom} »")
         else:
@@ -448,12 +447,7 @@ def auteur_version(setlist):
     (« creer », « modifier ») : ni une restauration, ni une mise à la corbeille, ni un rejet ou un
     conflit ne font de quelqu'un l'auteur d'une version.
     """
-    derniere = (
-        Historique.objects.filter(objet_uuid=setlist.uuid, action__in=("creer", "modifier"))
-        .select_related("appareil", "utilisateur__profil")
-        .order_by("-quand", "-id")
-        .first()
-    )
+    derniere = derniere_ecriture(setlist)
     if derniere is None:
         return nom_source()
     return nom_source(appareil=derniere.appareil, via=derniere.via, par=derniere.utilisateur)
