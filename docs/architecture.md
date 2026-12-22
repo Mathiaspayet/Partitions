@@ -38,7 +38,8 @@ Partitions/
     app/schemas/             schémas Room exportés (versionnés)
     certificat-attendu.txt   empreinte SHA-256 du certificat de signature (non secrète, §12.1)
   docker/                    docker-entrypoint.sh, sante_app.py, sante_worker.py
-  ci/                        essais d'intégration (faux NAS), serveur de test, generer_rendus.py
+  ci/                        essais d'intégration (faux NAS), serveur de test, generer_rendus.py,
+                             essai de l'appli publiée sur émulateur (§12.12)
   e2e/                       tests Playwright de l'interface web (§8.4) : serveur d'essai jetable
                              serveur_essai.py, données de chaque module dans <module>_donnees.py
   Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
@@ -2343,6 +2344,10 @@ et aucune sauvegarde vide n'est créée).
   décodé dans `$RUNNER_TEMP`), `ANDROID_KEYSTORE_MDP`, `ANDROID_CLE_ALIAS`, `ANDROID_CLE_MDP`,
   `PARTITIONS_VERSION_CODE`, `PARTITIONS_VERSION_NOM` ; sans les secrets (hors `main`), la CI construit
   `assembleDebug`. La CI refuse aussi `fallbackToDestructiveMigration` dans `android/`.
+- **`-PessaiAppliPubliee`** : propriété Gradle réservée à l'essai de l'appli publiée sur émulateur
+  (§12.12). Elle ajoute `x86_64` aux architectures de la variante release, et rien d'autre : le code, les
+  ressources, le manifeste et `mapping.txt` sont ceux de l'APK publié, qui reste ARM seulement. Cet APK
+  est signé par une clé créée dans le job et jetée avec lui, jamais par la clé de publication.
 - `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
   produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
   dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.
@@ -3086,10 +3091,38 @@ des contrats font foi pour les cas limites résumés ici).
   la pédale à travers le système (`PedaleReelleTest` : un appui, puis « toucher l'écran, appuyer », deux
   fois ; §12.7). La touche est injectée seulement quand la fenêtre a le focus (Android jette une touche
   arrivée avant) ; en cas d'échec, le message donne le mode tactile, la vue qui a le focus, le focus de la
-  fenêtre et les touches vues par la fenêtre. L'image embarque l'APK : le job « image » attend donc aussi cette
-  tâche (`needs`), et sur `main` ne publie que si elle a réussi (ou a été sautée faute d'appli) ; sur
-  les autres branches, l'image est quand même construite et essayée dès que serveur, interface et appli
-  sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
+  fenêtre et les touches vues par la fenêtre.
+- Tâche CI « appli-publiee » (« Appli publiée sur émulateur ») : tous les autres essais portent sur la
+  variante debug ; les musiciens installent la variante release, compactée par R8
+  (`isMinifyEnabled`, `isShrinkResources`). Une classe, un constructeur ou une ressource retirés à tort ne
+  se verraient que chez eux. Ce job construit donc l'APK publié avec `-PessaiAppliPubliee` et une clé
+  jetable (§12.1), puis `ci/essai_appli_publiee.py` (bibliothèque standard seulement) l'installe sur le
+  même émulateur que « android-appareil » et le parcourt comme un musicien, contre le vrai serveur
+  (`ci/serveur_de_test.sh`, données de démonstration, vu en `http://10.0.2.2:<port>`) : premier lancement,
+  liaison par le lien `partitions://appairer`, pédale apprise puis pages tournées par de vraies touches,
+  première synchro, page rendue (assez de papier et d'encre dans la capture), annotation reçue dans la
+  base du serveur, setlist, réglages, appareil photo et lecteur de QR codes, aide, arrière-plan, puis
+  arrêt forcé et relance NAS éteint. Il voit l'écran par `uiautomator dump` et agit par `input`.
+  - Chaque attente est une condition avec un délai, jamais une pause ; un toucher resté sans effet
+    pendant 8 s est refait. Après chaque étape : le processus vit, et logcat ne contient ni plantage, ni ANR, ni
+    exception de compactage venue de l'appli (`ClassNotFoundException`, `NoSuchMethodError`,
+    `SerializationException`…, y compris sous le nom que R8 lui a donné, lu dans `mapping.txt`). Seules
+    sont tolérées, et affichées, les classes d'Android absentes de l'appareil (liste fermée). Les erreurs
+    que l'appli note dans son propre journal sont lues dans la base du serveur.
+  - Tout diagnostic est dans le journal du job, sans rien à télécharger : étape, textes à l'écran, aperçu
+    de la page en caractères, trace avec les noms d'origine (`retrace` du SDK), fin de logcat et du
+    journal du serveur.
+  - Il refuse un appareil qui n'est pas un émulateur (réinstaller effacerait les annotations pas encore
+    synchronisées) et un APK débogable.
+  - Le script est éprouvé sans émulateur par `serveur/exploitation/tests/test_essai_appli_publiee.py`,
+    avec un faux adb (`ci/faux_adb.py`) et le vrai serveur : parcours réussi malgré des lectures d'écran
+    et des touchers perdus, plantage, écran inattendu, page blanche, appareil photo muet… **Un texte
+    d'écran changé dans l'appli** : ces tests vérifient que chaque texte cherché existe encore
+    (ressources, ou liste `TEXTES_DU_CODE` du script).
+- L'image embarque l'APK : le job « image » attend donc aussi ces deux tâches (`needs`), et sur `main` ne
+  publie que si « android-appareil » a réussi (ou a été sautée faute d'appli) et si « appli-publiee » a
+  réussi ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,
+  interface et appli sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
   `serveur/exploitation/tests/test_ci.py`.
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
   `-Pintegration` (et `-Ppython=…`) : `:noyau:test` (moteur seul, deux tablettes) et
@@ -3244,8 +3277,8 @@ le réseau local.
   configuration validée par le projet d'essai ; les permissions qu'il ajoute et dont l'appli n'a pas
   besoin (stockage externe, fenêtre par-dessus les autres applis, `DUMP`, Wi-Fi, Bluetooth) sont
   retirées du manifeste (`tools:node="remove"`).
-- La variante **debug** ajoute `x86_64` aux `abiFilters` pour l'émulateur de la CI ; la variante
-  release reste `arm64-v8a` + `armeabi-v7a`.
+- La variante **debug** (et la release d'essai, `-PessaiAppliPubliee`, §12.1) ajoute `x86_64` aux
+  `abiFilters` pour l'émulateur de la CI ; la variante release reste `arm64-v8a` + `armeabi-v7a`.
 - Pas de `FileProvider` : l'installation d'une mise à jour passe par `PackageInstaller` (session), qui
   n'en a pas besoin.
 - Les classes de test du noyau (`ScenariosTablettesTest`, `ServeurSimule`, `Contrats`) sont réutilisées
