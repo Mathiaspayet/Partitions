@@ -4,6 +4,7 @@ from django.test import SimpleTestCase
 from importation.credits import (
     est_mention_legale,
     est_un_groupe,
+    est_une_formation_connue,
     lire_credit,
     nettoyer_noms,
     ressemble_a_un_nom,
@@ -259,3 +260,47 @@ class MentionsLegalesTests(SimpleTestCase):
                       "Eigentum der Nacht", "Playing Forbidden Games", "Reproduction", "Personal Song"):
             with self.subTest(texte):
                 self.assertFalse(est_mention_legale(texte))
+
+
+class NomsDouteuxTests(SimpleTestCase):
+    def test_edition_exclusive(self):
+        for texte in ("Edición exclusiva para el Orfeón del Pinar", "EDICIÓ EXCLUSIVA PER A L'ORFEÓ DEL PINAR",
+                      "Édition exclusive pour l'Harmonie de Valbrune", "Exklusive Ausgabe für den Musikverein Lindau",
+                      "Edizione esclusiva per la Banda di Montalto"):
+            self.assertTrue(est_mention_legale(texte), texte)
+        for texte in ("Exclusive Rights Music", "Une édition de printemps", "Edition Lindau"):
+            self.assertFalse(est_mention_legale(texte), texte)
+
+    def test_esperluette_lue_euro(self):
+        self.assertEqual(nettoyer_noms("Bernard Audret € Rose Lenoir"), "Bernard Audret, Rose Lenoir")
+        self.assertEqual(roles("Words € Music by Ada Fontaine € Paul Rivière"), {"auteurs": "Ada Fontaine, Paul Rivière"})
+        self.assertEqual(roles("* Music by Ada Fontaine"), {"compositeur": "Ada Fontaine"})
+
+    def test_tampon_d_une_formation(self):
+        formations = ["Harmonie L'Écho du Vallon", "Les Rameurs"]
+        for texte in ("L'Écho du Vallon", "Echo du Valion", "HARMONIE L'ECHO DU VALLON", "Les Rameurs"):
+            self.assertTrue(est_une_formation_connue(texte, formations), texte)
+        for texte in ("Rose Vallon", "Harmonie", "Ada Fontaine", "L'écho de la mer", ""):
+            self.assertFalse(est_une_formation_connue(texte, formations), texte)
+        self.assertFalse(est_une_formation_connue("Union musicale", ["Union musicale de Lindau"]))  # que des mots communs
+
+    def test_un_tampon_mal_lu_n_est_pas_un_nom(self):
+        """Là où on attend un nom, un tampon à moitié lu suffit : même début, même petit mot, même allure."""
+        formations = ["La Colombe du Rivage", "Big Band Duroc", "Orchestre des Marins"]
+        self.assertTrue(est_une_formation_connue("Colombe du riuaae", formations, tampon=True))
+        self.assertFalse(est_une_formation_connue("Colombe du riuaae", formations))  # peut-être un titre
+        for texte in ("Colombe Rivoire", "Jean Duroc", "Chant des marins", "Jean du Rivage"):
+            self.assertFalse(est_une_formation_connue(texte, formations, tampon=True), texte)
+
+    def test_un_patronyme_n_est_pas_la_formation(self):
+        """Une formation porte souvent un nom de famille ou de lieu : lui seul ne la désigne pas."""
+        for formation, texte in (
+                ("Big Band Duroc", "Jean Duroc"), ("Quintette Marchal", "Lise Marchal"), ("Les Rameurs", "Jean Rameur"),
+                ("Trio Martin", "Luc Martin"), ("Harmonie du Vallon", "Jean Vallon"), ("Harmonie du Vallon", "Vallon"),
+                ("Orchestre des Marins", "Chant des marins"), ("Duo Lise Marchal", "Lise Marchal"),
+                ("Harmonie Sainte-Cécile", "Cécile Saintonge"), ("Harmonie du Vallon", "Marche de l'Harmonie du Vallon")):
+            self.assertFalse(est_une_formation_connue(texte, [formation]), texte)
+        for formation, texte in (
+                ("Big Band Duroc", "BIG BAND DUROC"), ("Quintette Marchal", "Quintette Marchai"), ("Les Rameurs", "Rameurs"),
+                ("Harmonie du Vallon", "Harmonie du Valion - Mairie"), ("Harmonie Sainte-Cécile", "Sainte Cécile")):
+            self.assertTrue(est_une_formation_connue(texte, [formation]), texte)

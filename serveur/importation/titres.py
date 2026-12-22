@@ -8,6 +8,7 @@ titre et l'étiquette d'instrument, réparer les espaces d'un titre mal lu.
 Le nom du fichier est un appui, jamais une preuve : il complète ce qui n'a pas été lu et fait baisser la
 confiance quand il dit autre chose que la page.
 """
+import itertools
 import re
 from pathlib import PurePath
 
@@ -15,7 +16,8 @@ from rapidfuzz import fuzz
 
 from bibliotheque.normalisation import normaliser
 
-from .etiquettes import lire_etiquette
+from .credits import lire_credit
+from .etiquettes import lire_etiquette, lire_tonalite_seule
 
 _MOTS_DE_SUITE = {"suite", "cont", "continued", "fortsetzung", "seguito", "continuacion"}
 
@@ -92,6 +94,55 @@ def titres_identiques(a, b):
     """Plus strict que titres_pareils : les mêmes lettres, aux espaces, accents et majuscules près."""
     a, b = _titre_sans_suite(a).replace(" ", ""), _titre_sans_suite(b).replace(" ", "")
     return bool(a) and a == b
+
+
+# ---------------------------------------------------------------------------------------------
+# Tempos et nuances : jamais un titre
+# ---------------------------------------------------------------------------------------------
+
+TEMPOS = {
+    "tempo", "di", "de", "del", "con", "ma", "non", "troppo", "poco", "piu", "meno", "molto", "assai", "moto",
+    "allegro", "allegretto", "moderato", "andante", "andantino", "adagio", "largo", "larghetto", "lento",
+    "presto", "vivace", "vivo", "maestoso", "grave", "marcia", "marziale", "cantabile", "rubato", "swing",
+    "ballad", "medium", "fast", "slow", "rock", "shuffle", "valse", "lent", "vif", "modere", "anime",
+    "mosso", "a", "plus", "moins", "faster", "slower", "slowly", "moderately", "freely", "brightly", "lively", "gently",
+    "driving", "energico", "sostenuto", "giocoso", "brillante", "deciso", "agitato", "misterioso", "pesante", "scherzando",
+    # Nuances et changements d'allure, écrits comme les tempos au-dessus d'un système.
+    "rit", "ritard", "ritardando", "ritenuto", "rall", "rallentando", "accel", "accelerando", "cresc", "crescendo",
+    "decresc", "decrescendo", "dim", "diminuendo", "tranquillo", "dolce", "espressivo", "espress", "cadenza",
+}
+# Danses et styles : « Valse », « Swing 42 » sont aussi des titres.
+_DANSES = {"valse", "swing", "ballad", "rock", "shuffle", "marcia"}
+_VRAIS_TEMPOS = {
+    "allegro", "allegretto", "moderato", "andante", "andantino", "adagio", "largo", "larghetto", "lento", "presto", "vivace",
+    "vivo", "maestoso", "slow", "fast", "faster", "slower", "slowly", "moderately", "gently", "lent", "vif", "modere", "anime",
+}
+RE_METRONOME = re.compile(r"[=(]|\bM\.\s?M\.")
+
+
+def _mot_de_tempo(mot):
+    """« moderato », ou un mot long lu à une lettre près (« Andanto » pour « Andante »)."""
+    return mot in TEMPOS or (len(mot) >= 5 and any(
+        abs(len(mot) - len(m)) <= 1 and fuzz.ratio(mot, m) >= 88 for m in _VRAIS_TEMPOS if len(m) >= 5))
+
+
+def est_un_tempo(texte):
+    """« Tempo di marcia », « Allegro ma non troppo », « Tempo I », « Andante (♩ = 88) » : jamais un titre."""
+    marque = RE_METRONOME.search(texte)
+    if marque:
+        # Le mouvement métronomique, même mal lu (« Andante (o =ec, 88 », « Andante ( F »), n'est pas un mot.
+        avant, apres = normaliser(texte[: marque.start()]).split(), re.findall(r"[^\W\d_]{3,}", texte[marque.end():])
+        if avant and _mot_de_tempo(avant[0]) and (avant[0] not in TEMPOS or avant[0] in _VRAIS_TEMPOS) and not apres:
+            return True
+    mots = [m for m in normaliser(texte).split() if not m.isdigit()]
+    if len(mots) >= 2 and mots[-2] == "tempo" and mots[-1] in ("i", "l", "primo"):
+        mots.pop()
+    return bool(mots) and mots != ["a"] and all(_mot_de_tempo(m) for m in mots)
+
+
+def n_est_qu_un_tempo(texte):
+    """Un tempo ou une nuance qui n'est pas aussi un nom de danse ou de style (« Valse »)."""
+    return est_un_tempo(texte) and normaliser(texte).split()[0] not in _DANSES
 
 
 # ---------------------------------------------------------------------------------------------
@@ -182,7 +233,8 @@ def lire_nom_de_fichier(nom_fichier):
     d'instrument peut appartenir au titre : le titre est alors le nom entier (« nom »), et non « reste », ce
     qui est écrit hors de l'étiquette. L'étiquette est la plus longue suite de mots qui se lit
     comme un instrument sans rien de trop, cherchée à la fin du nom, au début, puis au milieu ; le titre est
-    ce qui reste. Titre vide : le nom ne contient qu'une étiquette. Étiquette None : aucune.
+    ce qui reste. Titre vide : le nom ne contient qu'une étiquette. Étiquette None : aucune. « tonalite » : celle
+    d'une partie pour tout instrument (« Danse du phare - Instruments en Sib »), qui n'a pas d'étiquette.
     """
     racine = _racine(nom_fichier)
     mots, coupures = _mots(racine)
@@ -197,6 +249,11 @@ def lire_nom_de_fichier(nom_fichier):
                 if _etiquette_sure(racine, mots, coupures, i, i + longueur, lu):
                     return {"titre": reste, "etiquette": lu, "sure": True, "nom": nom, "reste": reste}
                 indice = indice or {"titre": nom, "etiquette": lu, "sure": False, "nom": nom, "reste": reste}
+    debut = max((i for i in range(1, len(mots)) if coupures[i]), default=None)
+    tonalite = lire_tonalite_seule(" ".join(mots[debut:])) if debut and indice is None else None
+    if tonalite:
+        titre = " ".join(mots[:debut])
+        return {"titre": titre, "etiquette": None, "sure": True, "nom": nom, "reste": titre, "tonalite": tonalite}
     return indice or {"titre": nom, "etiquette": None, "sure": False, "nom": nom, "reste": nom}
 
 
@@ -270,6 +327,149 @@ def titre_dans_l_entete(fichier, entete):
     """Le titre du nom de fichier est-il écrit quelque part dans l'en-tête (ailleurs que dans le titre lu) ?"""
     colle = _colle(fichier)
     return len(colle) >= 5 and bool(_mots_utiles(fichier)) and colle in _colle(entete)
+
+
+def autre_auteur(a, b):
+    """
+    Un compositeur, ou à défaut un arrangeur, est écrit des deux côtés (pages d'analyse ou œuvres), et ce n'est pas
+    le même, même mal lu.
+    """
+    for champ in ("compositeur", "arrangeur"):
+        un, autre = normaliser(a.get(champ) or ""), normaliser(b.get(champ) or "")
+        if un and autre:
+            return fuzz.ratio(un, autre) < 80 and un not in autre and autre not in un
+    return False
+
+
+def _hauteur_du_titre(page):
+    colle = _colle(page.get("titre"))
+    hauteurs = [b["hauteur"] for b in page.get("blocs") or () if b.get("zone") == "entete" and b.get("hauteur")
+                and len(_colle(b["texte"])) >= 3 and (_colle(b["texte"]) in colle or colle in _colle(b["texte"]))]
+    return max(hauteurs, default=None) if colle else None
+
+
+def presentee_comme(page, debut):
+    """
+    Deux pages d'analyse (§5.1) ont-elles la même présentation : un titre écrit aussi gros, et une musique qui commence
+    aussi bas dans la page ? Une page qui imite ainsi la première d'un morceau en commence un autre ; le titre d'un
+    épisode ou une indication, au-dessus d'une page de suite, est petit et la musique y commence plus haut.
+    """
+    ici, modele = _hauteur_du_titre(page), _hauteur_du_titre(debut)
+    if not ici or not modele:
+        return False
+    y, y_modele = (((p.get("portees") or {}).get("y_premiere") or 0.0) for p in (page, debut))
+    return ici >= 0.85 * modele and y_modele > 0 and y >= y_modele - 0.025
+
+
+# Ce qui accompagne un titre sans en être un : « From the motion picture… », « Version pour quatuor », « - Pasodoble - »,
+# « (Ouverture) », « “Le bal” ».
+_RE_SOUS_TITRE = re.compile(
+    r"\s*(?:(?:from|extraits?|excerpts?|tir[ée]e?s?|aus|dal|dalla|version|versi[óo]n|versione|fassung)\b"
+    r"|[-–—~].*[-–—~]\s*$|\(.*\)\s*$|[“\"«].*[”\"»]\s*$)", re.IGNORECASE)
+
+
+def est_un_sous_titre(texte):
+    return bool(_RE_SOUS_TITRE.match(texte))
+
+
+_ROMAINS_ET_NOTES = set(_ROMAINS) | {"op", "no", "nr", "n"}
+# Vrais mots d'une ou deux lettres par lesquels un titre peut commencer (« Oh Bright Harbour ») : pas des débris.
+_MOTS_COURTS = {
+    "a", "ab", "ah", "ai", "al", "am", "an", "as", "at", "ay", "be", "by", "ce", "da", "di", "do", "dr", "du", "e", "eh", "el",
+    "en", "er", "es", "go", "he", "hi", "hy", "i", "if", "il", "im", "in", "io", "is", "it", "ja", "je", "lo", "ma", "me", "mi",
+    "mr", "my", "na", "ne", "ni", "no", "o", "of", "oh", "on", "or", "os", "ou", "oy", "sa", "se", "si", "so", "st", "su", "ta",
+    "te", "to", "tu", "um", "up", "us", "va", "we", "wo", "y", "ya", "ye", "yo", "zu",
+}
+
+
+# Vrais mots de trois lettres, qui ne sont pas un mot plus long dont la première lettre est perdue.
+_MOTS_DE_TROIS_LETTRES = {
+    "all", "and", "any", "are", "art", "car", "che", "con", "der", "des", "die", "ein", "end", "ere", "est", "eve", "har", "has",
+    "her", "his", "ich", "ihr", "ill", "ils", "its", "les", "mes", "mon", "nos", "nur", "old", "one", "our", "out", "own", "par",
+    "que", "qui", "ses", "she", "son", "sur", "tes", "the", "ton", "tre", "una", "und", "une", "uno", "vos", "was", "you",
+}
+
+
+def _sont_des_mots(devant, titre):
+    """« Oh Bright Harbour », « OH BRIGHT HARBOUR » : ce qui précède est écrit comme le titre ; « IN~ o HARBOUR » non."""
+    ecrits = titre.lstrip("“\"«„' ").split()[: len(devant)]
+    lettres = [c for c in " ".join(titre.split()[len(ecrits):]) if c.isalpha()]
+    majuscules = bool(lettres) and all(c.isupper() for c in lettres)
+    return bool(ecrits) and ecrits[0][0].isupper() and all(
+        re.fullmatch(r"[^\W\d_]+['’]?[,!.]?", mot) and (mot.isupper() or not majuscules) for mot in ecrits)
+
+
+def _tel_qu_ecrit(mots_cherches, texte):
+    """La suite de mots du texte qui se normalise en ces mots, telle qu'elle est écrite, ou None."""
+    morceaux = [(mot, normaliser(mot).split()) for mot in (texte or "").split()]
+    morceaux = [(mot, nus) for mot, nus in morceaux if nus]
+    for debut in range(len(morceaux)):
+        nus = []
+        for fin in range(debut, len(morceaux)):
+            nus += morceaux[fin][1]
+            if nus == mots_cherches:
+                ecrit = " ".join(mot for mot, _nus in morceaux[debut: fin + 1])
+                return re.sub(r"^[^\w(«“\"¡¿]+|[\s|_=—–,;:-]+$", "", ecrit)
+            if len(nus) >= len(mots_cherches):
+                break
+    return None
+
+
+def titre_confirme(titre, fichier, entete, ocr=True):
+    """
+    Le titre d'une page, une fois confronté au titre du nom de fichier (deux mots au moins). Il n'est changé que
+    si les deux disent la même chose et que la lecture de la page a seulement :
+    - ajouté devant les débris d'un tampon (« R. V. Harbour Song ») ;
+    - perdu le début (« ARBOUR SONG ») ;
+    - pris un sous-titre ou un tempo, ou rien, alors que le titre du fichier est écrit dans l'en-tête.
+    Les deux premiers cas ne concernent que l'OCR (« ocr ») : le texte d'un PDF n'a ni débris, ni lettre perdue.
+    Renvoie (titre, vrai s'il a été changé). Les mots, accents et majuscules sont ceux de la page.
+    """
+    cherches = normaliser(fichier).split()
+    if len(cherches) < 2 or not _mots_utiles(fichier) or len("".join(cherches)) < 6:
+        return titre, False
+    lus = normaliser(titre or "").split()
+    if lus == cherches:
+        return titre, False
+    devant = lus[: -len(cherches)]
+    if ocr and lus[-len(cherches):] == cherches and all(len(m) <= 2 for m in devant) and any(
+            m.isalpha() and m not in _ROMAINS_ET_NOTES
+            and (m not in _ARTICLES | _MOTS_COURTS or not _sont_des_mots(devant, titre)) for m in devant):
+        ecrit = _tel_qu_ecrit(cherches, titre)
+        return (ecrit, True) if ecrit else (titre, False)
+    # « Our » n'est pas « Your » mal lu : il reste un mot assez long, ou un débris suivi d'au moins deux mots justes.
+    perdues = len(cherches[0]) - len(lus[0]) if lus else 0
+    if ocr and len(lus) == len(cherches) and lus[1:] == cherches[1:] and cherches[0].endswith(lus[0]) and (
+            perdues in (1, 2) if len(lus[0]) >= 4 else
+            perdues == 1 and len(lus) >= 3 and lus[0] not in _MOTS_DE_TROIS_LETTRES):
+        return fichier, True
+    if titre and not est_un_sous_titre(titre) and not n_est_qu_un_tempo(titre) \
+            and "origine" not in {role for role, _nom in (lire_credit(titre) or {"roles": []})["roles"]}:
+        return titre, False
+    lignes = (entete or "").split(" | ")
+    for ligne in [*lignes, *map(" ".join, itertools.pairwise(lignes))]:  # aussi un titre écrit sur deux lignes
+        nus = normaliser(ligne).split()
+        if nus == cherches or (not titre and cherches == nus[-len(cherches):]):
+            ecrit = _tel_qu_ecrit(cherches, ligne)
+            if ecrit:
+                return ecrit, True
+    return titre, False
+
+
+_CONDUCTEURS = {
+    "conducteur", "partitur", "partitura", "guion", "score", "direction", "direccion", "directie", "dirigierpartitur",
+}
+
+
+def nomme_un_conducteur(nom_fichier):
+    """« Danse du phare - Conducteur.pdf », « Danse_Full Score » : pas « The Final Score », où c'est un titre."""
+    mots, coupures = _mots(_racine(nom_fichier))
+    nus = [normaliser(m) for m in mots]
+    if not nus:
+        return False
+    if nus[-1] in _CONDUCTEURS - {"score"} or nus[0] in _CONDUCTEURS - {"score"} or nus[-2:] == ["full", "score"]:
+        return True
+    return nus[-1] == "score" and (coupures[-1] or len(nus) == 1)
 
 
 def reparer_titre(titre, temoins):
