@@ -938,9 +938,24 @@ function antiRebond(cle) {
   return meme;
 }
 
+/** Touches d'une pédale (ou d'un clavier qui joue le rôle de pédale) : inutiles à une liste fermée. */
+const TOUCHES_PEDALE = ["PageDown", "PageUp", " "];
+
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
-  if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.tagName === "SELECT" || cible.isContentEditable)) return;
+  if (cible && cible.tagName === "SELECT") {
+    // Le focus est resté sur « Affichage » ou « Thème » (constat WL-05) : Échap ferme le menu, et la
+    // pédale tourne la page au lieu de changer la liste. Les flèches gardent leur rôle dans la liste
+    // (navigation au clavier) ; après un choix à la souris ou au doigt, la liste rend le focus.
+    if (evenement.key === "Escape") {
+      evenement.preventDefault();
+      cible.blur();
+      basculerBarre(false);
+      return;
+    }
+    if (!TOUCHES_PEDALE.includes(evenement.key)) return;
+    cible.blur();
+  } else if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.isContentEditable)) return;
   if (cible && cible.closest && cible.closest("dialog[open]")) return; // sommaire ou autres parties ouverts
   if (evenement.altKey || evenement.ctrlKey || evenement.metaKey) return;
   const touche = evenement.key;
@@ -1658,6 +1673,17 @@ async function garderEcranAllume() {
 
 function initialiserInterface() {
   const choixMode = $("choix-mode");
+  const choixTheme = $("choix-theme");
+  for (const liste of [choixMode, choixTheme]) {
+    // Choix fait à la souris ou au doigt : la liste rend le focus au document, sinon la pédale (ou
+    // une flèche) changerait encore la liste au lieu de tourner la page (WL-05). Au clavier (Tab),
+    // le focus reste : les flèches parcourent la liste.
+    liste.addEventListener("pointerdown", () => (liste.dataset.pointeur = "1"));
+    liste.addEventListener("blur", () => delete liste.dataset.pointeur);
+    liste.addEventListener("change", () => {
+      if (liste.dataset.pointeur) liste.blur();
+    });
+  }
   choixMode.value = prefs.mode === "deux_pages" ? `deux_pages:${prefs.avance === 2 ? 2 : 1}` : prefs.mode;
   choixMode.addEventListener("change", () => {
     const [mode, avance] = choixMode.value.split(":");
@@ -1666,7 +1692,6 @@ function initialiserInterface() {
     enregistrerPreferences();
     reconstruire();
   });
-  const choixTheme = $("choix-theme");
   choixTheme.value = prefs.theme;
   choixTheme.addEventListener("change", () => {
     prefs.theme = choixTheme.value;

@@ -92,6 +92,44 @@ test.describe("lecture d'une partie", () => {
     expect((await etat(page)).position).toBe("1");
   });
 
+  test("pédale après un choix de thème à la souris : la page tourne, le thème reste", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    // Geste réaliste : clic sur la liste « Thème », flèche, Entrée (le focus reste sur la liste).
+    await page.click("#choix-theme");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+    await page.waitForTimeout(300);
+    await touche(page, "PageDown");
+    expect((await etat(page)).position).toBe("1");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("2");
+    await expect(page.locator("body")).toHaveAttribute("data-theme", "sepia");
+  });
+
+  test("Échap ferme le menu même quand le focus est sur une liste", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.focus("#choix-mode");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#barre")).toBeHidden();
+  });
+
+  test("au clavier (Tab), les flèches changent encore la liste : accessibilité gardée", async ({ page }) => {
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.focus("#choix-theme");
+    await page.keyboard.press("Shift+Tab"); // arrivée au clavier sur la liste « Affichage »
+    await expect(page.locator("#choix-mode")).toBeFocused();
+    const avant = await rendu(page);
+    await page.keyboard.press("ArrowDown");
+    await attendreRendu(page, avant);
+    expect((await etat(page)).mode).toBe("deux_pages");
+    expect((await etat(page)).position).toBe("0");
+  });
+
   test("modes : deux pages, demi-page avec sa coupure, défilement", async ({ page }, testInfo) => {
     await ouvrirPartie(page);
     await choisirDansMenu(page, "#choix-mode", "deux_pages:2");

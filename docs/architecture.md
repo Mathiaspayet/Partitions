@@ -1721,7 +1721,10 @@ Précisions (module lecteur) :
 - **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
   Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
-  répétition automatique ignorée. Toucher : bande du haut = menu, tiers gauche = précédente, reste =
+  répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
+  ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
+  et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page, les flèches
+  restant à la liste (navigation au clavier). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
   ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
