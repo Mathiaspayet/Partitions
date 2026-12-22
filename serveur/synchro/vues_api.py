@@ -127,9 +127,17 @@ def appairage(request):
     """
     {"code", "nom", "modele", "version_app"}
     -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque", "revision_restauration"}.
+
+    Seulement pour une demande venue directement du réseau de la maison (§6.6, même règle que
+    /identite) : le code est un secret court qui peut circuler en clair en http. Racheté à travers le
+    proxy de DSM, il se relaierait : un faux NAS sur un Wi-Fi étranger le recevrait de la tablette en
+    http, l'enverrait au vrai NAS par https et garderait le jeton. Refus 403 « appairage_hors_maison »
+    avant tout le reste : le code n'est pas consommé et aucun essai n'est compté.
     """
     from comptes.reseau import adresse_ip
 
+    if not est_reseau_local(request):
+        return reponse_erreur("appairage_hors_maison", cause="appairage demandé hors du réseau de la maison")
     donnees = request.donnees
     resultat = services.appairer(
         donnees.get("code"),

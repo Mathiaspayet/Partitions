@@ -33,6 +33,12 @@
    "action": "Affichez un nouveau code sur la page Tablettes du site."
   },
   {
+   "code": "appairage_hors_maison",
+   "statut_http": 403,
+   "message": "Une tablette se relie au NAS seulement depuis la maison.",
+   "action": "Mettez la tablette sur le Wi-Fi de la maison, puis tapez l'adresse locale du NAS (192.168…) affichée sur la page Tablettes."
+  },
+  {
    "code": "trop_d_essais",
    "statut_http": 429,
    "message": "Trop d'essais en peu de temps.",

@@ -72,6 +72,15 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
     /** 426 version_trop_ancienne pour la synchro et les imports si X-Version-App est plus petit. */
     @Volatile var versionMinimale: Long? = null
 
+    /** 403 appairage_hors_maison sur POST /appairage (NAS joint à travers le proxy de DSM, §6.6). */
+    @Volatile var horsMaison = false
+
+    /** Les adresses rendues par l'appairage (par défaut : celle du faux NAS). */
+    @Volatile var adressesAppairage: List<String>? = null
+
+    /** Les adresses (`schéma://hôte:port`) que le client a essayé de joindre, dans l'ordre, même sans réponse. */
+    val essais = CopyOnWriteArrayList<String>()
+
     /** 503 nas_occupe sur POST /imports (NAS en plein import). */
     @Volatile var importsOccupes = false
 
@@ -119,7 +128,13 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
         adresses = { conteneur.depot.etat().adresses },
         jeton = { conteneur.coffre.jeton() },
         appareil = { runBlocking { conteneur.reglages.actuels().appareilUuid } },
-        base = OkHttpClient.Builder().addInterceptor(EnTeteVersionApp(conteneur.versionCode)).build(),
+        base = OkHttpClient.Builder()
+            .addInterceptor { chaine ->
+                val url = chaine.request().url
+                essais.add("${url.scheme}://${url.host}:${url.port}")
+                chaine.proceed(chaine.request())
+            }
+            .addInterceptor(EnTeteVersionApp(conteneur.versionCode)).build(),
         choix = ChoixAdresse(permise = { true }),
     )
 
@@ -216,12 +231,13 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
     )
 
     private fun appairer(requete: RequeteAppairage): MockResponse {
+        if (horsMaison) return erreur(403, "appairage_hors_maison")
         if (requete.code != code) return erreur(422, "code_invalide")
         val reponse = ReponseAppairage(
             jeton = jeton,
             appareil = AppareilDistant(appareil, nomAppareil),
             utilisateur = UtilisateurDistant(utilisateur, nomAffiche),
-            adresses = listOf(adresse()),
+            adresses = adressesAppairage ?: listOf(adresse()),
             epoque = serveur.epoque,
         )
         return json(201, JsonApi.encodeToString(ReponseAppairage.serializer(), reponse))

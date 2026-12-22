@@ -26,6 +26,17 @@
 </div>
 {% endif %}
 
+{% if hors_maison %}
+<div class="alerte info section" role="note">
+  {% icone "info" %}
+  <div>
+    <p class="sans-marge"><strong>Pour relier une tablette, soyez à la maison, sur le même Wi-Fi que le NAS.</strong></p>
+    <p class="sans-marge">Cette page est ouverte depuis l'extérieur. Le NAS refuse de relier une tablette qui n'est pas
+      sur le Wi-Fi de la maison : le code s'y tape avec l'adresse locale du NAS{% if adresse_locale %} (<code>{{ adresse_locale }}</code>){% endif %}.</p>
+  </div>
+</div>
+{% endif %}
+
 {% if code %}
 <div class="grille deux section appairage">
   <section class="carte" aria-labelledby="titre-saisie">
@@ -103,6 +114,7 @@
   <section class="carte" aria-labelledby="titre-bon-a-savoir">
     <h2 id="titre-bon-a-savoir">Bon à savoir</h2>
     <ul class="texte">
+      <li>Faites-le à la maison, la tablette sur le Wi-Fi de la maison : le NAS refuse de relier une tablette depuis un autre réseau.</li>
       <li>La tablette est reliée à votre compte : vos annotations et vos choix de partie la suivent.</li>
       <li>À la maison, elle joint le NAS sur le réseau local{% if adresse_locale %} (<code>{{ adresse_locale }}</code>){% endif %} ; ailleurs, par l'adresse extérieure, si elle est configurée.</li>
       <li>Une tablette perdue se déconnecte depuis la page Tablettes : elle ne peut plus rien recevoir ni envoyer.</li>

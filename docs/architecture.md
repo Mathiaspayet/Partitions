@@ -937,7 +937,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 403 `appairage_hors_maison` (demande qui ne vient pas directement du réseau de la maison, §6.6 : vérifiée avant tout le reste, le code n'est pas consommé et aucun essai n'est compté), 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
@@ -1334,6 +1334,22 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
   travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
   au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
+- **`/appairage` ne répond qu'au réseau de la maison** (même règle que `/identite`) : sinon 403
+  `appairage_hors_maison` (« Une tablette se relie au NAS seulement depuis la maison. »), vérifié avant
+  tout le reste : le code n'est pas consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
+  Le code est un secret court qui peut circuler en clair en http ; racheté à travers le proxy de DSM,
+  il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger reçoit le code en http, l'envoie
+  au vrai NAS par https et garde le jeton). Une preuve tirée du code (HMAC) n'y changerait rien : le
+  jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors ligne ; il faudrait un PAKE,
+  disproportionné ici. Appairer à distance n'est donc pas possible ; si un jour il le fallait : un
+  second secret long, présent seulement dans le QR et accepté seulement en https. Côté tablette
+  (`ServiceAppairage`) : les adresses `http://` (de la maison) sont essayées avant les `https://`, quel
+  que soit l'ordre du QR (il met https en premier) ; un NAS muet ou un refus `appairage_hors_maison`
+  fait passer à l'adresse suivante, et si rien ne marche ce refus l'emporte sur « le NAS ne répond
+  pas ». Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
+  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la
+  première synchro. La page `synchro:ajouter_tablette` le rappelle (« Pour relier une tablette, soyez à
+  la maison, sur le même Wi-Fi que le NAS. ») quand elle est ouverte à travers le proxy.
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -3145,7 +3161,7 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
 | `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
-| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
+| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
 

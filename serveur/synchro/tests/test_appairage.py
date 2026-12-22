@@ -132,24 +132,23 @@ class LimitesEssaisTests(Silencieux, TestCase):
         code, _objet = services.creer_code(self.camille)
         self.assertEqual(appairer(self.client, code, ip="192.168.1.50").status_code, 201)
 
-    def test_adresse_reelle_derriere_le_proxy(self):
-        """Derrière le proxy de DSM, l'adresse comptée est celle de X-Real-IP (comptes/reseau.py)."""
-        for _numero in range(5):
-            self.client.post(
+    def test_derriere_le_proxy_aucun_essai_n_est_compte(self):
+        """
+        L'appairage ne répond qu'au réseau de la maison (§6.6) : derrière le proxy de DSM, refus 403 avant
+        tout essai ; les essais comptés (5 par adresse) sont ceux des appareils de la maison, à leur adresse.
+        """
+        for _numero in range(6):
+            reponse = self.client.post(
                 reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
                 REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.7",
             )
-        self.assertEqual(set(EssaiAppairage.objects.values_list("ip", flat=True)), {"203.0.113.7"})
-        bloque = self.client.post(
-            reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
-            REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.7",
-        )
-        self.assertEqual(bloque.status_code, 429)
-        autre = self.client.post(
-            reverse("api:appairage"), {"code": "AAAA-AAAA"}, content_type="application/json",
-            REMOTE_ADDR="192.168.1.2", HTTP_X_REAL_IP="203.0.113.8",
-        )
-        self.assertEqual(autre.status_code, 422)
+            self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (403, "appairage_hors_maison"))
+        self.assertFalse(EssaiAppairage.objects.exists())
+        for _numero in range(5):
+            self.assertEqual(appairer(self.client, "AAAA-AAAA", ip="192.168.1.40").status_code, 422)
+        self.assertEqual(set(EssaiAppairage.objects.values_list("ip", flat=True)), {"192.168.1.40"})
+        self.assertEqual(appairer(self.client, "AAAA-AAAA", ip="192.168.1.40").status_code, 429)
+        self.assertEqual(appairer(self.client, "AAAA-AAAA", ip="192.168.1.41").status_code, 422)
 
     def test_vingt_echecs_toutes_adresses_annulent_les_codes(self):
         code, _objet = services.creer_code(self.camille)
@@ -247,6 +246,59 @@ class IdentiteTests(AvecTablette, TestCase):
                 )
                 self.assertEqual(reponse.status_code, 200)
                 self.assertIn("preuve", reponse.json())
+
+
+class AppairageALaMaisonTests(Silencieux, TestCase):
+    """
+    Constat SEC-01 (§6.6) : le code d'appairage est un secret court qui peut circuler en clair en http.
+    Seul le réseau de la maison peut le racheter, comme /identite : un faux NAS sur un Wi-Fi étranger qui
+    relaierait le code par https (à travers le proxy de DSM) n'obtient rien, et le code reste valable.
+    """
+
+    A_TRAVERS_LE_PROXY = {
+        "REMOTE_ADDR": "172.17.0.1",
+        "HTTP_X_REAL_IP": "203.0.113.7",
+        "HTTP_X_FORWARDED_FOR": "203.0.113.7",
+        "HTTP_X_FORWARDED_PROTO": "https",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+
+    def test_refuse_hors_de_la_maison_sans_consommer_le_code(self):
+        code, objet = services.creer_code(self.camille)
+        for nom, entetes in (
+            ("proxy de DSM", self.A_TRAVERS_LE_PROXY),
+            ("proxy, adresse relayée locale", {**self.A_TRAVERS_LE_PROXY, "HTTP_X_REAL_IP": "192.168.1.30"}),
+            ("seulement X-Forwarded-Proto", {"REMOTE_ADDR": "192.168.1.30", "HTTP_X_FORWARDED_PROTO": "https"}),
+            ("adresse publique directe", {"REMOTE_ADDR": "203.0.113.7"}),
+        ):
+            with self.subTest(nom):
+                reponse = self.client.post(
+                    reverse("api:appairage"), {"code": code, "nom": "Tablette", "adresse": "https://partitions.exemple.org"},
+                    content_type="application/json", **entetes,
+                )
+                self.assertEqual(reponse.status_code, 403)
+                corps = reponse.json()
+                self.assertEqual(corps["erreur"], "appairage_hors_maison")
+                self.assertEqual(corps["message"], "Une tablette se relie au NAS seulement depuis la maison.")
+                self.assertNotIn("jeton", corps)
+        objet.refresh_from_db()
+        self.assertFalse(objet.utilise)
+        self.assertFalse(EssaiAppairage.objects.exists())
+        self.assertFalse(Appareil.objects.exists())
+        self.assertFalse(Historique.objects.filter(action="appairage_bloque").exists())
+        # Le même code, tapé à la maison (adresse locale, en direct) : la tablette est reliée.
+        reponse = appairer(self.client, code, ip="192.168.1.30")
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        self.assertEqual(Appareil.objects.count(), 1)
+
+    def test_adresses_de_la_maison_acceptees(self):
+        for adresse in ("192.168.1.30", "10.0.2.2", "172.17.0.5", "127.0.0.1"):
+            with self.subTest(adresse=adresse):
+                code, _objet = services.creer_code(self.camille)
+                self.assertEqual(appairer(self.client, code, ip=adresse).status_code, 201)
 
 
 @override_settings(PARTITIONS_ADRESSES=["192.168.1.10:8050", "HTTPS://Partitions.Exemple.org/", "http://192.168.1.10:8050/", "ftp://x"])

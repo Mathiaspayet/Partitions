@@ -17,10 +17,15 @@ Faites-le à la maison, en Wi-Fi :
 
 ## 2. Relier la tablette au NAS
 
+Faites-le à la maison, sur le Wi-Fi de la maison : le NAS refuse de relier une tablette depuis un
+autre réseau (salle de répétition, 4G), pour que personne ne puisse intercepter le code.
+
 1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette** : une adresse, un
    code de 8 caractères et un QR code s'affichent.
-2. Dans l'appli, au premier lancement, choisissez **Relier au NAS**.
-3. Scannez le QR code, ou tapez l'adresse et le code (les liseuses n'ont souvent pas d'appareil photo).
+2. Dans l'appli, au premier lancement, choisissez **Relier au NAS**. La tablette doit être sur le
+   Wi-Fi de la maison.
+3. Scannez le QR code, ou tapez l'adresse locale du NAS (192.168…) et le code (les liseuses n'ont
+   souvent pas d'appareil photo).
 4. Suivez les étapes suivantes : liseuse ou non, partitions à garder, pédale. Tout se retrouve plus
    tard dans les réglages de l'appli.
 
