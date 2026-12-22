@@ -61,6 +61,12 @@
   margin-top: 1rem;
 }
 
+/* Une adresse à taper (« http://192.168.100.200:8050/tablettes/installer/ ») passe à la ligne au lieu
+   d'élargir la page sur un téléphone. */
+#contenu code {
+  overflow-wrap: anywhere;
+}
+
 /* Ajouter une tablette ou un téléphone : adresse et code en très gros, lisibles de loin. */
 .saisie {
   display: grid;

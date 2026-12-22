@@ -387,7 +387,7 @@ async function debordement(page, largeur) {
 }
 
 async function adressesAVisiter(page) {
-  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/import/"];
+  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/tablettes/ajouter/", "/tablettes/installer/", "/import/"];
   // Toutes les pages d'aide, lues sur /aide/ : une adresse d'exemple trop longue (« http://… ») ne
   // doit faire déborder aucune d'elles sur un téléphone.
   await page.goto("/aide/");
@@ -450,5 +450,30 @@ test.describe("petits écrans", () => {
         await page.screenshot({ path: `${process.env.E2E_CAPTURES}/375${adresse.replace(/[^a-z0-9]+/gi, "_")}.png`, fullPage: true });
       }
     }
+  });
+
+  test("ajouter un téléphone hors de la maison : un QR code, deux cadres, et la page dit quand il est relié", async ({ page, request }) => {
+    await connecter(page);
+    await page.goto("/tablettes/ajouter/");
+    await page.click("button:has-text('Afficher un code')");
+    await expect(page.locator(".qr-dessin")).toHaveCount(1);
+    const mesure = await debordement(page, 375);
+    expect(mesure.largeur, `La page déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(375);
+    // Chaque adresse avec le code qui va avec ; les deux moitiés du code long restent entières.
+    const ailleurs = page.locator("#saisie-ailleurs");
+    await expect(ailleurs).toContainText("https://partitions.un-domaine-assez-long.exemple.fr");
+    await expect(page.locator("#saisie-maison")).toContainText("http://192.168.100.200:8050");
+    const codeLong = (await ailleurs.locator(".code-long").innerText()).replace(/\s/g, "");
+    expect(codeLong).toMatch(/^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/);
+    if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/375_ajouter_code.png`, fullPage: true });
+
+    // Le téléphone, en 4G : d'abord sans https (refusé, le code sert toujours), puis par le proxy du NAS.
+    const envoyer = (headers) => request.post("/api/v1/appairage", { data: { code: codeLong, nom: "Téléphone d'essai" }, headers });
+    const refus = await envoyer({});
+    expect(refus.status()).toBe(403);
+    expect((await refus.json()).erreur).toBe("appairage_sans_https");
+    const accord = await envoyer({ "X-Forwarded-Proto": "https", "X-Real-IP": "203.0.113.7" });
+    expect(accord.status()).toBe(201);
+    await expect(page.locator("#etat-appairage")).toContainText("« Téléphone d'essai » est relié au NAS");
   });
 });
