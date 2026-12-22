@@ -4,8 +4,10 @@ Ce guide se suit **une seule fois**. Ensuite, chaque nouvelle version arrive tou
 (Watchtower), environ 5 minutes après la fusion d'une pull request dans `main`. Il n'y a jamais de
 commande à relancer pour une mise à jour.
 
-Durée : une heure environ, dont 20 minutes pour la clé de l'appli Android. Pas de SSH : tout se fait
-dans DSM, sur GitHub et, une seule fois, dans le terminal de votre ordinateur (étape 1).
+Durée : deux heures environ, dont 20 minutes pour la clé de l'appli Android et deux attentes de trois
+quarts d'heure pendant que GitHub prépare l'appli (étape 2 ; vous pouvez faire les étapes 3 et 4 en
+attendant). Pas de SSH : tout se fait dans DSM, sur GitHub et, une seule fois, dans le terminal de
+votre ordinateur (étapes 1 et 2b).
 
 Dans les commandes, remplacez :
 
@@ -102,12 +104,41 @@ pas même vous).
 Sur `main`, GitHub **refuse** de publier une version si l'un de ces secrets manque : une appli
 signée avec une autre clé ne doit jamais arriver sur les tablettes.
 
-### 1d. Noter l'empreinte de la clé
+## Étape 2 — Mettre l'appli dans `main`, puis rendre l'image publique (une seule fois)
+
+Tout le code de Partitions attend dans une **pull request** (une demande de fusion) sur GitHub. Tant
+qu'elle n'est pas fusionnée, la branche principale du dépôt, `main`, ne contient presque rien et rien
+n'est publié pour le NAS. Faites cette étape **après** l'étape 1 : sans les secrets, GitHub refuserait
+de publier.
+
+### 2a. Fusionner la pull request dans `main`
+
+1. Sur github.com, ouvrez le dépôt `partitions`, puis l'onglet **Pull requests** (en haut, à côté de
+   **Code**).
+2. Cliquez sur le titre de la pull request ouverte.
+3. Descendez en bas de la page (onglet **Conversation**) : GitHub y montre ses vérifications. Si une
+   ligne est encore jaune, attendez qu'elle finisse. Si une ligne a une **croix rouge**, ne fusionnez
+   pas : faites une capture de la page et transmettez-la à Claude.
+4. Cliquez sur le bouton vert **Merge pull request**, puis sur **Confirm merge**. La pull request
+   passe en violet, « Merged ». Le bouton **Delete branch** qui apparaît ensuite n'est pas utile :
+   laissez-le.
+5. Ouvrez l'onglet **Actions** du dépôt. En haut de la liste, une ligne porte le titre de la fusion,
+   avec un rond jaune : GitHub teste tout, construit l'appli Android, l'essaie sur un émulateur (une
+   tablette simulée), puis construit l'image et la publie. Comptez **trois quarts d'heure** environ.
+6. Attendez la **coche verte** devant cette ligne. Avec une **croix rouge**, rien n'est publié (le NAS
+   n'est jamais touché par une version ratée) :
+   - cliquez sur la ligne, puis en haut à droite sur **Re-run jobs**, puis **Re-run failed jobs**, et
+     confirmez par **Re-run jobs** : un échec passager (l'émulateur est parfois lent) se règle ainsi,
+     et l'image est publiée dès que tout est vert ;
+   - si la croix reste rouge, faites une capture de la page et transmettez-la à Claude.
+
+### 2b. Déposer l'empreinte de la clé
 
 Cette empreinte (non secrète) permet à GitHub de vérifier, à chaque version, que l'appli est bien
-signée par **votre** clé.
+signée par **votre** clé. À faire juste après la fusion : le dossier `android` n'existe dans `main`
+qu'à partir de là.
 
-1. Dans le terminal, toujours dans vos documents :
+1. Dans le terminal (rouvrez-le si besoin, puis tapez `cd ~/Documents`) :
 
    ```
    keytool -list -v -keystore partitions.jks -alias partitions
@@ -115,22 +146,29 @@ signée par **votre** clé.
 
    Tapez le mot de passe. Repérez la ligne qui commence par `SHA256:` (ou `SHA 256:`, avec une
    espace, si votre ordinateur est en français) et copiez-la en entier : elle se termine par 32 paires
-   de chiffres et de lettres séparées par « : ». Attention à ne pas prendre la ligne `SHA1:` juste
-   au-dessus, plus courte.
-2. Sur github.com, dans le dépôt, ouvrez le dossier `android`, puis **Add file**, puis **Create new
-   file**.
-3. Nom du fichier : `certificat-attendu.txt`. Contenu : collez la ligne `SHA256: …`.
-4. **Commit changes…**, laissez **Commit directly to the main branch**, puis **Commit changes**.
+   de chiffres et de lettres séparées par « : ». Ne prenez pas la ligne `SHA1:` juste au-dessus, plus
+   courte.
+2. Sur github.com, ouvrez le dépôt `partitions` (onglet **Code**). En haut à gauche, le bouton des
+   branches doit afficher `main` ; sinon, cliquez dessus et choisissez `main`.
+3. Ouvrez le dossier `android`, puis **Add file**, puis **Create new file**.
+4. Nom du fichier : `certificat-attendu.txt`. Contenu : collez la ligne copiée au point 1.
+5. **Commit changes…**, laissez **Commit directly to the main branch**, puis **Commit changes**.
+6. Onglet **Actions** : une nouvelle ligne démarre. Attendez la coche verte, comme en 2a. Si elle est
+   rouge et que la page du job dit « n'est pas celui attendu » ou « ne contient pas d'empreinte
+   SHA-256 », c'est la ligne recopiée qui ne va pas : ouvrez `android/certificat-attendu.txt` sur
+   github.com, cliquez sur le crayon (**Edit this file**), recollez la ligne, puis **Commit changes…**
+   comme au point 5.
 
-## Étape 2 — Rendre l'image publique sur GitHub (une seule fois)
+Autre façon de faire, si vous préférez : l'empreinte n'est pas secrète, vous pouvez coller la ligne
+dans la conversation avec Claude, qui ajoutera le fichier par une pull request (à fusionner comme en
+2a).
+
+### 2c. Rendre l'image publique
 
 L'image est le « paquet » qui contient l'appli (le serveur et la dernière version de l'appli
 Android). Elle ne contient aucune donnée personnelle : ni partition, ni chemin du NAS, ni mot de
 passe, ni domaine. Elle doit être publique pour que le NAS puisse la télécharger sans identifiant.
-
-Elle n'existe qu'**après la première fusion** d'une pull request dans `main`, une fois la coche verte
-apparue dans l'onglet **Actions** du dépôt (15 minutes environ : GitHub teste tout, construit l'appli
-Android, puis l'image).
+Elle n'existe qu'une fois la première coche verte de l'étape 2a obtenue.
 
 1. Sur github.com, cliquez sur votre photo de profil (en haut à droite), puis **Your profile**.
 2. Onglet **Packages**, puis cliquez sur **partitions**.
@@ -394,16 +432,26 @@ pour un dossier `Scanner`).
 
 Dans l'appli : **Réglages**, puis **État** (ou directement `http://<IP du NAS>:8050/etat/`).
 
-- Le bandeau du haut est **vert** : « Tout va bien ».
-- **Worker** : « En marche ».
-- **Dernière sauvegarde** : faite aujourd'hui, « À jour » (la première est faite juste après
-  l'installation).
-- **Vérification de la bibliothèque** : « En ordre ».
-- **Place sur le NAS** : « Suffisante ».
+Ce que montre la page dépend de l'heure : chaque jour, la sauvegarde de la base se fait à 8 h 45, la
+vérification de la bibliothèque (et l'index CSV) à 13 h, le nettoyage des fichiers techniques à
+13 h 30. Une tâche dont l'heure est passée se fait dans les minutes qui suivent l'installation ; celle
+dont l'heure n'est pas encore venue attend son heure. Le tableau **Chaque jour**, en bas de la page,
+le rappelle.
 
-Le tableau **Chaque jour** rappelle les horaires : sauvegarde de la base à 8 h 45, vérification de la
-bibliothèque et index CSV à 13 h, nettoyage des fichiers techniques à 13 h 30. Ce qui n'a pas pu se
-faire à l'heure (NAS éteint) se fait dès le démarrage.
+- **Worker** : « En marche ».
+- **Dernière sauvegarde** : « À jour » (et « faite aujourd'hui » dans le tableau **Chaque jour**).
+  Si vous installez **avant 8 h 45**, la carte affiche « Aucune » et le bandeau du haut est orange :
+  « Aucune sauvegarde récente de la base. » C'est normal : cliquez sur **Sauvegarder maintenant**
+  (dans la carte), attendez une minute, puis rechargez la page.
+- **Vérification de la bibliothèque** : « Pas encore faite » (en orange) tant que 13 h n'est pas
+  passé : c'est normal. Après 13 h, elle devient « En ordre » quelques minutes après l'installation.
+  Pour ne pas attendre : **Vérifier maintenant**, en haut de la page, puis rechargez la page quelques
+  minutes plus tard.
+- **Place sur le NAS** : « Suffisante ».
+- Le bandeau du haut est **vert** : « Tout va bien. » (orange avant la première sauvegarde, voir
+  plus haut).
+
+Ce qui n'a pas pu se faire à l'heure (NAS éteint) se fait dès le démarrage du NAS.
 
 L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
 **Tablettes**, puis **Ajouter une tablette**.
@@ -495,9 +543,10 @@ aide beaucoup), et transmettez-le à Claude.
 - **Compte rendu de l'installation** : `docker/partitions/installation.log` dans File Station.
 - **Journal d'un conteneur** : **Container Manager**, puis **Conteneur**, puis `partitions-worker`
   (ou `partitions-app`), puis **Détails**, onglet **Journal**.
-- **« Le worker ne répond pas »** sur la page État : il redémarre peut-être après une mise à jour.
-  Attendez deux minutes. Sinon, dans **Container Manager**, `partitions-worker` doit être « En cours
-  d'exécution » ; sinon sélectionnez-le, puis **Action**, puis **Démarrer**.
+- **« Le worker ne donne plus signe de vie »** (ou **« Le worker n'a encore jamais donné signe de
+  vie »**) sur la page État : il redémarre peut-être après une mise à jour. Attendez deux minutes,
+  puis rechargez la page. Sinon, dans **Container Manager**, puis **Conteneur**, `partitions-worker`
+  doit être « En cours d'exécution » ; sinon sélectionnez-le, puis **Action**, puis **Démarrer**.
 - **« Le worker s'est arrêté brutalement »** sur la page État : il a été coupé sans qu'on le lui
   demande (le plus souvent un fichier trop gros pour sa mémoire, ou abîmé ; parfois une coupure de
   courant). Il a redémarré tout seul. La tâche coupée est réessayée plus tard (les autres continuent
@@ -624,9 +673,12 @@ sauvegardes ont du contenu. Elle ne sauvegarde pas cette base vide et garde l'an
 
 ## Les mises à jour
 
-Rien à faire. Quand une pull request est fusionnée dans `main`, GitHub teste la nouvelle version
-(dont une installation complète sur un « faux NAS »), construit l'appli Android signée avec votre
-clé, publie l'image, et le **Watchtower partagé** du NAS l'installe en 5 minutes environ. C'est le
+Rien à faire. Quand une pull request est fusionnée dans `main` (comme à l'étape 2a), GitHub teste la
+nouvelle version (dont une installation complète sur un « faux NAS »), construit l'appli Android
+signée avec votre clé, l'essaie sur un émulateur, publie l'image, et le **Watchtower partagé** du NAS
+l'installe en 5 minutes environ. Si un test échoue (croix rouge dans l'onglet **Actions**), rien n'est
+publié : le NAS et les tablettes gardent la version d'avant ; relancez ou transmettez à Claude comme
+à l'étape 2a. C'est le
 même Watchtower que pour vos autres applis (celui de la gestion locative) : les deux conteneurs de
 Partitions portent son étiquette. **Ne créez jamais un second Watchtower** : deux Watchtower se
 disputeraient les mêmes conteneurs.

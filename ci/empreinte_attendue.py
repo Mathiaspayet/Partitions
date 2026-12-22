@@ -7,7 +7,7 @@ Contrôle du certificat de l'APK publié (architecture §12.1), lancé par la CI
     python3 ci/empreinte_attendue.py android/certificat-attendu.txt <sortie d'apksigner>
         compare en plus avec l'empreinte du certificat de l'APK (`apksigner verify --print-certs`).
 
-Le fichier certificat-attendu.txt contient ce que Mathias a copié depuis keytool : la ligne
+Le fichier certificat-attendu.txt contient ce qui a été copié depuis keytool à l'installation : la ligne
 « SHA256: AB:CD:… » (ou « SHA 256: AB:CD:… » quand l'ordinateur est en français, « SHA256: » en
 allemand…), toute la sortie de `keytool -list -v`, ou l'empreinte seule. On n'y cherche donc pas un
 libellé, qui change avec la langue, mais l'empreinte elle-même : 32 paires de chiffres séparées par
@@ -31,7 +31,7 @@ _APKSIGNER = re.compile(r"SHA-256 digest:\s*([0-9A-Fa-f]{64})\b")
 AIDE = (
     "recopiez-y la ligne SHA256 de « keytool -list -v -keystore partitions.jks -alias partitions » "
     "(« SHA 256: » si votre ordinateur est en français), en entier : 32 paires de chiffres ou de "
-    "lettres séparées par « : » (voir docs/installation-nas.md, étape 1d)."
+    "lettres séparées par « : » (voir docs/installation-nas.md, étape 2b)."
 )
 
 

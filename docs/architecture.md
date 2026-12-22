@@ -2041,9 +2041,9 @@ et aucune sauvegarde vide n'est créée).
   `signingConfigs.release` lit ces variables. Sur `main`, la CI échoue si l'une manque : jamais d'APK
   signé debug dans l'image. Sur les autres branches : build debug avec `applicationIdSuffix = ".essai"`.
   La CI vérifie par `apksigner verify --print-certs` que l'empreinte SHA-256 du certificat est celle de
-  `android/certificat-attendu.txt` (ajouté une fois la clé créée ; la ligne `SHA256: …` de `keytool -list
-  -v`, écrite `SHA 256: …` par un keytool en français, toute sa sortie ou l'empreinte seule ; s'il manque,
-  simple avertissement). Le libellé changeant avec la langue, `ci/empreinte_attendue.py` ne le lit pas :
+  `android/certificat-attendu.txt` (ajouté sur `main` juste après la première fusion, guide
+  d'installation étape 2b ; la ligne `SHA256: …` de `keytool -list -v`, écrite `SHA 256: …` par un
+  keytool en français, toute sa sortie ou l'empreinte seule ; s'il manque, simple avertissement). Le libellé changeant avec la langue, `ci/empreinte_attendue.py` ne le lit pas :
   il cherche l'empreinte elle-même (32 paires hexadécimales séparées par « : », ou 64 chiffres
   hexadécimaux isolés), casse, tabulations, CRLF et BOM indifférents ; la SHA-1 n'est jamais prise, et
   deux empreintes différentes sont refusées. Testé sur de vraies sorties de keytool (fr, en, de) par
