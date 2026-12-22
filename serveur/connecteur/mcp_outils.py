@@ -28,6 +28,7 @@ import datetime
 import json
 import logging
 import re
+import unicodedata
 import uuid as uuid_module
 
 from django.db import transaction
@@ -935,11 +936,14 @@ def _verifier_formulaire(formulaire, quoi):
 def _meme_nom(nom):
     """
     Les formations (corbeille comprise) dont le nom est le même sans tenir compte des majuscules, des accents
-    ni des espaces, les actives d'abord. Un nom sans lettre ni chiffre se compare tel quel.
+    ni des espaces, les actives d'abord. La ponctuation et les symboles comptent (« 1+1 » n'est pas « 11 ») ;
+    l'apostrophe courbe vaut la droite.
     """
 
     def cle(texte):
-        return normalisation.normaliser(texte).replace(" ", "") or "".join(texte.split())
+        texte = unicodedata.normalize("NFC", texte).replace("’", "'")
+        # Signe par signe : normaliser() ôte majuscule et accent d'une lettre, et rend vide un signe (gardé tel quel).
+        return "".join(normalisation.normaliser(signe) or signe for signe in texte if not signe.isspace())
 
     cherche = cle(nom)
     return [e for e in Ensemble.objects.order_by("supprime", "archive", "pk") if cle(e.nom) == cherche]
@@ -1036,9 +1040,9 @@ def _creer_ensemble(champs, *, par):
     }
 
 
-def _instrument(texte):
+def _instrument(texte, en_plus=()):
     """L'instrument de la liste de l'appli, par son nom ou un synonyme ; inconnu ou ambigu : refus avec les choix."""
-    trouves = lectures.instruments_nommes(texte)
+    trouves = lectures.instruments_nommes(texte, en_plus)
     if len(trouves) == 1:
         return trouves[0]
     if trouves:
@@ -1053,14 +1057,14 @@ def _instrument(texte):
     )
 
 
-def _compte(texte):
-    comptes = lectures.comptes_designes(texte)
+def _compte(texte, en_plus=()):
+    comptes = lectures.comptes_designes(texte, en_plus)
     if len(comptes) == 1:
         return comptes[0]
     if comptes:
-        raise ErreurOutil(
-            f"Plusieurs comptes s'appellent « {texte} » : donner l'identifiant ({', '.join(c.get_username() for c in comptes)})."
-        )
+        # L'uuid, pas l'identifiant : celui de l'un peut être le nom affiché de l'autre.
+        choix = " ; ".join(f"{lectures.nom_compte(c)}, identifiant {c.get_username()} : {c.profil.uuid}" for c in comptes)
+        raise ErreurOutil(f"Plusieurs comptes s'appellent « {texte} ». Demander à la personne lequel, puis donner son uuid ({choix}).")
     raise ErreurOutil(
         f"Compte « {texte} » inconnu. Comptes : {', '.join(lectures.nom_compte(c) for c in lectures.comptes())}. Un "
         "compte se crée seulement dans l'appli."
@@ -1095,7 +1099,11 @@ def _avec_uuid(pupitres):
     "le pupitre : les demander. Le compte doit exister : aucun n'est créé ici. Noté dans l'historique (via Claude).",
     {
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
-        "compte": {**TEXTE, "description": "La personne : nom affiché ou identifiant de son compte (etat_bibliotheque les donne)."},
+        "compte": {
+            **TEXTE,
+            "description": "La personne : nom affiché (etat_bibliotheque les donne) ou identifiant de son compte ; si "
+            "plusieurs comptes portent ce nom, l'uuid que donne le refus.",
+        },
         "instrument": {**TEXTE, "description": "Instrument seul, par son nom ou un synonyme (« Clarinette », « sax alto »)."},
         "transposition": {
             **TEXTE, "enum": list(Transposition.values),
@@ -1116,7 +1124,11 @@ def enregistrer_pupitre(
     from web import ecritures
     from web.formulaires import FormulairePupitre
 
-    formation, personne, trouve = _ensemble(ensemble), _compte(compte), _instrument(instrument)
+    formation = _ensemble(ensemble)
+    # Comme sur le site, un pupitre se retire même si son compte ou son instrument a été désactivé depuis.
+    en_place = list(_pupitres(formation)) if retirer else []
+    personne = _compte(compte, [p.utilisateur for p in en_place])
+    trouve = _instrument(instrument, [p.instrument for p in en_place])
     donnes = {"transposition": transposition, "cle": cle, "pupitre": pupitre, "principal": principal}
     donnes = {champ: valeur for champ, valeur in donnes.items() if valeur is not None}
     nom, lieu = lectures.nom_compte(personne), f"dans « {formation.nom} »"
@@ -1130,7 +1142,8 @@ def enregistrer_pupitre(
             objet = _pupitre_a_retirer(candidats, siens, trouve, donnes, nom, lieu)
             ecritures.retirer_pupitre(objet, par=utilisateur, via=VIA)
             return {
-                "fait": f"Pupitre retiré de « {formation.nom} » : {nom}, {objet}. Pour le remettre, l'ajouter de nouveau.",
+                "fait": f"Pupitre retiré de « {formation.nom} » : {nom}, {lectures.libelle_pupitre(objet)}. Pour le remettre, "
+                "l'ajouter de nouveau.",
                 "formation": _fiche_ensemble(formation),
             }
 

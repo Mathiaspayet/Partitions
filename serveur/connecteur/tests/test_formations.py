@@ -106,6 +106,21 @@ class CreerEnsembleTests(Base):
         self.outil("enregistrer_ensemble", nom="Harmonie des Érables junior")
         self.assertEqual(Ensemble.objets_actifs.count(), 2)
 
+    def test_la_ponctuation_et_les_symboles_comptent(self):
+        """Seuls majuscules, accents et espaces sont ignorés : « 1+1 » n'est pas « 11 »."""
+        for nom in ("Groupe 1+1", "Groupe 11", "Duo ♥", "Duo ★", "Trio Do-Ré", "Trio Do/Ré"):
+            with self.subTest(nom=nom):
+                self.assertIn("créée", self.outil("enregistrer_ensemble", nom=nom)["fait"])
+        self.assertIn("existe déjà", self.outil("enregistrer_ensemble", nom="groupe 1 + 1")["fait"])
+        self.assertEqual(Ensemble.objets_actifs.count(), 6)
+
+    def test_le_meme_nom_tape_autrement(self):
+        """Apostrophe droite ou courbe, œ ou oe, accent en un ou deux caractères : une question de clavier."""
+        creer_ensemble("Chœur de l’Étang")
+        for nom in ("Chœur de l'Étang", "CHOEUR DE L'ETANG", "Chœur de l’E\u0301tang"):
+            with self.subTest(nom=nom), self.rien_ecrit():
+                self.assertIn("existe déjà", self.outil("enregistrer_ensemble", nom=nom)["fait"])
+
     def test_noms_sans_lettre_latine_compares_tels_quels(self):
         """Un nom dont la forme normalisée est vide ne « ressemble » pas à tous les autres."""
         self.outil("enregistrer_ensemble", nom="★★")
@@ -294,6 +309,17 @@ class AjouterPupitreTests(PupitreBase):
         self.assertIn("Plusieurs comptes", message)
         self.assertIn("dominique", message)
 
+    def test_l_uuid_departage_deux_comptes(self):
+        """L'identifiant de l'un est le nom affiché de l'autre : la réponse au refus désigne bien chacun."""
+        dominique = self.nommer(creer_compte("dominique"), "")
+        self.nommer(self.sacha, "Dominique")
+        message = self.refus(compte="dominique", instrument="Tuba")
+        self.assertIn("compte-de-sacha", message)
+        for compte, pupitre in ((dominique, "1"), (self.sacha, "2")):
+            self.assertIn(str(compte.profil.uuid), message)
+            self.pupitre(compte=str(compte.profil.uuid), instrument="Tuba", pupitre=pupitre)
+            self.assertEqual(self.actifs(compte), [f"Tuba {pupitre}"])
+
     def test_synonyme_du_dictionnaire(self):
         reponse = self.pupitre(instrument="sax alto")
         self.assertEqual(self.actifs(), ["Saxophone alto"])
@@ -327,6 +353,22 @@ class AjouterPupitreTests(PupitreBase):
         self.assertIn("Cornet", message)
         self.assertIn("plusieurs instruments", message)
 
+    def test_mot_qui_nomme_plusieurs_instruments(self):
+        """« alto » est un synonyme du saxophone, mais aussi l'alto à cordes, la clarinette alto... : à la personne de dire."""
+        for mot, choix in (
+            ("alto", ("Saxophone alto", "Alto (cordes)", "Clarinette alto", "Flûte alto", "Saxhorn alto")),
+            ("Basse", ("Guitare basse", "Clarinette basse", "Trombone basse", "Saxophone basse")),
+        ):
+            with self.subTest(mot=mot):
+                message = self.refus(instrument=mot)
+                self.assertIn("plusieurs instruments", message)
+                for nom in choix:
+                    self.assertIn(nom, message)
+        self.pupitre(instrument="Alto (cordes)")
+        self.pupitre(instrument="violon alto")  # le même, par un synonyme sans équivoque
+        self.pupitre(instrument="ténor")  # un seul ténor dans la liste
+        self.assertEqual(self.actifs(), ["Alto (cordes)", "Saxophone ténor"])
+
     def test_instrument_desactive(self):
         objet = Instrument.objets_actifs.get(nom="Triangle")
         objet.actif = False
@@ -356,6 +398,29 @@ class AjouterPupitreTests(PupitreBase):
         self.assertEqual(self.actifs(), ["Trompette 1", "Trompette 2"])
         self.assertIn(premier, reponse["remarque"])
         self.assertIn("Trompette 1", reponse["remarque"])
+
+    def test_deux_pupitres_qui_ne_different_que_par_la_cle(self):
+        """L'appli ne montre pas la clé habituelle de l'instrument ; les réponses, si : les deux se distinguent."""
+        self.pupitre(instrument="Trombone", pupitre="1")
+        reponse = self.pupitre(instrument="Trombone", pupitre="1", cle="fa")
+        self.assertIn("Trombone 1 (clé de fa)", reponse["fait"])
+        self.assertEqual(reponse["formation"]["membres"][0]["pupitres"], ["Trombone 1", "Trombone 1 (clé de fa)"])
+        message = self.refus(instrument="Trombone", pupitre="1", retirer=True)
+        self.assertIn("« Trombone 1 » (", message)
+        self.assertIn("« Trombone 1 (clé de fa) » (", message)
+
+    def test_formation_mise_a_la_corbeille_pendant_la_demande(self):
+        """L'autre compte la met à la corbeille après sa lecture par l'outil : rien n'est écrit dedans."""
+        vraie = lectures.comptes_designes
+
+        def pendant(*arguments, **options):
+            corbeille.mettre_a_la_corbeille(Ensemble.objects.get(pk=self.harmonie.pk), par=self.sacha, via="web")
+            return vraie(*arguments, **options)
+
+        with mock.patch("connecteur.lectures.comptes_designes", pendant):
+            message = self.erreur("enregistrer_pupitre", ensemble="Harmonie des Érables", compte="Camille", instrument="Tuba")
+        self.assertIn("corbeille", message)
+        self.assertFalse(Pupitre.objects.exists())
 
     def test_plusieurs_principaux_comme_sur_le_site(self):
         self.pupitre(instrument="Flûte", principal=True)
@@ -392,6 +457,22 @@ class ModifierPupitreTests(PupitreBase):
         self.pupitre(instrument="Trompette", uuid=str(self.premier.uuid), transposition="", pupitre="", principal=False)
         self.premier.refresh_from_db()
         self.assertEqual((self.premier.transposition, self.premier.pupitre, self.premier.principal), ("", "", False))
+
+    def test_la_phrase_montre_toujours_le_changement(self):
+        """Même quand le libellé de l'appli ne le dit pas (clé habituelle de l'instrument, transposition « ut »...)."""
+        for avant, champ, valeur, apres in (
+            ("Trompette en Si♭ 1 (principal)", "cle", "sol", "Trompette en Si♭ 1 (clé de sol, principal)"),
+            ("Trompette en Si♭ 1 (clé de sol, principal)", "cle", "tablature", "Trompette en Si♭ 1 (tablature, principal)"),
+            ("Trompette en Si♭ 1 (tablature, principal)", "cle", "fa", "Trompette en Si♭ 1 (clé de fa) (principal)"),
+            ("Trompette en Si♭ 1 (clé de fa) (principal)", "cle", "", "Trompette en Si♭ 1 (principal)"),
+            ("Trompette en Si♭ 1 (principal)", "transposition", "", "Trompette 1 (principal)"),
+            ("Trompette 1 (principal)", "transposition", "ut", "Trompette 1 (en Ut, principal)"),
+            ("Trompette 1 (en Ut, principal)", "transposition", "autre", "Trompette 1 (autre transposition, principal)"),
+        ):
+            with self.subTest(champ=champ, valeur=valeur):
+                reponse = self.pupitre(instrument="Trompette", uuid=str(self.premier.uuid), **{champ: valeur})
+                self.assertIn(f"« {avant} » devient « {apres} »", reponse["fait"])
+                self.assertEqual(self.dernier(self.premier).resume, reponse["fait"])
 
     def test_rien_ne_change(self):
         with self.rien_ecrit():
@@ -464,6 +545,23 @@ class RetirerPupitreTests(PupitreBase):
         troisieme = creer_pupitre(self.harmonie, self.camille, "Trompette", pupitre="3")
         self.pupitre(instrument="Trompette", uuid=str(troisieme.uuid), retirer=True)
         self.assertEqual(self.actifs(), ["Trompette en Si♭ 1"])
+
+    def test_retirer_un_instrument_ou_un_compte_desactive(self):
+        """Comme sur le site : le pupitre est encore là, il se retire, avec ou sans son uuid."""
+        second = creer_pupitre(self.harmonie, self.sacha, "Tuba")
+        objet = self.premier.instrument
+        objet.actif = False
+        objet.save()
+        self.sacha.is_active = False
+        self.sacha.save()
+        self.pupitre(instrument="Trompette", uuid=str(self.premier.uuid), retirer=True)
+        self.pupitre(compte="Sacha", instrument="tuba", retirer=True)
+        for retire in (self.premier, second):
+            retire.refresh_from_db()
+            self.assertTrue(retire.supprime)
+        # Plus rien à retirer ici : ils ne sont plus proposés, comme dans les listes du site.
+        self.assertIn("Instrument « Trompette » inconnu", self.refus(instrument="Trompette", retirer=True))
+        self.assertIn("Compte « Sacha » inconnu", self.refus(compte="Sacha", instrument="Tuba"))
 
     def test_rien_a_retirer(self):
         message = self.refus(instrument="Trompette", pupitre="2", retirer=True)
@@ -542,4 +640,8 @@ class InstrumentsTests(TestCase):
         # Le nom passe avant un synonyme : « Baryton » est un instrument, pas le saxophone.
         self.assertEqual(noms("baryton"), ["Baryton"])
         self.assertEqual(noms("saxophone"), [])
+        # Plusieurs sens : celui du dictionnaire d'abord (chercher_oeuvres, modifier_partie s'en servent).
+        self.assertEqual(noms("alto")[0], "Saxophone alto")
+        self.assertIn("Alto (cordes)", noms("alto"))
+        self.assertEqual(lectures.instrument_par_nom("basse").nom, "Guitare basse")
         self.assertEqual(noms(""), [])

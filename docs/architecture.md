@@ -3635,19 +3635,24 @@ et par ses fonctions d'écriture (`web.ecritures.creer_ensemble`, `modifier`, `a
 avec `via="claude"`) ; l'écriture et sa révision (§4.0.1) sont dans une seule transaction, que les tablettes tirent
 comme le reste (§6.2). Ce que les outils ajoutent, parce que Claude peut redemander ou se tromper de mot :
 - une formation active (archivée comprise) qui porte déjà ce nom, sans tenir compte des majuscules, des accents ni
-  des espaces, n'est pas créée une seconde fois : la réponse donne son uuid. À la corbeille : refus, qui renvoie à la
+  des espaces, n'est pas créée une seconde fois : la réponse donne son uuid. La ponctuation et les symboles comptent
+  (« 1+1 » n'est pas « 11 ») ; l'apostrophe courbe vaut la droite. À la corbeille : refus, qui renvoie à la
   page Corbeille. La recherche et la création sont dans la même transaction. Renommer une formation comme une
   autre reste permis, comme sur le site ; la réponse le signale ;
 - la couleur s'écrit « #RRGGBB », ce que produit le choix de couleur du site ;
 - le compte se désigne par son nom affiché ou son identifiant ; aucun n'est créé ; un nom porté par deux comptes est
-  refusé ;
-- l'instrument se désigne par son nom, sinon par un synonyme du dictionnaire ; inconnu, ou synonyme de plusieurs
-  instruments : refus, avec les choix proches. Un synonyme accepté est annoncé dans « remarque » ;
+  refusé, avec l'uuid de profil de chacun, que l'outil accepte aussi ;
+- l'instrument se désigne par son nom, sinon par un synonyme du dictionnaire ; inconnu, synonyme de plusieurs
+  instruments, ou synonyme de l'un et mot du nom d'un autre (« alto » : saxophone alto, alto à cordes, clarinette
+  alto... ; « basse ») : refus, avec les choix proches. Un synonyme accepté est annoncé dans « remarque » ;
 - sans `uuid`, un pupitre identique à un autre de la même personne (même instrument, même transposition effective,
   même clé, même pupitre au sens de §7.1) n'est pas ajouté ; seul « principal », s'il est donné, est mis à jour. Un
   second pupitre du même instrument est ajouté, comme sur le site, et la réponse donne l'uuid de l'autre au cas où
   ce serait un remplacement. Pour changer d'instrument : retirer, puis ajouter ;
-- `retirer=true` sans `uuid` : refus s'il y a plusieurs candidats, avec leurs uuid.
+- `retirer=true` sans `uuid` : refus s'il y a plusieurs candidats, avec leurs uuid. Comme sur le site, un pupitre se
+  retire même si son compte ou son instrument a été désactivé depuis ;
+- les réponses complètent le libellé du pupitre (§15) par ce qu'il ne montre pas (transposition « ut » ou « autre »,
+  clé habituelle de l'instrument, « principal ») : la phrase d'une modification montre toujours ce qui a changé.
 Rien d'autre n'est contrôlé : plusieurs pupitres « principal » restent possibles, comme sur le site.
 
 Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a la sienne, par les fonctions partagées (§9)

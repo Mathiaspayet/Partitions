@@ -18,7 +18,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from bibliotheque import correspondance, libelles, normalisation, ordre_lecture
-from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist
+from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
 
 # Statuts de répertoire qui comptent pour « Il me manque » : le répertoire joué ou en cours d'étude.
 STATUTS_ACTIFS = (Repertoire.Statut.ACTUEL, Repertoire.Statut.A_TRAVAILLER)
@@ -75,13 +75,16 @@ def nom_compte(utilisateur):
     return (profil.nom_affiche if profil is not None else "") or utilisateur.get_username()
 
 
-def comptes_designes(texte):
-    """Les comptes qui portent cet identifiant, ce nom affiché (sans tenir compte de la casse) ou cet uuid de profil."""
+def comptes_designes(texte, en_plus=()):
+    """
+    Les comptes qui portent cet identifiant, ce nom affiché (sans tenir compte de la casse) ou cet uuid de
+    profil, parmi les comptes actifs et « en_plus » (ceux, même désactivés, qu'un pupitre désigne encore).
+    """
     texte = (texte or "").strip().lower()
     if not texte:
         return []
     trouves = []
-    for compte in comptes():
+    for compte in {compte.pk: compte for compte in [*comptes(), *en_plus]}.values():
         profil = getattr(compte, "profil", None)
         candidats = {compte.get_username().lower()}
         if profil is not None:
@@ -241,21 +244,29 @@ def _instruments_proposes():
     return list(Instrument.objets_actifs.filter(actif=True).order_by("ordre", "nom"))
 
 
-def instruments_nommes(texte):
+def instruments_nommes(texte, en_plus=()):
     """
-    Les instruments désignés par ce texte (normalisé) : celui qui porte ce nom, sinon tous ceux dont
-    c'est un synonyme. Plusieurs : le texte est ambigu, à la personne de choisir.
+    Les instruments désignés par ce texte (normalisé) : celui qui porte ce nom ; sinon ceux dont c'est un
+    synonyme, puis ceux dont le nom le contient en entier (« alto » : le saxophone d'après le dictionnaire,
+    mais aussi « Alto (cordes) », « Clarinette alto »...). Plusieurs : le texte est ambigu, à la personne de
+    choisir. Cherchés parmi ceux que propose l'appli et « en_plus » (déjà choisis, même désactivés depuis).
     """
     cherche = normalisation.normaliser(texte or "")
     if not cherche:
         return []
-    instruments = _instruments_proposes()
+    instruments = {i.pk: i for i in [*_instruments_proposes(), *en_plus]}.values()
     par_nom = [i for i in instruments if normalisation.normaliser(i.nom) == cherche]
-    return par_nom or [i for i in instruments if cherche in (i.synonymes or [])]
+    if par_nom:
+        return par_nom
+    par_synonyme = [i for i in instruments if cherche in (i.synonymes or [])]
+    if not par_synonyme:
+        return []  # inconnu (« saxophone ») : instruments_proches propose
+    contenu = [i for i in instruments if i not in par_synonyme and f" {cherche} " in f" {normalisation.normaliser(i.nom)} "]
+    return par_synonyme + contenu
 
 
 def instrument_par_nom(texte):
-    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None."""
+    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None (le premier s'il y en a plusieurs)."""
     return next(iter(instruments_nommes(texte)), None)
 
 
@@ -282,8 +293,21 @@ def instruments_proches(texte, limite=8):
 
 
 def libelle_pupitre(pupitre):
-    texte = str(pupitre)
-    return f"{texte} (principal)" if pupitre.principal else texte
+    """
+    Le libellé de l'appli, suivi de ce qu'il passe sous silence : transposition « ut » ou « autre », clé
+    habituelle de l'instrument, « principal ». Deux pupitres aux champs différents se lisent donc
+    différemment, et la phrase d'une modification montre toujours ce qui a changé.
+    """
+    texte, precisions = str(pupitre), []
+    if pupitre.transposition == Transposition.UT:
+        precisions.append("en Ut")
+    elif pupitre.transposition == Transposition.AUTRE:
+        precisions.append("autre transposition")
+    if pupitre.cle and (pupitre.cle not in libelles.NOMS_CLE or pupitre.cle == pupitre.instrument.cle_defaut):
+        precisions.append(pupitre.get_cle_display().lower())
+    if pupitre.principal:
+        precisions.append("principal")
+    return f"{texte} ({', '.join(precisions)})" if precisions else texte
 
 
 def fiche_pupitre(pupitre):
