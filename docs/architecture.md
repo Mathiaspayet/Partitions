@@ -263,7 +263,11 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   179 millions de pixels : mode 200 Mpx de certains téléphones) n'est jamais décodée :
   `services._ouvrir_photo`, par où passe toute photo, en fait une `FichierIllisible` (« trop grande…
   reprenez-la en 12 ou 50 Mpx »), donc un import en erreur ou un fichier dans `_erreurs/`, jamais une
-  tâche qui échoue en boucle. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  tâche qui échoue en boucle. Pour la même raison (mémoire du worker, §11.2), une image à décoder en entier
+  (HEIC, PNG avec transparence) a au plus 100 millions de pixels (`PIXELS_A_DECODER_MAX`) et un PDF au plus
+  2000 pages (`PAGES_MAX`). Si une réception fait quand même tomber le worker, l'import le dit, puis passe en
+  erreur au dernier essai (`importation/taches.reception_plantee`, §10.1) : il ne reste jamais « reçu » sans
+  explication. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
   éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
@@ -753,6 +757,25 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   (`verification.js`) efface d'elle-même ces choix quand on crée une nouvelle œuvre ou qu'on change
   l'œuvre rattachée (`oublierRemplacements`), et n'envoie jamais de `remplace` pour une œuvre sans
   `existante` (essai de bout en bout `e2e/import-verification.spec.js`).
+- `existante_proposee` (œuvre) et `remplace_propose` (segment), facultatifs : l'uuid déjà proposé à la
+  personne, gardé à côté de son choix. Avec `existante` ou `remplace` à `null`, il veut dire « vu, et refusé » :
+  la question n'est plus reposée. Sans lui, `null` veut seulement dire que rien n'était à proposer. La page et
+  Claude les renvoient tels quels ; `verifier_proposition` les garde.
+- **Une proposition vieillit** : plusieurs fichiers sont souvent analysés avant la première validation.
+  `importation/actualisation.py` (`actualiser`) la remet à jour partout où elle est montrée ou utilisée (page
+  de vérification, `voir_import`, `est_sur`, demande de validation, worker), pour que le résultat ne dépende
+  pas de l'ordre :
+  - un instrument renommé porte son nom actuel (l'ancien nom reste un synonyme) ; un instrument désactivé
+    est à choisir de nouveau, et l'import n'est plus « sûr » ;
+  - **un dossier, une œuvre** : les fichiers d'un morceau proposent chacun de créer la même œuvre. Une
+    « nouvelle » œuvre rejoint celle de même titre, et de compositeur et d'arrangeur compatibles, créée
+    **entre-temps** par un autre fichier du même dossier. Seulement pour la source `claude` avec un dossier,
+    et jamais une œuvre que la personne a détachée ; la page de vérification le dit ;
+  - la même partie rangée **depuis l'analyse** par un autre fichier devient `remplace` (« nouvelle version
+    de… »), et l'import n'est plus « sûr ».
+  Un remplacement que la personne n'a pas pu voir (page ouverte trop tôt, plusieurs validations à la suite)
+  n'est jamais fait en silence, ni une seconde partie identique : `demander_validation` et `valider`
+  s'arrêtent (`a_choisir`), rien n'est rangé, et l'import attend sa réponse.
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
 
@@ -772,15 +795,13 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   (donc aussi quand l'analyse est relancée) : la page n'a rien donné, ou sa confiance est ≤ 0,6 →
   l'indication complète la proposition (confiance 0,6) ; la page a été lue avec confiance et dit autre
   chose → sa lecture reste proposée et l'écart est noté. Un fichier à plusieurs parties, ou à plusieurs
-  œuvres, n'est jamais complété, seulement comparé.
-- Un écart, ou un titre ou une partie venus d'une indication, et l'import n'est **jamais « sûr »**
-  (`services.est_sur`, donc ni « Valider les imports sûrs », ni « sur » pour Claude). La page de
-  vérification et `voir_import` montrent les deux valeurs. Une indication ne valide rien.
-- **Un dossier, une œuvre** : les fichiers d'un morceau sont tous analysés avant la première validation, et
-  chacun propose donc de créer la même œuvre. `indications.rattacher()` (affichage, puis `valider()`) fait
-  rejoindre à une « nouvelle » œuvre celle de même titre, et de compositeur et d'arrangeur compatibles, créée
-  **entre-temps** par un autre fichier du même dossier. Seulement pour la source `claude` avec un dossier ;
-  la page de vérification le dit.
+  œuvres, n'est jamais complété, seulement comparé. Un instrument ou un pupitre indiqués veulent dire « une
+  partie » : sur une page lue avec confiance comme un conducteur ou des paroles, rien n'est complété et
+  l'écart est montré. Un conducteur indiqué, lui, retire l'instrument mal lu.
+- Un écart, ou **une seule valeur** (même le compositeur) venue d'une indication, et l'import n'est **jamais
+  « sûr »** (`indications.a_confirmer`, lu par `services.est_sur` : ni « Valider les imports sûrs », ni
+  « sur » pour Claude). Une indication que la page confirme ne change rien. La page de vérification et
+  `voir_import` montrent les deux valeurs. Une indication ne valide rien.
 
 ### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage
 
@@ -2041,13 +2062,18 @@ remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) ->
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/indications.py   (§5.2.1)
 verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
-appliquer(imp, proposition, *, lue, analyse=None) ; rattacher(imp, proposition) ; a_confirmer(imp) ; pour_affichage(imp)
+appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp)
+# importation/actualisation.py   (§5.2)
+actualiser(imp, proposition) -> proposition ; a_choisir(avant, apres) -> message | None ; instruments_inconnus(proposition)
 # connecteur/reception.py, liens.py, envois.py   (fichiers apportés par Claude, §14.1)
 recevoir(contenu, nom, *, empreinte, utilisateur, dossier="", indications=None) -> Recu (« recu », « deja_recu »)
 liens.demander(identifiant, cle, *, utilisateur, …) -> (LienDrive, nouveau) ; liens.telecharger(lien)   # worker
 envois.ouvrir(jeton, *, nombre, ensemble=None) -> (Envoi, secret) ; envois.ouverts() ; envois.fermer(envoi, *, par)
 # bibliotheque/instruments.py
-chercher(texte) ; proches(texte) ; enregistrer(instrument=None, *, par, via, **valeurs) -> (instrument, changés)   # lève InstrumentRefuse
+chercher(texte) ; proches(texte) ; par_forme() -> {forme normalisée: Instrument} ; mot_d_etiquette(forme)
+enregistrer(instrument=None, *, par, via, **valeurs) -> (instrument, changés)   # lève InstrumentRefuse
+# bibliotheque/textes.py   (textes venus d'un JSON : un emoji coupé en deux ne s'écrit ni en base ni en réponse)
+sans_demi_caracteres(valeur) ; lire_json(contenu)   # lève ValueError, aussi pour un JSON trop imbriqué
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
@@ -3653,11 +3679,11 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
 | `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
-| `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
+| `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
-| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a. Renommer garde l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
+| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
 | `importer_liens(fichiers, ensemble?)`, `lister_liens(etat?, decalage?)` | Fichiers Google Drive partagés par lien, 50 au plus par appel, téléchargés par le worker (§14.1) ; leur état. |
 | `preparer_envoi(nombre, ensemble?)` | Ouvre une adresse d'envoi pour 30 minutes et donne la commande `curl` à lancer (§14.1). |
 
@@ -3707,12 +3733,15 @@ jamais une adresse reçue (demande détournée, « SSRF ») :
   `drive.google.com`, `drive.usercontent.google.com` ou `doc-…-docs.googleusercontent.com` ;
 - l'hôte est résolu au moment de se connecter et la connexion est ouverte vers l'adresse vérifiée : jamais une
   adresse du réseau local, de la machine ou réservée. Certificat contrôlé ; ni cookie, ni identifiant, ni proxy ;
-- 15 s pour se connecter, 30 s sans réponse, 15 min en tout ; `PARTITIONS_TAILLE_MAX_FICHIER` appliquée
-  pendant la lecture ; contenu reconnu à sa signature. Une page web à la place du fichier : fichier non
-  partagé par lien (refusé), ou limite de téléchargement de Google (retenté) ;
+- 15 s pour se connecter, 30 s sans réponse, 15 min en tout, en-têtes et redirections compris ;
+  `PARTITIONS_TAILLE_MAX_FICHIER` appliquée pendant la lecture ; contenu reconnu à sa signature. Une page web
+  à la place du fichier : fichier non partagé par lien (refusé), ou limite de téléchargement de Google
+  (retenté). La page « êtes-vous un robot ? » (`…google.com/sorry/`) compte comme une limite ; elle n'est
+  jamais demandée ;
 - une ligne `LienDrive` par fichier Google et une tâche `importer_lien` par demande. Le même lien redemandé :
-  en attente, il n'est pas doublé (nom et indications sont mis à jour) ; reçu, il renvoie son import, sauf si
-  celui-ci a été écarté ou effacé depuis ; refusé, il est retenté. Un échec passager est retenté après 1 min, 10 min, 1 h
+  en attente, il n'est pas doublé (nom, dossier et indications sont mis à jour, même pendant le
+  téléchargement) ; reçu, il renvoie son import, avec une remarque si les nouvelles indications arrivent trop
+  tard ; il est téléchargé de nouveau si cet import a été écarté, effacé ou est en erreur ; refusé, il est retenté. Un échec passager est retenté après 1 min, 10 min, 1 h
   et 6 h, puis refusé : la tâche suivante porte sa date, donc rien ne se perd quand le NAS s'éteint ;
 - la page Import montre les fichiers attendus et les refus de moins de 7 jours ; `lister_imports` les compte.
 - Le réseau est derrière `drive.RESEAU` : les essais le remplacent par un faux Google local en https
@@ -3731,7 +3760,8 @@ demande, et rien d'autre : ni lecture, ni autre écriture.
 - Secret faux, périmé ou fermé : même réponse 403. Après 10 essais ratés en 10 minutes depuis une adresse
   réelle (`comptes.reseau.adresse_ip`) : 429. Secret, taille annoncée et nombre sont contrôlés avant de garder
   le fichier. Un envoi refusé est lu jusqu'au bout sans rien garder (20 Mo au plus sans bon secret, 60 s) :
-  fermer la connexion plus tôt donnerait une coupure au lieu du message.
+  fermer la connexion plus tôt donnerait une coupure au lieu du message. Au bout des 60 s, la lecture est
+  coupée même si l'envoi arrive au compte-gouttes : il n'occupe pas un fil du serveur plus longtemps.
 - Réponse : `{"etat": "recu" | "deja_recu" | "refuse", "message", "fichier"?, "import"?, "encore_possibles"?}` ;
   201 reçu, 200 déjà reçu, 400/409/413/415/422 refusé, avec la raison et ce qu'on peut faire.
 
