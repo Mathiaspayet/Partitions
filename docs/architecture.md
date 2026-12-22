@@ -2850,11 +2850,13 @@ des contrats font foi pour les cas limites résumés ici).
   porte des annotations à moi. Le bandeau (`PropositionReprise`) est affiché par le calque de la première
   page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
   `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ». Ce réglage est propre à
-  l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est proposé ni copié dès que la
-  nouvelle version porte une de mes annotations non supprimées (reprise faite sur le site, sur l'autre
-  appareil du compte ou avant une réinstallation, copies arrivées par la synchro). Si elles arrivent
-  entre l'affichage du bandeau et le toucher, `reprendre` ne copie rien (`ResultatReprise(0, 0)`) et le
-  bandeau dit « Vos annotations sont déjà sur cette version ». Limite connue : deux appareils qui
+  l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est **proposé** dès que la nouvelle
+  version porte une de mes annotations non supprimées (reprise faite sur le site, sur l'autre appareil
+  du compte ou avant une réinstallation, copies arrivées par la synchro). Une fois le bandeau affiché, ce
+  que j'écris sur la nouvelle version n'empêche rien : `reprendre` copie quand même, et garde le nouveau
+  trait. Il ne refuse que si des **copies** des anciennes sont arrivées par la synchro entre l'affichage
+  du bandeau et le toucher (au moins une annotation à moi de même page, même type et même dessin) :
+  `ResultatReprise(0, 0)`, et le bandeau dit « Vos annotations sont déjà sur cette version ». Limite connue : deux appareils qui
   reprennent tous deux hors ligne, avant toute synchro, ne se voient pas et créent des doublons.
 - **Mise à jour de l'appli** : à chaque synchro, si `version_code > BuildConfig.VERSION_CODE`, l'APK est
   téléchargé dans `filesDir/maj/partitions-<code>.apk` (reprise par `Range`) et son SHA-256 vérifié. Un

@@ -24,6 +24,7 @@ import fr.partitions.noyau.modeles.DessinLien
 import fr.partitions.noyau.modeles.DessinSymbole
 import fr.partitions.noyau.modeles.DessinTexte
 import fr.partitions.noyau.modeles.JsonApi
+import fr.partitions.noyau.synchro.OutilsJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -623,6 +624,13 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     // Reprise des annotations d'une ancienne version (§12.11)
     // ------------------------------------------------------------------------------------------
 
+    /** Mes annotations (non supprimées) d'une partie. */
+    private fun miennes(partie: String, moi: String): List<AnnotationLocale> =
+        conteneur.base.annotations().deLaPartie(partie).filter { it.utilisateur == moi }.map { l ->
+            val d = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(l.sync.donnees).jsonObject }.getOrNull()
+            AnnotationLocale(l.uuid, l.utilisateur, l.partie, l.page, l.type, d?.get("donnees") as? JsonObject ?: JsonObject(emptyMap()), false)
+        }
+
     /** L'ancienne version la plus proche qui porte de mes annotations (null : aucune). */
     private suspend fun ancienneAnnotee(partie: String, moi: String): Pair<String, List<AnnotationLocale>>? = withContext(conteneur.io) {
         val parties = conteneur.base.parties().toutes()
@@ -631,12 +639,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         while (niveau.isNotEmpty()) {
             vues.addAll(niveau)
             val precedentes = parties.filter { it.remplaceePar in niveau && it.uuid !in vues }.map { it.uuid }
-            val annotees = precedentes.map { p ->
-                p to conteneur.base.annotations().deLaPartie(p).filter { it.utilisateur == moi }.map { l ->
-                    val d = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(l.sync.donnees).jsonObject }.getOrNull()
-                    AnnotationLocale(l.uuid, l.utilisateur, l.partie, l.page, l.type, d?.get("donnees") as? JsonObject ?: JsonObject(emptyMap()), false)
-                }
-            }.filter { it.second.isNotEmpty() }
+            val annotees = precedentes.map { p -> p to miennes(p, moi) }.filter { it.second.isNotEmpty() }
             if (annotees.isNotEmpty()) return@withContext annotees.maxBy { it.second.size }
             niveau = precedentes
         }
@@ -646,11 +649,19 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /**
      * La nouvelle version porte déjà au moins une de mes annotations (non supprimée) : la reprise a été
      * faite ailleurs (sur le site, sur l'autre appareil du compte, avant une réinstallation), ou j'ai
-     * déjà annoté cette version. Alors on ne propose ni ne copie rien, sinon tout serait en double.
+     * déjà annoté cette version. Alors on ne la propose pas, sinon tout pourrait être en double.
      * C'est la règle du NAS (`parties._anciennes_annotations`, §4.1).
      */
     private suspend fun dejaAnnotee(partie: String, moi: String): Boolean = withContext(conteneur.io) {
         conteneur.base.annotations().deLaPartie(partie).any { it.utilisateur == moi }
+    }
+
+    /**
+     * La nouvelle version porte déjà des copies de mes `anciennes` annotations : au moins une à moi, même
+     * page, même type, même dessin. Un trait écrit depuis l'ouverture (bandeau affiché) n'en est pas une.
+     */
+    private suspend fun dejaReprises(partie: String, moi: String, anciennes: List<AnnotationLocale>): Boolean = withContext(conteneur.io) {
+        miennes(partie, moi).any { n -> anciennes.any { it.page == n.page && it.type == n.type && OutilsJson.egaux(it.dessin, n.dessin) } }
     }
 
     /** Faut-il proposer « Reprendre mes N annotations de l'ancienne version » pour cette partie ? */
@@ -667,16 +678,18 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /**
      * Copie mes annotations de l'ancienne version : nouveaux uuid, mêmes coordonnées et numéros de page ;
      * celles au-delà du nombre de pages ne sont pas copiées (et sont comptées). Une seule entrée « Annuler ».
-     * Rien n'est copié si la nouvelle version porte déjà de mes annotations (la synchro a pu apporter
-     * les copies faites ailleurs entre l'affichage du bandeau et le toucher) : `ResultatReprise(0, 0)`.
+     * Rien n'est copié si la nouvelle version en porte déjà des copies (la synchro a pu apporter celles faites
+     * ailleurs entre l'affichage du bandeau et le toucher) : `ResultatReprise(0, 0)`. Ce que j'ai écrit sur la
+     * nouvelle version pendant que le bandeau était affiché n'empêche rien, et reste. Null : plus rien à
+     * reprendre (les anciennes ont été effacées entre-temps), le bandeau disparaît.
      */
     suspend fun reprendre(partie: String): ResultatReprise? = ecrire {
         val moi = moi() ?: throw TabletteNonAppairee()
-        if (dejaAnnotee(partie, moi)) {
+        val (_, liste) = ancienneAnnotee(partie, moi) ?: return@ecrire null
+        if (dejaReprises(partie, moi, liste)) {
             conteneur.reglages.ecrireModule(cleReprise(partie), "faite")
             return@ecrire ResultatReprise(0, 0)
         }
-        val (_, liste) = ancienneAnnotee(partie, moi) ?: return@ecrire ResultatReprise(0, 0)
         val n = nbPages(partie)
         val (gardees, hors) = liste.partition { n == null || it.page < n }
         val operations = ArrayList<Operation>()

@@ -393,16 +393,46 @@ class ServiceAnnotationsTest {
         assertNull("plus jamais proposée", service.aReprendre(nouvelle))
     }
 
+    /** Un trait à moi sur la première page de `partie` ; renvoie son uuid. */
+    private suspend fun unTrait(partie: String): String? {
+        val p = EssaiAnnotations.page(partie, "partie-essai.pdf", 0, Taille(1000.0, 1400.0))
+        val a = p.versEcran(Point(0.2, 0.6))
+        val b = p.versEcran(Point(0.7, 0.62))
+        return service.tracer(p, EssaiAnnotations.trait(a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat()), OutilEncre.STYLO)
+    }
+
     @Test
     fun `j'ai deja annote la nouvelle version - pas de proposition`() = runBlocking {
         val nouvelle = nouvelleVersion()
-        val p = EssaiAnnotations.page(nouvelle, "partie-essai.pdf", 0, Taille(1000.0, 1400.0))
-        val a = p.versEcran(Point(0.2, 0.6))
-        val b = p.versEcran(Point(0.7, 0.62))
-        assertNotNull(service.tracer(p, EssaiAnnotations.trait(a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat()), OutilEncre.STYLO))
+        assertNotNull(unTrait(nouvelle))
         assertNull(service.aReprendre(nouvelle))
-        assertEquals(ResultatReprise(0, 0), service.reprendre(nouvelle))
-        assertEquals(1, miennesSur(nouvelle).size)
+        assertEquals("rien n'est décidé pour autant", "", conteneur.reglages.fluxModule(ServiceAnnotations.cleReprise(nouvelle), "").first())
+    }
+
+    @Test
+    fun `bandeau affiche, un trait, puis Reprendre - les annotations sont copiees et le trait est garde`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        assertEquals(4, service.aReprendre(nouvelle)!!.nombre)
+        val trait = unTrait(nouvelle)!!
+        assertEquals(ResultatReprise(4, 0), service.reprendre(nouvelle))
+        val miennes = miennesSur(nouvelle)
+        assertEquals(5, miennes.size)
+        assertTrue("mon trait reste", miennes.any { it.uuid == trait })
+        assertEquals("faite", conteneur.reglages.fluxModule(ServiceAnnotations.cleReprise(nouvelle), "").first())
+        // « Annuler » défait la reprise d'un seul appui, pas le trait écrit avant ; un second appui, le trait.
+        assertTrue(service.annuler())
+        assertEquals(listOf(trait), miennesSur(nouvelle).map { it.uuid })
+        assertTrue(service.annuler())
+        assertTrue(miennesSur(nouvelle).isEmpty())
+    }
+
+    @Test
+    fun `anciennes annotations effacees pendant que le bandeau est affiche - rien a reprendre, rien de retenu`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        assertNotNull(service.aReprendre(nouvelle))
+        for (a in annotations().filter { it.utilisateur == CAMILLE }) conteneur.depot.ecrire(ligne(a.uuid).copy(supprime = true))
+        assertNull(service.reprendre(nouvelle))
+        assertEquals("", conteneur.reglages.fluxModule(ServiceAnnotations.cleReprise(nouvelle), "").first())
     }
 
     @Test
