@@ -12,9 +12,9 @@ from django.test import TestCase
 from django.urls import reverse
 
 from bibliotheque import echanges, ordre_lecture
-from bibliotheque.models import Ensemble, Historique, Oeuvre, Partie, Setlist
+from bibliotheque.models import Ensemble, Historique, Oeuvre, Partie, Pupitre, Setlist
 from bibliotheque.setlists import enregistrer_setlist
-from bibliotheque.tests.outils import DossiersTemporaires, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie
+from bibliotheque.tests.outils import DossiersTemporaires, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, instrument
 from synchro.models import Appareil
 
 
@@ -282,6 +282,17 @@ class FormationOuverteDepuisUnMomentTests(Base):
     def test_la_fiche_transmet_les_valeurs_affichees(self):
         for nom in ("nom", "type", "couleur", "description"):
             self.assertIn(f"initial-{nom}", self.formulaire)
+
+    def test_pupitre_ajoute_pendant_la_mise_a_la_corbeille(self):
+        """La formation, lue avant, part à la corbeille : aucun pupitre actif n'est écrit dedans."""
+        from bibliotheque import corbeille
+        from web import ecritures
+
+        corbeille.mettre_a_la_corbeille(Ensemble.objects.get(pk=self.harmonie.pk), par=self.camille, via="web")
+        self.assertFalse(self.harmonie.supprime)  # l'objet lu avant ne le sait pas
+        with self.assertRaisesMessage(ecritures.EcritureRefusee, "corbeille"):
+            ecritures.ajouter_pupitre(self.harmonie, self.camille, instrument("Tuba"), par=self.camille)
+        self.assertFalse(Pupitre.objects.exists())
 
     def test_un_champ_change_sur_l_autre_page_reste(self):
         from django.test import Client
