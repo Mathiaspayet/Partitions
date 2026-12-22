@@ -36,9 +36,13 @@ Voir [Importer des partitions](importer.md) et [Vérifier un import](verifier.md
 
 ## 4. Ajouter une tablette
 
-1. Cliquez sur **Tablettes**, puis sur **Ajouter une tablette** : une adresse, un code et un QR code
-   s'affichent.
-2. Sur la tablette, installez l'appli et reliez-la avec ce code.
+À la maison, la tablette sur le Wi-Fi de la maison :
+
+1. Installez l'appli sur la tablette : la page **Tablettes** donne l'adresse à ouvrir.
+2. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette**, puis sur
+   **Afficher un code** : une adresse, un code et un QR code s'affichent. Le code vaut 10 minutes.
+3. Ouvrez l'appli et touchez **Commencer**. À l'étape **Relier la tablette au NAS**, scannez le QR
+   code ou tapez l'adresse et le code, puis touchez **Relier la tablette**.
 
 Voir [Relier une tablette](tablettes.md).
 

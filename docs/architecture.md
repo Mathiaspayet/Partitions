@@ -1568,7 +1568,10 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `web/aide.SUJETS`, un test vérifie qu'aucun fichier n'est oublié et que les liens entre sujets mènent
   quelque part). Les pages qui décrivent les écrans de la tablette (`lecture`, `tablette-pleine`,
   `reglages-tablette`) n'écrivent en gras que des libellés de l'appli, tels qu'affichés ; un test
-  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Servie par
+  Android (`LibellesAideTest`) vérifie que chacun existe dans `res/values` ou dans le code. Pour les 18
+  pages, un test du serveur (`web/tests/test_libelles_aide.py`) vérifie que chaque texte en gras existe
+  mot pour mot dans le site ou dans l'appli, sauf une liste d'exceptions motivées (insistance, libellés
+  d'Android, d'iPadOS ou de DSM) : un bouton renommé fait échouer le test tant que l'aide ne suit pas. Servie par
   `web:aide` et copiée dans l'APK (`assets/aide/`, lisible hors ligne). Markdown restreint : titres,
   paragraphes, listes à puces ou numérotées sans imbrication (une liste numérotée coupée par un
   paragraphe reprend à son numéro, `<ol start>`), gras, italique, code, liens relatifs `sujet.md`.
