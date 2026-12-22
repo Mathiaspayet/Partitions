@@ -190,10 +190,11 @@ qu'elle ferait, puis l'accord explicite.
 
 Le détail technique (modèles, formats, API, arborescence) est dans [`architecture.md`](architecture.md).
 
-- Deux conteneurs sur le NAS, la même image : `partitions-app` (site web, API des tablettes,
-  connecteur Claude ; voit la bibliothèque **en lecture seule**) et `partitions-worker` (import, OCR,
-  découpage, miniatures, dossier de dépôt, sauvegardes, vérifications ; seul à écrire dans la
-  bibliothèque ; voit en lecture seule les dossiers partagés déclarés pour I3).
+- Un projet `partitions` dans Container Manager, qui regroupe deux conteneurs de la même image :
+  `partitions-app` (site web, API des tablettes, connecteur Claude ; voit la bibliothèque **en lecture
+  seule**) et `partitions-worker` (import, OCR, découpage, miniatures, dossier de dépôt, sauvegardes,
+  vérifications ; seul à écrire dans la bibliothèque ; voit en lecture seule les dossiers partagés
+  déclarés pour I3).
 - Base SQLite dans `/volume1/docker/partitions/donnees`, partagée par les deux conteneurs, sauvegardée
   par l'appli elle-même dans `/volume1/docker/partitions/sauvegardes`.
 - Bibliothèque dans un sous-dossier d'un dossier partagé choisi à l'installation, par exemple
@@ -251,7 +252,8 @@ gestes de la tête…).
 3. Fusionner dans `main` ; rendre public le paquet `ghcr.io/mathiaspayet/partitions` la première fois.
 4. Réserver l'adresse IP du NAS dans la box (bail DHCP fixe).
 5. Créer le dossier de la bibliothèque dans File Station, avec son compte habituel.
-6. Lancer la tâche d'installation à blanc, puis pour de vrai.
+6. Lancer la tâche d'installation à blanc, puis pour de vrai, puis créer le projet `partitions` dans
+   Container Manager.
 7. Régler le proxy inversé de DSM et le certificat pour `partitions.<domaine>`.
 8. Créer les deux comptes, les formations et les pupitres (carte « Pour bien démarrer »).
 9. Ajouter la bibliothèque et `docker/partitions` (sans `donnees/`) à Hyper Backup, entre 9 h et 19 h.

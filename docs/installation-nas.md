@@ -216,7 +216,15 @@ L'appli y crée elle-même ses sous-dossiers au premier démarrage :
 Accents, espaces et apostrophes dans les noms ne posent pas de problème (c'est vérifié par les tests
 automatiques, avec un nom encore plus piégé).
 
-## Étape 5 — La tâche d'installation (Planificateur de tâches)
+## Étape 5 — Installer : la tâche planifiée, puis le projet
+
+L'installation se fait en deux temps :
+
+- une **tâche planifiée** écrit les fichiers de l'appli dans `docker/partitions` (5a à 5c) ;
+- un **projet** dans **Container Manager** démarre l'appli à partir de ces fichiers (5d).
+
+Partitions, ce sont deux conteneurs qui vont ensemble. Le projet les regroupe : on les démarre et on les
+arrête d'un seul geste, et on retrouve leurs journaux au même endroit.
 
 ### 5a. Créer la tâche
 
@@ -272,24 +280,98 @@ Cette première version est **à blanc** : elle vérifie tout et montre ce qu'el
    dossier ne sera pas proposé à l'import : vérifiez son nom dans File Station (majuscules, accents),
    corrigez `--partages`, puis relancez l'essai.
 
-### 5c. Installation pour de vrai
+### 5c. Écrire les fichiers pour de vrai
 
 1. Sélectionnez la tâche, puis **Modifier**, onglet **Paramètres de tâche**.
-2. Remplacez la fin de la commande : juste avant ` ; } > installation.log 2>&1`, ajoutez
-   ` --appliquer && docker compose up -d`. Elle devient :
+2. Juste avant ` ; } > installation.log 2>&1`, à la fin de la commande, ajoutez ` --appliquer`. Elle
+   devient (avec votre dossier, votre domaine et l'IP du NAS) :
 
 ```bash
-mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "/volume1/musique/Partitions" --partages "/volume1/musique" --adresses "https://partitions.<votre domaine>,http://<IP du NAS>:8050" --appliquer && docker compose up -d ; } > installation.log 2>&1
+mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "/volume1/musique/Partitions" --partages "/volume1/musique" --adresses "https://partitions.<votre domaine>,http://<IP du NAS>:8050" --appliquer ; } > installation.log 2>&1
 ```
 
 3. **OK**, puis **Exécuter**.
-4. Après 2 minutes environ, ouvrez **Container Manager**, puis **Conteneur**. Deux conteneurs
-   tournent : `partitions-app` (le site) et `partitions-worker` (le travail de fond : imports,
-   sauvegardes, vérifications). Leur état passe à « Sain » au bout d'une minute ou deux.
+4. Après une minute, rouvrez `docker/partitions/installation.log` dans File Station : il dit « Fichiers
+   écrits dans /volume1/docker/partitions », puis « ÉTAPE SUIVANTE : créer le projet ». Le dossier
+   contient maintenant `docker-compose.yml`, la « recette » des deux conteneurs. Rien ne tourne
+   encore : c'est normal.
 
-C'est fini pour l'installation. Gardez la tâche (désactivée) : la relancer est sans danger (les mots
-de passe internes et la base sont conservés). Elle sert seulement à changer les dossiers partagés ou
-les adresses.
+### 5d. Créer le projet dans Container Manager
+
+> Selon la version de Container Manager, un mot peut différer un peu de ce qui est écrit ici. L'idée
+> reste la même : **un projet nommé `partitions`, dans le dossier `docker/partitions`, à partir du
+> fichier `docker-compose.yml` qui s'y trouve déjà.**
+
+1. Dans DSM, ouvrez **Container Manager**, puis **Projet** (colonne de gauche), puis **Créer**.
+2. **Nom du projet** : `partitions`, tout en minuscules et sans rien ajouter. C'est le nom écrit dans
+   le fichier : avec un autre nom, les commandes de ce guide (restauration, changement d'adresse) ne
+   retrouveraient pas le projet.
+3. **Chemin** : choisissez le dossier **existant** `docker/partitions` (`docker`, puis `partitions`). Ne
+   créez pas de nouveau dossier.
+4. Container Manager voit qu'un `docker-compose.yml` est déjà dans ce dossier et propose de
+   **l'utiliser** : acceptez. Son texte s'affiche dans la fenêtre : n'y changez rien. Ne chargez pas
+   d'autre fichier et n'en créez pas un nouveau. Si la fenêtre reste vide, le dossier choisi n'est sans
+   doute pas le bon : revenez au point 3.
+5. **Suivant**. L'écran sur le **portail Web** (**Web Station**) ne sert pas ici : ne cochez rien, puis
+   **Suivant**. L'adresse de l'appli se règle à l'étape 7.
+6. Le dernier écran résume le projet. Si une case propose de **démarrer le projet** une fois créé,
+   laissez-la cochée. Puis **Terminé**.
+7. Une fenêtre montre le démarrage, ligne par ligne. Attendez la fin, puis fermez-la.
+8. Vérifiez : dans **Projet**, `partitions` est « En cours d'exécution » (pastille verte). Ouvrez-le
+   (double-clic, ou **Action**, puis **Détails**) : il contient deux conteneurs, `partitions-app` (le
+   site) et `partitions-worker` (le travail de fond : imports, sauvegardes, vérifications). Leur état
+   passe à « Sain » au bout de deux ou trois minutes.
+
+Si le projet est créé mais arrêté : sélectionnez-le, puis **Action**, puis **Construire** (si elle est
+proposée), puis **Démarrer**.
+
+Si Container Manager refuse parce que le nom `partitions-app` ou `partitions-worker` est déjà pris (les
+conteneurs ont déjà été démarrés autrement) : dans **Conteneur**, arrêtez puis supprimez ces deux
+conteneurs, et eux seulement. Puis, dans **Projet**, faites **Construire** et **Démarrer** sur
+`partitions` (ou recréez-le s'il n'est pas dans la liste). Rien n'est perdu : la base, les sauvegardes et
+les partitions sont dans des dossiers du NAS, pas dans les conteneurs.
+
+C'est fini pour l'installation. Gardez la tâche planifiée (désactivée) : elle ne sert plus qu'à changer
+un réglage (5f).
+
+### 5e. Se servir du projet
+
+Tout se passe dans **Container Manager**, puis **Projet** : sélectionnez `partitions`, puis **Action**.
+
+- **Arrêter**, **Démarrer**, **Redémarrer** : agissent sur les deux conteneurs à la fois. Attention, un
+  projet arrêté à la main le reste, même après l'extinction du NAS la nuit : pensez à le démarrer.
+- **Détails** : les deux conteneurs et la mémoire qu'ils utilisent. Pour lire un **journal**, ouvrez
+  l'un des conteneurs, puis son onglet **Journal** (on y arrive aussi par **Conteneur**).
+- N'utilisez jamais **Supprimer** sur ce projet : d'après l'aide de Synology, cette action supprime les
+  conteneurs **et les données** du projet, et c'est dans son dossier que sont la base et ses sauvegardes.
+  **Nettoyer** est à éviter aussi : il supprime les conteneurs, qu'il faudrait ensuite reconstruire.
+- Ne modifiez pas le fichier dans **Configurations YAML** : la tâche planifiée le récrit. Pour changer un
+  réglage, voir 5f.
+- Les **mises à jour** ne passent pas par là : elles arrivent toutes seules (voir « Les mises à jour »).
+
+### 5f. Changer une adresse ou un dossier partagé (plus tard)
+
+Rien à faire ici à la première installation. Pour changer ensuite une adresse (`--adresses`) ou les
+dossiers partagés (`--partages`) :
+
+1. **Panneau de configuration**, puis **Planificateur de tâches** : sélectionnez
+   `Partitions – installation`, puis **Modifier**, onglet **Paramètres de tâche**.
+2. Corrigez l'adresse ou le dossier dans la commande.
+3. Ajoutez ` && docker compose up -d` juste après ` --appliquer` (s'il n'y est pas déjà). La commande se
+   termine alors par :
+
+   ```bash
+   --appliquer && docker compose up -d ; } > installation.log 2>&1
+   ```
+
+4. **OK**, puis **Exécuter**. La tâche récrit les fichiers, puis recrée les conteneurs du projet
+   `partitions` avec les nouveaux réglages. L'appli s'arrête une à deux minutes ; la base, les comptes et
+   les mots de passe internes sont conservés. Si `installation.log` contient « ERREUR », rien n'a été
+   changé et l'appli continue avec ses anciens réglages : corrigez ce que dit le message, puis relancez.
+5. Dans **Container Manager**, puis **Projet**, `partitions` est de nouveau « En cours d'exécution ».
+
+Pourquoi pas le bouton **Redémarrer** du projet ? Il relance les conteneurs avec leurs **anciens**
+réglages : les nouveaux ne seraient pas pris en compte.
 
 ## Étape 6 — Créer les comptes
 
@@ -359,7 +441,7 @@ connecteur Claude.
    navigateur.
 
 Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez que l'adresse en
-`https://` de `--adresses` (étape 5) est exactement celle-ci, puis relancez la tâche d'installation.
+`https://` de `--adresses` est exactement celle-ci ; sinon, corrigez-la comme à l'étape 5f.
 
 Une fois cette adresse en place, vous pouvez brancher Claude sur Partitions : le pas à pas est dans
 [`connecteur-claude.md`](connecteur-claude.md) (adresse à donner à Claude dans **Réglages**, puis
@@ -544,11 +626,15 @@ aide beaucoup), et transmettez-le à Claude.
 
 - **Compte rendu de l'installation** : `docker/partitions/installation.log` dans File Station.
 - **Journal d'un conteneur** : **Container Manager**, puis **Conteneur**, puis `partitions-worker`
-  (ou `partitions-app`), puis **Détails**, onglet **Journal**.
+  (ou `partitions-app`), puis **Détails**, onglet **Journal**. On y arrive aussi par **Projet**, puis
+  `partitions`, qui montre les deux.
+- **Redémarrer Partitions** : **Container Manager**, puis **Projet** : sélectionnez `partitions`, puis
+  **Action**, puis **Redémarrer**. L'appli revient en deux minutes environ, rien ne se perd.
+- **`partitions` n'est pas dans l'onglet Projet**, alors que l'appli marche : les conteneurs ont été
+  démarrés par une commande et non par Container Manager. Créez le projet comme à l'étape 5d.
 - **« Le worker ne donne plus signe de vie »** (ou **« Le worker n'a encore jamais donné signe de
   vie »**) sur la page État : il redémarre peut-être après une mise à jour. Attendez deux minutes,
-  puis rechargez la page. Sinon, dans **Container Manager**, puis **Conteneur**, `partitions-worker`
-  doit être « En cours d'exécution » ; sinon sélectionnez-le, puis **Action**, puis **Démarrer**.
+  puis rechargez la page. Sinon, redémarrez Partitions (ci-dessus).
 - **« Le worker s'est arrêté brutalement »** sur la page État : il a été coupé sans qu'on le lui
   demande (le plus souvent un fichier trop gros pour sa mémoire, ou abîmé ; parfois une coupure de
   courant). Il a redémarré tout seul. La tâche coupée est réessayée plus tard (les autres continuent
@@ -592,7 +678,9 @@ n'en avez pas besoin.
 
 1. Dans l'appli : **Réglages**, puis **État**, puis **Sauvegardes**.
 2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
-   étapes du Planificateur de tâches (tâche `root`, désactivée, exécutée une fois).
+   étapes du Planificateur de tâches (tâche `root`, désactivée, exécutée une fois). Cette commande
+   arrête le projet `partitions`, restaure la base, puis le redémarre : rien à faire dans Container
+   Manager.
 3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit contenir « RESTAURATION
    TERMINÉE » (suivi des lignes du redémarrage des conteneurs). La base d'avant a d'abord été
    sauvegardée : on peut revenir en arrière de la même façon.
@@ -620,8 +708,8 @@ rendu donne le nom).
 
 La base (le dossier `donnees`) n'est pas dans Hyper Backup (étape 8) : après une panne, on remet
 d'abord les fichiers, puis on remet la base à partir de sa dernière sauvegarde. Tant que ce n'est pas
-fait, **ne démarrez pas les conteneurs** et **ne créez pas de compte** : l'appli partirait d'une base
-vide.
+fait, **ne créez pas encore le projet** dans Container Manager (le créer démarre l'appli) et **ne créez
+pas de compte** : l'appli partirait d'une base vide.
 
 1. **Notez le jour et l'heure de la panne** (même approximatifs) : ils servent à l'étape 4.
 2. Réparez le volume (**Gestionnaire de stockage**) ; si le volume a été recréé, réinstallez
@@ -633,7 +721,8 @@ vide.
 3. Réinstallez Partitions **sans démarrer les conteneurs** :
    1. **Panneau de configuration**, puis **Planificateur de tâches**. Si la tâche
       `Partitions – installation` a disparu avec la panne, recréez-la comme à l'étape 5a.
-   2. Sélectionnez-la, puis **Modifier**, onglet **Paramètres de tâche**. Dans la commande,
+   2. Sélectionnez-la, puis **Modifier**, onglet **Paramètres de tâche**. La commande doit contenir
+      ` --appliquer`, et ne rien démarrer : si elle a servi à changer un réglage (étape 5f),
       **effacez** ` && docker compose up -d` (gardez ` --appliquer`). Elle devient (avec votre dossier,
       votre domaine, l'IP du NAS et, s'il y en a, les volumes ajoutés à l'étape 5a) :
 
@@ -642,8 +731,8 @@ vide.
       ```
 
    3. **OK**, puis **Exécuter**. Après une minute, `docker/partitions/installation.log` ne doit pas
-      contenir « ERREUR ». Elle garde le fichier `.env` restauré à l'étape 2 (les mots de passe
-      internes).
+      contenir « ERREUR » ; il rappelle de restaurer une sauvegarde avant de créer le projet. La tâche
+      garde le fichier `.env` restauré à l'étape 2 (les mots de passe internes).
 4. Choisissez la sauvegarde de la base : dans **File Station**, ouvrez `docker`, puis `partitions`,
    puis `sauvegardes`. Prenez le fichier `.sqlite3` **le plus récent daté d'avant la panne** (la date
    et l'heure sont dans son nom : `partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`). Si des fichiers sont
@@ -661,9 +750,9 @@ vide.
    cette commande qui les démarre, sur la base restaurée). S'il dit que la base actuelle est abîmée,
    voir « Restaurer une sauvegarde de la base » ci-dessus.
 6. Connectez-vous avec votre compte habituel : œuvres, setlists et réglages sont revenus.
-7. Remettez la tâche d'installation dans son état normal : **Modifier**, onglet **Paramètres de
-   tâche**, remettez ` && docker compose up -d` juste après ` --appliquer`, comme à l'étape 5c, puis
-   **OK** (sans l'exécuter).
+7. **Maintenant seulement**, retrouvez le projet : **Container Manager**, puis **Projet**. Si `partitions`
+   n'y est plus (il a disparu avec la panne), recréez-le comme à l'étape 5d. Il reprend les conteneurs
+   que la restauration vient de démarrer, avec la base restaurée.
 
 Les tablettes n'ont rien à faire : à leur synchronisation suivante, elles renvoient d'elles-mêmes ce
 que la sauvegarde n'avait pas encore (annotations, changements de la veille), sans rien effacer. Une
@@ -671,8 +760,8 @@ tablette rend aussi les annotations de l'autre compte qu'elle était seule à av
 annotation faite sur le lecteur web après la sauvegarde) : elles reviennent au nom de leur auteur, et
 l'**Historique** le note.
 
-Si les conteneurs ont démarré avant la restauration (étape 3 faite avec ` && docker compose up -d`,
-ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base est vide alors que des
+Si les conteneurs ont démarré avant la restauration (projet créé trop tôt, étape 3 faite avec
+` && docker compose up -d`, ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base est vide alors que des
 sauvegardes ont du contenu. Elle ne sauvegarde pas cette base vide et garde l'ancien
 `index-bibliotheque.csv`. Reprenez simplement à l'étape 4.
 
@@ -684,8 +773,8 @@ signée avec votre clé, l'essaie sur un émulateur, publie l'image, et le **Wat
 l'installe en 5 minutes environ. Si un test échoue (croix rouge dans l'onglet **Actions**), rien n'est
 publié : le NAS et les tablettes gardent la version d'avant ; relancez ou transmettez à Claude comme
 à l'étape 2a. C'est le
-même Watchtower que pour vos autres applis (celui de la gestion locative) : les deux conteneurs de
-Partitions portent son étiquette. **Ne créez jamais un second Watchtower** : deux Watchtower se
+même Watchtower que pour vos autres applis (celui de la gestion locative) : les deux conteneurs du
+projet `partitions` portent son étiquette, et restent dans le projet après une mise à jour. **Ne créez jamais un second Watchtower** : deux Watchtower se
 disputeraient les mêmes conteneurs.
 
 Pendant une mise à jour, le worker ne prend plus de nouvelle tâche ; une tâche interrompue reprend
