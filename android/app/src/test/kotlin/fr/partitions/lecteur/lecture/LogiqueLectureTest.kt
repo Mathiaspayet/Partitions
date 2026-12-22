@@ -277,6 +277,10 @@ class GestesLectureTest {
         assertTrue(GestesLecture.zonesActives(zones, enScene = true, pedaleSeulementEnScene = false))
         assertTrue(GestesLecture.zonesActives(zones, enScene = false, pedaleSeulementEnScene = true))
         assertFalse(GestesLecture.zonesActives(zones.copy(actives = false), enScene = false, pedaleSeulementEnScene = false))
+        // Pédale apprise débranchée (indicateur allumé) : le toucher reprend le relais, même en scène.
+        assertTrue(GestesLecture.zonesActives(zones, enScene = true, pedaleSeulementEnScene = true, pedaleDeconnectee = true))
+        assertFalse(GestesLecture.zonesActives(zones, enScene = true, pedaleSeulementEnScene = true, pedaleDeconnectee = false))
+        assertFalse(GestesLecture.zonesActives(zones.copy(actives = false), enScene = true, pedaleSeulementEnScene = true, pedaleDeconnectee = true))
     }
 
     @Test

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +61,12 @@ class PeripheriquesAndroid(contexte: Context) : SourcePeripheriques {
 }
 
 /**
+ * La source des périphériques pour tout l'écran : null = les vrais (InputManager) ; les tests y
+ * posent des périphériques simulés, partagés par l'indicateur et par les zones du lecteur.
+ */
+val LocalPeripheriques = staticCompositionLocalOf<SourcePeripheriques?> { null }
+
+/**
  * Vrai quand une pédale a été apprise et que son périphérique n'est plus connecté (§12.7). Suit les
  * branchements en direct ; la connexion ou la déconnexion ne touche jamais à la page affichée (T2).
  */
@@ -67,7 +74,9 @@ class PeripheriquesAndroid(contexte: Context) : SourcePeripheriques {
 fun pedaleDeconnectee(source: SourcePeripheriques? = null): Boolean {
     val conteneur = LocalConteneur.current
     val contexte = LocalContext.current
-    val peripheriques = source ?: remember(contexte) { PeripheriquesAndroid(contexte) }
+    val locale = LocalPeripheriques.current
+    val android = remember(contexte) { PeripheriquesAndroid(contexte) }
+    val peripheriques = source ?: locale ?: android
     val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
     var connectes by remember(peripheriques) { mutableStateOf(peripheriques.connectes()) }
     DisposableEffect(peripheriques) {

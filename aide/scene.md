@@ -36,4 +36,6 @@ Dans **Réglages**, puis **Mode scène** :
 - **Couper les notifications en scène** (« Ne pas déranger ») : coupe les notifications pendant le concert et les remet après. L'appli
   demande cette autorisation au premier lancement (ou dans les réglages), jamais en entrant en scène.
 - **Épingler l'appli en scène** : empêche de quitter l'appli par erreur.
-- **En scène, pédale seulement** : les touchers sur l'écran ne tournent plus les pages.
+- **En scène, pédale seulement** : les touchers sur l'écran ne tournent plus les pages. Si la pédale se
+  déconnecte (voyant rouge « pédale déconnectée »), touchez de nouveau le bord de l'écran pour tourner
+  les pages, le temps de la rallumer.

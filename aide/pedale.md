@@ -27,7 +27,9 @@ Les boutons de page d'une liseuse s'apprennent de la même façon.
   lecture), ce n'est pas forcément la page suivante du PDF.
 - Dans une setlist, après la dernière page d'un morceau, elle affiche le début du suivant.
 - Si la pédale se déconnecte, un petit voyant rouge « pédale déconnectée » s'allume. Rien d'autre ne
-  bouge : touchez l'écran pour tourner les pages, le temps de rallumer la pédale.
+  bouge : touchez le bord de l'écran pour tourner les pages, le temps de rallumer la pédale. Cela marche
+  aussi avec l'option « En scène, pédale seulement » : tant que le voyant est allumé, le toucher reprend
+  le relais.
 
 ## Sur l'ordinateur ou l'iPad
 
@@ -38,4 +40,5 @@ barre d'espace. N et P passent au morceau suivant ou précédent.
 
 - Essayez la pédale en répétition avant le concert.
 - Gardez des piles neuves (ou un câble de charge) dans l'étui.
-- En scène, l'option **En scène, pédale seulement** évite qu'un frôlement de l'écran tourne la page.
+- En scène, l'option **En scène, pédale seulement** évite qu'un frôlement de l'écran tourne la page
+  (sauf si la pédale se déconnecte : le toucher reprend alors le relais).

@@ -21,7 +21,8 @@ page valent pour vous deux.
 - **Apprendre pas à pas** (rubrique **Tourne-page**) : voir [Utiliser une pédale tourne-page](pedale.md).
 - **Zones tactiles** : toucher à droite (ou en bas) pour avancer, à gauche (ou en haut) pour
   reculer. Leur largeur se règle, ainsi que le balayage du doigt.
-- **En scène, pédale seulement** : pour qu'un frôlement de l'écran ne tourne jamais la page.
+- **En scène, pédale seulement** : pour qu'un frôlement de l'écran ne tourne pas la page (si la pédale
+  se déconnecte, le toucher reprend le relais).
 - **Boutons de volume** : en option, ils peuvent tourner les pages.
 
 ## Mode scène

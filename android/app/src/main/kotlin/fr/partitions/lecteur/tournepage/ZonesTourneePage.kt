@@ -50,10 +50,12 @@ object ZonesTourneePage {
 
     /**
      * Les zones tournent-elles les pages maintenant ? Non si elles sont coupées, ni en scène avec
-     * l'option « en scène, pédale seulement ».
+     * l'option « en scène, pédale seulement »… sauf tant que la pédale apprise est déconnectée
+     * (indicateur allumé) : le toucher reprend alors le relais. Même règle que le lecteur
+     * (`GestesLecture.zonesActives`).
      */
-    fun actives(zones: ZonesTactiles, enScene: Boolean, pedaleSeulementEnScene: Boolean): Boolean =
-        zones.actives && !(enScene && pedaleSeulementEnScene)
+    fun actives(zones: ZonesTactiles, enScene: Boolean, pedaleSeulementEnScene: Boolean, pedaleDeconnectee: Boolean = false): Boolean =
+        zones.actives && !(enScene && pedaleSeulementEnScene && !pedaleDeconnectee)
 
     /** L'action d'un toucher en (x, y) sur un écran de `largeur` × `hauteur` pixels, ou null (milieu). */
     fun actionToucher(x: Float, y: Float, largeur: Float, hauteur: Float, zones: ZonesTactiles, sens: SensZones): ActionLecture? {
@@ -104,7 +106,7 @@ fun Modifier.zonesTourneePage(actif: Boolean = true): Modifier {
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
     val sens = sensZones(conteneur)
     val zones = reglages.zones
-    val enService = actif && ZonesTourneePage.actives(zones, enScene, reglages.pedaleSeulementEnScene)
+    val enService = actif && ZonesTourneePage.actives(zones, enScene, reglages.pedaleSeulementEnScene, pedaleDeconnectee())
     val zonesActuelles by rememberUpdatedState(zones)
     val sensActuel by rememberUpdatedState(sens)
     val pente = LocalViewConfiguration.current.touchSlop

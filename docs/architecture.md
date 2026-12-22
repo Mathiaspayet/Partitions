@@ -2348,7 +2348,11 @@ des contrats font foi pour les cas limites résumés ici).
   la largeur `BALAYAGE` : le tourne-page minuté les entend comme la pédale. Avec le réglage du module
   tourne-page `tournepage.zones_sens` à `VERTICAL`, les bandes sont en haut (précédente) et en bas
   (suivante), et le balayage se fait vers le haut. Un toucher au milieu montre ou cache la barre d'outils. Zones coupées (réglage, ou « en scène, pédale seulement ») : les bandes ne
-  font rien (un doigt qui frôle le bord sur scène ne fait rien surgir), le milieu montre la barre. Un
+  font rien (un doigt qui frôle le bord sur scène ne fait rien surgir), le milieu montre la barre.
+  Exception : tant que l'indicateur « pédale déconnectée » est allumé (pédale apprise absente), « en scène,
+  pédale seulement » ne coupe plus les zones : le toucher reprend le relais le temps de rallumer la pédale,
+  et les bords redeviennent inertes dès qu'elle revient (`GestesLecture.zonesActives(…, pedaleDeconnectee)`,
+  même règle dans `ZonesTourneePage.actives`). Un
   stylet ne tourne jamais la page en mode « stylet seulement ». Le calque d'annotations reçoit le
   toucher en premier : ce qu'il prend n'est pas compté deux fois.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
@@ -2383,7 +2387,10 @@ des contrats font foi pour les cas limites résumés ici).
   consommé que si T3 est activé ; `KEYCODE_PAGE_UP/PAGE_DOWN` (boutons de certaines liseuses) s'apprend
   comme une pédale. Indicateur discret « pédale déconnectée » (rouge) dès que la pédale apprise n'est plus
   connectée.
-- **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page.
+- **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page,
+  sauf tant que l'indicateur « pédale déconnectée » est allumé (le toucher prend alors le relais). La source
+  des périphériques (`SourcePeripheriques`, vraie par défaut) peut être posée pour tout un écran par
+  `LocalPeripheriques` (tests) : l'indicateur et les zones voient alors la même pédale.
 - **Geste de tête** (T4, option désactivée par défaut, seulement si `FEATURE_CAMERA_FRONT`) : ML Kit
   `face-detection` embarqué, `PERFORMANCE_MODE_FAST`, sans repères ni classification ; CameraX
   `ImageAnalysis` 640 × 480, `STRATEGY_KEEP_ONLY_LATEST`, au plus 10 images par seconde ; aucune image

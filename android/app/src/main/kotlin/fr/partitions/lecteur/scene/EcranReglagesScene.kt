@@ -113,7 +113,10 @@ fun SectionNePasDeranger(modifier: Modifier = Modifier, nePasDeranger: NePasDera
     }
 }
 
-/** « En scène, pédale seulement » : les zones tactiles ne tournent plus les pages sur scène. */
+/**
+ * « En scène, pédale seulement » : les zones tactiles ne tournent plus les pages sur scène, sauf tant
+ * que la pédale apprise est déconnectée (le toucher reprend le relais).
+ */
 @Composable
 fun SectionPedaleEnScene(modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current

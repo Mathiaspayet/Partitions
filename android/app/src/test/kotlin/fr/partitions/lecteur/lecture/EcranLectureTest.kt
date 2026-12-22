@@ -34,9 +34,13 @@ import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.tournepage.FaussesPeripheriques
+import fr.partitions.lecteur.tournepage.LocalPeripheriques
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.theme.ThemePartitions
+import fr.partitions.noyau.tournepage.ActionPedale
+import fr.partitions.noyau.tournepage.ReglagesPedale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -214,6 +218,47 @@ class EcranLectureTest {
         // La pédale, elle, tourne toujours.
         essai.conteneur.bus.emettre(CommandeLecture(ActionLecture.SUIVANTE, SourceCommande.PEDALE))
         repere("p. 3/3")
+    }
+
+    /**
+     * « En scène, pédale seulement » protège des frôlements, mais si la pédale se déconnecte (piles à
+     * plat), le toucher doit reprendre le relais, comme l'aide le promet (aide/pedale.md) ; dès qu'elle
+     * revient, les bords redeviennent inertes.
+     */
+    @Test
+    fun `en scene, pedale seulement - pedale deconnectee, le toucher reprend le relais`() {
+        regler {
+            it.copy(
+                pedaleSeulementEnScene = true,
+                pedale = ReglagesPedale(affectations = mapOf(22 to ActionPedale.SUIVANTE, 21 to ActionPedale.PRECEDENTE), appareil = "pedale-bluetooth"),
+            )
+        }
+        val peripheriques = FaussesPeripheriques("pedale-bluetooth")
+        runBlocking { essai.conteneur.etatScene.entrer() }
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides essai.conteneur, LocalPeripheriques provides peripheriques) {
+                ThemePartitions(ProfilEcran.CLASSIQUE) { EcranLecture(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur, temoin) }
+            }
+        }
+        attendre(hasTestTag("pages"))
+        repere("p. 2/3")
+        // Pédale connectée : un doigt sur le bord ne fait rien.
+        toucher(0.95f)
+        compose.onNodeWithText("p. 2/3").assertIsDisplayed()
+        assertTrue(compose.onAllNodes(hasTestTag("pedale-deconnectee")).fetchSemanticsNodes().isEmpty())
+
+        // Les piles lâchent : l'indicateur s'allume et le toucher tourne la page.
+        compose.runOnIdle { peripheriques.changer() }
+        attendre(hasTestTag("pedale-deconnectee"))
+        toucher(0.95f)
+        repere("p. 3/3")
+
+        // La pédale revient : les bords redeviennent inertes.
+        compose.runOnIdle { peripheriques.changer("pedale-bluetooth") }
+        attendreAbsent(hasTestTag("pedale-deconnectee"))
+        toucher(0.05f)
+        compose.onNodeWithText("p. 3/3").assertIsDisplayed()
+        assertTrue(essai.conteneur.etatScene.enScene)
     }
 
     @Test
