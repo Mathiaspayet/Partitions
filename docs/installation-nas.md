@@ -15,6 +15,9 @@ Dans les commandes, remplacez :
   `monnas.synology.me`) ;
 - `<IP du NAS>` par l'adresse du NAS à la maison (étape 3), par exemple `192.168.1.10`.
 
+Une fois l'installation finie, le [guide d'utilisation](guide-utilisation.md) explique comment
+importer vos partitions, préparer une setlist et jouer sur la tablette.
+
 > **Ce que l'installation touche sur le NAS**
 > - Elle crée le dossier `/volume1/docker/partitions` : fichiers de l'appli, mots de passe internes
 >   (`.env`), base de données (`donnees/`) et sauvegardes de la base (`sauvegardes/`).
@@ -537,6 +540,15 @@ suffit pour les points 13 à 15).
 
 Si un point ne marche pas, notez ce que vous avez fait et ce que vous avez vu (une photo de l'écran
 aide beaucoup), et transmettez-le à Claude.
+
+---
+
+## Et maintenant ? Lisez le guide
+
+L'installation est finie. Pour la suite, ouvrez le [guide d'utilisation](guide-utilisation.md) : les
+premiers pas (second compte, formations, pupitres), l'import des partitions, les setlists, la
+tablette (pédale, annotations, mode scène), l'iPad, Claude, les sauvegardes et des conseils pour
+choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide détaillée.
 
 ---
 
