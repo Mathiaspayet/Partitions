@@ -779,8 +779,8 @@ class Contexte:
 
     @property
     def nom_source(self):
-        """Nom affiché de l'appareil (« version de … »), ou « web » pour le lecteur web."""
-        return self.appareil.nom if self.appareil is not None else "web"
+        """Nom de l'appareil (« version de … »), ou « <compte>, site web » pour le lecteur web (setlists.nom_source)."""
+        return setlists.nom_source(appareil=self.appareil, via=self.via, par=self.utilisateur)
 
     def date_du(self, changement):
         """Date d'un changement (§6.4.4), plafonnée à l'heure du serveur."""
@@ -1162,7 +1162,7 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
             version[unite.champ] = _valeur_modele(unite.champ, unite.recu, resolus, spec.champs[unite.champ])
         source = ctx.nom_source
     else:
-        source = auteur_serveur or "web"
+        source = auteur_serveur or setlists.nom_source()
     deja = Historique.objects.filter(
         action="conflit", objet_uuid=ligne.uuid, details__id_changement=changement.id_changement
     ).first()

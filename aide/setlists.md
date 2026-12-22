@@ -51,4 +51,5 @@ vous propose d'entrer en [mode scène](scene.md).
 
 En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Si vous la
 modifiez tous les deux le même soir, rien n'est perdu : une des deux versions devient une setlist
-« (version de <tablette>) ».
+« (version de <tablette>) ». Si l'autre version venait du site, la copie porte le nom de la personne :
+par exemple « (version de Sacha, site web) » ; si elle venait de Claude, « (version de Claude) ».

@@ -44,7 +44,8 @@ class ServeurSimule(var maintenant: Instant) {
         fun copie() = Objet(type, uuid, revision, supprime, directe, lot, modifieLe, donnees, dernierChangement)
     }
 
-    data class Trace(val action: String, val objetUuid: String?, val details: String, val appareil: String?, val via: String)
+    /** Une ligne d'historique ; `par` : uuid du profil du compte qui a agi (null : système). */
+    data class Trace(val action: String, val objetUuid: String?, val details: String, val appareil: String?, val via: String, val par: String? = null)
 
     val objets = LinkedHashMap<String, Objet>()
     var compteur = 0L
@@ -260,13 +261,25 @@ class ServeurSimule(var maintenant: Instant) {
 
     // --- écriture faite sur le site web (setlists.enregistrer_setlist) ---
 
-    fun ecrire(uuid: String, donnees: JsonObject) {
+    /** `par` : uuid du profil du compte connecté au site (ou à Claude, `via` = « claude »). */
+    fun ecrire(uuid: String, donnees: JsonObject, par: String? = null, via: String = "web") {
         val o = objets.getValue(uuid)
         val avant = o.donnees
         o.donnees = JsonObject(o.donnees + donnees)
         if (OutilsJson.egaux(avant, o.donnees)) return
         sauver(o, maintenant)
-        historique.add(Trace("modifier", uuid, "{\"avant\": $avant, \"apres\": ${o.donnees}}", null, "web"))
+        historique.add(Trace("modifier", uuid, "{\"avant\": $avant, \"apres\": ${o.donnees}}", null, via, par))
+    }
+
+    /**
+     * Le nom de qui écrit une version (setlists.nom_source) : l'appareil ; « Claude » ; sinon le nom affiché
+     * du compte suivi de « site web » (« Sacha, site web »), ou « site web » sans compte connu.
+     */
+    fun nomSource(appareil: String?, via: String, par: String?): String {
+        if (appareil != null) return appareil
+        if (via == "claude") return "Claude"
+        val nom = par?.let { (objets[it]?.donnees?.get("nom_affiche") as? JsonPrimitive)?.contentOrNull }?.trim().orEmpty()
+        return if (nom.isNotEmpty()) "$nom, site web" else "site web"
     }
 
     // --- sauvegarde et restauration de la base (§6.5) ---
@@ -296,9 +309,7 @@ class ServeurSimule(var maintenant: Instant) {
 
     // --- envoi (§6.4.3) ---
 
-    class Contexte(val profil: String, val appareil: String?, val via: String, val maintenant: Instant, val horloge: Instant?) {
-        val nomSource: String get() = appareil ?: "web"
-    }
+    class Contexte(val profil: String, val appareil: String?, val via: String, val maintenant: Instant, val horloge: Instant?)
 
     private class Refus(val code: String, val precision: String = "") : Exception(code)
 
@@ -319,7 +330,7 @@ class ServeurSimule(var maintenant: Instant) {
     fun appliquer(changements: List<JsonObject>, profil: String, appareil: String?, via: String, horlogeEnvoi: String?): List<JsonObject> {
         val ctx = Contexte(profil, appareil, via, maintenant, OutilsJson.lireDate(horlogeEnvoi))
         val resultats = changements.map { traiter(it, ctx) }
-        historique.add(Trace("synchro", null, "", appareil, via))
+        historique.add(Trace("synchro", null, "", appareil, via, profil))
         return resultats
     }
 
@@ -350,7 +361,7 @@ class ServeurSimule(var maintenant: Instant) {
             }
             return resultat(uuid, id, statut, null, message)
         } catch (r: Refus) {
-            historique.add(Trace("rejet", uuid, JsonApi.encodeToString(JsonObject.serializer(), ch), ctx.appareil, ctx.via))
+            historique.add(Trace("rejet", uuid, JsonApi.encodeToString(JsonObject.serializer(), ch), ctx.appareil, ctx.via, ctx.profil))
             return resultat(uuid, id, "refuse", r.code, "Refusé : ${r.code} ${r.precision}".trim())
         }
     }
@@ -400,7 +411,7 @@ class ServeurSimule(var maintenant: Instant) {
         val o = Objet(type, uuid, donnees = d, dernierChangement = id)
         rangerSiParentALaCorbeille(o)
         sauver(o, date(ch, ctx))
-        if (type == "setlist") historique.add(Trace("creer", uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
+        if (type == "setlist") historique.add(Trace("creer", uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
         return "applique" to ""
     }
 
@@ -454,8 +465,9 @@ class ServeurSimule(var maintenant: Instant) {
      * corbeille, ni un rejet ou un conflit ne font de quelqu'un l'auteur d'une version.
      */
     fun auteurVersion(uuid: String): String {
-        val derniere = historique.lastOrNull { it.objetUuid == uuid && it.action in setOf("creer", "modifier") } ?: return "web"
-        return derniere.appareil ?: if (derniere.via == "claude") "Claude" else "web"
+        val derniere = historique.lastOrNull { it.objetUuid == uuid && it.action in setOf("creer", "modifier") }
+            ?: return nomSource(null, "web", null)
+        return nomSource(derniere.appareil, derniere.via, derniere.par)
     }
 
     private fun modifier(o: Objet, ch: JsonObject, spec: Spec, ctx: Contexte): Pair<String, String> {
@@ -545,14 +557,14 @@ class ServeurSimule(var maintenant: Instant) {
         val ancienne = o.modifieLe
         sauver(o, if (contenuChange) (if (ancienne != null && ancienne.isAfter(date)) ancienne else date) else null)
         val id = texte(ch["id_changement"]) ?: ""
-        if (contenuChange && type == "setlist") historique.add(Trace("modifier", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
-        if (restauree && type == "setlist") historique.add(Trace("restaurer", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
+        if (contenuChange && type == "setlist") historique.add(Trace("modifier", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
+        if (restauree && type == "setlist") historique.add(Trace("restaurer", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
         var copie: String? = null
         if (type == "setlist" && (perdues.isNotEmpty() || gagnees.isNotEmpty())) copie = copierSetlistPerdante(o, instantane, unites, perdues.isNotEmpty(), id, ctx, auteurServeur)
         if (estConflit || gagnees.isNotEmpty() || serveurPerdant) {
             // Les deux versions sont notées dans le détail, comme echanges._tracer_conflit.
             historique.add(
-                Trace("conflit", o.uuid, "{\"id_changement\": \"$id\", \"copie\": ${copie?.let { "\"$it\"" } ?: "null"}, \"serveur\": $instantane, \"recu\": $donnees}", ctx.appareil, ctx.via),
+                Trace("conflit", o.uuid, "{\"id_changement\": \"$id\", \"copie\": ${copie?.let { "\"$it\"" } ?: "null"}, \"serveur\": $instantane, \"recu\": $donnees}", ctx.appareil, ctx.via, ctx.profil),
             )
         }
         val titreCopie = copie?.let { texte(objets[it]?.donnees?.get("titre")) }
@@ -577,14 +589,14 @@ class ServeurSimule(var maintenant: Instant) {
         val source: String
         if (tabletteAPerdu) {
             unites.forEach { version = JsonObject(version + (it.champ to it.recu)) }
-            source = ctx.nomSource
+            source = nomSource(ctx.appareil, ctx.via, ctx.profil)
         } else {
-            source = auteurServeur ?: "web" // lu avant les traces de ce changement (setlists.auteur_version)
+            source = auteurServeur ?: nomSource(null, "web", null) // lu avant les traces de ce changement (setlists.auteur_version)
         }
         val titre = ((version["titre"] as? JsonPrimitive)?.contentOrNull ?: "Setlist") + " (version de $source)"
         val uuid = UUID.randomUUID().toString()
         sauver(Objet("setlist", uuid, donnees = JsonObject(version + ("titre" to JsonPrimitive(titre)))), maintenant)
-        historique.add(Trace("creer", uuid, "{\"origine\": \"${o.uuid}\", \"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
+        historique.add(Trace("creer", uuid, "{\"origine\": \"${o.uuid}\", \"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
         return uuid
     }
 }

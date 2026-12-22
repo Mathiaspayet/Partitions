@@ -811,7 +811,10 @@ class AuteurDeLaVersionPerdanteTests(TestCase):
         self.camille = creer_compte("camille_auteur")
         self.tablette = creer_appareil(self.dominique, "Tablette de Dominique")
         self.autre = creer_appareil(self.camille, "Liseuse de Camille")
-        self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.dominique, via="web")
+        self.camille.profil.nom_affiche = "Camille"
+        self.camille.profil.save()
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() - datetime.timedelta(minutes=30)):
+            self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.dominique, via="web")
         self.revision_vue = self.setlist.revision
 
     def envoyer(self, appareil, compte, donnees, base, base_revision):
@@ -829,8 +832,72 @@ class AuteurDeLaVersionPerdanteTests(TestCase):
         self.envoyer(self.autre, self.camille, {"titre": ""}, {"titre": "Concert"}, self.revision_vue)
         resultat = self.envoyer(self.tablette, self.dominique, {"lieu": "Salle B"}, {"lieu": "Salle A"}, self.revision_vue)
         self.assertEqual(resultat["statut"], "applique", resultat)
-        self.assertIn("Concert (version de web)", resultat["message"])
-        copie = Setlist.objects.get(titre="Concert (version de web)")
+        self.assertIn("Concert (version de Camille, site web)", resultat["message"])
+        copie = Setlist.objects.get(titre="Concert (version de Camille, site web)")
         self.assertEqual(copie.lieu, "Salle C")
         self.setlist.refresh_from_db()
         self.assertEqual((self.setlist.supprime, self.setlist.lieu), (False, "Salle B"))
+
+
+class NomDeLaCopieVenueDuWebTests(TestCase):
+    """
+    La copie gardée lors d'un conflit porte le nom de qui a écrit la version perdue (§6.4.3) : l'appareil,
+    « Claude », ou, pour le site et le lecteur web, le compte : « (version de Sacha, site web) ».
+    """
+
+    def setUp(self):
+        self.sacha = creer_compte("sacha_copie")
+        self.camille = creer_compte("camille_copie")
+        for compte, nom in ((self.sacha, "Sacha"), (self.camille, "Camille")):
+            compte.profil.nom_affiche = nom
+            compte.profil.save()
+        self.tablette = creer_appareil(self.camille, "Tablette de Camille")
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() - datetime.timedelta(minutes=20)):
+            self.setlist = setlists.enregistrer_setlist({"titre": "Concert", "lieu": "Salle A"}, par=self.camille, via="web")
+        self.base = self.setlist.revision
+
+    def envoyer(self, donnees, *, compte, appareil, via, age_ms):
+        return echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(self.setlist.uuid), "id_changement": nouvel_id(), "age_ms": age_ms,
+              "base_revision": self.base, "donnees": donnees, "base": {"lieu": "Salle A"}}],
+            utilisateur=compte, appareil=appareil, via=via, horloge_envoi=None,
+        )["resultats"][0]
+
+    def ecrire_il_y_a_10_minutes(self, par, via):
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() - datetime.timedelta(minutes=10)):
+            setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "lieu": "Salle du site"}, par=par, via=via)
+
+    def test_version_du_site_qui_perd(self):
+        self.ecrire_il_y_a_10_minutes(self.sacha, "web")
+        resultat = self.envoyer({"lieu": "Salle B"}, compte=self.camille, appareil=self.tablette, via="tablette", age_ms=0)
+        self.assertIn("« Concert (version de Sacha, site web) »", resultat["message"])
+        self.assertEqual(Setlist.objects.get(titre="Concert (version de Sacha, site web)").lieu, "Salle du site")
+        self.assertFalse(Setlist.objects.filter(titre__contains="(version de web)").exists())
+
+    def test_version_de_claude_qui_perd(self):
+        self.ecrire_il_y_a_10_minutes(self.sacha, "claude")
+        resultat = self.envoyer({"lieu": "Salle B"}, compte=self.camille, appareil=self.tablette, via="tablette", age_ms=0)
+        self.assertIn("« Concert (version de Claude) »", resultat["message"])
+
+    def test_version_du_lecteur_web_qui_perd(self):
+        self.envoyer({"lieu": "Salle B"}, compte=self.camille, appareil=self.tablette, via="tablette", age_ms=0)
+        resultat = self.envoyer({"lieu": "Salle C"}, compte=self.sacha, appareil=None, via="web", age_ms=3_600_000)
+        self.assertEqual(resultat["statut"], "conflit", resultat)
+        self.assertIn("« Concert (version de Sacha, site web) »", resultat["message"])
+        conflit = Historique.objects.get(action="conflit", objet_uuid=self.setlist.uuid)
+        self.assertIn("« Sacha, site web »", conflit.resume)
+
+    def test_fiche_ouverte_sur_le_site(self):
+        """Conflit sur une fiche web ouverte depuis un moment : l'ancienne version du site porte le nom de son compte."""
+        self.ecrire_il_y_a_10_minutes(self.sacha, "web")
+        enregistree = setlists.enregistrer_setlist(
+            {"uuid": str(self.setlist.uuid), "lieu": "Salle de Camille"}, par=self.camille, via="web",
+            base={"lieu": "Salle A"},
+        )
+        self.assertEqual(enregistree.version_gardee.titre, "Concert (version de Sacha, site web)")
+
+    def test_nom_source(self):
+        self.assertEqual(setlists.nom_source(appareil=self.tablette, via="tablette", par=self.camille), "Tablette de Camille")
+        self.assertEqual(setlists.nom_source(appareil=None, via="claude", par=self.sacha), "Claude")
+        self.assertEqual(setlists.nom_source(appareil=None, via="web", par=self.sacha), "Sacha, site web")
+        self.assertEqual(setlists.nom_source(appareil=None, via="web", par=None), "site web")

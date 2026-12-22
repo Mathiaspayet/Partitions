@@ -1166,12 +1166,18 @@ envoi a une ligne de bilan (`action = "synchro"`).
      reçu s'applique.
    - Le perdant est noté dans `Historique` (`action = "conflit"`, les deux versions dans `details`).
    - **Setlist** : s'il y a eu un champ en conflit, la version perdante complète est recréée comme une
-     nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
-     nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
-     qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
-     la dernière ligne « creer » ou « modifier » de l'historique, lue avant toute trace du changement
-     en cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
-     l'auteur d'une version ; `setlists.auteur_version`). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     nouvelle setlist « <titre> (version de <source>) » : même ensemble, même date, nouvel uuid. Rien
+     n'est perdu et les deux tablettes la voient. La source (`setlists.nom_source`, une seule règle) est
+     le nom de l'appareil ; « Claude » pour un changement de Claude ; pour le site et le lecteur web, le
+     nom affiché du compte suivi de « site web » (« Concert (version de Sacha, site web) » ; « site
+     web » seul si aucun compte n'est connu), jamais « web » tout court. Quand c'est la version du
+     serveur qui perd, la source est l'auteur de cette version, d'après la dernière ligne « creer » ou
+     « modifier » de l'historique (appareil, via et compte), lue avant toute trace du changement en
+     cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
+     l'auteur d'une version (`setlists.auteur_version`). Le serveur simulé du noyau
+     (`ServeurSimule.nomSource`, `auteurVersion`) applique la même règle ; les scénarios
+     `copies_venues_du_site_au_nom_du_compte` et `la_version_du_nas_perd_sa_copie_porte_le_nom_de_son_auteur`
+     la vérifient des deux côtés. La formation d'une setlist est une référence souple : purgée, elle devient `null`
      au lieu de `parent_efface`.
 7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
    (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu

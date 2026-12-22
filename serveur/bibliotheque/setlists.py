@@ -368,23 +368,40 @@ def instantane_setlist(setlist):
     return {attribut: copy.deepcopy(getattr(setlist, attribut)) for attribut in ATTRIBUTS}
 
 
+def nom_source(*, appareil=None, via=None, par=None):
+    """
+    Le nom de qui écrit une version, pour « <titre> (version de <source>) » et les traces (§6.4.3) : le
+    nom de l'appareil ; « Claude » pour un changement de Claude ; sinon (site et lecteur web) le nom
+    affiché du compte suivi de « site web » (« Sacha, site web »), ou « site web » sans compte connu.
+    Même règle dans le serveur simulé du noyau (ServeurSimule.nomSource).
+    """
+    if appareil is not None:
+        return appareil.nom
+    if via == Historique.Via.CLAUDE:
+        return "Claude"
+    nom = ""
+    if par is not None:
+        profil = getattr(par, "profil", None)
+        nom = (getattr(profil, "nom_affiche", "") or par.get_username() or "").strip()
+    return f"{nom}, site web" if nom else "site web"
+
+
 def auteur_version(setlist):
     """
-    Qui a écrit la version actuelle du contenu d'une setlist : le nom de l'appareil, « Claude » ou
-    « web ». Seules les écritures de contenu comptent (« creer », « modifier ») : ni une restauration,
-    ni une mise à la corbeille, ni un rejet ou un conflit ne font de quelqu'un l'auteur d'une version.
+    Qui a écrit la version actuelle du contenu d'une setlist (nom_source de sa dernière écriture) : le
+    nom de l'appareil, « Claude » ou « <compte>, site web ». Seules les écritures de contenu comptent
+    (« creer », « modifier ») : ni une restauration, ni une mise à la corbeille, ni un rejet ou un
+    conflit ne font de quelqu'un l'auteur d'une version.
     """
     derniere = (
         Historique.objects.filter(objet_uuid=setlist.uuid, action__in=("creer", "modifier"))
-        .select_related("appareil")
+        .select_related("appareil", "utilisateur__profil")
         .order_by("-quand", "-id")
         .first()
     )
-    if derniere is not None and derniere.appareil is not None:
-        return derniere.appareil.nom
-    if derniere is not None and derniere.via == Historique.Via.CLAUDE:
-        return "Claude"
-    return "web"
+    if derniere is None:
+        return nom_source()
+    return nom_source(appareil=derniere.appareil, via=derniere.via, par=derniere.utilisateur)
 
 
 def garder_version(version, *, source, origine, par, via, appareil=None, details=None):

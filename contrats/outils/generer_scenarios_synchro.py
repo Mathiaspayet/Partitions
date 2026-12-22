@@ -475,7 +475,8 @@ ENVOI = [
     scenario(
         "meme_champ_la_tablette_plus_recente_gagne",
         "Même champ modifié des deux côtés : la tablette l'a changé 10 minutes après le site, sa valeur "
-        "gagne ; la version du site devient la setlist « (version de web) » et le conflit est tracé.",
+        "gagne ; la version du site devient la setlist « (version de Sacha, site web) » (le compte qui l'a "
+        "écrite sur le site) et le conflit est tracé.",
         ["§6.4.3 étape 6", "§6.4.4"],
         etat(),
         [
@@ -487,7 +488,8 @@ ENVOI = [
                     horloge="2026-12-22T19:30:00Z",
                     attendu={"resultats": [res(S1, "applique", objet={"donnees": {"lieu": "Salle C"}})]}),
         ],
-        {"compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de web)", "nombre": 1}],
+        {"compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de Sacha, site web)", "nombre": 1},
+                     {"type": "setlist", "titre_contient": "(version de web)", "nombre": 0}],
          "historique": [{"action": "conflit", "objet_uuid": S1, "nombre": 1, "details_contient": "Salle B"}]},
     ),
     scenario(
@@ -796,7 +798,7 @@ ENVOI = [
     scenario(
         "lecteur_web",
         "Le lecteur web envoie le même corps que la tablette, sans appareil (via « web ») : mêmes règles, "
-        "« version de web » dans les messages.",
+        "la copie de sa version perdante porte le nom du compte : « (version de Camille, site web) ».",
         ["§8.4", "§6.4"],
         etat(),
         [
@@ -808,9 +810,10 @@ ENVOI = [
                                 base_revision="marque:base", age_ms=3600000)],
                     appareil=None, horloge=None,
                     attendu={"resultats": [res(A(1), "applique", objet={"modifie_le_contenu": MAINTENANT}),
-                                           res(S1, "conflit", message_contient="(version de web)")]}),
+                                           res(S1, "conflit", message_contient="(version de Camille, site web)")]}),
         ],
-        {"compter": [{"type": "setlist", "titre_contient": "(version de web)", "nombre": 1}],
+        {"compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de Camille, site web)", "nombre": 1},
+                     {"type": "setlist", "titre_contient": "(version de web)", "nombre": 0}],
          "historique": [{"action": "synchro", "nombre": 2}]},
     ),
 ]
@@ -1507,6 +1510,36 @@ TABLETTES = [
          "compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de Liseuse de Camille)", "nombre": 1},
                      {"type": "setlist", "titre_contient": "(version de Tablette de Sacha)", "nombre": 0}],
          "historique": [{"action": "conflit", "objet_uuid": S1, "nombre": 1, "details_contient": "Salle A"}]},
+    ),
+    scenario(
+        "copies_venues_du_site_au_nom_du_compte",
+        "Sacha corrige le lieu sur le site ; la tablette de Camille, partie de la version d'avant, le change "
+        "plus tard et gagne : la version du site est gardée dans « (version de Sacha, site web) ». Puis le "
+        "lecteur web de Camille envoie un lieu plus ancien, qui perd : sa version est gardée dans « (version "
+        "de Camille, site web) ». Jamais « (version de web) » : la copie dit quel compte l'a écrite.",
+        ["§6.4.3 étape 6", "setlists.nom_source", "§8.4"],
+        etat(tablettes=[{"nom": "A", "appareil": TAB, "compte": "camille"}]),
+        [
+            t("A", "synchroniser"),
+            {"action": "marquer", "nom": "base"},
+            {"action": "ecrire", "type": "setlist", "uuid": S1, "compte": "sacha", "donnees": {"lieu": "Salle B"}},
+            {"action": "avancer", "secondes": 600},
+            t("A", "modifier", uuid=S1, donnees={"lieu": "Kiosque"}),
+            {"action": "avancer", "secondes": 60},
+            t("A", "synchroniser", attendu={"statuts": {"applique": 1}, "resultats": [
+                {"uuid": S1, "statut": "applique", "message_contient": "« Concert de printemps (version de Sacha, site web) »"}]}),
+            envoyer([changement("setlist", S1, ID(1), {"lieu": "Préau"}, base={"lieu": "Salle des fêtes"},
+                                base_revision="marque:base", age_ms=3600000)],
+                    appareil=None, horloge=None,
+                    attendu={"resultats": [res(S1, "conflit", objet={"donnees": {"lieu": "Kiosque"}},
+                                               message_contient="« Concert de printemps (version de Camille, site web) »")]}),
+            t("A", "synchroniser"),
+            t("A", "verifier", en_attente=0, nombre={"setlist": 3}, objets=[{"uuid": S1, "donnees": {"lieu": "Kiosque"}}]),
+        ],
+        {"objets": [{"type": "setlist", "uuid": S1, "donnees": {"lieu": "Kiosque"}}],
+         "compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de Sacha, site web)", "nombre": 1},
+                     {"type": "setlist", "titre_contient": "Concert de printemps (version de Camille, site web)", "nombre": 1},
+                     {"type": "setlist", "titre_contient": "(version de web)", "nombre": 0}]},
     ),
     scenario(
         "annotations_de_l_autre_compte",
