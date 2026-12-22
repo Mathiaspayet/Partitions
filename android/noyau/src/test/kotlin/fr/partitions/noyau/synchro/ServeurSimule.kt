@@ -448,8 +448,22 @@ class ServeurSimule(var maintenant: Instant) {
 
     private fun egal(a: JsonElement?, b: JsonElement?) = OutilsJson.egaux(a, b)
 
+    /**
+     * Qui a écrit la version actuelle du contenu d'une setlist (setlists.auteur_version) : seules les
+     * écritures de contenu comptent (« creer », « modifier ») ; ni une restauration, ni une mise à la
+     * corbeille, ni un rejet ou un conflit ne font de quelqu'un l'auteur d'une version.
+     */
+    fun auteurVersion(uuid: String): String {
+        val derniere = historique.lastOrNull { it.objetUuid == uuid && it.action in setOf("creer", "modifier") } ?: return "web"
+        return derniere.appareil ?: if (derniere.via == "claude") "Claude" else "web"
+    }
+
     private fun modifier(o: Objet, ch: JsonObject, spec: Spec, ctx: Contexte): Pair<String, String> {
         val donnees = ch["donnees"] as JsonObject
+        // Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
+        // changement (comme echanges._modifier : sa propre ligne « modifier » ne doit pas lui donner le nom
+        // de la tablette qui écrit).
+        val auteurServeur = if (o.type == "setlist") auteurVersion(o.uuid) else null
         for (nom in spec.identite) {
             if (nom in donnees && !egal(donnees[nom], o.donnees[nom])) {
                 if (nom == spec.proprietaire) throw Refus("proprietaire")
@@ -534,7 +548,7 @@ class ServeurSimule(var maintenant: Instant) {
         if (contenuChange && type == "setlist") historique.add(Trace("modifier", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
         if (restauree && type == "setlist") historique.add(Trace("restaurer", o.uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via))
         var copie: String? = null
-        if (type == "setlist" && (perdues.isNotEmpty() || gagnees.isNotEmpty())) copie = copierSetlistPerdante(o, instantane, unites, perdues.isNotEmpty(), id, ctx)
+        if (type == "setlist" && (perdues.isNotEmpty() || gagnees.isNotEmpty())) copie = copierSetlistPerdante(o, instantane, unites, perdues.isNotEmpty(), id, ctx, auteurServeur)
         if (estConflit || gagnees.isNotEmpty() || serveurPerdant) {
             // Les deux versions sont notées dans le détail, comme echanges._tracer_conflit.
             historique.add(
@@ -556,7 +570,7 @@ class ServeurSimule(var maintenant: Instant) {
         return (if (estConflit) "conflit" else "applique") to message
     }
 
-    private fun copierSetlistPerdante(o: Objet, instantane: JsonObject, unites: List<Unite>, tabletteAPerdu: Boolean, id: String, ctx: Contexte): String {
+    private fun copierSetlistPerdante(o: Objet, instantane: JsonObject, unites: List<Unite>, tabletteAPerdu: Boolean, id: String, ctx: Contexte, auteurServeur: String?): String {
         historique.firstOrNull { it.action == "conflit" && it.objetUuid == o.uuid && it.details.contains(id) && !it.details.contains("\"copie\": null") }
             ?.let { return Regex("\"copie\": \"([^\"]+)\"").find(it.details)!!.groupValues[1] }
         var version = instantane
@@ -565,8 +579,7 @@ class ServeurSimule(var maintenant: Instant) {
             unites.forEach { version = JsonObject(version + (it.champ to it.recu)) }
             source = ctx.nomSource
         } else {
-            val derniere = historique.lastOrNull { it.objetUuid == o.uuid && it.action != "conflit" }
-            source = derniere?.appareil ?: "web"
+            source = auteurServeur ?: "web" // lu avant les traces de ce changement (setlists.auteur_version)
         }
         val titre = ((version["titre"] as? JsonPrimitive)?.contentOrNull ?: "Setlist") + " (version de $source)"
         val uuid = UUID.randomUUID().toString()

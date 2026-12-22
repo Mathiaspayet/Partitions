@@ -1483,6 +1483,32 @@ TABLETTES = [
         maintenant="2026-12-22T18:00:00Z",
     ),
     scenario(
+        "la_version_du_nas_perd_sa_copie_porte_le_nom_de_son_auteur",
+        "La liseuse de Camille change le lieu et se synchronise. La tablette de Sacha, partie de la version "
+        "d'avant, change le lieu plus tard : sa version, plus récente, gagne. La version du NAS qui perd est "
+        "gardée sous le nom de SON auteur, « (version de Liseuse de Camille) », jamais sous celui de la "
+        "tablette qui vient d'écrire (l'auteur est lu avant toute trace du changement en cours).",
+        ["§6.4.3 étape 6", "setlists.auteur_version"],
+        etat(tablettes=[{"nom": "B", "appareil": LIS, "compte": "camille"},
+                        {"nom": "S", "appareil": TAB_S, "compte": "sacha"}]),
+        [
+            t("B", "synchroniser"), t("S", "synchroniser"),
+            t("B", "modifier", uuid=S1, donnees={"lieu": "Salle A"}),
+            {"action": "avancer", "secondes": 60},
+            t("B", "synchroniser", attendu={"statuts": {"applique": 1}}),
+            {"action": "avancer", "secondes": 300},
+            t("S", "modifier", uuid=S1, donnees={"lieu": "Salle de Sacha"}),
+            {"action": "avancer", "secondes": 60},
+            t("S", "synchroniser", attendu={"statuts": {"applique": 1}, "resultats": [
+                {"uuid": S1, "statut": "applique", "message_contient": "(version de Liseuse de Camille)"}]}),
+            t("S", "verifier", en_attente=0, nombre={"setlist": 2}, objets=[{"uuid": S1, "donnees": {"lieu": "Salle de Sacha"}}]),
+        ],
+        {"objets": [{"type": "setlist", "uuid": S1, "donnees": {"lieu": "Salle de Sacha"}}],
+         "compter": [{"type": "setlist", "titre_contient": "Concert de printemps (version de Liseuse de Camille)", "nombre": 1},
+                     {"type": "setlist", "titre_contient": "(version de Tablette de Sacha)", "nombre": 0}],
+         "historique": [{"action": "conflit", "objet_uuid": S1, "nombre": 1, "details_contient": "Salle A"}]},
+    ),
+    scenario(
         "annotations_de_l_autre_compte",
         "La tablette de Sacha reçoit les annotations de Camille (affichées en lecture seule) mais ne les "
         "renvoie jamais ; une tentative directe est refusée (« proprietaire »).",
