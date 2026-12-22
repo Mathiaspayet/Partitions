@@ -2322,11 +2322,34 @@ et aucune sauvegarde vide n'est créée).
 
 - `ci.yml` : le contrôle complet (serveur, interface, appli, émulateurs, image, faux NAS), environ
   40 minutes. Sur `main`, il publie l'image.
+- **Un contrôle n'est refait que si ce qu'il vérifie a changé.** Le job « tri » lance d'abord
+  `ci/deja_controle.py`, qui répond « oui » (à faire) ou « non » (déjà fait) pour deux groupes :
+  - `tests` (serveur, site, essais contre le vrai serveur, import dans l'image) : refait dès qu'un fichier
+    change, sauf la documentation ;
+  - `appli` (tests de l'appli, captures, émulateurs) : refait si `android/`, `aide/`, `contrats/`, `ci/`,
+    `ci.yml` ou `serveur/web/aide.py` a changé.
+
+  Après une fusion, `main` ne refait donc pas ce que la branche vient de réussir ; un changement du serveur
+  seul ne relance pas les émulateurs ; le correctif d'un test rouge ne refait pas les autres groupes.
+- La preuve exigée pour « non », contrôle par contrôle : la dernière fois qu'il a **vraiment tourné** sur
+  exactement les mêmes fichiers (`git diff`), sur n'importe quelle branche, il a réussi, et c'était il y a
+  moins de 14 jours (API `jobs`, toutes tentatives comprises, passages en cours compris). Un contrôle sauté ne
+  prouve rien ; un échec plus récent annule la preuve. Dans le doute (API muette, commit introuvable, « Run
+  workflow », « Re-run all jobs »), tout est contrôlé. « Re-run failed jobs » reprend la réponse d'avant : au
+  delà de la date `limite` donnée par le tri, le job « image » refuse de publier.
+- Dans le job « android », les étapes de l'appli passent avant les essais contre le serveur : un défaut du
+  serveur ne fait pas perdre la preuve de l'appli, donc son correctif ne relance pas les émulateurs.
+- Jamais sautés : la construction de l'APK, les contrôles de l'APK et de son certificat, la construction de
+  l'image, l'essai sur le faux NAS, et les tests qui comparent la documentation au code (une fusion peut
+  réunir un guide et un code qui n'ont jamais été contrôlés ensemble).
+- Une étape ajoutée à `ci.yml` avec une condition du tri doit être ajoutée aux `controles` de
+  `ci/deja_controle.py` : `test_deja_controle.py` le vérifie, et essaie le script dans un vrai dépôt git avec
+  un faux `gh`.
 - `documentation.yml` : une minute. Il ne lance que les tests qui lisent la documentation. Quand un envoi
   ne touche **que** `docs/`, `README.md` ou `CLAUDE.md`, il tourne seul : ces fichiers n'entrent ni dans
   l'image ni dans l'appli, donc rien n'est publié et ni le NAS ni les tablettes ne se mettent à jour.
 - `aide/` et `contrats/` ne sont pas de la documentation au sens de la CI : ils sont livrés dans l'image et
-  dans l'appli, donc contrôle complet. Un envoi mélangé (code et documentation) aussi.
+  dans l'appli, donc `ci.yml`. Un envoi mélangé (code et documentation) aussi.
 - Les deux workflows ont des groupes séparés : un envoi de documentation n'annule jamais un contrôle
   complet en cours ou en attente. `test_ci.py` (`DocumentationSeuleTests`) garde les deux listes égales,
   refuse d'y mettre un dossier livré et vérifie que tout test qui lit la documentation est bien relancé.
@@ -3164,8 +3187,8 @@ des contrats font foi pour les cas limites résumés ici).
   10 minutes pour rien. Le script échoue tout de suite, avec un message clair, sous 15 Go libres, et refuse
   de se lancer hors de GitHub Actions.
 - L'image embarque l'APK : le job « image » attend donc aussi ces deux tâches (`needs`), et sur `main` ne
-  publie que si « android-appareil » a réussi (ou a été sautée faute d'appli) et si « appli-publiee » a
-  réussi ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,
+  publie que si « android-appareil » et « appli-publiee » ont réussi, ou si le tri a la preuve qu'ils ont déjà
+  réussi avec la même appli (§11.5) ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,
   interface et appli sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
   `serveur/exploitation/tests/test_ci.py`.
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec

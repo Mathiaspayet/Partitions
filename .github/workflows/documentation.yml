@@ -40,4 +40,4 @@ jobs:
         run: pip install -r requirements.txt
       - name: Tests qui lisent la documentation
         working-directory: serveur
-        run: python manage.py test exploitation.tests.test_ci exploitation.tests.test_docker exploitation.tests.test_guide_installation
+        run: python manage.py test exploitation.tests.test_ci exploitation.tests.test_deja_controle exploitation.tests.test_docker exploitation.tests.test_guide_installation

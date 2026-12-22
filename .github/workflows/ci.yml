@@ -10,6 +10,8 @@
 #   6. sur la branche main seulement, et seulement si les deux essais sur émulateur ont réussi :
 #      publication de l'image testée sur ghcr.io. Le Watchtower partagé du NAS l'installe ensuite tout
 #      seul (5 minutes environ).
+# Un contrôle n'est refait que si ce qu'il vérifie a changé depuis qu'il a réussi (job « tri ») : après une
+# fusion, main ne refait pas les tests que la branche vient de passer. Tout refaire : bouton « Run workflow ».
 name: CI
 
 on:
@@ -36,8 +38,35 @@ env:
 
 jobs:
   # -------------------------------------------------------------------------------------------
+  tri:
+    # Les règles, et ce qui n'est jamais sauté, sont dans ci/deja_controle.py. Si ce job échoue, aucun autre
+    # ne part et rien n'est publié.
+    name: Ce qui reste à contrôler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tests: ${{ steps.comparaison.outputs.tests }}
+      appli: ${{ steps.comparaison.outputs.appli }}
+      limite: ${{ steps.comparaison.outputs.limite }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Comparaison avec les derniers passages
+        id: comparaison
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ci/deja_controle.py
+
+  # -------------------------------------------------------------------------------------------
   tests-serveur:
+    # Toujours lancé : déjà contrôlé, il ne fait plus que les tests qui comparent la documentation au code (une
+    # minute), car une fusion peut réunir un guide et un code qui n'ont jamais été contrôlés ensemble.
     name: Tests du serveur
+    needs: tri
     runs-on: ubuntu-24.04
     env:
       PARTITIONS_JEU_ESSAI: ${{ github.workspace }}/jeu-essai
@@ -52,6 +81,7 @@ jobs:
         with:
           node-version: "22"
       - name: Tesseract et ses langues (lecture du texte des scans)
+        if: needs.tri.outputs.tests == 'oui'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra \
@@ -62,14 +92,22 @@ jobs:
         working-directory: serveur
         run: python manage.py makemigrations --check --dry-run
       - name: Tests (les tests lents de l'import tournent dans l'image, plus bas)
+        if: needs.tri.outputs.tests == 'oui'
         working-directory: serveur
         run: python manage.py test --exclude-tag lent -v 2
+      # La même commande que documentation.yml (test_deja_controle.py).
+      - name: Tests qui lisent la documentation
+        if: needs.tri.outputs.tests != 'oui'
+        working-directory: serveur
+        run: python manage.py test exploitation.tests.test_ci exploitation.tests.test_deja_controle exploitation.tests.test_docker exploitation.tests.test_guide_installation
       - name: Les rendus de référence des PDF d'essai sont à jour (contrats/pdf/rendus)
         run: python ci/generer_rendus.py --verifier
 
   # -------------------------------------------------------------------------------------------
   e2e:
     name: Interface web (Playwright)
+    needs: tri
+    if: needs.tri.outputs.tests == 'oui'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -111,7 +149,10 @@ jobs:
 
   # -------------------------------------------------------------------------------------------
   android:
+    # Toujours lancé : l'APK est construit (et, sur main, signé et contrôlé) à chaque fois. Seuls ses tests se
+    # sautent, quand un passage vert les a déjà faits sur les mêmes fichiers.
     name: Appli Android (tests et APK)
+    needs: tri
     runs-on: ubuntu-24.04
     outputs:
       apk: ${{ steps.presence.outputs.present }}
@@ -135,18 +176,20 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         if: steps.presence.outputs.gradle == 'oui'
       # Python et Django : l'essai d'intégration du noyau lance un vrai serveur (ci/serveur_de_test.sh).
+      # Même condition que l'installation qui suit : sans elle, le cache de pip à garder n'existerait pas, et
+      # setup-python ferait échouer le job.
       - uses: actions/setup-python@v5
-        if: steps.presence.outputs.gradle == 'oui'
+        if: steps.presence.outputs.gradle == 'oui' && needs.tri.outputs.tests == 'oui'
         with:
           python-version: "3.11"
           cache: pip
       - name: Bibliothèques Python (serveur de l'essai d'intégration)
-        if: steps.presence.outputs.gradle == 'oui'
+        if: steps.presence.outputs.gradle == 'oui' && needs.tri.outputs.tests == 'oui'
         run: pip install -r requirements.txt
       # Le scénario de bout en bout fait analyser une vraie partition par le worker, comme sur le NAS
       # (l'image a Tesseract) : sans lui, l'analyse ne serait pas celle du produit.
       - name: Tesseract et ses langues (worker de l'essai de bout en bout)
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.present == 'oui' && needs.tri.outputs.tests == 'oui'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra \
@@ -194,22 +237,19 @@ jobs:
           else
             echo "SIGNATURE=debug" >> "$GITHUB_ENV"
           fi
-      - name: Tests du noyau, avec l'essai d'intégration contre le vrai serveur Django
-        if: steps.presence.outputs.gradle == 'oui'
-        working-directory: android
-        run: ./gradlew --no-daemon :noyau:test -Pintegration -Ppython="$(command -v python)"
       - name: Tests de l'appli et captures Roborazzi
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.present == 'oui' && needs.tri.outputs.appli == 'oui'
         working-directory: android
-        # Variante debug seulement : les captures de référence sont celles de debug, et le noyau est
-        # déjà testé à l'étape précédente. Les tests sur émulateur sont compilés ici aussi (une erreur
-        # de compilation se voit tout de suite, sans attendre l'émulateur).
+        # Variante debug seulement : les captures de référence sont celles de debug, et le noyau a sa propre
+        # étape, plus bas. Avant les essais contre le serveur : si l'un d'eux échoue, l'appli a quand même sa
+        # preuve, et le correctif du serveur ne relance pas les émulateurs. Les tests sur émulateur sont
+        # compilés ici aussi (une erreur de compilation se voit tout de suite, sans attendre l'émulateur).
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:assembleDebugAndroidTest
       # La construction (KSP) réécrit android/app/schemas/…/<version>.json d'après le code : un schéma changé
       # sans monter la version passerait sans bruit, puis Room refuserait d'ouvrir la base des tablettes déjà
       # installées. « git status » voit aussi un N.json nouveau et pas encore versionné (architecture §12.4).
       - name: Le schéma de la base de la tablette n'a pas changé pendant la construction
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.present == 'oui' && needs.tri.outputs.appli == 'oui'
         run: |
           changes="$(git status --porcelain -- android/app/schemas)"
           if [ -n "$changes" ]; then
@@ -219,12 +259,16 @@ jobs:
             exit 1
           fi
           echo "Schéma de la base inchangé."
+      - name: Tests du noyau, avec l'essai d'intégration contre le vrai serveur Django
+        if: steps.presence.outputs.gradle == 'oui' && needs.tri.outputs.tests == 'oui'
+        working-directory: android
+        run: ./gradlew --no-daemon :noyau:test -Pintegration -Ppython="$(command -v python)"
       # Paquet integration/ : SynchroServeurReelTest (appairage, synchro dans Room) et ParcoursMusicienTest,
       # le scénario de bout en bout (import sur le site et analyse par le vrai worker, deux tablettes,
       # pédale, demi-page, annotations hors ligne, setlist, sauvegarde et restauration du NAS, garde-fou,
       # scène, révocation et ré-appairage). Ses captures vont dans app/build/captures-integration.
       - name: Essai de bout en bout de l'appli contre le vrai serveur Django et son worker
-        if: steps.presence.outputs.present == 'oui'
+        if: steps.presence.outputs.present == 'oui' && needs.tri.outputs.tests == 'oui'
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest -Pintegration -Ppython="$(command -v python)" --tests 'fr.partitions.lecteur.integration.*'
       - name: Construction de l'APK
@@ -322,8 +366,9 @@ jobs:
     # Deux fois : la plus ancienne version prise en charge (minSdk ; les liseuses en sont souvent proches) et
     # une récente. Le job entier ne réussit que si les deux réussissent ; l'une n'arrête pas l'autre.
     name: Appli Android sur émulateur (Android ${{ matrix.android }})
-    needs: android
-    if: needs.android.outputs.apk == 'oui'
+    # N'attend que le tri : il construit lui-même ce qu'il essaie.
+    needs: tri
+    if: needs.tri.outputs.appli == 'oui'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -370,9 +415,11 @@ jobs:
     name: Appli publiée sur émulateur (Android ${{ matrix.android }})
     # L'APK que les musiciens installent est la variante release, compactée par R8 ; tous les autres essais
     # portent sur la variante debug, qui ne l'est pas. Ici, on lance donc l'APK publié (mêmes règles, même
-    # compactage), avec en plus l'architecture de l'émulateur. Ce job n'en attend aucun autre : une classe
+    # compactage), avec en plus l'architecture de l'émulateur. Ce job n'attend que le tri : une classe
     # perdue au compactage se voit au plus vite. Tout échec s'explique dans le journal de la dernière étape.
     # Deux fois, comme « android-appareil » : la plus ancienne version prise en charge et une récente.
+    needs: tri
+    if: needs.tri.outputs.appli == 'oui'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -458,9 +505,10 @@ jobs:
     # (« android-appareil » : migrations Room, rendu PDF réel, pédale ; « appli-publiee » : l'APK compacté
     # par R8, parcouru comme par un musicien), d'où leur présence ici. Sur toutes les branches, elle est
     # construite et essayée dès que serveur, interface et appli sont verts, même si l'émulateur a échoué ;
-    # jamais après une annulation. Un job rouge se relance par « Re-run failed jobs ».
-    needs: [tests-serveur, e2e, android, android-appareil, appli-publiee]
-    if: ${{ !cancelled() && needs.tests-serveur.result == 'success' && needs.e2e.result == 'success' && needs.android.result == 'success' }}
+    # jamais après une annulation. Un job rouge se relance par « Re-run failed jobs ». Un job sauté ne compte
+    # comme bon que si le tri l'a dit « déjà contrôlé » (ci/deja_controle.py).
+    needs: [tri, tests-serveur, e2e, android, android-appareil, appli-publiee]
+    if: ${{ !cancelled() && needs.tri.result == 'success' && needs.tests-serveur.result == 'success' && needs.android.result == 'success' && (needs.e2e.result == 'success' || (needs.tri.outputs.tests == 'non' && needs.e2e.result == 'skipped')) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -481,6 +529,7 @@ jobs:
             --label "org.opencontainers.image.description=Partitions : bibliothèque de partitions sur le NAS" \
             -t partitions:essai .
       - name: Tests de l'import dans l'image (jeu d'essai, Tesseract de l'image)
+        if: needs.tri.outputs.tests == 'oui'
         run: |
           if [ -d jeu-essai ]; then
             docker run --rm -e CI=true -v "$PWD/jeu-essai:/jeu-essai:ro" -e PARTITIONS_JEU_ESSAI=/jeu-essai \
@@ -494,15 +543,26 @@ jobs:
       - name: Les tests sur émulateur ont réussi (sinon, pas de publication)
         if: github.ref == 'refs/heads/main'
         env:
+          LIMITE: ${{ needs.tri.outputs.limite }}
+          A_CONTROLER: ${{ needs.tri.outputs.appli }}
           RESULTAT_EMULATEUR: ${{ needs.android-appareil.result }}
           RESULTAT_APPLI_PUBLIEE: ${{ needs.appli-publiee.result }}
         run: |
+          # « Re-run failed jobs » des jours plus tard : le tri n'est pas refait, et sa preuve a pu vieillir.
+          if [ -n "$LIMITE" ] && [ "$(date +%s)" -gt "$LIMITE" ]; then
+            echo "::error::Certains contrôles n'avaient pas été refaits, et leur dernier succès date maintenant de plus de 14 jours : l'image n'est pas publiée. Cliquez sur Re-run all jobs pour tout refaire."
+            exit 1
+          fi
+          # Sautés parce qu'ils ont déjà réussi avec exactement la même appli (ci/deja_controle.py) : rien
+          # d'autre ne permet de publier sans eux.
+          if [ "$A_CONTROLER" = "non" ] && [ "$RESULTAT_EMULATEUR" = "skipped" ] && [ "$RESULTAT_APPLI_PUBLIEE" = "skipped" ]; then
+            echo "Même appli que la dernière fois, déjà essayée sur émulateur. Publication de l'image."
+            exit 0
+          fi
           echecs=""
-          # « skipped » : pas d'appli Android dans le dépôt, donc rien à essayer sur émulateur.
-          if [ "$RESULTAT_EMULATEUR" != "success" ] && [ "$RESULTAT_EMULATEUR" != "skipped" ]; then
+          if [ "$RESULTAT_EMULATEUR" != "success" ]; then
             echecs="« Appli Android sur émulateur » (${RESULTAT_EMULATEUR:-inconnu})"
           fi
-          # Ce job-là n'en attend aucun autre : il n'est jamais sauté, il doit avoir réussi.
           if [ "$RESULTAT_APPLI_PUBLIEE" != "success" ]; then
             echecs="${echecs:+$echecs et }« Appli publiée sur émulateur » (${RESULTAT_APPLI_PUBLIEE:-inconnu})"
           fi
@@ -512,10 +572,10 @@ jobs:
           fi
           echo "Tests sur émulateur : $RESULTAT_EMULATEUR ; appli publiée : $RESULTAT_APPLI_PUBLIEE. Publication de l'image."
       - name: Connexion à ghcr.io
-        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped') && needs.appli-publiee.result == 'success'
+        if: github.ref == 'refs/heads/main' && needs.tri.result == 'success' && (needs.tri.outputs.appli == 'non' || (needs.android-appareil.result == 'success' && needs.appli-publiee.result == 'success'))
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Publication de l'image testée
-        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped') && needs.appli-publiee.result == 'success'
+        if: github.ref == 'refs/heads/main' && needs.tri.result == 'success' && (needs.tri.outputs.appli == 'non' || (needs.android-appareil.result == 'success' && needs.appli-publiee.result == 'success'))
         run: |
           # ghcr.io/<propriétaire du dépôt>/partitions, en minuscules (exigé par Docker).
           IMAGE_PUBLIEE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/partitions"
@@ -532,7 +592,8 @@ jobs:
             echo "::error::L'image est bonne, mais ghcr.io a refusé 4 fois de la recevoir : rien n'est publié. Attendez une heure, puis cliquez sur Re-run failed jobs ; si cela recommence, transmettez la page à Claude."
             return 1
           }
-          for etiquette in latest ${{ github.sha }}; do
+          # « latest », la seule que suit le NAS, part en dernier : si un envoi échoue, rien n'est installé.
+          for etiquette in ${{ github.sha }} latest; do
             docker tag partitions:essai "$IMAGE_PUBLIEE:$etiquette"
             envoyer "$IMAGE_PUBLIEE:$etiquette"
           done

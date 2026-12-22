@@ -821,6 +821,10 @@ toute seule au redémarrage, rien ne se perd. Les tablettes téléchargent la no
 Android à leur synchronisation suivante et l'annoncent par un bandeau discret dans l'écran
 Bibliothèque, jamais en mode scène.
 
+GitHub ne refait que les tests dont les fichiers ont changé : une fusion déjà testée est publiée en une
+dizaine de minutes, au lieu de quarante. Pour tout refaire quand même : onglet **Actions**, **CI**, puis
+**Run workflow**.
+
 Quand seule la documentation change (ce guide, par exemple), GitHub ne fait qu'un contrôle d'une minute
 et ne publie rien : ni le NAS ni les tablettes ne se mettent à jour, puisque l'appli est la même.
 
