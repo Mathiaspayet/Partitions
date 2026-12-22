@@ -235,17 +235,11 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/apk"
           cp "$apk" "$GITHUB_WORKSPACE/apk/partitions.apk"
       # L'APK publié est compacté par R8, qui retire ou renomme ce qu'il croit inutile ; tous les tests tournent
-      # en debug et ne le voient pas. On relit donc l'APK lui-même (quelques secondes). Hors main, il est construit
-      # pour ce seul contrôle, sans la clé de publication, et jamais livré : le problème se voit avant la fusion.
+      # en debug et ne le voient pas. On relit donc l'APK livré lui-même (quelques secondes). Hors main, l'APK
+      # livré est celui de debug : le job « appli-publiee » fait ce contrôle, sur l'APK compacté qu'il lance.
       - name: Contrôle de l'APK publié (ce que R8 aurait pu retirer)
-        if: steps.presence.outputs.present == 'oui'
-        run: |
-          apk=apk/partitions.apk
-          if [ "$SIGNATURE" != "publication" ]; then
-            (cd android && env -u ANDROID_KEYSTORE_FICHIER ./gradlew --no-daemon :app:assembleRelease)
-            apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
-          fi
-          python3 ci/controler_apk.py "$apk" android/app/build/outputs/mapping/release/mapping.txt .
+        if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
+        run: python3 ci/controler_apk.py apk/partitions.apk android/app/build/outputs/mapping/release/mapping.txt .
       - name: Contrôle du certificat de signature
         if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
         run: |
@@ -400,17 +394,23 @@ jobs:
             echo "::error::L'APK essayé est débogable : ce n'est pas la variante publiée."
             exit 1
           fi
+      # Le même contrôle que pour l'APK livré, sur toutes les branches et avant l'émulateur : une classe, un
+      # fichier ou une bibliothèque perdus au compactage sont nommés tout de suite.
+      - name: Contrôle de l'APK publié (ce que R8 aurait pu retirer)
+        run: python3 ci/controler_apk.py android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/mapping/release/mapping.txt .
       - name: Accélération matérielle (KVM)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      # Le même émulateur que le job « Appli Android sur émulateur ».
+      # Le même émulateur que le job « Appli Android sur émulateur », avec en plus une caméra frontale simulée,
+      # pour le geste de la tête (les autres options sont celles de l'action, qu'il faut redire).
       - name: L'appli publiée, parcourue comme par un musicien
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated
           script: python ci/essai_appli_publiee.py --apk android/app/build/outputs/apk/release/app-release.apk --mapping android/app/build/outputs/mapping/release/mapping.txt
 
   # -------------------------------------------------------------------------------------------
