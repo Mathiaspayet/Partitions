@@ -13,10 +13,16 @@ Il est lancé par serveur/exploitation/tests/test_essai_appli_publiee.py. Son é
 est dans le dossier $FAUX_ADB ; « pannes », dans cet état, fait échouer ce qu'on veut :
   dump_illisible: N      un `uiautomator dump` sur N échoue (« could not get idle state »)
   toucher_perdu: [...]   le premier toucher sur chacun de ces textes est perdu
-  plantage: écran        l'appli plante en ouvrant cet écran
+  decalage: écran        un bandeau pousse cet écran vers le bas juste après la lecture qui précède le toucher
+  chargement: N          la bibliothèque affiche « Chargement… » pendant N lectures quand on y revient
+  fenetre_erreur: écran  « System UI isn't responding » couvre cet écran, jusqu'à « Wait »
+  plantage: écran        l'appli plante en ouvrant cet écran (« visages » : le lecteur, geste de la tête activé)
   exception_avalee: écran                 une exception écrite dans logcat, sans plantage
   message_liaison: texte                  la liaison au NAS échoue avec ce message
-  page_vide, camera_muette, qr_muet: vrai la page reste blanche, la caméra ou le lecteur de QR ne part pas
+  page_vide, camera_muette, frontale_muette, qr_muet: vrai   la page reste blanche, une caméra ou le
+                                          lecteur de QR codes ne part pas
+  cameras: N                              nombre d'appareils photo d'Android (deux par défaut)
+  pidof_muet: N                           un « pidof » sur N ne rend rien (adb trop lent)
   tablette: vrai                          ce n'est pas un émulateur
 Une commande qu'il ne connaît pas échoue et est notée dans l'état : le test le voit.
 """
@@ -28,6 +34,7 @@ import re
 import struct
 import sys
 import time
+import urllib.error
 import urllib.request
 import uuid
 from datetime import datetime, timezone
@@ -62,7 +69,8 @@ class Tablette:
             "pile": [], "au_premier_plan": False, "pid": None, "installee": False, "lancee": 0, "echelle": 1,
             "nas": None, "jeton": None, "termine": False, "pedale": {}, "oeuvres": [], "setlists": {}, "defilement": 0,
             "rubrique": "accueil", "camera": False, "traits": 0, "dumps": 0, "inconnues": [], "pannes": {}, "perdus": [],
-            "lecture": None, "camera_permise": False, "retour_lecteur": {},
+            "lecture": None, "camera_permise": False, "retour_lecteur": {}, "tete": False, "lectures": {},
+            "chargement": 0, "fenetre": False, "pidof": 0,
         }
         if self.fichier.is_file():
             self.e.update(json.loads(self.fichier.read_text("utf-8")))
@@ -135,6 +143,8 @@ class Tablette:
 
     def envoyer(self) -> None:
         """Les traits en attente : une annotation chacun."""
+        if not self.e["traits"]:
+            return
         maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         partie = self.e["lecture"]["morceaux"][0]["uuid"]
         points = [[0.3, 0.6, 1.0], [0.7, 0.7, 1.0]]
@@ -149,9 +159,21 @@ class Tablette:
             }
             for _ in range(self.e["traits"])
         ]
-        if changements:
-            self.api("POST", "/api/v1/synchro", {"horloge_envoi": maintenant, "changements": changements})
-            self.e["traits"] = 0
+        self.api("POST", "/api/v1/synchro", {"horloge_envoi": maintenant, "changements": changements})
+        self.e["traits"] = 0
+
+    def synchroniser(self) -> None:
+        """Une synchro de la vraie appli : les traits, puis le journal, puis « une version plus récente ? »."""
+        try:
+            self.envoyer()
+            maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            self.api("POST", "/api/v1/journal", {"evenements": [{"quand": maintenant, "niveau": "info", "message": "Synchro terminée"}]})
+            self.api("GET", "/api/v1/application")
+        except urllib.error.HTTPError as e:
+            if e.code != 404:  # pas d'APK à proposer sur ce serveur
+                raise
+        except OSError:
+            pass  # NAS éteint : tout reste en attente
 
     def nas_repond(self) -> bool:
         try:
@@ -164,7 +186,10 @@ class Tablette:
 
     def elements(self) -> list[tuple]:
         ecran = self.e["pile"][-1]
-        return getattr(self, "ecran_" + ecran.partition(":")[0])(ecran.partition(":")[2])
+        elements = getattr(self, "ecran_" + ecran.partition(":")[0])(ecran.partition(":")[2])
+        # Lu une fois pour savoir qu'il est là, une fois pour y trouver le bouton ; puis le bandeau arrive.
+        decale = self.panne("decalage") == ecran and self.e["lectures"].get(ecran, 0) >= 2
+        return [("Estimation de la taille…",), *elements] if decale else elements
 
     def ecran_bienvenue(self, _):
         return [(t("premierlancement_bienvenue_titre"),), (t("premierlancement_commencer"), "aller:liaison")]
@@ -219,6 +244,8 @@ class Tablette:
         return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
 
     def ecran_bibliotheque(self, _):
+        if self.e["chargement"]:
+            return [(t("bibliotheque_titre"),), ("Chargement…",)]
         etat = t("bibliotheque_synchronisee", "à l'instant")
         tete = [(t("bibliotheque_titre"),), (f"{self.e['nom']} · {etat}",)]
         if self.e.get("nas_absent"):
@@ -247,9 +274,11 @@ class Tablette:
                 (t("annotations_aide_stylo"),),
             ]
         # Comme la vraie appli : la barre couvre le repère, qu'Android ne donne alors plus.
+        pastille = [(t("tournepage_camera_active"),)] if self.visages() and not self.panne("frontale_muette") else []
         if lecture["barre"]:
-            return [(t("lecture_fermer"), "fermer_lecteur", {"description": True}), (morceau["titre"],), (t("lecture_annoter"), "annoter")]
-        return [(repere,)]
+            barre = [(t("lecture_fermer"), "fermer_lecteur", {"description": True}), (morceau["titre"],), (t("lecture_annoter"), "annoter")]
+            return barre + pastille
+        return [(repere,), *pastille]
 
     def ecran_setlists(self, _):
         return [(t("setlists_titre"),), (t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"])]
@@ -265,6 +294,11 @@ class Tablette:
     def ecran_rubrique(self, nom):
         if nom == "À propos":
             return [(nom,), ("Partitions",), ("Version essai (7)",)]
+        if nom == "Tourne-page":
+            # Le geste de la tête est tout en bas de la rubrique.
+            autres = [(f"Autre réglage {i}", "rien", {"defile": True}) for i in range(14)]
+            tete = (t("tournepage_tete_reglage"), "tete", {"defile": True, "coche": self.e["tete"]})
+            return [(nom,), (t("tournepage_pedale_titre"),), *autres, tete]
         return [(nom,), ("Relier à nouveau au NAS", "ouvrir:appairage")]
 
     def ecran_aide(self, _):
@@ -294,9 +328,18 @@ class Tablette:
     def hauteur(self) -> int:
         return HAUTEUR * self.e["echelle"]
 
+    def bouton_d_erreur(self) -> tuple[int, int, int, int]:
+        return self.largeur // 4, self.hauteur // 2, self.largeur * 3 // 4, self.hauteur // 2 + LIGNE
+
     def xml(self) -> str:
         ecran = f"[0,0][{self.largeur},{self.hauteur}]"
-        if not self.e["au_premier_plan"]:
+        if self.e["fenetre"]:
+            x0, y0, x1, y1 = self.bouton_d_erreur()
+            noeuds = (
+                f'<node text="System UI isn\'t responding" resource-id="android:id/alertTitle" package="android" bounds="{ecran}"/>'
+                f'<node text="Wait" resource-id="android:id/aerr_wait" package="android" enabled="true" bounds="[{x0},{y0}][{x1},{y1}]"/>'
+            )
+        elif not self.e["au_premier_plan"]:
             noeuds = f'<node text="Phone" content-desc="Phone" package="com.android.launcher3" enabled="true" bounds="{ecran}"/>'
         else:
             noeuds = f'<node text="" content-desc="" package="{PAQUET}" enabled="true" scrollable="true" bounds="{ecran}">'
@@ -307,8 +350,11 @@ class Tablette:
                 contenu = f'<node {champ}={quoteattr(texte)} package="{PAQUET}" enabled="true" bounds="{bornes}"/>'
                 if reste:
                     # Comme Compose : le bouton est un élément sans texte, grisé ou non, qui contient son texte.
-                    actif = str(options.get("actif", True)).lower()
-                    contenu = f'<node text="" package="{PAQUET}" clickable="true" enabled="{actif}" bounds="{bornes}">{contenu}</node>'
+                    actif, coche = (str(options.get(nom, defaut)).lower() for nom, defaut in (("actif", True), ("coche", False)))
+                    contenu = (
+                        f'<node text="" package="{PAQUET}" clickable="true" enabled="{actif}" checked="{coche}" bounds="{bornes}">'
+                        f"{contenu}</node>"
+                    )
                 noeuds += contenu
             noeuds += "</node>"
         return f"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy rotation=\"0\">{noeuds}</hierarchy>"
@@ -328,6 +374,10 @@ class Tablette:
     # --- Ce que fait la personne ---
 
     def toucher(self, x: int, y: int) -> None:
+        if self.e["fenetre"]:
+            x0, y0, x1, y1 = self.bouton_d_erreur()
+            self.e["fenetre"] = not (x0 <= x < x1 and y0 <= y < y1)
+            return
         if not self.e["au_premier_plan"]:
             return
         for (texte, *reste), (x0, y0, x1, y1) in self.places():
@@ -350,7 +400,7 @@ class Tablette:
         if self.e["pile"][-1] == "lecteur":
             self.e["traits"] += int(self.e["lecture"]["annote"])
         else:
-            self.e["defilement"] = max(0, min(len(self.e["oeuvres"]), self.e["defilement"] + (3 if y0 > y1 else -3)))
+            self.e["defilement"] = max(0, min(20, self.e["defilement"] + (3 if y0 > y1 else -3)))
 
     def touche(self, code: int) -> None:
         if code == 3:
@@ -364,7 +414,9 @@ class Tablette:
         elif code == 4 and ecran == "lecteur":
             self.agir("fermer_lecteur")
         elif code == 4 and len(self.e["pile"]) > 1:
-            self.e["pile"].pop()
+            self.revenir()
+        elif code == 4:
+            self.e["au_premier_plan"] = False  # « retour » depuis la bibliothèque : on sort de l'appli
         elif ecran == "lecteur" and str(code) in self.e["pedale"]:
             self.tourner(self.e["pedale"][str(code)])
 
@@ -384,6 +436,20 @@ class Tablette:
         self.e["lecture"] = {"morceaux": morceaux, "morceau": 0, "page": page, "barre": True, "annote": False, "setlist": setlist}
         self.montrer("lecteur")
 
+    def revenir(self) -> None:
+        self.e["pile"].pop()
+        if self.e["pile"][-1] == "bibliotheque":
+            self.e["chargement"] = self.panne("chargement") or 0
+
+    def visages(self) -> bool:
+        """La caméra frontale regarde le visage : dans le lecteur, si le réglage est activé."""
+        return self.e["tete"] and self.e["camera_permise"]
+
+    def charger(self, nom: str) -> None:
+        """Une bibliothèque native de l'appli : Android le note (libnativeloader)."""
+        base = f"/data/app/~~x==/{PAQUET}-y==/base.apk!"
+        self.noter(f"Load {base}/lib/x86_64/{nom} using ns clns-4 from class loader (caller={base}classes2.dex): ok", "nativeloader", "D")
+
     def montrer(self, ecran: str, remplacer: bool = False) -> None:
         if remplacer:
             self.e["pile"].pop()
@@ -391,7 +457,11 @@ class Tablette:
         self.e["defilement"] = 0
         if self.panne("exception_avalee") == ecran:
             self.noter("Écran incomplet\nv25: Serializer for class 'RouteSetlist' is not found.\n\tat h55.a(SourceFile:12)", "System.err", "W")
-        if self.panne("plantage") == ecran:
+        self.e["fenetre"] = self.panne("fenetre_erreur") == ecran
+        visages = ecran == "lecteur" and self.visages()
+        if visages:
+            self.charger("libface_detector_v2_jni.so")
+        if self.panne("plantage") == ecran or (visages and self.panne("plantage") == "visages"):
             self.noter(
                 f"FATAL EXCEPTION: main\nProcess: {PAQUET}, PID: {self.e['pid']}\n"
                 "java.lang.NoSuchMethodError: No virtual method a()V in class Lh55;\n\tat h55.a(SourceFile:12)"
@@ -404,7 +474,7 @@ class Tablette:
             self.montrer(reste, remplacer=verbe == "aller")
         elif verbe == "relier":
             if self.relier(self.e["lien"]) and self.e["pile"][-1] == "appairage":
-                self.e["pile"].pop()
+                self.revenir()
         elif verbe == "premiere_synchro":
             self.tirer()
             self.montrer("synchro_finie", remplacer=True)
@@ -418,20 +488,23 @@ class Tablette:
             self.lire(self.e["setlists"][reste], setlist=True)
         elif verbe == "annoter":
             self.e["lecture"].update(annote=True, barre=False)
+            self.charger("libink.so")
         elif verbe == "fin_annotation":
             self.e["lecture"]["annote"] = False
         elif verbe == "fermer_lecteur":
             lecture = self.e["lecture"]
             self.e["retour_lecteur"][lecture["morceaux"][0]["titre"]] = lecture["page"]
             if self.e["traits"]:
-                self.envoyer()
-            self.e["pile"].pop()
+                self.synchroniser()
+            self.revenir()
         elif verbe == "camera":
             self.e["camera"] = not self.e["camera"]
             if self.e["camera"] and self.e["camera_permise"]:
-                charges = ["libink.so"] + ([] if self.panne("qr_muet") else ["libbarhopper_v3.so"])
-                for nom in charges:
-                    self.noter(f"Load /data/app/~~x==/{PAQUET}-y==/base.apk!/lib/x86_64/{nom} using ns clns-4: ok", "nativeloader", "D")
+                self.charger("libsurface_util_jni.so")
+                if not self.panne("qr_muet"):
+                    self.charger("libbarhopper_v3.so")
+        elif verbe == "tete":
+            self.e["tete"] = not self.e["tete"]
 
     def lancer(self) -> None:
         if self.e["pid"] is None:
@@ -441,7 +514,10 @@ class Tablette:
             self.noter("java.lang.ClassNotFoundException: android.os.ServiceAbsent", "System.err", "W")
             self.e["pile"] = ["bibliotheque" if self.e["termine"] else "bienvenue"]
             self.e["rubrique"] = "accueil"
+            self.e["fenetre"] = self.panne("fenetre_erreur") == self.e["pile"][0]
             self.e["nas_absent"] = self.e["termine"] and not self.nas_repond()
+        if not self.e["au_premier_plan"] and self.e["termine"]:
+            self.synchroniser()
         self.e["au_premier_plan"] = True
 
     # --- Les commandes ---
@@ -449,17 +525,23 @@ class Tablette:
     def coquille(self, commande: str) -> str:
         """Une commande `adb shell` ; chaîne vide si elle n'affiche rien, KeyError si elle est inconnue."""
         reponses = {
-            "getprop ro.boot.qemu; getprop ro.kernel.qemu": "\n\n" if self.panne("tablette") else "1\n\n",
+            "getprop ro.boot.qemu; getprop ro.kernel.qemu; getprop ro.hardware": "\n\nqcom\n" if self.panne("tablette") else "1\n\nranchu\n",
+            "getprop dalvik.vm.heapgrowthlimit; getprop dalvik.vm.heapsize; grep MemTotal /proc/meminfo": "192m\n512m\nMemTotal: 2030856 kB\n",
             "wm size": f"Physical size: {LARGEUR}x{HAUTEUR}\n",
             f"pm list packages {PAQUET}": f"package:{PAQUET}\n" if self.e["installee"] else "",
             f"dumpsys package {PAQUET}": "  primaryCpuAbi=x86_64\n  versionCode=7 minSdk=28 targetSdk=36\n  versionName=essai\n"
             "  pkgFlags=[ HAS_CODE ALLOW_CLEAR_USER_DATA ]\n",
-            f"pidof {PAQUET}": f"{self.e['pid']}\n" if self.e["pid"] else "",
+            f"pidof {PAQUET}; echo fin": f"{self.e['pid'] or ''}\nfin\n",
             "pm has-feature android.hardware.camera.any": "true\n",
+            "pm has-feature android.hardware.camera.front": "true\n",
             "dumpsys media.camera": self.etat_camera(),
             f"dumpsys activity exit-info {PAQUET}": "  reason=4 (APP CRASH(EXCEPTION))\n",
         }
         if commande in reponses:
+            if commande.startswith("pidof "):
+                self.e["pidof"] += 1
+                if (n := self.panne("pidof_muet")) and self.e["pidof"] % n == 0:
+                    return ""
             return reponses[commande]
         if m := re.fullmatch(r"input tap (\d+) (\d+)", commande):
             self.toucher(int(m.group(1)), int(m.group(2)))
@@ -471,7 +553,11 @@ class Tablette:
             self.e["dumps"] += 1
             if (n := self.panne("dump_illisible")) and self.e["dumps"] % n == 0:
                 return "ERROR: could not get idle state.\n"
-            return "UI hierchary dumped to: /data/local/tmp/ecran-essai.xml\n" + self.xml()
+            xml = self.xml()
+            if self.e["pile"]:
+                self.e["lectures"][self.e["pile"][-1]] = self.e["lectures"].get(self.e["pile"][-1], 0) + 1
+            self.e["chargement"] = max(0, self.e["chargement"] - 1)
+            return "UI hierchary dumped to: /data/local/tmp/ecran-essai.xml\n" + xml
         elif m := re.fullmatch(r"wm size (\d+)x\d+; wm density \d+", commande):
             self.e["echelle"] = int(m.group(1)) // LARGEUR
         elif commande.startswith("am start -a android.intent.action.MAIN "):
@@ -491,9 +577,11 @@ class Tablette:
         return ""
 
     def etat_camera(self) -> str:
-        if not (self.e["camera"] and self.e["camera_permise"]) or self.panne("camera_muette"):
-            return "== Camera service events log (most recent at top): ==\n"
-        return f"  12-22 10:00:00 : CONNECT device 0 client for package {PAQUET} (PID {self.e['pid']})\n"
+        cameras = 2 if self.panne("cameras") is None else self.panne("cameras")
+        debut = f"\n== Service global info: ==\n\nNumber of camera devices: {cameras}\n"
+        if not (self.e["camera"] and self.e["camera_permise"]) or self.panne("camera_muette") or not cameras:
+            return debut + "\n== Camera service events log (most recent at top): ==\n"
+        return debut + f"  12-22 10:00:00 : CONNECT device 0 client for package {PAQUET} (PID {self.e['pid']})\n"
 
 
 def main(arguments: list[str]) -> int:
