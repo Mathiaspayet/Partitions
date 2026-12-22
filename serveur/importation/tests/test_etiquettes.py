@@ -75,6 +75,19 @@ class ConfianceTests(TestCase):
         for texte in ("Saxophone baryton Mi♭", "E♭ Baritone Sax", "Clarinette basse en Si♭"):
             self.assertEqual(lire_etiquette(texte)["confiance"], 1.0, texte)
 
+    def test_tonalite_fixe_des_saxophones(self):
+        # Un saxophone baryton est toujours en Mi♭ : ne pas l'écrire ne laisse pas de doute. Une
+        # clarinette sans tonalité peut être en Si♭, en La ou en Mi♭.
+        self.assertGreaterEqual(lire_etiquette("Saxophone baryton")["confiance"], 0.9)
+        self.assertGreaterEqual(lire_etiquette("Sax ténor 1")["confiance"], 0.9)
+        self.assertLess(lire_etiquette("Clarinette 1")["confiance"], 0.9)
+        self.assertFalse(lire_etiquette("Saxophone baryton")["tonalite_ecrite"])
+        self.assertTrue(lire_etiquette("Clarinette en La")["tonalite_ecrite"])
+
+    def test_nom_reconnu_a_une_lettre_pres(self):
+        self.assertTrue(lire_etiquette("Clarinctte 1")["approche"])
+        self.assertFalse(lire_etiquette("Clarinette 1")["approche"])
+
     def test_reste_vide_quand_tout_est_explique(self):
         self.assertEqual(lire_etiquette("1st B♭ Clarinet")["reste"], "")
 

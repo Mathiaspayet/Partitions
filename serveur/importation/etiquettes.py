@@ -364,6 +364,15 @@ def _tessiture(jeton):
     return TESSITURES_SAXOPHONE[proche[0]] if proche else None
 
 
+def _tonalite_fixe(nom):
+    """
+    Un saxophone nommé avec sa tessiture n'existe que dans une tonalité (alto et baryton en Mi♭, soprano
+    et ténor en Si♭) : ne pas l'écrire ne laisse aucun doute, au contraire d'une clarinette ou d'un cor.
+    """
+    mots = normaliser(nom).split()
+    return len(mots) == 2 and mots[0] == "saxophone"
+
+
 def _reunir_saxophones(jetons, dictionnaire):
     """
     Un mot de la famille sax et un mot de tessiture côte à côte, dans un ordre ou dans l'autre, ou
@@ -502,7 +511,8 @@ def lire_etiquette(texte):
     """
     Lit une étiquette d'instrument. Renvoie None si aucun instrument n'est reconnu, sinon
     {"instrument": nom de l'Instrument, "transposition", "pupitre", "cle", "confiance" (0 à 1),
-    "reste": jetons non expliqués}.
+    "reste": jetons non expliqués, "approche": vrai si le nom a été reconnu à une lettre près ou décollé,
+    "tonalite_ecrite": vrai si la transposition est écrite}.
     """
     jetons = jetons_etiquette(texte)
     if not jetons:
@@ -589,7 +599,9 @@ def lire_etiquette(texte):
         confiance *= 0.7
     if cuivre_en_sib_suppose:
         confiance *= 0.9
-    if not explicite and description["transposition_defaut"] not in ("", "ut"):
+    if not explicite and _tonalite_fixe(nom):
+        confiance *= 0.95
+    elif not explicite and description["transposition_defaut"] not in ("", "ut"):
         # Instrument transpositeur sans transposition écrite : la valeur par défaut est une supposition.
         confiance *= 0.8
     elif not explicite and not cuivre_en_sib_suppose:
@@ -609,6 +621,8 @@ def lire_etiquette(texte):
         "cle": cle,
         "confiance": round(max(0.0, min(1.0, confiance)), 3),
         "reste": " ".join(reste),
+        "approche": bool(approche or decolle),
+        "tonalite_ecrite": explicite,
     }
 
 
