@@ -43,6 +43,12 @@ object TypesObjet {
     /** Ce qu'une tablette peut créer (§6.4.1) : seulement les siens, sauf les setlists (toutes). */
     val CREES_PAR_TABLETTE = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE, SETLIST)
 
+    /**
+     * Ce qu'une tablette rend au NAS pour un AUTRE compte après une restauration de la base (§6.4.1,
+     * exception de la restitution ; §12.3 règle 8 c) : les objets d'une personne, jamais une setlist.
+     */
+    val RESTITUABLES = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE)
+
     /** Ce qu'une tablette peut écrire : les types qu'elle crée, plus trois champs des parties. */
     val ECRITS_PAR_TABLETTE = CREES_PAR_TABLETTE + PARTIE
 
@@ -94,11 +100,15 @@ data class Changement(
     val base: JsonObject? = null,
 )
 
-/** Corps de POST /api/v1/synchro (§6.4). */
+/**
+ * Corps de POST /api/v1/synchro (§6.4). `restitution` (écrit seulement s'il est vrai) : l'envoi rend au NAS,
+ * après une restauration de la base, des objets d'un autre compte dont la tablette a la seule copie (§6.5).
+ */
 @Serializable
 data class RequeteEnvoi(
     @SerialName("horloge_envoi") val horlogeEnvoi: String?,
     val changements: List<Changement>,
+    val restitution: Boolean = false,
 )
 
 /** Statuts d'un changement envoyé (§6.4). */

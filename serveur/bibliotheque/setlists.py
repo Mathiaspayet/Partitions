@@ -379,11 +379,16 @@ def nom_source(*, appareil=None, via=None, par=None):
         return appareil.nom
     if via == Historique.Via.CLAUDE:
         return "Claude"
-    nom = ""
-    if par is not None:
-        profil = getattr(par, "profil", None)
-        nom = (getattr(profil, "nom_affiche", "") or par.get_username() or "").strip()
+    nom = nom_du_compte(par)
     return f"{nom}, site web" if nom else "site web"
+
+
+def nom_du_compte(compte):
+    """Le nom affiché d'un compte (son Profil), ou son identifiant ; « » sans compte."""
+    if compte is None:
+        return ""
+    profil = getattr(compte, "profil", None)
+    return (getattr(profil, "nom_affiche", "") or compte.get_username() or "").strip()
 
 
 def auteur_version(setlist):

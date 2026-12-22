@@ -271,6 +271,8 @@ def _envoi(request):
             appareil=request.appareil,
             via="tablette",
             horloge_envoi=corps.get("horloge_envoi"),
+            # Marque d'une restitution après une restauration de la base (§6.4, §6.5) : true exactement.
+            restitution=corps.get("restitution") is True,
         )
     except echanges.RequeteTropGrosse as erreur:
         return reponse_erreur("requete_trop_grosse", cause=str(erreur))

@@ -403,4 +403,57 @@ class ServeurReelTest {
             assertTrue("aucun rejet : ${t.depot.rejets()}", t.depot.rejets().isEmpty())
         }
     }
+
+    /**
+     * Constat SC-01 (règle d'or n° 5, §12.3 règle 8 c, §6.5) : Camille annote sur le lecteur web après la
+     * sauvegarde ; seule la tablette de Sacha a tiré l'annotation ; le NAS est restauré. La tablette de Sacha
+     * ne la retire pas et la rend au vrai serveur (envoi marqué « restitution »), qui l'accepte pour Camille
+     * et le trace.
+     */
+    @Test
+    fun `restauration, la tablette de l'autre compte rend l'annotation dont elle a la seule copie`() {
+        val code = "MNPQ-RSTV"
+        python(
+            "from datetime import timedelta; from django.contrib.auth import get_user_model; from django.utils import timezone; " +
+                "from bibliotheque import appairage; from synchro.models import CodeAppairage; " +
+                "CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')), " +
+                "utilisateur=get_user_model().objects.get(username='sacha'), expire_le=timezone.now() + timedelta(hours=1))",
+        )
+        val s = Tablette("S")
+        s.appairer(code)
+        assertEquals(IssueSynchro.TERMINEE, s.synchroniser().issue)
+        val partie = s.depot.lignes().first { it.type == TypesObjet.PARTIE && !it.supprime }.uuid
+        val sauvegarde = python("from exploitation import sauvegardes; print(sauvegardes.sauvegarder(raison='essai')['fichier'])").lines().last()
+
+        val x = UUID.randomUUID().toString()
+        val statut = python(
+            "import uuid; from django.contrib.auth import get_user_model; from bibliotheque import echanges; " +
+                "camille = get_user_model().objects.get(username='camille'); " +
+                "r = echanges.appliquer_changements([{'type': 'annotation', 'uuid': '$x', 'id_changement': str(uuid.uuid4()), " +
+                "'supprime': False, 'base_revision': None, 'modifie_le': None, 'age_ms': None, 'donnees': {'utilisateur': " +
+                "str(camille.profil.uuid), 'partie': '$partie', 'page': 0, 'type': 'texte', 'donnees': {'texte': 'rit.'}}}], " +
+                "utilisateur=camille, appareil=None, via='web', horloge_envoi=None); print(r['resultats'][0]['statut'])",
+        ).lines().last()
+        assertEquals("applique", statut)
+        assertEquals(IssueSynchro.TERMINEE, s.synchroniser().issue)
+        val camille = s.depot.ligne(x)?.auteur
+        assertNotNull("la tablette de Sacha a tiré l'annotation de Camille", camille)
+        assertTrue(camille != s.profil)
+
+        python("from exploitation import sauvegardes; sauvegardes.restaurer('$sauvegarde', sortie=lambda *a: None)")
+        assertEquals("perdue par la restauration", "0", python("from bibliotheque.models import Annotation; print(Annotation.objects.filter(uuid='$x').count())").lines().last())
+
+        val bilan = s.synchroniser()
+        assertEquals(bilan.message, IssueSynchro.TERMINEE, bilan.issue)
+        assertEquals("jamais retirée de la tablette", camille, s.depot.ligne(x)?.auteur)
+        assertTrue("aucun rejet : ${s.depot.rejets()}", s.depot.rejets().isEmpty())
+        val nas = python(
+            "import json; from bibliotheque.models import Annotation, Historique; a = Annotation.objects.get(uuid='$x'); " +
+                "h = Historique.objects.get(action='creer', objet_uuid='$x'); " +
+                "print(json.dumps([a.utilisateur.username, a.supprime, a.donnees.get('texte'), h.details.get('restitution'), " +
+                "h.details.get('restituee_par'), h.utilisateur.username]))",
+        ).lines().last()
+        assertEquals("[\"camille\", false, \"rit.\", true, \"Tablette S\", \"sacha\"]", nas)
+        assertEquals("la synchro suivante n'envoie plus rien", 0, s.synchroniser().resultats.size)
+    }
 }

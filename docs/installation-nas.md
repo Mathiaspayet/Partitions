@@ -612,7 +612,10 @@ vide.
    **OK** (sans l'exécuter).
 
 Les tablettes n'ont rien à faire : à leur synchronisation suivante, elles renvoient d'elles-mêmes ce
-que la sauvegarde n'avait pas encore (annotations, changements de la veille), sans rien effacer.
+que la sauvegarde n'avait pas encore (annotations, changements de la veille), sans rien effacer. Une
+tablette rend aussi les annotations de l'autre compte qu'elle était seule à avoir (par exemple une
+annotation faite sur le lecteur web après la sauvegarde) : elles reviennent au nom de leur auteur, et
+l'**Historique** le note.
 
 Si les conteneurs ont démarré avant la restauration (étape 3 faite avec ` && docker compose up -d`,
 ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base est vide alors que des

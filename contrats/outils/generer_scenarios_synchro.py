@@ -1006,6 +1006,63 @@ def t(nom, action, **autres):
     return {"tablette": nom, "action": action, **autres}
 
 
+def restauration_annotation_web_de_l_autre_compte(*, verifier_explicite=True, tiree_par_son_auteur=False):
+    """
+    Camille annote sur le lecteur web après la sauvegarde du matin ; la tablette de Sacha (qui reçoit les
+    parties et les annotations de Camille) la tire ; puis le NAS est restauré. Variante « tirée par son
+    auteur » (témoin) : la tablette de Camille l'a tirée aussi et se synchronise la première après la
+    restauration. Sans verifier_explicite, seul le contrôle final « aucune annotation perdue » des bancs
+    peut voir une perte.
+    """
+    x = A(30)
+    a_x = {"uuid": x, "donnees": {"utilisateur": P_CAMILLE, "donnees": {"texte": "rit."}}}
+    etapes = [
+        t("A", "synchroniser"), t("S", "synchroniser"),
+        {"action": "sauvegarder"},
+        {"action": "avancer", "secondes": 3600},
+        envoyer([changement("annotation", x, ID(30), ann_donnees(type_="texte", texte="rit."), age_ms=None)],
+                compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(x, "applique")]}),
+        t("S", "synchroniser"),
+        t("S", "verifier", objets=[{"uuid": x, "en_attente": False}], en_attente=0),
+    ]
+    if tiree_par_son_auteur:
+        etapes.append(t("A", "synchroniser"))
+    etapes += [{"action": "restaurer_sauvegarde"}, {"action": "avancer", "secondes": 600}]
+    for nom in ("A", "S") if tiree_par_son_auteur else ("S", "A"):
+        etapes.append(t(nom, "synchroniser"))
+        if verifier_explicite:
+            etapes.append(t(nom, "verifier", objets=[a_x], en_attente=0, rejets=0))
+    etapes.append(t("S" if tiree_par_son_auteur else "A", "synchroniser"))
+    final = None
+    if verifier_explicite:
+        final = {"objets": [{"type": "annotation", "supprime": False, **a_x}],
+                 "historique": [{"action": "rejet", "nombre": 0}],
+                 "tablettes": {"A": {"objets": [a_x], "en_attente": 0}, "S": {"objets": [a_x], "en_attente": 0}}}
+        if not tiree_par_son_auteur:
+            final["historique"].append({"action": "creer", "objet_uuid": x, "nombre": 1, "details_contient": "Tablette de Sacha"})
+    if tiree_par_son_auteur:
+        nom = "restauration_annotation_web_deja_tiree_par_son_auteur"
+        description = (
+            "Témoin : Camille annote sur le lecteur web après la sauvegarde du matin, et sa tablette comme celle "
+            "de Sacha tirent l'annotation. Le NAS est restauré ; la tablette de Camille se synchronise la "
+            "première et la renvoie comme création ; la tablette de Sacha la retrouve sur le NAS.")
+    else:
+        nom = "restauration_annotation_web_de_l_autre_compte"
+        description = (
+            "Camille annote sur le lecteur web (iPad) après la sauvegarde du matin ; seule la tablette de Sacha "
+            "l'a tirée. Le NAS est restauré : la tablette de Sacha ne retire jamais l'annotation de Camille (elle "
+            "en a la seule copie) et la restitue au NAS, qui l'accepte pour Camille (uuid inconnu, marque de "
+            "restitution) et le trace ; la tablette de Camille la reçoit. Règle d'or n° 5.")
+    if not verifier_explicite:
+        nom += "_sans_verification"
+    return scenario(
+        nom, description, ["§12.3 règle 8 c", "§6.4.1", "§6.5", "règle d'or n° 5", "recette n° 11"],
+        etat(tablettes=[{"nom": "A", "appareil": TAB, "compte": "camille"},
+                        {"nom": "S", "appareil": TAB_S, "compte": "sacha"}]),
+        etapes, final,
+    )
+
+
 TABLETTES = [
     scenario(
         "deux_appareils_annotent_la_meme_page_hors_ligne",
@@ -1554,6 +1611,38 @@ TABLETTES = [
                     compte="sacha", appareil=TAB_S,
                     attendu={"resultats": [res(A(1), "refuse", erreur="proprietaire", objet={"donnees": {"page": 0}})]}),
         ],
+    ),
+    restauration_annotation_web_de_l_autre_compte(),
+    restauration_annotation_web_de_l_autre_compte(tiree_par_son_auteur=True),
+    # Le même sans aucune vérification écrite à la main : seul le contrôle final des bancs (« aucune
+    # annotation perdue », règle d'or n° 5) doit suffire à voir une perte.
+    restauration_annotation_web_de_l_autre_compte(verifier_explicite=False),
+    scenario(
+        "restitution_apres_une_panne_passagere_du_nas",
+        "Après la restauration, le NAS a une panne passagère (« erreur_serveur ») sur la restitution de "
+        "l'annotation de Camille par la tablette de Sacha : la tablette la garde, sans rejet, et garde son "
+        "ancienne époque ; la synchro suivante refait la réconciliation et la rend.",
+        ["§12.3 règle 8 c", "§6.5", "contrats/erreurs.json erreur_serveur"],
+        etat(tablettes=[{"nom": "S", "appareil": TAB_S, "compte": "sacha"}]),
+        [
+            t("S", "synchroniser"),
+            {"action": "sauvegarder"},
+            {"action": "avancer", "secondes": 3600},
+            envoyer([changement("annotation", A(31), ID(31), ann_donnees(type_="texte", texte="a tempo"), age_ms=None)],
+                    compte="camille", appareil=None, horloge=None, attendu={"resultats": [res(A(31), "applique")]}),
+            t("S", "synchroniser"),
+            {"action": "restaurer_sauvegarde"},
+            {"action": "panne", "nombre": 1},
+            t("S", "synchroniser", attendu={"resultats": [res(A(31), "refuse", erreur="erreur_serveur")]}),
+            t("S", "verifier", objets=[{"uuid": A(31), "donnees": {"utilisateur": P_CAMILLE}}], en_attente=0, rejets=0),
+            {"action": "verifier", "absents": [{"type": "annotation", "uuid": A(31)}]},
+            {"action": "avancer", "secondes": 60},
+            t("S", "synchroniser", attendu={"resultats": [res(A(31), "applique")]}),
+            t("S", "verifier", objets=[{"uuid": A(31), "en_attente": False}], en_attente=0, rejets=0),
+        ],
+        {"objets": [{"type": "annotation", "uuid": A(31), "supprime": False,
+                     "donnees": {"utilisateur": P_CAMILLE, "donnees": {"texte": "a tempo"}}}],
+         "historique": [{"action": "creer", "objet_uuid": A(31), "nombre": 1, "details_contient": "restitution"}]},
     ),
 ]
 

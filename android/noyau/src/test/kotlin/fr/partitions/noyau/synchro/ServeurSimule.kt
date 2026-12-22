@@ -101,6 +101,7 @@ class ServeurSimule(var maintenant: Instant) {
 
         /** Champs-références : vers un compte (profil) ou vers un objet ; « souple » : null si l'objet a disparu. */
         val COMPTES = setOf("utilisateur", "proprietaire")
+        val RESTITUABLES = setOf("annotation", "favori", "choix_partie", "lecture") // echanges.TYPES_RESTITUABLES
         val REFS = mapOf("partie" to false, "oeuvre" to false, "ensemble" to false)
         fun souple(type: String, champ: String) = type == "setlist" && champ == "ensemble"
 
@@ -312,7 +313,7 @@ class ServeurSimule(var maintenant: Instant) {
 
     // --- envoi (§6.4.3) ---
 
-    class Contexte(val profil: String, val appareil: String?, val via: String, val maintenant: Instant, val horloge: Instant?)
+    class Contexte(val profil: String, val appareil: String?, val via: String, val maintenant: Instant, val horloge: Instant?, val restitution: Boolean = false)
 
     private class Refus(val code: String, val precision: String = "") : Exception(code)
 
@@ -330,8 +331,9 @@ class ServeurSimule(var maintenant: Instant) {
         return if (d.isAfter(ctx.maintenant)) ctx.maintenant else d
     }
 
-    fun appliquer(changements: List<JsonObject>, profil: String, appareil: String?, via: String, horlogeEnvoi: String?): List<JsonObject> {
-        val ctx = Contexte(profil, appareil, via, maintenant, OutilsJson.lireDate(horlogeEnvoi))
+    /** `restitution` : envoi marqué « restitution » (echanges.appliquer_changements), ignoré sans appareil. */
+    fun appliquer(changements: List<JsonObject>, profil: String, appareil: String?, via: String, horlogeEnvoi: String?, restitution: Boolean = false): List<JsonObject> {
+        val ctx = Contexte(profil, appareil, via, maintenant, OutilsJson.lireDate(horlogeEnvoi), restitution && appareil != null)
         val resultats = changements.map { traiter(it, ctx) }
         historique.add(Trace("synchro", null, "", appareil, via, profil))
         return resultats
@@ -349,7 +351,9 @@ class ServeurSimule(var maintenant: Instant) {
             val donnees = ch["donnees"] as JsonObject
             if (!spec.champs.containsAll(donnees.keys)) throw Refus("changement_invalide", "champ")
             val ligne = objets[uuid]?.takeIf { it.type == type }
-            if (ligne != null && spec.proprietaire != null && ref(ligne, spec.proprietaire) != ctx.profil) throw Refus("proprietaire")
+            // Seul le renvoi identique d'une restitution déjà appliquée échappe à la règle du propriétaire.
+            val renvoiRestitution = ligne != null && restitution(ch, type!!, ctx) && ligne.dernierChangement == id
+            if (ligne != null && spec.proprietaire != null && !renvoiRestitution && ref(ligne, spec.proprietaire) != ctx.profil) throw Refus("proprietaire")
             val idempotent = ligne != null &&
                 (ligne.dernierChangement == id || type == "setlist" && historique.any { it.objetUuid == uuid && it.details.contains(id) })
             if (!idempotent && pannes > 0) {
@@ -380,11 +384,18 @@ class ServeurSimule(var maintenant: Instant) {
         }
     }
 
-    private fun resoudre(type: String, donnees: JsonObject, spec: Spec, ctx: Contexte) {
+    /** echanges._restitution : envoi marqué d'une tablette, type restituable, création entière. */
+    private fun restitution(ch: JsonObject, type: String, ctx: Contexte): Boolean {
+        val base = ch["base"] as? JsonObject
+        return ctx.restitution && type in RESTITUABLES && (ch["supprime"] as? JsonPrimitive)?.booleanOrNull != true &&
+            ((ch["base_revision"] as? JsonPrimitive)?.longOrNull ?: 0L) == 0L && (base == null || base.isEmpty())
+    }
+
+    private fun resoudre(type: String, donnees: JsonObject, spec: Spec, ctx: Contexte, restitution: Boolean = false) {
         for ((nom, valeur) in donnees) {
             val v = texte(valeur) ?: continue
             if (nom in COMPTES) {
-                if (nom == spec.proprietaire && v != ctx.profil) throw Refus("proprietaire")
+                if (nom == spec.proprietaire && v != ctx.profil && !(restitution && objets[v]?.type == "utilisateur")) throw Refus("proprietaire")
             } else if (nom in REFS && objets[v] == null && !souple(type, nom)) {
                 throw Refus("parent_efface", nom)
             }
@@ -402,10 +413,14 @@ class ServeurSimule(var maintenant: Instant) {
         if (!spec.creation) throw Refus("objet_efface")
         val baseRevision = (ch["base_revision"] as? JsonPrimitive)?.longOrNull ?: 0
         val base = ch["base"] as? JsonObject
-        if (baseRevision != 0L || (base != null && base.isNotEmpty())) throw Refus("objet_efface", "renvoyer en entier")
+        val restituee = restitution(ch, type, ctx)
+        if (baseRevision != 0L || (base != null && base.isNotEmpty())) {
+            if (ctx.restitution && type in RESTITUABLES) throw Refus("proprietaire")
+            throw Refus("objet_efface", "renvoyer en entier")
+        }
         val donnees = ch["donnees"] as JsonObject
         spec.obligatoires.firstOrNull { it !in donnees }?.let { throw Refus("changement_invalide", "« $it » manque") }
-        resoudre(type, donnees, spec, ctx)
+        resoudre(type, donnees, spec, ctx, restituee)
         var d = defauts(type, donnees)
         if (type == "setlist") {
             val ens = texte(d["ensemble"])
@@ -415,6 +430,13 @@ class ServeurSimule(var maintenant: Instant) {
         rangerSiParentALaCorbeille(o)
         sauver(o, date(ch, ctx))
         if (type == "setlist") historique.add(Trace("creer", uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
+        val proprietaire = spec.proprietaire?.let { texte(donnees[it]) }
+        if (restituee && proprietaire != null && proprietaire != ctx.profil) {
+            // echanges._tracer_restitution : une ligne « creer » par objet rendu pour un autre compte.
+            historique.add(
+                Trace("creer", uuid, "{\"restitution\": true, \"restituee_par\": \"${ctx.appareil}\", \"proprietaire\": \"$proprietaire\", \"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil),
+            )
+        }
         return "applique" to ""
     }
 

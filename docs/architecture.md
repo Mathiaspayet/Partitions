@@ -1095,12 +1095,38 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
 → `{"resultats": [{"uuid": "…", "id_changement": "…", "statut": "applique" | "conflit" | "refuse",
 "erreur": "<code>"?, "revision": 1401, "message": "", "objet": { … objet serveur final au format §6.2 }}]}`
 
+Champ facultatif du corps : `"restitution": true` (exactement `true`, sinon ignoré), seulement dans un
+envoi à part qu'une tablette fait à la fin d'une réconciliation pour rendre au NAS des objets d'un
+autre compte (exception du §6.4.1, §12.3 règle 8 c). Le lecteur web ne l'envoie jamais ; reçu sans
+appareil (lecteur web), il est ignoré.
+
 **6.4.1 Ce qu'une tablette peut écrire** (seulement avec le jeton de l'utilisateur concerné) :
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
 `setlist` (toutes : création, modification, suppression), `partie` (seulement `pages`, `ordre_lecture`,
 `rognage_independant`). Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`.
+
+**Seule exception : la restitution après une restauration de la base** (règle d'or n° 5 ; §6.5 ; §12.3
+règle 8 c). Une tablette garde les annotations, favoris, choix et lectures d'un autre compte qu'elle a
+reçus, même quand le NAS restauré ne les a plus (cas réel : une annotation faite sur le lecteur web de
+l'iPad après la sauvegarde du matin, que seule la tablette de l'autre personne avait tirée). Elle les
+rend au NAS dans un envoi marqué `"restitution": true`. Le serveur (`echanges.appliquer_changements(…,
+restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et seulement alors, la
+**création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
+`choix_partie` ou `lecture` dont le propriétaire est un **autre compte existant**, pour un uuid
+**inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
+L'objet est créé au nom de son auteur, daté de la réception, et tracé : `Historique` `creer`, résumé
+« Annotation de « Camille » restituée par « Tablette de Sacha » après une restauration de la base. »,
+`details` = `{"restitution": true, "restituee_par": <nom de l'appareil>, "proprietaire": <profil>,
+"id_changement": …}`. Tout le reste ne change pas : uuid connu d'un autre compte (même effacé) ou envoi
+sans la marque → `refuse` `proprietaire` (avec la version du NAS dans `objet`, que la tablette prend) ;
+parent purgé → `refuse` `parent_efface` (gardé dans les rejets de la tablette). Seul le renvoi
+identique d'une restitution déjà appliquée (même `id_changement`, réponse perdue) répond `applique`
+(étape 2). Le serveur simulé du noyau (`ServeurSimule`) suit la même règle. Effet de bord accepté (déjà
+vrai pour ses propres annotations) : une annotation créée après la sauvegarde, puis gommée et purgée
+de la corbeille avant la synchro de l'autre tablette, peut revenir ; mieux vaut qu'elle revienne que de
+la perdre.
 
 **6.4.2 Forme d'un changement.** `id_changement` : uuid tiré par la tablette pour chaque nouvelle
 version locale. Une création envoie tous les champs dans `donnees`, sans `base`. Une modification
@@ -1233,6 +1259,17 @@ publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.
 vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
 d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
 en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
+
+**Les objets de l'autre compte ne sont jamais perdus par une restauration.** Une tablette reçoit aussi
+les annotations, favoris, choix et lectures de l'autre compte (le tirage n'est jamais filtré par
+utilisateur, §6.2). Après une restauration, ceux que le NAS n'a plus restent sur la tablette (en
+lecture seule, comme avant) et lui sont **rendus** (restitution, exception du §6.4.1) : ils reviennent
+au nom de leur auteur, tracés dans l'historique, et toutes les tablettes les retrouvent. Si le NAS a
+une panne passagère pendant la restitution (`erreur_serveur`), la tablette garde son ancienne époque :
+la synchro suivante refait la réconciliation et la restitution. Scénarios du contrat :
+`restauration_annotation_web_de_l_autre_compte` (et sa variante sans vérification écrite à la main,
+que seul le contrôle final « aucune annotation perdue » des bancs voit), le témoin
+`restauration_annotation_web_deja_tiree_par_son_auteur`, et `restitution_apres_une_panne_passagere_du_nas`.
 
 ### 6.6 Appairage et adresses
 
@@ -2199,15 +2236,25 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
      sur le site depuis la restauration est gardée si elle l'est, et rien ne disparaît sans trace ;
    - sinon (version tirée d'un autre appareil, sans date sûre) : version reçue prise ; c'est la tablette
      auteur qui la renverra.
+   Les objets d'un **autre compte** (annotations, favoris, choix, lectures reçus) absents du NAS restauré,
+   non supprimés, pas en attente et qu'aucun rejet ne retient, ne sont jamais retirés : après l'envoi de
+   la file, ils partent comme créations entières (`base_revision: null`, nouvel `id_changement`, sans
+   date), dans des envois à part marqués `"restitution": true` (§6.4.1, exception ; mêmes lots de 200 et
+   1 Mo, 413 coupé en deux). Réponse : `objet` présent (accepté, ou uuid déjà connu du NAS, même effacé)
+   → la ligne prend la version du NAS (ou disparaît si le NAS l'a effacée depuis) ; refus sans `objet`
+   (parent purgé…) → gardé dans `rejets`, la ligne reste ; `erreur_serveur` → la ligne reste et
+   l'époque n'est pas mise à jour, pour refaire la réconciliation à la synchro suivante.
    Une ligne **en attente** garde sa base si le NAS l'a encore à l'identique ou si b ≤ M ; sinon, base =
    version reçue si r ≤ M, ou `REVISION_INCONNUE` : les champs modifiés depuis `donnees_base` partent
    avec leur base, les autres sans base (tranchés par la date), nouvel `id_changement`. Compromis
    accepté : quand le NAS tranche par la date, une version rejouée qui gagne crée aussi, pour une
    setlist, une copie « (version de …) » de la version qu'elle remplace (bruit, rien de perdu) ; sans M
    (NAS qui ne le publie pas), cela arrive même pour un objet pas retouché depuis la restauration. Les
-   résultats de ces renvois comptent dans le bilan de la synchro. (c) seulement ensuite, retrait des objets
-   qu'elle ne peut pas créer (œuvres, parties…) absents de la liste, avec le garde-fou des 50 % (§6.3) ;
-   (d) nouvelle époque mémorisée.
+   résultats de ces renvois et des restitutions comptent dans le bilan de la synchro. (c) seulement
+   ensuite, retrait des seuls objets que personne ne peut recréer depuis une tablette (œuvres, parties,
+   ensembles…) absents de la liste, avec le garde-fou des 50 % (§6.3) : jamais une annotation, un favori,
+   un choix, une lecture ou une setlist, quel qu'en soit l'auteur (règle d'or n° 5) ; (d) nouvelle époque
+   mémorisée, sauf restitution à refaire (panne passagère du NAS).
 9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée
    du NAS : la ré-appairer ». Ré-appairer garde la base locale, la file d'envoi et les fichiers. Même
    utilisateur et même époque : le curseur est gardé ; sinon tirage complet sans supprimer les lignes en

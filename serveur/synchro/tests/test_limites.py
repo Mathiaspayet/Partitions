@@ -165,6 +165,31 @@ class TaillesTests(AvecTablette, DossiersTemporaires, TestCase):
                 self.assertIsNone(erreur(reponse))
                 self.assertTrue(reponse.json()["message"])
 
+    def test_marque_de_restitution(self):
+        """« restitution »: true (§6.4) : l'annotation d'un autre compte, inconnue du NAS, est rendue ; sans la marque, refusée."""
+        from bibliotheque.models import Annotation
+        from bibliotheque.tests.outils import creer_fichier, creer_oeuvre, creer_partie
+
+        autre = creer_compte("sacha")
+        partie = creer_partie(creer_oeuvre("Africa"), "Trompette", fichier=creer_fichier())
+
+        def changement(numero):
+            return {
+                "type": "annotation", "uuid": f"00000000-0000-4000-8000-{numero:012d}", "id_changement": f"10000000-0000-4000-8000-{numero:012d}",
+                "supprime": False, "base_revision": None, "modifie_le": None, "age_ms": None,
+                "donnees": {"utilisateur": str(autre.profil.uuid), "partie": str(partie.uuid), "page": 0, "type": "texte",
+                            "donnees": {"texte": "rit."}},
+            }
+
+        for corps, statut in (({"changements": [changement(1)]}, "refuse"),
+                              ({"changements": [changement(2)], "restitution": "oui"}, "refuse"),
+                              ({"changements": [changement(3)], "restitution": True}, "applique")):
+            with self.subTest(corps=corps):
+                reponse = self.api("POST", "synchro", self.jeton, donnees=corps)
+                self.assertEqual(reponse.status_code, 200)
+                self.assertEqual(reponse.json()["resultats"][0]["statut"], statut, reponse.json())
+        self.assertEqual(list(Annotation.objects.values_list("utilisateur", flat=True)), [autre.pk])
+
     def test_parametres_du_tirage(self):
         for requete in ("depuis=-1", "depuis=abc", "limite=1.5", "limite=" + "9" * 30):
             with self.subTest(requete=requete):

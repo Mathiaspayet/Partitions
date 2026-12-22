@@ -602,11 +602,67 @@ class TabletteSimulee:
                 # Absente du serveur : renvoyée comme création (base_revision null, nouvel id).
                 self._rejouer(ligne, None, None)
         resultats = self.envoyer()
-        self._retirer_absents(set(recus), peut_garder=lambda ligne: ligne.type in TYPES_CREES_PAR_TABLETTE and self._ecrivable(ligne))
+        restitues, a_refaire = self._restituer(set(recus))
+        resultats += restitues
+        # Une restauration ne retire de la tablette que ce que personne ne peut recréer depuis une tablette
+        # (œuvres, parties…) : jamais une annotation, un favori, un choix ou une lecture, quel qu'en soit l'auteur.
+        self._retirer_absents(set(recus), peut_garder=lambda ligne: ligne.type in TYPES_CREES_PAR_TABLETTE)
         self.curseur = revision
         self.seuil = seuil
-        self.epoque = epoque
+        if not a_refaire:  # panne passagère sur une restitution : l'époque reste, la synchro suivante la refait
+            self.epoque = epoque
         return resultats
+
+    def _restituer(self, presents):
+        """
+        Restitution (§6.4.1 exception, §6.5, §12.3 règle 8 c ; même règle que MoteurSynchro.restituer) : les
+        lignes d'un autre compte que le NAS restauré n'a plus, et qu'aucun rejet ne retient, repartent comme
+        créations entières, nouvel id_changement, dans un envoi à part marqué « restitution ». Renvoie
+        (résultats, à refaire).
+        """
+        retenues = {rejet["uuid"] for rejet in self.rejets}
+        lignes = [
+            ligne
+            for ligne in self.lignes.values()
+            if ligne.type in echanges.TYPES_RESTITUABLES
+            and not self._ecrivable(ligne)
+            and ligne.uuid not in presents
+            and not ligne.supprime
+            and not ligne.en_attente
+            and ligne.uuid not in retenues
+        ]
+        resultats, a_refaire = [], False
+        for debut in range(0, len(lignes), echanges.NOMBRE_MAX_CHANGEMENTS):
+            changements = [
+                {"type": ligne.type, "uuid": ligne.uuid, "id_changement": str(uuidlib.uuid4()), "supprime": False,
+                 "base_revision": None, "modifie_le": None, "age_ms": None, "donnees": copy.deepcopy(ligne.donnees)}
+                for ligne in lignes[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
+            ]
+            corps = aller_retour_json(
+                {"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": changements, "restitution": True}
+            )
+            with self.banc.horloge.active():
+                reponse = echanges.appliquer_changements(
+                    corps["changements"],
+                    utilisateur=self.compte,
+                    appareil=self.appareil,
+                    via="tablette",
+                    horloge_envoi=corps["horloge_envoi"],
+                    restitution=corps["restitution"] is True,
+                )
+            for resultat in aller_retour_json(reponse)["resultats"]:
+                ligne = self.lignes.get(resultat["uuid"])
+                if ligne is None:
+                    continue
+                if resultat.get("erreur") == "erreur_serveur":
+                    a_refaire = True
+                    self.journal.append(f"erreur : {ligne.type} {ligne.uuid} gardé, rendu à la prochaine synchro")
+                elif resultat.get("objet") is not None:
+                    self._prendre(resultat["objet"], forcer=True)  # acceptée, ou déjà connue du NAS (même effacée)
+                elif resultat["statut"] == echanges.STATUT_REFUSE:
+                    self.rejets.append(resultat)  # refus sans version (parent effacé…) : la ligne reste
+                resultats.append(resultat)
+        return resultats, a_refaire
 
     def _ecrivable(self, ligne):
         return ligne.type == "setlist" or ligne.auteur in (None, self.profil)
@@ -620,8 +676,9 @@ class TabletteSimulee:
             revision_serveur = revisions.valeur_actuelle()
         resultats = []
         if self.epoque is not None and (epoque != self.epoque or revision_serveur < self.curseur):
-            resultats = self.reconcilier(epoque)
-        self.epoque = epoque
+            resultats = self.reconcilier(epoque)  # écrit elle-même la nouvelle époque (sauf restitution à refaire)
+        else:
+            self.epoque = epoque
         return resultats
 
     def synchroniser(self):

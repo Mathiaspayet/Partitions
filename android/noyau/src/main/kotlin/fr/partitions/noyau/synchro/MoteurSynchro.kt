@@ -574,6 +574,15 @@ class MoteurSynchro(
         depot.viderVus()
     }
 
+    /**
+     * Fin d'une réconciliation (§12.3 règle 8 c). Les lignes que la tablette peut écrire et que le NAS
+     * restauré n'a plus repartent comme créations ; celles d'un AUTRE compte (annotations, favoris, choix,
+     * lectures reçus) lui sont rendues à part, marquées « restitution » ([restituer]). Puis seuls les objets
+     * que personne ne peut recréer depuis une tablette (œuvres, parties…) sont retirés : une restauration
+     * n'efface jamais une annotation, un favori, un choix ou une lecture de la tablette, quel qu'en soit
+     * l'auteur (règle d'or n° 5). Si le NAS a eu une panne passagère sur une restitution, l'époque reste
+     * l'ancienne : la synchro suivante refait la réconciliation et la restitution.
+     */
     private fun terminerReconciliation(): List<ResultatChangement> {
         depot.transaction {
             val vus = depot.vus()
@@ -585,16 +594,94 @@ class MoteurSynchro(
                 }
             }
         }
-        val resultats = envoyerFile()
+        val resultats = ArrayList(envoyerFile())
+        val aRefaire = restituer(resultats)
         depot.transaction {
-            retirerAbsents(depot.vus()) { it.type in TypesObjet.CREES_PAR_TABLETTE && ecrivable(it) }
+            retirerAbsents(depot.vus()) { it.type in TypesObjet.CREES_PAR_TABLETTE }
             val etat = depot.etat()
             depot.ecrireEtat(
-                etat.copy(curseur = etat.depuisComplet, seuil = etat.seuilComplet, epoque = etat.epoqueCible ?: etat.epoque, modeComplet = null),
+                etat.copy(
+                    curseur = etat.depuisComplet, seuil = etat.seuilComplet,
+                    epoque = if (aRefaire) etat.epoque else etat.epoqueCible ?: etat.epoque, modeComplet = null,
+                ),
             )
             depot.viderVus()
         }
         return resultats
+    }
+
+    /**
+     * Restitution (§6.4.1 exception, §6.5, §12.3 règle 8 c) : les lignes d'un autre compte que le NAS restauré
+     * n'a plus (et qu'aucun rejet ne retient) repartent comme créations entières, nouvel id_changement, dans
+     * des envois à part marqués « restitution ». Le NAS les accepte pour leur auteur si leur uuid lui est
+     * inconnu, et le trace. Réponse : version du NAS (acceptée, ou déjà connue de lui, même effacée) prise ;
+     * refus sans version (parent effacé…) gardé dans les rejets, la ligne restant sur la tablette ; panne
+     * passagère : la ligne reste, et la fonction renvoie vrai pour refaire la réconciliation.
+     */
+    private fun restituer(resultats: MutableList<ResultatChangement>): Boolean {
+        val vus = depot.vus()
+        val retenues = depot.rejets().map { it.uuid }.toSet()
+        val changements = depot.lignes()
+            .filter { it.type in TypesObjet.RESTITUABLES && !ecrivable(it) && it.uuid !in vus && !it.supprime && !it.enAttente && it.uuid !in retenues }
+            .map { Changement(it.type, it.uuid, nouvelId(), false, null, null, null, it.donnees, null) }
+        var aRefaire = false
+        var lot = ArrayList<Changement>()
+        var octets = 0
+        for (changement in changements) {
+            val t = taille(changement)
+            if (lot.isNotEmpty() && (lot.size >= CHANGEMENTS_PAR_LOT || octets + t > OCTETS_PAR_LOT)) {
+                aRefaire = envoyerRestitution(lot, resultats) || aRefaire
+                lot = ArrayList()
+                octets = 0
+            }
+            lot.add(changement)
+            octets += t
+        }
+        if (lot.isNotEmpty()) aRefaire = envoyerRestitution(lot, resultats) || aRefaire
+        return aRefaire
+    }
+
+    private fun envoyerRestitution(lot: List<Changement>, resultats: MutableList<ResultatChangement>): Boolean {
+        if (modeScene()) throw Interrompue()
+        val reponse = try {
+            api.envoyer(RequeteEnvoi(OutilsJson.texteDate(horloges.maintenant()), lot, restitution = true))
+        } catch (e: ErreurApi) {
+            if (!e.tropGros) throw e
+            if (lot.size > 1) { // 413 : on coupe le lot en deux (§6.4.2)
+                val a = envoyerRestitution(lot.take(lot.size / 2), resultats)
+                return envoyerRestitution(lot.drop(lot.size / 2), resultats) || a
+            }
+            depot.journal("erreur", "Élément trop gros pour être rendu au NAS, gardé sur la tablette : ${lot[0].type} ${lot[0].uuid}")
+            return false
+        }
+        var aRefaire = false
+        val envoyes = lot.associateBy { it.uuid }
+        depot.transaction {
+            for (resultat in reponse.resultats) {
+                val changement = envoyes[resultat.uuid] ?: continue
+                val ligne = depot.ligne(resultat.uuid) ?: continue
+                val objet = resultat.objet
+                when {
+                    resultat.erreur == ERREUR_SERVEUR -> {
+                        aRefaire = true
+                        depot.journal(
+                            "erreur",
+                            "Le NAS n'a pas pu reprendre ${ligne.type} ${ligne.uuid} (${resultat.message}) : gardé sur la tablette, rendu à la prochaine synchro.",
+                        )
+                    }
+                    objet != null -> prendre(objet, forcer = true)
+                    resultat.statut == Statuts.REFUSE -> depot.ajouterRejet(
+                        Rejet(
+                            uuid = resultat.uuid, type = ligne.type, idChangement = resultat.idChangement, erreur = resultat.erreur,
+                            message = resultat.message, changement = JsonApi.encodeToString(Changement.serializer(), changement),
+                            quand = OutilsJson.texteDate(horloges.maintenant()),
+                        ),
+                    )
+                }
+            }
+        }
+        resultats.addAll(reponse.resultats)
+        return aRefaire
     }
 
     // ------------------------------------------------------------------------------------------
@@ -648,8 +735,11 @@ class MoteurSynchro(
         } else if (etat.epoque != null && epoque != null && (epoque != etat.epoque || moi.serveur.revision < etat.curseur)) {
             demarrerComplet(ModesComplets.RECONCILIATION, epoque)
             resultats += continuerComplet()
+        } else if (epoque != null && depot.etat().modeComplet == null) {
+            // Hors réconciliation (première synchro après l'appairage…). Une réconciliation écrit elle-même la
+            // nouvelle époque, sauf restitution à refaire (panne passagère du NAS) : elle sera reprise.
+            depot.ecrireEtat(depot.etat().copy(epoque = epoque))
         }
-        if (epoque != null && depot.etat().modeComplet == null) depot.ecrireEtat(depot.etat().copy(epoque = epoque))
         return null
     }
 

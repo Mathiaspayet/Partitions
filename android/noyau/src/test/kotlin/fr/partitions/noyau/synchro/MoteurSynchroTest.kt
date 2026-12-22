@@ -519,4 +519,106 @@ class MoteurSynchroTest {
         assertFalse("notes" in renvoi.donnees)
         assertEquals(JsonObject(emptyMap()), renvoi.base)
     }
+
+    // --- Restitution des objets d'un autre compte après une restauration (§12.3 règle 8 c, §6.5) ---
+
+    private fun annotationDe(auteur: String, texte: String) = JsonObject(
+        mapOf("utilisateur" to JsonPrimitive(auteur), "partie" to JsonPrimitive("p1"), "page" to JsonPrimitive(0), "type" to JsonPrimitive("texte"),
+            "donnees" to JsonObject(mapOf("texte" to JsonPrimitive(texte)))),
+    )
+
+    /** La tablette (compte U) a tiré une annotation de V et en a créé une à elle ; puis le NAS perd les deux. */
+    private fun avantRestauration(depot: Depot, nas: FauxNas): MoteurSynchro {
+        nas.objets = listOf(ObjetSynchro(TypesObjet.ANNOTATION, "a-v", 3, donnees = annotationDe("V", "rit.")))
+        nas.revision = 3
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.creer(TypesObjet.ANNOTATION, "a-u", annotationDe("U", "f"))
+        m.synchroniser()
+        nas.envois.clear()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = emptyList()
+        nas.revision = 2
+        return m
+    }
+
+    @Test
+    fun `reconciliation, la ligne d'un autre compte absente du NAS reste et lui est rendue, marquee restitution`() {
+        val depot = depot()
+        val nas = FauxNas()
+        val m = avantRestauration(depot, nas)
+        m.synchroniser()
+        assertEquals("deux envois : la file, puis la restitution à part", 2, nas.envois.size)
+        val propre = nas.envois[0]
+        assertFalse(propre.restitution)
+        assertEquals(listOf("a-u"), propre.changements.map { it.uuid })
+        val restitution = nas.envois[1]
+        assertTrue(restitution.restitution)
+        val changement = restitution.changements.single()
+        assertEquals("a-v", changement.uuid)
+        assertNull("une création", changement.baseRevision)
+        assertFalse(changement.supprime)
+        assertEquals(annotationDe("V", "rit."), changement.donnees)
+        val ligne = depot.ligne("a-v")
+        assertNotNull("règle d'or n° 5 : jamais retirée de la tablette", ligne)
+        assertEquals("V", ligne!!.auteur)
+        assertFalse(ligne.enAttente)
+        assertEquals("acquittée par le NAS", nas.revision, ligne.revisionBase)
+        assertTrue(depot.rejets().isEmpty())
+        assertEquals("e2", depot.etat().epoque)
+        // La synchro suivante ne renvoie plus rien.
+        nas.objets = listOf(ObjetSynchro(TypesObjet.ANNOTATION, "a-v", ligne.revisionBase!!, donnees = annotationDe("V", "rit.")))
+        nas.envois.clear()
+        m.synchroniser()
+        assertTrue(nas.envois.isEmpty())
+    }
+
+    @Test
+    fun `restitution en panne passagere, la ligne reste et la reconciliation reprend a la synchro suivante`() {
+        val depot = depot()
+        val nas = FauxNas()
+        avantRestauration(depot, nas)
+        var pannesDeRestitution = 1
+        val nasEnPanne = object : ApiSynchro by nas {
+            override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
+                if (requete.restitution && pannesDeRestitution > 0) {
+                    pannesDeRestitution--
+                    nas.pannes = 1
+                }
+                return nas.envoyer(requete)
+            }
+        }
+        val m = moteur(depot, nasEnPanne)
+        m.synchroniser()
+        assertNotNull("gardée sur la tablette", depot.ligne("a-v"))
+        assertTrue(depot.rejets().isEmpty())
+        assertEquals("la réconciliation reste à refaire : l'époque ne change pas", "e1", depot.etat().epoque)
+        assertTrue(depot.journal.toString(), depot.journal.any { it.contains("a-v") && it.contains("prochaine synchro") })
+        m.synchroniser()
+        assertEquals("rendue cette fois", 2, nas.envois.count { it.restitution })
+        assertFalse(depot.ligne("a-v")!!.enAttente)
+        assertEquals("V", depot.ligne("a-v")!!.auteur)
+        assertEquals("e2", depot.etat().epoque)
+    }
+
+    @Test
+    fun `restitution refusee sans version du NAS, la ligne reste avec un rejet et ne repart plus`() {
+        val depot = depot()
+        val nas = FauxNas()
+        avantRestauration(depot, nas)
+        val bavard = object : ApiSynchro by nas {
+            override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
+                if (requete.restitution) nas.refus = "parent_efface"
+                return nas.envoyer(requete)
+            }
+        }
+        val mr = moteur(depot, bavard)
+        mr.synchroniser()
+        assertNotNull("règle d'or n° 5 : gardée sur la tablette", depot.ligne("a-v"))
+        assertEquals(listOf("a-v"), depot.rejets().map { it.uuid })
+        assertEquals("e2", depot.etat().epoque)
+        nas.envois.clear()
+        mr.synchroniser()
+        assertTrue("un rejet attend une action humaine : rien ne repart", nas.envois.none { it.restitution })
+    }
 }

@@ -23,6 +23,7 @@ from bibliotheque.models import (
     Favori,
     Historique,
     Lecture,
+    Partie,
     Reglage,
     Repertoire,
     Setlist,
@@ -901,3 +902,119 @@ class NomDeLaCopieVenueDuWebTests(TestCase):
         self.assertEqual(setlists.nom_source(appareil=None, via="claude", par=self.sacha), "Claude")
         self.assertEqual(setlists.nom_source(appareil=None, via="web", par=self.sacha), "Sacha, site web")
         self.assertEqual(setlists.nom_source(appareil=None, via="web", par=None), "site web")
+
+
+class RestitutionApresRestaurationTests(TestCase):
+    """
+    Exception étroite à §6.4.1 (§6.5, §12.3 règle 8 c) : après une restauration de la base, une tablette
+    rend au NAS les annotations, favoris, choix et lectures d'un AUTRE compte dont elle a la seule copie.
+    Seulement avec la marque « restitution » d'une tablette, et seulement pour un uuid inconnu du NAS.
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille_restitution")
+        self.sacha = creer_compte("sacha_restitution")
+        self.tablette_sacha = creer_appareil(self.sacha, "Tablette de Sacha")
+        self.oeuvre = creer_oeuvre("Africa")
+        self.partie = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=2))
+        self.profil_camille = str(self.camille.profil.uuid)
+
+    def annotation(self, identifiant=None, **donnees):
+        return {
+            "type": "annotation", "uuid": identifiant or nouvel_id(), "id_changement": nouvel_id(), "supprime": False,
+            "base_revision": None, "modifie_le": None, "age_ms": None,
+            "donnees": {"utilisateur": self.profil_camille, "partie": str(self.partie.uuid), "page": 0, "type": "texte",
+                        "donnees": {"texte": "rit.", "x": 0.1, "y": 0.1, "taille": 0.02, "couleur": "#C00000"}, **donnees},
+        }
+
+    def envoyer(self, *changements, restitution=True, appareil="tablette"):
+        appareil = self.tablette_sacha if appareil == "tablette" else appareil
+        return echanges.appliquer_changements(
+            json.loads(json.dumps(list(changements))), utilisateur=self.sacha, appareil=appareil,
+            via="tablette" if appareil is not None else "web", horloge_envoi=None, restitution=restitution,
+        )["resultats"]
+
+    def test_uuid_inconnu_rendu_au_nom_de_son_auteur_et_trace(self):
+        changement = self.annotation()
+        resultat = self.envoyer(changement)[0]
+        self.assertEqual(resultat["statut"], "applique", resultat)
+        ligne = Annotation.objects.get(uuid=changement["uuid"])
+        self.assertEqual((ligne.utilisateur, ligne.supprime, ligne.donnees["texte"]), (self.camille, False, "rit."))
+        trace = Historique.objects.get(action="creer", objet_uuid=ligne.uuid)
+        self.assertEqual((trace.utilisateur, trace.appareil, trace.via), (self.sacha, self.tablette_sacha, "tablette"))
+        self.assertIn("restituée par « Tablette de Sacha » après une restauration", trace.resume)
+        self.assertEqual(trace.details["restitution"], True)
+        self.assertEqual(trace.details["restituee_par"], "Tablette de Sacha")
+        # Renvoi identique (réponse perdue) : rien de plus.
+        self.assertEqual(self.envoyer(changement)[0]["statut"], "applique")
+        self.assertEqual(Historique.objects.filter(action="creer", objet_uuid=ligne.uuid).count(), 1)
+
+    def test_favori_choix_et_lecture_aussi(self):
+        favori = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid)}
+        lecture = {"utilisateur": self.profil_camille, "partie": str(self.partie.uuid), "derniere_position": 1}
+        choix = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid), "ensemble": None, "partie": str(self.partie.uuid)}
+        changements = [
+            {"type": "favori", "uuid": str(identifiants.uuid_favori(self.profil_camille, self.oeuvre.uuid)), "donnees": favori},
+            {"type": "lecture", "uuid": str(identifiants.uuid_lecture(self.profil_camille, self.partie.uuid)), "donnees": lecture},
+            {"type": "choix_partie", "uuid": str(identifiants.uuid_choix_partie(self.profil_camille, self.oeuvre.uuid, None)),
+             "donnees": choix},
+        ]
+        for changement in changements:
+            changement.update({"id_changement": nouvel_id(), "supprime": False, "base_revision": None, "modifie_le": None, "age_ms": None})
+        resultats = self.envoyer(*changements)
+        self.assertEqual([r["statut"] for r in resultats], ["applique"] * 3, resultats)
+        self.assertEqual(Favori.objects.get().utilisateur, self.camille)
+        self.assertEqual(Lecture.objects.get().utilisateur, self.camille)
+        self.assertEqual(ChoixPartie.objects.get().utilisateur, self.camille)
+
+    def test_sans_la_marque_proprietaire(self):
+        changement = self.annotation()
+        resultat = self.envoyer(changement, restitution=False)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+        self.assertFalse(Annotation.objects.exists())
+
+    def test_marque_ignoree_pour_le_lecteur_web(self):
+        resultat = self.envoyer(self.annotation(), appareil=None)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+        self.assertFalse(Annotation.objects.exists())
+
+    def test_uuid_connu_d_un_autre_compte_proprietaire(self):
+        """Même effacée (pierre tombale), une annotation connue du NAS n'est jamais recréée ni modifiée."""
+        changement = self.annotation()
+        echanges.appliquer_changements(
+            [changement], utilisateur=self.camille, appareil=None, via="web", horloge_envoi=None,
+        )
+        ligne = Annotation.objects.get(uuid=changement["uuid"])
+        corbeille.mettre_a_la_corbeille(ligne, par=self.camille, via="web")
+        renvoi = {**self.annotation(changement["uuid"]), "donnees": {**changement["donnees"], "page": 1}}
+        resultat = self.envoyer(renvoi)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+        self.assertTrue(resultat["objet"]["supprime"])
+        ligne.refresh_from_db()
+        self.assertEqual((ligne.supprime, ligne.page), (True, 0))
+
+    def test_suppression_ou_modification_jamais_restituees(self):
+        effacee = {**self.annotation(), "supprime": True}
+        modifiee = {**self.annotation(), "base_revision": 12, "base": {"page": 1}}
+        resultats = self.envoyer(effacee, modifiee)
+        self.assertEqual(resultats[0]["statut"], "applique")  # suppression d'un inconnu : rien n'est créé
+        self.assertEqual((resultats[1]["statut"], resultats[1]["erreur"]), ("refuse", "proprietaire"))
+        self.assertFalse(Annotation.objects.exists())
+
+    def test_compte_inconnu_proprietaire(self):
+        resultat = self.envoyer(self.annotation(utilisateur=str(uuid.uuid4())))[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+
+    def test_setlist_ou_partie_hors_de_l_exception(self):
+        """Une partie ne se crée jamais depuis une tablette, même marquée « restitution »."""
+        partie = {"type": "partie", "uuid": nouvel_id(), "id_changement": nouvel_id(), "supprime": False,
+                  "base_revision": None, "modifie_le": None, "age_ms": None, "donnees": {"notes": "x"}}
+        resultat = self.envoyer(partie)[0]
+        self.assertEqual(resultat["statut"], "refuse")
+        self.assertEqual(Partie.objects.filter(uuid=partie["uuid"]).count(), 0)
+
+    def test_parent_purge_rejet_garde(self):
+        changement = self.annotation(partie=str(uuid.uuid4()))
+        resultat = self.envoyer(changement)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "parent_efface"))
+        self.assertTrue(Historique.objects.filter(action="rejet", objet_uuid=changement["uuid"]).exists())

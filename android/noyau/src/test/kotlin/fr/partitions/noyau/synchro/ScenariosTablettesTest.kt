@@ -72,7 +72,10 @@ open class ScenariosTablettesTest {
 
         override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
             val corps = Contrats.json.parseToJsonElement(JsonApi.encodeToString(RequeteEnvoi.serializer(), requete)).jsonObject
-            val resultats = serveur.appliquer(corps["changements"]!!.jsonArray.map { it.jsonObject }, profil, appareil, "tablette", (corps["horloge_envoi"] as JsonPrimitive).content)
+            val resultats = serveur.appliquer(
+                corps["changements"]!!.jsonArray.map { it.jsonObject }, profil, appareil, "tablette", (corps["horloge_envoi"] as JsonPrimitive).content,
+                restitution = (corps["restitution"] as? JsonPrimitive)?.booleanOrNull == true,
+            )
             pendant?.invoke()
             if (perdreReponse) throw IOException("coupure : la réponse n'arrive jamais")
             return JsonApi.decodeFromString(ReponseEnvoi.serializer(), JsonObject(mapOf("resultats" to JsonArray(resultats))).toString())
