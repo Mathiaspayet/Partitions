@@ -3594,7 +3594,9 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres, répertoire. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. |
+| `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
+| `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
 | `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
@@ -3625,8 +3627,31 @@ la setlist. Si elle a changé, rien n'est écrit et l'outil répond « La setlis
 depuis votre lecture (par <compte>, <d'où>, le <date>) : rien n'a été enregistré. La relire avec
 voir_setlist, puis refaire le changement sur la liste à jour. » (verrou optimiste plutôt que fusion :
 Claude relit et refait, rien ne se perd). Sans `revision` : « Pour modifier une setlist, donner
-« revision » telle que voir_setlist l'a renvoyée. ». Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
-la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
+« revision » telle que voir_setlist l'a renvoyée. ».
+
+**Formations et pupitres** : `enregistrer_ensemble` et `enregistrer_pupitre` passent par les formulaires de la page
+Formations (`web.formulaires.FormulaireEnsemble`, `FormulairePupitre` : mêmes contrôles, mêmes valeurs par défaut)
+et par ses fonctions d'écriture (`web.ecritures.creer_ensemble`, `modifier`, `ajouter_pupitre`, `retirer_pupitre`,
+avec `via="claude"`) ; l'écriture et sa révision (§4.0.1) sont dans une seule transaction, que les tablettes tirent
+comme le reste (§6.2). Ce que les outils ajoutent, parce que Claude peut redemander ou se tromper de mot :
+- une formation active (archivée comprise) qui porte déjà ce nom, sans tenir compte des majuscules, des accents ni
+  des espaces, n'est pas créée une seconde fois : la réponse donne son uuid. À la corbeille : refus, qui renvoie à la
+  page Corbeille. La recherche et la création sont dans la même transaction. Renommer une formation comme une
+  autre reste permis, comme sur le site ; la réponse le signale ;
+- la couleur s'écrit « #RRGGBB », ce que produit le choix de couleur du site ;
+- le compte se désigne par son nom affiché ou son identifiant ; aucun n'est créé ; un nom porté par deux comptes est
+  refusé ;
+- l'instrument se désigne par son nom, sinon par un synonyme du dictionnaire ; inconnu, ou synonyme de plusieurs
+  instruments : refus, avec les choix proches. Un synonyme accepté est annoncé dans « remarque » ;
+- sans `uuid`, un pupitre identique à un autre de la même personne (même instrument, même transposition effective,
+  même clé, même pupitre au sens de §7.1) n'est pas ajouté ; seul « principal », s'il est donné, est mis à jour. Un
+  second pupitre du même instrument est ajouté, comme sur le site, et la réponse donne l'uuid de l'autre au cas où
+  ce serait un remplacement. Pour changer d'instrument : retirer, puis ajouter ;
+- `retirer=true` sans `uuid` : refus s'il y a plusieurs candidats, avec leurs uuid.
+Rien d'autre n'est contrôlé : plusieurs pupitres « principal » restent possibles, comme sur le site.
+
+Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a la sienne, par les fonctions partagées (§9)
+ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
 Une modification de titre ou de libellé planifie `renommer_fichiers` par la même fonction que le web
 (`bibliotheque.taches.planifier_rangement`) : une seule tâche en attente à la fois, puisqu'elle range tout.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`

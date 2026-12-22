@@ -160,10 +160,10 @@ jargon.
 
 Même principe que les connecteurs déjà en place (gestion locative, Menus famille, triphotos) :
 adresse `https://<domaine>/mcp`, connexion OAuth 2.1 avec le compte de la personne. Outils en
-français : état de la bibliothèque, recherche et fiches d'œuvres, formations et répertoires, imports
-à vérifier (avec images réduites des en-têtes et des pages à la demande), correction et validation des
-imports, setlists, liste « il me manque », historique. Toute validation en masse demande d'abord ce
-qu'elle ferait, puis l'accord explicite.
+français : état de la bibliothèque, recherche et fiches d'œuvres, formations (créer, modifier),
+pupitres et répertoires, imports à vérifier (avec images réduites des en-têtes et des pages à la
+demande), correction et validation des imports, setlists, liste « il me manque », historique. Toute
+validation en masse demande d'abord ce qu'elle ferait, puis l'accord explicite.
 
 ### 3.9 Exploitation
 
