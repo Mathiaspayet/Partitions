@@ -3,6 +3,7 @@ package fr.partitions.lecteur.scene
 import android.app.NotificationManager
 import android.content.Context
 import fr.partitions.lecteur.Conteneur
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -211,6 +212,8 @@ class ControleurScene(
         try {
             conteneur.reglages.ecrireModule(CLE_PLACE, p.encoder())
             synchronized(gardePlace) { placeEcrite = p }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             conteneur.journal("attention", "Mode scène : la place lue n'a pas pu être gardée (${e.message}).")
         }
