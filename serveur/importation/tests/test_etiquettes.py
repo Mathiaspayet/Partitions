@@ -70,6 +70,11 @@ class ConfianceTests(TestCase):
     def test_deux_instruments_moins_sur(self):
         self.assertLess(lire_etiquette("Glockenspiel / Xylophone")["confiance"], 0.9)
 
+    def test_un_mot_du_nom_n_est_pas_un_second_instrument(self):
+        # « baryton » et « basse » sont aussi des instruments à eux seuls.
+        for texte in ("Saxophone baryton Mi♭", "E♭ Baritone Sax", "Clarinette basse en Si♭"):
+            self.assertEqual(lire_etiquette(texte)["confiance"], 1.0, texte)
+
     def test_reste_vide_quand_tout_est_explique(self):
         self.assertEqual(lire_etiquette("1st B♭ Clarinet")["reste"], "")
 
@@ -93,6 +98,31 @@ class DictionnaireEnBaseTests(TestCase):
         hautbois.actif = False
         hautbois.save()
         self.assertIsNone(lire_etiquette("Hautbois"))
+
+
+class SaxophonesTests(TestCase):
+    """Un mot de la famille sax à côté d'un mot de tessiture : toujours un saxophone, jamais un cuivre."""
+
+    def setUp(self):
+        etiquettes.oublier_dictionnaire()
+
+    def test_toutes_les_ecritures(self):
+        for famille in ("Sax", "SAX.", "Saxo", "Saxophone", "Saxofono", "Saxophon"):
+            for mot, tessiture in (("bariton", "baryton"), ("Baritono", "baryton"), ("bar.", "baryton"),
+                                   ("alto", "alto"), ("ténor", "ténor"), ("soprano", "soprano")):
+                for texte in (f"{famille} {mot}", f"{mot} {famille}"):
+                    self.assertEqual(lire_etiquette(texte)["instrument"], f"Saxophone {tessiture}", texte)
+
+    def test_les_cuivres_restent_des_cuivres(self):
+        for texte in ("Bariton", "Baryton 1", "Saxhorn baryton"):
+            self.assertEqual(lire_etiquette(texte)["instrument"], "Baryton", texte)
+
+    def test_saxophone_desactive(self):
+        # L'instrument choisi par la personne passe avant la règle : rien n'est inventé.
+        baryton = Instrument.objets_actifs.get(nom="Saxophone baryton")
+        baryton.actif = False
+        baryton.save()
+        self.assertNotEqual(lire_etiquette("Sax bariton")["instrument"], "Saxophone baryton")
 
 
 class OutilsTests(TestCase):

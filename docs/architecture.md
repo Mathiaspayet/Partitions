@@ -890,7 +890,11 @@ transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
    « saxophone alto » avant « alto », « contrebasse » avant « basse »). À défaut : un jeton collé par
    l'OCR (« HorninF1 ») est découpé en mots connus (un mot d'instrument, puis en/in, notes, pupitres),
    confiance × 0,9 ; sinon un mot à 86 % au moins (rapidfuzz) d'un synonyme d'un seul mot, confiance
-   × 0,85.
+   × 0,85. Avant cette recherche, un mot de la famille sax (« sax », « saxo », « saxofono »…) à côté
+   d'un mot de tessiture (« bariton », « baritono », « bar. », « tenore »…), dans les deux ordres et
+   même séparés par la tonalité ou le numéro, est remplacé par le nom du saxophone : une règle du
+   code, pas des synonymes, donc une base déjà en service en profite sans migration. Un mot du nom
+   retenu (« baryton » dans « saxophone baryton ») ne compte jamais comme un second instrument.
 4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
    H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
    `transposition_defaut`, confiance × 0,8.

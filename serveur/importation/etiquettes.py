@@ -169,10 +169,31 @@ _SELON_TRANSPOSITION = {
     ("Contrebasse", "mib", None): "Tuba",
 }
 
+# Famille des saxophones : un de ces mots à côté d'un mot de tessiture désigne toujours un saxophone,
+# jamais un cuivre (« Sax bariton » n'est pas un baryton) ni une guitare basse. Les mêmes mots dans
+# toutes les langues et toutes les abréviations : une règle, plutôt que des dizaines de synonymes.
+FAMILLE_SAXOPHONE = {
+    "sax", "saxo", "saxos", "saxes", "saxs", "saxoph", "saxophon", "saxophons", "saxophone", "saxophones",
+    "saxophono", "saxof", "saxofon", "saxofone", "saxofones", "saxofono", "saxofoni", "saxofonos",
+}
+TESSITURES_SAXOPHONE = {
+    "sopranino": "sopranino",
+    "soprano": "soprano", "sopranos": "soprano", "soprani": "soprano", "sopran": "soprano", "sopr": "soprano",
+    "sop": "soprano",
+    "alto": "alto", "altos": "alto", "alti": "alto", "alt": "alto", "contralto": "alto", "contralti": "alto",
+    "tenor": "tenor", "tenors": "tenor", "tenore": "tenor", "tenori": "tenor", "tenores": "tenor", "ten": "tenor",
+    "baryton": "baryton", "barytons": "baryton", "bariton": "baryton", "baritons": "baryton",
+    "baritono": "baryton", "baritoni": "baryton", "baritonos": "baryton", "baritone": "baryton",
+    "baritones": "baryton", "barytone": "baryton", "baryt": "baryton", "barit": "baryton", "bary": "baryton",
+    "bari": "baryton", "bar": "baryton",
+    "basse": "basse", "basses": "basse", "bass": "basse", "basso": "basse", "bassi": "basse", "bajo": "basse",
+}
+
 LONGUEUR_MAX_SYNONYME = 4  # jetons
 # Chiffres que l'OCR met à la place de lettres dans un mot (« Tromb0ne », « C1arinette »).
 _CHIFFRES_LUS_COMME_LETTRES = str.maketrans({"0": "o", "1": "l", "5": "s", "8": "b"})
 SEUIL_APPROCHE = 86  # rapidfuzz, pour un mot mal lu par l'OCR (« Clarinctte »)
+SEUIL_VOISIN = 80  # le même, quand le mot voisin est déjà un indice (« Saxophone barytcn »)
 
 # ---------------------------------------------------------------------------------------------
 # Dictionnaire des instruments (depuis la base, gardé en mémoire tant qu'il ne change pas)
@@ -326,6 +347,53 @@ def _chercher_cle(jetons, pris):
     return None
 
 
+def _de_la_famille_sax(jeton):
+    """« sax », « saxo », « saxofono »… ou « saxophone » mal lu par l'OCR (« saxophcne »)."""
+    if jeton in FAMILLE_SAXOPHONE:
+        return True
+    return len(jeton) >= 7 and fuzz.ratio(jeton, "saxophone") >= SEUIL_VOISIN
+
+
+def _tessiture(jeton):
+    """Tessiture écrite par ce mot, ou None (« barytcn » mal lu compte aussi, à côté de « saxophone »)."""
+    if jeton in TESSITURES_SAXOPHONE:
+        return TESSITURES_SAXOPHONE[jeton]
+    if len(jeton) < 5 or not jeton.isalpha():
+        return None
+    proche = process.extractOne(jeton, TESSITURES_SAXOPHONE.keys(), scorer=fuzz.ratio, score_cutoff=SEUIL_VOISIN)
+    return TESSITURES_SAXOPHONE[proche[0]] if proche else None
+
+
+def _reunir_saxophones(jetons, dictionnaire):
+    """
+    Un mot de la famille sax et un mot de tessiture côte à côte, dans un ordre ou dans l'autre, ou
+    séparés par la seule tonalité ou le numéro (« Saxophone en Mi♭ baryton », « Sax 1 alto »), sont
+    remplacés par le nom de ce saxophone, tel qu'il est écrit dans le dictionnaire : [« saxophone »,
+    « baryton »]. Un saxophone absent du dictionnaire (instrument désactivé) ne change rien.
+    """
+    entre_deux = MOTS_EN | set(NOTES_SURES) | set(PUPITRES)
+    resultat = []
+    i = 0
+    while i < len(jetons):
+        j = i + 1
+        while j < len(jetons) and j - i <= 2 and jetons[j] in entre_deux:
+            j += 1
+        if j < len(jetons):
+            if _de_la_famille_sax(jetons[i]):
+                tessiture = _tessiture(jetons[j])
+            elif _de_la_famille_sax(jetons[j]):
+                tessiture = _tessiture(jetons[i])
+            else:
+                tessiture = None
+            if tessiture and ("saxophone", tessiture) in dictionnaire.par_forme:
+                resultat.extend(["saxophone", tessiture, *jetons[i + 1 : j]])
+                i = j + 1
+                continue
+        resultat.append(jetons[i])
+        i += 1
+    return resultat
+
+
 def _chercher_instrument(jetons, pris, dictionnaire, approche_permise=True):
     """
     Plus long synonyme à la première position où un instrument est reconnu (« cor anglais » avant
@@ -346,7 +414,8 @@ def _chercher_instrument(jetons, pris, dictionnaire, approche_permise=True):
     if trouves:
         # Le premier trouvé, sauf si un synonyme plus long commence dans ses jetons.
         premier = trouves[0]
-        return premier, [t for t in trouves[1:] if t[0]["nom"] != premier[0]["nom"]]
+        # Un mot du nom retenu n'est pas un second instrument (« baryton » dans « saxophone baryton »).
+        return premier, [t for t in trouves[1:] if t[1] >= premier[2] and t[0]["nom"] != premier[0]["nom"]]
     if not approche_permise:
         return None, []
     # Recherche approchée : un mot mal lu (« Clarinctte », « Trompctte »).
@@ -439,6 +508,7 @@ def lire_etiquette(texte):
     if not jetons:
         return None
     dictionnaire = _charger_dictionnaire()
+    jetons = _reunir_saxophones(jetons, dictionnaire)
     pris = [None] * len(jetons)
 
     cle_ecrite = _chercher_cle(jetons, pris)
@@ -452,7 +522,7 @@ def lire_etiquette(texte):
             decolle = decolle or morceaux is not None
             nouveaux.extend(morceaux or [jeton])
         if decolle:
-            jetons = nouveaux
+            jetons = _reunir_saxophones(nouveaux, dictionnaire)
             pris = [None] * len(jetons)
             cle_ecrite = _chercher_cle(jetons, pris)
         (trouve, autres) = _chercher_instrument(jetons, pris, dictionnaire)

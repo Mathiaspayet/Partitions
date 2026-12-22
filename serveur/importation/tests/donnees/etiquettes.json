@@ -3037,6 +3037,267 @@
   {
    "texte": "Allegromoderato",
    "attendu": null
+  },
+  {
+   "texte": "Sax bariton",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "SAX BARITONO",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo Baryton",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo baryton Mi♭",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Baryton saxo",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax. Barit.",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophones barytons",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone Mi♭ baryton",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone en Mib baryton 2",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Baritone Eb saxophone",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxofoni baritoni",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophon Bariton in Es",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "SaxBariton",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophcne Baryton",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone barytcn",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo alto 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "SAXO ALTO MIB",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Altos Saxo",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo ténor 1",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo Sib ténor",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "SAX TENORE",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo soprano",
+   "attendu": {
+    "instrument": "Saxophone soprano",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo sopr. Sib",
+   "attendu": {
+    "instrument": "Saxophone soprano",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax tenor / Sax alto",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tenor Sax Alto Sax",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxo basse",
+   "attendu": {
+    "instrument": "Saxophone basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxhorn Bariton",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bariton T.C.",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax 1 alto",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
   }
  ]
 }
