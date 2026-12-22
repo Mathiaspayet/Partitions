@@ -87,7 +87,9 @@ class VerifierTests(TestCase):
                 self.assertIn(attendu, str(refus.exception))
 
 
-class IndicationsTests(ImportsDEssai, TestCase):
+class EnvoisDeClaude(ImportsDEssai):
+    """Mixin : des fichiers envoyés par Claude avec des indications, et leur analyse écrite à la main."""
+
     def recevoir_avec(self, valeurs, nom="AFRICA-SAX ALTO 1.pdf", *, dossier="123-AFRICA-TOTO", pages=1, graine=1, ensemble=None):
         imp = services.recevoir(
             pdf_partie(pages, graine=graine), nom, source=Import.Source.CLAUDE, utilisateur=creer_compte(),
@@ -105,6 +107,8 @@ class IndicationsTests(ImportsDEssai, TestCase):
         imp.refresh_from_db()
         return imp
 
+
+class IndicationsTests(EnvoisDeClaude, TestCase):
     def test_le_dossier_et_les_indications_sont_gardes_avec_l_import(self):
         imp = self.recevoir_avec({"titre": "Africa"})
         self.assertEqual(imp.nom_origine, "123-AFRICA-TOTO/AFRICA-SAX ALTO 1.pdf")

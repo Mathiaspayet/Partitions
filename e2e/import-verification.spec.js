@@ -20,6 +20,14 @@ test("« Créer plutôt une nouvelle œuvre » oublie la partie à remplacer", a
   const corps = JSON.parse((await envoi).postData());
   expect(corps.proposition.oeuvres[0].existante).toBeFalsy();
   expect(corps.proposition.segments[0].remplace).toBeNull();
+  // L'œuvre proposée est gardée à côté du choix : « vue, et refusée », elle ne sera plus proposée.
+  expect(corps.proposition.oeuvres[0].existante_proposee).toBe(DONNEES.oeuvre);
   // Le choix a disparu de la page : il ne part pas non plus au serveur.
+  await expect(page.locator("#remplace-0")).toHaveCount(0);
+
+  // En rouvrant la page, c'est toujours une nouvelle œuvre.
+  await expect(page.getByText("Enregistré", { exact: false }).first()).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Nouvelle œuvre", { exact: true }).first()).toBeVisible();
   await expect(page.locator("#remplace-0")).toHaveCount(0);
 });

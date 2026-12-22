@@ -15,8 +15,6 @@ services.completer_proposition()) :
   - dans les deux cas, l'import n'est jamais « sûr » (a_confirmer(), lu par services.est_sur()) : une
     indication ne valide rien, la personne vérifie.
 """
-import uuid as uuid_module
-
 from bibliotheque import instruments, normalisation, textes
 from bibliotheque.models import Cle, Ensemble, Oeuvre, Partie, Transposition
 
@@ -168,10 +166,13 @@ class _Bilan:
 
 
 def _encore_valables(valeurs):
-    """Un instrument désactivé entre l'envoi et l'analyse n'est plus proposé."""
-    if valeurs.get("instrument") and instruments.chercher(valeurs["instrument"]) is None:
+    """Entre l'envoi et l'analyse, l'instrument a pu être renommé (son nom actuel), ou désactivé (plus proposé)."""
+    if not valeurs.get("instrument"):
+        return valeurs
+    instrument = instruments.chercher(valeurs["instrument"])
+    if instrument is None:
         return {champ: valeur for champ, valeur in valeurs.items() if champ in CHAMPS_OEUVRE}
-    return valeurs
+    return {**valeurs, "instrument": instrument.nom}
 
 
 def _indiquer_oeuvre(oeuvre, lue, valeurs, bilan, *, seule):
@@ -184,7 +185,7 @@ def _indiquer_oeuvre(oeuvre, lue, valeurs, bilan, *, seule):
         # Le découpage ne note pas de confiance pour l'arrangeur : lu sur la page, il l'a été comme le compositeur.
         confiance = (lue.get("confiance") or {}).get(champ, 0.8 if champ == "arrangeur" else 0) or 0
         if lu and confiance > SEUIL_LECTURE:
-            if not _pareils(champ, lu, indique):
+            if not pareils(champ, lu, indique):
                 bilan.ecart(champ, lu, indique)
         elif seule and oeuvre.get(champ) != indique:
             oeuvre[champ] = indique
@@ -208,7 +209,7 @@ def _indiquer_partie(segment, pages, valeurs, bilan, *, seule):
     if _lu_sur_la_page(segment, pages):
         ecarts = [
             champ for champ, indique in indiquees.items()
-            if segment.get(champ) and not _pareils(champ, segment[champ], indique)
+            if segment.get(champ) and not pareils(champ, segment[champ], indique)
         ]  # fmt: skip
         for champ in ecarts:
             bilan.ecart(champ, segment[champ], indiquees[champ], segment)
@@ -243,7 +244,7 @@ def _lu_sur_la_page(segment, pages):
     return False
 
 
-def _pareils(champ, lu, indique):
+def pareils(champ, lu, indique):
     """La page et l'indication disent la même chose (casse, accents et prénom mis à part)."""
     if champ == "titre":
         return rapprochement._ressemblance(lu, indique) >= rapprochement.SCORE_EXISTANTE
@@ -258,7 +259,7 @@ def _pareils(champ, lu, indique):
 
 
 # ---------------------------------------------------------------------------
-# À la vérification et à la validation
+# À la vérification
 # ---------------------------------------------------------------------------
 
 
@@ -303,44 +304,3 @@ def pour_affichage(imp):
         if champ in (donnees.get("completes") or [])
     ]
     return {"ecarts": ecarts, "completes": completes}
-
-
-def rattacher(imp, proposition):
-    """
-    Un sous-dossier par morceau, un fichier par instrument : tous sont analysés avant la première
-    validation, et chacun propose donc de créer la même œuvre. À la validation, une « nouvelle » œuvre de
-    même titre que celle créée ENTRE-TEMPS par un autre fichier du même dossier la rejoint au lieu d'en faire
-    une seconde. Seulement pour les fichiers envoyés par Claude avec un dossier ; une œuvre qui existait déjà
-    quand l'import est arrivé reste le choix de la personne.
-    """
-    from .models import Import
-
-    dossier = (imp.nom_origine or "").rpartition("/")[0]
-    if imp.source != Import.Source.CLAUDE or not dossier or not isinstance(proposition, dict):
-        return proposition
-    uuids = set()
-    voisins = Import.objects.filter(
-        source=Import.Source.CLAUDE, etat=Import.Etat.VALIDE, nom_origine__startswith=f"{dossier}/", valide_le__gte=imp.cree_le
-    )
-    for creees in voisins.exclude(pk=imp.pk).values_list("oeuvres", flat=True):
-        uuids.update(uuid_module.UUID(str(valeur)) for valeur in creees or [])
-    recentes = list(Oeuvre.objets_actifs.filter(uuid__in=uuids)) if uuids else []
-    if not recentes:
-        return proposition
-    oeuvres = []
-    for oeuvre in proposition.get("oeuvres") or []:
-        if isinstance(oeuvre, dict) and not oeuvre.get("existante"):
-            memes = [recente for recente in recentes if _meme_oeuvre(oeuvre, recente)]
-            if len(memes) == 1:
-                oeuvre = {**oeuvre, "existante": str(memes[0].uuid)}
-        oeuvres.append(oeuvre)
-    return {**proposition, "oeuvres": oeuvres}
-
-
-def _meme_oeuvre(proposee, oeuvre):
-    if normalisation.titre_tri(proposee.get("titre") or "") != normalisation.titre_tri(oeuvre.titre):
-        return False
-    return all(
-        not proposee.get(champ) or not getattr(oeuvre, champ) or _pareils(champ, str(proposee[champ]), getattr(oeuvre, champ))
-        for champ in ("compositeur", "arrangeur")
-    )

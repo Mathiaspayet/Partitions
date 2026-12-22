@@ -88,7 +88,7 @@ def lister_instruments(utilisateur, texte="", desactives=False):
             "items": {"type": "string"},
             "description": (
                 f"Autres écritures à reconnaître (abréviations, autres langues), {instruments.MOTS_MAX} mots au plus "
-                "chacune. Liste complète : elle remplace l'ancienne."
+                "chacune. Liste complète : elle remplace l'ancienne (l'ancien nom d'un instrument renommé y reste)."
             ),
         },
         "ordre": {**ENTIER, "description": "Place dans l'ordre du conducteur (absent à la création : après sa famille)."},

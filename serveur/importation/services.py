@@ -48,6 +48,7 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from bibliotheque import fichiers, historique, normalisation, textes
+from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -62,6 +63,7 @@ from bibliotheque.models import (
 )
 from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
 
+from . import actualisation
 from . import indications as module_indications
 from .models import Import
 
@@ -1273,8 +1275,8 @@ def chercher_oeuvres(texte, *, limite=8):
 
 
 def _instruments_par_nom():
-    """Nom normalisé -> Instrument actif."""
-    return {normalisation.normaliser(instrument.nom): instrument for instrument in Instrument.objets_actifs.filter(actif=True)}
+    """Nom ou synonyme normalisé -> Instrument actif (l'ancien nom d'un instrument renommé est un synonyme)."""
+    return module_instruments.par_forme()
 
 
 def verifier_proposition(proposition, nb_pages):
@@ -1319,6 +1321,7 @@ def verifier_proposition(proposition, nb_pages):
                     "L'œuvre existante choisie n'est plus dans la bibliothèque (corbeille ?) : choisissez-en une autre."
                 )
             propre["existante"] = existante
+        actualisation.reporter_marque(oeuvre, propre, actualisation.MARQUE_OEUVRE)
         oeuvres_propres.append(propre)
 
     instruments = _instruments_par_nom()
@@ -1385,6 +1388,7 @@ def verifier_proposition(proposition, nb_pages):
                     "choisissez de nouveau « Nouvelle version d'une partie existante ? »."
                 )
             propre["remplace"] = remplace
+        actualisation.reporter_marque(segment, propre, actualisation.MARQUE_PARTIE)
         segments_propres.append(propre)
 
     segments_propres.sort(key=lambda segment: (segment["debut"], segment["fin"]))
@@ -1463,7 +1467,7 @@ def demander_validation(imp, proposition, *, par, via):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut plus être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il ne peut pas être validé.")
-    propre = verifier_proposition(proposition if proposition is not None else imp.proposition, imp.nb_pages)
+    propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     if not any(not segment["ecarte"] for segment in propre["segments"]):
         raise PropositionInvalide("Aucune partie à ranger : toutes sont écartées. Écartez plutôt l'import entier.")
     with transaction.atomic():
@@ -1477,6 +1481,20 @@ def demander_validation(imp, proposition, *, par, via):
             {"import": str(imp.uuid), "par": getattr(par, "pk", None), "via": via},
             priorite=PRIORITE_VALIDATION,
         )
+
+
+def _verifiee_et_a_jour(imp, proposition):
+    """
+    La proposition contrôlée, puis mise à jour de ce qui a changé dans la bibliothèque depuis l'analyse
+    (actualisation.actualiser). Lève PropositionInvalide, aussi quand une partie rangée entre-temps demande un
+    choix que la personne n'a pas pu voir.
+    """
+    propre = verifier_proposition(proposition, imp.nb_pages)
+    a_jour = actualisation.actualiser(imp, propre)
+    message = actualisation.a_choisir(propre, a_jour)
+    if message:
+        raise PropositionInvalide(message)
+    return a_jour
 
 
 def confiance_segments(proposition):
@@ -1505,10 +1523,12 @@ def est_sur(imp, seuil=None):
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
         return False
-    if any(segment.get("remplace") and not segment.get("ecarte") for segment in imp.proposition.get("segments") or []):
+    proposition = actualisation.actualiser(imp, imp.proposition)
+    gardes = [segment for segment in proposition["segments"] if not segment.get("ecarte")]
+    if any(segment.get("remplace") for segment in gardes) or actualisation.instruments_inconnus(proposition):
         return False
-    utilisees = {segment.get("oeuvre") for segment in imp.proposition.get("segments") or [] if not segment.get("ecarte")}
-    for oeuvre in imp.proposition.get("oeuvres") or []:
+    utilisees = {segment.get("oeuvre") for segment in gardes}
+    for oeuvre in proposition.get("oeuvres") or []:
         if oeuvre.get("cle") not in utilisees or oeuvre.get("existante"):
             continue
         if not oeuvre.get("titre") or float((oeuvre.get("confiance") or {}).get("titre", 1) or 0) < seuil:
@@ -1870,8 +1890,7 @@ def valider(imp, proposition, *, par, via):
         raise ValidationImpossible(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut pas être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise ValidationImpossible("Le fichier de cet import n'a pas pu être lu : il ne peut pas être validé.")
-    proposition = module_indications.rattacher(imp, proposition if proposition is not None else imp.proposition)
-    proposition = verifier_proposition(proposition, imp.nb_pages)
+    proposition = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     a_creer = [segment for segment in proposition["segments"] if not segment["ecarte"]]
     if not a_creer:
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")

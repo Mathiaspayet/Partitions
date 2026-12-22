@@ -456,9 +456,9 @@ def ce_que_ferait(imp, proposition=None):
     pages, confiance), les copies écartées, les pages ignorées, les formations où l'œuvre entrera au
     répertoire et les nouvelles versions.
     """
-    from importation import indications, services
+    from importation import actualisation, indications, services
 
-    proposition = indications.rattacher(imp, proposition if proposition is not None else imp.proposition or {})
+    proposition = actualisation.actualiser(imp, proposition if proposition is not None else imp.proposition or {})
     segments = proposition.get("segments") or []
     gardes = [s for s in segments if not s.get("ecarte")]
     utilisees = {s.get("oeuvre") for s in gardes}

@@ -42,6 +42,18 @@ def formes(instrument):
     return {forme for forme in (normalisation.normaliser(valeur) for valeur in valeurs) if forme}
 
 
+def par_forme():
+    """{forme normalisée: Instrument} des instruments proposés : les noms, puis les synonymes qui n'en sont pas."""
+    connus = list(_dictionnaire(False))
+    trouves = {}
+    for instrument in connus:
+        trouves.setdefault(normalisation.normaliser(instrument.nom), instrument)
+    for instrument in connus:
+        for forme in formes(instrument):
+            trouves.setdefault(forme, instrument)
+    return trouves
+
+
 def chercher(texte, *, avec_inactifs=False):
     """L'instrument qui porte ce nom, sinon celui dont c'est un synonyme (formes normalisées), ou None."""
     cherche = normalisation.normaliser(texte or "")
@@ -89,8 +101,9 @@ def enregistrer(instrument=None, *, par, via, **valeurs):
     """
     Crée un instrument (instrument=None : nom et famille obligatoires) ou change ceux de ses champs qui
     sont donnés (CHAMPS). « synonymes » est la liste complète : elle remplace l'ancienne. Un instrument
-    renommé garde son ancien nom comme synonyme, pour que les partitions déjà nommées ainsi restent
-    reconnues, sauf si une nouvelle liste de synonymes est donnée.
+    renommé garde toujours son ancien nom comme synonyme : les partitions déjà nommées ainsi restent
+    reconnues, et les imports qui attendent leur vérification gardent leur instrument. Pour l'enlever ensuite,
+    donner de nouveau la liste des synonymes, sans changer le nom.
 
     La révision (tablettes) et l'historique sont écrits dans la même transaction (règle d'or 5). Renvoie
     (instrument, [champs changés]) ; aucun changement : rien n'est écrit. Lève InstrumentRefuse.
@@ -139,7 +152,7 @@ def _modifier(instrument, valeurs, *, par, via):
     for champ, valeur in valeurs.items():
         setattr(instrument, champ, valeur)
     ancien_nom = normalisation.normaliser(avant["nom"])
-    if "synonymes" not in valeurs and ancien_nom != normalisation.normaliser(instrument.nom):
+    if ancien_nom != normalisation.normaliser(instrument.nom):
         if len(ancien_nom.split()) <= MOTS_MAX and ancien_nom not in (instrument.synonymes or []):
             instrument.synonymes = [*(instrument.synonymes or []), ancien_nom]
     changes = [champ for champ in CHAMPS if getattr(instrument, champ) != avant[champ]]

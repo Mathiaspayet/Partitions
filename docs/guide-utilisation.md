@@ -275,7 +275,9 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
    bibliothèque**). Sinon, **Rattacher à une autre œuvre de la bibliothèque…** permet de le choisir.
    Si c'est en fait un autre arrangement, cliquez sur **Créer plutôt une nouvelle œuvre**.
 6. C'est une nouvelle édition d'une partie que vous avez déjà ? Choisissez-la dans **Nouvelle version
-   d'une partie existante ?** : l'ancienne reste lisible, avec ses annotations.
+   d'une partie existante ?** : l'ancienne reste lisible, avec ses annotations. Si vous venez de ranger la
+   même partie depuis un autre fichier, Partitions la propose tout seul ; pour garder les deux, choisissez
+   **Non : une partie de plus**.
 7. Quand tout est juste, cliquez sur **Valider** (ou **Valider et passer au suivant**). Les parties
    sont rangées dans la bibliothèque en quelques secondes.
 

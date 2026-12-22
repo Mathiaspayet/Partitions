@@ -30,7 +30,7 @@ from bibliotheque import fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
 from connecteur import liens
 
-from . import dossier, indications, services
+from . import actualisation, dossier, indications, services
 from .forms import DepotFormulaire
 from .models import Import
 
@@ -397,7 +397,7 @@ def _pages_pour_verification(imp):
 
 def _proposition_pour_verification(imp):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
-        return indications.rattacher(imp, imp.proposition)
+        return actualisation.actualiser(imp, imp.proposition)
     # Analyse impossible : une proposition simple, à corriger à la main.
     return services.completer_proposition(imp, services.proposition_minimale(imp), imp.analyse)
 
