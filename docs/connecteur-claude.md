@@ -134,8 +134,18 @@ domaines autorisés pour l'exécution de code (rubrique **Capacités** ; le nom 
 `partitions.<votre domaine>`. Sinon, déposez les fichiers vous-même dans la page Import.
 
 **À la vérification**, ce que Claude a lu dans les noms complète ce que la page ne dit pas. Si la page dit
-autre chose, Partitions montre les deux. Dans les deux cas, l'import n'est jamais compté comme « sûr » :
-regardez l'image, puis choisissez.
+autre chose, Partitions montre les deux et propose ce qui est lu sur la page.
+
+Claude peut aussi **regarder la première page** de chaque fichier avant de l'envoyer (demandez-le-lui :
+« regarde chaque page avant d'envoyer »). Il le signale alors à Partitions, et c'est ce qu'il a vu qui est proposé,
+même si Partitions a cru lire autre chose : vous n'avez plus qu'à contrôler. Il peut dire en plus :
+
+- qu'un fichier est **une seule partie** (un conducteur, une partie de plusieurs pages) : Partitions ne le découpe
+  pas ;
+- le **libellé** d'une partie quand le nom habituel ne suffit pas, comme « Percussions (cymbales, triangle) ».
+
+Dès qu'une valeur vient de Claude, ou que la page et lui ne disent pas la même chose, l'import n'est jamais compté
+comme « sûr » : regardez l'image, puis validez ou corrigez.
 
 **Plusieurs fichiers du même morceau** : le premier que vous validez crée le morceau, les autres fichiers du
 même dossier le complètent. Pour en faire un morceau à part, cliquez sur **Créer plutôt une nouvelle œuvre**.
@@ -168,6 +178,9 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `lister_instruments`, `enregistrer_instrument` | La liste des instruments que Partitions reconnaît ; en ajoute un ou le corrige (nom, synonymes, transposition, clé). Un nom déjà pris est refusé, comme un mot que portent toutes les partitions (« solo », « 1 », « partie »). |
 | `importer_liens`, `lister_liens` | Fait télécharger par le NAS des fichiers Google Drive partagés par lien (50 par appel), puis dit où ils en sont : en attente, reçu, refusé et pourquoi. Le même lien donné deux fois n'est importé qu'une fois. |
 | `preparer_envoi` | Ouvre pour 30 minutes l'adresse où Claude envoie les fichiers qu'il a dans la conversation (100 au plus). |
+
+Avec chaque fichier envoyé par ces deux outils, Claude peut joindre des **indications** : titre, compositeur, arrangeur,
+type, instrument, transposition, clé, pupitre, libellé, et « vérifié » (il a regardé la page) ou « une seule partie ».
 
 Les tablettes reçoivent les changements faits par Claude à leur prochaine synchronisation, comme
 ceux faits dans l'appli web.

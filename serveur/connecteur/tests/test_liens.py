@@ -104,11 +104,12 @@ class ImporterLiensTests(BaseLiens):
             {"lien": lien(3), "titre": "Africa"},
             {"lien": lien(1)},
             {"nom": "sans lien.pdf"},
+            {"lien": lien(4), "indications": {"titre": "Africa", "verifie": "true"}},
         ]
         resultat = self.outil("importer_liens", fichiers=fichiers)
-        self.assertEqual([f["etat"] for f in resultat["fichiers"]], ["en_attente"] + ["refuse"] * 6)
+        self.assertEqual([f["etat"] for f in resultat["fichiers"]], ["en_attente"] + ["refuse"] * 7)
         messages = [f.get("message", "") for f in resultat["fichiers"]]
-        for numero, attendu in enumerate(["", "dossier", "Google Drive", "lister_instruments", "Champ inconnu : titre", "déjà plus haut", "Aucun lien"]):
+        for numero, attendu in enumerate(["", "dossier", "Google Drive", "lister_instruments", "Champ inconnu : titre", "déjà plus haut", "Aucun lien", "true"]):
             self.assertIn(attendu, messages[numero])
         self.assertEqual(LienDrive.objects.count(), 1)
 
@@ -177,7 +178,7 @@ class ImporterLiensTests(BaseLiens):
         def telecharger(*arguments, **options):
             encore = self.outil(
                 "importer_liens",
-                fichiers=[{"lien": lien(1), "nom": "AFRICA-FLUTE.pdf", "dossier": "123-AFRICA", "indications": {"instrument": "Flûte"}}],
+                fichiers=[{"lien": lien(1), "nom": "AFRICA-FLUTE.pdf", "dossier": "123-AFRICA", "indications": {"instrument": "Flûte", "verifie": True}}],
             )
             self.assertTrue(encore["fichiers"][0]["deja_demande"])
             return vrai(*arguments, **options)
@@ -186,7 +187,7 @@ class ImporterLiensTests(BaseLiens):
             self.worker()
         imp = Import.objects.get()
         self.assertEqual(imp.nom_origine, "123-AFRICA/AFRICA-FLUTE.pdf")
-        self.assertEqual(imp.indications["valeurs"], {"instrument": "Flûte"})
+        self.assertEqual(imp.indications, {"valeurs": {"instrument": "Flûte"}, "ensemble": None, "verifie": True})
         suivi = LienDrive.objects.get()
         self.assertEqual((suivi.etat, suivi.nom, suivi.dossier), ("recu", "AFRICA-FLUTE.pdf", "123-AFRICA"))
 

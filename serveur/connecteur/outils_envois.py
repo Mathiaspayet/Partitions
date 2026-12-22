@@ -13,17 +13,38 @@ from bibliotheque import historique
 from importation import indications
 
 from . import drive, envois, lectures, liens, oauth
-from .mcp_outils import ENTIER, TEXTE, VIA, ErreurOutil, _ensemble, _texte_court, outil
+from .mcp_outils import BOOLEEN, ENTIER, TEXTE, VIA, ErreurOutil, _ensemble, _texte_court, outil
 from .models import LienDrive
 
 LIENS_LISTES_MAX = 100
 CHAMPS_FICHIER = {"lien", "nom", "dossier", "indications"}
 DESCRIPTION_INDICATIONS = (
-    "« indications » (facultatives) : ce que tu as lu dans le nom du dossier ou du fichier, parmi titre, compositeur, "
-    "arrangeur, type (partie, conducteur, grille, lead_sheet, paroles, tablature, autre), instrument (nom ou synonyme du "
-    "dictionnaire, lister_instruments), transposition, cle, pupitre (« 1 », « 1 & 2 »). Elles complètent ce que la page ne "
-    "dit pas ; elles ne valident rien. Ne rien deviner : laisser vide ce que les noms ne disent pas."
+    "« indications » (facultatives) : ce que tu as lu dans le nom du dossier ou du fichier, ou sur la page si tu l'as "
+    "regardée, parmi titre, compositeur, arrangeur, type (partie, conducteur, grille, lead_sheet, paroles, tablature, "
+    "autre), instrument (nom ou synonyme du dictionnaire, lister_instruments), transposition, cle, pupitre (« 1 », "
+    "« 1 & 2 »), et libelle : le nom affiché de la partie, seulement quand celui que l'appli compose (« Clarinette en "
+    "Si♭ 1 ») ne suffit pas (« Percussions (cymbales, triangle) »). Elles complètent ce que la page ne dit pas ; si "
+    "elle dit autre chose, c'est sa lecture qui est proposée. Ne rien deviner : ne pas donner un champ qu'on ne connaît pas. "
+    "« verifie » : true SEULEMENT si tu as ouvert et regardé l'image de la page de ce fichier avant de l'envoyer, "
+    "jamais d'après le seul nom du fichier. Chaque champ donné remplace alors la lecture de l'appli, même quand elle en est "
+    "sûre ; un champ donné vide (\"\") veut dire « rien » et efface ce qui aurait été mal lu (un tampon pris pour "
+    "l'arrangeur, un pupitre inventé) ; un champ absent garde la lecture. "
+    "« une_partie » : true si tout le fichier est une seule partie (un conducteur, une partie de plusieurs pages) : l'appli "
+    "ne le découpe pas. Sans lui, un fichier que l'appli a découpé en plusieurs parties garde l'instrument et le pupitre lus. "
+    "Rien de tout cela ne valide : la personne vérifie toujours."
 )
+SCHEMA_INDICATIONS = {
+    "type": "object",
+    "properties": {
+        **{champ: TEXTE for champ in indications.CHAMPS},
+        "libelle": {**TEXTE, "description": "Nom affiché de la partie, seulement si celui de l'appli ne suffit pas."},
+        "verifie": {
+            **BOOLEEN,
+            "description": "true seulement si l'image de la page a été regardée : ces valeurs l'emportent sur la lecture de l'appli.",
+        },
+        "une_partie": {**BOOLEEN, "description": "true si tout le fichier est une seule partie : ne pas le découper."},
+    },
+}
 ENSEMBLE = {**TEXTE, "description": "Formation (nom ou uuid) au répertoire de laquelle proposer les morceaux (facultatif)."}
 
 
@@ -46,7 +67,7 @@ ENSEMBLE = {**TEXTE, "description": "Formation (nom ou uuid) au répertoire de l
                     "lien": {**TEXTE, "description": "Lien de partage du fichier Google Drive."},
                     "nom": {**TEXTE, "description": "Nom du fichier, comme dans Google Drive."},
                     "dossier": {**TEXTE, "description": "Nom du sous-dossier d'où il vient."},
-                    "indications": {"type": "object", "properties": {champ: TEXTE for champ in indications.CHAMPS}},
+                    "indications": SCHEMA_INDICATIONS,
                 },
                 "required": ["lien"],
             },
@@ -194,8 +215,9 @@ def preparer_envoi(utilisateur, nombre, ensemble=None):
         "consigne": (
             "Lancer cette commande une fois par fichier (PDF, JPEG, PNG ou HEIC). Changer le chemin ; garder les "
             "guillemets autour (noms avec virgule ou point-virgule). Retirer « dossier » ou « indications » si elles ne "
-            "servent pas, et dans « indications » ce qui n'est pas connu. Chaque réponse JSON dit : recu, deja_recu ou "
-            "refuse (avec la raison)."
+            "servent pas, et dans « indications » ce qui n'est pas connu. Y ajouter \"verifie\": true seulement pour un "
+            "fichier dont tu as regardé l'image de la page, et \"une_partie\": true si tout le fichier est une seule partie. "
+            "Chaque réponse JSON dit : recu, deja_recu ou refuse (avec la raison)."
         ),
         "taille_max_d_un_fichier_mo": settings.PARTITIONS_TAILLE_MAX_FICHIER // (1024 * 1024),
         "suite": "Puis lister_imports et voir_import : vérifier, montrer à la personne, et ne valider qu'après son accord.",

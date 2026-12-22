@@ -749,7 +749,10 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
-- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il n'a de sens que
+- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
+  partie de l'œuvre a les mêmes type, instrument, transposition et pupitre, et porte le même nom si le segment a son
+  propre `libelle` (deux feuilles de percussions ne sont pas deux versions ;
+  `proposition.parties_pareilles`). Il n'a de sens que
   si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**
   œuvre. `verifier_proposition` oublie un `remplace` sur un segment dont l'œuvre n'a pas d'`existante`
   (reste d'un rattachement abandonné : « Créer plutôt une nouvelle œuvre ») et refuse (422, message
@@ -779,18 +782,22 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
 
-#### 5.2.1 `Import.indications` (ce que Claude a lu dans les noms)
+#### 5.2.1 `Import.indications` (ce que Claude a lu dans les noms, ou sur la page)
 
 ```json
 {"valeurs": {"titre": "Africa", "compositeur": "Toto", "instrument": "Saxophone alto", "pupitre": "1"},
  "ensemble": null,                          // uuid de la formation donnée pour tout l'envoi, ou null
+ "verifie": true, "une_partie": true,       // absents s'ils sont faux
  "completes": ["titre", "pupitre"],         // champs pris dans les indications, à l'analyse
- "ecarts": [{"champ": "instrument", "lu": "Clarinette", "indique": "Saxophone alto", "debut": 0, "fin": 1}]}
+ "ecarts": [{"champ": "instrument", "lu": "Clarinette", "indique": "Saxophone alto",
+             "propose": "indique",          // la valeur mise dans la proposition : « lu » ou « indique »
+             "debut": 0, "fin": 1}]}        // null pour l'œuvre ; écart sans « propose » : « lu »
 ```
 
 - Champs permis : `titre`, `compositeur`, `arrangeur`, `type`, `instrument`, `transposition`, `cle`,
-  `pupitre`. Contrôlés à la réception (`importation/indications.py`, `verifier`) ; un instrument absent du
-  dictionnaire est refusé avec les choix proches.
+  `pupitre`, `libelle` (textes), `verifie` et `une_partie` (booléens, faux par défaut). Contrôlés à la réception
+  (`importation/indications.py`, `verifier`) ; un instrument absent du dictionnaire est refusé avec les choix
+  proches. Une valeur vide est ignorée, sauf avec `verifie`.
 - Appliquées en **un seul endroit**, `indications.appliquer()`, à la fin de `services.completer_proposition()`
   (donc aussi quand l'analyse est relancée) : la page n'a rien donné, ou sa confiance est ≤ 0,6 →
   l'indication complète la proposition (confiance 0,6) ; la page a été lue avec confiance et dit autre
@@ -802,7 +809,25 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   « sûr »** (`indications.a_confirmer`, lu par `services.est_sur` : ni « Valider les imports sûrs », ni
   « sur » pour Claude). Une indication que la page confirme ne change rien, sauf l'écriture d'un titre ou d'un
   nom imprimé tout en capitales : mêmes lettres, il prend la casse et les accents indiqués. La page de vérification et
-  `voir_import` montrent les deux valeurs. Une indication ne valide rien.
+  `voir_import` montrent les deux valeurs, et laquelle est proposée. Une indication ne valide rien.
+- **`verifie`** : « ces valeurs ont été vérifiées en regardant la page », jamais d'après le seul nom du fichier. Pour
+  un fichier d'une seule partie (ou d'une seule œuvre, pour le titre et les noms), chaque champ donné remplace
+  alors la lecture, **même confiante** ; un champ donné vide (`""`) veut dire « rien » et efface une valeur
+  mal lue (refusé pour `titre` et `type`) ; un champ absent garde la lecture. Toute valeur changée est notée (écart avec
+  `propose: "indique"`, ou `completes` si rien de sûr n'avait été lu), donc l'import n'est jamais « sûr ». Si
+  l'instrument change, la tonalité et la clé non données suivent le nouvel instrument, sauf quand la page en disait
+  d'autres que celles d'office de l'instrument mal lu (« Trompette en Ut »). L'œuvre et la partie existantes sont
+  cherchées de nouveau avec les valeurs vérifiées. Fichier à plusieurs parties : comparé seulement (`propose: "lu"`).
+- **`une_partie`** : « tout le fichier est une seule partie », avec ou sans `verifie`. La proposition devient une
+  œuvre (celle du début du fichier) et un segment de la première à la dernière page, pages blanches et exemplaires
+  écartés compris. Type et instrument : ceux du type le plus répandu en pages (à égalité, le premier). Un découpage
+  automatique différent est décrit dans un écart `decoupage` ; déjà identique, rien ne change. Appliqué avant les autres
+  champs, qui portent donc sur la partie entière. `Import.analyse` n'est pas touchée : rotations, rognages et signaux
+  de chaque page restent. La partie couvre toutes les pages : `uuid_partie` lui est donné comme d'habitude.
+- **`libelle`** : le nom affiché de la partie, quand le libellé automatique ne suffit pas (« Percussions (cymbales,
+  triangle) ») ; 200 caractères au plus. Il n'est jamais lu sur la page, donc il est pris tel quel (dans `completes`),
+  sauf s'il dit la même chose que le libellé automatique : gardé, il resterait faux une fois l'instrument corrigé.
+  Fichier à plusieurs parties : donné à aucune, et signalé.
 
 ### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage
 
@@ -2064,6 +2089,8 @@ parties_du_doublon(imp) -> [uuid]                                         # doub
 # importation/indications.py   (§5.2.1)
 verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
 appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp)
+# importation/proposition.py   (§5.2)
+partie_remplacee(oeuvre_uuid, segment) -> uuid | None ; parties_pareilles(oeuvre_uuid, segment) -> [uuid]
 # importation/actualisation.py   (§5.2)
 actualiser(imp, proposition) -> proposition ; a_choisir(avant, apres) -> message | None ; instruments_inconnus(proposition)
 # connecteur/reception.py, liens.py, envois.py   (fichiers apportés par Claude, §14.1)
@@ -3752,7 +3779,9 @@ développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) u
 ### 14.1 Fichiers apportés par Claude
 
 Deux chemins, une seule porte : tout entre dans Import par `connecteur/reception.py` (§3.4), y attend la
-vérification, et **rien n'est validé d'office**.
+vérification, et **rien n'est validé d'office**. Chaque fichier peut porter des indications (§5.2.1). Les descriptions
+des outils et les consignes MCP disent à Claude de ne donner `verifie: true` qu'après avoir regardé l'image de la
+page ; la commande `curl` de `preparer_envoi` ne le contient pas, pour qu'il ne soit jamais recopié d'office.
 
 **Liens Google Drive** (`importer_liens`, `connecteur/drive.py`, `connecteur/liens.py`). Le serveur ne suit
 jamais une adresse reçue (demande détournée, « SSRF ») :

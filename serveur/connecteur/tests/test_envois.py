@@ -22,7 +22,7 @@ from gunicorn.http.unreader import SocketUnreader
 
 from bibliotheque.models import Historique, Partie, Tache
 from bibliotheque.tests.outils import creer_compte, creer_ensemble
-from importation import services
+from importation import indications, services
 from importation.models import Import
 from importation.tests.test_services_outils import (
     ImportsDEssai,
@@ -93,6 +93,23 @@ class PreparerEnvoiTests(BaseEnvois):
         self.assertNotIn(secret, str(list(Historique.objects.values())))
         self.assertTrue(Historique.objects.filter(action="ouvrir_envoi", utilisateur=self.compte, via="claude").exists())
 
+    def test_claude_sait_quand_dire_verifie(self):
+        for outil in self.rpc(self.jetons["access_token"], "tools/list").json()["result"]["tools"]:
+            if outil["name"] in ("preparer_envoi", "importer_liens"):
+                self.assertIn("« verifie »", outil["description"])
+                self.assertIn("jamais d'après le seul nom", outil["description"])
+                self.assertIn("« une_partie »", outil["description"])
+                self.assertIn("libelle", outil["description"])
+            if outil["name"] == "importer_liens":
+                champs = outil["inputSchema"]["properties"]["fichiers"]["items"]["properties"]["indications"]["properties"]
+                self.assertEqual(set(champs), {*indications.CHAMPS, "verifie", "une_partie"})
+                self.assertEqual((champs["verifie"]["type"], champs["une_partie"]["type"]), ("boolean", "boolean"))
+        resultat = self.preparer(1)
+        self.assertNotIn("verifie", resultat["commande"])  # à ajouter exprès, jamais recopié sans avoir regardé
+        self.assertIn("verifie", resultat["consigne"])
+        consignes = self.rpc(self.jetons["access_token"], "initialize", {}).json()["result"]["instructions"]
+        self.assertIn("verifie=true", consignes)
+
     def test_refus_de_l_outil(self):
         for nombre in (0, -1, 101):
             resultat = self.outil("preparer_envoi", nombre=nombre)
@@ -132,6 +149,29 @@ class DeposerTests(BaseEnvois):
         self.assertFalse(Partie.objects.exists())
         self.assertFalse(Tache.objects.filter(type="valider_import").exists())
 
+    def test_des_valeurs_verifiees_l_emportent_et_claude_le_voit(self):
+        valeurs = {"titre": "Africa", "compositeur": "", "instrument": "Percussions", "libelle": "Percussions (cymbales)", "verifie": True, "une_partie": True}
+        reponse = self.envoyer(self.secret(), pdf_partie(2), indications=json.dumps(valeurs))
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        imp = Import.objects.get()
+        self.assertEqual((imp.indications["verifie"], imp.indications["une_partie"], imp.indications["valeurs"]["compositeur"]), (True, True, ""))
+        services.traiter_arrivee(imp)
+        imp.refresh_from_db()
+        lue = analyse_ecrite(2, {page: {"instrument": {"nom": "Clarinette", "confiance": 0.95}} for page in (0, 1)})
+        with reconnaissance_simulee(lue, proposition(segments=[segment_propose(0, 0), segment_propose(1, 1)])):
+            services.analyser(imp)
+        lu = json.loads(self.outil("voir_import", uuid=str(imp.uuid))["content"][0]["text"])
+        self.assertTrue(lu["page_et_indications_en_desaccord"])
+        self.assertFalse(lu["sur"])
+        ferait = lu["ce_que_ferait_la_validation"]
+        self.assertEqual(ferait["oeuvres"][0]["oeuvre"], {"titre": "Africa", "compositeur": None})
+        self.assertEqual([(p["libelle"], p["pages"]) for p in ferait["oeuvres"][0]["parties"]], [("Percussions (cymbales)", "p. 1 à 2")])
+        self.assertEqual(
+            [(e["champ"], e["indique"], e["propose"]) for e in ferait["indications"]["ecarts"]],
+            [("Découpage", "une seule partie : pages 1 à 2", "indique"), ("Titre", "Africa", "indique"),
+             ("Compositeur", "", "indique"), ("Instrument", "Percussions", "indique")],
+        )  # fmt: skip
+
     def test_les_photos_et_les_gros_fichiers(self):
         secret = self.secret()
         self.assertEqual(self.envoyer(secret, jpeg(), "photo.jpg").json()["etat"], "recu")
@@ -163,6 +203,9 @@ class DeposerTests(BaseEnvois):
             ({"indications": "[" * 200_000}, 422, "JSON"),
             ({"indications": '{"instrument": "Theremin"}'}, 422, "lister_instruments"),
             ({"indications": '{"tempo": "120"}'}, 422, "tempo"),
+            ({"indications": '{"titre": "Africa", "verifie": "oui"}'}, 422, "true"),
+            ({"indications": '{"titre": "", "verifie": true}'}, 422, "titre"),
+            ({"indications": '{"libelle": "' + "x" * 201 + '"}'}, 422, "200"),
             ({"dossier": "x" * 300}, 422, "200"),
         ]
         for options, statut, attendu in cas:
