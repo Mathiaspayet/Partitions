@@ -28,8 +28,9 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from bibliotheque import fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
+from connecteur import liens
 
-from . import dossier, services
+from . import actualisation, dossier, indications, services
 from .forms import DepotFormulaire
 from .models import Import
 
@@ -201,6 +202,7 @@ def _sections():
                 "commence": tache.etat == Tache.Etat.EN_COURS,
             }
         )
+    google_drive = liens.pour_la_page_import()  # demandés par Claude, pas encore arrivés
     a_suivre = [ligne for ligne in en_cours if ligne["progression"]["etape"] != "interrompu"]
     return {
         "a_verifier": a_verifier,
@@ -211,9 +213,10 @@ def _sections():
         "erreurs": erreurs,
         "recents": recents,
         "dossiers": dossiers,
+        "google_drive": google_drive,
         # La liste se recharge toute seule tant que quelque chose avance (analyse, validation, copie).
-        "actualiser": bool(a_suivre or dossiers or any(ligne["en_validation"] for ligne in a_verifier)),
-        "vide": not (a_verifier or en_cours or erreurs or recents or dossiers),
+        "actualiser": bool(a_suivre or dossiers or google_drive["bientot"] or any(ligne["en_validation"] for ligne in a_verifier)),
+        "vide": not (a_verifier or en_cours or erreurs or recents or dossiers or google_drive["a_montrer"]),
     }
 
 
@@ -395,9 +398,9 @@ def _pages_pour_verification(imp):
 
 def _proposition_pour_verification(imp):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
-        return imp.proposition
+        return actualisation.actualiser(imp, imp.proposition)
     # Analyse impossible : une proposition simple, à corriger à la main.
-    return services.completer_proposition(imp, services.proposition_minimale(imp), imp.analyse)
+    return services.proposition_de_secours(imp)
 
 
 def _oeuvres_existantes(proposition):
@@ -490,6 +493,8 @@ def verifier(request, uuid):
     }
     if contexte["editable"]:
         contexte["donnees"] = donnees_verification(imp)
+        contexte["indications"] = indications.pour_affichage(imp, contexte["donnees"]["proposition"])
+        contexte["dossier_de_claude"] = services.sous_dossier(imp) if imp.source == Import.Source.CLAUDE else ""
     return render(request, "importation/verifier.html", contexte)
 
 

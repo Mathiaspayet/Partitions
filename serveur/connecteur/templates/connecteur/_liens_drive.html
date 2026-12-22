@@ -1,0 +1,26 @@
+{# Page Import : fichiers de Google Drive demandés par Claude (connecteur/liens.py), pas encore arrivés ou refusés. #}
+<section class="section" aria-labelledby="titre-google-drive">
+  <div class="titre-section"><h2 id="titre-google-drive">Demandés par Claude à Google Drive</h2></div>
+  <ul class="liste liste-imports">
+    {% if google_drive.en_attente %}
+    <li>
+      <span class="vignette-import icone-seule" aria-hidden="true">{% icone "televerser" 24 %}</span>
+      <div class="principal">
+        <span class="titre">{{ google_drive.en_attente }} fichier{{ google_drive.en_attente|pluralize }} de Google Drive à télécharger</span>
+        <span class="meta">{% if google_drive.prochain_essai %}Téléchargement impossible pour l'instant : nouvel essai le {{ google_drive.prochain_essai|date:"j F à H:i" }}.{% else %}{{ google_drive.en_attente|pluralize:"Il apparaîtra,Ils apparaîtront" }} ici un par un, puis dans « À vérifier ».{% endif %}</span>
+      </div>
+      {% if google_drive.bientot %}<span class="badge accent"><span class="indicateur visible" aria-hidden="true"></span>En attente</span>{% endif %}
+    </li>
+    {% endif %}
+    {% for lien in google_drive.refuses %}
+    <li>
+      <span class="vignette-import icone-seule danger" aria-hidden="true">{% icone "erreur" 24 %}</span>
+      <div class="principal">
+        <span class="titre">{% if lien.dossier %}{{ lien.dossier }} / {% endif %}{{ lien }}</span>
+        <span class="meta">{{ lien.message }}</span>
+        <span class="meta">Google Drive, le {{ lien.fini_le|date:"j F à H:i" }}</span>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+</section>

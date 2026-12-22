@@ -37,6 +37,9 @@ class Import(models.Model):
     etat = models.CharField(max_length=12, choices=Etat.choices, default=Etat.RECU, db_index=True)
     analyse = models.JSONField(null=True, blank=True)  # §5.1
     proposition = models.JSONField(null=True, blank=True)  # §5.2
+    # Ce que Claude a lu dans le nom du dossier ou du fichier, et ce que l'analyse en a fait
+    # (importation/indications.py) ; {} : rien.
+    indications = models.JSONField(default=dict, blank=True)
     doublon_de = models.ForeignKey(
         "bibliotheque.Fichier", on_delete=models.SET_NULL, null=True, blank=True, related_name="doublons"
     )

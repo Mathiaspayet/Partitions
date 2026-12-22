@@ -17,8 +17,8 @@ import datetime
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from bibliotheque import correspondance, libelles, ordre_lecture
-from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist
+from bibliotheque import correspondance, libelles, normalisation, ordre_lecture
+from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
 
 # Statuts de répertoire qui comptent pour « Il me manque » : le répertoire joué ou en cours d'étude.
 STATUTS_ACTIFS = (Repertoire.Statut.ACTUEL, Repertoire.Statut.A_TRAVAILLER)
@@ -75,19 +75,28 @@ def nom_compte(utilisateur):
     return (profil.nom_affiche if profil is not None else "") or utilisateur.get_username()
 
 
-def trouver_compte(texte):
-    """Un compte par son identifiant, son nom affiché (sans tenir compte de la casse) ou l'uuid de son profil."""
-    texte = (texte or "").strip()
+def comptes_designes(texte, en_plus=()):
+    """
+    Les comptes qui portent cet identifiant, ce nom affiché (sans tenir compte de la casse) ou cet uuid de
+    profil, parmi les comptes actifs et « en_plus » (ceux, même désactivés, qu'un pupitre désigne encore).
+    """
+    texte = (texte or "").strip().lower()
     if not texte:
-        return None
-    for compte in comptes():
+        return []
+    trouves = []
+    for compte in {compte.pk: compte for compte in [*comptes(), *en_plus]}.values():
         profil = getattr(compte, "profil", None)
         candidats = {compte.get_username().lower()}
         if profil is not None:
             candidats |= {profil.nom_affiche.lower(), str(profil.uuid)}
-        if texte.lower() in candidats:
-            return compte
-    return None
+        if texte in candidats:
+            trouves.append(compte)
+    return trouves
+
+
+def trouver_compte(texte):
+    """Le premier compte désigné ainsi (comptes_designes), ou None."""
+    return next(iter(comptes_designes(texte)), None)
 
 
 def comptes_concernes(setlist):
@@ -210,7 +219,7 @@ def ma_partie_par_compte(oeuvre):
         pupitres = pupitres_de(compte)
         if not pupitres:
             resultat.append(
-                {"compte": nom_compte(compte), "remarque": "aucun pupitre : ajouter ses formations et pupitres dans l'appli"}
+                {"compte": nom_compte(compte), "remarque": "aucun pupitre : l'ajouter à ses formations (enregistrer_pupitre, ou dans l'appli)"}
             )
             continue
         contextes = [{"formation": None, "partie": ma_partie_texte(compte, oeuvre)}]
@@ -230,25 +239,88 @@ def formations_de(oeuvre):
     ]
 
 
-def instrument_par_nom(texte):
-    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None."""
-    from bibliotheque import normalisation
+def _instruments_proposes():
+    """Les instruments que proposent les listes de l'appli (actifs, dans l'ordre du conducteur)."""
+    return list(Instrument.objets_actifs.filter(actif=True).order_by("ordre", "nom"))
 
+
+def instruments_nommes(texte, en_plus=()):
+    """
+    Les instruments désignés par ce texte (normalisé) : celui qui porte ce nom ; sinon ceux dont c'est un
+    synonyme, puis ceux dont le nom le contient en entier (« alto » : le saxophone d'après le dictionnaire,
+    mais aussi « Alto (cordes) », « Clarinette alto »...). Plusieurs : le texte est ambigu, à la personne de
+    choisir. Cherchés parmi ceux que propose l'appli et « en_plus » (déjà choisis, même désactivés depuis).
+    """
     cherche = normalisation.normaliser(texte or "")
     if not cherche:
-        return None
-    synonymes = None
-    for instrument in Instrument.objets_actifs.filter(actif=True):
-        if normalisation.normaliser(instrument.nom) == cherche:
-            return instrument
-        if synonymes is None and cherche in (instrument.synonymes or []):
-            synonymes = instrument
-    return synonymes
+        return []
+    instruments = {i.pk: i for i in [*_instruments_proposes(), *en_plus]}.values()
+    par_nom = [i for i in instruments if normalisation.normaliser(i.nom) == cherche]
+    if par_nom:
+        return par_nom
+    par_synonyme = [i for i in instruments if cherche in (i.synonymes or [])]
+    if not par_synonyme:
+        return []  # inconnu (« saxophone ») : instruments_proches propose
+    contenu = [i for i in instruments if i not in par_synonyme and f" {cherche} " in f" {normalisation.normaliser(i.nom)} "]
+    return par_synonyme + contenu
+
+
+def instrument_par_nom(texte):
+    """Un Instrument actif par son nom ou l'un de ses synonymes (normalisés), ou None (le premier s'il y en a plusieurs)."""
+    return next(iter(instruments_nommes(texte)), None)
+
+
+def instruments_proches(texte, limite=8):
+    """
+    Les noms d'instruments qui ressemblent à ce texte : d'abord ceux qui ont un mot commun d'au moins trois
+    lettres (« saxophone » -> les saxophones), puis ceux qui s'écrivent presque pareil (faute de frappe) ;
+    toute la liste si rien ne ressemble. Sert à proposer un choix, jamais à choisir.
+    """
+    from rapidfuzz import fuzz
+
+    cherche = normalisation.normaliser(texte or "")
+    mots = {mot for mot in cherche.split() if len(mot) >= 3}
+    instruments = _instruments_proposes()
+    notes = []
+    for instrument in instruments:
+        formes = [normalisation.normaliser(instrument.nom), *(instrument.synonymes or [])]
+        score = max(fuzz.ratio(cherche, forme) for forme in formes)
+        mot_commun = any(mots & set(forme.split()) for forme in formes)
+        if mot_commun or score >= 75:
+            notes.append((mot_commun, score, instrument.nom))
+    notes.sort(key=lambda note: note[:2], reverse=True)  # tri stable : à égalité, l'ordre du conducteur
+    return [nom for _mot, _score, nom in notes[:limite]] or [instrument.nom for instrument in instruments]
 
 
 def libelle_pupitre(pupitre):
-    texte = str(pupitre)
-    return f"{texte} (principal)" if pupitre.principal else texte
+    """
+    Le libellé de l'appli, suivi de ce qu'il passe sous silence : transposition « ut » ou « autre », clé
+    habituelle de l'instrument, « principal ». Deux pupitres aux champs différents se lisent donc
+    différemment, et la phrase d'une modification montre toujours ce qui a changé.
+    """
+    texte, precisions = str(pupitre), []
+    if pupitre.transposition == Transposition.UT:
+        precisions.append("en Ut")
+    elif pupitre.transposition == Transposition.AUTRE:
+        precisions.append("autre transposition")
+    if pupitre.cle and (pupitre.cle not in libelles.NOMS_CLE or pupitre.cle == pupitre.instrument.cle_defaut):
+        precisions.append(pupitre.get_cle_display().lower())
+    if pupitre.principal:
+        precisions.append("principal")
+    return f"{texte} ({', '.join(precisions)})" if precisions else texte
+
+
+def fiche_pupitre(pupitre):
+    return {
+        "uuid": str(pupitre.uuid),
+        "compte": nom_compte(pupitre.utilisateur),
+        "libelle": str(pupitre),
+        "instrument": pupitre.instrument.nom,
+        "transposition": pupitre.transposition,
+        "cle": pupitre.cle,
+        "pupitre": pupitre.pupitre,
+        "principal": pupitre.principal,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -456,9 +528,9 @@ def ce_que_ferait(imp, proposition=None):
     pages, confiance), les copies écartées, les pages ignorées, les formations où l'œuvre entrera au
     répertoire et les nouvelles versions.
     """
-    from importation import services
+    from importation import actualisation, indications, services
 
-    proposition = proposition if proposition is not None else imp.proposition or {}
+    proposition = actualisation.actualiser(imp, proposition if proposition is not None else imp.proposition or {})
     segments = proposition.get("segments") or []
     gardes = [s for s in segments if not s.get("ecarte")]
     utilisees = {s.get("oeuvre") for s in gardes}
@@ -500,6 +572,9 @@ def ce_que_ferait(imp, proposition=None):
         "confiance_min": min((float(s.get("confiance") or 0) for s in gardes), default=None),
         "sur": services.est_sur(imp),
     }
+    indiquees = indications.pour_affichage(imp, proposition)
+    if indiquees:
+        resume["indications"] = indiquees
     ecartes = [s for s in segments if s.get("ecarte")]
     if ecartes:
         resume["parties_ecartees"] = [
@@ -517,6 +592,17 @@ def ce_que_ferait(imp, proposition=None):
     if formations:
         resume["ajout_au_repertoire_de"] = formations
     return resume
+
+
+def telechargements_en_cours():
+    """Les fichiers de Google Drive demandés et pas encore reçus (connecteur/liens.py), ou None."""
+    from .models import LienDrive
+
+    en_attente = LienDrive.objects.filter(etat=LienDrive.Etat.ATTENTE).count()
+    refuses = LienDrive.objects.filter(etat=LienDrive.Etat.REFUSE).count()
+    if not (en_attente or refuses):
+        return None
+    return {"en_attente": en_attente, "refuses": refuses, "detail": "lister_liens"}
 
 
 def resume_import(imp):
@@ -554,6 +640,8 @@ def resume_import(imp):
         resume["parties_proposees"] = len(gardes)
         resume["confiance_min"] = min((float(s.get("confiance") or 0) for s in gardes), default=None)
         resume["sur"] = services.est_sur(imp)
+        if (imp.indications or {}).get("ecarts"):
+            resume["page_et_indications_en_desaccord"] = True
     if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR) and services.validation_en_cours(imp):
         resume["validation_en_cours"] = True
     if imp.etat == Import.Etat.VALIDE:

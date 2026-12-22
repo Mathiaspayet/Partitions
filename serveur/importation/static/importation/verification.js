@@ -655,6 +655,7 @@
             classe: "bouton discret",
             "data-focus": "oeuvre-" + oeuvre.cle + "-detacher",
             onclick: function () {
+              oeuvre.existante_proposee = oeuvre.existante; // vue, et refusée : plus jamais reproposée
               oeuvre.existante = null;
               // Une nouvelle œuvre ne remplace aucune partie : le choix « Nouvelle version d'une
               // partie existante ? » disparaît, sa valeur aussi (sinon elle partirait au serveur).
@@ -691,10 +692,16 @@
   }
 
   // Les parties de cette œuvre ne remplacent plus rien (œuvre détachée ou rattachée à une autre) :
-  // une partie remplacée appartient toujours à l'œuvre existante choisie.
+  // une partie remplacée appartient toujours à l'œuvre existante choisie. La question est à refaire
+  // (remplace_propose : ce qui a déjà été proposé, importation/actualisation.py).
+  function oublierRemplacement(segment) {
+    segment.remplace = null;
+    delete segment.remplace_propose;
+  }
+
   function oublierRemplacements(oeuvre) {
     P.segments.forEach(function (segment) {
-      if (segment.oeuvre === oeuvre.cle) segment.remplace = null;
+      if (segment.oeuvre === oeuvre.cle) oublierRemplacement(segment);
     });
   }
 
@@ -956,6 +963,7 @@
       id: identifiant,
       "data-focus": "segment-" + segment.debut + "-remplace",
       onchange: function (evenement) {
+        if (segment.remplace) segment.remplace_propose = segment.remplace;
         segment.remplace = evenement.target.value || null;
         changer({ segment: segment });
       },
@@ -1101,7 +1109,7 @@
               focus = "oeuvre-" + cle + "-titre";
             }
             segment.oeuvre = cle;
-            segment.remplace = null;
+            oublierRemplacement(segment);
             changer({ rendre: true, focus: focus, segment: segment });
           },
         }),

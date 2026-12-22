@@ -11,8 +11,9 @@ peuvent être relancés sans dégât (le worker réessaie une tâche en échec).
 
 Si l'analyse fait tomber le worker (page géante rendue en mémoire, plantage de PDFium), son « except »
 ne tourne jamais : analyse_plantee() met alors l'import « en erreur » avec un message clair, comme
-services.analyser() le fait pour une erreur ordinaire (§10.1). De même, validation_plantee() écrit sur
-l'import pourquoi sa validation n'a pas abouti (il reste « à vérifier »).
+services.analyser() le fait pour une erreur ordinaire (§10.1). De même, reception_plantee() dit pourquoi un
+fichier reçu n'avance pas, et validation_plantee() écrit sur l'import pourquoi sa validation n'a pas abouti
+(il reste « à vérifier »).
 """
 from bibliotheque.taches import apres_plantage, gestionnaire
 
@@ -31,6 +32,30 @@ def recevoir_arrivee(tache):
     if imp is None:
         return {"introuvable": True}
     return services.traiter_arrivee(imp)
+
+
+@apres_plantage("recevoir_arrivee")
+def reception_plantee(tache, definitif):
+    """
+    La réception a fait tomber le worker (photo géante à convertir, le plus souvent). L'import reste « reçu »
+    tant que la tâche sera réessayée (traiter_arrivee ne reprend que cet état), puis passe « en erreur ».
+    """
+    imp = _import_de(tache)
+    if imp is None or imp.etat != Import.Etat.RECU:
+        return
+    if definitif:
+        services.mettre_en_erreur(
+            imp,
+            "La préparation de ce fichier a fait s'arrêter le service d'import à chaque essai (fichier sans doute "
+            "trop gros pour la mémoire du NAS, ou abîmé). Écartez cet import, puis envoyez une version plus légère "
+            "(par exemple un scan à 300 ppp). Le fichier reçu est gardé.",
+        )
+    else:
+        services.noter_message(
+            imp,
+            "La préparation de ce fichier a fait s'arrêter le service d'import (fichier sans doute trop gros pour la "
+            "mémoire du NAS, ou abîmé). Elle sera réessayée dans quelques minutes.",
+        )
 
 
 @gestionnaire("analyser_import")
