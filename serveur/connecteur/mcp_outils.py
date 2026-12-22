@@ -1239,12 +1239,13 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
     requis=["ensemble", "oeuvre", "statut"],
 )
 def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
-    formation = _ensemble(ensemble)
-    oeuvre = _oeuvre(oeuvre)
-    if oeuvre.supprime:
-        raise ErreurOutil(f"L'œuvre « {oeuvre.titre} » est à la corbeille : la restaurer d'abord dans l'appli.")
     libelle_statut = dict(Repertoire.Statut.choices)
     with transaction.atomic():
+        # Lues dans la transaction : l'autre compte ne peut plus les mettre à la corbeille entre-temps.
+        formation = _ensemble(ensemble)
+        oeuvre = _oeuvre(oeuvre)
+        if oeuvre.supprime:
+            raise ErreurOutil(f"L'œuvre « {oeuvre.titre} » est à la corbeille : la restaurer d'abord dans l'appli.")
         ligne = Repertoire.objects.filter(ensemble=formation, oeuvre=oeuvre).order_by("supprime", "-id").first()
         if statut == "retirer":
             if ligne is None or ligne.supprime:

@@ -142,10 +142,13 @@ def mettre_au_repertoire(ensemble, oeuvre, statut, *, par, via="web"):
     """
     if statut not in Repertoire.Statut.values:
         raise EcritureRefusee("Statut de répertoire inconnu.")
-    if ensemble.supprime or oeuvre.supprime:
-        raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
     libelle = Repertoire.Statut(statut).label.lower()
     with transaction.atomic():
+        # Relues au moment d'écrire : l'autre compte a pu les mettre à la corbeille depuis leur lecture.
+        if not (
+            Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
+        ):
+            raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
         ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=oeuvre).first()
         if ligne is not None:
             modifier(
