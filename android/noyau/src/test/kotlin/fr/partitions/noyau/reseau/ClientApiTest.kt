@@ -468,6 +468,19 @@ class ClientApiTest {
     }
 
     @Test
+    fun `une redirection n'emmene jamais le code ailleurs`() {
+        // 307 et 308 demandent de renvoyer le même corps : un https qui renverrait vers une adresse http y ferait partir le code.
+        for (statut in listOf(301, 302, 307, 308)) {
+            recues.clear()
+            reponses = { MockResponse.Builder().code(statut).addHeader("Location", adresse() + "/ailleurs").build() }
+            val e = echoue<ErreurApi> { client().appairer(adresse(), RequeteAppairage("ABCDEFGH", "Tablette", "Modèle", "1.0")) }
+            assertEquals(statut, e.statut)
+            assertFalse(e.duNas)
+            assertEquals(listOf("/api/v1/appairage"), chemins())
+        }
+    }
+
+    @Test
     fun `pendant l'appairage, une adresse https muette ne fait pas attendre longtemps`() {
         val choix = ChoixAdresse()
         assertEquals(5_000L, choix.delaiAppairage("https://partitions.exemple.fr"))
