@@ -1,5 +1,5 @@
 {% extends "web/base.html" %}
-{% load static %}
+{% load static synchro_affichage %}
 {% block titre %}Installer l'appli{% endblock %}
 {% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
 {% block contenu %}
@@ -78,11 +78,11 @@
       <dl class="saisie">
         {% if adresse_maison %}<div>
           <dt>À la maison (sans se connecter)</dt>
-          <dd><code>{{ adresse_maison }}</code></dd>
+          <dd><code>{{ adresse_maison|adresse_coupable }}</code></dd>
         </div>{% endif %}
         {% if adresse_distante %}<div>
           <dt>Ailleurs (avec votre identifiant habituel)</dt>
-          <dd><code>{{ adresse_distante }}</code></dd>
+          <dd><code>{{ adresse_distante|adresse_coupable }}</code></dd>
         </div>{% endif %}
       </dl>
     </div>

@@ -32,8 +32,8 @@ ADRESSES = ["http://192.168.1.10:8050", "https://partitions.exemple.org"]
 
 
 def texte(reponse):
-    """Le HTML de la page, entités décodées (les apostrophes sont échappées en &#x27;)."""
-    return html.unescape(reponse.content.decode("utf-8"))
+    """Le HTML de la page, entités décodées (les apostrophes sont échappées en &#x27;), sans les coupures permises des adresses."""
+    return html.unescape(reponse.content.decode("utf-8")).replace("<wbr>", "")
 
 
 @override_settings(PARTITIONS_ADRESSES=ADRESSES)
@@ -334,7 +334,7 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(avec, reverse("synchro:telecharger_appli"))
         self.assertContains(avec, "1.4.0")
         self.assertContains(avec, hashlib.sha256(octets).hexdigest())
-        self.assertContains(avec, "http://192.168.1.10:8050/tablettes/installer/")
+        self.assertIn("http://192.168.1.10:8050/tablettes/installer/", texte(avec))
         self.assertIn('class="qr-dessin"', avec.content.decode())
 
     def test_le_qr_de_la_page_installer_marche_hors_de_la_maison(self):
