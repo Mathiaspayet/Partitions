@@ -60,7 +60,7 @@ from bibliotheque.models import (
     Tache,
     Transposition,
 )
-from bibliotheque.taches import planifier, planifier_rangement
+from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
 
 from .models import Import
 
@@ -1017,6 +1017,8 @@ def rappel_progression(tache, total_defaut):
     dernier = [0.0]
 
     def rappel(*args, **kwargs):
+        # Pendant une longue analyse, le worker regarde aussi « À importer » (CO-01).
+        point_de_controle()
         if tache is None:
             return
         try:
@@ -1831,6 +1833,7 @@ def valider(imp, proposition, *, par, via):
         # Bibliothèque/ : une partie qui ne s'affiche pas ne laisse aucun PDF orphelin (SFI-04).
         preparees = []
         for numero, segment in enumerate(a_creer, start=1):
+            point_de_controle()  # le worker regarde aussi « À importer » pendant un long découpage (CO-01)
             oeuvre_prop = oeuvres_prop[segment["oeuvre"]]
             oeuvre_existante = existantes.get(oeuvre_prop["existante"] or "")
             titre = oeuvre_existante.titre if oeuvre_existante else oeuvre_prop["titre"]

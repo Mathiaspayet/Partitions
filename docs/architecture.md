@@ -230,7 +230,8 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 
 ### 3.4 Arrivée des fichiers
 
-- **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s. Un
+- **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s,
+  **y compris pendant une tâche longue** (points de contrôle, §10.1). Un
   fichier est pris quand sa taille et sa date de modification sont identiques à deux passages de suite
   et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`
   et, dans la même transaction que la mise à jour de la base, l'`Import` (source `depot`) est créé
@@ -1837,7 +1838,18 @@ connecteur et le worker n'écrivent que par elles.
 ### 10.1 Boucle (`exploitation/worker.py`)
 
 - Toutes les 5 s, prend la `Tache` en attente de plus haute priorité ; toutes les 10 s, regarde
-  `À importer/` (§3.4, `importation.depot.examiner_depot()`). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
+  `À importer/` (§3.4, `importation.depot.examiner_depot()`), **aussi pendant une tâche longue** :
+  une seule boucle, mais des **points de contrôle coopératifs** (`bibliotheque.taches.point_de_controle()`)
+  appelés à chaque page analysée (`services.rappel_progression`), entre deux fichiers d'`importer_dossier`
+  et de la `verification`, entre deux parties d'une validation. Le worker y enregistre, le temps de
+  chaque tâche (`taches.points_de_controle(rappel)`), un rappel qui fait un passage sur le dépôt si
+  10 s sont écoulées, **dans le même fil** (PDFium n'est pas sûr entre fils : pas de fil à part), jamais
+  dans une transaction (`connection.in_atomic_block`), jamais après l'arrêt demandé, jamais dans un
+  passage, et dont une erreur est journalisée sans faire échouer la tâche hôte. Hors d'une tâche du
+  worker (app web, commandes) et depuis un autre fil (serveur interne), le point de contrôle ne fait
+  rien. Ainsi un fichier déposé apparaît en moins de 30 s même pendant l'analyse d'un gros scan
+  (cahier des charges, critère 4). Si le worker tombe pendant un tel passage (`depot_prise_en_cours`
+  rempli), c'est le fichier déposé qui est mis de côté ; la tâche hôte reprend sans compter d'échec. Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,

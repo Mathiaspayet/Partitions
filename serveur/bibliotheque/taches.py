@@ -20,8 +20,20 @@ File de tâches du worker (architecture §9 et §10.1).
   Le gestionnaire n'a alors pas pu noter l'échec lui-même (son « except » n'a jamais tourné) : cette
   fonction met à jour ce qu'il aurait mis à jour (par exemple l'import « en erreur »). « definitif » est
   vrai quand la tâche ne sera plus réessayée (§10.1).
+- point_de_controle() : une tâche longue l'appelle souvent (chaque page analysée, chaque fichier d'un
+  import de dossier ou de la vérification, chaque partie d'une validation). Pendant une tâche du
+  worker, il y regarde le dossier « À importer » si 10 s sont passées (CO-01 : un fichier déposé
+  apparaît en moins de 30 s même pendant une longue analyse). Dans le même fil d'exécution, jamais
+  dans une transaction ; sans effet ailleurs (app web, commandes, tests). Une erreur du rappel est
+  journalisée et n'interrompt jamais la tâche.
 """
+import logging
+import threading
+from contextlib import contextmanager
+
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 # Types de tâches prévus par l'architecture (§10.1), y compris ceux dont le gestionnaire n'est
 # pas encore écrit : on peut déjà les planifier.
@@ -46,6 +58,8 @@ PRIORITE_NORMALE = 5
 _gestionnaires = {}
 # type -> fonction(tache, definitif) ; rempli par le décorateur @apres_plantage.
 _apres_plantage = {}
+# (fonction, identifiant du fil) enregistré par le worker le temps d'une tâche, ou None.
+_point_de_controle = None
 
 
 class TacheInconnue(KeyError):
@@ -129,3 +143,35 @@ def planifier_rangement(raison):
     if Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists():
         return None
     return planifier("renommer_fichiers", {"raison": raison})
+
+
+@contextmanager
+def points_de_controle(rappel):
+    """
+    Le temps du bloc, point_de_controle() appelle « rappel() » (sans argument), seulement depuis le fil
+    d'exécution qui a ouvert le bloc. Utilisé par le worker autour de chaque tâche.
+    """
+    global _point_de_controle
+    precedent = _point_de_controle
+    _point_de_controle = (rappel, threading.get_ident())
+    try:
+        yield
+    finally:
+        _point_de_controle = precedent
+
+
+def point_de_controle():
+    """
+    À appeler souvent pendant un long travail (voir l'en-tête). Ne lève jamais d'exception et ne fait
+    rien hors d'une tâche du worker, ni depuis un autre fil d'exécution (PDFium n'y est pas sûr).
+    """
+    enregistre = _point_de_controle
+    if enregistre is None:
+        return
+    rappel, fil = enregistre
+    if fil != threading.get_ident():
+        return
+    try:
+        rappel()
+    except Exception:  # noqa: BLE001 - le point de contrôle ne fait jamais échouer la tâche hôte
+        logger.exception("Point de contrôle : erreur (la tâche continue)")
