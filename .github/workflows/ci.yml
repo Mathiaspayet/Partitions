@@ -232,6 +232,18 @@ jobs:
           [ -n "$apk" ] || { echo "::error::APK introuvable"; exit 1; }
           mkdir -p "$GITHUB_WORKSPACE/apk"
           cp "$apk" "$GITHUB_WORKSPACE/apk/partitions.apk"
+      # L'APK publié est compacté par R8, qui retire ou renomme ce qu'il croit inutile ; tous les tests tournent
+      # en debug et ne le voient pas. On relit donc l'APK lui-même (quelques secondes). Hors main, il est construit
+      # pour ce seul contrôle, sans la clé de publication, et jamais livré : le problème se voit avant la fusion.
+      - name: Contrôle de l'APK publié (ce que R8 aurait pu retirer)
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          apk=apk/partitions.apk
+          if [ "$SIGNATURE" != "publication" ]; then
+            (cd android && env -u ANDROID_KEYSTORE_FICHIER ./gradlew --no-daemon :app:assembleRelease)
+            apk=android/app/build/outputs/apk/release/app-release-unsigned.apk
+          fi
+          python3 ci/controler_apk.py "$apk" android/app/build/outputs/mapping/release/mapping.txt .
       - name: Contrôle du certificat de signature
         if: steps.presence.outputs.present == 'oui' && env.SIGNATURE == 'publication'
         run: |
