@@ -85,7 +85,6 @@ open class ScenariosTablettesTest {
         val depot = nouveauDepot().also { it.ecrireEtat(EtatSynchro(utilisateur = profil)) }
         var boot = 0L
         var debutBoot: Instant = serveur.maintenant
-        val effacees = HashSet<String>()
         val api = ApiSimulee(serveur, profil, appareil)
         val horloges = object : Horloges {
             override fun maintenant(): Instant = serveur.maintenant.plusSeconds(decalageS)
@@ -103,6 +102,25 @@ open class ScenariosTablettesTest {
         val tablettes = LinkedHashMap<String, Tablette>()
         val marques = HashMap<String, Long>()
         val nomScenario = scenario["nom"].texte()!!
+
+        // Règle d'or n° 5, contrôle final (aucuneAnnotationPerdue), comme verifier_aucune_annotation_perdue du
+        // banc Python : les annotations suivies (uuid -> d'où elle vient), celles qu'une personne a effacées,
+        // et celles qui ne vivaient que sur le NAS quand une sauvegarde plus ancienne a été restaurée.
+        val suivies = sortedMapOf<String, String>()
+        val effacees = HashSet<String>()
+        val perduesAvecLaBase = HashSet<String>()
+
+        fun suivreObjetCree(d: JsonObject, origine: String) {
+            val uuid = d["uuid"].texte() ?: return
+            if (d["type"].texte() == "annotation" && (d["supprime"] as? JsonPrimitive)?.booleanOrNull != true) suivies.putIfAbsent(uuid, origine)
+        }
+
+        /** uuid -> nom d'une tablette qui en a une copie (pas effacée), quel qu'en soit l'auteur. */
+        fun annotationsSurLesTablettes(): Map<String, String> {
+            val presentes = LinkedHashMap<String, String>()
+            for (t in tablettes.values) for (l in t.depot.lignes()) if (l.type == "annotation" && !l.supprime) presentes.putIfAbsent(l.uuid, t.nom)
+            return presentes
+        }
 
         fun creerObjet(d: JsonObject) {
             serveur.creerObjet(
@@ -123,7 +141,10 @@ open class ScenariosTablettesTest {
                 serveur.creerObjet("utilisateur", o["profil"].texte()!!, JsonObject(mapOf("nom_affiche" to JsonPrimitive(noms[o["profil"].texte()!!]))))
             }
             for (a in etat["appareils"]?.jsonArray.orEmpty()) appareils[a.jsonObject["nom"].texte()!!] = a.jsonObject["compte"].texte()!!
-            etat["objets"]?.jsonArray.orEmpty().forEach { creerObjet(it.jsonObject) }
+            etat["objets"]?.jsonArray.orEmpty().forEach {
+                creerObjet(it.jsonObject)
+                suivreObjetCree(it.jsonObject, "état initial du NAS")
+            }
             assertTrue("séries non prises en charge ici", etat["series"] == null)
             for (t in etat["tablettes"]?.jsonArray.orEmpty()) {
                 val o = t.jsonObject
@@ -163,12 +184,27 @@ open class ScenariosTablettesTest {
             when (val action = etape["action"].texte()) {
                 "avancer" -> serveur.maintenant = serveur.maintenant.plusSeconds(etape["secondes"].entier()!!)
                 "marquer" -> marques[etape["nom"].texte()!!] = serveur.compteur
-                "creer" -> creerObjet(etape)
-                "mettre_a_la_corbeille" -> serveur.mettreALaCorbeille(etape["uuid"].texte()!!, etape["compte"].texte())
+                "creer" -> {
+                    creerObjet(etape)
+                    suivreObjetCree(etape, "créée sur le NAS")
+                }
+                "mettre_a_la_corbeille" -> {
+                    if (etape["type"].texte() == "annotation") effacees.add(etape["uuid"].texte()!!)
+                    serveur.mettreALaCorbeille(etape["uuid"].texte()!!, etape["compte"].texte())
+                }
                 "restaurer" -> serveur.restaurer(etape["uuid"].texte()!!, etape["compte"].texte())
-                "vider_corbeille" -> serveur.viderCorbeille()
+                "vider_corbeille" -> {
+                    val aLaCorbeille = serveur.objets.values.filter { it.type == "annotation" && it.supprime }.map { it.uuid }
+                    serveur.viderCorbeille()
+                    effacees.addAll(aLaCorbeille.filter { it !in serveur.objets }) // vidée par une personne
+                }
                 "sauvegarder" -> serveur.sauvegarder()
-                "restaurer_sauvegarde" -> serveur.restaurerSauvegarde(ancienNas = (etape["ancien_nas"] as? JsonPrimitive)?.booleanOrNull == true)
+                "restaurer_sauvegarde" -> {
+                    val surLesTablettes = annotationsSurLesTablettes()
+                    surLesTablettes.forEach { (uuid, nom) -> suivies.putIfAbsent(uuid, "sur $nom avant la restauration") }
+                    serveur.restaurerSauvegarde(ancienNas = (etape["ancien_nas"] as? JsonPrimitive)?.booleanOrNull == true)
+                    perduesAvecLaBase.addAll(suivies.keys.filter { it !in surLesTablettes && serveur.objets[it]?.type != "annotation" })
+                }
                 "ecrire" -> serveur.ecrire(etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject, etape["compte"].texte()?.let { comptes.getValue(it) })
                 "panne" -> serveur.pannes = etape["nombre"].entier()!!.toInt()
                 "verifier" -> verifierFinal(ou, etape)
@@ -179,6 +215,11 @@ open class ScenariosTablettesTest {
                         corps["changements"]!!.jsonArray.map { it.jsonObject }, comptes.getValue(etape["compte"].texte()!!), appareil,
                         if (appareil == null) "web" else "tablette", corps["horloge_envoi"].texte(),
                     )
+                    for (c in corps["changements"]!!.jsonArray.map { it.jsonObject }.filter { it["type"].texte() == "annotation" }) {
+                        val uuid = c["uuid"].texte()!!
+                        if ((c["supprime"] as? JsonPrimitive)?.booleanOrNull == true) effacees.add(uuid)
+                        else if (serveur.objets[uuid]?.type == "annotation") suivies.putIfAbsent(uuid, "envoyée par ${appareil ?: "le lecteur web"}")
+                    }
                     verifierResultats(ou, resultats, etape["attendu"] as? JsonObject)
                 }
                 else -> fail("$ou : action « $action » non prise en charge par le serveur simulé")
@@ -203,11 +244,14 @@ open class ScenariosTablettesTest {
 
         fun etapeTablette(ou: String, t: Tablette, etape: JsonObject) {
             when (val action = etape["action"].texte()) {
-                "creer" -> t.moteur.creer(etape["type"].texte()!!, etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject)
+                "creer" -> {
+                    t.moteur.creer(etape["type"].texte()!!, etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject)
+                    if (etape["type"].texte() == "annotation") suivies.putIfAbsent(etape["uuid"].texte()!!, "créée sur ${t.nom}")
+                }
                 "modifier" -> t.moteur.modifier(etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject)
                 "supprimer" -> {
                     val ligne = t.moteur.supprimer(etape["uuid"].texte()!!)
-                    if (ligne.type == "annotation") t.effacees.add(ligne.uuid)
+                    if (ligne.type == "annotation") effacees.add(ligne.uuid)
                 }
                 "redemarrer" -> {
                     t.boot++
@@ -295,16 +339,34 @@ open class ScenariosTablettesTest {
             (attendu["tablettes"] as? JsonObject)?.forEach { (nom, v) -> verifierTablette(ou, tablettes.getValue(nom), v.jsonObject) }
         }
 
-        /** Règle d'or n° 5 : aucune annotation créée sur une tablette et pas effacée par la personne n'est perdue. */
+        /**
+         * Règle d'or n° 5, à la fin de chaque scénario (même contrôle que verifier_aucune_annotation_perdue du banc
+         * Python). Toute annotation suivie (créée sur une tablette, envoyée ou créée sur le NAS, ou présente sur
+         * une tablette, de n'importe quel auteur, juste avant une restauration de la base) et qu'aucune personne
+         * n'a effacée doit être : sur le NAS (active, ou dans le lot d'un parent à la corbeille dont la tête est
+         * encore là), ou en attente d'envoi sur une tablette, ou gardée dans les rejets d'une tablette avec sa
+         * ligne « rejet » dans l'historique. Seule exception : une annotation qui ne vivait que sur le NAS quand
+         * une sauvegarde plus ancienne a été restaurée (aucune copie nulle part).
+         */
         fun aucuneAnnotationPerdue() {
-            for (t in tablettes.values) {
-                for (ligne in t.depot.lignes()) {
-                    if (ligne.type != "annotation" || ligne.auteur != t.profil || ligne.uuid in t.effacees) continue
-                    val o = serveur.objets[ligne.uuid]
-                    if (o != null && (!o.supprime || !o.directe)) continue
-                    val rejetee = t.depot.rejets().any { it.uuid == ligne.uuid } && serveur.historique.any { it.action == "rejet" && it.objetUuid == ligne.uuid }
-                    assertTrue("$nomScenario : annotation ${ligne.uuid} de ${t.nom} perdue", rejetee || ligne.enAttente)
+            for ((uuid, origine) in suivies) {
+                if (uuid in effacees || uuid in perduesAvecLaBase) continue
+                val o = serveur.objets[uuid]?.takeIf { it.type == "annotation" }
+                if (o != null && !o.supprime) continue
+                if (o != null && !o.directe) {
+                    // Supprimée en cascade : sauve seulement si la tête de son lot est encore à la corbeille.
+                    assertTrue("$nomScenario : annotation $uuid ($origine) dans un lot sans tête à la corbeille", serveur.teteDuLot(o.lot) != null)
+                    continue
                 }
+                val enAttente = tablettes.values.any { t -> t.depot.ligne(uuid)?.enAttente == true }
+                val rejetee = tablettes.values.any { t -> t.depot.rejets().any { it.uuid == uuid } } &&
+                    serveur.historique.any { it.action == "rejet" && it.objetUuid == uuid }
+                val ailleurs = tablettes.values.filter { it.depot.ligne(uuid) != null }.map { it.nom }.sorted()
+                assertTrue(
+                    "$nomScenario : annotation $uuid ($origine) perdue : sur le NAS ${if (o != null) "à la corbeille" else "absente"}, " +
+                        "sur les tablettes ${ailleurs.ifEmpty { "nulle part" }}, ni en attente ni dans les rejets",
+                    enAttente || rejetee,
+                )
             }
         }
     }

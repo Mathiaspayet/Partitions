@@ -192,6 +192,9 @@ class ServeurSimule(var maintenant: Instant) {
         return resultat
     }
 
+    /** La tête d'un lot (la ligne mise directement à la corbeille), ou null : lot orphelin (corbeille.tete_du_lot). */
+    fun teteDuLot(lot: String?): Objet? = lot?.let { l -> objets.values.firstOrNull { it.lot == l && it.supprime && it.directe } }
+
     fun mettreALaCorbeille(uuid: String, par: String?) {
         val o = objets.getValue(uuid)
         val dependants = dependants(o)
