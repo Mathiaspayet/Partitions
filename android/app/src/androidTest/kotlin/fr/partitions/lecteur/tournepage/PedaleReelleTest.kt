@@ -60,6 +60,9 @@ class PedaleReelleTest {
 
     @Before
     fun preparer() = runBlocking {
+        // Un appui fait quitter à TOUT Android le mode tactile, et il en reste là pour le test suivant : on y
+        // revient avant chaque ouverture, pour partir d'une tablette qu'on touche, dans n'importe quel ordre.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         avant = conteneur.reglages.actuels().pedale
         conteneur.reglages.modifier { it.copy(pedale = pedale) }
         withTimeout(5_000) { conteneur.reglagesActuels.first { it.pedale == pedale } }
@@ -69,7 +72,7 @@ class PedaleReelleTest {
     @After
     fun remettre() = runBlocking {
         avant?.let { p -> conteneur.reglages.modifier { it.copy(pedale = p) } }
-        Unit
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
     }
 
     @Test
