@@ -688,12 +688,15 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
       "rognage": [0.04, 0.03, 0.97, 0.95], // §5.6.7, ou null
       "coupure": 0.53,                     // milieu de la bande blanche entre systèmes la plus proche de 0,5, ou null
       "page_double": false,                // §5.6.8
+      "seconde_partie": null,              // en-tête d'une autre partie au milieu de la page (§5.6.5, point 9) :
+                                           // mêmes champs que « instrument », plus « titre »
       "debut_probable": 0.85,              // score de début de partie (§5.6.5)
       "instrument": {"nom": "Clarinette", "transposition": "sib", "pupitre": "1", "cle": "sol",
                      "texte": "Clarinette en Sib 1", "confiance": 0.92},   // ou null
       "type": "partie",                    // partie | conducteur | grille | lead_sheet | paroles | tablature | garde | vide
       "titre": "Marche des Volontaires",   // ou null
-      "compositeur": "Louis Ganne",        // bloc aligné à droite, ou null
+      "compositeur": "Louis Ganne",        // crédit écrit (« Musique : … »), sinon nom aligné à droite, ou null
+      "parolier": null,                    // crédit écrit (« Paroles : … », « Words & Music by … »), ou null
       "arrangeur": null,                   // nom lu après « arr. », « bearb. »…, ou null
       "numero_page": 1,                    // numéro imprimé lu, ou null
       "accords": 0.0,                      // part des lignes d'accords (§5.6.6)
@@ -835,7 +838,7 @@ un surligneur en gris ; l'annotation garde sa couleur. *Écart connu* : l'export
 texte avec la page ; il devra s'aligner sur ces règles (la gomme et la sélection mesurent le texte
 avec elles).
 
-### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
+### 5.6 Analyse et découpage (`importation/analyse.py`, `credits.py`, `etiquettes.py`, `titres.py`, `decoupage.py`)
 
 Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV), seuil
 relevé vers le fond du papier pour garder les traits pâles d'un scan flou : seuil = max(Otsu + ½ (fond −
@@ -859,15 +862,34 @@ déduit jamais du rapport largeur/hauteur (cartes « format marche », conducteu
 
 **5.6.2 Zones et blocs.** Zone d'en-tête = bande au-dessus de la 1re portée, moins 0,5 interligne,
 au plus 30 % de la page (20 % s'il n'y a aucune portée) ; zone de pied = bande sous la dernière portée ;
-pages de conducteur : en plus, la marge gauche des systèmes. Lecture : titre = bloc centré le plus
-haut en taille ; compositeur et arrangeur = blocs alignés à droite (« arr. », « bearb. »,
-« arrangement ») ; instrument = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; numéro de page
-= nombre seul dans un coin, ou centré en pied. OCR des bandes : `tesseract stdin stdout --psm 6
---dpi 300 tsv` (jamais `--psm 11`), langues `fra+eng+deu+ita+spa` (celles qui sont installées) ; texte
-vertical ignoré. Avant l'OCR, cadres et soulignés sont effacés (composantes presque vides, traits
-horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés aux lettres. Un titre lu
-par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un conducteur, des nuances mal
-lues feraient un titre).
+pages de conducteur : en plus, la marge gauche des systèmes. Une ligne est coupée en blocs aux grands
+blancs (2,5 fois sa hauteur ; dans une ligne d'au moins 6 mots, un blanc 4 fois plus large que les autres
+suffit). Lecture :
+- **mentions légales** (licence, copyright, clé, commande d'œuvre, « photocopies interdites » ;
+  `credits.est_mention_legale`) : écartées d'abord, elles ne sont ni un titre, ni un nom ;
+- **crédits** (`credits.lire_credit`, fr, en, de, it, es) : « Music by », « Paroles & Musique : »,
+  « Arrgt : », « arr. for band by », « Ada Fontaine / Arrgt Jean Duroc »… donnent compositeur, parolier et
+  arrangeur où qu'ils soient dans l'en-tête, avec le nom à la ligne suivante s'il le faut ; « Performed
+  by », « Main theme from » sont reconnus pour n'en faire ni un titre ni un nom ;
+- **titre** = bloc centré le plus haut en taille, qui n'est ni un crédit, ni une étiquette, ni un numéro
+  (un bloc large de 40 % de la page et bien centré est « centré » même s'il commence près de la marge) ;
+- **compositeur** sans crédit écrit = premier nom aligné à droite ; jamais un numéro de voix, une section, un
+  tempo, ni un nom de groupe (« Les… », « The… ») : mieux vaut un champ vide qu'un compositeur faux ;
+- **instrument** = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; deux blocs l'un sous l'autre et
+  alignés à gauche n'en font qu'un si, réunis, ils se lisent comme une étiquette plus complète
+  (« Saxophone » puis « baryton ») ;
+- **numéro de page** = nombre seul dans un coin ou centré, à moins de 5 % de la page du haut de l'en-tête
+  (plus bas, c'est un numéro de mesure), ou n'importe où en pied. Sur une page de suite sans titre et en
+  pied, « Clarinette 2 - 3 » est le pupitre 2, page 3.
+
+OCR des bandes : `tesseract stdin stdout --psm 6 --dpi 300 tsv` (jamais `--psm 11`), langues
+`fra+eng+deu+ita+spa` (celles qui sont installées) ; texte vertical ignoré. Un en-tête où une ligne
+de texte a visiblement été sautée (au moins 5 signes alignés hors des mots lus) ou dont deux lignes
+sont mêlées est relu une fois avec `--psm 4`, et les deux lectures sont réunies ; toujours lire avec
+`--psm 4` ferait reculer le jeu d'essai. Avant l'OCR, cadres et soulignés sont effacés (composantes
+presque vides, traits horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés
+aux lettres. Un titre lu par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un
+conducteur, des nuances mal lues feraient un titre).
 
 **5.6.3 Texte des PDF.** (1) Pour chaque caractère, lire police et taille (`FPDFText_GetFontInfo`,
 `FPDFText_GetFontSize`, `get_charbox` de pypdfium2). (2) Police « musicale » si son nom contient (casse
@@ -879,6 +901,14 @@ U+266F et U+E262 deviennent « # ». (4) Retirer les caractères sous U+0020 et 
 privée. (5) `qualite_texte_pdf` = part des caractères non blancs qui sont lettres, chiffres ou
 ponctuation courante ; il faut aussi au moins un mot de 3 lettres ou plus du lexique dans l'en-tête.
 (6) Qualité < 0,7 ou en-tête vide : OCR des bandes (`source_texte: "ocr"`), même si le PDF a du texte.
+Les mentions légales ne comptent pas comme texte d'en-tête : un scan dont le seul texte est une licence
+passe à l'OCR. (7) Taille d'un caractère = taille de police × agrandissement de sa matrice
+(`FPDFText_GetMatrix`) : certains logiciels écrivent tout en taille 1. (8) Un saut de ligne de PDFium ne
+coupe un mot que s'il y a un écart d'au moins 0,12 cadratin (une capitale accentuée le déclenche au milieu
+d'un mot). (9) Filigrane : avant de faire l'image à lire par OCR, les lignes de 8 points au plus qui
+traversent la moitié de la page en haut, en bas ou dans une marge et dont le texte est une mention légale
+(ou est illisible, avec 6,5 points au plus et 70 % de la page) sont retirées de la page ouverte en mémoire,
+jamais du fichier.
 
 **5.6.4 Étiquettes** (`importation/etiquettes.py`, `lire_etiquette(texte) -> {instrument,
 transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
@@ -897,7 +927,8 @@ transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
    retenu (« baryton » dans « saxophone baryton ») ne compte jamais comme un second instrument.
 4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
    H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
-   `transposition_defaut`, confiance × 0,8.
+   `transposition_defaut`, confiance × 0,8 (× 0,95 pour un saxophone nommé avec sa tessiture : il n'existe
+   que dans une tonalité, ce n'est pas une supposition).
 5. Pupitre : chiffres arabes ou romains de 1 à 4 ; ordinaux 1st, 2nd, 3rd, 1., 1er, 1re, 2e, 2ème,
    prima ; combinaisons par &, +, /, -, et, and, und, normalisées en « 1 & 2 ». Ne sont pas des
    pupitres : un nombre entre parenthèses suivi de mots, ou un nombre seul en fin de ligne.
@@ -915,7 +946,10 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
 3. `debut_probable` = somme de : retrait du 1er système sur les autres > 3 % de la largeur (0,35) ;
    `y_premiere` > médiane des pages + 0,04 (0,25) ; bloc titre présent (0,2) ; numéro imprimé absent
    ou égal à 1 (0,1) ; étiquette différente de la page précédente (0,3 × confiance) ; titre différent
-   de la page précédente (0,3 × confiance). Coupure si ≥ 0,5.
+   de la page précédente (0,3 × confiance ; titres comparés aux espaces et à une lettre près). Coupure si
+   ≥ 0,5. Un en-tête courant (« Titre - Instrument[ - Éditeur - référence] » sur une seule ligne) donne le
+   titre et l'étiquette ; avec un numéro de page à partir de 2, la page continue toujours la partie
+   précédente (score 0,2 au plus).
 4. Si le PDF a des signets (`signets`), ils servent de première proposition de coupures et de titres.
 5. Une page de suite sans étiquette reste dans le segment en cours. Coupent aussi : une page identique
    à la 1re page du segment (exemplaire en double) ; une étiquette nette (≥ 0,8) d'un autre instrument
@@ -931,10 +965,27 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
    fin. Début : changement de structure 1 ; signet 0,95 ; titre 0,95 (texte du PDF) ou 0,85 (OCR) ;
    copie 0,9 ; étiquette 0,75 ; score ≥ 0,8 → 1, ≥ 0,65 → 0,93, sinon 0,8. Fin : le début du segment
    suivant ; une page intérieure de score ≥ 0,35 → 0,7 au plus ; une autre étiquette sûre sur une page
-   → 0,6 (0,85 si seul le pupitre manque d'un côté). Lecture : conducteur 0,95 ; grille et paroles 0,9
-   (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet, tablature 0,85) ; étiquette lue seulement
-   sur une page de suite × 0,85. Titre d'œuvre : texte du PDF 0,95, signet 0,85, OCR 0,8 (0,85 relu
-   sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
+   → 0,6 (0,85 si seul le pupitre manque d'un côté) ; deux parties sur une page → 0,5. Lecture :
+   conducteur 0,95 ; grille et paroles 0,9 (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet,
+   tablature 0,85) ; étiquette lue seulement sur une page de suite × 0,85. Titre d'œuvre : texte du PDF
+   0,95, signet 0,85, OCR 0,8 (0,85 relu sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
+9. **Deux parties sur une page** (deux demi-pages, chacune avec son en-tête) : un grand blanc entre
+   deux portées (1,6 fois l'écart médian), entre 30 % et 70 % de la page, est lu comme un en-tête (sur
+   15 % de la page au plus, juste au-dessus de la portée) ; avec un titre et une étiquette nette d'une
+   autre partie, il donne `seconde_partie`. Une page n'est toujours que dans un seul segment
+   (`verifier_proposition`) : celui de la partie que nomme le fichier, sinon celle du haut, avec 0,5 de
+   confiance au plus. Signalé sur la vignette (« Deux parties ? ») et dans `voir_import`.
+10. **Nom du fichier** (`titres.py`) : `lire_nom_de_fichier` y sépare le titre de l'étiquette (la plus
+    longue suite de mots qui se lit comme un instrument sans rien de trop, à une extrémité de
+    préférence ; un instrument lié à la phrase, « Concerto pour trompette », reste au titre ; « (2) »,
+    « - Copie » et un numéro d'ordre sont ignorés, jamais pris pour un pupitre). C'est un appui, pas
+    une preuve :
+    - il complète une étiquette ou un titre qui n'ont pas été lus, et remet les espaces d'un titre dont
+      les lettres sont exactement les mêmes (« Ph are ») ; il ne corrige jamais une lettre ;
+    - pour un fichier d'une seule œuvre, il plafonne la confiance quand il contredit la page : autre
+      instrument, ou titre du fichier trouvé sur une autre ligne de l'en-tête → 0,6 ; titre à quelques
+      lettres près, tout autre titre à côté d'une étiquette d'instrument, autre pupitre ou autre
+      tonalité → 0,85. Un nom qui ne dit rien (« scan001 », « Repertoire 2031 ») ne change rien.
 
 **5.6.6 Type de page.** Un jeton est un accord s'il correspond, casse comprise, à
 `^(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?(?:m|min|maj|M|dim|aug|°|ø|Δ|\+|-|sus|add|alt)?\d{0,2}(?:\(?(?:[#b♯♭+-]?\d{1,2}|sus[24]?|add\d+)\)?)*(?:/(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?)?$`.
@@ -3578,6 +3629,11 @@ Les modules ont été écrits en parallèle (§12.13), puis branchés entre eux.
 - **Calibration** : sur toutes les variantes, au moins 98 % des segments de confiance ≥
   `seuil_validation_masse` (0,9) sont entièrement justes. Si le test échoue, on corrige la formule de
   confiance, pas le seuil du test.
+- **En-têtes difficiles** (`importation/tests/test_entetes.py`, `test_credits.py`, `test_titres.py`) : la
+  forme de ce qui trompait l'analyse sur de vraies partitions (crédits autour du titre, licence imprimée
+  par-dessus l'en-tête, étiquette sur deux lignes, en-tête courant, deux parties sur une page, nom de
+  fichier contradictoire), refaite par le test avec des titres et des noms inventés. Aucune vraie
+  partition sous droits, ni son texte, n'entre dans le dépôt.
 - **Durées** (tests marqués `@tag("lent")`) : un scan de 40 pages s'analyse en 90 s au plus sur le
   runner ; un scan de 2 pages passe de son arrivée dans `À importer/` à l'état `a_verifier` en 60 s au
   plus.

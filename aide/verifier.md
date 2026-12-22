@@ -12,6 +12,8 @@ bibliothèque tant que vous n'avez pas validé.
    pupitre. Corrigez ce qui est faux.
 4. Si une coupure est mal placée, choisissez la page et cliquez sur **Couper avant cette page**
    (touche C), ou réunissez deux parties.
+   Une vignette marquée **Deux parties ?** porte deux parties l'une sous l'autre (deux demi-pages). Une
+   page ne se range que dans une partie : vérifiez que c'est la vôtre qui est proposée.
 5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
 6. Quand tout est juste, cliquez sur **Valider**. Les parties sont rangées dans la bibliothèque.
 
@@ -34,10 +36,11 @@ partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import
 ## Valider plusieurs imports d'un coup
 
 Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
-ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Un import qui
-remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais validé d'un
-coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est plus long,
-mais rien ne vous échappe.
+ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Avec le seuil
+habituel, un fichier dont le nom contredit la page (autre instrument, autre titre) reste à vérifier.
+Un import qui remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais
+validé d'un coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est
+plus long, mais rien ne vous échappe.
 
 ## Un import ne vous convient pas
 
