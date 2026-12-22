@@ -44,7 +44,7 @@ from bibliotheque.models import (
     Tache,
     Transposition,
 )
-from bibliotheque.taches import gestionnaires, planifier
+from bibliotheque.taches import planifier_rangement
 
 from . import images, lectures
 
@@ -272,6 +272,18 @@ def _texte_court(nom, valeur, longueur, *, vide_permis=True):
     return valeur
 
 
+def _verifier_decalage(decalage):
+    if decalage < 0:
+        raise ErreurOutil("« decalage » est un nombre positif ou nul (0 pour commencer au début).")
+
+
+def _jour(texte, nom):
+    try:
+        return datetime.date.fromisoformat(str(texte))
+    except ValueError:
+        raise ErreurOutil(f"« {nom} » : date au format AAAA-MM-JJ attendue.") from None
+
+
 def _date_debut(texte, nom):
     try:
         jour = datetime.date.fromisoformat(str(texte))
@@ -288,12 +300,6 @@ def _valeur_json(valeur):
     if valeur is None or isinstance(valeur, (str, int, float, bool, list, dict)):
         return valeur
     return str(valeur)
-
-
-def _planifier_rangement(raison):
-    """Les dossiers de Bibliothèque/ suivent titres et libellés : le worker les remet à jour (§3.1)."""
-    if "renommer_fichiers" in gestionnaires():
-        planifier("renommer_fichiers", {"raison": raison})
 
 
 # ---------------------------------------------------------------------------
@@ -437,12 +443,14 @@ def _score(cherche, mots, cible):
         "instrument": {**TEXTE, "description": "Instrument (« Clarinette », « sax alto »...)."},
         "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE, "description": "Statut au répertoire (avec ou sans formation)."},
         "limite": {**ENTIER, "description": f"Nombre de résultats (défaut {LIMITE_RECHERCHE}, au plus {LIMITE_RECHERCHE_MAX})."},
+        "decalage": {**ENTIER, "description": "Nombre de résultats à sauter (défaut 0), pour voir la suite d'une longue liste."},
     },
     lecture_seule=True,
 )
-def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, statut=None, limite=LIMITE_RECHERCHE):
+def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, statut=None, limite=LIMITE_RECHERCHE, decalage=0):
     if not 1 <= limite <= LIMITE_RECHERCHE_MAX:
         raise ErreurOutil(f"« limite » va de 1 à {LIMITE_RECHERCHE_MAX}.")
+    _verifier_decalage(decalage)
     oeuvres = Oeuvre.objets_actifs.all()
     criteres = {}
     if ensemble:
@@ -483,7 +491,7 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
     else:
         candidates.sort(key=lambda oeuvre: (oeuvre.titre_tri, oeuvre.pk))
     total = len(candidates)
-    retenues = candidates[:limite]
+    retenues = candidates[decalage : decalage + limite]
     ids = [oeuvre.pk for oeuvre in retenues]
     nb_parties = dict(
         Partie.objets_actifs.filter(oeuvre_id__in=ids, remplacee_par__isnull=True)
@@ -502,11 +510,49 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
             for o in retenues
         ],
     }
-    if total > limite:
-        resultat["remarque"] = f"Seules les {limite} premières sont listées : préciser la recherche ou augmenter « limite »."
+    if decalage + len(retenues) < total:
+        moyens = ["préciser la recherche (texte, formation, instrument, statut)"]
+        if limite < LIMITE_RECHERCHE_MAX:
+            moyens.append(f"augmenter « limite » (au plus {LIMITE_RECHERCHE_MAX})")
+        moyens.append(f"decalage={decalage + len(retenues)} pour les suivantes")
+        debut = f"Seules les {len(retenues)} premières" if not decalage else f"Seules les n° {decalage + 1} à {decalage + len(retenues)}"
+        resultat["remarque"] = f"{debut} sont listées sur {total} : " + ", ".join(moyens[:-1]) + f" ou {moyens[-1]}."
     if not total:
         resultat["remarque"] = "Aucune œuvre trouvée. Essayer un mot du titre seul, ou le compositeur."
+    elif not retenues:
+        resultat["remarque"] = f"Aucune œuvre à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
+
+
+def _remarque_sans_partie(oeuvre, courantes, a_la_corbeille):
+    """
+    Ce que Claude doit savoir d'une œuvre à la corbeille ou sans partie (CC-04) : restaurer plutôt que
+    rescanner ; « Il me manque » seulement si l'œuvre y est vraiment, d'après la même fonction que la
+    page et l'outil manquants (web.manquants.oeuvres_manquantes).
+    """
+    nombre = len(a_la_corbeille)
+    ses_parties = "sa partie" if nombre == 1 else f"ses {nombre} parties"
+    if oeuvre.supprime:
+        avec = f" avec {ses_parties}" if nombre else ""
+        return (
+            f"Cette œuvre est à la corbeille{avec} : on peut la restaurer depuis la page Corbeille de l'appli "
+            "(Claude ne peut pas la restaurer)."
+        )
+    if courantes:
+        return None
+    if nombre:
+        sont = "Sa partie est à la corbeille" if nombre == 1 else f"Ses {nombre} parties sont à la corbeille"
+        return f"{sont} : les restaurer depuis la page Corbeille de l'appli, ou numériser de nouvelles parties."
+    from web.manquants import oeuvres_manquantes
+
+    comptes = [
+        lectures.nom_compte(compte)
+        for compte in lectures.comptes()
+        if any(ligne["oeuvre"].pk == oeuvre.pk for ligne in oeuvres_manquantes(compte, aujourd_hui=lectures.aujourdhui())["lignes"])
+    ]
+    if comptes:
+        return f"Aucune partie : cette œuvre est à numériser (elle apparaît dans « Il me manque » de {' et de '.join(comptes)})."
+    return "Aucune partie : cette œuvre est à numériser."
 
 
 @outil(
@@ -541,8 +587,9 @@ def voir_oeuvre(utilisateur, uuid):
         fiche["anciennes_versions"] = [lectures.resume_partie(p) for p in anciennes]
     if a_la_corbeille:
         fiche["parties_a_la_corbeille"] = len(a_la_corbeille)
-    if not courantes:
-        fiche["remarque"] = "Aucune partie : cette œuvre est à numériser (elle apparaît dans « Il me manque »)."
+    remarque = _remarque_sans_partie(oeuvre, courantes, a_la_corbeille)
+    if remarque:
+        fiche["remarque"] = remarque
     return fiche
 
 
@@ -662,7 +709,7 @@ def modifier_oeuvre(utilisateur, uuid, champs):
             details={"avant": {c: avant[c] for c in changes}, "apres": _avant_apres(oeuvre, changes)},
         )
     if {"titre", "compositeur"} & set(changes):
-        _planifier_rangement(f"œuvre « {oeuvre.titre} » renommée par Claude")
+        planifier_rangement(f"œuvre « {oeuvre.titre} » renommée par Claude")
     return {
         "fait": f"Œuvre « {oeuvre.titre} » modifiée : {', '.join(changes)}.",
         "oeuvre": lectures.fiche_oeuvre(oeuvre),
@@ -740,7 +787,7 @@ def modifier_partie(utilisateur, uuid, champs):
             details={"avant": {c: avant[c] for c in changes}, "apres": {c: apres[c] for c in changes}},
         )
     if set(changes) - {"ordre_lecture"}:
-        _planifier_rangement(f"partie « {partie} » modifiée par Claude")
+        planifier_rangement(f"partie « {partie} » modifiée par Claude")
     return {"fait": f"Partie « {partie} » modifiée : {', '.join(changes)}.", "partie": lectures.resume_partie(partie)}
 
 
@@ -927,13 +974,21 @@ ETATS_IMPORT = ["recu", "analyse", "a_verifier", "valide", "ecarte", "erreur", "
     "Lister les imports",
     "Les fichiers reçus à ranger. Sans « etat » : ceux à vérifier, en cours et en erreur. « etat » : "
     "a_verifier, en_cours (reçu ou en analyse), erreur, valide (les plus récents), ecarte. Pour chaque import "
-    "à vérifier : œuvres et parties proposées, confiance la plus basse et « sur » (validable d'un coup).",
-    {"etat": {**TEXTE, "enum": ETATS_IMPORT}},
+    "à vérifier : œuvres et parties proposées, confiance la plus basse et « sur » (validable d'un coup). "
+    f"{IMPORTS_LISTES_MAX} au plus par appel, du plus ancien au plus récent (une file d'attente ; valide et "
+    "ecarte : du plus récent au plus ancien) : « depuis » (AAAA-MM-JJ) pour ceux reçus ce jour-là ou après "
+    "(« les partitions importées hier »), « decalage » pour voir la suite.",
+    {
+        "etat": {**TEXTE, "enum": ETATS_IMPORT},
+        "depuis": {**DATE, "description": "Seulement les imports reçus ce jour-là ou après (AAAA-MM-JJ)."},
+        "decalage": {**ENTIER, "description": f"Nombre d'imports à sauter (défaut 0) : {IMPORTS_LISTES_MAX} pour la page suivante."},
+    },
     lecture_seule=True,
 )
-def lister_imports(utilisateur, etat=None):
+def lister_imports(utilisateur, etat=None, depuis=None, decalage=0):
     from importation.models import Import
 
+    _verifier_decalage(decalage)
     imports = Import.objects.select_related("utilisateur__profil", "doublon_de")
     if etat is None:
         imports = imports.filter(etat__in=[Import.Etat.A_VERIFIER, Import.Etat.RECU, Import.Etat.ANALYSE, Import.Etat.ERREUR])
@@ -941,14 +996,24 @@ def lister_imports(utilisateur, etat=None):
         imports = imports.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE])
     else:
         imports = imports.filter(etat=etat)
-    ordre = ("-cree_le", "-id") if etat in ("valide", "ecarte") else ("cree_le", "id")
+    if depuis is not None:
+        imports = imports.filter(cree_le__gte=_date_debut(depuis, "depuis"))
+    recents_d_abord = etat in ("valide", "ecarte")
+    ordre = ("-cree_le", "-id") if recents_d_abord else ("cree_le", "id")
     total = imports.count()
-    liste = [lectures.resume_import(imp) for imp in imports.order_by(*ordre)[:IMPORTS_LISTES_MAX]]
+    liste = [lectures.resume_import(imp) for imp in imports.order_by(*ordre)[decalage : decalage + IMPORTS_LISTES_MAX]]
     resultat = {"total": total, "imports": liste}
-    if total > IMPORTS_LISTES_MAX:
-        resultat["remarque"] = f"Seuls les {IMPORTS_LISTES_MAX} premiers sont listés."
+    if decalage + len(liste) < total:
+        sens = "du plus récent au plus ancien" if recents_d_abord else "du plus ancien au plus récent"
+        debut = f"Seuls les {len(liste)} premiers" if not decalage else f"Seuls les n° {decalage + 1} à {decalage + len(liste)}"
+        resultat["remarque"] = (
+            f"{debut} ({sens}) sont listés sur {total} : decalage={decalage + len(liste)} pour les suivants"
+            + ("." if recents_d_abord else ", ou depuis=AAAA-MM-JJ pour les plus récents.")
+        )
     if not total:
-        resultat["remarque"] = "Aucun import dans cet état."
+        resultat["remarque"] = "Aucun import dans cet état" + (" depuis cette date." if depuis else ".")
+    elif not liste:
+        resultat["remarque"] = f"Aucun import à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
 
 
@@ -1416,25 +1481,74 @@ def ecarter_import(utilisateur, uuid):
 # ---------------------------------------------------------------------------
 
 
+SETLISTS_LISTEES_MAX = 50
+
+
 @outil(
     "lister_setlists",
     "Lister les setlists",
     "Les setlists (concerts, répétitions) : uuid, titre, formation, date, heure, lieu, nombre de morceaux, "
     "durée totale et, pour chaque compte concerné, le nombre de morceaux sans partie. Par défaut celles à "
-    "venir (et sans date) ; a_venir=false : toutes, les plus récentes d'abord.",
-    {"a_venir": {**BOOLEEN, "description": "Seulement celles d'aujourd'hui ou plus tard, et sans date (défaut : oui)."}},
+    "venir (et sans date), les plus proches d'abord ; a_venir=false : toutes, les plus récentes d'abord. "
+    "Pour retrouver une ancienne setlist : « texte » (mots du titre, du lieu ou de la formation, accents et "
+    f"majuscules ignorés) et/ou « depuis »/« jusqu_a » (dates). {SETLISTS_LISTEES_MAX} au plus par appel, avec "
+    "« total » ; « decalage » pour voir la suite.",
+    {
+        "a_venir": {
+            **BOOLEEN,
+            "description": "Seulement celles d'aujourd'hui ou plus tard, et sans date (défaut : oui, sauf si "
+            "« texte », « depuis » ou « jusqu_a » est donné).",
+        },
+        "texte": {**TEXTE, "description": "Mots cherchés dans le titre, le lieu, la formation ou la date (« Noël 2024 »)."},
+        "depuis": {**DATE, "description": "Seulement les setlists datées de ce jour ou après (AAAA-MM-JJ)."},
+        "jusqu_a": {**DATE, "description": "Seulement les setlists datées de ce jour ou avant (AAAA-MM-JJ)."},
+        "decalage": {**ENTIER, "description": f"Nombre de setlists à sauter (défaut 0) : {SETLISTS_LISTEES_MAX} pour la page suivante."},
+    },
     lecture_seule=True,
 )
-def lister_setlists(utilisateur, a_venir=True):
+def lister_setlists(utilisateur, a_venir=None, texte=None, depuis=None, jusqu_a=None, decalage=0):
+    _verifier_decalage(decalage)
+    criteres = texte is not None or depuis is not None or jusqu_a is not None
+    if a_venir is None:
+        a_venir = not criteres
     if a_venir:
         liste = lectures.setlists_a_venir()
     else:
-        liste = list(
-            Setlist.objets_actifs.select_related("ensemble", "proprietaire__profil").order_by("-date", "titre")[:100]
+        liste = list(Setlist.objets_actifs.select_related("ensemble", "proprietaire__profil").order_by("-date", "titre", "id"))
+    if depuis is not None:
+        debut = _jour(depuis, "depuis")
+        liste = [s for s in liste if s.date is not None and s.date >= debut]
+    if jusqu_a is not None:
+        fin = _jour(jusqu_a, "jusqu_a")
+        liste = [s for s in liste if s.date is not None and s.date <= fin]
+    mots = normalisation.normaliser(texte or "").split()
+    if mots:
+
+        def cible(setlist):
+            morceaux = [setlist.titre, setlist.lieu, setlist.ensemble.nom if setlist.ensemble_id else ""]
+            return normalisation.normaliser(" ".join(morceaux + [setlist.date.isoformat() if setlist.date else ""]))
+
+        liste = [s for s in liste if all(mot in cible(s) for mot in mots)]
+    total = len(liste)
+    retenues = liste[decalage : decalage + SETLISTS_LISTEES_MAX]
+    resultat = {"total": total, "setlists": [lectures.resume_setlist(s) for s in retenues]}
+    if decalage + len(retenues) < total:
+        quelles = "prochaines" if a_venir else "plus récentes"
+        debut = f"Seules les {len(retenues)} {quelles}" if not decalage else f"Seules les n° {decalage + 1} à {decalage + len(retenues)}"
+        resultat["remarque"] = (
+            f"{debut} sont listées sur {total} : préciser avec « texte » ou « depuis »/« jusqu_a », "
+            f"ou decalage={decalage + len(retenues)} pour les suivantes."
         )
-    resultat = {"setlists": [lectures.resume_setlist(s) for s in liste[:50]]}
-    if not liste:
-        resultat["remarque"] = "Aucune setlist" + (" à venir." if a_venir else ".")
+    if not total:
+        if criteres:
+            resultat["remarque"] = (
+                "Aucune setlist ne correspond : essayer un seul mot du titre, ou d'autres dates"
+                + (" (et a_venir=false pour les passées)." if a_venir else ".")
+            )
+        else:
+            resultat["remarque"] = "Aucune setlist" + (" à venir." if a_venir else ".")
+    elif not retenues:
+        resultat["remarque"] = f"Aucune setlist à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
 
 
@@ -1442,6 +1556,8 @@ def _fiche_setlist(setlist):
     detail = lectures.elements_setlist(setlist)
     fiche = {
         **lectures.resume_setlist(setlist, avec_manquants=False),
+        # À redonner à enregistrer_setlist pour la modifier : si elle a changé depuis, rien n'est écrit.
+        "revision": setlist.revision,
         "notes": setlist.notes,
         "elements": detail["elements"],
         "duree_totale": detail["duree_totale"],
@@ -1460,8 +1576,8 @@ def _fiche_setlist(setlist):
     "voir_setlist",
     "Voir une setlist",
     "Une setlist en détail : chaque élément (morceau, pause, texte) avec sa clé, la partie trouvée pour chaque "
-    "compte concerné (« pas de partie » sinon), les durées cumulées, et l'état de chaque tablette (prête ou "
-    "fichiers manquants).",
+    "compte concerné (« pas de partie » sinon), les durées cumulées, l'état de chaque tablette (prête ou "
+    "fichiers manquants) et sa « revision », à redonner à enregistrer_setlist pour la modifier.",
     {"uuid": UUID},
     requis=["uuid"],
     lecture_seule=True,
@@ -1504,9 +1620,13 @@ def _verifier_elements(elements, setlist=None):
     "renvoyer telle quelle, en ajoutant, retirant ou déplaçant des éléments ; garder la « cle » de chaque "
     "élément existant) ; un nouvel élément s'écrit {\"type\": \"oeuvre\", \"oeuvre\": uuid, \"note\"?, "
     "\"enchainer\"?}, {\"type\": \"pause\", \"texte\"} ou {\"type\": \"texte\", \"texte\"}. "
+    "Pour modifier, « revision » est obligatoire : celle que voir_setlist (ou la dernière écriture) a renvoyée. "
+    "Si la setlist a changé depuis (tablette, site, autre compte), rien n'est écrit : la relire avec "
+    "voir_setlist, puis refaire le changement sur la liste à jour. La réponse cite les éléments retirés. "
     "Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
     {
         "uuid": {**UUID, "description": "uuid de la setlist à modifier (absent pour en créer une)."},
+        "revision": {**ENTIER, "description": "Pour modifier : la « revision » renvoyée par voir_setlist (obligatoire avec uuid)."},
         "titre": TEXTE,
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact) ; « » pour aucune."},
         "type": {**TEXTE, "enum": list(Setlist.Type.values)},
@@ -1520,7 +1640,7 @@ def _verifier_elements(elements, setlist=None):
 )
 def enregistrer_setlist(
     utilisateur, uuid=None, titre=None, ensemble=None, type=None, date=None, heure=None,  # noqa: A002 - nom du champ
-    lieu=None, notes=None, oeuvres=None, elements=None,
+    lieu=None, notes=None, oeuvres=None, elements=None, revision=None,
 ):
     setlist = None
     donnees = {}
@@ -1536,9 +1656,8 @@ def enregistrer_setlist(
         donnees["ensemble"] = _ensemble(ensemble) if ensemble != "" else None
     if oeuvres is not None and elements is not None:
         raise ErreurOutil("Donner « oeuvres » ou « elements », pas les deux.")
-    retires = []
     if oeuvres is not None:
-        elements, retires = _elements_depuis_oeuvres(oeuvres, setlist)
+        elements = _elements_depuis_oeuvres(oeuvres, setlist)
     elif elements is not None:
         elements = _elements_lus(elements)
     if elements is not None:
@@ -1548,8 +1667,16 @@ def enregistrer_setlist(
         raise ErreurOutil("Pour créer une setlist, donner au moins son titre.")
     if setlist is not None and len(donnees) == 1:
         raise ErreurOutil("Rien à modifier : donner au moins un champ.")
+    if setlist is not None and revision is None:
+        raise ErreurOutil("Pour modifier une setlist, donner « revision » telle que voir_setlist l'a renvoyée.")
     revision_avant = setlist.revision if setlist else None
-    enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA)
+    try:
+        enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA, revision_attendue=revision)
+    except setlists.SetlistModifieeEntretemps as e:
+        raise ErreurOutil(
+            f"La setlist « {e.setlist.titre} » a été modifiée depuis votre lecture{e.origine()} : rien n'a été "
+            "enregistré. La relire avec voir_setlist, puis refaire le changement sur la liste à jour."
+        ) from None
     enregistree = _setlist(enregistree.uuid)
     if setlist is None:
         fait = f"Setlist « {enregistree.titre} » créée."
@@ -1557,9 +1684,35 @@ def enregistrer_setlist(
         fait = "Rien n'a changé : la setlist avait déjà ces valeurs."
     else:
         fait = f"Setlist « {enregistree.titre} » modifiée."
+        retires = _elements_retires(setlist.elements, elements) if elements is not None else []
         if retires:
-            fait += f" Retirés de la liste : {', '.join(f'« {titre} »' for titre in retires)}."
+            fait += f" Retirés de la liste : {', '.join(retires)}."
     return {"fait": fait, "setlist": _fiche_setlist(enregistree)}
+
+
+def _elements_retires(avant, envoyes):
+    """
+    Les éléments de la liste lue qui ne sont plus dans la liste envoyée (comparés par leur clé), décrits
+    pour la réponse : morceau « … », pause « … », texte « … », partition reçue « … ».
+    """
+    gardees = {e.get("cle") for e in envoyes or [] if isinstance(e, dict) and e.get("cle")}
+    retires = [e for e in avant or [] if e.get("cle") not in gardees]
+    titres = {
+        str(o.uuid): o.titre
+        for o in Oeuvre.objects.filter(uuid__in=[e.get("oeuvre") for e in retires if e.get("type") == "oeuvre"])
+    }
+    descriptions = []
+    for element in retires:
+        genre = element.get("type")
+        if genre == "oeuvre":
+            descriptions.append(f"morceau « {titres.get(element.get('oeuvre'), '(œuvre supprimée)')} »")
+        elif genre == "pause":
+            descriptions.append(f"pause « {element.get('texte') or 'Pause'} »")
+        elif genre == "texte":
+            descriptions.append(f"texte « {element.get('texte') or ''} »")
+        elif genre == "fichier":
+            descriptions.append(f"partition reçue « {element.get('titre') or 'sans titre'} »")
+    return descriptions
 
 
 # Champs que voir_setlist ajoute pour la lecture : ils ne s'écrivent pas (§5.4).
@@ -1589,7 +1742,7 @@ def _elements_depuis_oeuvres(oeuvres, setlist):
     « oeuvres » (liste d'uuid) -> éléments de §5.4. Sur une setlist existante : refus si elle contient
     autre chose que des morceaux (ils seraient effacés) ; chaque morceau déjà présent garde son élément
     (clé, note, « enchaîner ») ; un nouveau morceau reçoit une clé jamais prise dans cette setlist.
-    Renvoie (éléments, titres des morceaux retirés).
+    Renvoie les éléments (les morceaux retirés sont annoncés par _elements_retires).
     """
     if not isinstance(oeuvres, list):
         raise ErreurOutil("« oeuvres » est une liste d'uuid d'œuvres.")
@@ -1615,10 +1768,7 @@ def _elements_depuis_oeuvres(oeuvres, setlist):
             numero += 1
         prises.add(f"e{numero}")
         elements.append({"cle": f"e{numero}", "type": "oeuvre", "oeuvre": identifiant})
-    restants = [e for i, e in enumerate(existants) if i not in repris]
-    titres = {str(o.uuid): o.titre for o in Oeuvre.objects.filter(uuid__in=[e.get("oeuvre") for e in restants])}
-    retires = [titres.get(e.get("oeuvre"), "(œuvre supprimée)") for e in restants]
-    return elements, retires
+    return elements
 
 
 # ---------------------------------------------------------------------------

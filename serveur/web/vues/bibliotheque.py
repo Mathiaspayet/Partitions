@@ -19,7 +19,7 @@ from importation.services import ImportRefuse
 from .. import ecritures, recherche, remplacements
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche
 
 
 # ---------------------------------------------------------------------------
@@ -201,11 +201,14 @@ def _action_oeuvre(request, objet, adresse):
             contexte = _contexte_oeuvre(request, objet, formulaire=formulaire)
             contexte["ouvrir_fiche"] = True
             return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
-        objet.refresh_from_db()
-        changes = ecritures.modifier(objet, formulaire.champs(), par=par, resume=f"Fiche de « {objet.titre} » modifiée ({{champs}}).")
+        # Seuls les champs changés sur cette page s'écrivent (base = valeurs affichées à son ouverture) :
+        # une correction faite entre-temps par Claude ou sur une autre page reste (§8.2).
+        changes = ecritures.modifier(
+            objet, formulaire.champs(), par=par, base=formulaire.base(), resume=f"Fiche de « {objet.titre} » modifiée ({{champs}})."
+        )
         if ecritures.CHAMPS_NOM_OEUVRE.intersection(changes):
             ecritures.planifier_rangement(f"fiche de « {objet.titre} » modifiée")
-        return retour(request, adresse, "Fiche enregistrée." if changes else "Rien n'a changé.")
+        return retour_fiche(request, adresse, formulaire, changes, enregistree="Fiche enregistrée.")
 
     if action == "partie":
         partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
@@ -222,7 +225,7 @@ def _action_oeuvre(request, objet, adresse):
             return erreur(request, adresse + f"#partie-{partie.uuid}", str(refus))
         if ecritures.CHAMPS_NOM_PARTIE.intersection(changes):
             ecritures.planifier_rangement(f"partie « {partie} » modifiée")
-        return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")
+        return retour_fiche(request, adresse + f"#partie-{partie.uuid}", formulaire, changes, enregistree="Partie enregistrée.")
 
     if action == "ordre_parties":
         # Ordre complet envoyé (glisser-déposer) : les parties non citées gardent leur rang, à la fin.

@@ -15,8 +15,9 @@ class AvecBase:
     """
     Fiche ouverte depuis un moment (§8.2) : chaque champ envoie aussi, dans un champ caché
     « initial-<nom> », la valeur affichée au chargement de la page (show_hidden_initial). base() relit
-    ces valeurs : la fonction partagée n'écrit que les champs que la personne a changés, et ce qu'une
-    tablette ou Claude a changé entre-temps reste.
+    ces valeurs : la fonction partagée (bibliotheque.fiches, setlists, parties) n'écrit que les champs
+    que la personne a changés, et ce qu'une tablette, Claude ou l'autre compte a changé entre-temps reste.
+    Fiches concernées : setlist, partie, œuvre, formation.
     """
 
     champs_base = ()
@@ -78,9 +79,13 @@ def _uuid_valide(valeur):
     return True
 
 
-class FormulaireOeuvre(forms.ModelForm):
+class FormulaireOeuvre(AvecBase, forms.ModelForm):
     etiquettes_texte = forms.CharField(
         label="Étiquettes", required=False, help_text="Séparées par des virgules : marche, Noël, bis…"
+    )
+    champs_base = (
+        "titre", "sous_titre", "compositeur", "arrangeur", "parolier", "genre", "tonalite", "tempo",
+        "duree_secondes", "annee", "editeur", "reference", "niveau", "notes", "etiquettes_texte",
     )
 
     class Meta:
@@ -101,12 +106,28 @@ class FormulaireOeuvre(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk:
             self.fields["etiquettes_texte"].initial = ", ".join(self.instance.etiquettes or [])
+        self.activer_base()
+
+    @staticmethod
+    def _etiquettes(texte):
+        return list(dict.fromkeys(e.strip() for e in (texte or "").split(",") if e.strip()))
 
     def champs(self):
         """Les valeurs à écrire (dictionnaire pour ecritures.modifier / creer_oeuvre)."""
         valeurs = {nom: self.cleaned_data[nom] for nom in self.Meta.fields}
-        etiquettes = [e.strip() for e in self.cleaned_data.get("etiquettes_texte", "").split(",") if e.strip()]
-        valeurs["etiquettes"] = list(dict.fromkeys(etiquettes))
+        valeurs["notes"] = _texte(valeurs["notes"])
+        valeurs["etiquettes"] = self._etiquettes(self.cleaned_data.get("etiquettes_texte", ""))
+        return valeurs
+
+    def base(self):
+        """Valeurs affichées au chargement, aux formats de champs()."""
+        valeurs = super().base()
+        if valeurs is None:
+            return None
+        if "etiquettes_texte" in valeurs:
+            valeurs["etiquettes"] = self._etiquettes(valeurs.pop("etiquettes_texte"))
+        if "notes" in valeurs:
+            valeurs["notes"] = _texte(valeurs["notes"])
         return valeurs
 
 
@@ -115,15 +136,30 @@ class FormulaireNouvelleOeuvre(forms.Form):
     compositeur = forms.CharField(label="Compositeur", max_length=200, required=False)
 
 
-class FormulaireEnsemble(forms.ModelForm):
+class FormulaireEnsemble(AvecBase, forms.ModelForm):
+    champs_base = ("nom", "type", "couleur", "description")
+
     class Meta:
         model = Ensemble
         fields = ["nom", "type", "couleur", "description"]
         labels = {"nom": "Nom", "type": "Type de formation", "couleur": "Couleur", "description": "Description"}
         widgets = {"couleur": COULEUR, "description": forms.Textarea(attrs={"rows": 2})}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.activer_base()
+
     def champs(self):
-        return {nom: self.cleaned_data[nom] for nom in self.Meta.fields}
+        valeurs = {nom: self.cleaned_data[nom] for nom in self.Meta.fields}
+        valeurs["description"] = _texte(valeurs["description"])
+        return valeurs
+
+    def base(self):
+        """Valeurs affichées au chargement, aux formats de champs()."""
+        valeurs = super().base()
+        if valeurs is not None and "description" in valeurs:
+            valeurs["description"] = _texte(valeurs["description"])
+        return valeurs
 
 
 def _comptes():

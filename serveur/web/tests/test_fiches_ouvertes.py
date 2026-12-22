@@ -1,8 +1,10 @@
 """
-Fiches web ouvertes depuis un moment (§8.2) : la page de la setlist et la fiche d'une partie
-envoient, avec leurs champs, les valeurs affichées à leur chargement (champs cachés « initial-… »).
-Seuls les champs que la personne a changés s'écrivent ; ce qu'une tablette a changé entre-temps reste.
+Fiches web ouvertes depuis un moment (§8.2) : la page de la setlist, la fiche d'une partie, celle d'une
+œuvre et celle d'une formation envoient, avec leurs champs, les valeurs affichées à leur chargement
+(champs cachés « initial-… »). Seuls les champs que la personne a changés s'écrivent ; ce qu'une
+tablette, Claude ou l'autre compte a changé entre-temps reste.
 """
+import json
 import re
 import uuid
 
@@ -10,7 +12,7 @@ from django.test import TestCase
 from django.urls import reverse
 
 from bibliotheque import echanges, ordre_lecture
-from bibliotheque.models import Historique, Partie, Setlist
+from bibliotheque.models import Ensemble, Historique, Oeuvre, Partie, Setlist
 from bibliotheque.setlists import enregistrer_setlist
 from bibliotheque.tests.outils import DossiersTemporaires, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie
 from synchro.models import Appareil
@@ -151,12 +153,16 @@ class PartieOuverteDepuisUnMomentTests(Base):
 
     def test_le_meme_champ_change_des_deux_cotes(self):
         self.tablette(self.partie, "partie", {"ordre_lecture": [0, 1, 0, 1]}, {"ordre_lecture": None})
-        self.client.post(self.adresse, {**self.formulaire, f"{self.prefixe}-ordre_lecture_texte": "1-4, 4"})
+        reponse = self.client.post(self.adresse, {**self.formulaire, f"{self.prefixe}-ordre_lecture_texte": "1-4, 4"}, follow=True)
         self.partie.refresh_from_db()
         self.assertEqual(self.partie.ordre_lecture, ordre_lecture.lire("1-4, 4", 4))
         conflit = Historique.objects.filter(objet_uuid=self.partie.uuid, action="conflit").latest("id")
         self.assertEqual(conflit.details["champs"], ["ordre_lecture"])
         self.assertEqual(conflit.details["serveur"]["ordre_lecture"], [0, 1, 0, 1])
+        self.assertIn("ordre_lecture « 1-2, 1-2 »", conflit.resume)  # lisible sur la page Historique
+        # La page dit ce qui s'est passé et où retrouver l'ancienne valeur.
+        self.assertContains(reponse, "« Ordre de lecture » avait aussi été changé ailleurs")
+        self.assertContains(reponse, "notée dans l&#x27;Historique")
 
     def test_rien_de_change(self):
         self.tablette(self.partie, "partie", {"ordre_lecture": [0, 1, 0, 1]}, {"ordre_lecture": None})
@@ -189,3 +195,105 @@ class PartieOuverteDepuisUnMomentTests(Base):
         )
         ligne = Historique.objects.filter(objet_uuid=self.partie.uuid, action="modifier").latest("id")
         self.assertEqual(ligne.via, "web")
+
+
+class OeuvreOuverteDepuisUnMomentTests(Base):
+    """
+    La fiche d'une œuvre restée ouverte pendant que Claude (modifier_oeuvre) corrige la même œuvre :
+    l'enregistrer ne doit pas remettre les anciennes valeurs (K1).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.oeuvre = creer_oeuvre("Libertango", compositeur="Astor Piazzola")
+        self.oeuvre.notes = "Solo de bandonéon\nau début"
+        self.oeuvre.etiquettes = ["tango"]
+        self.oeuvre.save()
+        self.adresse = reverse("web:oeuvre", args=[self.oeuvre.uuid])
+        page = self.client.get(self.adresse).content.decode()
+        self.formulaire = champs_du_formulaire(page, '<input type="hidden" name="action" value="modifier">')
+        # Le navigateur renvoie les fins de ligne d'une zone de texte en « \r\n ».
+        self.formulaire["notes"] = self.formulaire["notes"].replace("\n", "\r\n")
+
+    def claude(self, **champs):
+        from connecteur import mcp_outils
+
+        resultat = mcp_outils.appeler("modifier_oeuvre", {"uuid": str(self.oeuvre.uuid), "champs": champs}, self.camille)
+        self.assertFalse(resultat["isError"], resultat)
+        return json.loads(resultat["content"][0]["text"])
+
+    def test_la_fiche_transmet_les_valeurs_affichees(self):
+        for nom in ("titre", "compositeur", "notes", "etiquettes_texte", "duree_secondes"):
+            self.assertIn(f"initial-{nom}", self.formulaire)
+        self.assertEqual(self.formulaire["initial-compositeur"], "Astor Piazzola")
+
+    def test_un_champ_corrige_par_claude_reste(self):
+        self.claude(compositeur="Astor Piazzolla")
+        reponse = self.client.post(self.adresse, {**self.formulaire, "arrangeur": "J. Dupont"}, follow=True)
+        self.assertContains(reponse, "Fiche enregistrée.")
+        self.oeuvre.refresh_from_db()
+        self.assertEqual(self.oeuvre.compositeur, "Astor Piazzolla")
+        self.assertEqual(self.oeuvre.arrangeur, "J. Dupont")
+        self.assertEqual(self.oeuvre.notes, "Solo de bandonéon\nau début")
+        self.assertFalse(Historique.objects.filter(objet_uuid=self.oeuvre.uuid, action="conflit").exists())
+
+    def test_rien_de_change(self):
+        self.claude(etiquettes=["tango", "bis"], duree_secondes=200)
+        self.oeuvre.refresh_from_db()
+        revision = self.oeuvre.revision
+        reponse = self.client.post(self.adresse, self.formulaire, follow=True)
+        self.assertContains(reponse, "Rien n&#x27;a changé")
+        self.oeuvre.refresh_from_db()
+        self.assertEqual((self.oeuvre.revision, self.oeuvre.etiquettes, self.oeuvre.duree_secondes), (revision, ["tango", "bis"], 200))
+
+    def test_le_meme_champ_change_des_deux_cotes(self):
+        """La valeur de la personne gagne ; celle de Claude est notée dans l'historique et la page le dit."""
+        self.claude(titre="Libertango (Piazzolla)")
+        reponse = self.client.post(self.adresse, {**self.formulaire, "titre": "Libertango !"}, follow=True)
+        self.oeuvre.refresh_from_db()
+        self.assertEqual(self.oeuvre.titre, "Libertango !")
+        conflit = Historique.objects.filter(objet_uuid=self.oeuvre.uuid, action="conflit").get()
+        self.assertEqual(conflit.details["champs"], ["titre"])
+        self.assertEqual(conflit.details["serveur"]["titre"], "Libertango (Piazzolla)")
+        self.assertEqual(conflit.details["recu"]["titre"], "Libertango !")
+        historique = self.client.get(reverse("web:historique"))
+        self.assertContains(historique, "titre « Libertango (Piazzolla) »")
+        self.assertContains(reponse, "aussi été changé ailleurs")
+        self.assertContains(reponse, "Titre")
+
+    def test_une_page_sans_valeurs_affichees_ecrit_comme_avant(self):
+        """Une page ouverte avant la mise à jour (sans champs « initial-… ») écrit encore ce qu'elle envoie."""
+        sans_base = {nom: valeur for nom, valeur in self.formulaire.items() if not nom.startswith("initial-")}
+        self.client.post(self.adresse, {**sans_base, "titre": "Libertango !"})
+        self.oeuvre.refresh_from_db()
+        self.assertEqual(self.oeuvre.titre, "Libertango !")
+
+
+class FormationOuverteDepuisUnMomentTests(Base):
+    """Deux pages de la même formation ouvertes (les deux comptes) : chacune ne change que ses champs (K1)."""
+
+    def setUp(self):
+        super().setUp()
+        self.harmonie = creer_ensemble("Harmonie municipale")
+        self.adresse = reverse("web:ensemble", args=[self.harmonie.uuid])
+        page = self.client.get(self.adresse).content.decode()
+        self.formulaire = champs_du_formulaire(page, '<input type="hidden" name="action" value="modifier">')
+
+    def test_la_fiche_transmet_les_valeurs_affichees(self):
+        for nom in ("nom", "type", "couleur", "description"):
+            self.assertIn(f"initial-{nom}", self.formulaire)
+
+    def test_un_champ_change_sur_l_autre_page_reste(self):
+        from django.test import Client
+
+        sacha = creer_compte("sacha")
+        autre = Client()
+        autre.force_login(sacha)
+        page = autre.get(self.adresse).content.decode()
+        formulaire = champs_du_formulaire(page, '<input type="hidden" name="action" value="modifier">')
+        autre.post(self.adresse, {**formulaire, "description": "Répétitions le jeudi\r\nà 20 h"})
+        self.client.post(self.adresse, {**self.formulaire, "couleur": "#aa3300"})
+        self.harmonie.refresh_from_db()
+        self.assertEqual(self.harmonie.couleur, "#aa3300")
+        self.assertEqual(self.harmonie.description, "Répétitions le jeudi\nà 20 h")
+        self.assertEqual(self.harmonie.nom, "Harmonie municipale")

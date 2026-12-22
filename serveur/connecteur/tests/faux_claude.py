@@ -75,8 +75,48 @@ def jeton_csrf(page):
     return trouve.group(1) if trouve else ""
 
 
-def parcours(base, identifiant, mot_de_passe, journal=print):
-    """Tout le parcours ; lève Echec au premier problème. Renvoie le nombre d'outils essayés."""
+class Session:
+    """
+    Claude branché sur Partitions (après connecter) : « rpc », « appel » (résultat MCP brut), « outil »
+    (résultat lu, échec si l'outil répond une erreur) ; « personne » : le navigateur de la personne,
+    connectée au site.
+    """
+
+    def __init__(self, claude, personne, acces, ok):
+        self.claude, self.personne, self.acces, self.ok = claude, personne, acces, ok
+        self._numero = iter(range(2, 10_000))
+
+    def rpc(self, methode, params=None):
+        statut, _, texte = self.claude.requete(
+            "POST",
+            "/mcp",
+            {"jsonrpc": "2.0", "id": next(self._numero), "method": methode, "params": params or {}},
+            {"Authorization": f"Bearer {self.acces}"},
+        )
+        self.ok(statut == 200, f"{methode} répond")
+        self.ok("/volume1" not in texte, f"{methode} : aucun chemin du NAS dans la réponse")
+        return json.loads(texte)
+
+    def appel(self, nom_outil, /, **arguments):
+        return self.rpc("tools/call", {"name": nom_outil, "arguments": arguments})["result"]
+
+    def outil(self, nom_outil, /, **arguments):
+        resultat = self.appel(nom_outil, **arguments)
+        self.ok(not resultat["isError"], f"outil {nom_outil} : {resultat['content'][0]['text'][:120]}")
+        return json.loads(resultat["content"][0]["text"])
+
+    def erreur(self, nom_outil, /, **arguments):
+        """Le message d'un outil qui doit refuser."""
+        resultat = self.appel(nom_outil, **arguments)
+        self.ok(resultat["isError"], f"outil {nom_outil} refuse : {resultat['content'][0]['text'][:120]}")
+        return resultat["content"][0]["text"]
+
+
+def connecter(base, identifiant, mot_de_passe, journal=print):
+    """
+    Étapes 1 à 4 : découverte, enregistrement de Claude, connexion de la personne et autorisation,
+    jetons. Renvoie une Session ; lève Echec au premier problème.
+    """
     claude = Navigateur(base)  # les serveurs de Claude
     personne = Navigateur(base)  # le navigateur de la personne
 
@@ -157,27 +197,14 @@ def parcours(base, identifiant, mot_de_passe, journal=print):
         formulaire=True,
     )
     ok(statut == 200, "jetons renouvelés")
-    acces = json.loads(texte)["access_token"]
-    numero = iter(range(2, 10_000))
+    return Session(claude, personne, json.loads(texte)["access_token"], ok)
 
-    def rpc(methode, params=None):
-        statut, _, texte = claude.requete(
-            "POST",
-            "/mcp",
-            {"jsonrpc": "2.0", "id": next(numero), "method": methode, "params": params or {}},
-            {"Authorization": f"Bearer {acces}"},
-        )
-        ok(statut == 200, f"{methode} répond")
-        ok("/volume1" not in texte, f"{methode} : aucun chemin du NAS dans la réponse")
-        return json.loads(texte)
 
-    def appel(nom_outil, /, **arguments):
-        return rpc("tools/call", {"name": nom_outil, "arguments": arguments})["result"]
-
-    def outil(nom_outil, /, **arguments):
-        resultat = appel(nom_outil, **arguments)
-        ok(not resultat["isError"], f"outil {nom_outil} : {resultat['content'][0]['text'][:120]}")
-        return json.loads(resultat["content"][0]["text"])
+def parcours(base, identifiant, mot_de_passe, journal=print):
+    """Tout le parcours ; lève Echec au premier problème. Renvoie le nombre d'outils essayés."""
+    session = connecter(base, identifiant, mot_de_passe, journal)
+    claude, acces, ok = session.claude, session.acces, session.ok
+    rpc, appel, outil = session.rpc, session.appel, session.outil
 
     # 5. Le protocole MCP et les outils.
     resultat = rpc(
@@ -239,6 +266,60 @@ def parcours(base, identifiant, mot_de_passe, journal=print):
     ok(statut == 403, "origine étrangère refusée")
     journal("  Faux Claude : tout est bon.")
     return essayes
+
+
+def ajouter_pause_sur_le_site(session, setlist_uuid, texte):
+    """La personne, sur la page de la setlist, ajoute une pause (comme avec le bouton « Pause »)."""
+    adresse = f"/setlists/{setlist_uuid}/"
+    statut, _, page = session.personne.requete("GET", adresse)
+    session.ok(statut == 200, "page de la setlist ouverte sur le site")
+    statut, _, _ = session.personne.requete(
+        "POST",
+        adresse,
+        {"csrfmiddlewaretoken": jeton_csrf(page), "action": "ajouter", "type": "pause", "texte": texte},
+        formulaire=True,
+        entetes={"HX-Request": "true", "X-CSRFToken": jeton_csrf(page), "Referer": f"https://{session.personne.base.netloc}{adresse}"},
+    )
+    session.ok(statut == 200, f"pause « {texte} » ajoutée sur le site")
+
+
+def parcours_setlist_changee_entre_temps(session, setlist_uuid, oeuvre_uuid, journal=print):
+    """
+    CC-01 : Claude lit la setlist, la personne y ajoute une pause sur le site pendant que Claude attend
+    son accord, puis Claude écrit sur sa lecture périmée : refusé, rien n'est perdu ; relue, l'écriture
+    passe et garde la pause.
+    """
+    lue = session.outil("voir_setlist", uuid=setlist_uuid)
+    session.ok(isinstance(lue.get("revision"), int), "voir_setlist donne la révision lue")
+    ajouter_pause_sur_le_site(session, setlist_uuid, "Pause du site")
+    message = session.erreur(
+        "enregistrer_setlist", uuid=setlist_uuid, revision=lue["revision"],
+        elements=lue["elements"] + [{"type": "oeuvre", "oeuvre": oeuvre_uuid}],
+    )
+    session.ok("voir_setlist" in message and "rien n'a été enregistré" in message, "écriture sur une lecture périmée refusée")
+    relue = session.outil("voir_setlist", uuid=setlist_uuid)
+    session.ok("Pause du site" in [e.get("texte") for e in relue["elements"]], "la pause ajoutée sur le site est toujours là")
+    fait = session.outil(
+        "enregistrer_setlist", uuid=setlist_uuid, revision=relue["revision"],
+        elements=relue["elements"] + [{"type": "oeuvre", "oeuvre": oeuvre_uuid}],
+    )
+    elements = fait["setlist"]["elements"]
+    session.ok(
+        "Pause du site" in [e.get("texte") for e in elements]
+        and oeuvre_uuid in [(e.get("oeuvre") or {}).get("uuid") for e in elements if e["type"] == "oeuvre"],
+        "relue puis modifiée : le morceau est ajouté et la pause gardée",
+    )
+    return fait
+
+
+def parcours_imports_d_hier(session, hier, journal=print):
+    """CC-02 : « Range les partitions importées hier » quand plus de 50 imports attendent."""
+    tous = session.outil("lister_imports")
+    session.ok(len(tous["imports"]) < tous["total"] and "decalage=" in tous.get("remarque", ""), "liste coupée, la suite est indiquée")
+    d_hier = session.outil("lister_imports", depuis=hier)
+    suite = session.outil("lister_imports", decalage=len(tous["imports"]))
+    session.ok(len(suite["imports"]) == tous["total"] - len(tous["imports"]), "decalage donne la suite")
+    return d_hier
 
 
 if __name__ == "__main__":

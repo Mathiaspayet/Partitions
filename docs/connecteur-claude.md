@@ -83,7 +83,9 @@ analyse et **propose** un découpage : quelles pages forment quelle partie, de q
 quelle œuvre. Avec Claude :
 
 1. `lister_imports` : la liste des fichiers à vérifier, avec pour chacun la confiance la plus basse
-   et s'il est « sûr » (toutes les étiquettes lues avec une bonne confiance).
+   et s'il est « sûr » (toutes les étiquettes lues avec une bonne confiance). Elle va du plus ancien au
+   plus récent, 50 à la fois : pour « les partitions importées hier », Claude demande ceux reçus
+   depuis hier (`depuis`), et il peut voir la suite d'une longue liste (`decalage`).
 2. `voir_import` : la proposition complète, ce que la validation rangerait, ce que l'analyse a lu sur
    chaque page, et les pages à regarder en priorité.
 3. `voir_entetes` : une image réduite de **l'en-tête** de ces pages (le haut de la page, là où sont
@@ -108,19 +110,19 @@ conversion.
 | --- | --- |
 | `etat_bibliotheque` | Vue d'ensemble : compteurs, imports à vérifier (et combien sont sûrs), prochaines setlists avec les morceaux sans partie, alertes, tâches en erreur, état du NAS, ce qu'il reste à faire. |
 | `chercher_oeuvres` | Recherche par titre ou compositeur (fautes de frappe tolérées), formation, statut au répertoire, instrument. |
-| `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. |
+| `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. Pour une œuvre mise à la corbeille, Claude vous dit de la restaurer depuis la page Corbeille plutôt que de la scanner de nouveau. |
 | `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
 | `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
 | `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler, archivé) ou la retire du répertoire (elle reste dans la bibliothèque ; pour l'y remettre, il suffit de l'ajouter de nouveau). |
-| `lister_imports`, `voir_import` | Les fichiers reçus à ranger et le détail de la proposition. |
+| `lister_imports`, `voir_import` | Les fichiers reçus à ranger (50 à la fois, avec ceux reçus depuis une date et la suite d'une longue liste) et le détail de la proposition. |
 | `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
 | `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
 | `corriger_import` | Enregistre une proposition corrigée (rien n'est encore rangé). |
 | `valider_imports` | Range les imports vérifiés ; au-delà d'un import, demande d'abord votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
-| `lister_setlists`, `voir_setlist` | Les setlists, la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
-| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. |
+| `lister_setlists`, `voir_setlist` | Les setlists (à venir, ou retrouvées par un mot du titre, du lieu ou par dates : « le concert de Noël 2024 »), la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
+| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
 

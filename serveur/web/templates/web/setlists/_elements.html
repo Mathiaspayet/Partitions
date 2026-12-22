@@ -1,4 +1,4 @@
-<section id="elements" class="carte" aria-labelledby="titre-elements" data-adresse="{% url 'web:setlist' setlist.uuid %}">
+<section id="elements" class="carte" aria-labelledby="titre-elements" data-adresse="{% url 'web:setlist' setlist.uuid %}" data-ordre-affiche="{{ ordre_affiche }}">
   <div class="carte-entete">
     <h2 id="titre-elements">{{ etat.nb_morceaux }} morceau{{ etat.nb_morceaux|pluralize:"x" }}</h2>
     <span class="discret">{% if etat.duree_totale %}Durée : {{ etat.duree_totale|duree }}{% if etat.nb_sans_duree %} (+ {{ etat.nb_sans_duree }} sans durée){% endif %}{% elif etat.nb_morceaux %}Durées inconnues{% endif %}</span>

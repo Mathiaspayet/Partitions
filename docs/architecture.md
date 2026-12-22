@@ -1515,27 +1515,35 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   htmx renvoyée vers la page de connexion (`data-adresse-connexion` du `<body>`) n'est jamais insérée
   dans la page : on y va pour de bon, avec `?next=` = la page en cours ; un 403 sans message JSON (jeton
   CSRF d'une autre session) affiche « La page a expiré : rechargez-la, puis recommencez. ».
-- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
-  qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
-  les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
-  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris ; Django les
-  garde tels quels quand le formulaire revient avec une erreur), relus par `formulaire.base()`
-  (`web.formulaires.AvecBase`, mêmes formats que `donnees()` / `champs()` ; une valeur de base qu'on ne
-  sait plus relire, formation ou instrument passés à la corbeille, est ignorée). La formation d'une
-  setlist est choisie par son uuid (`to_field_name="uuid"`). La fonction partagée n'écrit que les champs
-  que la personne a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et
-  `parties.modifier_partie(partie, champs, …, base=…)` (§9) ; l'ordre des parties d'une œuvre passe aussi
-  par `parties.modifier_partie` (une partie n'est jamais écrite par `web.ecritures.modifier`, qui
-  enregistre la ligne entière). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
-  personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
-  (attribut `version_gardee` de la setlist renvoyée, annoncé : « Pendant que vous la modifiiez, cette
-  setlist a aussi été modifiée ailleurs (tablette, Claude ou une autre page). Vos changements sont
-  enregistrés ; la version qu'ils remplacent est gardée dans la setlist « … » ») ; pour une partie, elle
-  est notée dans l'historique (« conflit »). Une formation passée à la corbeille pendant que la fiche
-  était ouverte : le formulaire revient, dialogue rouvert, avec « Cette formation n'est plus proposée
-  (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en une autre, ou « Aucune ». ».
-  Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs modifiés sont enregistrés
-  (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes ramenées à « \n ».
+- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie, œuvre, formation) peut rester
+  affichée pendant qu'une tablette, Claude ou l'autre compte change la même ligne. Elle transmet donc,
+  avec les champs du formulaire, les valeurs **affichées à son chargement** (`base`) : champs cachés
+  `initial-<nom>` (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` et
+  `etiquettes_texte` compris ; Django les garde tels quels quand le formulaire revient avec une erreur),
+  relus par `formulaire.base()` (`web.formulaires.AvecBase`, mêmes formats que `donnees()` / `champs()` ;
+  une valeur de base qu'on ne sait plus relire, formation ou instrument passés à la corbeille, est
+  ignorée ; une page sans ces champs, ouverte avant une mise à jour, écrit ce qu'elle envoie). La
+  formation d'une setlist est choisie par son uuid (`to_field_name="uuid"`). La fonction partagée relit
+  la ligne au moment d'écrire et n'écrit que les champs que la personne a changés : une seule règle,
+  `bibliotheque.fiches` (`trier` décide champ par champ, `modifier` écrit une fiche d'œuvre, de formation
+  ou de profil, appelée par `web.ecritures.modifier`), suivie aussi par
+  `parties.modifier_partie(partie, champs, …, base=…)` et `setlists.enregistrer_setlist(donnees, …,
+  base=…)` (§9) ; l'ordre des parties d'une œuvre passe aussi par `parties.modifier_partie`. Un champ
+  changé des deux côtés est un conflit (§6.4.3) : la valeur de la personne gagne ; pour une setlist,
+  l'ancienne est gardée dans « <titre> (version de <auteur>) » (attribut `version_gardee` de la setlist
+  renvoyée, annoncé : « Pendant que vous la modifiiez, cette setlist a aussi été modifiée ailleurs
+  (tablette, Claude ou une autre page). Vos changements sont enregistrés ; la version qu'ils remplacent
+  est gardée dans la setlist « … » ») ; pour une partie, une œuvre ou une formation, elle est notée dans
+  l'historique (« conflit », les deux valeurs dans le détail, et l'ancienne valeur écrite en clair dans
+  la phrase, seule montrée par la page Historique : « … Valeur remplacée : titre « … ». » ; la fonction
+  renvoie la liste des champs écrits avec `conflits`), et la page l'annonce : « Fiche enregistrée. Pendant que la page était
+  ouverte, « Titre » avait aussi été changé ailleurs (tablette, Claude ou une autre page) : c'est votre
+  saisie qui est gardée ; l'ancienne valeur est notée dans l'Historique. ». Une formation passée à la
+  corbeille pendant que la fiche était ouverte : le formulaire revient, dialogue rouvert, avec « Cette
+  formation n'est plus proposée (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en
+  une autre, ou « Aucune ». ». Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs
+  modifiés sont enregistrés (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes et des
+  descriptions ramenées à « \n ».
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1548,9 +1556,16 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
   (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
   la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre (si la liste a changé ailleurs depuis
-  l'ouverture de la page, rien n'est écrit : « Pendant que la page était ouverte, cette setlist a changé
-  ailleurs (tablette, Claude ou une autre page) : rechargez la page, puis refaites le déplacement. ») ;
+- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
+  affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
+  nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
+  depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
+  écrit (400) : « Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou
+  une autre page) : rechargez la page, puis refaites le déplacement. », et `setlist.js` remet aussitôt à
+  l'écran la liste du NAS (Sortable avait déjà déplacé les lignes). Chaque action sur les éléments
+  (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
+  (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
+  la page, puis recommencez. ») ;
   pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`).
@@ -1805,8 +1820,15 @@ planifier(type, parametres, priorite=5)
 @apres_plantage("type")                 # facultatif : fonction(tache, definitif) si la tâche a fait tomber le worker (§10.1)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
+# bibliotheque/fiches.py   (fiches ouvertes depuis un moment, §8.2)
+modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
+trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
 # bibliotheque/setlists.py
-enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
+enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_attendue=None)
+    # lève SetlistInvalide ; base : §8.2 ; revision_attendue (modification) : révision lue par celui qui
+    # écrit, comparée dans la transaction ; différente -> SetlistModifieeEntretemps (sous-classe de
+    # SetlistInvalide, rien d'écrit, message : qui l'a changée, d'où, quand, d'après la dernière ligne
+    # « creer »/« modifier » de l'historique)
 instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
@@ -1832,7 +1854,7 @@ identites_bibliotheque() ; est_la_bibliotheque(dossier, identites=None)  # la bi
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
-le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists` et `parties`. Chaque fonction trace dans l'historique
+le module « Échanges et corbeille » écrit `corbeille`, `echanges`, `setlists`, `parties` et `fiches`. Chaque fonction trace dans l'historique
 (qui, quand, d'où). Le web, l'API, le lecteur web, le
 connecteur et le worker n'écrivent que par elles.
 
@@ -1877,12 +1899,15 @@ connecteur et le worker n'écrivent que par elles.
   (`fichiers.retirer_dossier_vide`, §3.6 f), mais rien n'est jamais retiré hors de `Bibliothèque/`
   (`Corbeille/`, `Exports/`, dossier créé à la main) ; trace `fichier_renomme` (via `systeme`).
   Planifiée par la fiche d'œuvre du web (titre ou compositeur modifiés, un champ de la partie qui change
-  son libellé affiché, ou l'ordre des parties quand un fichier est partagé ; une seule tâche en
-  attente), par le connecteur (§14), par la vérification quand elle retrouve un fichier déplacé
-  (§10.4) et par la **validation d'un import** (dans sa transaction) quand un segment remplace une
-  partie (nouvelle version : l'ancienne part dans « Anciennes versions/ ») ou quand l'import complète le
-  compositeur d'une œuvre existante (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »).
-  Une seule tâche en attente : `bibliotheque.taches.planifier_rangement`, que `web.ecritures` reprend.
+  son libellé affiché, ou l'ordre des parties quand un fichier est partagé), par le connecteur (§14),
+  par la vérification quand elle retrouve un fichier déplacé (§10.4) et par la **validation d'un
+  import** (dans sa transaction) quand un segment remplace une partie (nouvelle version : l'ancienne
+  part dans « Anciennes versions/ ») ou quand l'import complète le compositeur d'une œuvre existante
+  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »). Web, connecteur et validation
+  passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
+  `web.ecritures` et `exploitation.rangement`) : rien n'est planifié si une tâche `renommer_fichiers`
+  est déjà **en attente** (elle rangera tout ; une tâche en cours ne compte pas, elle a pu passer le
+  fichier avant la correction).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -3127,16 +3152,16 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | Outil | Rôle |
 | --- | --- |
 | `etat_bibliotheque()` | Compteurs, imports à vérifier, prochaines setlists, alertes, tâches en erreur. |
-| `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?)` | Recherche. |
-| `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. |
+| `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
+| `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
 | `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres, répertoire. |
-| `lister_imports(etat?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. |
+| `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
 | `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
-| `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
+| `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
 
@@ -3151,10 +3176,20 @@ concernent (même liste que la page « Il me manque »). `enregistrer_setlist` :
 ignorés, `oeuvre` ramenée à son uuid ; une œuvre à la corbeille ou effacée déjà présente dans la setlist
 y reste) ; « oeuvres » remplace toute la liste : sur une setlist existante, chaque morceau déjà présent
 garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamais prise dans cette setlist,
-les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
-un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+et l'outil refuse si la setlist contient une pause, un texte ou une partition reçue (ils seraient
+effacés). Les éléments retirés (morceaux, pauses, textes, partitions reçues, comparés par leur clé) sont
+annoncés dans « fait ». **Modifier une setlist exige la révision lue** (`revision`, donnée par
+`voir_setlist` et par la fiche que renvoie chaque écriture), passée en `revision_attendue` à
+`setlists.enregistrer_setlist` (§9) : entre la lecture de Claude et son écriture, il y a au moins le
+temps de la réponse de la personne, pendant lequel l'autre compte, le site ou une tablette peut changer
+la setlist. Si elle a changé, rien n'est écrit et l'outil répond « La setlist « … » a été modifiée
+depuis votre lecture (par <compte>, <d'où>, le <date>) : rien n'a été enregistré. La relire avec
+voir_setlist, puis refaire le changement sur la liste à jour. » (verrou optimiste plutôt que fusion :
+Claude relit et refait, rien ne se perd). Sans `revision` : « Pour modifier une setlist, donner
+« revision » telle que voir_setlist l'a renvoyée. ». Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
 la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
-Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
+Une modification de titre ou de libellé planifie `renommer_fichiers` par la même fonction que le web
+(`bibliotheque.taches.planifier_rangement`) : une seule tâche en attente à la fois, puisqu'elle range tout.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`
 de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 (sur un poste de
 développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête

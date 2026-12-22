@@ -18,7 +18,7 @@ from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, taches
 from bibliotheque.models import Oeuvre, Repertoire, Setlist, Tache
-from bibliotheque.setlists import LONGUEURS, SetlistInvalide, enregistrer_setlist
+from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
 from .. import setlists_etat
 from ..formulaires import FormulaireSetlist
@@ -127,6 +127,8 @@ def _contexte(request, setlist, *, formulaire=None):
         oeuvre.libelle = libelles[oeuvre.pk]
     return {
         "setlist": setlist,
+        # L'ordre que la page affiche, renvoyé avec un glisser-déposer (§8.3 : refus si le NAS a changé).
+        "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
         "etat": etat,
         "oeuvres": oeuvres,
         "comptes": comptes(),
@@ -159,8 +161,28 @@ def setlist(request, uuid):
     return render(request, "web/setlists/detail.html", _contexte(request, objet))
 
 
-def _ecrire_elements(request, objet, elements):
-    enregistrer_setlist({"uuid": str(objet.uuid), "elements": elements}, par=request.user, via="web")
+# Architecture §8.3 : la liste affichée n'est plus celle du NAS (tablette, Claude, autre page).
+PAGE_PERIMEE_ORDRE = (
+    "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "
+    "rechargez la page, puis refaites le déplacement."
+)
+PAGE_PERIMEE = (
+    "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "
+    "rechargez la page, puis recommencez."
+)
+
+
+def _ecrire_elements(request, objet, elements, *, perimee=PAGE_PERIMEE):
+    """
+    Écrit la nouvelle liste, calculée à partir de « objet » tel qu'il a été lu au début de la requête :
+    si la setlist a changé entre-temps (même de quelques millisecondes), rien n'est écrit.
+    """
+    try:
+        enregistrer_setlist(
+            {"uuid": str(objet.uuid), "elements": elements}, par=request.user, via="web", revision_attendue=objet.revision
+        )
+    except SetlistModifieeEntretemps:
+        raise SetlistInvalide(perimee) from None
 
 
 def _action(request, objet, adresse):
@@ -198,14 +220,22 @@ def _action(request, objet, adresse):
             ordre = json.loads(request.POST.get("ordre", "[]"))
         except ValueError:
             return HttpResponseBadRequest("Ordre illisible.")
-        if not isinstance(ordre, list) or sorted(ordre) != sorted(par_cle):
-            # La page montrait une liste qui n'est plus celle du NAS (morceau ajouté ou retiré sur une
-            # tablette, par Claude ou dans un autre onglet) : rien n'est écrit, la personne sait quoi faire.
-            raise SetlistInvalide(
-                "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une "
-                "autre page) : rechargez la page, puis refaites le déplacement."
-            )
-        _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre])
+        try:
+            affiche = json.loads(request.POST.get("avant") or "null")
+        except ValueError:
+            affiche = None
+        actuel = [e["cle"] for e in elements]
+        if (
+            not isinstance(ordre, list)
+            or not isinstance(affiche, list)
+            or affiche != actuel
+            or sorted(map(str, ordre)) != sorted(actuel)
+        ):
+            # La page montrait une liste qui n'est plus celle du NAS (morceau ajouté, retiré ou déplacé sur
+            # une tablette, par Claude ou dans un autre onglet) : rien n'est écrit, la personne sait quoi
+            # faire. « avant » : l'ordre que la page affichait (data-ordre-affiche de la liste rendue).
+            raise SetlistInvalide(PAGE_PERIMEE_ORDRE)
+        _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre], perimee=PAGE_PERIMEE_ORDRE)
         return None
 
     if action == "ajouter":

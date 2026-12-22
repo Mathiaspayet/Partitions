@@ -1,6 +1,9 @@
 /*
  * Page d'une setlist (web:setlist) :
- * - glisser-déposer : le nouvel ordre est envoyé au serveur (action=ordre), qui renvoie la liste à jour ;
+ * - glisser-déposer : le nouvel ordre est envoyé au serveur (action=ordre) avec l'ordre que la page
+ *   affichait (data-ordre-affiche, écrit par le serveur à chaque rendu de la liste). Si la setlist a
+ *   changé ailleurs entre-temps, le serveur refuse (rien n'est écrit, §8.3) : le message s'affiche et la
+ *   liste du NAS est remise à l'écran, car Sortable a déjà déplacé les lignes ;
  * - « Ajouter l'œuvre » : le titre choisi dans la liste proposée donne l'uuid de l'œuvre.
  */
 (function () {
@@ -13,9 +16,21 @@
       source: zone,
       target: "#elements",
       swap: "outerHTML",
-      values: { action: "ordre", ordre: JSON.stringify(evenement.detail.ordre) },
+      // Lu dans l'attribut rendu par le serveur, jamais dans les lignes que Sortable vient de déplacer.
+      values: { action: "ordre", ordre: JSON.stringify(evenement.detail.ordre), avant: zone.dataset.ordreAffiche || "" },
     });
   });
+
+  // Déplacement refusé : on remontre la liste telle qu'elle est sur le NAS (une seule fois : seulement
+  // après l'envoi de l'ordre, jamais après cette relecture elle-même).
+  function remettreLaListeDuNas(evenement) {
+    const detail = evenement.detail || {};
+    const zone = detail.elt;
+    if (!zone || zone.id !== "elements" || !zone.dataset.adresse || typeof window.htmx === "undefined") return;
+    if (!detail.requestConfig || String(detail.requestConfig.verb).toLowerCase() !== "post") return;
+    window.htmx.ajax("GET", zone.dataset.adresse, { source: zone, target: "#elements", select: "#elements", swap: "outerHTML" });
+  }
+  document.addEventListener("htmx:responseError", remettreLaListeDuNas);
 
   // Chaque proposition est unique (le serveur précise les homonymes : arrangeur, formations…) ; par
   // prudence, un texte qui correspondrait à plusieurs propositions ne désigne aucune œuvre.

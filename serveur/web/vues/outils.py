@@ -36,6 +36,34 @@ def erreur(request, adresse, message):
     return retour(request, adresse, message, messages.ERROR)
 
 
+def retour_fiche(request, adresse, formulaire, champs, *, enregistree):
+    """
+    Après l'enregistrement d'une fiche (fonction partagée bibliotheque.fiches) : « enregistree »
+    (« Fiche enregistrée. »), « Rien n'a changé. », ou, si un champ changé ici l'avait aussi été
+    ailleurs pendant que la page était ouverte, ce qui s'est passé et où retrouver l'ancienne valeur.
+    """
+    if not champs:
+        return retour(request, adresse, "Rien n'a changé.")
+    conflits = getattr(champs, "conflits", [])
+    if not conflits:
+        return retour(request, adresse, enregistree)
+    noms = []
+    for nom in conflits:
+        champ = formulaire.fields.get(nom) or formulaire.fields.get(f"{nom}_texte")
+        noms.append(f"« {champ.label if champ is not None else nom} »")
+    if len(noms) == 1:
+        quoi = f"{noms[0]} avait aussi été changé"
+    else:
+        quoi = f"{', '.join(noms[:-1])} et {noms[-1]} avaient aussi été changés"
+    return retour(
+        request,
+        adresse,
+        f"{enregistree} Pendant que la page était ouverte, {quoi} ailleurs (tablette, Claude ou une autre "
+        "page) : c'est votre saisie qui est gardée ; l'ancienne valeur est notée dans l'Historique.",
+        messages.WARNING,
+    )
+
+
 def objet_ou_404(modele_ou_queryset, valeur, **filtres):
     """L'objet dont l'uuid vaut « valeur » (texte reçu d'un formulaire), sinon 404 (même si l'uuid est illisible)."""
     try:

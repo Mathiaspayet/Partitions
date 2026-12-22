@@ -12,7 +12,7 @@ from bibliotheque.models import Ensemble, Oeuvre, Pupitre, Repertoire, Transposi
 from .. import ecritures
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
-from .outils import EcritureRefusee, comptes, erreur, objet_ou_404, retour
+from .outils import EcritureRefusee, comptes, erreur, objet_ou_404, retour, retour_fiche
 
 
 @login_required
@@ -111,8 +111,11 @@ def _action(request, objet, adresse):
             contexte = _contexte(request, objet, formulaire=formulaire)
             contexte["ouvrir_fiche"] = True
             return render(request, "web/formations/detail.html", contexte, status=400)
-        changes = ecritures.modifier(objet, formulaire.champs(), par=par, resume=f"Formation « {objet.nom} » modifiée ({{champs}}).")
-        return retour(request, adresse, "Formation enregistrée." if changes else "Rien n'a changé.")
+        # Seuls les champs changés sur cette page s'écrivent (base = valeurs affichées à son ouverture, §8.2).
+        changes = ecritures.modifier(
+            objet, formulaire.champs(), par=par, base=formulaire.base(), resume=f"Formation « {objet.nom} » modifiée ({{champs}})."
+        )
+        return retour_fiche(request, adresse, formulaire, changes, enregistree="Formation enregistrée.")
 
     if action == "archiver":
         archive = request.POST.get("archive") == "1"

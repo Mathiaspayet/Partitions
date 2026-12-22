@@ -153,6 +153,21 @@ class ChercherOeuvresTests(BibliothequeDEssai, TestCase):
         corbeille.mettre_a_la_corbeille(self.valse, par=self.camille, via="web")
         self.assertEqual(self.outil("chercher_oeuvres", texte="valse")["total"], 0)
 
+    def test_grande_bibliotheque(self):
+        """CC-03 : à la limite maximale, ne pas conseiller de l'augmenter ; « decalage » montre la suite."""
+        for numero in range(99):
+            creer_oeuvre(f"Pièce {numero:03d}")
+        au_maximum = self.outil("chercher_oeuvres", limite=mcp_outils.LIMITE_RECHERCHE_MAX)
+        self.assertEqual((au_maximum["total"], len(au_maximum["oeuvres"])), (101, 100))
+        self.assertNotIn("augmenter", au_maximum["remarque"])
+        self.assertIn("préciser la recherche", au_maximum["remarque"])
+        self.assertIn("decalage=100", au_maximum["remarque"])
+        self.assertIn("augmenter « limite »", self.outil("chercher_oeuvres", limite=20)["remarque"])
+        suite = self.outil("chercher_oeuvres", limite=100, decalage=100)
+        self.assertEqual([o["titre"] for o in suite["oeuvres"]], ["Valse lente"])
+        self.assertNotIn("remarque", suite)
+        self.assertIn("decalage", self.erreur("chercher_oeuvres", decalage=-1))
+
 
 class VoirOeuvreTests(BibliothequeDEssai, TestCase):
     def test_fiche_complete(self):
@@ -177,6 +192,39 @@ class VoirOeuvreTests(BibliothequeDEssai, TestCase):
         self.assertIn("à numériser", fiche["remarque"])
         self.assertIn("n'est pas un uuid", self.erreur("voir_oeuvre", uuid="marche-des-volontaires"))
         self.assertIn("Aucune œuvre", self.erreur("voir_oeuvre", uuid="00000000-0000-4000-8000-000000000000"))
+
+    # CC-04 : la remarque dit la vérité sur la corbeille et sur « Il me manque ».
+
+    def test_oeuvre_a_la_corbeille(self):
+        from bibliotheque import corbeille
+
+        corbeille.mettre_a_la_corbeille(self.marche, par=self.camille, via="web")
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        self.assertTrue(fiche["a_la_corbeille"])
+        self.assertIn("Cette œuvre est à la corbeille avec sa partie", fiche["remarque"])
+        self.assertIn("restaurer depuis la page Corbeille", fiche["remarque"])
+        self.assertNotIn("Il me manque", fiche["remarque"])
+        self.assertNotIn("numériser", fiche["remarque"])
+
+    def test_parties_a_la_corbeille_seulement(self):
+        from bibliotheque import corbeille
+
+        corbeille.mettre_a_la_corbeille(self.clarinette, par=self.camille, via="web")
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        self.assertIn("Sa partie est à la corbeille", fiche["remarque"])
+        self.assertIn("ou numériser de nouvelles parties", fiche["remarque"])
+
+    def test_sans_partie_hors_de_tout_repertoire(self):
+        fiche = self.outil("voir_oeuvre", uuid=str(self.valse.uuid))
+        self.assertEqual(fiche["remarque"], "Aucune partie : cette œuvre est à numériser.")
+
+    def test_sans_partie_au_repertoire_d_une_formation(self):
+        Repertoire(ensemble=self.harmonie, oeuvre=self.valse, statut=Repertoire.Statut.ACTUEL).save()
+        fiche = self.outil("voir_oeuvre", uuid=str(self.valse.uuid))
+        self.assertIn("à numériser", fiche["remarque"])
+        self.assertIn("elle apparaît dans « Il me manque » de camille et de sacha", fiche["remarque"])
+        # Même calcul que l'outil manquants.
+        self.assertIn("Valse lente", [o["titre"] for o in self.outil("manquants")["oeuvres"]])
 
 
 class ModifierOeuvreTests(BibliothequeDEssai, TestCase):
@@ -218,13 +266,40 @@ class ModifierOeuvreTests(BibliothequeDEssai, TestCase):
         self.marche.refresh_from_db()
         self.assertEqual(self.marche.titre, "Marche des Volontaires")
 
-    def test_titre_change_planifie_le_rangement_si_le_worker_sait_le_faire(self):
-        with mock.patch.object(mcp_outils, "gestionnaires", return_value={"renommer_fichiers": object()}):
-            self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
-        self.assertTrue(Tache.objects.filter(type="renommer_fichiers").exists())
+    def test_titre_change_planifie_le_rangement(self):
+        self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
+        self.assertTrue(Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).exists())
 
 
 class ModifierPartieTests(BibliothequeDEssai, TestCase):
+    def rangements_en_attente(self):
+        return Tache.objects.filter(type="renommer_fichiers", etat=Tache.Etat.ATTENTE).count()
+
+    def test_une_seule_tache_de_rangement_en_attente(self):
+        """
+        Chaque correction d'un nom (tonalité, pupitre...) demande de ranger les fichiers. Une seule tâche
+        en attente suffit (elle range tout) : 30 corrections ne doivent pas en planifier 30, qui
+        passeraient chacune sur toute la bibliothèque avant l'analyse des imports (CC-05).
+        """
+        uuid = str(self.clarinette.uuid)
+        self.outil("modifier_partie", uuid=uuid, champs={"tonalite": "Ré majeur"})
+        self.outil("modifier_partie", uuid=uuid, champs={"pupitre": "2"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+        # Un titre changé ensuite ne demande pas une seconde tâche non plus.
+        self.outil("modifier_oeuvre", uuid=str(self.marche.uuid), champs={"titre": "Marche des volontaires"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+
+    def test_une_tache_deja_en_cours_ne_compte_pas(self):
+        """Une tâche en cours a pu passer le fichier avant la correction : une nouvelle est planifiée."""
+        uuid = str(self.clarinette.uuid)
+        self.outil("modifier_partie", uuid=uuid, champs={"tonalite": "Ré majeur"})
+        tache = Tache.objects.get(type="renommer_fichiers")
+        tache.etat = Tache.Etat.EN_COURS
+        tache.save()
+        self.outil("modifier_partie", uuid=uuid, champs={"pupitre": "2"})
+        self.assertEqual(self.rangements_en_attente(), 1)
+        self.assertEqual(Tache.objects.filter(type="renommer_fichiers").count(), 2)
+
     def test_modification_tracee(self):
         uuid = str(self.clarinette.uuid)
         resultat = self.outil(
@@ -366,6 +441,44 @@ class ImportsTests(BibliothequeDEssai, TestCase):
         self.assertEqual(self.outil("lister_imports", etat="valide")["imports"][0]["uuid"], str(valide.uuid))
         self.assertEqual(self.outil("lister_imports", etat="erreur")["total"], 0)
         self.assertIn("valeurs permises", self.erreur("lister_imports", etat="perdu"))
+
+    def imports_nombreux(self):
+        """52 imports à vérifier déposés il y a une semaine, puis 1 scanné hier (CC-02)."""
+        il_y_a_une_semaine = timezone.now() - datetime.timedelta(days=7)
+        contenu = pdf_partie(2)
+        for numero in range(52):
+            imp = self.import_a_verifier(contenu, nom=f"Archive {numero:02d}.pdf")
+            imp.cree_le = il_y_a_une_semaine + datetime.timedelta(minutes=numero)
+            imp.save(update_fields=["cree_le"])
+        hier = timezone.localdate() - datetime.timedelta(days=1)
+        scan = self.import_a_verifier(contenu, nom="Scan d'hier.pdf")
+        scan.cree_le = timezone.make_aware(datetime.datetime.combine(hier, datetime.time(15, 0)))
+        scan.save(update_fields=["cree_le"])
+        return scan, hier
+
+    def test_imports_d_hier_avec_plus_de_50_en_attente(self):
+        scan, hier = self.imports_nombreux()
+        # Sans paramètre : les 50 plus anciens (une file d'attente), et la remarque dit comment voir la suite.
+        liste = self.outil("lister_imports")
+        self.assertEqual((liste["total"], len(liste["imports"])), (53, 50))
+        self.assertNotIn(str(scan.uuid), [i["uuid"] for i in liste["imports"]])
+        self.assertIn("decalage=50", liste["remarque"])
+        self.assertIn("depuis=", liste["remarque"])
+        # « Range les partitions importées hier » : depuis=<hier> donne exactement celui d'hier.
+        hier_seulement = self.outil("lister_imports", depuis=hier.isoformat())
+        self.assertEqual([i["uuid"] for i in hier_seulement["imports"]], [str(scan.uuid)])
+        self.assertEqual(hier_seulement["total"], 1)
+        self.assertNotIn("remarque", hier_seulement)
+        # decalage=50 : les 3 suivants, dont celui d'hier en dernier.
+        suite = self.outil("lister_imports", decalage=50)
+        self.assertEqual(len(suite["imports"]), 3)
+        self.assertEqual(suite["imports"][-1]["uuid"], str(scan.uuid))
+        self.assertEqual(suite["total"], 53)
+        self.assertNotIn("remarque", suite)
+        # Valeurs refusées, avec un message clair.
+        self.assertIn("decalage", self.erreur("lister_imports", decalage=-1))
+        self.assertIn("AAAA-MM-JJ", self.erreur("lister_imports", depuis="hier"))
+        self.assertIn("Aucun import", self.outil("lister_imports", decalage=60)["remarque"])
 
     def test_voir_import(self):
         imp = self.import_a_verifier(analyse=analyse_douteuse())
@@ -588,6 +701,46 @@ class SetlistsTests(BibliothequeDEssai, TestCase):
         self.assertEqual(fiche["sans_partie"], {"camille": 0, "sacha": 1})
         self.assertEqual(fiche["tablettes"], [])
 
+    def setlists_passees(self, nombre=55):
+        """« nombre » setlists passées ; la plus ancienne est « Concert de Noël 2024 » (CC-03)."""
+        for numero in range(nombre - 1):
+            self.setlist(f"Répétition n° {numero + 1}", jours=-(numero + 1))
+        return self.setlist("Concert de Noël 2024", jours=-800, lieu="Église Saint-Martin")
+
+    def test_beaucoup_de_setlists_passees(self):
+        noel = self.setlists_passees()
+        toutes = self.outil("lister_setlists", a_venir=False)
+        self.assertEqual((toutes["total"], len(toutes["setlists"])), (55, 50))
+        self.assertNotIn(str(noel.uuid), [s["uuid"] for s in toutes["setlists"]])
+        # La coupure est dite, avec les moyens d'aller plus loin.
+        self.assertIn("50 plus récentes", toutes["remarque"])
+        self.assertIn("texte", toutes["remarque"])
+        self.assertIn("decalage=50", toutes["remarque"])
+        suite = self.outil("lister_setlists", a_venir=False, decalage=50)
+        self.assertEqual(len(suite["setlists"]), 5)
+        self.assertEqual(suite["setlists"][-1]["uuid"], str(noel.uuid))
+        self.assertNotIn("remarque", suite)
+
+    def test_retrouver_une_ancienne_setlist(self):
+        noel = self.setlists_passees()
+        # « Qu'est-ce qu'on avait joué au concert de Noël 2024 ? » : par le titre (accents, majuscules
+        # ignorés), sans avoir à dire a_venir=false.
+        for texte in ("Noël 2024", "noel", "saint martin"):
+            with self.subTest(texte=texte):
+                trouvees = self.outil("lister_setlists", texte=texte)
+                self.assertEqual([s["uuid"] for s in trouvees["setlists"]], [str(noel.uuid)])
+                self.assertEqual(trouvees["total"], 1)
+        # Par les dates.
+        jour = noel.date.isoformat()
+        self.assertEqual([s["uuid"] for s in self.outil("lister_setlists", jusqu_a=jour)["setlists"]], [str(noel.uuid)])
+        recentes = self.outil("lister_setlists", depuis=(timezone.localdate() - datetime.timedelta(days=3)).isoformat())
+        self.assertEqual(recentes["total"], 3)
+        self.assertIn("Aucune setlist", self.outil("lister_setlists", texte="Carnaval")["remarque"])
+        self.assertIn("AAAA-MM-JJ", self.erreur("lister_setlists", depuis="Noël"))
+        self.assertIn("decalage", self.erreur("lister_setlists", decalage=-1))
+        # Par défaut, toujours seulement celles à venir.
+        self.assertEqual(self.outil("lister_setlists")["total"], 0)
+
     def test_creer_puis_modifier(self):
         resultat = self.outil(
             "enregistrer_setlist",
@@ -605,18 +758,24 @@ class SetlistsTests(BibliothequeDEssai, TestCase):
         self.assertEqual([e["oeuvre"] for e in setlist.elements], [str(self.marche.uuid), str(self.valse.uuid)])
         self.assertTrue(all(e.get("cle") for e in setlist.elements))
         self.assertTrue(self.lignes_claude("creer").filter(objet_uuid=setlist.uuid).exists())
+        # La fiche renvoyée donne la révision, à redonner pour la modifier ensuite.
+        self.assertEqual(resultat["setlist"]["revision"], setlist.revision)
         # Modifier seulement la date, en gardant les éléments.
-        resultat = self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")
+        resultat = self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, date="2027-01-21")
         self.assertIn("modifiée", resultat["fait"])
         setlist.refresh_from_db()
         self.assertEqual(setlist.date, datetime.date(2027, 1, 21))
         self.assertEqual(len(setlist.elements), 2)
+        self.assertEqual(resultat["setlist"]["revision"], setlist.revision)
         # Remettre les éléments dans l'autre ordre, au format complet, avec une pause.
         elements = [setlist.elements[1], {"type": "pause", "texte": "Pause"}, setlist.elements[0]]
-        self.outil("enregistrer_setlist", uuid=str(setlist.uuid), elements=elements)
+        self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, elements=elements)
         setlist.refresh_from_db()
         self.assertEqual([e["type"] for e in setlist.elements], ["oeuvre", "pause", "oeuvre"])
-        self.assertIn("Rien n'a changé", self.outil("enregistrer_setlist", uuid=str(setlist.uuid), date="2027-01-21")["fait"])
+        self.assertIn(
+            "Rien n'a changé",
+            self.outil("enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, date="2027-01-21")["fait"],
+        )
 
     def test_refus(self):
         self.assertIn("titre", self.erreur("enregistrer_setlist", oeuvres=[str(self.marche.uuid)]))
@@ -661,7 +820,8 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
 
     def test_oeuvres_refuse_d_effacer_pauses_textes_et_partitions_recues(self):
         message = self.erreur(
-            "enregistrer_setlist", uuid=str(self.complete.uuid), oeuvres=[str(self.marche.uuid), str(self.valse.uuid)]
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=self.complete.revision,
+            oeuvres=[str(self.marche.uuid), str(self.valse.uuid)],
         )
         self.assertIn("elements", message)
         self.assertIn("voir_setlist", message)
@@ -682,7 +842,7 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         )
         africa = creer_oeuvre("Africa")
         resultat = self.outil(
-            "enregistrer_setlist", uuid=str(setlist.uuid), oeuvres=[str(africa.uuid), str(self.marche.uuid)]
+            "enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision, oeuvres=[str(africa.uuid), str(self.marche.uuid)]
         )
         self.assertIn("Valse lente", resultat["fait"])  # le morceau retiré est annoncé
         setlist.refresh_from_db()
@@ -697,7 +857,7 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
     def test_aller_retour_de_voir_setlist(self):
         vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
         elements = vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
-        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), elements=elements)
+        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"], elements=elements)
         self.complete.refresh_from_db()
         self.assertEqual([e["cle"] for e in self.complete.elements][:4], ["a", "b", "c", "d"])
         self.assertEqual(
@@ -718,15 +878,74 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         vue = self.outil("voir_setlist", uuid=str(setlist.uuid))
         self.assertEqual(vue["elements"][0]["oeuvre"]["titre"], "(œuvre supprimée)")
         self.outil(
-            "enregistrer_setlist", uuid=str(setlist.uuid), elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+            "enregistrer_setlist", uuid=str(setlist.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
         )
         setlist.refresh_from_db()
         self.assertEqual([e["oeuvre"] for e in setlist.elements], [fantome, str(self.marche.uuid), str(self.valse.uuid)])
         # Une œuvre inconnue qui n'y était pas reste refusée.
         self.assertIn(
             "aucune œuvre active",
-            self.erreur("enregistrer_setlist", uuid=str(setlist.uuid), elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}]),
+            self.erreur(
+                "enregistrer_setlist", uuid=str(setlist.uuid), revision=setlist.revision,
+                elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}],
+            ),
         )
+
+    # CC-01 : Claude ne remplace jamais en silence une setlist changée depuis sa lecture.
+
+    def ajouter_pause_sur_le_web(self, texte="Entracte de Sacha"):
+        """Sacha ajoute une pause sur le site (écriture avec base, comme la page de la setlist)."""
+        actuelle = Setlist.objects.get(pk=self.complete.pk)
+        return setlists.enregistrer_setlist(
+            {"uuid": str(actuelle.uuid), "elements": actuelle.elements + [{"type": "pause", "texte": texte}]},
+            par=self.sacha, via="web", base={"elements": actuelle.elements},
+        )
+
+    def test_lecture_perimee_refusee(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        self.assertEqual(vue["revision"], self.complete.revision)
+        self.ajouter_pause_sur_le_web()
+        message = self.erreur(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
+        )
+        self.assertIn("a été modifiée depuis votre lecture (par sacha, depuis le site web, le ", message)
+        self.assertIn("rien n'a été enregistré", message)
+        self.assertIn("voir_setlist", message)  # Claude sait quoi faire : relire, puis refaire
+        self.complete.refresh_from_db()
+        self.assertIn("Entracte de Sacha", [e.get("texte") for e in self.complete.elements], "la pause de Sacha reste")
+        self.assertNotIn(str(self.valse.uuid), [e.get("oeuvre") for e in self.complete.elements])
+        self.assertFalse(self.lignes_claude().exists(), "rien n'a été écrit par Claude")
+
+    def test_relue_puis_modifiee(self):
+        self.ajouter_pause_sur_le_web()
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        resultat = self.outil(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"],
+            elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}],
+        )
+        self.assertIn("modifiée", resultat["fait"])
+        self.complete.refresh_from_db()
+        self.assertEqual([e.get("texte") for e in self.complete.elements if e["type"] == "pause"], ["Entracte", "Entracte de Sacha"])
+        self.assertEqual(self.complete.elements[-1]["oeuvre"], str(self.valse.uuid))
+
+    def test_modifier_sans_revision_refuse(self):
+        message = self.erreur("enregistrer_setlist", uuid=str(self.complete.uuid), lieu="Kiosque")
+        self.assertIn("revision", message)
+        self.assertIn("voir_setlist", message)
+        self.assertIn("revision", mcp_outils.OUTILS["enregistrer_setlist"][0]["inputSchema"]["properties"])
+        self.complete.refresh_from_db()
+        self.assertEqual(self.complete.lieu, "")
+
+    def test_elements_retires_annonces(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        sans = [e for e in vue["elements"] if e["cle"] not in ("b", "d")]
+        resultat = self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), revision=vue["revision"], elements=sans)
+        self.assertIn("Retirés de la liste", resultat["fait"])
+        self.assertIn("pause « Entracte »", resultat["fait"])
+        self.assertIn("partition reçue « Africa (reçue) »", resultat["fait"])
+        self.assertNotIn("Marche", resultat["fait"])
 
 
 # ---------------------------------------------------------------------------

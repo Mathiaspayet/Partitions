@@ -135,8 +135,10 @@ def planifier_rangement(raison):
     Les dossiers et noms de Bibliothèque/ suivent titres, compositeurs et libellés (§3.1) : le worker
     (seul à écrire dans la bibliothèque) remet les fichiers à leur place par la tâche
     « renommer_fichiers ». Une seule tâche en attente suffit : elle range tout ce qui n'est pas à sa
-    place. Appelée par la page web, par la validation d'un import (nouvelle version, compositeur
-    complété) ; peut l'être dans une transaction. Renvoie la tâche créée, ou None si une attendait déjà.
+    place, et 30 corrections de Claude ne font pas 30 passages sur toute la bibliothèque. Une tâche déjà
+    EN COURS ne compte pas : elle a pu passer ce fichier avant la correction. Appelée par la page web,
+    par le connecteur Claude, par la validation d'un import (nouvelle version, compositeur complété) ;
+    peut l'être dans une transaction. Renvoie la tâche créée, ou None si une attendait déjà.
     """
     from .models import Tache
 

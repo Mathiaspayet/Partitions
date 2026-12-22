@@ -22,6 +22,14 @@ from bibliotheque.tests.outils import (
 )
 
 
+def ordre_affiche(html):
+    """Les clés des éléments telles que la liste rendue les montre (attribut data-ordre-affiche de #elements)."""
+    trouve = re.search(r'<section id="elements"[^>]*data-ordre-affiche="([^"]*)"', html)
+    if trouve is None:
+        raise AssertionError("La liste des éléments ne dit pas l'ordre qu'elle affiche (data-ordre-affiche).")
+    return json.loads(trouve.group(1).replace("&quot;", '"'))
+
+
 class Base(DossiersTemporaires, TestCase):
     def setUp(self):
         super().setUp()
@@ -339,7 +347,10 @@ class SetlistsTests(Base):
         cles = [e["cle"] for e in setlist.elements]
         self.assertEqual(len(cles), 4)
         nouvel_ordre = [cles[3], cles[0], cles[1], cles[2]]
-        self.client.post(adresse, {"action": "ordre", "ordre": json.dumps(nouvel_ordre)}, HTTP_HX_REQUEST="true")
+        # La page envoie l'ordre qu'elle affichait (data-ordre-affiche de la liste rendue) avec le nouvel ordre.
+        affiche = ordre_affiche(partiel.content.decode())
+        self.assertEqual(affiche, cles)
+        self.client.post(adresse, {"action": "ordre", "ordre": json.dumps(nouvel_ordre), "avant": json.dumps(affiche)}, HTTP_HX_REQUEST="true")
         setlist.refresh_from_db()
         self.assertEqual([e["cle"] for e in setlist.elements], nouvel_ordre)
         self.client.post(adresse, {"action": "element", "cle": cles[0], "note": "", "enchainer": "1"})
@@ -364,6 +375,72 @@ class SetlistsTests(Base):
         self.assertContains(reponse, "cette setlist a changé ailleurs")
         setlist.refresh_from_db()
         self.assertEqual((setlist.elements, setlist.revision), (avant, revision))
+
+    def test_ordre_change_ailleurs_refuse(self):
+        """
+        WL-02 : la page est ouverte sur e1, e2, e3 ; une tablette remet e3 en tête (sans rien ajouter ni
+        retirer). Un glisser-déposer sur la page restée ouverte ne doit pas remplacer en silence l'ordre de
+        la tablette : rien n'est écrit, et la personne sait quoi faire (§8.3).
+        """
+        import uuid as uuidlib
+
+        from bibliotheque import echanges
+        from synchro.models import Appareil
+
+        setlist = self.setlist()
+        adresse = reverse("web:setlist", args=[setlist.uuid])
+        affiche = ordre_affiche(self.client.get(adresse).content.decode())
+        self.assertEqual(affiche, ["e1", "e2", "e3"])
+        tablette = Appareil.objects.create(utilisateur=self.sacha, nom="Tablette de Sacha", jeton_empreinte=uuidlib.uuid4().hex * 2)
+        setlist.refresh_from_db()
+        par_cle = {e["cle"]: e for e in setlist.elements}
+        de_la_tablette = [par_cle["e3"], par_cle["e1"], par_cle["e2"]]
+        resultat = echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(setlist.uuid), "id_changement": str(uuidlib.uuid4()), "base_revision": setlist.revision,
+              "age_ms": 0, "donnees": {"elements": de_la_tablette}, "base": {"elements": setlist.elements}}],
+            utilisateur=self.sacha, appareil=tablette, via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+        self.assertEqual(resultat["statut"], "applique", resultat)
+        setlist.refresh_from_db()
+        revision = setlist.revision
+        reponse = self.client.post(
+            adresse, {"action": "ordre", "ordre": json.dumps(["e1", "e3", "e2"]), "avant": json.dumps(affiche)}, HTTP_HX_REQUEST="true"
+        )
+        self.assertEqual(reponse.status_code, 400)
+        self.assertIn("Pendant que la page était ouverte, cette setlist a changé ailleurs", reponse.json()["message"])
+        self.assertIn("rechargez la page, puis refaites le déplacement", reponse.json()["message"])
+        setlist.refresh_from_db()
+        self.assertEqual([e["cle"] for e in setlist.elements], ["e3", "e1", "e2"], "l'ordre de la tablette est gardé")
+        self.assertEqual(setlist.revision, revision)
+        self.assertFalse(Historique.objects.filter(objet_uuid=setlist.uuid, via="web", action="modifier").exists())
+
+    def test_ordre_sans_l_ordre_affiche_refuse(self):
+        """Une requête qui ne dit pas ce que la page affichait ne peut pas être vérifiée : refusée."""
+        setlist = self.setlist()
+        adresse = reverse("web:setlist", args=[setlist.uuid])
+        for avant in (None, "pas du JSON", json.dumps({"e1": 1})):
+            donnees = {"action": "ordre", "ordre": json.dumps(["e3", "e1", "e2"])}
+            if avant is not None:
+                donnees["avant"] = avant
+            reponse = self.client.post(adresse, donnees, HTTP_HX_REQUEST="true")
+            self.assertEqual(reponse.status_code, 400)
+            self.assertIn("rechargez la page", reponse.json()["message"])
+        setlist.refresh_from_db()
+        self.assertEqual([e["cle"] for e in setlist.elements], ["e1", "e2", "e3"])
+
+    def test_ordre_a_jour_enregistre(self):
+        """La liste affichée est encore celle du NAS : le nouvel ordre s'écrit, avec ses notes, et la page est à jour."""
+        setlist = self.setlist()
+        adresse = reverse("web:setlist", args=[setlist.uuid])
+        reponse = self.client.post(
+            adresse, {"action": "ordre", "ordre": json.dumps(["e3", "e1", "e2"]), "avant": json.dumps(["e1", "e2", "e3"])},
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(ordre_affiche(reponse.content.decode()), ["e3", "e1", "e2"])
+        setlist.refresh_from_db()
+        self.assertEqual([e["cle"] for e in setlist.elements], ["e3", "e1", "e2"])
+        self.assertEqual(setlist.elements[1]["note"], "Reprise au signe")
 
     def test_erreur_lisible_en_htmx(self):
         setlist = self.setlist()
