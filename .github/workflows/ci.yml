@@ -133,6 +133,14 @@ jobs:
       - name: Bibliothèques Python (serveur de l'essai d'intégration)
         if: steps.presence.outputs.gradle == 'oui'
         run: pip install -r requirements.txt
+      # Le scénario de bout en bout fait analyser une vraie partition par le worker, comme sur le NAS
+      # (l'image a Tesseract) : sans lui, l'analyse ne serait pas celle du produit.
+      - name: Tesseract et ses langues (worker de l'essai de bout en bout)
+        if: steps.presence.outputs.present == 'oui'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-fra \
+            tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa
       - name: Interdits (fallbackToDestructiveMigration perdrait les annotations)
         if: steps.presence.outputs.gradle == 'oui'
         run: |
@@ -187,7 +195,11 @@ jobs:
         # déjà testé à l'étape précédente. Les tests sur émulateur sont compilés ici aussi (une erreur
         # de compilation se voit tout de suite, sans attendre l'émulateur).
         run: ./gradlew --no-daemon :app:testDebugUnitTest :app:verifyRoborazziDebug :app:assembleDebugAndroidTest
-      - name: Essai d'intégration de l'appli contre le vrai serveur Django (appairage, synchro dans Room)
+      # Paquet integration/ : SynchroServeurReelTest (appairage, synchro dans Room) et ParcoursMusicienTest,
+      # le scénario de bout en bout (import sur le site et analyse par le vrai worker, deux tablettes,
+      # pédale, demi-page, annotations hors ligne, setlist, sauvegarde et restauration du NAS, garde-fou,
+      # scène, révocation et ré-appairage). Ses captures vont dans app/build/captures-integration.
+      - name: Essai de bout en bout de l'appli contre le vrai serveur Django et son worker
         if: steps.presence.outputs.present == 'oui'
         working-directory: android
         run: ./gradlew --no-daemon :app:testDebugUnitTest -Pintegration -Ppython="$(command -v python)" --tests 'fr.partitions.lecteur.integration.*'
@@ -242,7 +254,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: captures-roborazzi
-          path: android/app/build/outputs/roborazzi
+          path: |
+            android/app/build/outputs/roborazzi
+            android/app/build/captures-integration
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: steps.presence.outputs.present == 'oui'

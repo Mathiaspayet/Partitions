@@ -709,7 +709,11 @@ class MoteurSynchro(
             if (e.jetonRefuse) {
                 // Rien n'est effacé : on note seulement que la tablette doit être ré-appairée.
                 depot.ecrireEtat(depot.etat().copy(jetonRefuse = true))
-                depot.journal("avertissement", "Jeton refusé par le NAS (401) : synchro suspendue, rien n'a été effacé.")
+                depot.journal(
+                    "avertissement",
+                    "Le NAS ne reconnaît plus cette tablette : synchronisation suspendue, rien n'a été effacé. " +
+                        "Reliez-la de nouveau au NAS.",
+                )
                 return BilanSynchro(IssueSynchro.JETON_REFUSE, message = "Tablette déconnectée du NAS : la ré-appairer.")
             }
             if (e.miseAJourRequise) {

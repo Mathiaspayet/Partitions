@@ -6,9 +6,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -217,6 +220,10 @@ class CalqueAnnotationsTest {
         compose.waitUntil(5_000) { hautDeLaBarre() > hauteur / 2 }
         assertEquals("bas", runBlocking { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_BARRE, "").first() })
         assertTrue("la saisie laisse la barre au doigt", fausse.exclusions.any { it.bottom > hauteur - 2f })
+        assertTrue(
+            "le haut de la page, que la barre a quitté, est de nouveau pour l'encre : ${fausse.exclusions}",
+            fausse.exclusions.none { it.top < hauteur / 2 },
+        )
 
         // Un texte demandé en bas de la page : la barre remonte pour ne pas le cacher, puis redescend.
         service.choisirOutil(Outil.TEXTE)
@@ -226,5 +233,44 @@ class CalqueAnnotationsTest {
         compose.onNodeWithTag("formulaire-texte").assertExists()
         service.fermerDemande()
         compose.waitUntil(5_000) { hautDeLaBarre() > hauteur / 2 }
+    }
+
+    /** La barre seule, l'outil déjà choisi (comme à l'ouverture de « Annoter »). */
+    private fun afficherBarre(c: fr.partitions.lecteur.Conteneur) {
+        ServiceAnnotations.de(c).choisirOutil(Outil.SYMBOLE)
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides c) {
+                ThemePartitions { BarreAnnotationsInterne(enBas = false) }
+            }
+        }
+    }
+
+    @Test
+    fun `la barre ne dit pas « pas encore reliee » a une tablette reliee pendant que la base repond`() {
+        // Première image, avant toute réponse de la base (horloge de Compose arrêtée) : les outils sont
+        // là tout de suite, et jamais le message des tablettes pas reliées (faux, et sur une liseuse un
+        // rafraîchissement de plus).
+        compose.mainClock.autoAdvance = false
+        afficherBarre(conteneur)
+        compose.onNodeWithTag("barre-annotations").assertExists()
+        compose.onNodeWithTag("symbole-point_orgue").assertExists()
+        compose.onAllNodesWithText("pas encore reliée", substring = true).assertCountEquals(0)
+        // Puis la base a répondu : toujours les outils, et l'autre compte de la maison.
+        compose.mainClock.autoAdvance = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("autre-compte").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("symbole-point_orgue").assertExists()
+        compose.onAllNodesWithText("pas encore reliée", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `une tablette pas reliee le dit dans la barre, une fois la base lue`() {
+        val vide = ConteneurEssai.creer()
+        try {
+            afficherBarre(vide.conteneur)
+            compose.waitUntil(5_000) { compose.onAllNodesWithText("pas encore reliée", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithTag("symbole-point_orgue").assertCountEquals(0)
+        } finally {
+            vide.fermer()
+        }
     }
 }

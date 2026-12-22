@@ -98,6 +98,22 @@ class ControleurSceneTest {
     }
 
     @Test
+    fun `sans acces, le journal le dit une fois par entree en scene, pas a chaque affichage du lecteur`() = runBlocking {
+        faux.acces = false
+        val sansAcces = { journal().count { it.contains("sans « Ne pas déranger »") } }
+        scene.entrer()
+        // Le lecteur se réaffiche plusieurs fois pendant le concert (pages, rotation, retour d'une autre appli).
+        repeat(3) { scene.assurerNePasDeranger() }
+        scene.sortir()
+        scene.entrer()
+        scene.assurerNePasDeranger()
+        attendre { sansAcces() >= 2 }
+        Thread.sleep(300) // le journal s'écrit en tâche de fond : laisser arriver une éventuelle ligne de trop
+        assertEquals("une ligne par entrée en scène", 2, sansAcces())
+        assertTrue(faux.changements.isEmpty())
+    }
+
+    @Test
     fun `option coupee ou filtre inconnu, on ne touche a rien`() = runBlocking {
         conteneur.reglages.modifier { it.copy(nePasDerangerEnScene = false) }
         scene.entrer()

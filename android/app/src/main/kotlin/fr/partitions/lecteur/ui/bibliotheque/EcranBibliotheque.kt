@@ -450,8 +450,11 @@ private fun Accueil(
     navigateur: Navigateur,
     surRubrique: (String) -> Unit,
 ) {
-    val setlists by flux.setlists.collectAsState(initial = emptyList())
-    val recentes by flux.recentes.collectAsState(initial = emptyList())
+    // null : la base n'a pas encore répondu (rien n'est affiché à tort, comme « Aucune setlist prévue »).
+    val setlistsLues by flux.setlists.collectAsState(initial = null)
+    val recentesLues by flux.recentes.collectAsState(initial = null)
+    val setlists = setlistsLues.orEmpty()
+    val recentes = recentesLues.orEmpty()
     val aujourdHui = remember(source) { source.aujourdHui() }
     val duJour = setlists.filter { it.date == aujourdHui }
     val aVenir = setlists.filter { it.date != aujourdHui }
@@ -459,6 +462,13 @@ private fun Accueil(
     val etats by remember(montrees.map { it.uuid }) { source.etatsSetlists(montrees.map { it.uuid }) }.collectAsState(initial = emptyMap())
     val noms = formations.associate { it.formation.uuid to it.formation.nom }
 
+    // L'accueil attend que la base ait répondu. Sur une liseuse, il attend aussi l'état hors ligne des
+    // setlists montrées : chaque changement de l'écran y est un rafraîchissement, l'accueil s'affiche
+    // donc une seule fois, complet (pas d'étiquettes « Prête hors ligne » qui arrivent après coup).
+    if (setlistsLues == null || recentesLues == null || (estEink && !montrees.all { it.uuid in etats })) {
+        Chargement()
+        return
+    }
     if (oeuvres.isEmpty() && setlists.isEmpty() && recues.isEmpty()) {
         EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
         return

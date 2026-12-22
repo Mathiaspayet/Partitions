@@ -380,6 +380,35 @@ class SynchroAppliTest {
     }
 
     @Test
+    fun `la sortie de scene lance la synchro qui attendait`() {
+        nas.remplir(aujourdHui)
+        appairer()
+        runBlocking { c.reglages.modifier { it.copy(premierLancementTermine = true) } }
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        c.declencheursSynchro.demarrer()
+        runBlocking { c.scene.entrer() }
+        // Ce qui attendait la fin du concert : une annotation écrite en scène n'est pas envoyée.
+        runBlocking { c.ecritures.creerAnnotation(FauxNas.partie(1, "clarinette"), 0, "texte", dessin()) }
+        attendreQue("plus de synchro en cours") { !orchestrateur.occupee }
+        nas.requetes.clear()
+        runBlocking { c.scene.sortir() }
+        // Sortie de scène : la mémoire change d'abord, les réglages juste après. La synchro promise
+        // part quand même (elle ne se croit pas encore en scène).
+        attendreQue("synchro à la sortie de scène") { nas.requetes.isNotEmpty() && !orchestrateur.occupee }
+        assertEquals(IssueSynchro.TERMINEE, orchestrateur.dernier.value?.issue)
+        assertEquals(0, runBlocking { orchestrateur.enAttente() }.file)
+    }
+
+    private fun attendreQue(quoi: String, condition: () -> Boolean) {
+        val fin = System.currentTimeMillis() + 10_000
+        while (!condition()) {
+            check(System.currentTimeMillis() < fin) { "Délai dépassé : $quoi" }
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(20)
+        }
+    }
+
+    @Test
     fun `pas de synchro automatique avant la fin du premier lancement ni sans appairage`() {
         assertFalse(runBlocking { c.declencheursSynchro.permise() })
         val r = synchroniser()

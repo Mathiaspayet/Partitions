@@ -16,24 +16,26 @@ import java.util.concurrent.TimeUnit
  * Pour les essais `integration/` seulement (`-Pintegration`) : si le serveur ne démarre pas, l'essai
  * échoue (jamais sauté). [arreter] arrête tout et efface le dossier jetable.
  */
-class ServeurDeTest private constructor(val codes: List<String>, avecWorker: Boolean) {
+class ServeurDeTest private constructor(val codes: List<String>, private val avecWorker: Boolean) {
     private val dossier: File = Files.createTempDirectory("partitions-integration-appli").toFile()
     private val dossierServeur = File(dossier, "serveur").apply { mkdirs() }
     val port: Int = ServerSocket(0).use { it.localPort }
     val adresse: String get() = "http://127.0.0.1:$port"
     private val journalServeur = File(dossier, "serveur.log")
     private val journalWorker = File(dossier, "worker.log")
-    private val serveur: Process
+    private var serveur: Process
     private var worker: Process? = null
 
     init {
         serveur = environnement(ProcessBuilder(listOf("bash", script.absolutePath, port.toString()) + codes))
             .redirectErrorStream(true).redirectOutput(journalServeur).start()
         attendrePort()
-        if (avecWorker) {
-            worker = environnement(ProcessBuilder("bash", script.absolutePath, "--worker"))
-                .redirectErrorStream(true).redirectOutput(journalWorker).start()
-        }
+        if (avecWorker) demarrerWorker()
+    }
+
+    private fun demarrerWorker() {
+        worker = environnement(ProcessBuilder("bash", script.absolutePath, "--worker"))
+            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(journalWorker)).start()
     }
 
     private fun environnement(pb: ProcessBuilder) = pb.apply {
@@ -73,18 +75,45 @@ class ServeurDeTest private constructor(val codes: List<String>, avecWorker: Boo
     }
 
     /** Du code Python dans la base du serveur (vérifications, révocation…). Renvoie la dernière ligne affichée. */
-    fun python(code: String): String {
-        val p = environnement(ProcessBuilder("bash", script.absolutePath, "--python", code)).redirectErrorStream(true).start()
+    fun python(code: String): String = executer("--python", code).trim().lines().last()
+
+    /** Une commande de manage.py sur la base du serveur (`sauvegarder_base`…). Renvoie toute sa sortie. */
+    fun manage(vararg arguments: String): String = executer("--manage", *arguments)
+
+    private fun executer(vararg arguments: String): String {
+        val p = environnement(ProcessBuilder(listOf("bash", script.absolutePath) + arguments)).redirectErrorStream(true).start()
         val sortie = p.inputStream.bufferedReader().readText()
-        assertTrue("python a échoué : $sortie", p.waitFor(120, TimeUnit.SECONDS) && p.exitValue() == 0)
-        return sortie.trim().lines().last()
+        assertTrue("${arguments.first()} a échoué : $sortie", p.waitFor(300, TimeUnit.SECONDS) && p.exitValue() == 0)
+        return sortie
+    }
+
+    /** Les sauvegardes de la base (noms des fichiers `.sqlite3`), de la plus ancienne à la plus récente. */
+    fun sauvegardes(): List<String> =
+        File(dossierServeur, "sauvegardes").listFiles { f -> f.name.endsWith(".sqlite3") }.orEmpty().map { it.name }.sorted()
+
+    /**
+     * Restauration d'une sauvegarde, comme sur le NAS (architecture §10.3) : le serveur et le worker
+     * sont arrêtés (SIGTERM, comme `docker compose stop`), `restaurer_sauvegarde <fichier>` est lancée,
+     * puis le serveur repart sur le même port avec sa base restaurée, et le worker aussi. Renvoie le
+     * compte rendu de la restauration.
+     */
+    fun restaurer(fichier: String): String {
+        for (p in listOfNotNull(worker, serveur)) arreterProcessus(p)
+        val compteRendu = manage("restaurer_sauvegarde", fichier, "--attente", "60")
+        serveur = environnement(ProcessBuilder("bash", script.absolutePath, "--relancer", port.toString()))
+            .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(journalServeur)).start()
+        attendrePort()
+        if (avecWorker) demarrerWorker()
+        return compteRendu
+    }
+
+    private fun arreterProcessus(p: Process) {
+        p.destroy()
+        if (!p.waitFor(20, TimeUnit.SECONDS)) p.destroyForcibly().waitFor(10, TimeUnit.SECONDS)
     }
 
     fun arreter() {
-        for (p in listOfNotNull(worker, serveur)) {
-            p.destroy()
-            if (!p.waitFor(10, TimeUnit.SECONDS)) p.destroyForcibly()
-        }
+        for (p in listOfNotNull(worker, serveur)) arreterProcessus(p)
         dossier.deleteRecursively() // dossier jetable de l'essai
     }
 

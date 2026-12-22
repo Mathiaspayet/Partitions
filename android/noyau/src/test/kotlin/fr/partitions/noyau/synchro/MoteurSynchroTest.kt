@@ -122,6 +122,12 @@ class MoteurSynchroTest {
         val bilan = m.synchroniser()
         assertEquals(IssueSynchro.JETON_REFUSE, bilan.issue)
         assertEquals("Tablette déconnectée du NAS : la ré-appairer.", bilan.message)
+        // Le journal s'affiche dans « Derniers événements » : une phrase claire, sans code ni jargon.
+        assertTrue(depot.journal.toString(), depot.journal.contains(
+            "avertissement : Le NAS ne reconnaît plus cette tablette : synchronisation suspendue, rien n'a été effacé. " +
+                "Reliez-la de nouveau au NAS.",
+        ))
+        assertTrue(depot.journal.none { "401" in it || "jeton" in it.lowercase() })
         assertTrue(depot.etat().jetonRefuse)
         assertEquals(3, m.file().size)
         assertEquals(3, depot.lignes().size)

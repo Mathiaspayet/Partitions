@@ -405,6 +405,86 @@ faire à l'heure (NAS éteint) se fait dès le démarrage.
 L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
 **Tablettes**, puis **Ajouter une tablette**.
 
+## Étape 11 — Essai sur appareils réels
+
+C'est la seule vérification qui vous est demandée. Tout le reste est essayé automatiquement à chaque
+version : un essai de bout en bout fait tourner la vraie appli contre un vrai serveur (import,
+appairage, lecture, pédale, annotations hors ligne, setlist, restauration d'une sauvegarde du NAS,
+seconde tablette, garde-fou, mode scène, déconnexion puis nouvelle liaison). Mais une machine
+d'essai n'a ni vraie pédale, ni vrai stylet, ni écran e-ink, ni batterie : ces points-là se vérifient
+à la main, une fois, avec les vrais appareils. Cochez-les dans l'ordre (une soirée de répétition
+suffit pour les points 13 à 15).
+
+**À la maison, en Wi-Fi**
+
+1. **Installer l'appli** sur chaque tablette (aide de l'appli : « Relier une tablette », partie 1).
+   Elle s'installe sans message d'erreur.
+2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette** sur l'ordinateur) : une
+   fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le code sur la
+   liseuse.
+3. Au premier lancement, à l'étape **Synchroniser aussi en arrière-plan ?**, touchez **Autoriser en
+   arrière-plan** et acceptez. Puis dans les **Paramètres** d'Android : **Applications**,
+   **Partitions**, **Batterie**, choisissez **Non restreinte** (le nom varie un peu selon la marque).
+4. **Première synchronisation de toute la bibliothèque** (environ 1 Go) : elle va jusqu'au bout sans
+   bloquer la tablette (on peut lire pendant ce temps) ; notez combien de temps elle prend. Sur
+   l'ordinateur, la page **Tablettes** montre ensuite « dernière synchronisation réussie » pour
+   chacune.
+5. Sur la liseuse : **Réglages**, **Affichage**, **Liseuse à encre électronique (e-ink)** est
+   choisi ; les changements d'écran se font d'un coup, sans animation ni clignotement inutile.
+
+**La pédale et le stylet**
+
+6. **Pédale Bluetooth** : associez-la dans les réglages Bluetooth d'Android, puis dans l'appli
+   **Réglages**, **Tourne-page** (aide de l'appli : « Utiliser une pédale tourne-page »). Chaque appui tourne exactement une page (jamais deux) ; après
+   10 minutes sans s'en servir, le premier appui marche encore. Éteignez puis rallumez la pédale :
+   elle se reconnecte seule et l'indicateur « Pédale déconnectée » disparaît.
+7. **Boutons de page de la liseuse** (s'il y en a) : ils s'apprennent comme une pédale et tournent les
+   pages.
+8. **Stylet** : ouvrez une partie, **Annoter**, écrivez. Le trait suit la pointe sans retard visible
+   (sur la liseuse Boox aussi) ; la paume posée sur l'écran ne laisse aucune trace. Avec
+   **Stylet seulement** activé, le doigt tourne les pages et le stylet écrit.
+9. **Gomme du stylet** (si le stylet en a une) : retourner le stylet efface.
+10. **Rémanence** sur la liseuse : tournez 20 pages. Les traces de la page précédente disparaissent au
+    nettoyage (un bref clignement toutes les 5 pages) ; si elles gênent, réglez **Nettoyage de
+    l'écran** dans **Réglages**, **Affichage**.
+
+**Sans le NAS**
+
+11. **NAS éteint** (après 20 h, ou Wi-Fi coupé sur la tablette) : ouvrez une partie, tournez les pages,
+    annotez, créez une setlist. Tout marche ; la bibliothèque dit seulement « NAS éteint ou hors de
+    portée ».
+12. Le lendemain, NAS rallumé, ouvrez l'appli : les annotations de la veille arrivent sur le NAS (page
+    **Tablettes**, colonne des annotations reçues) et sur l'autre tablette.
+
+**En répétition (ou une soirée d'essai)**
+
+13. **Deux heures en mode scène** sur une setlist : l'écran ne s'éteint jamais, aucune fenêtre ni
+    notification ne s'affiche, la pédale tourne les pages du premier au dernier morceau, le geste
+    « retour » ne fait pas sortir de la scène. Sortie : appui de 2 secondes sur « Quitter la scène ».
+14. **Batterie** après ces deux heures (écran allumé tout du long) : notez le pourcentage perdu, pour
+    savoir s'il faut brancher la tablette pendant un long concert.
+15. Pendant la scène, aucun téléchargement ni synchronisation ne démarre (le NAS peut rester allumé) ;
+    elle se fait après la sortie de scène.
+
+**Mises à jour et autres appareils**
+
+16. **Mise à jour de l'appli** : après la fusion d'une nouvelle version dans `main`, la tablette
+    affiche dans la bibliothèque « Mise à jour disponible » ; elle s'installe par-dessus, sans
+    désinstaller, et **les annotations sont toujours là**.
+17. **Livret sur l'iPad** : sur la page d'une setlist, **Livret de** et votre nom ; le PDF s'ouvre dans
+    l'iPad et se lit sans réseau (mode avion).
+18. **Lecteur web sur l'iPad** : ouvrez une partie depuis le site, tournez les pages au doigt et à la
+    pédale (si elle est associée à l'iPad).
+19. **Tablette déconnectée** : sur l'ordinateur, **Tablettes**, **Déconnecter** une tablette. Elle
+    garde toutes ses partitions et annotations ; reliez-la de nouveau avec un nouveau code : rien n'a
+    disparu, et ce qui avait été annoté entre-temps arrive sur le NAS.
+20. **Restauration d'une sauvegarde** (facultatif, si vous voulez la voir une fois) : suivez « Restaurer
+    une sauvegarde de la base » plus bas, puis synchronisez les tablettes : rien n'est perdu sur
+    elles.
+
+Si un point ne marche pas, notez ce que vous avez fait et ce que vous avez vu (une photo de l'écran
+aide beaucoup), et transmettez-le à Claude.
+
 ---
 
 ## En cas de souci

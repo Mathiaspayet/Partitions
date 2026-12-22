@@ -43,7 +43,7 @@ class SiteWeb(private val adresse: String) {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    private val csrf: String get() = cookies["csrftoken"]?.value ?: error("pas de jeton CSRF : se connecter d'abord")
+    private val csrf: String get() = cookies["partitions_csrftoken"]?.value ?: error("pas de jeton CSRF : se connecter d'abord")
 
     private fun texte(requete: Request): Pair<Int, String> = http.newCall(requete).execute().use { it.code to it.body.string() }
 

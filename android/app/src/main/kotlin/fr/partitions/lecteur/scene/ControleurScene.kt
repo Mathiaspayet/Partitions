@@ -83,6 +83,10 @@ class ControleurScene(
     var nePasDerangerApplique: Boolean = false
         private set
 
+    /** Vrai quand le journal a déjà dit « sans Ne pas déranger » pour cette entrée en scène. */
+    @Volatile
+    private var sansAccesSignale = false
+
     private val etatScene get() = conteneur.etatScene
 
     /**
@@ -151,8 +155,12 @@ class ControleurScene(
         val reglages = conteneur.reglages.actuels()
         if (!reglages.nePasDerangerEnScene) return@withLock
         if (!nePasDeranger.accesAccorde()) {
-            // Pas d'accès : on n'ouvre surtout aucune fenêtre ; la scène se passe sans.
-            conteneur.journal("info", "Mode scène sans « Ne pas déranger » : l'accès n'a pas été accordé.")
+            // Pas d'accès : on n'ouvre surtout aucune fenêtre ; la scène se passe sans. Le lecteur
+            // redemande à chaque affichage : une seule ligne au journal par entrée en scène.
+            if (!sansAccesSignale) {
+                conteneur.journal("info", "Mode scène sans « Ne pas déranger » : l'accès n'a pas été accordé.")
+                sansAccesSignale = true
+            }
             return@withLock
         }
         try {
@@ -176,6 +184,7 @@ class ControleurScene(
     suspend fun restaurerNePasDeranger() = verrou.withLock {
         val memorise = conteneur.reglages.actuels().filtreNePasDeranger
         nePasDerangerApplique = false
+        sansAccesSignale = false
         if (memorise == null) return@withLock
         try {
             if (nePasDeranger.accesAccorde()) {

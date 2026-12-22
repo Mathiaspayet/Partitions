@@ -2449,7 +2449,11 @@ des contrats font foi pour les cas limites résumés ici).
   indéterminé (texte fixe « Synchronisation… ») ; horloge mise à jour une fois par minute ; palette
   #000000, #FFFFFF, #555555, #AAAAAA, élévation 0, bordures de 2 dp ; listes par pages avec boutons plutôt
   qu'un défilement lancé ; stylo en noir et gris seulement (surligneur gris) ; annotations venues
-  d'ailleurs affichées en noir ou gris (§5.5).
+  d'ailleurs affichées en noir ou gris (§5.5). Un écran ne s'affiche pas par morceaux (chaque
+  changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
+  jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. Sur tous
+  les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
+  « tablette pas encore reliée ») : il attend la première réponse.
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,
@@ -2633,6 +2637,24 @@ des contrats font foi pour les cas limites résumés ici).
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF
   vérifiés par SHA-256, vignettes, annotation créée par `EcrituresLocales` puis envoyée). Sans cette
   option, les tests `integration/` sont écartés.
+- Essai de bout en bout (`integration/ParcoursMusicienTest`, même commande, même job de CI) : la vraie
+  appli (`ActivitePrincipale`, Compose, Room, PDFium) face au vrai serveur **et à son worker**
+  (`serveur_de_test.sh --worker`). Étapes : import d'une partition d'harmonie du jeu d'essai par le site
+  (dépôt, analyse par le worker, validation) ; premier lancement et appairage par le formulaire ; première
+  synchro ; « sa » partie ouverte, pages tournées à la pédale (`KeyEvent`), demi-page ; trait et symbole ;
+  réseau coupé (`ReseauSimule`) : trait au stylet, autre partie ouverte depuis le PDF de la tablette,
+  setlist créée, sans aucune fenêtre, Toast ni requête aboutie ; retour du réseau et synchro ; contrôle
+  dans la base du serveur (annotations, setlist, historique) ; vraie sauvegarde (`sauvegarder_base`),
+  nouveaux changements, vraie restauration (`restaurer_sauvegarde`, serveur et worker arrêtés puis
+  relancés par `--manage` et `--relancer`) : la tablette renvoie ce que la sauvegarde n'avait pas
+  (§12.3 règle 8), rien n'est perdu ; seconde tablette (profil liseuse) appairée au même compte, qui reçoit
+  tout ; ménage massif sur le serveur : garde-fou des 50 % (bandeau, jamais en scène), confirmation qui ne
+  retire que les parties (annotations, setlists et PDF gardés) ; mode scène sans synchro, sans fenêtre
+  ajoutée, retour intercepté, écran allumé, puis sortie par appui long qui lance la synchro restée en
+  attente ; changement d'écran filmé image par image (fondu sur la
+  tablette, aucune image intermédiaire sur la liseuse) ; révocation (rien d'effacé) puis ré-appairage.
+  Une capture Roborazzi par étape clé dans `app/build/captures-integration/` (gardée en artefact si la CI
+  échoue).
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.
 - Ce que seuls les appareils réels vérifient (rémanence, latence du stylet, pédale Bluetooth, 2 h en mode
   scène) est dans la liste « Essai sur appareils réels » du guide d'installation.
@@ -2885,7 +2907,8 @@ Les modules ont été écrits en parallèle (§12.13), puis branchés entre eux.
   (§12.3 règle 10 ; rien en scène).
 - **Synchro ↔ scène** : `MoteurSynchro` reçoit `modeScene = { etatScene.enScene }` ; l'orchestrateur
   rend `SCENE` sans rien faire en scène, les déclencheurs ne lancent rien en scène et une synchro part à
-  la sortie de scène.
+  la sortie de scène (une fois que `modeScene` est faux aussi dans DataStore, écrit juste après la
+  mémoire : sinon `permise()` la croirait encore en scène).
 - **Synchro ↔ imports** : les reçues appartiennent au module imports. La suite de la synchro
   (`SuiteAppli`) appelle `SuiviRecues.envoyer`, `suivre` et `verifierRangees` ; la règle des annotations
   en suspens (§12.11) est `SuiviRecues.enSuspens`, et celle des reçues toujours gardées sur la tablette est

@@ -62,6 +62,7 @@ import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Les outils de la barre, dans l'ordre d'affichage. */
@@ -140,7 +141,11 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     val selection by service.selection.collectAsState()
     val demande by service.demande.collectAsState()
     val reglages by conteneur.reglagesActuels.collectAsState()
-    val moi by remember(conteneur) { conteneur.bibliotheque.moi() }.collectAsState(initial = null)
+    // `moiLu` reste null tant que la base n'a pas répondu : la barre ne dit pas « pas encore reliée »
+    // pendant ce court instant (un message faux, et un rafraîchissement de plus sur une liseuse), elle
+    // montre tout de suite les outils. Le compte lui-même est `moi` (null : tablette pas reliée).
+    val moiLu by remember(conteneur) { conteneur.bibliotheque.moi().map { CompteLu(it) } }.collectAsState(initial = null)
+    val moi = moiLu?.uuid
     val profils by remember(conteneur) { conteneur.bibliotheque.profils() }.collectAsState(initial = emptyList())
     val autre = profils.firstOrNull { moi != null && it.uuid != moi }
     val portee = conteneur.portee
@@ -197,7 +202,7 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
             val d = demande
             val s = selection
             when {
-                moi == null -> Aide(stringResource(R.string.annotations_pas_appairee))
+                moiLu != null && moi == null -> Aide(stringResource(R.string.annotations_pas_appairee))
                 d is Demande.Texte -> FormulaireTexte(d, service)
                 d is Demande.Lien -> FormulaireLien(d, service)
                 choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
@@ -206,6 +211,9 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
         }
     }
 }
+
+/** Le compte de la tablette, une fois lu dans la base (`uuid` null : tablette pas reliée au NAS). */
+private data class CompteLu(val uuid: String?)
 
 @Composable
 private fun Separateur() {

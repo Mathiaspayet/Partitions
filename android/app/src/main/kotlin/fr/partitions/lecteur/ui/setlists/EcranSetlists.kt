@@ -25,6 +25,7 @@ import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.theme.estEink
 import java.time.LocalDate
 
 /** Les groupes de la liste des setlists, dans l'ordre d'affichage. */
@@ -96,7 +97,9 @@ fun EcranSetlists(navigateur: Navigateur) {
         },
     ) {
         when {
-            setlists == null -> Chargement()
+            // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
+            // rafraîchissement de l'écran, sans étiquettes qui arrivent après coup.
+            setlists == null || (estEink && !aSuivre.all { it in etats }) -> Chargement()
             lignes.isEmpty() -> EcranVide(
                 titre = stringResource(R.string.setlists_vide_titre),
                 message = stringResource(R.string.setlists_vide_message),

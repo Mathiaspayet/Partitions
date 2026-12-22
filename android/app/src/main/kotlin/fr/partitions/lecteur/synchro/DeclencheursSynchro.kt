@@ -14,9 +14,11 @@ import fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque
 import fr.partitions.noyau.reseau.ClientApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -69,11 +71,16 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
         ServicesBibliotheque.brancherSynchro(conteneur, bibliotheque)
         orchestrateur.apresSynchro = { miseAJour.verifier() }
         TravailSynchro.planifier(conteneur.contexte)
-        // Sortie de scène → une synchro.
+        // Sortie de scène → une synchro. La mémoire passe hors scène avant les réglages (écrits juste
+        // après) : on attend que les réglages le disent aussi, sinon la synchro se croirait encore en
+        // scène et ne partirait pas.
         conteneur.portee.launch {
             var avant = conteneur.etatScene.modeScene.value
             conteneur.etatScene.modeScene.collect { enScene ->
-                if (avant && !enScene) demander()
+                if (avant && !enScene) {
+                    withTimeoutOrNull(ATTENTE_REGLAGES_MS) { conteneur.reglages.flux.first { !it.modeScene } }
+                    demander()
+                }
                 avant = enScene
             }
         }
@@ -134,5 +141,8 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
 
     companion object {
         const val INTERVALLE_MS = 15 * 60 * 1000L
+
+        /** Délai maximal d'écriture des réglages à la sortie de scène. */
+        private const val ATTENTE_REGLAGES_MS = 5_000L
     }
 }

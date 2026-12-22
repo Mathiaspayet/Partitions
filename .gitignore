@@ -25,6 +25,7 @@ htmlcov/
 *.sqlite3-shm
 staticfiles/
 logs/
+*.pid
 
 # Android et Gradle
 .gradle/

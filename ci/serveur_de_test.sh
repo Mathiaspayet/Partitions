@@ -12,6 +12,14 @@
 #   ci/serveur_de_test.sh --python 'code Python'
 #       Exécute du code dans la même base (manage.py shell -c), par exemple pour révoquer une
 #       tablette pendant l'essai. Demande la variable DOSSIER.
+#   ci/serveur_de_test.sh --manage COMMANDE [ARGUMENTS...]
+#       Lance une commande de manage.py sur la même base (par exemple `sauvegarder_base`, ou
+#       `restaurer_sauvegarde <fichier>` une fois le serveur et le worker arrêtés, comme sur le NAS).
+#       Demande la variable DOSSIER.
+#   ci/serveur_de_test.sh --relancer PORT
+#       Relance le serveur Django sur la base EXISTANTE de DOSSIER (après une restauration de
+#       sauvegarde, comme `docker compose up -d` sur le NAS) : ni migrations, ni données de
+#       démonstration, ni codes. Remplacé par le serveur (exec).
 #   ci/serveur_de_test.sh --worker
 #       Lance le worker (file des tâches : analyse et validation des imports, dossier « À importer »)
 #       sur la même base, comme le conteneur « worker » du NAS. Demande la variable DOSSIER (celui du
@@ -63,6 +71,28 @@ if [ "${1:-}" = "--python" ]; then
   preparer_environnement
   manage shell -c "$2"
   exit 0
+fi
+
+if [ "${1:-}" = "--manage" ]; then
+  [ -n "${DOSSIER:-}" ] || { echo "ERREUR : --manage demande la variable DOSSIER." >&2; exit 2; }
+  [ $# -ge 2 ] || { echo "Utilisation : DOSSIER=… $0 --manage commande [arguments…]" >&2; exit 2; }
+  shift
+  preparer_environnement
+  manage "$@"
+  exit 0
+fi
+
+if [ "${1:-}" = "--relancer" ]; then
+  [ -n "${DOSSIER:-}" ] || { echo "ERREUR : --relancer demande la variable DOSSIER." >&2; exit 2; }
+  [ $# -eq 2 ] || { echo "Utilisation : DOSSIER=… $0 --relancer PORT" >&2; exit 2; }
+  case "$2" in
+    ''|*[!0-9]*) echo "ERREUR : le port doit être un nombre." >&2; exit 2 ;;
+  esac
+  [ -e "$DOSSIER/donnees/base.sqlite3" ] || { echo "ERREUR : pas de base dans $DOSSIER." >&2; exit 1; }
+  preparer_environnement
+  echo "Serveur de test relancé sur http://127.0.0.1:$2 (dossier $DOSSIER)" >&2
+  cd "$SERVEUR"
+  exec "$PYTHON" manage.py runserver "127.0.0.1:$2" --noreload
 fi
 
 if [ "${1:-}" = "--worker" ]; then
