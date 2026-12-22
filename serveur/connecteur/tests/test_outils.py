@@ -153,6 +153,21 @@ class ChercherOeuvresTests(BibliothequeDEssai, TestCase):
         corbeille.mettre_a_la_corbeille(self.valse, par=self.camille, via="web")
         self.assertEqual(self.outil("chercher_oeuvres", texte="valse")["total"], 0)
 
+    def test_grande_bibliotheque(self):
+        """CC-03 : à la limite maximale, ne pas conseiller de l'augmenter ; « decalage » montre la suite."""
+        for numero in range(99):
+            creer_oeuvre(f"Pièce {numero:03d}")
+        au_maximum = self.outil("chercher_oeuvres", limite=mcp_outils.LIMITE_RECHERCHE_MAX)
+        self.assertEqual((au_maximum["total"], len(au_maximum["oeuvres"])), (101, 100))
+        self.assertNotIn("augmenter", au_maximum["remarque"])
+        self.assertIn("préciser la recherche", au_maximum["remarque"])
+        self.assertIn("decalage=100", au_maximum["remarque"])
+        self.assertIn("augmenter « limite »", self.outil("chercher_oeuvres", limite=20)["remarque"])
+        suite = self.outil("chercher_oeuvres", limite=100, decalage=100)
+        self.assertEqual([o["titre"] for o in suite["oeuvres"]], ["Valse lente"])
+        self.assertNotIn("remarque", suite)
+        self.assertIn("decalage", self.erreur("chercher_oeuvres", decalage=-1))
+
 
 class VoirOeuvreTests(BibliothequeDEssai, TestCase):
     def test_fiche_complete(self):
@@ -652,6 +667,46 @@ class SetlistsTests(BibliothequeDEssai, TestCase):
         self.assertEqual(element["duree_cumulee"], "4 min 35")
         self.assertEqual(fiche["sans_partie"], {"camille": 0, "sacha": 1})
         self.assertEqual(fiche["tablettes"], [])
+
+    def setlists_passees(self, nombre=55):
+        """« nombre » setlists passées ; la plus ancienne est « Concert de Noël 2024 » (CC-03)."""
+        for numero in range(nombre - 1):
+            self.setlist(f"Répétition n° {numero + 1}", jours=-(numero + 1))
+        return self.setlist("Concert de Noël 2024", jours=-800, lieu="Église Saint-Martin")
+
+    def test_beaucoup_de_setlists_passees(self):
+        noel = self.setlists_passees()
+        toutes = self.outil("lister_setlists", a_venir=False)
+        self.assertEqual((toutes["total"], len(toutes["setlists"])), (55, 50))
+        self.assertNotIn(str(noel.uuid), [s["uuid"] for s in toutes["setlists"]])
+        # La coupure est dite, avec les moyens d'aller plus loin.
+        self.assertIn("50 plus récentes", toutes["remarque"])
+        self.assertIn("texte", toutes["remarque"])
+        self.assertIn("decalage=50", toutes["remarque"])
+        suite = self.outil("lister_setlists", a_venir=False, decalage=50)
+        self.assertEqual(len(suite["setlists"]), 5)
+        self.assertEqual(suite["setlists"][-1]["uuid"], str(noel.uuid))
+        self.assertNotIn("remarque", suite)
+
+    def test_retrouver_une_ancienne_setlist(self):
+        noel = self.setlists_passees()
+        # « Qu'est-ce qu'on avait joué au concert de Noël 2024 ? » : par le titre (accents, majuscules
+        # ignorés), sans avoir à dire a_venir=false.
+        for texte in ("Noël 2024", "noel", "saint martin"):
+            with self.subTest(texte=texte):
+                trouvees = self.outil("lister_setlists", texte=texte)
+                self.assertEqual([s["uuid"] for s in trouvees["setlists"]], [str(noel.uuid)])
+                self.assertEqual(trouvees["total"], 1)
+        # Par les dates.
+        jour = noel.date.isoformat()
+        self.assertEqual([s["uuid"] for s in self.outil("lister_setlists", jusqu_a=jour)["setlists"]], [str(noel.uuid)])
+        recentes = self.outil("lister_setlists", depuis=(timezone.localdate() - datetime.timedelta(days=3)).isoformat())
+        self.assertEqual(recentes["total"], 3)
+        self.assertIn("Aucune setlist", self.outil("lister_setlists", texte="Carnaval")["remarque"])
+        self.assertIn("AAAA-MM-JJ", self.erreur("lister_setlists", depuis="Noël"))
+        self.assertIn("decalage", self.erreur("lister_setlists", decalage=-1))
+        # Par défaut, toujours seulement celles à venir.
+        self.assertEqual(self.outil("lister_setlists")["total"], 0)
 
     def test_creer_puis_modifier(self):
         resultat = self.outil(

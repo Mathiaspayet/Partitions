@@ -272,6 +272,18 @@ def _texte_court(nom, valeur, longueur, *, vide_permis=True):
     return valeur
 
 
+def _verifier_decalage(decalage):
+    if decalage < 0:
+        raise ErreurOutil("« decalage » est un nombre positif ou nul (0 pour commencer au début).")
+
+
+def _jour(texte, nom):
+    try:
+        return datetime.date.fromisoformat(str(texte))
+    except ValueError:
+        raise ErreurOutil(f"« {nom} » : date au format AAAA-MM-JJ attendue.") from None
+
+
 def _date_debut(texte, nom):
     try:
         jour = datetime.date.fromisoformat(str(texte))
@@ -431,12 +443,14 @@ def _score(cherche, mots, cible):
         "instrument": {**TEXTE, "description": "Instrument (« Clarinette », « sax alto »...)."},
         "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE, "description": "Statut au répertoire (avec ou sans formation)."},
         "limite": {**ENTIER, "description": f"Nombre de résultats (défaut {LIMITE_RECHERCHE}, au plus {LIMITE_RECHERCHE_MAX})."},
+        "decalage": {**ENTIER, "description": "Nombre de résultats à sauter (défaut 0), pour voir la suite d'une longue liste."},
     },
     lecture_seule=True,
 )
-def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, statut=None, limite=LIMITE_RECHERCHE):
+def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, statut=None, limite=LIMITE_RECHERCHE, decalage=0):
     if not 1 <= limite <= LIMITE_RECHERCHE_MAX:
         raise ErreurOutil(f"« limite » va de 1 à {LIMITE_RECHERCHE_MAX}.")
+    _verifier_decalage(decalage)
     oeuvres = Oeuvre.objets_actifs.all()
     criteres = {}
     if ensemble:
@@ -477,7 +491,7 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
     else:
         candidates.sort(key=lambda oeuvre: (oeuvre.titre_tri, oeuvre.pk))
     total = len(candidates)
-    retenues = candidates[:limite]
+    retenues = candidates[decalage : decalage + limite]
     ids = [oeuvre.pk for oeuvre in retenues]
     nb_parties = dict(
         Partie.objets_actifs.filter(oeuvre_id__in=ids, remplacee_par__isnull=True)
@@ -496,10 +510,17 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
             for o in retenues
         ],
     }
-    if total > limite:
-        resultat["remarque"] = f"Seules les {limite} premières sont listées : préciser la recherche ou augmenter « limite »."
+    if decalage + len(retenues) < total:
+        moyens = ["préciser la recherche (texte, formation, instrument, statut)"]
+        if limite < LIMITE_RECHERCHE_MAX:
+            moyens.append(f"augmenter « limite » (au plus {LIMITE_RECHERCHE_MAX})")
+        moyens.append(f"decalage={decalage + len(retenues)} pour les suivantes")
+        debut = f"Seules les {len(retenues)} premières" if not decalage else f"Seules les n° {decalage + 1} à {decalage + len(retenues)}"
+        resultat["remarque"] = f"{debut} sont listées sur {total} : " + ", ".join(moyens[:-1]) + f" ou {moyens[-1]}."
     if not total:
         resultat["remarque"] = "Aucune œuvre trouvée. Essayer un mot du titre seul, ou le compositeur."
+    elif not retenues:
+        resultat["remarque"] = f"Aucune œuvre à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
 
 
@@ -935,8 +956,7 @@ ETATS_IMPORT = ["recu", "analyse", "a_verifier", "valide", "ecarte", "erreur", "
 def lister_imports(utilisateur, etat=None, depuis=None, decalage=0):
     from importation.models import Import
 
-    if decalage < 0:
-        raise ErreurOutil("« decalage » est un nombre positif ou nul (0 pour commencer au début).")
+    _verifier_decalage(decalage)
     imports = Import.objects.select_related("utilisateur__profil", "doublon_de")
     if etat is None:
         imports = imports.filter(etat__in=[Import.Etat.A_VERIFIER, Import.Etat.RECU, Import.Etat.ANALYSE, Import.Etat.ERREUR])
@@ -1429,25 +1449,74 @@ def ecarter_import(utilisateur, uuid):
 # ---------------------------------------------------------------------------
 
 
+SETLISTS_LISTEES_MAX = 50
+
+
 @outil(
     "lister_setlists",
     "Lister les setlists",
     "Les setlists (concerts, répétitions) : uuid, titre, formation, date, heure, lieu, nombre de morceaux, "
     "durée totale et, pour chaque compte concerné, le nombre de morceaux sans partie. Par défaut celles à "
-    "venir (et sans date) ; a_venir=false : toutes, les plus récentes d'abord.",
-    {"a_venir": {**BOOLEEN, "description": "Seulement celles d'aujourd'hui ou plus tard, et sans date (défaut : oui)."}},
+    "venir (et sans date), les plus proches d'abord ; a_venir=false : toutes, les plus récentes d'abord. "
+    "Pour retrouver une ancienne setlist : « texte » (mots du titre, du lieu ou de la formation, accents et "
+    f"majuscules ignorés) et/ou « depuis »/« jusqu_a » (dates). {SETLISTS_LISTEES_MAX} au plus par appel, avec "
+    "« total » ; « decalage » pour voir la suite.",
+    {
+        "a_venir": {
+            **BOOLEEN,
+            "description": "Seulement celles d'aujourd'hui ou plus tard, et sans date (défaut : oui, sauf si "
+            "« texte », « depuis » ou « jusqu_a » est donné).",
+        },
+        "texte": {**TEXTE, "description": "Mots cherchés dans le titre, le lieu, la formation ou la date (« Noël 2024 »)."},
+        "depuis": {**DATE, "description": "Seulement les setlists datées de ce jour ou après (AAAA-MM-JJ)."},
+        "jusqu_a": {**DATE, "description": "Seulement les setlists datées de ce jour ou avant (AAAA-MM-JJ)."},
+        "decalage": {**ENTIER, "description": f"Nombre de setlists à sauter (défaut 0) : {SETLISTS_LISTEES_MAX} pour la page suivante."},
+    },
     lecture_seule=True,
 )
-def lister_setlists(utilisateur, a_venir=True):
+def lister_setlists(utilisateur, a_venir=None, texte=None, depuis=None, jusqu_a=None, decalage=0):
+    _verifier_decalage(decalage)
+    criteres = texte is not None or depuis is not None or jusqu_a is not None
+    if a_venir is None:
+        a_venir = not criteres
     if a_venir:
         liste = lectures.setlists_a_venir()
     else:
-        liste = list(
-            Setlist.objets_actifs.select_related("ensemble", "proprietaire__profil").order_by("-date", "titre")[:100]
+        liste = list(Setlist.objets_actifs.select_related("ensemble", "proprietaire__profil").order_by("-date", "titre", "id"))
+    if depuis is not None:
+        debut = _jour(depuis, "depuis")
+        liste = [s for s in liste if s.date is not None and s.date >= debut]
+    if jusqu_a is not None:
+        fin = _jour(jusqu_a, "jusqu_a")
+        liste = [s for s in liste if s.date is not None and s.date <= fin]
+    mots = normalisation.normaliser(texte or "").split()
+    if mots:
+
+        def cible(setlist):
+            morceaux = [setlist.titre, setlist.lieu, setlist.ensemble.nom if setlist.ensemble_id else ""]
+            return normalisation.normaliser(" ".join(morceaux + [setlist.date.isoformat() if setlist.date else ""]))
+
+        liste = [s for s in liste if all(mot in cible(s) for mot in mots)]
+    total = len(liste)
+    retenues = liste[decalage : decalage + SETLISTS_LISTEES_MAX]
+    resultat = {"total": total, "setlists": [lectures.resume_setlist(s) for s in retenues]}
+    if decalage + len(retenues) < total:
+        quelles = "prochaines" if a_venir else "plus récentes"
+        debut = f"Seules les {len(retenues)} {quelles}" if not decalage else f"Seules les n° {decalage + 1} à {decalage + len(retenues)}"
+        resultat["remarque"] = (
+            f"{debut} sont listées sur {total} : préciser avec « texte » ou « depuis »/« jusqu_a », "
+            f"ou decalage={decalage + len(retenues)} pour les suivantes."
         )
-    resultat = {"setlists": [lectures.resume_setlist(s) for s in liste[:50]]}
-    if not liste:
-        resultat["remarque"] = "Aucune setlist" + (" à venir." if a_venir else ".")
+    if not total:
+        if criteres:
+            resultat["remarque"] = (
+                "Aucune setlist ne correspond : essayer un seul mot du titre, ou d'autres dates"
+                + (" (et a_venir=false pour les passées)." if a_venir else ".")
+            )
+        else:
+            resultat["remarque"] = "Aucune setlist" + (" à venir." if a_venir else ".")
+    elif not retenues:
+        resultat["remarque"] = f"Aucune setlist à partir du n° {decalage + 1} : il y en a {total} en tout."
     return resultat
 
 
