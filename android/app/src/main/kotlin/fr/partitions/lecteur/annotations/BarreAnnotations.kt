@@ -522,8 +522,9 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
 
 /**
  * « Reprendre mes N annotations de l'ancienne version » (§12.11) : proposé à l'ouverture d'une
- * nouvelle version de partie si j'avais annoté une version précédente. Une fois accepté ou refusé, ce
- * n'est plus proposé pour cette partie. Jamais en scène. Le calque l'affiche de lui-même (sur la
+ * nouvelle version de partie si j'avais annoté une version précédente, et si la nouvelle ne porte encore
+ * aucune de mes annotations (sinon doublons, §4.1). Une fois accepté ou refusé, ce n'est plus proposé
+ * pour cette partie. Jamais en scène. Le calque l'affiche de lui-même (sur la
  * première page affichée de la partie) ; un lecteur peut aussi le placer.
  */
 @Composable
@@ -547,7 +548,14 @@ fun PropositionReprise(partie: String, modifier: Modifier = Modifier) {
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (fait != null) {
-                Text(pluralStringResource(R.plurals.annotations_reprise_faite, fait.copiees, fait.copiees), style = MaterialTheme.typography.bodyLarge)
+                // Rien copié : les copies faites ailleurs (site, autre appareil) sont arrivées par la
+                // synchro entre l'affichage du bandeau et le toucher. On le dit, sans « 0 reprise ».
+                val texte = if (fait.copiees == 0) {
+                    stringResource(R.string.annotations_reprise_deja)
+                } else {
+                    pluralStringResource(R.plurals.annotations_reprise_faite, fait.copiees, fait.copiees)
+                }
+                Text(texte, style = MaterialTheme.typography.bodyLarge)
                 BoutonSecondaire(stringResource(R.string.annotations_reprise_ok), onClick = {
                     resultat = null
                     reprise = null

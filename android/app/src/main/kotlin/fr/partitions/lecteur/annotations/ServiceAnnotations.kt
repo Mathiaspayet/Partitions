@@ -600,10 +600,21 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         null
     }
 
+    /**
+     * La nouvelle version porte déjà au moins une de mes annotations (non supprimée) : la reprise a été
+     * faite ailleurs (sur le site, sur l'autre appareil du compte, avant une réinstallation), ou j'ai
+     * déjà annoté cette version. Alors on ne propose ni ne copie rien, sinon tout serait en double.
+     * C'est la règle du NAS (`parties._anciennes_annotations`, §4.1).
+     */
+    private suspend fun dejaAnnotee(partie: String, moi: String): Boolean = withContext(conteneur.io) {
+        conteneur.base.annotations().deLaPartie(partie).any { it.utilisateur == moi }
+    }
+
     /** Faut-il proposer « Reprendre mes N annotations de l'ancienne version » pour cette partie ? */
     suspend fun aReprendre(partie: String): Reprise? {
         if (conteneur.reglages.fluxModule(cleReprise(partie), "").first().isNotEmpty()) return null
         val moi = moi() ?: return null
+        if (dejaAnnotee(partie, moi)) return null
         val (ancienne, liste) = ancienneAnnotee(partie, moi) ?: return null
         val n = nbPages(partie)
         val hors = if (n == null) 0 else liste.count { it.page >= n }
@@ -613,9 +624,15 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /**
      * Copie mes annotations de l'ancienne version : nouveaux uuid, mêmes coordonnées et numéros de page ;
      * celles au-delà du nombre de pages ne sont pas copiées (et sont comptées). Une seule entrée « Annuler ».
+     * Rien n'est copié si la nouvelle version porte déjà de mes annotations (la synchro a pu apporter
+     * les copies faites ailleurs entre l'affichage du bandeau et le toucher) : `ResultatReprise(0, 0)`.
      */
     suspend fun reprendre(partie: String): ResultatReprise? = ecrire {
         val moi = moi() ?: throw TabletteNonAppairee()
+        if (dejaAnnotee(partie, moi)) {
+            conteneur.reglages.ecrireModule(cleReprise(partie), "faite")
+            return@ecrire ResultatReprise(0, 0)
+        }
         val (_, liste) = ancienneAnnotee(partie, moi) ?: return@ecrire ResultatReprise(0, 0)
         val n = nbPages(partie)
         val (gardees, hors) = liste.partition { n == null || it.page < n }

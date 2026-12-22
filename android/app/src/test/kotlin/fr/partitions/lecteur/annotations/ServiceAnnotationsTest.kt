@@ -363,6 +363,78 @@ class ServiceAnnotationsTest {
         assertTrue(conteneur.bibliotheque.annotations(nouvelle).first().isEmpty())
     }
 
+    /** Une nouvelle version (mêmes pages) de RADETZKY_CLARINETTE, qui porte mes 4 annotations. */
+    private fun nouvelleVersion(): String {
+        val nouvelle = uuid("partie:radetzky:clarinette-1:v2")
+        val ancienne = ligne(RADETZKY_CLARINETTE)
+        conteneur.depot.ecrire(ancienne.copy(uuid = nouvelle, donnees = JsonObject(ancienne.donnees + ("remplacee_par" to kotlinx.serialization.json.JsonNull))))
+        conteneur.depot.ecrire(ancienne.copy(donnees = JsonObject(ancienne.donnees + ("remplacee_par" to JsonPrimitive(nouvelle)))))
+        return nouvelle
+    }
+
+    private suspend fun miennesSur(partie: String) = conteneur.bibliotheque.annotations(partie).first().filter { it.utilisateur == CAMILLE }
+
+    @Test
+    fun `reprise deja faite ailleurs (copies recues par la synchro) - rien n'est propose ni recopie`() = runBlocking {
+        // La reprise a été faite sur le site ou sur l'autre appareil du compte : la synchro a tiré les
+        // 4 copies sur la nouvelle version (acquittées, rien en attente). Le réglage local, lui, est vide.
+        val nouvelle = nouvelleVersion()
+        for (a in annotations().filter { it.utilisateur == CAMILLE }) {
+            EssaiAnnotations.annotationRecue(conteneur, "copie-${a.uuid}", CAMILLE, nouvelle, a.page, a.type, a.dessin)
+        }
+        assertEquals(4, miennesSur(nouvelle).size)
+
+        assertNull("§4.1 : pas de proposition quand la nouvelle version porte déjà mes annotations", service.aReprendre(nouvelle))
+        // Même si le bandeau avait été affiché avant l'arrivée des copies : rien n'est recopié.
+        assertEquals(ResultatReprise(0, 0), service.reprendre(nouvelle))
+        assertEquals("aucun doublon", 4, miennesSur(nouvelle).size)
+        assertEquals("rien de nouveau en attente d'envoi", 0, conteneur.bibliotheque.annotations(nouvelle).first().count { it.enAttente })
+        assertFalse("rien à annuler", service.annulation.value.peutAnnuler)
+        assertNull("plus jamais proposée", service.aReprendre(nouvelle))
+    }
+
+    @Test
+    fun `j'ai deja annote la nouvelle version - pas de proposition`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        val p = EssaiAnnotations.page(nouvelle, "partie-essai.pdf", 0, Taille(1000.0, 1400.0))
+        val a = p.versEcran(Point(0.2, 0.6))
+        val b = p.versEcran(Point(0.7, 0.62))
+        assertNotNull(service.tracer(p, EssaiAnnotations.trait(a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat()), OutilEncre.STYLO))
+        assertNull(service.aReprendre(nouvelle))
+        assertEquals(ResultatReprise(0, 0), service.reprendre(nouvelle))
+        assertEquals(1, miennesSur(nouvelle).size)
+    }
+
+    @Test
+    fun `une annotation de l'autre compte sur la nouvelle version n'empeche pas la reprise`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        EssaiAnnotations.annotationRecue(
+            conteneur, "sacha-v2", SACHA, nouvelle, 0, "texte",
+            buildJsonObject { put("x", 0.5); put("y", 0.9); put("texte", "Sacha"); put("taille", 0.03) },
+        )
+        val r = service.aReprendre(nouvelle)
+        assertNotNull(r)
+        assertEquals(4, r!!.nombre)
+        assertEquals(ResultatReprise(4, 0), service.reprendre(nouvelle))
+        assertEquals(4, miennesSur(nouvelle).size)
+    }
+
+    @Test
+    fun `une annotation a moi supprimee (pierre tombale) sur la nouvelle version n'empeche pas la reprise`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        val u = EssaiAnnotations.annotationRecue(
+            conteneur, "camille-v2-effacee", CAMILLE, nouvelle, 0, "texte",
+            buildJsonObject { put("x", 0.5); put("y", 0.9); put("texte", "effacée"); put("taille", 0.03) },
+        )
+        conteneur.depot.ecrire(ligne(u).copy(supprime = true, revisionBase = 1001))
+        assertTrue(miennesSur(nouvelle).isEmpty())
+        val r = service.aReprendre(nouvelle)
+        assertNotNull(r)
+        assertEquals(4, r!!.nombre)
+        assertEquals(ResultatReprise(4, 0), service.reprendre(nouvelle))
+        assertEquals(4, miennesSur(nouvelle).size)
+    }
+
     @Test
     fun `une partie sans ancienne version annotee - rien a reprendre, refus retenu`() = runBlocking {
         assertNull(service.aReprendre(RADETZKY_CLARINETTE))

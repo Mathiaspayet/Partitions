@@ -235,6 +235,28 @@ class CalqueAnnotationsTest {
         compose.waitUntil(5_000) { hautDeLaBarre() > hauteur / 2 }
     }
 
+    @Test
+    fun `reprise - les copies faites ailleurs arrivent avant le toucher, le bandeau le dit sans rien doubler`() {
+        // Une nouvelle version de la partie, l'ancienne annotée : le bandeau propose la reprise.
+        val nouvelle = uuid("partie:radetzky:clarinette-1:v2")
+        val ancienne = conteneur.depot.ligne(RADETZKY_CLARINETTE)!!
+        conteneur.depot.ecrire(ancienne.copy(uuid = nouvelle, donnees = kotlinx.serialization.json.JsonObject(ancienne.donnees + ("remplacee_par" to kotlinx.serialization.json.JsonNull))))
+        conteneur.depot.ecrire(ancienne.copy(donnees = kotlinx.serialization.json.JsonObject(ancienne.donnees + ("remplacee_par" to kotlinx.serialization.json.JsonPrimitive(nouvelle)))))
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides conteneur) {
+                ThemePartitions { PropositionReprise(nouvelle) }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("reprendre").fetchSemanticsNodes().isNotEmpty() }
+        // Pendant que le bandeau est affiché, la synchro apporte les copies faites sur l'autre appareil.
+        val miennes = runBlocking { conteneur.bibliotheque.annotations(RADETZKY_CLARINETTE).first() }.filter { it.utilisateur == DonneesEssai.CAMILLE }
+        for (a in miennes) EssaiAnnotations.annotationRecue(conteneur, "copie-${a.uuid}", DonneesEssai.CAMILLE, nouvelle, a.page, a.type, a.dessin)
+        compose.onNodeWithTag("reprendre").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("déjà sur cette version", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("reprise.", substring = true).assertCountEquals(0)
+        assertEquals("aucun doublon", miennes.size, runBlocking { conteneur.bibliotheque.annotations(nouvelle).first() }.size)
+    }
+
     /** La barre seule, l'outil déjà choisi (comme à l'ouverture de « Annoter »). */
     private fun afficherBarre(c: fr.partitions.lecteur.Conteneur) {
         ServiceAnnotations.de(c).choisirOutil(Outil.SYMBOLE)
