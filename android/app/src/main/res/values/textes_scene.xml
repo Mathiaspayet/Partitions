@@ -13,6 +13,7 @@
     <!-- Hors du lecteur (bibliothèque, setlists) -->
     <string name="scene_repere_titre">Mode scène</string>
     <string name="scene_repere_explication">La scène continue : ni synchronisation ni message. Pour quitter la scène, maintenez 2 secondes l\'icône.</string>
+    <string name="scene_reprendre">Reprendre : %1$s</string>
     <string name="scene_batterie_charge">%1$d %% en charge</string>
 
     <!-- Proposition pour un concert du jour -->

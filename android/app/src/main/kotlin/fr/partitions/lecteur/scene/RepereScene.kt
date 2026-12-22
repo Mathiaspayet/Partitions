@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.ui.composants.BoutonPrincipal
+import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 
@@ -29,12 +32,16 @@ import fr.partitions.lecteur.ui.theme.estEink
  * la scène continue (ni synchronisation ni message) et porte la même sortie que le lecteur : l'icône
  * « Quitter la scène », à maintenir 2 secondes (§12.10). Rien hors scène.
  *
- * `suite` : ce qui se place sous le texte (la reprise de la lecture en cours, par exemple).
+ * Avec un `navigateur`, et si une place lue en scène a été gardée ([ControleurScene.place]) : le
+ * bouton « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 » rouvre le lecteur au même endroit. Le
+ * lecteur ne se rouvre jamais tout seul au lancement : une page qui ferait planter l'appli la ferait
+ * replanter à chaque fois, en plein concert.
  */
 @Composable
-fun RepereScene(modifier: Modifier = Modifier, suite: @Composable () -> Unit = {}) {
+fun RepereScene(navigateur: Navigateur? = null, modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
+    val place by remember(conteneur) { conteneur.scene.place }.collectAsStateWithLifecycle(null)
     if (!enScene) return
     val n = LocalNuancier.current
     Surface(color = n.accentFond, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth().testTag("repere-scene")) {
@@ -48,7 +55,14 @@ fun RepereScene(modifier: Modifier = Modifier, suite: @Composable () -> Unit = {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(stringResource(R.string.scene_repere_titre), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(stringResource(R.string.scene_repere_explication), style = MaterialTheme.typography.bodyMedium)
-                    suite()
+                    val p = place
+                    if (navigateur != null && p != null) {
+                        BoutonPrincipal(
+                            stringResource(R.string.scene_reprendre, p.description()),
+                            { navigateur.aller(p.route()) },
+                            modifier = Modifier.padding(top = 6.dp).testTag("reprendre-scene"),
+                        )
+                    }
                 }
             }
             HorizontalDivider(thickness = n.bordure, color = if (estEink) MaterialTheme.colorScheme.outline else n.ligne)

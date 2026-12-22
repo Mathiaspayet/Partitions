@@ -34,12 +34,15 @@ import kotlinx.serialization.Serializable
 /**
  * Ouvrir le lecteur : une partie seule (`partie`), une setlist à partir d'un élément (`setlist`,
  * `element` = clé de l'élément), ou une partition reçue (`recue` = uuid de l'EnvoiImport).
+ * `position` : où reprendre (position de lecture dans la partie, ou dans l'élément de la setlist) ;
+ * null : au début de l'élément, ou à la dernière position lue hors setlist (L11).
  */
 @Serializable data class RouteLecture(
     val partie: String? = null,
     val setlist: String? = null,
     val element: String? = null,
     val recue: String? = null,
+    val position: Int? = null,
 )
 
 // --- imports ---

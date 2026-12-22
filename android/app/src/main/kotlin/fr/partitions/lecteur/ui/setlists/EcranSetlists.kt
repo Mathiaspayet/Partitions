@@ -102,7 +102,7 @@ fun EcranSetlists(navigateur: Navigateur) {
     ) {
         Column(Modifier.fillMaxSize()) {
             // En scène : le repère « Mode scène » et sa sortie (§12.10).
-            RepereScene()
+            RepereScene(navigateur)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul

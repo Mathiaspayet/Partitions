@@ -30,9 +30,11 @@ Appuyez **2 secondes** sur la petite icône **Quitter la scène**. Un simple tou
 c'est voulu, pour ne jamais sortir par erreur. La synchronisation reprend ensuite.
 
 Si l'appli s'est fermée pendant le concert (tablette éteinte, batterie vide), elle se rouvre dans la
-scène pendant 6 heures. La bibliothèque affiche alors en haut **Mode scène**, avec la même icône
-**Quitter la scène** : maintenez-la 2 secondes pour revenir à la normale. Tant que la scène continue,
-la tablette ne se synchronise pas.
+scène pendant 6 heures, notifications toujours coupées. La bibliothèque affiche alors en haut **Mode
+scène**, avec un bouton **Reprendre** (par exemple « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 ») :
+touchez-le pour retrouver le morceau et la page où vous étiez. La même ligne porte l'icône **Quitter la
+scène** : maintenez-la 2 secondes pour revenir à la normale. Tant que la scène continue, la tablette ne
+se synchronise pas.
 
 ## Les options
 

@@ -177,7 +177,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
             val contenu: @Composable (Modifier) -> Unit = { m ->
                 Column(m.fillMaxHeight()) {
                     // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, et la sortie.
-                    RepereScene()
+                    RepereScene(navigateur)
                     ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
                     // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
                     if (!enScene) Bandeaux(conteneur, navigateur, maintenant, etatSynchro = !(moi == null && liste.isEmpty()))

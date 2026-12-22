@@ -129,24 +129,65 @@ class ControleurSceneTest {
     }
 
     @Test
-    fun `apres un plantage en pleine scene, le filtre est remis et la scene continue`() = runBlocking {
+    fun `apres un plantage en pleine scene, la scene continue et les notifications restent coupees des le lancement`() = runBlocking {
         // L'appli s'est arrêtée il y a 1 h, en scène, notifications coupées (filtre d'avant : alarmes).
         conteneur.reglages.modifier { it.copy(modeScene = true, filtreNePasDeranger = NotificationManager.INTERRUPTION_FILTER_ALARMS) }
         conteneur.reglages.ecrireModule(ControleurScene.CLE_ENTREE, horloges.maintenant.minus(Duration.ofHours(1)).toEpochMilli().toString())
-        faux.filtre = NotificationManager.INTERRUPTION_FILTER_NONE
+        // Android a pu remettre les notifications entre-temps (processus arrêté) : on les recoupe aussitôt,
+        // sans attendre qu'une partition soit rouverte, et sans aucune fenêtre (accès déjà accordé).
+        faux.filtre = NotificationManager.INTERRUPTION_FILTER_ALL
+        val changementsAvant = faux.changements.size
 
         conteneur.etatScene.charger()
         scene.demarrer()
         assertTrue("la scène continue", conteneur.etatScene.enScene)
-        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALARMS, faux.filtre)
-        assertNull(reglages().filtreNePasDeranger)
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_NONE, faux.filtre)
+        assertTrue(scene.nePasDerangerApplique)
+        // Le filtre d'avant la scène reste mémorisé (pas celui trouvé au lancement) : il sera remis à la sortie.
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALARMS, reglages().filtreNePasDeranger)
+        // Aucun passage par « notifications permises » au lancement.
+        assertEquals(listOf(NotificationManager.INTERRUPTION_FILTER_NONE), faux.changements.drop(changementsAvant))
 
-        // Le lecteur se réaffiche en scène : il recoupe les notifications, en mémorisant de nouveau.
+        // Le lecteur se réaffiche en scène : rien à refaire.
         scene.assurerNePasDeranger()
         assertEquals(NotificationManager.INTERRUPTION_FILTER_NONE, faux.filtre)
-        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALARMS, reglages().filtreNePasDeranger)
         scene.sortir()
         assertEquals(NotificationManager.INTERRUPTION_FILTER_ALARMS, faux.filtre)
+        assertNull(reglages().filtreNePasDeranger)
+    }
+
+    @Test
+    fun `relancee en pleine scene sans acces - rien n'est demande, la scene continue`() = runBlocking {
+        conteneur.reglages.modifier { it.copy(modeScene = true) }
+        conteneur.reglages.ecrireModule(ControleurScene.CLE_ENTREE, horloges.maintenant.minus(Duration.ofHours(1)).toEpochMilli().toString())
+        faux.acces = false
+        faux.filtre = NotificationManager.INTERRUPTION_FILTER_ALL
+
+        conteneur.etatScene.charger()
+        scene.demarrer()
+        assertTrue(conteneur.etatScene.enScene)
+        assertEquals(NotificationManager.INTERRUPTION_FILTER_ALL, faux.filtre)
+        assertTrue(faux.changements.isEmpty())
+        attendre { journal().any { it.contains("sans « Ne pas déranger »") } }
+    }
+
+    @Test
+    fun `la place lue en scene est effacee a la sortie, et apres une scene trop ancienne`() = runBlocking {
+        val place = PlaceScene(setlist = "s", element = "e4", position = 1, titre = "Concert")
+        scene.entrer()
+        conteneur.reglages.ecrireModule(ControleurScene.CLE_PLACE, place.encoder())
+        scene.sortir()
+        assertEquals("", conteneur.reglages.fluxModule(ControleurScene.CLE_PLACE, "").first())
+
+        // Relance 7 h après l'entrée : la scène se termine, la place aussi.
+        conteneur.reglages.modifier { it.copy(modeScene = true) }
+        conteneur.reglages.ecrireModule(ControleurScene.CLE_ENTREE, horloges.maintenant.minus(Duration.ofHours(7)).toEpochMilli().toString())
+        conteneur.reglages.ecrireModule(ControleurScene.CLE_PLACE, place.encoder())
+        val autre = ControleurScene(conteneur, faux)
+        conteneur.etatScene.charger()
+        autre.demarrer()
+        assertFalse(conteneur.etatScene.enScene)
+        assertEquals("", conteneur.reglages.fluxModule(ControleurScene.CLE_PLACE, "").first())
     }
 
     @Test

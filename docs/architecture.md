@@ -2312,7 +2312,11 @@ des contrats font foi pour les cas limites résumés ici).
 - **Setlist** : les pages forment un seul flux. Après la dernière position d'un morceau, « suivante »
   affiche directement la première page du morceau suivant, sans écran entre les deux ; « précédente » sur
   la première position revient à la dernière position du morceau précédent. En setlist, chaque morceau
-  commence à sa première position (la reprise L11 ne s'applique pas). Un élément `pause` ou `texte`, un
+  commence à sa première position (la reprise L11 ne s'applique pas). Exception : si Android recrée
+  l'écran (processus arrêté pendant la veille ou derrière une autre appli), le lecteur revient au même
+  morceau et à la même page : la cible, l'élément et la position affichés sont gardés par
+  `rememberSaveable` dans `EcranLecture` (un élément disparu entre-temps : début de la setlist). La route
+  peut aussi porter une `position` (`RouteLecture.position`, « Reprendre » en scène, §12.10). Un élément `pause` ou `texte`, un
   morceau tacet, sans partie, à la corbeille ou reçu non disponible devient une page plein écran dans le
   flux (titre en gros, motif : « Tacet », « Partition manquante »…), passée d'une pression. En mode deux
   pages, chaque morceau commence sur un nouvel écran. Sur la dernière page d'un morceau, un bandeau
@@ -2533,8 +2537,17 @@ des contrats font foi pour les cas limites résumés ici).
   lancement ou dans les réglages (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`), **jamais** à
   l'entrée en scène. S'il est accordé : on mémorise le filtre courant dans DataStore, puis
   `setInterruptionFilter(INTERRUPTION_FILTER_NONE)`, et on le restaure en sortant ; au démarrage de
-  l'appli, si `modeScene` était resté vrai (plantage), on restaure le filtre. S'il manque, on entre quand
-  même en scène, sans aucune fenêtre.
+  l'appli, si `modeScene` était resté vrai (plantage) et que la scène continue (moins de 6 h), on recoupe
+  aussitôt les notifications (l'accès a déjà été accordé : aucune fenêtre ; le filtre d'avant la scène
+  reste mémorisé) ; si la scène est trop ancienne, on restaure le filtre et on sort de scène. S'il
+  manque, on entre quand même en scène, sans aucune fenêtre (une ligne au journal).
+- Place lue en scène : le lecteur la note (`ControleurScene.noterPlace`, clé de module `scene.place`,
+  `PlaceScene` en JSON : setlist ou partie, élément, position, et de quoi l'afficher), au plus une écriture
+  3 s après le dernier changement, tout de suite à la fermeture du lecteur ; rien hors scène ; effacée à
+  la sortie de scène. Après un arrêt de l'appli en pleine scène, l'appli **ne rouvre jamais le lecteur
+  toute seule** (une page qui fait planter l'appli la ferait replanter à chaque lancement) : le repère
+  « Mode scène » de la bibliothèque propose « Reprendre : Concert de Noël – 3/5 Carmen, p. 2 », qui ouvre
+  `RouteLecture(setlist, element, position)`.
 - `GardienScene` : en scène, aucun Toast, Snackbar ni dialogue ; les erreurs vont au journal. Aucune
   synchro ne démarre ; une synchro en cours s'arrête au lot suivant.
 - Hors du lecteur, la scène se voit et se quitte : on peut s'y retrouver en pleine scène (relance de
@@ -2552,9 +2565,10 @@ des contrats font foi pour les cas limites résumés ici).
   mémorisé dans `ReglagesAppareil.filtreNePasDeranger`) si `nePasDerangerEnScene` et l'accès sont là ;
   `sortir()` remet le filtre puis `modeScene = false`. Un appel direct à `etatScene.entrer()/sortir()`
   par un autre module a les mêmes effets (le contrôleur suit `modeScene`).
-- Au démarrage (`Conteneur.demarrer()` → `scene.demarrer()`) après un arrêt en pleine scène : le filtre
-  est toujours remis ; la scène **continue** si elle a commencé il y a moins de 6 heures (le lecteur
-  coupe de nouveau les notifications), sinon on en sort pour que la synchro ne reste pas arrêtée.
+- Au démarrage (`Conteneur.demarrer()` → `scene.demarrer()`) après un arrêt en pleine scène : la scène
+  **continue** si elle a commencé il y a moins de 6 heures, et les notifications sont recoupées tout de
+  suite (`appliquerNePasDeranger`, sans fenêtre ; le lecteur rouvert ne refait rien) ; sinon le filtre est
+  remis et on sort de scène (place effacée) pour que la synchro ne reste pas arrêtée.
 - L'épinglage (`startLockTask`, option `epinglageEnScene`) n'est demandé qu'à une entrée explicite en
   scène, jamais après une relance (Android afficherait sa confirmation) ; il est retiré à la sortie.
 - `EffetsScene()` : appelé **une fois** par le lecteur dans la Box plein écran de la page (il se dessine
