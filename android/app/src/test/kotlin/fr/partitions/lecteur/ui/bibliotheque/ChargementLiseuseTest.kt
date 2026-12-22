@@ -4,24 +4,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.scene.ControleurScene
+import fr.partitions.lecteur.scene.PlaceScene
+import fr.partitions.lecteur.ui.etat.ContenuEtatSynchro
+import fr.partitions.lecteur.ui.etat.DonneesEtatSynchro
+import fr.partitions.lecteur.ui.etat.EcranEtatSynchro
+import fr.partitions.lecteur.ui.etat.MessagesEtat
+import fr.partitions.lecteur.ui.etat.ResumeFichiers
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
+import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.setlists.EcranEditionSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlist
 import fr.partitions.lecteur.ui.setlists.EcranSetlists
+import fr.partitions.noyau.synchro.Rejet
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,7 +52,8 @@ import java.util.TimeZone
  * Sur une liseuse, chaque changement de l'écran est un rafraîchissement (§12.9) : un écran ne doit pas
  * s'afficher par morceaux. Ces essais regardent l'écran image par image pendant que la base répond :
  * les setlists n'apparaissent jamais sans leur état hors ligne, et l'accueil ne dit jamais « Aucune
- * setlist prévue » alors qu'il y en a.
+ * setlist prévue » alors qu'il y en a. En scène, à l'inverse, le repère « Mode scène » et « Reprendre »
+ * sont là dès la première image (§12.10).
  */
 @RunWith(AndroidJUnit4::class)
 class ChargementLiseuseTest {
@@ -213,5 +231,224 @@ class ChargementLiseuseTest {
         val auRepos = etiquettesAuRepos()
         assertTrue("des setlists à venir ont un état", auRepos > 0)
         assertEquals("la première image des setlists montre déjà leur état", auRepos, premiere)
+    }
+
+    // ------------------------------------------------------------------ Outils des essais suivants
+
+    private fun present(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun ecrit(texte: String) = compose.onAllNodesWithText(texte, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Le haut d'un élément à l'écran, en pixels. */
+    private fun haut(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot.top
+
+    /** Tous les textes affichés, dans l'ordre. */
+    private fun textes(): List<String> = compose.onAllNodes(SemanticsMatcher("texte") { it.config.getOrNull(SemanticsProperties.Text) != null }, useUnmergedTree = true)
+        .fetchSemanticsNodes().flatMap { n -> n.config[SemanticsProperties.Text].map { it.text } }
+
+    /** Avance image par image jusqu'à `fini`, `chaqueImage` vérifié sur chacune (la dernière comprise) ; renvoie son numéro. */
+    private fun jusqua(quoi: String, chaqueImage: (Int) -> Unit = {}, fini: () -> Boolean): Int {
+        val fin = System.currentTimeMillis() + 10_000
+        var image = 0
+        while (true) {
+            chaqueImage(image)
+            if (fini()) return image
+            assertTrue("$quoi : rien après $image images", System.currentTimeMillis() < fin)
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(1)
+            image++
+        }
+    }
+
+    /** Affiche `ecran`, horloge de Compose arrêtée ; `ouverture` change pour le rouvrir (tout est relu). */
+    private fun ouvrir(ouverture: () -> Int = { 0 }, ecran: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        regle.afficher { montage.Contenu { CompositionLocalProvider(LocalConteneur provides essai.conteneur) { key(ouverture()) { ecran() } } } }
+    }
+
+    /** L'appli relancée en pleine scène, à la page 2 de « Carmen ». */
+    private fun relancerEnScene() = runBlocking {
+        val c = essai.conteneur
+        val place = PlaceScene(
+            setlist = DonneesEssai.CONCERT_DU_JOUR, element = "e4", position = 1,
+            titre = "Concert de Noël", repere = "3/5", morceau = "Carmen – Prélude", page = 2,
+        )
+        c.reglages.modifier { it.copy(premierLancementTermine = true, modeScene = true) }
+        c.reglages.ecrireModule(ControleurScene.CLE_ENTREE, c.horloges.maintenant().minusSeconds(1_800).toEpochMilli().toString())
+        c.reglages.ecrireModule(ControleurScene.CLE_PLACE, place.encoder())
+        c.demarrer()
+    }
+
+    // ------------------------------------------------------------------ En scène (§12.10)
+
+    @Test
+    fun `accueil en scene - le repere et Reprendre sont la des la premiere image, sans attendre le catalogue`() {
+        // Relance en plein concert : « Reprendre » et « Quitter la scène » servent tout de suite. Avec une
+        // grande bibliothèque, la lecture du catalogue dure ; et le repère ne doit ni arriver sans son
+        // bouton, ni bouger quand le reste s'affiche.
+        relancerEnScene()
+        ouvrir { EcranBibliotheque(navigateur) }
+        assertTrue("première image : le catalogue n'est pas encore lu", !present("rubrique:" + Rubriques.ACCUEIL))
+        assertTrue("première image : le repère « Mode scène »", present("repere-scene"))
+        assertTrue("première image : sa sortie", present("quitter-scene"))
+        assertTrue("première image : « Reprendre »", present("reprendre-scene"))
+        val avant = haut("reprendre-scene")
+        jusqua("rubriques", { image ->
+            assertEquals("image $image : « Reprendre » ne bouge pas", avant, haut("reprendre-scene"))
+        }) { present("rubrique:" + Rubriques.ACCUEIL) }
+        assertEquals("un seul repère", 1, compose.onAllNodesWithTag("repere-scene", useUnmergedTree = true).fetchSemanticsNodes().size)
+        compose.onNodeWithTag("reprendre-scene").performClick()
+        assertEquals("Concert de Noël, 3/5, page 2", DonneesEssai.CONCERT_DU_JOUR, (navigateur.routes.last() as RouteLecture).setlist)
+    }
+
+    @Test
+    fun `setlists et setlist en scene - Reprendre arrive avec le repere, des la premiere image`() {
+        relancerEnScene()
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) {
+            if (ouverture == 0) EcranSetlists(navigateur) else EcranSetlist(RouteSetlist(DonneesEssai.CONCERT_DU_JOUR), navigateur)
+        }
+        assertTrue("setlists : « Reprendre » dès la première image", present("reprendre-scene"))
+        val setlists = haut("reprendre-scene")
+        jusqua("setlists", { assertEquals("setlists, image $it : « Reprendre » ne bouge pas", setlists, haut("reprendre-scene")) }) { lignes() > 0 }
+        ouverture = 1
+        jusqua("écran Setlist") { present("ecran:Setlist") }
+        assertTrue("setlist : « Reprendre » dès la première image", present("reprendre-scene"))
+        val setlist = haut("reprendre-scene")
+        jusqua("setlist", { assertEquals("setlist, image $it : « Reprendre » ne bouge pas", setlist, haut("reprendre-scene")) }) { lignesDElement() > 0 }
+    }
+
+    private fun lignesDElement() = compose.onAllNodes(
+        SemanticsMatcher("élément") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("element:") == true },
+        useUnmergedTree = true,
+    ).fetchSemanticsNodes().size
+
+    // ------------------------------------------------------------------ Bandeaux de l'accueil
+
+    @Test
+    fun `accueil - les bandeaux arrivent avec le contenu, qu'ils ne poussent jamais apres coup`() {
+        // Un bandeau qui arrive une image plus tard fait descendre « Jouer la setlist » sous le doigt.
+        // Compte connu mais jeton perdu : « relier de nouveau », jamais « pas encore reliée ».
+        essai.conteneur.coffre.effacer()
+        EssaiBibliotheque.annotationAncienne(essai.conteneur)
+        ServicesBibliotheque.brancherSynchro(essai.conteneur, SynchroEssai(injoignable = true))
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) { EcranBibliotheque(navigateur) }
+        repeat(10) { essaiNo ->
+            ouverture = essaiNo
+            if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
+            val image = jusqua("ouverture $essaiNo", { image ->
+                assertTrue("ouverture $essaiNo, image $image : la tablette est reliée", !ecrit(MessagesEtat.TEXTE_PAS_APPAIREE))
+            }) { present("rubrique:" + Rubriques.ACCUEIL) }
+            for (bandeau in listOf("bandeau:etat", "bandeau-annotations", "bandeau-nas")) {
+                assertTrue("ouverture $essaiNo, image $image : $bandeau dès la première image", present(bandeau))
+            }
+        }
+    }
+
+    @Test
+    fun `recents - jamais aucune partition ouverte recemment a tort`() {
+        ouvrir { EcranBibliotheque(navigateur) }
+        jusqua("rubriques") { present("rubrique:" + Rubriques.RECENTS) }
+        compose.onNodeWithTag("rubrique:" + Rubriques.RECENTS).performClick()
+        jusqua("récentes", { image ->
+            assertTrue("image $image : des partitions ont été ouvertes récemment", !ecrit("Aucune partition ouverte récemment"))
+        }) { !present("accueil") && ecrit("Marche de Radetzky") }
+    }
+
+    // ------------------------------------------------------------------ Éditeur, recherche, synchronisation
+
+    @Test
+    fun `modifier une setlist - jamais une oeuvre supprimee a tort, et les boutons ne bougent pas`() {
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) { EcranEditionSetlist(RouteEditionSetlist(DonneesEssai.CONCERT_DU_JOUR), navigateur) }
+        // Qui, de la setlist, des œuvres ou des reçues, répond le premier dépend de la charge.
+        repeat(25) { essaiNo ->
+            ouverture = essaiNo
+            if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
+            val image = jusqua("ouverture $essaiNo", { image ->
+                assertTrue("ouverture $essaiNo, image $image : aucune œuvre n'est supprimée", !ecrit("Œuvre supprimée"))
+            }) { present("ajouter-pause") }
+            assertTrue("ouverture $essaiNo, image $image : « Ajouter une partition reçue » dès la première image", present("ajouter-recue"))
+            assertTrue("ouverture $essaiNo, image $image : les titres dès la première image", ecrit("Carmen – Prélude"))
+        }
+    }
+
+    @Test
+    fun `modifier une setlist - les formations arrivent avec le formulaire`() {
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) { EcranEditionSetlist(RouteEditionSetlist(), navigateur) }
+        repeat(25) { essaiNo ->
+            ouverture = essaiNo
+            if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
+            val image = jusqua("ouverture $essaiNo") { present("champ-titre") }
+            assertTrue("ouverture $essaiNo, image $image : les formations dès la première image", ecrit("Harmonie de démonstration"))
+        }
+    }
+
+    @Test
+    fun `rechercher - de retour sur une recherche, jamais rien ne correspond a tort`() {
+        // « Valse en la mineur » n'est qu'une partition reçue : on l'ouvre, puis « Retour » (le texte tapé est gardé).
+        var affiche by mutableStateOf(true)
+        compose.mainClock.autoAdvance = true
+        regle.afficher {
+            montage.Contenu {
+                CompositionLocalProvider(LocalConteneur provides essai.conteneur) {
+                    val gardien = rememberSaveableStateHolder()
+                    if (affiche) gardien.SaveableStateProvider("recherche") { EcranRecherche(navigateur) }
+                }
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput("valse en la")
+        compose.waitUntil(5_000) { ecrit("Valse en la mineur") }
+        compose.mainClock.autoAdvance = false
+        repeat(25) { essaiNo ->
+            affiche = false
+            compose.mainClock.advanceTimeByFrame()
+            compose.mainClock.advanceTimeByFrame()
+            affiche = true
+            compose.mainClock.advanceTimeByFrame()
+            jusqua("retour $essaiNo", { image ->
+                assertTrue("retour $essaiNo, image $image : la partition reçue correspond", !ecrit("Rien ne correspond"))
+            }) { ecrit("Valse en la mineur") }
+        }
+    }
+
+    @Test
+    fun `synchronisation - l'ecran arrive d'un coup, jamais tout est envoye a tort`() {
+        // Une annotation attend d'être envoyée, une modification a été refusée, un PDF manque : l'écran ne
+        // dit pas d'abord « Tout est envoyé au NAS », « Aucune synchronisation réussie » ni « 0 partition ».
+        val c = essai.conteneur
+        c.coffre.enregistrer("jeton-essai")
+        EssaiBibliotheque.annotationAncienne(c)
+        c.depot.ajouterRejet(Rejet("x", "favori", null, "objet_efface", "Cet objet n'existe plus sur le NAS.", "{}", "2026-12-21T17:00:00Z"))
+        var ouverture by mutableStateOf(0)
+        ouvrir({ ouverture }) { EcranEtatSynchro(navigateur) }
+        repeat(10) { essaiNo ->
+            ouverture = essaiNo
+            if (essaiNo > 0) compose.mainClock.advanceTimeByFrame()
+            val image = jusqua("ouverture $essaiNo", { image ->
+                val ou = "ouverture $essaiNo, image $image"
+                assertTrue("$ou : une annotation attend", !ecrit("Tout est envoyé au NAS"))
+                assertTrue("$ou : la tablette a déjà synchronisé", !ecrit("Aucune synchronisation réussie"))
+                assertTrue("$ou : la tablette est reliée", !ecrit(MessagesEtat.TEXTE_PAS_APPAIREE))
+            }) { present("etat:synchroniser") }
+            val premiere = textes()
+            repeat(40) {
+                compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(5)
+            }
+            assertEquals("ouverture $essaiNo, image $image : l'écran arrive complet", premiere, textes())
+        }
+    }
+
+    @Test
+    fun `synchronisation - si le compte de ce qui attend echoue, l'ecran le dit au lieu de rassurer`() {
+        regle.afficher {
+            ContenuEtatSynchro(DonneesEtatSynchro(maintenant = essai.conteneur.horloges.maintenant(), enAttente = null, fichiers = ResumeFichiers(presents = 3, manquants = null)))
+        }
+        assertTrue(ecrit("n'a pas pu être compté"))
+        assertTrue(!ecrit("Tout est envoyé au NAS"))
+        assertTrue(!ecrit("Toutes les partitions prévues sont sur la tablette"))
     }
 }

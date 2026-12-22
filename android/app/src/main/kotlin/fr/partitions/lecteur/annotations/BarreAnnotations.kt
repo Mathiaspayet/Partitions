@@ -543,6 +543,7 @@ fun PropositionReprise(partie: String, modifier: Modifier = Modifier) {
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     var reprise by remember(partie) { mutableStateOf<Reprise?>(null) }
     var resultat by remember(partie) { mutableStateOf<ResultatReprise?>(null) }
+    var enCours by remember(partie) { mutableStateOf(false) } // un second toucher pendant la copie ne compte pas
     LaunchedEffect(partie) { reprise = service.aReprendre(partie) }
     if (enScene) return
     val portee = conteneur.portee
@@ -580,8 +581,10 @@ fun PropositionReprise(partie: String, modifier: Modifier = Modifier) {
                     BoutonPrincipal(
                         pluralStringResource(R.plurals.annotations_reprise_bouton, copiables, copiables),
                         onClick = {
-                            portee.launch {
+                            if (!enCours) portee.launch {
+                                enCours = true
                                 val res = service.reprendre(r.partie)
+                                enCours = false
                                 reprise = null
                                 resultat = res
                             }

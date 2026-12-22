@@ -10,6 +10,7 @@
     <string name="etat_scene_pas_de_synchro">Pas de synchronisation en mode scène. Pour synchroniser, quittez la scène : maintenez 2 secondes l\'icône « Quitter la scène », en haut de la bibliothèque.</string>
 
     <string name="etat_section_attente">En attente d\'envoi</string>
+    <string name="etat_attente_inconnue">Ce qui attend d\'être envoyé n\'a pas pu être compté (rien n\'est perdu). Revenez en arrière, puis rouvrez cet écran.</string>
     <string name="etat_recues_une">1 partition reçue sur la tablette pas encore envoyée au NAS.</string>
     <string name="etat_recues">%1$d partitions reçues sur la tablette pas encore envoyées au NAS.</string>
 

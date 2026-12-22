@@ -6,11 +6,12 @@ import fr.partitions.lecteur.Conteneur
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -178,9 +179,22 @@ class ControleurScene(
         }
     }
 
-    /** La place lue pendant la scène en cours (null : rien à reprendre). */
-    val place: Flow<PlaceScene?>
-        get() = conteneur.reglages.fluxModule(CLE_PLACE, "").map { PlaceScene.lire(it) }.distinctUntilChanged()
+    /** Ce que DataStore dit de la place lue en scène (`place` null : rien à reprendre). */
+    data class PlaceGardee(val place: PlaceScene?)
+
+    /**
+     * La place lue pendant la scène en cours ; null : pas encore relue (jamais confondu avec « rien à
+     * reprendre »). Gardée en mémoire, et relue avant que la scène reprenne ([chargerPlace]) : le repère
+     * « Mode scène » s'affiche tout de suite avec son bouton « Reprendre ».
+     */
+    val place: StateFlow<PlaceGardee?> by lazy {
+        conteneur.reglages.fluxModule(CLE_PLACE, "").map { PlaceGardee(PlaceScene.lire(it)) }.stateIn(conteneur.portee, SharingStarted.Eagerly, null)
+    }
+
+    /** Au lancement, AVANT `etatScene.charger()` : quand la scène reprend, sa place est déjà connue. */
+    suspend fun chargerPlace() {
+        place.first { it != null }
+    }
 
     /**
      * Le lecteur affiche une nouvelle place en scène : elle est écrite [DELAI_PLACE_MS] après le

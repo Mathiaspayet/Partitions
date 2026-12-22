@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
@@ -25,6 +26,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.ui.theme.ThemePartitions
 import fr.partitions.noyau.geometrie.Point
+import fr.partitions.noyau.geometrie.Taille
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonPrimitive
@@ -268,6 +270,31 @@ class CalqueAnnotationsTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithText("déjà sur cette version", substring = true).fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("reprise.", substring = true).assertCountEquals(0)
         assertEquals("aucun doublon", miennes.size, runBlocking { conteneur.bibliotheque.annotations(nouvelle).first() }.size)
+    }
+
+    @Test
+    fun `reprise - un trait ecrit pendant que le bandeau est affiche n'empeche pas de reprendre`() {
+        // En répétition : on note d'abord une respiration, puis on touche « Reprendre » (constat AND-CF-1).
+        val nouvelle = uuid("partie:radetzky:clarinette-1:v2")
+        val ancienne = conteneur.depot.ligne(RADETZKY_CLARINETTE)!!
+        conteneur.depot.ecrire(ancienne.copy(uuid = nouvelle, donnees = kotlinx.serialization.json.JsonObject(ancienne.donnees + ("remplacee_par" to kotlinx.serialization.json.JsonNull))))
+        conteneur.depot.ecrire(ancienne.copy(donnees = kotlinx.serialization.json.JsonObject(ancienne.donnees + ("remplacee_par" to kotlinx.serialization.json.JsonPrimitive(nouvelle)))))
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides conteneur) {
+                ThemePartitions { PropositionReprise(nouvelle) }
+            }
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("reprendre").fetchSemanticsNodes().isNotEmpty() }
+        val p = EssaiAnnotations.page(nouvelle, "partie-essai.pdf", 0, Taille(800.0, 1200.0))
+        val a = p.versEcran(Point(0.2, 0.6))
+        val b = p.versEcran(Point(0.4, 0.61))
+        val trait = runBlocking { service.tracer(p, EssaiAnnotations.trait(a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat()), OutilEncre.STYLO) }
+        compose.waitForIdle()
+        compose.onNodeWithTag("reprendre").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("4 annotations reprises.", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        val miennes = runBlocking { conteneur.bibliotheque.annotations(nouvelle).first() }.filter { it.utilisateur == DonneesEssai.CAMILLE }
+        assertEquals("les 4 copies et le trait", 5, miennes.size)
+        assertTrue(miennes.any { it.uuid == trait })
     }
 
     /** La barre seule, l'outil déjà choisi (comme à l'ouverture de « Annoter »). */

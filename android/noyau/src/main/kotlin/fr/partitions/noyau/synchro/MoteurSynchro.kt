@@ -91,6 +91,9 @@ class MoteurSynchro(
 
         /** Refus d'une panne passagère du NAS : le changement est gardé et renvoyé (contrats/erreurs.json). */
         const val ERREUR_SERVEUR = "erreur_serveur"
+
+        /** Refus d'un objet dont la partie ou l'œuvre n'est plus sur le NAS (contrats/erreurs.json). */
+        const val PARENT_EFFACE = "parent_efface"
     }
 
     private class Interrompue : Exception()
@@ -246,10 +249,20 @@ class MoteurSynchro(
 
     private fun taille(changement: Changement) = JsonApi.encodeToString(Changement.serializer(), changement).toByteArray().size
 
-    /** Envoie toute la file, par lots (au plus 200 changements et environ 900 Ko par requête). */
+    /**
+     * Envoie toute la file, par lots (au plus 200 changements et environ 900 Ko par requête). Les lignes qui
+     * repartent avec la date que le NAS leur avait donnée (réconciliation) sont dans des lots à part : elles
+     * partent sans `horloge_envoi` ([envoyerLot]).
+     */
     private fun envoyerFile(): List<ResultatChangement> {
         val resultats = ArrayList<ResultatChangement>()
-        val file = file().filter { !enSuspens(it) }
+        val (duNas, deLaTablette) = file().filter { !enSuspens(it) }.partition { it.dateDuNas }
+        envoyerParLots(deLaTablette, resultats)
+        envoyerParLots(duNas, resultats)
+        return resultats
+    }
+
+    private fun envoyerParLots(file: List<LigneLocale>, resultats: MutableList<ResultatChangement>) {
         var lot = ArrayList<LigneLocale>()
         var octets = 0
         for (ligne in file) {
@@ -263,7 +276,6 @@ class MoteurSynchro(
             octets += t
         }
         if (lot.isNotEmpty()) envoyerLot(lot, resultats)
-        return resultats
     }
 
     private fun preparerSansEcrire(ligne: LigneLocale): Changement {
@@ -278,7 +290,11 @@ class MoteurSynchro(
         }
         if (prepares.isEmpty()) return
         val envois = prepares.associate { (ligne, changement) -> ligne.uuid to Triple(ligne.versionLocale, ligne.donneesBase, changement) }
-        val requete = RequeteEnvoi(OutilsJson.texteDate(horloges.maintenant()), prepares.map { it.second })
+        // Une date donnée par le NAS (réconciliation) part sans `horloge_envoi` : il la prend telle quelle (§6.4.4),
+        // sans la décaler comme une heure de la tablette. Une ligne que la personne vient de modifier entre-temps
+        // garde son `age_ms`, qui se passe d'horloge.
+        val horloge = if (prepares.any { it.first.dateDuNas }) null else OutilsJson.texteDate(horloges.maintenant())
+        val requete = RequeteEnvoi(horloge, prepares.map { it.second })
         val reponse = try {
             api.envoyer(requete)
         } catch (e: ErreurApi) {
@@ -341,7 +357,7 @@ class MoteurSynchro(
                 depot.retirer(ligne.uuid)
                 return
             }
-            ligne.copy(donnees = objet.donnees, supprime = false, versionEnvoyee = versionEnvoyee)
+            ligne.copy(donnees = objet.donnees, supprime = false, versionEnvoyee = versionEnvoyee).dateeParLeNas(objet)
         } else {
             ligne.copy(donnees = rebaser(ligne, objet.donnees, baseEnvoyee, changement), versionEnvoyee = versionEnvoyee)
         }
@@ -393,6 +409,10 @@ class MoteurSynchro(
     // Tirage (§6.2, §6.3, §12.3 règles 5, 7 et 8)
     // ------------------------------------------------------------------------------------------
 
+    /** La ligne porte la version `objet` du NAS : elle en prend la date (§12.3 règle 3 ; [LigneLocale.dateDuNas]). */
+    private fun LigneLocale.dateeParLeNas(objet: ObjetSynchro): LigneLocale =
+        if (objet.modifieLeContenu == null) this else copy(modifieLe = objet.modifieLeContenu, ecouleMs = null, boot = null)
+
     /** Une ligne tirée (§12.3 règle 5). */
     private fun prendre(objet: ObjetSynchro, forcer: Boolean = false) {
         if (objet.type !in TypesObjet.TOUS) return // type inconnu : sauté (§6.7)
@@ -409,7 +429,7 @@ class MoteurSynchro(
             LigneLocale(
                 type = objet.type, uuid = objet.uuid, donnees = objet.donnees,
                 revisionBase = objet.revision, donneesBase = objet.donnees, auteur = auteur,
-            ),
+            ).dateeParLeNas(objet),
         )
     }
 
@@ -424,10 +444,12 @@ class MoteurSynchro(
      * - b ≤ M : la version de la tablette est dans la sauvegarde (le NAS a elle ou une suite) : prise ;
      * - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée en b
      *   comme modification, base = la version reçue, appliqué sans conflit ;
-     * - sinon, si c'est la dernière version que CETTE tablette a fait accepter : renvoi avec une base de
-     *   révision inconnue, daté de sa vraie modification : le NAS tranche champ par champ par la date,
-     *   trace le conflit et garde la version perdante (copie « (version de …) » pour une setlist) ;
-     * - sinon (version tirée d'un autre appareil, sans date sûre) : celle du NAS est prise.
+     * - sinon, si c'est la dernière version que CETTE tablette a fait accepter, ou une version reçue du NAS
+     *   plus récente que celle qu'il a maintenant ([plusRecente] : une autre tablette vient de lui rendre une
+     *   copie périmée) : renvoi avec une base de révision inconnue, daté de sa vraie modification : le NAS
+     *   tranche champ par champ par la date, trace le conflit et garde la version perdante (copie
+     *   « (version de …) » pour une setlist) ;
+     * - sinon (version tirée d'un autre appareil, plus ancienne ou sans date) : celle du NAS est prise.
      *
      * Une ligne en attente garde sa base si le NAS l'a encore, ou si b ≤ M ; sinon sa base devient la
      * version reçue (r ≤ M) ou une base de révision inconnue. Rien n'est écrasé ni défait en silence.
@@ -457,9 +479,21 @@ class MoteurSynchro(
             memeContenu(ligne.type, ligne.donnees, objet.donnees) || !perdue -> prendre(objet, forcer = true)
             // La version acquittée (donneesBase), pas un changement refusé depuis, qui reste dans les rejets.
             objet.revision <= m -> depot.ecrire(rejouer(ligne.copy(donnees = ligne.donneesBase ?: ligne.donnees), objet.revision, objet.donnees))
-            propre -> depot.ecrire(rejouer(ligne, revisionBase = REVISION_INCONNUE, donneesBase = ligne.donnees))
+            propre || plusRecente(ligne, objet) ->
+                depot.ecrire(rejouer(ligne, revisionBase = REVISION_INCONNUE, donneesBase = ligne.donnees))
             else -> prendre(objet, forcer = true)
         }
+    }
+
+    /**
+     * La version de la ligne, datée par le NAS, est-elle plus récente que celle qu'il envoie ? Les deux dates
+     * viennent de son horloge, celle de la tablette ne compte pas. Un objet reçu sans date est une copie rendue
+     * par une tablette qui n'en connaissait pas la date (§6.4.1) : elle ne passe jamais pour plus récente.
+     */
+    private fun plusRecente(ligne: LigneLocale, objet: ObjetSynchro): Boolean {
+        val locale = (if (ligne.dateDuNas) OutilsJson.lireDate(ligne.modifieLe) else null) ?: return false
+        val recue = OutilsJson.lireDate(objet.modifieLeContenu) ?: return true
+        return locale.isAfter(recue)
     }
 
     /**
@@ -613,17 +647,19 @@ class MoteurSynchro(
     /**
      * Restitution (§6.4.1 exception, §6.5, §12.3 règle 8 c) : les lignes d'un autre compte que le NAS restauré
      * n'a plus (et qu'aucun rejet ne retient) repartent comme créations entières, nouvel id_changement, dans
-     * des envois à part marqués « restitution ». Le NAS les accepte pour leur auteur si leur uuid lui est
-     * inconnu, et le trace. Réponse : version du NAS (acceptée, ou déjà connue de lui, même effacée) prise ;
+     * des envois à part marqués « restitution », datées de la date que le NAS leur avait donnée : une vieille
+     * copie ne doit pas passer devant la correction que l'auteur a sur sa tablette. Un rejet « parent_efface »
+     * ne retient pas la ligne : le parent est peut-être revenu avec une autre sauvegarde. Le NAS les accepte
+     * pour leur auteur si leur uuid lui est inconnu, et le trace. Réponse : version du NAS (acceptée, ou déjà connue de lui, même effacée) prise ;
      * refus sans version (parent effacé…) gardé dans les rejets, la ligne restant sur la tablette ; panne
      * passagère : la ligne reste, et la fonction renvoie vrai pour refaire la réconciliation.
      */
     private fun restituer(resultats: MutableList<ResultatChangement>): Boolean {
         val vus = depot.vus()
-        val retenues = depot.rejets().map { it.uuid }.toSet()
+        val retenues = depot.rejets().filter { it.erreur != PARENT_EFFACE }.map { it.uuid }.toSet()
         val changements = depot.lignes()
             .filter { it.type in TypesObjet.RESTITUABLES && !ecrivable(it) && it.uuid !in vus && !it.supprime && !it.enAttente && it.uuid !in retenues }
-            .map { Changement(it.type, it.uuid, nouvelId(), false, null, null, null, it.donnees, null) }
+            .map { Changement(it.type, it.uuid, nouvelId(), false, null, if (it.dateDuNas) it.modifieLe else null, null, it.donnees, null) }
         var aRefaire = false
         var lot = ArrayList<Changement>()
         var octets = 0
@@ -644,7 +680,7 @@ class MoteurSynchro(
     private fun envoyerRestitution(lot: List<Changement>, resultats: MutableList<ResultatChangement>): Boolean {
         if (modeScene()) throw Interrompue()
         val reponse = try {
-            api.envoyer(RequeteEnvoi(OutilsJson.texteDate(horloges.maintenant()), lot, restitution = true))
+            api.envoyer(RequeteEnvoi(null, lot, restitution = true)) // dates du NAS : prises telles quelles (§6.4.4)
         } catch (e: ErreurApi) {
             if (!e.tropGros) throw e
             if (lot.size > 1) { // 413 : on coupe le lot en deux (§6.4.2)
@@ -670,6 +706,8 @@ class MoteurSynchro(
                         )
                     }
                     objet != null -> prendre(objet, forcer = true)
+                    // Déjà refusé pour la même raison à une réconciliation précédente : pas de second rejet.
+                    resultat.statut == Statuts.REFUSE && depot.rejets().any { it.uuid == resultat.uuid && it.erreur == resultat.erreur } -> Unit
                     resultat.statut == Statuts.REFUSE -> depot.ajouterRejet(
                         Rejet(
                             uuid = resultat.uuid, type = ligne.type, idChangement = resultat.idChangement, erreur = resultat.erreur,

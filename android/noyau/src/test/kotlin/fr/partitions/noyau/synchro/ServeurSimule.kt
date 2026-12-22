@@ -428,10 +428,13 @@ class ServeurSimule(var maintenant: Instant) {
         }
         val o = Objet(type, uuid, donnees = d, dernierChangement = id)
         rangerSiParentALaCorbeille(o)
-        sauver(o, date(ch, ctx))
-        if (type == "setlist") historique.add(Trace("creer", uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
         val proprietaire = spec.proprietaire?.let { texte(donnees[it]) }
-        if (restituee && proprietaire != null && proprietaire != ctx.profil) {
+        val rendue = restituee && proprietaire != null && proprietaire != ctx.profil
+        // Copie rendue sans date : gardée sans date, elle ne gagne jamais contre son auteur (echanges._creer).
+        val datee = texte(ch["modifie_le"]) != null || (ch["age_ms"] as? JsonPrimitive)?.longOrNull != null
+        sauver(o, if (rendue && !datee) null else date(ch, ctx))
+        if (type == "setlist") historique.add(Trace("creer", uuid, "{\"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil))
+        if (rendue) {
             // echanges._tracer_restitution : une ligne « creer » par objet rendu pour un autre compte.
             historique.add(
                 Trace("creer", uuid, "{\"restitution\": true, \"restituee_par\": \"${ctx.appareil}\", \"proprietaire\": \"$proprietaire\", \"id_changement\": \"$id\"}", ctx.appareil, ctx.via, ctx.profil),

@@ -621,4 +621,102 @@ class MoteurSynchroTest {
         mr.synchroniser()
         assertTrue("un rejet attend une action humaine : rien ne repart", nas.envois.none { it.restitution })
     }
+
+    @Test
+    fun `restitution refusee parent efface, une autre sauvegarde ramene le parent et la ligne est rendue`() {
+        // La mauvaise sauvegarde d'abord (la partie n'y est pas), puis la bonne : l'annotation de V doit revenir.
+        val depot = depot()
+        val nas = FauxNas()
+        avantRestauration(depot, nas)
+        var sansLaPartie = true
+        val bavard = object : ApiSynchro by nas {
+            override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
+                if (requete.restitution && sansLaPartie) nas.refus = "parent_efface"
+                return nas.envoyer(requete)
+            }
+        }
+        val m = moteur(depot, bavard)
+        m.synchroniser()
+        nas.serveur = nas.serveur.copy(epoque = "e3") // encore une mauvaise sauvegarde
+        m.synchroniser()
+        assertEquals("renvoyée une fois par restauration", 2, nas.envois.count { it.restitution })
+        assertEquals("le même refus n'est pas noté deux fois", listOf("a-v"), depot.rejets().map { it.uuid })
+        sansLaPartie = false
+        nas.serveur = nas.serveur.copy(epoque = "e4") // la bonne : la partie est revenue
+        nas.envois.clear()
+        val bilan = m.synchroniser()
+        assertEquals("a-v", nas.envois.single { it.restitution }.changements.single().uuid)
+        assertEquals(Statuts.APPLIQUE, bilan.resultats.last { it.uuid == "a-v" }.statut)
+        assertEquals("acquittée", nas.revision, depot.ligne("a-v")!!.revisionBase)
+        assertEquals("e4", depot.etat().epoque)
+    }
+
+    // --- Dates données par le NAS (§6.4.4, §12.3 règles 3 et 8 b) ---
+
+    private fun annotationDatee(revision: Long, auteur: String, texte: String, date: String?) =
+        ObjetSynchro(TypesObjet.ANNOTATION, "a1", revision, modifieLeContenu = date, donnees = annotationDe(auteur, texte))
+
+    /** La tablette a tiré `a1` (révision 6, datée) ; puis le NAS est restauré (M = 3) et envoie `ensuite`. */
+    private fun tireePuisRestauration(depot: Depot, nas: FauxNas, auteur: String, ensuite: List<ObjetSynchro>): MoteurSynchro {
+        nas.objets = listOf(annotationDatee(6, auteur, "rit. molto", "2026-12-21T09:00:00Z"))
+        nas.revision = 6
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.restauration = 3
+        nas.objets = ensuite
+        nas.revision = 8
+        return m
+    }
+
+    @Test
+    fun `restitution datee de la date du NAS, sans horloge de la tablette`() {
+        val depot = depot()
+        val nas = FauxNas()
+        tireePuisRestauration(depot, nas, auteur = "V", ensuite = emptyList()).synchroniser()
+        val envoi = nas.envois.single()
+        assertTrue(envoi.restitution)
+        assertNull("date prise telle quelle par le NAS", envoi.horlogeEnvoi)
+        assertEquals("2026-12-21T09:00:00Z", envoi.changements.single().modifieLe)
+        assertNull(envoi.changements.single().ageMs)
+    }
+
+    @Test
+    fun `reconciliation, une version recue plus recente que la copie perimee rendue par une autre tablette repart`() {
+        // U a corrigé sur l'iPad, sa tablette l'a tiré ; la tablette de V vient de rendre l'ancienne version.
+        for (date in listOf("2026-12-21T08:00:00Z", null)) { // null : rendue par une tablette qui n'avait pas la date
+            val depot = depot()
+            val nas = FauxNas()
+            tireePuisRestauration(depot, nas, auteur = "U", ensuite = listOf(annotationDatee(8, "U", "rit.", date))).synchroniser()
+            val envoi = nas.envois.single()
+            val renvoi = envoi.changements.single()
+            assertFalse(envoi.restitution)
+            assertNull("date du NAS, sans horloge : pas de décalage", envoi.horlogeEnvoi)
+            assertEquals("2026-12-21T09:00:00Z", renvoi.modifieLe)
+            assertNull(renvoi.ageMs)
+            assertEquals(MoteurSynchro.REVISION_INCONNUE, renvoi.baseRevision)
+            assertEquals(annotationDe("U", "rit. molto"), renvoi.donnees)
+        }
+    }
+
+    @Test
+    fun `reconciliation, une version recue plus ancienne que celle du NAS ne repart pas`() {
+        val depot = depot()
+        val nas = FauxNas()
+        tireePuisRestauration(depot, nas, auteur = "U", ensuite = listOf(annotationDatee(8, "U", "accel.", "2026-12-21T09:30:00Z"))).synchroniser()
+        assertTrue(nas.envois.isEmpty())
+        assertEquals(annotationDe("U", "accel."), depot.ligne("a1")!!.donnees)
+    }
+
+    @Test
+    fun `une modification de la tablette et une version datee par le NAS partent dans deux requetes`() {
+        val depot = depot()
+        val nas = FauxNas()
+        val m = tireePuisRestauration(depot, nas, auteur = "U", ensuite = listOf(annotationDatee(8, "U", "rit.", "2026-12-21T08:00:00Z")))
+        m.creer(TypesObjet.ANNOTATION, "a2", annotationDe("U", "f"))
+        m.synchroniser()
+        assertEquals(listOf(listOf("a2"), listOf("a1")), nas.envois.map { e -> e.changements.map { it.uuid } })
+        assertEquals(listOf("2026-12-21T10:00:00Z", null), nas.envois.map { it.horlogeEnvoi })
+        assertEquals("datée par la tablette", 0L, nas.envois.first().changements.single().ageMs)
+    }
 }
