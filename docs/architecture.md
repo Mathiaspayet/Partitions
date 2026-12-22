@@ -3096,19 +3096,26 @@ des contrats font foi pour les cas limites résumés ici).
   variante debug ; les musiciens installent la variante release, compactée par R8
   (`isMinifyEnabled`, `isShrinkResources`). Une classe, un constructeur ou une ressource retirés à tort ne
   se verraient que chez eux. Ce job construit donc l'APK publié avec `-PessaiAppliPubliee` et une clé
-  jetable (§12.1), puis `ci/essai_appli_publiee.py` (bibliothèque standard seulement) l'installe sur le
-  même émulateur que « android-appareil » et le parcourt comme un musicien, contre le vrai serveur
+  jetable (§12.1), le relit (`ci/controler_apk.py`, plus bas), puis `ci/essai_appli_publiee.py`
+  (bibliothèque standard seulement) l'installe sur le même émulateur que « android-appareil » (avec en plus
+  une caméra frontale simulée) et le parcourt comme un musicien, contre le vrai serveur
   (`ci/serveur_de_test.sh`, données de démonstration, vu en `http://10.0.2.2:<port>`) : premier lancement,
   liaison par le lien `partitions://appairer`, pédale apprise puis pages tournées par de vraies touches,
   première synchro, page rendue (assez de papier et d'encre dans la capture), annotation reçue dans la
-  base du serveur, setlist, réglages, appareil photo et lecteur de QR codes, aide, arrière-plan, puis
-  arrêt forcé et relance NAS éteint. Il voit l'écran par `uiautomator dump` et agit par `input`.
-  - Chaque attente est une condition avec un délai, jamais une pause ; un toucher resté sans effet
-    pendant 8 s est refait. Après chaque étape : le processus vit, et logcat ne contient ni plantage, ni ANR, ni
-    exception de compactage venue de l'appli (`ClassNotFoundException`, `NoSuchMethodError`,
+  base du serveur, setlist, réglages, appareil photo et lecteur de QR codes, aide, arrière-plan, arrêt
+  forcé et relance NAS éteint, puis geste de la tête (caméra frontale et recherche de visages). Il voit
+  l'écran par `uiautomator dump` et agit par `input`.
+  - Chaque attente est une condition avec un délai ; un toucher resté sans effet pendant 8 s est refait, où
+    que soit alors le bouton ; la fenêtre d'erreur d'une autre appli de l'émulateur (« System UI isn't
+    responding ») est écartée ; un adb qui ne répond pas n'est pas pris pour une appli arrêtée. Après
+    chaque étape : le processus vit, et logcat ne contient ni plantage, ni ANR, ni exception de compactage venue de l'appli (`ClassNotFoundException`, `NoSuchMethodError`,
     `SerializationException`…, y compris sous le nom que R8 lui a donné, lu dans `mapping.txt`). Seules
     sont tolérées, et affichées, les classes d'Android absentes de l'appareil (liste fermée). Les erreurs
-    que l'appli note dans son propre journal sont lues dans la base du serveur.
+    que l'appli note dans son propre journal sont lues dans la base du serveur, une fois finie la synchro du
+    retour au premier plan (elle envoie le journal en dernier, puis demande `/api/v1/application`).
+  - Ce que l'appli remplace en silence quand ça ne démarre pas (encre du stylet, lecteur de QR codes,
+    recherche de visages) est vérifié par les chargements de bibliothèques natives qu'Android note dans
+    logcat (« nativeloader »). Un appareil photo absent de l'émulateur donne un avertissement, pas un échec.
   - Tout diagnostic est dans le journal du job, sans rien à télécharger : étape, textes à l'écran, aperçu
     de la page en caractères, trace avec les noms d'origine (`retrace` du SDK), fin de logcat et du
     journal du serveur.
@@ -3116,7 +3123,8 @@ des contrats font foi pour les cas limites résumés ici).
     synchronisées) et un APK débogable.
   - Le script est éprouvé sans émulateur par `serveur/exploitation/tests/test_essai_appli_publiee.py`,
     avec un faux adb (`ci/faux_adb.py`) et le vrai serveur : parcours réussi malgré des lectures d'écran
-    et des touchers perdus, plantage, écran inattendu, page blanche, appareil photo muet… **Un texte
+    et des touchers perdus, plantage (même à la dernière étape), écran inattendu, page blanche, appareil
+    photo muet… Une commande adb nouvelle dans le script s'ajoute aussi au faux adb. **Un texte
     d'écran changé dans l'appli** : ces tests vérifient que chaque texte cherché existe encore
     (ressources, ou liste `TEXTES_DU_CODE` du script).
 - Avant chacun des deux émulateurs, `ci/faire_de_la_place.sh` retire de la machine jetable de GitHub des
@@ -3158,9 +3166,10 @@ des contrats font foi pour les cas limites résumés ici).
   même `BaseLecteur_Impl`, la base de WorkManager et `TravailSynchro` (WorkManager garde ce nom dans sa base
   d'une version à l'autre : ne jamais la renommer) ; chaque classe `@Serializable` garde son sérialiseur ; aide, symboles, police et
   `erreurs.json` sont ceux du dépôt ; les bibliothèques natives sont là pour les deux processeurs. Sur
-  `main`, c'est l'APK livré ; ailleurs, un APK construit pour ce contrôle, sans la clé de publication et
-  jamais livré. Avec AGP 9, une règle `-keep class X` seule ne garde **pas** le constructeur : écrire
-  `{ <init>(); }` (ML Kit avait perdu les siens : QR code et geste de la tête auraient fait tomber l'appli).
+  `main`, c'est l'APK livré (job « android ») ; sur toutes les branches, c'est aussi l'APK que
+  « appli-publiee » va lancer, jamais livré. Avec AGP 9, une règle `-keep class X` seule ne garde **pas** le
+  constructeur : écrire `{ <init>(); }` (ML Kit avait perdu les siens : QR code et geste de la tête auraient
+  fait tomber l'appli).
   Ce contrôle ne remplace pas un lancement : il ne voit que ce qui est dans ses listes. Testé par
   `serveur/exploitation/tests/test_controler_apk.py`, sur de vraies sorties de R8 (`ci/exemples-apk/`).
 - CI : JDK 21 (`actions/setup-java`), `gradle/actions/setup-gradle`.

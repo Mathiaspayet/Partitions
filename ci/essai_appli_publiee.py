@@ -6,7 +6,7 @@ Tous les autres essais de l'appli portent sur la variante debug, que R8 ne touch
 constructeur ou une ressource retirés à tort par le compactage ne feraient donc planter que l'appli des
 musiciens. Ici, on installe l'APK tel qu'il est publié et on le parcourt comme un musicien : premier
 lancement, liaison au NAS, pédale, première synchronisation, lecture, annotation, setlist, réglages,
-aide, appareil photo, arrière-plan, puis relance sans réseau.
+aide, appareil photo, arrière-plan, relance sans réseau, puis geste de la tête.
 
 Utilisation (un émulateur étant démarré, `adb` dans le PATH ou dans $ANDROID_HOME) :
   python ci/essai_appli_publiee.py --apk app-release.apk --mapping mapping.txt
@@ -17,7 +17,9 @@ la bibliothèque standard.
 - Les écrans sont lus par `uiautomator dump` (textes et descriptions), touchés par `input`. Les textes
   cherchés viennent des ressources de l'appli (res/values/textes_*.xml) : changer un texte ne casse pas
   l'essai.
-- Chaque attente porte sur une condition, avec un délai ; l'arrêt de l'appli est vu tout de suite.
+- Chaque attente porte sur une condition, avec un délai ; l'arrêt de l'appli est vu tout de suite. Ce
+  qu'un émulateur lent fait de travers (toucher perdu, écran illisible, fenêtre d'erreur d'une autre
+  appli) est rattrapé, et dit dans le journal.
 - Après chaque étape : le processus vit, et logcat ne contient ni plantage, ni blocage, ni classe,
   méthode ou sérialiseur introuvable.
 - En cas d'échec, tout est écrit dans le journal du job (rien à télécharger) : l'étape, les textes à
@@ -77,6 +79,7 @@ TEXTES_DU_CODE = {
     "Ces pages se lisent sans réseau": KOTLIN + "aide/EcranAide.kt",
     "Utiliser une pédale tourne-page": "aide/pedale.md",
     "Une pédale Bluetooth": "aide/pedale.md",
+    "Chargement…": KOTLIN + "ui/composants/Etats.kt",
     "Pendant la lecture": "aide/pedale.md",
 }
 
@@ -100,10 +103,12 @@ EXCEPTIONS_RENOMMEES = re.compile(
 # jamais une classe de l'APK. Chaque ligne tolérée est quand même écrite dans le journal.
 TOLEREES = re.compile(
     r"(?:ClassNotFoundException|NoClassDefFoundError|NoSuch(?:Method|Field)(?:Exception|Error)): "
-    r"(?:Failed resolution of: L|Didn't find class \"|No (?:virtual|static|interface) method \S+ in class L)?"
-    r"(?:android[./]|com[./]android[./]|androidx[./]window[./](?:extensions|sidecar)[./])"
+    r"(?:Failed resolution of: L|Didn't find class \"|No (?:\w+ )?(?:method|field) \S+(?: of type \S+)? in class L)?"
+    r"(?:android[./]|com[./]android[./]|androidx[./]window[./](?:extensions|sidecar)[./]|(?:javax?|sun|libcore|dalvik)[./])"
 )
 LIGNE_LOGCAT = re.compile(r"^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+(\d+)\s+(\d+)\s+([VDIWEF])\s+(.*?)\s*: ?(.*)$")
+# « Load /data/app/…/base.apk!/lib/x86_64/libink.so using ns clns-4 from class loader (caller=…): ok »
+CHARGEMENT = re.compile(r"\bnativeloader\s*: Load (\S+\.so) using .*?: (.*)$")
 DEPART_PROCESSUS = re.compile(rf"Start proc (\d+):{re.escape(PAQUET)}/")
 
 
@@ -216,6 +221,9 @@ class Noeud:
         self.defilable = element.get("scrollable") == "true"
         # Un bouton grisé l'est sur l'élément qui se touche ; son texte, en dessous, reste « actif ».
         self.actif = element.get("enabled", "true") == "true" and (parent is None or parent.actif)
+        # De même, c'est la ligne entière d'un interrupteur qui est cochée, pas son texte.
+        self.coche = element.get("checked") == "true" or (parent is not None and parent.coche)
+        self.identifiant = element.get("resource-id", "")
         nombres = [int(n) for n in re.findall(r"-?\d+", element.get("bounds", ""))]
         self.gauche, self.haut, self.droite, self.bas = nombres if len(nombres) == 4 else (0, 0, 0, 0)
 
@@ -557,6 +565,13 @@ class Serveur:
         requete = "SELECT quand, message FROM synchro_journalappareil WHERE niveau = 'erreur' ORDER BY id"
         return [f"{quand} {message}" for quand, message in self.lire(requete)]
 
+    def synchros_terminees(self) -> int:
+        """
+        Combien de synchronisations l'appli a menées au bout. Chacune se termine par l'envoi de son journal,
+        puis par cette question : « y a-t-il une version plus récente de l'appli ? ».
+        """
+        return self.journal.read_text("utf-8", "replace").count('"GET /api/v1/application HTTP')
+
     def erreurs_du_serveur(self) -> list[str]:
         lignes = self.journal.read_text("utf-8", "replace").splitlines()
         return [ligne for ligne in lignes if re.search(r'" 5\d\d \d+$|^Traceback', ligne)]
@@ -620,8 +635,16 @@ class Appli:
             )
 
     def pid_courant(self) -> int | None:
-        nombres = self.adb.coquille(f"pidof {PAQUET}").split()
-        pid = int(nombres[0]) if nombres and nombres[0].isdigit() else None
+        # « fin » : la commande est allée au bout. Un émulateur trop chargé pour répondre n'est pas une
+        # appli arrêtée.
+        for _ in range(3):
+            nombres = self.adb.coquille(f"pidof {PAQUET}; echo fin").split()
+            if nombres and nombres[-1] == "fin":
+                break
+            time.sleep(1)
+        else:
+            raise Echec("l'émulateur ne répond plus : impossible de savoir si l'appli tourne encore")
+        pid = int(nombres[0]) if nombres[0].isdigit() else None
         if pid is not None:
             self.journal.pids.add(pid)
         return pid
@@ -659,13 +682,26 @@ class Appli:
                 illisibles += 1
             elif resultat := condition(ecran):
                 return resultat
-            self.verifier()
+            self.verifier()  # d'abord : si c'est l'appli qui est bloquée, l'essai échoue ici
+            if ecran is not None:
+                self.ecarter_fenetre_d_erreur(ecran)
             if time.monotonic() > limite:
                 if self.fin <= time.monotonic():
                     raise Echec(f"l'essai dépasse sa durée maximale en attendant {quoi}")
                 precision = f" (écran illisible {illisibles} fois)" if illisibles else ""
                 raise Echec(f"{quoi} n'est pas apparu en {delai:.0f} s{precision}")
             time.sleep(0.2)
+
+    def ecarter_fenetre_d_erreur(self, ecran: Ecran) -> None:
+        """
+        « System UI isn't responding » : au démarrage, un émulateur lent peut l'afficher par-dessus tout,
+        pour une autre appli que la nôtre. On touche « Wait » (ou « Close app »), comme une personne.
+        """
+        boutons = {n.identifiant: n for n in ecran.noeuds if n.identifiant.startswith("android:id/aerr_") and n.surface > 0}
+        bouton = boutons.get("android:id/aerr_wait") or boutons.get("android:id/aerr_close")
+        if bouton is not None:
+            dire(f"    (fenêtre d'erreur d'Android écartée : {' / '.join(ecran.textes()[:4])})")
+            self.toucher(*bouton.centre)
 
     def attendre_vrai(self, quoi: str, condition, delai: float = 30):
         """Comme `attendre`, pour une condition qui ne lit pas les textes de l'écran."""
@@ -714,9 +750,10 @@ class Appli:
 
     def toucher_texte(self, texte: str, puis, quoi: str, delai: float = 30):
         """
-        Touche `texte`, puis attend `puis(ecran)`. Si, plusieurs secondes après, le texte est toujours à la
-        même place, le touche de nouveau : sur un émulateur lent, un toucher donné pendant que l'écran se
-        dessine peut se perdre, et un musicien toucherait aussi une seconde fois.
+        Touche `texte`, puis attend `puis(ecran)`. Si, plusieurs secondes après, le texte est toujours là,
+        le touche de nouveau, où qu'il soit : sur un émulateur lent, un toucher donné pendant que l'écran se
+        dessine peut se perdre, ou tomber à côté si l'écran a bougé entre sa lecture et le toucher (un
+        bandeau qui arrive pendant la synchronisation). Un musicien toucherait aussi une seconde fois.
         """
         noeud = self.voir(texte)
         if not noeud.actif:
@@ -728,8 +765,8 @@ class Appli:
             if resultat := puis(ecran):
                 return resultat
             encore = ecran.trouver(texte)
-            if encore and encore.actif and encore.centre == noeud.centre and time.monotonic() - etat["dernier"] > 8:
-                dire(f"    (« {texte} » touché une seconde fois : l'écran n'avait pas changé)")
+            if encore and encore.actif and time.monotonic() - etat["dernier"] > min(8, delai * self.delais / 3):
+                dire(f"    (« {texte} » touché une seconde fois : le premier toucher n'a rien donné)")
                 self.toucher(*encore.centre)
                 etat["dernier"] = time.monotonic()
             return None
@@ -770,10 +807,12 @@ class Parcours:
         ("Setlist", "jouer_setlist"),
         ("Réglages", "reglages"),
         ("Lecture d'un QR code (appareil photo)", "scanner"),
+        ("Encre du stylet (Jetpack Ink)", "verifier_encre"),
         ("Aide", "aide"),
         ("Arrière-plan et retour", "arriere_plan"),
         ("Rien d'anormal noté par l'appli ni par le NAS", "bilan_du_nas"),
         ("Arrêt forcé puis relance, NAS éteint", "relancer_sans_nas"),
+        ("Geste de la tête (caméra frontale)", "geste_de_la_tete"),
     )
 
     def suivre(self) -> None:
@@ -791,12 +830,18 @@ class Parcours:
 
     def installer(self) -> None:
         a = self.adb
-        if a.coquille("getprop ro.boot.qemu; getprop ro.kernel.qemu").split().count("1") == 0:
+        # Selon la version d'Android, l'émulateur se reconnaît à l'une ou l'autre de ces propriétés.
+        proprietes = a.coquille("getprop ro.boot.qemu; getprop ro.kernel.qemu; getprop ro.hardware").split()
+        if not {"1", "ranchu", "goldfish"} & set(proprietes):
             raise Echec("ce n'est pas un émulateur : l'essai refuse d'installer l'appli (il l'effacerait d'abord)")
         # Rien ne doit couvrir l'appli : ni « Affichage en plein écran » d'Android, ni les fenêtres
         # d'erreur des autres applis de l'émulateur (celles de l'appli se voient dans logcat).
         a.coquille("settings put secure immersive_mode_confirmations confirmed; settings put global hide_error_dialogs 1")
+        # L'écran ne doit pas s'éteindre pendant une longue attente (une minute, par défaut).
+        a.coquille("settings put system screen_off_timeout 1800000; svc power stayon true")
         self.regler_ecran()
+        memoire = a.coquille("getprop dalvik.vm.heapgrowthlimit; getprop dalvik.vm.heapsize; grep MemTotal /proc/meminfo")
+        dire(f"    mémoire : {' / '.join(memoire.split()) or 'inconnue'}")  # utile si l'appli en manque
         a.coquille("input keyevent 224; wm dismiss-keyguard")
         if PAQUET in a.coquille(f"pm list packages {PAQUET}"):
             a.lancer("uninstall", PAQUET, delai=60)
@@ -882,10 +927,17 @@ class Parcours:
         self.montrer_oeuvre()
 
     def montrer_oeuvre(self) -> None:
-        """La rubrique « Toutes les œuvres », jusqu'à la ligne de l'œuvre."""
-        appli = self.appli
-        appli.toucher(*appli.voir(self.t("bibliotheque_rubrique_toutes")).centre)
-        appli.voir(OEUVRE, delai=60)
+        """La rubrique « Toutes les œuvres », jusqu'à la ligne de l'œuvre (en faisant défiler la liste)."""
+        appli, rubrique = self.appli, self.t("bibliotheque_rubrique_toutes")
+        appli.toucher(*appli.voir(rubrique).centre)
+        try:
+            appli.voir(OEUVRE)
+        except Plantage:
+            raise
+        except Echec:
+            dire(f"    (« {rubrique} » touché une seconde fois : « {OEUVRE} » n'est pas dans la liste)")
+            appli.toucher(*appli.voir(rubrique).centre)
+            appli.voir(OEUVRE, delai=60)
 
     def ouvrir_lecteur(self, texte: str) -> None:
         """
@@ -1007,8 +1059,11 @@ class Parcours:
         """Le geste « retour », jusqu'à la bibliothèque (cinq fois au plus)."""
         # « Toutes les œuvres » n'existe que là ; « Bibliothèque » pourrait être cité ailleurs.
         ici = montre(self.t("bibliotheque_rubrique_toutes"))
+        # Pendant « Chargement… », la bibliothèque n'a pas encore ses rubriques : un « retour » de trop
+        # ferait sortir de l'appli.
+        charge = montre("Chargement…")
         for _ in range(5):
-            ecran = self.appli.attendre("un écran de l'appli", lambda e: e if PAQUET in e.paquets() else None)
+            ecran = self.appli.attendre("un écran de l'appli", lambda e: e if PAQUET in e.paquets() and not charge(e) else None)
             if ici(ecran):
                 return
             self.appli.touche(TOUCHE_RETOUR)
@@ -1039,9 +1094,19 @@ class Parcours:
         appli.toucher_texte(t("appairage_scanner"), montre(fermer), "l'aperçu de l'appareil photo")
         # Une caméra qui ne démarre pas ne fait pas planter l'appli (la saisie à la main reste possible) :
         # il faut donc une preuve qu'Android l'a bien ouverte pour elle.
-        appli.attendre_vrai("l'appareil photo ne s'ouvre pas", self.camera_ouverte, 60)
+        try:
+            appli.attendre_vrai("l'appareil photo ne s'ouvre pas", self.camera_ouverte, 60)
+        except Plantage:
+            raise
+        except Echec:
+            if self.nombre_de_cameras() != 0:
+                raise
+            dire("::warning::Android annonce un appareil photo, mais n'en a aucun à donner : lecture d'un QR code non essayée.")
+            self.revenir_a_la_bibliotheque()
+            return
         dire("    appareil photo ouvert par l'appli")
-        self.verifier_lecteur_qr()
+        # ML Kit ne charge sa bibliothèque native qu'à la première image.
+        self.verifier_bibliotheque("libbarhopper", "le lecteur de QR codes")
         appli.toucher_texte(fermer, montre(t("appairage_scanner")), "la fermeture de l'appareil photo")
         self.revenir_a_la_bibliotheque()
 
@@ -1049,24 +1114,40 @@ class Parcours:
         etat = self.adb.coquille("dumpsys media.camera")
         return bool(re.search(rf"CONNECT device .*{re.escape(PAQUET)}|Client Package Name: {re.escape(PAQUET)}", etat))
 
-    def verifier_lecteur_qr(self) -> None:
+    def nombre_de_cameras(self) -> int | None:
+        m = re.search(r"Number of camera devices: (\d+)", self.adb.coquille("dumpsys media.camera"))
+        return int(m.group(1)) if m else None
+
+    def verifier_bibliotheque(self, nom: str, role: str) -> None:
         """
-        ML Kit lit les images avec une bibliothèque native, chargée à la première image. Android note
-        chaque chargement dans logcat (« nativeloader »). S'il en a noté d'autres pour l'appli et pas
-        celui-là, le lecteur de QR codes ne marche pas ; s'il n'en a noté aucun, on ne peut rien conclure.
+        L'appli attrape l'erreur quand une de ses bibliothèques natives ne se charge pas, et continue sans
+        elle : rien à l'écran ne le dirait. Mais Android note chaque chargement dans logcat
+        (« nativeloader »). S'il en a noté d'autres pour l'appli et pas celui-là, c'est un échec ; s'il n'en
+        a noté aucun, on ne peut rien conclure.
         """
-        charge = lambda nom: any(  # noqa: E731
-            "nativeloader" in ligne and ".so" in ligne and nom in ligne for ligne in self.appli.journal.de_l_appli()
-        )
+        chargements = lambda: [m.groups() for x in self.appli.journal.de_l_appli() if (m := CHARGEMENT.search(x))]  # noqa: E731
         try:
-            self.appli.attendre_vrai("le lecteur de QR codes ne démarre pas", lambda: charge("barhopper"), 20)
-            dire("    lecteur de QR codes chargé")
+            reponse = self.appli.attendre_vrai(
+                f"{role} ne démarre pas ({nom} n'est jamais chargée)", lambda: [r for so, r in chargements() if nom in so], 20
+            )
         except Plantage:
             raise
         except Echec:
-            if charge(PAQUET):
+            if any(PAQUET in so for so, _ in chargements()):
                 raise
-            dire("::warning::Android n'a noté aucun chargement de bibliothèque : lecteur de QR codes non vérifié.")
+            dire(f"::warning::Android n'a noté aucun chargement de bibliothèque : rien ne prouve que {role} démarre ({nom}).")
+            return
+        if "ok" not in reponse:
+            raise Echec(f"{role} ne démarre pas : Android n'a pas pu charger {nom} ({reponse[0]})")
+        dire(f"    {role} : {nom} chargée")
+
+    def verifier_encre(self) -> None:
+        """
+        Le trait de l'étape « Annotation » est passé par Jetpack Ink. S'il ne démarre pas, l'appli dessine le
+        trait elle-même : l'annotation arrive au NAS, mais l'écriture perd sa réactivité. Vérifié ici, après
+        le lecteur de QR codes, pour savoir si Android note les chargements.
+        """
+        self.verifier_bibliotheque("libink.so", "l'encre du stylet")
 
     def aide(self) -> None:
         t, appli = self.t, self.appli
@@ -1078,10 +1159,15 @@ class Parcours:
 
     def arriere_plan(self) -> None:
         appli = self.appli
+        avant = self.serveur.synchros_terminees()
         appli.touche(TOUCHE_ACCUEIL)
         appli.attendre("l'écran d'accueil d'Android", lambda e: e.noeuds and PAQUET not in e.paquets())
+        time.sleep(1.5)  # une appli qui revient en moins de 0,7 s n'est pas partie (ProcessLifecycleOwner)
         appli.lancer()
         appli.attendre("la bibliothèque, au retour", montre(self.t("bibliotheque_rubrique_toutes")))
+        # Au retour, l'appli se synchronise, et envoie ce qu'elle a noté dans son journal depuis la dernière
+        # fois : sans cette attente, l'étape suivante pourrait ne pas voir une erreur toute récente.
+        appli.attendre_vrai("la synchronisation du retour ne se termine pas", lambda: self.serveur.synchros_terminees() > avant, 60)
 
     def bilan_du_nas(self) -> None:
         if erreurs := self.serveur.erreurs_de_la_tablette():
@@ -1104,6 +1190,37 @@ class Parcours:
             self.tourner(TOUCHE_PAGE_SUIVANTE, page + 1)
         else:
             self.tourner(TOUCHE_PAGE_PRECEDENTE, page - 1)
+
+    def geste_de_la_tete(self) -> None:
+        """
+        Le lecteur avec la caméra frontale et la recherche de visages de ML Kit : R8 en avait retiré une
+        pièce, et l'appli plantait en ouvrant une partition. En dernier : la caméra reste allumée ensuite.
+        """
+        t, appli = self.t, self.appli
+        self.fermer_partition()
+        self.revenir_a_la_bibliotheque()
+        if self.adb.coquille("pm has-feature android.hardware.camera.front").strip() == "false":
+            dire("::warning::Cet émulateur n'a pas de caméra frontale : le geste de la tête n'a pas été essayé.")
+            return
+        self.adb.coquille(f"pm grant {PAQUET} android.permission.CAMERA", obligatoire=True)
+        appli.toucher_texte(t("bibliotheque_lien_reglages"), montre("Tourne-page"), "les réglages")
+        appli.toucher_texte("Tourne-page", montre(t("tournepage_pedale_titre")), "la rubrique « Tourne-page »")
+        reglage = t("tournepage_tete_reglage")
+        appli.toucher_texte(reglage, lambda e: (n := e.trouver(reglage)) and n.coche, "le geste de la tête activé")
+        self.revenir_a_la_bibliotheque()
+        self.montrer_oeuvre()
+        self.ouvrir_lecteur(OEUVRE)
+        # Une caméra frontale qui ne part pas ne fait pas planter l'appli : la pédale et le doigt suffisent.
+        try:
+            appli.attendre("« Caméra active » dans le lecteur", montre(t("tournepage_camera_active")), 45)
+        except Plantage:
+            raise
+        except Echec:
+            if (self.nombre_de_cameras() or 0) >= 2:
+                raise
+            dire("::warning::Android annonce une caméra frontale, mais n'en a pas à donner : geste de la tête essayé sans image.")
+            return
+        self.verifier_bibliotheque("libface_detector", "la recherche de visages")
 
     # --- Quand ça échoue ---
 
@@ -1169,7 +1286,7 @@ def lire_arguments(arguments: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--adb", help="la commande adb (par défaut : celle du PATH ou de $ANDROID_HOME)")
     p.add_argument("--retrace", help="la commande retrace (par défaut : celle du SDK)")
     p.add_argument("--python", default=sys.executable, help="l'interpréteur qui a les dépendances du serveur")
-    p.add_argument("--duree-max", type=float, default=900, help="durée maximale de l'essai, en secondes")
+    p.add_argument("--duree-max", type=float, default=1200, help="durée maximale de l'essai, en secondes")
     p.add_argument("--delais", type=float, default=1, help="multiplie le délai de chaque attente (pour éprouver ce script)")
     return p.parse_args(arguments)
 
