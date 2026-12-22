@@ -39,6 +39,17 @@ où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
    [Mettre à jour l'appli](mise-a-jour.md).
 4. Si la tablette a été déconnectée, reliez-la de nouveau avec un nouveau code : rien n'est perdu.
 
+## La tablette dit « Le NAS a beaucoup moins de partitions que la tablette »
+
+Par prudence, la tablette n'a rien retiré. Cela arrive après une restauration du NAS, ou quand
+beaucoup de partitions ont été supprimées d'un coup sur le site.
+
+1. Sur l'ordinateur, vérifiez la bibliothèque : ces partitions ont-elles vraiment été supprimées ?
+2. Si oui, sur la tablette, ouvrez **Synchronisation** (en bas de la bibliothèque), touchez
+   **Retirer quand même…**, puis **Retirer de la tablette**.
+
+Les changements pas encore envoyés partent d'abord au NAS : ils ne sont jamais retirés.
+
 ## Le lecteur web dit « Reconnectez-vous »
 
 Votre session a expiré. Cliquez sur **Se reconnecter**, puis revenez au lecteur : les annotations

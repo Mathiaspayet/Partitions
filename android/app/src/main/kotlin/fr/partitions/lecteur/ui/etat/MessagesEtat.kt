@@ -11,6 +11,7 @@ import fr.partitions.noyau.reseau.NasInjoignable
 import fr.partitions.noyau.reseau.Telechargeur
 import fr.partitions.noyau.synchro.EtatSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
+import fr.partitions.noyau.synchro.MoteurSynchro
 
 /** Un message d'état de la synchro : ce qui s'est passé, puis ce qu'on peut faire (et où aller pour ça). */
 data class MessageEtat(val texte: String, val ton: TonBandeau, val action: String? = null, val route: Any? = null)
@@ -34,8 +35,11 @@ object MessagesEtat {
     const val TEXTE_PAS_APPAIREE = "La tablette n'est pas encore reliée au NAS : reliez-la pour recevoir vos partitions."
     const val TEXTE_MAJ_REQUISE =
         "Cette version de l'appli est trop ancienne pour le NAS : la synchronisation attend la mise à jour. La lecture continue normalement."
-    const val TEXTE_GARDE_FOU =
-        "Le NAS a beaucoup moins de partitions que la tablette : par prudence, rien n'a été retiré. Vérifiez la bibliothèque sur le site."
+    /**
+     * Le garde-fou des 50 % (§6.3 étape 5) : un seul texte, celui du moteur. Ailleurs que dans l'écran
+     * d'état, « Voir » y mène ; là, c'est le bandeau [BandeauGardeFou] qui le montre, avec sa question.
+     */
+    const val TEXTE_GARDE_FOU = MoteurSynchro.TEXTE_GARDE_FOU
 
     /**
      * Le message le plus important, ou null si tout va bien. Un NAS injoignable n'est jamais une faute

@@ -106,23 +106,65 @@ class OrchestrateurSynchro(
         }
         if (!verrou.tryLock()) return ResultatSynchro(IssueSynchro.DEJA_EN_COURS, debut)
         try {
+            return synchroniserSousVerrou(telecharger, arreter, setlistPrioritaire)
+        } finally {
+            etatProgression.value = Progression()
+            verrou.unlock()
+        }
+    }
+
+    /** Le corps d'une synchro, [verrou] déjà pris. */
+    private suspend fun synchroniserSousVerrou(
+        telecharger: Boolean,
+        arreter: () -> Boolean,
+        setlistPrioritaire: String?,
+    ): ResultatSynchro {
+        avancer(EtapeSynchro.CONNEXION, 0, 0)
+        val reglages = conteneur.reglages.actuels()
+        val c = client()
+        val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
+        if (resultat.issue == IssueSynchro.TERMINEE) {
+            conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
+        }
+        etatDernier.value = resultat
+        if (resultat.issue in setOf(IssueSynchro.TERMINEE, IssueSynchro.MAJ_REQUISE, IssueSynchro.ERREUR) && !conteneur.etatScene.enScene) {
+            withContext(conteneur.io) { envoyerJournal(c) }
+            try {
+                apresSynchro?.invoke(resultat)
+            } catch (e: Exception) {
+                depot.journal("erreur", "Vérification de la mise à jour impossible : ${e.message}")
+            }
+        }
+        return resultat
+    }
+
+    /**
+     * « Retirer de la tablette » du garde-fou des 50 % (§6.3 étape 5), après la question posée dans
+     * l'écran d'état de la synchro. Sous le même verrou que les synchros (jamais pendant une synchro, ni
+     * pendant « Libérer de la place » ou l'effacement) :
+     * 1. le moteur du noyau envoie d'abord la file, refait un tirage complet et retire ce qui n'est plus
+     *    sur le NAS, sauf les changements en attente ([MoteurSynchro.confirmerRetrait]) ;
+     * 2. si le garde-fou était levé et que c'est fait, une synchro normale suit, toujours sous ce verrou :
+     *    elle recalcule le périmètre (les PDF des parties retirées en sortent, §12.4) et envoie l'état de
+     *    la tablette au NAS. Son résultat est celui que montre l'écran d'état ([dernier]).
+     * Rien en scène ; « déjà en cours » si une synchro tourne. Renvoie le bilan de l'étape 1.
+     */
+    suspend fun confirmerRetrait(): BilanSynchro {
+        if (conteneur.etatScene.enScene) return BilanSynchro(IssueSynchro.SCENE)
+        if (!withContext(conteneur.io) { estAppairee() }) return BilanSynchro(IssueSynchro.ERREUR, message = TEXTE_PAS_APPAIREE)
+        if (!verrou.tryLock()) return BilanSynchro(IssueSynchro.DEJA_EN_COURS)
+        try {
             avancer(EtapeSynchro.CONNEXION, 0, 0)
             val reglages = conteneur.reglages.actuels()
             val c = client()
-            val resultat = withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
-            if (resultat.issue == IssueSynchro.TERMINEE) {
-                conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
+            val (leve, bilan) = withContext(conteneur.io) {
+                val leve = depot.etat().gardeFou
+                leve to moteur(c, reglages.perimetre, reglages.inclureAutreCompte, null, suiviRecues(c)).confirmerRetrait()
             }
-            etatDernier.value = resultat
-            if (resultat.issue in setOf(IssueSynchro.TERMINEE, IssueSynchro.MAJ_REQUISE, IssueSynchro.ERREUR) && !conteneur.etatScene.enScene) {
-                withContext(conteneur.io) { envoyerJournal(c) }
-                try {
-                    apresSynchro?.invoke(resultat)
-                } catch (e: Exception) {
-                    depot.journal("erreur", "Vérification de la mise à jour impossible : ${e.message}")
-                }
+            if (leve && bilan.issue == IssueSynchro.TERMINEE && !conteneur.etatScene.enScene) {
+                synchroniserSousVerrou(telecharger = true, arreter = { false }, setlistPrioritaire = null)
             }
-            return resultat
+            return bilan
         } finally {
             etatProgression.value = Progression()
             verrou.unlock()

@@ -1060,17 +1060,23 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
-   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`) avec un bouton « Retirer quand même… » en tête de
-   l'écran d'état de la synchro (`ui/etat/BandeauGardeFou.kt`, branché sur `synchro/GardeFou.kt` ; la
-   question est posée dans l'écran, jamais par une fenêtre surgissante, et rien ne s'affiche en scène) ;
-   l'indicateur `gardeFou` de l'état local reste levé tant que la personne n'a pas tranché, même après
-   des synchros normales. Le bouton appelle `MoteurSynchro.confirmerRetrait()` (sous le verrou ; rien à
-   faire si `gardeFou` est baissé) : `GET /moi` et envoi de la file comme une synchro, puis un nouveau
-   tirage complet (mode `reinitialisation_confirmee`, repris comme les autres après une coupure) dont
-   l'étape 3 retire les absents **sans** garde-fou (toujours sauf les lignes en attente), note au journal
-   le nombre retiré et baisse `gardeFou`. La liste n'est pas mémorisée : elle est refaite au moment de la
-   confirmation, sur l'état du NAS à cet instant (une partie restaurée entre-temps reste). Toute étape 3
-   qui retire sans déclencher le garde-fou baisse aussi `gardeFou`.
+   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`, le seul texte du garde-fou : `MessagesEtat` le reprend
+   pour le bandeau des autres écrans, dont l'action « Voir » mène à l'écran d'état) avec un bouton
+   « Retirer quand même… » en tête de l'écran d'état de la synchro (`ui/etat/BandeauGardeFou.kt`,
+   affiché par `ContenuEtatSynchro` quand l'indicateur est levé ; le message principal de l'écran ne le
+   répète pas ; la question est posée dans l'écran, jamais par une fenêtre surgissante, et rien ne
+   s'affiche en scène) ; l'indicateur `gardeFou` de l'état local reste levé tant que la personne n'a pas
+   tranché, même après des synchros normales. « Retirer de la tablette » appelle
+   `OrchestrateurSynchro.confirmerRetrait()`, sous **le même verrou que les synchros** (et que « Libérer
+   de la place » et l'effacement : « déjà en cours » sinon, rien en scène) ; l'orchestrateur appelle
+   `MoteurSynchro.confirmerRetrait()` (rien à faire si `gardeFou` est baissé) : `GET /moi` et envoi de la
+   file comme une synchro, puis un nouveau tirage complet (mode `reinitialisation_confirmee`, repris
+   comme les autres après une coupure) dont l'étape 3 retire les absents **sans** garde-fou (toujours sauf
+   les lignes en attente), note au journal le nombre retiré et baisse `gardeFou`. Puis, toujours sous ce
+   verrou, une synchro normale recalcule le périmètre (les PDF des parties retirées en sortent, retirés
+   après 7 jours, §12.4) et envoie l'état de la tablette (`PATCH /moi`). La liste n'est pas mémorisée :
+   elle est refaite au moment de la confirmation, sur l'état du NAS à cet instant (une partie restaurée
+   entre-temps reste). Toute étape 3 qui retire sans déclencher le garde-fou baisse aussi `gardeFou`.
 
 ### 6.4 Envoi (`POST /api/v1/synchro`)
 
@@ -2895,6 +2901,14 @@ Les modules ont été écrits en parallèle (§12.13), puis branchés entre eux.
   « Cette tablette n'est pas encore reliée au NAS » le dit déjà.
 - **Réglages ↔ synchro** : « Libérer de la place » et « Effacer les données » des réglages passent par
   `RetraitFichiers` et `EffacementTablette` (§12.14) ; un changement de périmètre demande une synchro.
+- **État de la synchro ↔ garde-fou des 50 %** : le vrai écran d'état (`EcranEtatSynchro`) montre
+  `BandeauGardeFou` en tête quand `gardeFou` est levé, avec sa question dans l'écran ; « Retirer de la
+  tablette » passe par `OrchestrateurSynchro.confirmerRetrait()` (verrou des synchros, puis recalcul du
+  périmètre, §6.3 étape 5), jamais par un `MoteurSynchro` construit à part. Un seul texte :
+  `MessagesEtat.TEXTE_GARDE_FOU` est `MoteurSynchro.TEXTE_GARDE_FOU`.
+- **Client du NAS ↔ réseau** : le seul `ClientApi` de l'appli (`Conteneur.clientApi`) reçoit
+  `reseau = ReseauActuel(contexte)::identifiant` (§6.6) : sur un autre réseau, la preuve d'identité est
+  refaite et l'adresse active oubliée.
 - **Premier lancement ↔ tourne-page** : l'étape « pédale » ouvre l'apprentissage du module tourne-page
   (`RoutePedale`) ; les réglages le proposent aussi (rubrique Tourne-page).
 - **Reçues ↔ lecteur et setlists** : une reçue s'ouvre dans le lecteur (`RouteLecture(recue = …)`, ses

@@ -654,8 +654,9 @@ class MoteurSynchro(
     }
 
     /**
-     * Bouton de confirmation du garde-fou des 50 % (§6.3 étape 5), dans les réglages : la personne a lu
-     * [TEXTE_GARDE_FOU] et confirme. Le moteur envoie d'abord la file, puis refait un tirage complet et
+     * Bouton de confirmation du garde-fou des 50 % (§6.3 étape 5), en tête de l'écran d'état de la
+     * synchro (dans l'appli, par `OrchestrateurSynchro.confirmerRetrait`, sous le verrou des synchros) :
+     * la personne a lu [TEXTE_GARDE_FOU] et confirme. Le moteur envoie d'abord la file, puis refait un tirage complet et
      * retire cette fois tout ce qui n'existe plus sur le NAS, même au-delà de la moitié des parties (sauf
      * les changements en attente, jamais retirés). L'indicateur `gardeFou` retombe. Sans garde-fou levé,
      * rien n'est fait. Une coupure en route est reprise par la synchro suivante (mode complet mémorisé).

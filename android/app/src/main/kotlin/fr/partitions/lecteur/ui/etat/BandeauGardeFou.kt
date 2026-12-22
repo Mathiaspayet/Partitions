@@ -21,8 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.synchro.GardeFou
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
@@ -39,22 +37,11 @@ import kotlinx.coroutines.launch
 enum class EtapeGardeFou { BANDEAU, CONFIRMATION, EN_COURS }
 
 /**
- * Le garde-fou des 50 % dans l'écran d'état de la synchro, branché sur la base de la tablette et sur
- * le moteur ([GardeFou]). Hors scène seulement.
- */
-@Composable
-fun BandeauGardeFouBranche(modifier: Modifier = Modifier) {
-    val conteneur = LocalConteneur.current
-    val gardeFou = remember(conteneur) { GardeFou(conteneur) }
-    val leve by remember(gardeFou) { gardeFou.leve() }.collectAsStateWithLifecycle(false)
-    val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
-    BandeauGardeFou(leve = leve, enScene = enScene, confirmer = gardeFou::confirmer, modifier = modifier)
-}
-
-/**
- * Le bandeau du garde-fou (§6.3 étape 5) : [MoteurSynchro.TEXTE_GARDE_FOU] et le bouton « Retirer
- * quand même… ». La question est posée DANS l'écran (jamais une fenêtre surgissante) ; « Retirer »
- * appelle [confirmer] une seule fois, puis le résultat s'affiche en clair. Rien en scène.
+ * Le bandeau du garde-fou (§6.3 étape 5), en tête de l'écran d'état de la synchro
+ * ([ContenuEtatSynchro]) : [MoteurSynchro.TEXTE_GARDE_FOU] et le bouton « Retirer quand même… ». La
+ * question est posée DANS l'écran (jamais une fenêtre surgissante) ; « Retirer » appelle [confirmer]
+ * une seule fois (dans l'appli : [fr.partitions.lecteur.synchro.OrchestrateurSynchro.confirmerRetrait],
+ * sous le verrou des synchros), puis le résultat s'affiche en clair. Rien en scène.
  */
 @Composable
 fun BandeauGardeFou(

@@ -11,9 +11,10 @@ import org.junit.After
 import org.junit.runner.RunWith
 
 /**
- * Les 13 scénarios de contrats/synchro/tablettes.json (coupures, conflits, rebasage, restauration
- * du NAS, ré-appairage…) rejoués par le VRAI moteur du noyau, mais sur la base Room de l'appli
- * ([DepotRoom]) au lieu du dépôt en mémoire : mêmes attentes, même règle « rien ne se perd ».
+ * Tous les scénarios de contrats/synchro/tablettes.json (coupures, conflits, rebasage, restauration du
+ * NAS avec ou sans M, ré-appairage, garde-fou…) rejoués par le VRAI moteur du noyau, mais sur la base
+ * Room de l'appli ([DepotRoom]) au lieu du dépôt en mémoire : mêmes attentes, même règle « rien ne se
+ * perd ». La liste vient du contrat : un scénario ajouté y passe aussi.
  */
 @RunWith(AndroidJUnit4::class)
 class ScenariosTablettesRoomTest : ScenariosTablettesTest() {

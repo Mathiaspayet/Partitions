@@ -57,6 +57,7 @@ import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
 import fr.partitions.lecteur.ui.navigation.RoutePremierLancement
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.noyau.synchro.BilanSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.OutilsJson
 import kotlinx.coroutines.launch
@@ -93,6 +94,8 @@ data class DonneesEtatSynchro(
     val dernier: ResultatSynchro? = null,
     val appairee: Boolean = true,
     val enScene: Boolean = false,
+    /** Le garde-fou des 50 % est levé (§6.3 étape 5) : le bandeau et sa question s'affichent en tête. */
+    val gardeFou: Boolean = false,
     val enAttente: Int = 0,
     /** Changements d'autres comptes : nom affiché → nombre. */
     val enAttenteAutres: List<Pair<String, Int>> = emptyList(),
@@ -128,6 +131,8 @@ class ActionsEtat(
     val surEffacer: () -> Unit = {},
     val surConfirmer: (ConfirmationEtat) -> Unit = {},
     val surAnnuler: () -> Unit = {},
+    /** « Retirer de la tablette » du garde-fou (§6.3 étape 5) ; dans l'appli, par l'orchestrateur. */
+    val confirmerRetrait: suspend () -> BilanSynchro = { BilanSynchro(IssueSynchro.TERMINEE) },
 )
 
 /**
@@ -135,8 +140,10 @@ class ActionsEtat(
  * envoyé, les modifications refusées par le NAS (visibles tant que la personne ne les a pas lues, et
  * jamais effacées), les partitions sur la tablette, les setlists à venir, le journal, la version.
  *
- * Deux actions demandent une confirmation dans l'écran : « Libérer de la place » et « Effacer les
- * données de la tablette » (la seule façon de vider la base locale, §12.3 règle 9).
+ * Trois actions demandent une confirmation dans l'écran, jamais par une fenêtre surgissante : le
+ * garde-fou des 50 % (bandeau en tête, [BandeauGardeFou], confirmé par
+ * [OrchestrateurSynchro.confirmerRetrait] sous le verrou des synchros), « Libérer de la place » et
+ * « Effacer les données de la tablette » (la seule façon de vider la base locale, §12.3 règle 9).
  */
 @Composable
 fun EcranEtatSynchro(navigateur: Navigateur) {
@@ -181,6 +188,7 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
         dernier = situation.dernier,
         appairee = situation.etat.utilisateur != null && situation.jetonPresent,
         enScene = enScene,
+        gardeFou = situation.etat.gardeFou,
         enAttente = calcule?.attente?.file ?: 0,
         enAttenteAutres = calcule?.attente?.autres.orEmpty().map { (uuid, n) -> (noms[uuid] ?: "un autre compte") to n },
         recuesAEnvoyer = calcule?.attente?.recues ?: 0,
@@ -235,6 +243,7 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
                 }
             },
             surAnnuler = { confirmation = null },
+            confirmerRetrait = { orchestrateur.confirmerRetrait().also { rafraichir++ } },
         ),
     )
 }
@@ -269,7 +278,10 @@ fun ContenuEtatSynchro(donnees: DonneesEtatSynchro, confirmation: ConfirmationEt
     var voirAnciens by rememberSaveable { mutableStateOf(false) }
     EcranAvecBarre(titre = titre, modifier = Modifier.testTag("ecran:$titre"), retour = actions.surRetour) {
         Column(Modifier.fillMaxSize()) {
-            d.message?.let { m ->
+            // En tête : le garde-fou des 50 % et sa question (§6.3 étape 5). Son texte n'est pas répété
+            // par le bandeau du message principal.
+            BandeauGardeFou(leve = d.gardeFou, enScene = d.enScene, confirmer = actions.confirmerRetrait, modifier = Modifier.testTag("etat:garde-fou"))
+            d.message?.takeUnless { it.texte == MessagesEtat.TEXTE_GARDE_FOU }?.let { m ->
                 // Ici, inutile de proposer « Voir » : on est déjà sur l'écran d'état.
                 val action = m.action?.takeIf { m.route != null && m.route != RouteEtatSynchro }
                 BandeauInfo(m.texte, ton = m.ton, action = action, surAction = { actions.surAction(m) }, modifier = Modifier.testTag("etat:message"))

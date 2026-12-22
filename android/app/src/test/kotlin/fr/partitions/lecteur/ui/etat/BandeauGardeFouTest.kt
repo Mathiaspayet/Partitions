@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -27,11 +29,15 @@ import fr.partitions.noyau.synchro.MoteurSynchro
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Le bandeau du garde-fou des 50 % (§6.3 étape 5) dans l'écran d'état de la synchro : texte du moteur,
@@ -128,15 +134,52 @@ class BandeauGardeFouTest(private val profil: ProfilsCapture) {
     }
 
     @Test
-    fun `l'ecran d'etat de la synchro montre le bandeau quand la base dit que le garde-fou est leve`() {
+    fun `l'ecran d'etat de la synchro montre le bandeau en tete, une seule fois, et confirme par l'orchestrateur`() {
         val conteneur = essai.conteneur
+        conteneur.coffre.enregistrer("jeton-essai")
         conteneur.depot.ecrireEtat(EtatSynchro(utilisateur = "u", gardeFou = true))
         capture.afficher {
             CompositionLocalProvider(LocalConteneur provides conteneur) { EcranEtatSynchro(NavigateurInerte) }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).fetchSemanticsNodes().isNotEmpty() }
-        capture.photographier("garde-fou-ecran-etat")
+        // Un seul texte : le message principal de l'écran ne répète pas celui du bandeau.
+        compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).assertCountEquals(1)
+        compose.onNodeWithTag("etat:garde-fou").assertExists()
+
+        // « Retirer de la tablette » passe par l'orchestrateur : ici aucun NAS ne répond, rien n'est
+        // retiré, le bandeau reste et la personne sait quoi faire.
+        compose.onNodeWithText("Retirer quand même…").performClick()
+        compose.onNodeWithTag("garde-fou:retirer").performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("garde-fou:resultat").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(GardeFou.TEXTE_PAS_ENCORE, substring = true).assertExists()
+        assertTrue(conteneur.depot.etat().gardeFou)
+        assertFalse(conteneur.declencheursSynchro.orchestrateur.occupee)
+
         conteneur.depot.ecrireEtat(conteneur.depot.etat().copy(gardeFou = false))
         compose.waitUntil(5_000) { compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `capture de l'ecran d'etat avec le garde-fou leve`() {
+        val message = MessagesEtat.principal(SituationSynchro(EtatSynchro(utilisateur = "u", gardeFou = true), jetonPresent = true))
+        assertEquals(MoteurSynchro.TEXTE_GARDE_FOU, message!!.texte)
+        capture.afficher {
+            ContenuEtatSynchro(
+                DonneesEtatSynchro(
+                    message = message,
+                    maintenant = Instant.parse("2026-12-21T18:00:00Z"),
+                    zone = ZoneId.of("Europe/Paris"),
+                    derniereReussie = Instant.parse("2026-12-21T16:42:00Z"),
+                    gardeFou = true,
+                    fichiers = ResumeFichiers(presents = 184, octets = 2_430_000_000, placeLibre = 21_400_000_000),
+                    versionNom = "1.4.0",
+                    versionCode = 14,
+                    nomTablette = "Tablette de Camille",
+                    compte = "Camille",
+                ),
+            )
+        }
+        compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).assertCountEquals(1)
+        capture.photographier("garde-fou-ecran-etat")
     }
 }
