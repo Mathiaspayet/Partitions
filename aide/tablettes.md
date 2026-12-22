@@ -5,31 +5,43 @@ parties, celles de vos setlists à venir et vos annotations.
 
 ## 1. Installer l'appli
 
-Faites-le à la maison, en Wi-Fi :
-
-1. Sur la tablette, ouvrez le navigateur (Chrome) à l'adresse de Partitions à la maison
-   (elle est affichée sur la page **Tablettes**, par exemple `http://192.168.1.10:8050/tablettes/installer/`).
-   À la maison, pas besoin de vous connecter pour cette page.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**. Avec l'appareil photo de
+   la tablette ou du téléphone, scannez le QR code : la page de téléchargement s'ouvre, à la maison comme
+   ailleurs, sans se connecter. Ce QR code marche 30 minutes ; rechargez la page pour en avoir un
+   nouveau.
+   Sans appareil photo, ouvrez le navigateur (Chrome) à l'adresse écrite sous le QR code (à la maison,
+   par exemple `http://192.168.1.10:8050/tablettes/installer/`).
 2. Touchez **Télécharger l'appli**.
 3. Ouvrez le fichier téléchargé. Android demande l'autorisation d'installer des applis venant du
    navigateur : touchez **Paramètres**, activez **Autoriser cette source**, puis revenez et touchez
    **Installer**.
 
-## 2. Relier la tablette au NAS
+## 2. Relier l'appareil au NAS
 
-Faites-le à la maison, sur le Wi-Fi de la maison : le NAS refuse de relier une tablette depuis un
-autre réseau (salle de répétition, 4G), pour que personne ne puisse intercepter le code.
+Cela marche à la maison comme ailleurs (autre Wi-Fi, 4G). Si le NAS n'a pas d'adresse en `https://`, la
+page le dit : l'appareil doit alors être à la maison, sur le même Wi-Fi que le NAS.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette**, puis sur
-   **Afficher un code**. La page montre une adresse, un code de 8 caractères (valable 10 minutes) et
-   un QR code.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
+   sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. Au premier lancement, touchez **Commencer**.
-3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**, ou tapez l'adresse et le
-   code (les liseuses n'ont souvent pas d'appareil photo), puis touchez **Relier la tablette**.
+3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
+   de liseuses), tapez l'adresse et le code affichés à côté, puis touchez **Relier la tablette**.
 4. Suivez les étapes suivantes : liseuse ou non, partitions à garder, pédale. Tout se retrouve plus
    tard dans les réglages de l'appli.
 
 La première synchronisation copie vos partitions : comptez quelques minutes.
+
+## Quelle adresse, quel code ?
+
+Le QR code contient tout : il n'y a rien à choisir. À la main, l'adresse et le code vont ensemble,
+prenez-les dans le même cadre :
+
+- **Ailleurs qu'à la maison** : l'adresse en `https://` et le code long (16 caractères).
+- **À la maison** : l'adresse locale (`http://192.168…`) et le code court (8 caractères).
+
+Le code court est refusé hors de la maison, et le code long est refusé sans `https://` : ainsi, personne
+ne peut intercepter un code sur un Wi-Fi inconnu. Un code qui a servi, ou qui a plus de 10 minutes, ne
+marche plus : affichez-en un nouveau, rien n'est perdu.
 
 ## La synchronisation
 

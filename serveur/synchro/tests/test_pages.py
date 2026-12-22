@@ -8,9 +8,12 @@ import json
 import re
 import shutil
 import tempfile
+import time
 from datetime import timedelta
 from pathlib import Path
+from unittest import mock
 
+from django.core import signing
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -18,8 +21,9 @@ from django.utils import timezone
 from bibliotheque import appairage as regles
 from bibliotheque import historique
 from bibliotheque.models import Historique, Reglage, Setlist
-from synchro import services
+from synchro import installation, services
 from synchro.models import Appareil, CodeAppairage
+from synchro.templatetags.synchro_affichage import adresse_coupable
 from synchro.views import CLE_SESSION_CODE, _texte_ecart
 
 from .outils import AvecTablette, creer_compte
@@ -116,42 +120,101 @@ class PagesTests(AvecTablette, TestCase):
         Reglage.ecrire(Reglage.VERSION_APP_MINIMALE, 60)
         self.assertContains(self.client.get(reverse("synchro:tablettes")), "Appli trop ancienne")
 
-    def test_ajouter_une_tablette(self):
+    def test_ajouter_une_tablette_ou_un_telephone(self):
         explication = self.client.get(reverse("synchro:ajouter_tablette"))
+        self.assertContains(explication, "Ajouter une tablette ou un téléphone")
         self.assertContains(explication, "Afficher un code")
         self.assertFalse(CodeAppairage.objects.exists(), "Ouvrir la page ne crée pas de code (seul un POST le fait).")
 
         reponse = self.client.post(reverse("synchro:ajouter_tablette"))
         self.assertEqual(reponse.status_code, 200)
-        code = reponse.context["code"]
+        code, code_distant = reponse.context["code"], reponse.context["code_distant"]
         self.assertRegex(code, r"^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$")
+        self.assertRegex(code_distant, r"^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$")
         objet = CodeAppairage.objects.get()
         self.assertEqual(objet.code_empreinte, regles.empreinte(code.replace("-", "")))
+        self.assertEqual(objet.code_distant_empreinte, regles.empreinte(code_distant.replace("-", "")))
         self.assertEqual(self.client.session[CLE_SESSION_CODE], objet.pk)
-        self.assertContains(reponse, "http://192.168.1.10:8050")
-        self.assertContains(reponse, code)
+        en_session = json.dumps(dict(self.client.session))
+        for secret in (code, code_distant):
+            self.assertNotIn(secret.replace("-", ""), en_session.replace("-", ""), "La session ne garde aucun des deux codes.")
+
         html = reponse.content.decode()
-        self.assertIn("<svg", html)
-        self.assertIn('class="qr-dessin"', html)
+        self.assertEqual(html.count('class="qr-dessin"'), 1, "Un seul QR code, qui marche partout.")
         lien = reponse.context["lien"]
-        self.assertTrue(lien.startswith(f"partitions://appairer?v=1&code={code.replace('-', '')}&adresse="))
-        self.assertIn(f'href="{lien.replace("&", "&amp;")}"', html)
-        # Le code n'apparaît dans aucune adresse chargée par la page (ni image, ni journal d'accès).
-        self.assertNotRegex(html, r"<img[^>]*" + re.escape(code.replace("-", "")))
+        self.assertEqual(
+            regles.lire_lien_qr(lien),
+            {"code": code.replace("-", ""), "code_distant": code_distant.replace("-", ""), "adresses": ADRESSES, "refusees": []},
+        )
+        self.assertIn(f'href="{lien.replace("&", "&amp;")}"', html, "« Ouvrir dans l'appli » : le même lien que le QR code.")
+        # Les codes n'apparaissent dans aucune adresse chargée par la page (ni image, ni journal d'accès).
+        for secret in (code, code_distant):
+            self.assertNotRegex(html, r"<img[^>]*" + re.escape(secret.replace("-", "")))
         self.assertIn('hx-get="' + reverse("synchro:etat_code") + '"', html)
 
-    def test_ouverte_hors_de_la_maison_la_page_le_rappelle(self):
-        """
-        Constat SEC-01 (§6.6) : le NAS ne relie une tablette que depuis la maison. Ouverte à travers le
-        proxy de DSM (téléphone en 4G…), la page le rappelle, avant et après l'affichage du code.
-        """
-        rappel = "Pour relier une tablette, soyez à la maison, sur le même Wi-Fi que le NAS."
+    def test_saisie_a_la_main_chaque_code_avec_son_adresse(self):
+        """Deux blocs : l'adresse en https avec le code long, l'adresse locale avec le code court."""
+        reponse = self.client.post(reverse("synchro:ajouter_tablette"))
+        contenu = texte(reponse)
+        ailleurs = contenu[contenu.index('id="saisie-ailleurs"'):contenu.index('id="saisie-maison"')]
+        maison = contenu[contenu.index('id="saisie-maison"'):]
+        maison = maison[:maison.index("</section>")]
+        ailleurs, maison = (re.sub(r"<(/?span|wbr)>", "", bloc) for bloc in (ailleurs, maison))
+        self.assertIn("Ailleurs qu'à la maison", ailleurs)
+        self.assertIn("https://partitions.exemple.org", ailleurs)
+        self.assertIn(f">{reponse.context['code_distant']}<", ailleurs)
+        self.assertNotIn(reponse.context["code"], ailleurs)
+        self.assertNotIn("http://", ailleurs)
+        self.assertIn("À la maison", maison)
+        self.assertIn("http://192.168.1.10:8050", maison)
+        self.assertIn(f">{reponse.context['code']}<", maison)
+        self.assertNotIn("https://", maison)
+
+    def test_la_page_ne_dit_plus_que_le_nas_refuse_hors_de_la_maison(self):
+        """Ouverte à la maison ou à travers le proxy de DSM (téléphone en 4G), la page est la même."""
         proxy = {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7", "HTTP_X_FORWARDED_PROTO": "https"}
-        self.assertContains(self.client.get(reverse("synchro:ajouter_tablette"), **proxy), rappel)
-        self.assertContains(self.client.post(reverse("synchro:ajouter_tablette"), **proxy), rappel)
-        a_la_maison = self.client.get(reverse("synchro:ajouter_tablette"), REMOTE_ADDR="192.168.1.30")
-        self.assertNotContains(a_la_maison, rappel)
-        self.assertContains(a_la_maison, "Faites-le à la maison")
+        for origine in ({"REMOTE_ADDR": "192.168.1.30"}, proxy):
+            for reponse in (
+                self.client.get(reverse("synchro:ajouter_tablette"), **origine),
+                self.client.post(reverse("synchro:ajouter_tablette"), **origine),
+            ):
+                contenu = texte(reponse)
+                for affirmation in ("soyez à la maison", "refuse de relier", "Faites-le à la maison", "accès depuis l'extérieur"):
+                    self.assertNotIn(affirmation, contenu)
+                self.assertIn("ailleurs", contenu)
+
+    def test_une_adresse_se_coupe_avant_un_point(self):
+        self.assertEqual(
+            adresse_coupable("https://partitions.exemple.fr"), "https://<wbr>partitions<wbr>.exemple<wbr>.fr"
+        )
+        self.assertEqual(adresse_coupable("http://192.168.1.10:8050/a"), "http://<wbr>192<wbr>.168<wbr>.1<wbr>.10:8050<wbr>/a")
+        self.assertEqual(adresse_coupable("http://<b>.fr"), "http://<wbr>&lt;b&gt;<wbr>.fr")
+        self.assertEqual(adresse_coupable(""), "")
+
+    def test_sans_adresse_https_la_page_dit_comment_ajouter_a_distance(self):
+        with override_settings(PARTITIONS_ADRESSES=["http://192.168.1.10:8050"]):
+            avant = self.client.get(reverse("synchro:ajouter_tablette"))
+            apres = self.client.post(reverse("synchro:ajouter_tablette"))
+        for reponse in (avant, apres):
+            contenu = " ".join(texte(reponse).split())
+            self.assertIn("il faut d'abord l'accès depuis l'extérieur", contenu)
+            self.assertIn("guide d'installation, étape 7", contenu)
+        self.assertIsNone(CodeAppairage.objects.get().code_distant_empreinte)
+        self.assertIsNone(apres.context["code_distant"])
+        self.assertNotContains(apres, 'id="saisie-ailleurs"')
+        self.assertContains(apres, 'id="saisie-maison"')
+        self.assertNotIn("code_distant", apres.context["lien"])
+
+    def test_sans_adresse_de_la_maison_seul_le_code_long_est_propose(self):
+        with override_settings(PARTITIONS_ADRESSES=["https://partitions.exemple.org"]):
+            reponse = self.client.post(reverse("synchro:ajouter_tablette"))
+        self.assertContains(reponse, 'id="saisie-ailleurs"')
+        self.assertNotContains(reponse, 'id="saisie-maison"')
+        self.assertIn(reponse.context["code_distant"], re.sub(r"<[^>]+>", "", texte(reponse)))
+
+    def test_la_page_du_code_n_est_pas_gardee_en_cache(self):
+        reponse = self.client.post(reverse("synchro:ajouter_tablette"))
+        self.assertIn("no-store", reponse["Cache-Control"])
 
     def test_aucune_adresse_configuree(self):
         with override_settings(PARTITIONS_ADRESSES=[]):
@@ -164,8 +227,8 @@ class PagesTests(AvecTablette, TestCase):
         self.client.post(reverse("synchro:ajouter_tablette"))
         attente = self.client.get(adresse)
         self.assertEqual(attente.status_code, 200)
-        self.assertContains(attente, "En attente de la tablette")
-        # La tablette saisit le code (on le connaît par son empreinte : on en fabrique un nouveau).
+        self.assertContains(attente, "En attente de l'appareil")
+        # La tablette saisit le code (on n'en connaît que l'empreinte : on en fabrique un nouveau).
         code, objet = services.creer_code(self.camille)
         session = self.client.session
         session[CLE_SESSION_CODE] = objet.pk
@@ -176,7 +239,16 @@ class PagesTests(AvecTablette, TestCase):
         )
         relie = self.client.get(adresse)
         self.assertEqual(relie.status_code, 286)
-        self.assertContains(relie, "La tablette « Liseuse » est reliée au NAS", status_code=286)
+        self.assertContains(relie, "« Liseuse » est relié au NAS", status_code=286)
+
+    def test_suivi_d_un_appareil_relie_hors_de_la_maison(self):
+        reponse = self.client.post(reverse("synchro:ajouter_tablette"))
+        self.client.post(
+            reverse("api:appairage"), {"code": reponse.context["code_distant"], "nom": "Téléphone"}, content_type="application/json",
+            REMOTE_ADDR="172.17.0.1", HTTP_X_REAL_IP="203.0.113.7", HTTP_X_FORWARDED_PROTO="https",
+        )
+        relie = self.client.get(reverse("synchro:etat_code"))
+        self.assertContains(relie, "« Téléphone » est relié", status_code=286)
 
     def test_code_expire_dans_le_suivi(self):
         self.client.post(reverse("synchro:ajouter_tablette"))
@@ -265,6 +337,26 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(avec, "http://192.168.1.10:8050/tablettes/installer/")
         self.assertIn('class="qr-dessin"', avec.content.decode())
 
+    def test_le_qr_de_la_page_installer_marche_hors_de_la_maison(self):
+        """Le QR code donne l'adresse https avec un jeton de 30 minutes ; l'adresse de la maison reste proposée."""
+        reponse = self.client.get(reverse("synchro:installer_appli"))
+        lien = reponse.context["lien_installation"]
+        adresse, _, jeton = lien.partition("?jeton=")
+        self.assertEqual(adresse, "https://partitions.exemple.org/tablettes/installer/")
+        self.assertTrue(installation.jeton_valable(jeton))
+        self.assertLess(len(lien), 130, "Un lien court : un QR code facile à lire.")
+        contenu = texte(reponse)
+        self.assertNotIn(jeton, contenu, "Le jeton n'est que dans le dessin, jamais en texte.")
+        self.assertIn("http://192.168.1.10:8050/tablettes/installer/", contenu)
+        self.assertIn("https://partitions.exemple.org/tablettes/installer/", contenu)
+        self.assertIn("no-store", reponse["Cache-Control"])
+
+    def test_page_installer_sans_adresse_https(self):
+        with override_settings(PARTITIONS_ADRESSES=["http://192.168.1.10:8050"]):
+            reponse = self.client.get(reverse("synchro:installer_appli"))
+        self.assertEqual(reponse.context["lien_installation"], "http://192.168.1.10:8050/tablettes/installer/")
+        self.assertNotIn("https://", re.sub(r"<svg.*?</svg>", "", texte(reponse), flags=re.DOTALL))
+
     def test_installer_l_appli_a_la_maison_sans_se_connecter(self):
         dossier = Path(tempfile.mkdtemp(prefix="partitions-apk-"))
         self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
@@ -291,7 +383,7 @@ class PagesTests(AvecTablette, TestCase):
         contenu = texte(page)
         self.assertIn("Télécharger l'appli", contenu)
         self.assertIn("1.5.0", contenu)
-        self.assertIn("Cette page ne s'ouvre qu'à la maison", contenu)
+        self.assertIn("À la maison, cette page s'ouvre sans se connecter", contenu)
         self.assertNotIn(reverse("synchro:tablettes") + '"', contenu, "Rien d'autre du site : ni navigation ni liste des tablettes.")
         self.assertNotIn("192.168.1.10", contenu)
         self.assertEqual(apk.status_code, 200)
@@ -301,6 +393,109 @@ class PagesTests(AvecTablette, TestCase):
             self.assertIn(reverse("comptes:connexion"), reponse["Location"])
         # Le reste du site demande toujours la connexion, même à la maison.
         self.assertEqual(self.client.get(reverse("synchro:tablettes"), REMOTE_ADDR="192.168.1.42").status_code, 302)
+
+    PAR_LE_PROXY = {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7", "HTTP_X_FORWARDED_PROTO": "https"}
+
+    def _publier_apk(self, octets=b"PK" + b"z" * 1500):
+        dossier = Path(tempfile.mkdtemp(prefix="partitions-apk-"))
+        self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
+        (dossier / "partitions.apk").write_bytes(octets)
+        (dossier / "version.json").write_text(
+            json.dumps({"version_code": 59, "version_nom": "1.6.0", "sha256": hashlib.sha256(octets).hexdigest(), "taille": len(octets)}),
+            encoding="utf-8",
+        )
+        reglage = override_settings(PARTITIONS_APK=str(dossier))
+        reglage.enable()
+        self.addCleanup(reglage.disable)
+        return octets
+
+    def test_installer_par_le_lien_du_qr_hors_de_la_maison(self):
+        """Un appareil neuf, en 4G, sans compte : le jeton ouvre cette page et l'APK, et rien d'autre."""
+        octets = self._publier_apk()
+        lien = self.client.get(reverse("synchro:installer_appli")).context["lien_installation"]
+        requete = "?" + lien.partition("?")[2]
+        self.client.logout()
+        page = self.client.get(reverse("synchro:installer_appli") + requete, **self.PAR_LE_PROXY)
+        self.assertEqual(page.status_code, 200)
+        contenu = texte(page)
+        self.assertIn("Télécharger l'appli", contenu)
+        self.assertIn("1.6.0", contenu)
+        # Rien d'autre du site : ni menu, ni lien vers une autre page, ni adresse du NAS, ni version du serveur.
+        self.assertEqual(
+            set(re.findall(r'<a [^>]*href="([^"]+)"', contenu)), {"#contenu", reverse("synchro:telecharger_appli") + requete}
+        )
+        for absent in ("192.168.1.10", "partitions.exemple.org", "camille", "pied-site", "entete-site"):
+            self.assertNotIn(absent, contenu)
+        self.assertEqual(page["Referrer-Policy"], "no-referrer", "Le jeton ne suit pas dans l'en-tête Referer.")
+        self.assertIn("no-store", page["Cache-Control"])
+        self.assertNotIn("partitions_session", page.cookies, "Le lien n'ouvre aucune session.")
+        apk = self.client.get(reverse("synchro:telecharger_appli") + requete, **self.PAR_LE_PROXY)
+        self.assertEqual(apk.status_code, 200)
+        self.assertEqual(b"".join(apk.streaming_content), octets)
+        self.assertEqual(self.client.head(reverse("synchro:telecharger_appli") + requete, **self.PAR_LE_PROXY).status_code, 200)
+        # Le même jeton n'ouvre aucune autre page, ni l'API.
+        for nom in ("tablettes", "ajouter_tablette", "etat_code"):
+            with self.subTest(nom=nom):
+                autre = self.client.get(reverse(f"synchro:{nom}") + requete, **self.PAR_LE_PROXY)
+                self.assertEqual(autre.status_code, 302)
+                self.assertIn(reverse("comptes:connexion"), autre["Location"])
+        for adresse in (reverse("web:accueil"), reverse("web:bibliotheque")):
+            self.assertEqual(self.client.get(adresse + requete, **self.PAR_LE_PROXY).status_code, 302)
+        jeton = requete.partition("=")[2]
+        self.assertEqual(self.client.get(reverse("api:moi"), HTTP_AUTHORIZATION=f"Bearer {jeton}", **self.PAR_LE_PROXY).status_code, 401)
+        self.assertEqual(self.client.get(reverse("api:application_apk") + requete, **self.PAR_LE_PROXY).status_code, 401)
+
+    def test_installer_sans_apk_par_le_lien(self):
+        requete = "?jeton=" + installation.creer_jeton()
+        self.client.logout()
+        with override_settings(PARTITIONS_APK="/dossier/absent"):
+            page = self.client.get(reverse("synchro:installer_appli") + requete, **self.PAR_LE_PROXY)
+            self.assertIn("pas encore disponible", texte(page))
+            # L'APK demandé quand même : retour à la page, avec le même droit d'entrée.
+            retour = self.client.get(reverse("synchro:telecharger_appli") + requete, **self.PAR_LE_PROXY)
+        self.assertRedirects(retour, reverse("synchro:installer_appli") + requete, fetch_redirect_response=False)
+
+    def test_lien_d_installation_perime_ou_faux(self):
+        """Message clair, puis la page de connexion ; le jeton ne la suit pas dans son adresse."""
+        self._publier_apk()
+        with mock.patch("django.core.signing.time.time", return_value=time.time() - 31 * 60):
+            perime = installation.creer_jeton()
+        self.assertFalse(installation.jeton_valable(perime))
+        bon = installation.creer_jeton()
+        self.client.logout()
+        for nom, jeton in (("périmé", perime), ("retouché", bon[:-1] + ("A" if bon[-1] != "A" else "B")), ("inventé", "x"), ("très long", "a" * 5000)):
+            for page in ("installer_appli", "telecharger_appli"):
+                with self.subTest(nom, page=page):
+                    adresse = reverse(f"synchro:{page}")
+                    reponse = self.client.get(adresse, {"jeton": jeton}, **self.PAR_LE_PROXY)
+                    self.assertRedirects(
+                        reponse, reverse("comptes:connexion") + "?next=" + reverse("synchro:installer_appli"), fetch_redirect_response=False
+                    )
+                    connexion = texte(self.client.get(reponse["Location"], **self.PAR_LE_PROXY))
+                    self.assertIn("Ce lien d'installation ne marche plus (il dure 30 minutes)", connexion)
+                    self.assertIn("connectez-vous", connexion)
+                    self.assertIn("Se connecter", connexion)
+
+    def test_jeton_perime_a_la_maison_ou_connecte_la_page_s_ouvre_quand_meme(self):
+        self._publier_apk()
+        adresse = reverse("synchro:installer_appli") + "?jeton=x"
+        self.assertContains(self.client.get(adresse, **self.PAR_LE_PROXY), "Relier")
+        self.client.logout()
+        a_la_maison = self.client.get(adresse, REMOTE_ADDR="192.168.1.42")
+        self.assertEqual(a_la_maison.status_code, 200)
+        self.assertNotIn("jeton", texte(a_la_maison))
+
+    def test_le_jeton_dure_trente_minutes(self):
+        maintenant = time.time()
+        with mock.patch("django.core.signing.time.time", return_value=maintenant):
+            jeton = installation.creer_jeton()
+        for minutes, attendu in ((0, True), (29, True), (31, False), (60 * 24, False)):
+            with self.subTest(minutes=minutes), mock.patch("django.core.signing.time.time", return_value=maintenant + minutes * 60):
+                self.assertEqual(installation.jeton_valable(jeton), attendu)
+        for faux in (None, "", 42, "é", signing.TimestampSigner().sign("appli"), signing.dumps("appli")):
+            with self.subTest(faux=faux):
+                self.assertFalse(installation.jeton_valable(faux), "Une autre signature de l'appli ne sert pas ici.")
+        self.assertRegex(jeton, r"^[A-Za-z0-9._-]+$", "Rien à encoder dans l'adresse ni dans le QR code.")
 
     def test_texte_de_l_ecart_d_horloge(self):
         self.assertEqual(_texte_ecart(-300), "5 min d'avance")
