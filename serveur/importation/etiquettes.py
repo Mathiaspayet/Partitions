@@ -41,10 +41,15 @@ _DIESES = "\u266f\ue262"
 
 _RE_BEMOL_GLYPHE = re.compile(rf"(?<![A-Za-zÀ-ÿ])({_NOTES_ALTERABLES})\s?[{_BEMOLS}]")
 _RE_DIESE_GLYPHE = re.compile(rf"(?<![A-Za-zÀ-ÿ])({_NOTES_ALTERABLES})\s?[{_DIESES}]")
-# Bémol mal lu par l'OCR : « Si} », « Si| », « Si) », « Sih », « Si6 »… (seulement après un nom de
-# note isolé, pour ne pas toucher aux mots ordinaires).
+# Bémol mal lu par l'OCR : « Si} », « Si| », « Si) », « Sih », « Si6 », « E> », « B» »… (seulement après un
+# nom de note isolé, pour ne pas toucher aux mots ordinaires).
 _RE_BEMOL_OCR = re.compile(
-    r"(?<![A-Za-zÀ-ÿ])(?:(Sol|Si|Mi|La|Ré|Re)(?:[}|\]h6])|(B|E|A|D|G)[}|\]])(?![A-Za-zÀ-ÿ0-9])",
+    r"(?<![A-Za-zÀ-ÿ])(?:(Sol|Si|Mi|La|Ré|Re)(?:[}|\]h6>»])|(B|E|A|D|G)[}|\]>»])(?![A-Za-zÀ-ÿ0-9])",
+    re.IGNORECASE,
+)
+# Bémol écrit en toutes lettres : « Si bémol », « B flat », ou par un « B » détaché : « Mi B ».
+_RE_BEMOL_ECRIT = re.compile(
+    r"(?<![A-Za-zÀ-ÿ])(?:(Sol|Si|Mi|La|Ré|Re)[ -](?:b[ée]moll?e?|B)|(B|E|A|D|G)[ -]flat)(?![A-Za-zÀ-ÿ0-9])",
     re.IGNORECASE,
 )
 
@@ -59,7 +64,8 @@ def corriger_alterations(texte):
         return ""
     texte = _RE_BEMOL_GLYPHE.sub(lambda m: m.group(1) + "b", texte)
     texte = _RE_DIESE_GLYPHE.sub(lambda m: m.group(1) + "#", texte)
-    texte = _RE_BEMOL_OCR.sub(lambda m: (m.group(1) or m.group(2)) + "b", texte)
+    for expression in (_RE_BEMOL_OCR, _RE_BEMOL_ECRIT):
+        texte = expression.sub(lambda m: (m.group(1) or m.group(2)) + "b", texte)
     return texte
 
 
@@ -107,19 +113,27 @@ NOTES_APRES_EN = {
     "c": "ut", "d": "re", "e": "mi", "f": "fa", "g": "sol", "a": "la",
     # allemand (B = si bémol, H = si)
     "b": "sib", "es": "mib", "as": "lab", "des": "reb", "h": "autre",
+    # « in B♭ » lu « in Bs »
+    "bs": "sib",
 }
 NOTES_APRES_EN.update(NOTES_SURES)
 
 # Notes reconnues seulement juste avant ou juste après le nom de l'instrument (« Cor Fa », « F Horn »).
 NOTES_VOISINES = {
-    "do": "ut", "re": "re", "mi": "mi", "fa": "fa", "sol": "sol", "la": "la",
+    "do": "ut", "re": "re", "mi": "mi", "fa": "fa", "sol": "sol", "la": "la", "si": "autre",
     "c": "ut", "f": "fa", "g": "sol", "d": "re", "a": "la", "e": "mi",
 }
 
 MOTS_EN = {"en", "in"}
+# Écrits en français, sans « en », avec un instrument grave (« Trombone Fa », « Basson 1 Sol ») : la clé.
+# Seuls les tubas existent aussi en fa, et s'écrivent « Tuba en Fa » ou « F Tuba ».
+_CLES_VOISINES = {"fa", "sol"}
 
-# Note lue sans son bémol alors que l'instrument est justement en <note>♭ par défaut.
-NOTE_SANS_BEMOL = {"si": "sib", "mi": "mib", "la": "lab", "re": "reb"}
+# Note lue sans son bémol alors que l'instrument est justement en <note>♭ par défaut. Aucun instrument
+# n'est en si naturel : « Tuba en Si » a toujours perdu le sien.
+NOTE_SANS_BEMOL = {"si": "sib", "mi": "mib", "la": "lab", "re": "reb", "e": "mib", "a": "lab", "d": "reb"}
+# Cors, saxhorns et tubas se trouvent aussi en Mi♭ : une tonalité « Mi » y est douteuse (« Horn in E »).
+_AUSSI_EN_MIB = {"Cor", "Saxhorn alto", "Tuba", "Guitare basse", "Contrebasse", "Trompette", "Cornet"}
 
 # Pupitres : chiffres, chiffres romains, ordinaux (fr, en, de, it, es).
 PUPITRES = {
@@ -137,12 +151,14 @@ PUPITRES = {
     "vierte": "4", "vierter": "4",
     "primera": "1", "primer": "1", "segunda": "2", "segundo": "2", "tercera": "3", "tercero": "3",
     # Ordinaux mal lus par l'OCR : le « 1 » devient « l » ou « i ».
-    "lre": "1", "ire": "1", "ler": "1", "ier": "1", "lere": "1", "iere": "1", "lst": "1", "lire": "1",
+    "lre": "1", "ire": "1", "ler": "1", "ier": "1", "lere": "1", "iere": "1", "lst": "1", "lire": "1", "ist": "1",
     # … et le « 3 » devient « 8 » (il n'y a pas de 8e pupitre).
-    "8e": "3", "8eme": "3",
+    "8e": "3", "8eme": "3", "8rd": "3",
 }
 MOTS_SOLO = {"solo", "soli"}
 LIAISONS = {"et", "and", "und", "e", "y"}
+# « i » veut dire « et » en catalan, entre deux instruments (« Caixa i Triangle ») ; ailleurs, c'est le pupitre I.
+_ET_CATALAN = "i"
 
 # Mots qui peuvent accompagner une étiquette sans la rendre douteuse.
 MOTS_NEUTRES = {
@@ -155,18 +171,41 @@ MOTS_NEUTRES = {
 # Cuivres graves : la clé dépend de la transposition écrite (règle 6).
 CUIVRES_CLE_SELON_TRANSPOSITION = {"Trombone", "Trombone basse", "Euphonium", "Tuba", "Baryton"}
 
-# Instrument corrigé selon la transposition écrite. « Basse » et « contrebasse » écrits avec une
-# transposition de cuivre désignent un cuivre grave d'harmonie, pas une guitare basse ou une
-# contrebasse à cordes : « Basse Sib » = saxhorn basse (rangé sous Euphonium), « Bass in E♭ » =
-# tuba. « Klarinette in Es » = petite clarinette.
+# Instrument corrigé selon la transposition écrite. Une guitare basse ne transpose jamais : le seul mot
+# « basse » écrit avec une tonalité, même Ut, est un cuivre grave d'harmonie (« Bass in E♭ », « Basse en Ut »),
+# comme une « contrebasse » en Si♭ ou en Mi♭. « Klarinette in Es » = petite clarinette.
 _SELON_TRANSPOSITION = {
-    ("Clarinette", "mib", None): "Petite clarinette",
-    ("Guitare basse", "sib", "basse"): "Euphonium",
-    ("Guitare basse", "sib", "basses"): "Euphonium",
-    ("Guitare basse", "sib", "bass"): "Tuba",
-    ("Guitare basse", "mib", None): "Tuba",
-    ("Contrebasse", "sib", None): "Tuba",
-    ("Contrebasse", "mib", None): "Tuba",
+    ("Clarinette", "mib"): "Petite clarinette",
+    ("Contrebasse", "sib"): "Tuba",
+    ("Contrebasse", "mib"): "Tuba",
+}
+# « Basse Si♭ » : un saxhorn basse en clé de sol (rangé sous Euphonium), un tuba en clé de fa ; les deux
+# usages existent, la personne vérifie toujours.
+_BASSES_FRANCAISES = {"basse", "basses"}
+CONFIANCE_BASSE_AMBIGUE = 0.6
+
+# « Basse » accolé à un instrument plus aigu, dans toutes les langues : un instrument à lui seul.
+_MOTS_BASSE = {"basse", "bass", "basso", "bajo", "baix", "bas"}
+_INSTRUMENTS_BASSES = {"Clarinette": "Clarinette basse", "Trombone": "Trombone basse", "Bugle": "Euphonium"}
+_MOTS_CLE = {"clef", "cle", "clave", "schlussel", "clau"}
+# « Clarinet, Bass » : la clarinette basse, rangée à l'anglaise, ou deux instruments sur la même partie.
+_RE_BASSE_APRES_VIRGULE = re.compile(rf"\w\s*,\s*(?:{'|'.join(sorted(_MOTS_BASSE))})\b")
+
+# Percussions absentes du dictionnaire, ou écrites dans une autre langue. Celles « d'appoint » sont aussi des
+# mots ordinaires, ou ne sont jamais seules sur une partie : elles ne comptent qu'à côté d'une autre percussion.
+_PERCUSSIONS_NETTES = {
+    ("caixa",): "Caisse claire", ("timbals",): "Timbales",
+    ("concert", "drum"): "Grosse caisse", ("concert", "bass", "drum"): "Grosse caisse",
+    ("ocean", "drum"): "Percussions", ("wind", "chime"): "Percussions", ("wind", "chimes"): "Percussions",
+    ("mark", "tree"): "Percussions", ("tam", "tam"): "Percussions", ("wood", "block"): "Percussions",
+    ("wood", "blocks"): "Percussions", ("temple", "blocks"): "Percussions", ("sleigh", "bells"): "Percussions",
+}
+_PERCUSSIONS_D_APPOINT = {
+    "plats": "Cymbales", "platos": "Cymbales",
+    "cabasa": "Percussions", "shaker": "Percussions", "claves": "Percussions", "cowbell": "Percussions",
+    "woodblock": "Percussions", "woodblocks": "Percussions", "tamtam": "Percussions", "gong": "Percussions",
+    "castagnettes": "Percussions", "castanets": "Percussions", "castanuelas": "Percussions", "toms": "Percussions",
+    "grelots": "Percussions", "crotales": "Percussions", "vibraslap": "Percussions", "cajon": "Percussions",
 }
 
 # Famille des saxophones : un de ces mots à côté d'un mot de tessiture désigne toujours un saxophone,
@@ -188,6 +227,7 @@ TESSITURES_SAXOPHONE = {
     "baritones": "baryton", "barytone": "baryton", "baryt": "baryton", "barit": "baryton", "bary": "baryton",
     "bari": "baryton", "bar": "baryton",
     "basse": "basse", "basses": "basse", "bass": "basse", "basso": "basse", "bassi": "basse", "bajo": "basse",
+    "baix": "basse",
 }
 
 # « Sax ténor » devient un seul jeton, « saxophone+ténor » : « saxophone » ne peut plus s'accrocher au mot
@@ -208,11 +248,17 @@ _verrou = threading.Lock()
 _cache = {"cle": None, "dictionnaire": None}
 
 
+def _jeton_grave(nom):
+    """« Clarinette basse » en un seul jeton (_reunir_basses)."""
+    return LIEN_SAXOPHONE.join(normaliser(nom).split()) + LIEN_SAXOPHONE
+
+
 class _Dictionnaire:
     """Synonymes normalisés -> instrument, préparés pour la recherche."""
 
     def __init__(self, instruments):
         self.par_forme = {}  # tuple de jetons -> description de l'instrument
+        self.collees = {}  # « stringbass » -> ("string", "bass")
         self.mots_simples = {}  # forme d'un seul mot (≥ 5 lettres) -> description (recherche approchée)
         for instrument in instruments:
             description = {
@@ -220,6 +266,7 @@ class _Dictionnaire:
                 "transposition_defaut": instrument["transposition_defaut"] or "",
                 "cle_defaut": instrument["cle_defaut"] or "",
                 "ordre": instrument["ordre"],
+                "famille": instrument["famille"],
             }
             formes = {normaliser(instrument["nom"])} | {normaliser(s) for s in instrument["synonymes"] or []}
             for forme in formes:
@@ -231,9 +278,21 @@ class _Dictionnaire:
                 # Un synonyme ne désigne jamais deux instruments (testé sur la liste initiale) ;
                 # si la personne en crée un en double, le premier dans l'ordre du conducteur gagne.
                 self.par_forme.setdefault(jetons, description)
+                if len(jetons) == 2 and min(map(len, jetons)) >= 3:
+                    self.collees.setdefault("".join(jetons), jetons)
                 if len(jetons) == 1 and len(jetons[0]) >= 5 and jetons[0].isalpha():
                     self.mots_simples.setdefault(jetons[0], description)
         self.liste_mots_simples = list(self.mots_simples)
+        self.par_nom = {description["nom"]: description for description in self.par_forme.values()}
+        for forme, nom in _PERCUSSIONS_NETTES.items():
+            if nom in self.par_nom:
+                self.par_forme.setdefault(forme, self.par_nom[nom])
+        for mot, nom in _PERCUSSIONS_D_APPOINT.items():
+            if nom in self.par_nom:
+                self.par_forme.setdefault((mot,), dict(self.par_nom[nom], appoint=True))
+        for nom in _INSTRUMENTS_BASSES.values():
+            if nom in self.par_nom:
+                self.par_forme[(_jeton_grave(nom),)] = self.par_nom[nom]
         # Mots des noms d'instruments, pour décoller une étiquette que l'OCR a lue sans espaces.
         self.mots_instruments = {mot for forme in self.par_forme for mot in forme if len(mot) >= 3 and mot.isalpha()}
 
@@ -250,7 +309,8 @@ def _charger_dictionnaire():
         if _cache["cle"] == cle and _cache["dictionnaire"] is not None:
             return _cache["dictionnaire"]
     instruments = list(
-        actifs.order_by("ordre", "nom").values("nom", "transposition_defaut", "cle_defaut", "synonymes", "ordre")
+        actifs.order_by("ordre", "nom").values("nom", "famille", "transposition_defaut", "cle_defaut", "synonymes",
+                                                "ordre")
     )
     dictionnaire = _Dictionnaire(instruments)
     with _verrou:
@@ -277,6 +337,7 @@ _RE_TIRET_ENTRE_PUPITRES = re.compile(r"(?<=\b[1-4IVi])\s*-\s*(?=[1-4IVi]\b)")
 
 
 _RE_NOTE_COLLEE = re.compile(r"^(fa|ut|sib|mib|lab|reb|si|mi|la|re|do|sol|bb|eb)([1-4]|l)$")
+_RE_EN_COLLE = re.compile(r"^(in|en)(b|bb|eb|es|f|sib|mib|fa|ut)$")  # « Cornet inB♭ »
 
 
 def jetons_etiquette(texte):
@@ -294,11 +355,14 @@ def jetons_etiquette(texte):
     texte = _RE_LIAISON_SYMBOLE.sub(" et ", texte)
     texte = texte.replace("_", " ")
     jetons = []
-    for jeton in normaliser(texte).split():
+    # « Cornet in C4 » : la note et le pupitre collés, quand « in » lève le doute (« C4 » seul est une page, un repère).
+    for jeton in re.sub(r"\b(in|en) ([a-h]|es|as)([1-4])\b", r"\1 \2 \3", normaliser(texte)).split():
         # Note collée à un numéro de pupitre : « Sib2 » (noms de fichiers), « Fal » (« Fa1 » mal lu).
         colle = _RE_NOTE_COLLEE.match(jeton)
         if colle:
             jetons.extend([colle.group(1), "1" if colle.group(2) == "l" else colle.group(2)])
+        elif _RE_EN_COLLE.match(jeton):
+            jetons.extend(_RE_EN_COLLE.match(jeton).groups())
         else:
             jetons.append(jeton)
     return jetons
@@ -308,6 +372,9 @@ def jetons_etiquette(texte):
 _MOTS_COLLES = MOTS_EN | set(NOTES_APRES_EN) | set(PUPITRES) | LIAISONS | MOTS_SOLO
 
 
+_MOTS_ORDINAIRES = {"bassin", "bassins"}  # pas « bass in »
+
+
 def decoller(jeton, dictionnaire):
     """
     Découpe un mot que l'OCR a lu sans espaces (« horninf1 » -> horn, in, f, 1) en mots connus : un mot
@@ -315,7 +382,7 @@ def decoller(jeton, dictionnaire):
     d'instruments. Le découpage en moins de morceaux gagne. None si le mot ne se découpe pas ainsi.
     """
     n = len(jeton)
-    if n < 5:
+    if n < 5 or jeton in _MOTS_ORDINAIRES:
         return None
     # meilleur[i] = (nombre de morceaux, morceaux) pour jeton[:i], le premier étant un mot d'instrument.
     meilleur = [None] * (n + 1)
@@ -334,6 +401,68 @@ def decoller(jeton, dictionnaire):
     if meilleur[n] is None or meilleur[n][0] < 2:
         return None
     return meilleur[n][1]
+
+
+# « EUPHONIUMT.C. » : la clé collée au nom de l'instrument.
+_RE_CLE_COLLEE = re.compile(r"\b([^\W\d_]{3,})([TB])\.\s?C\b\.?")
+
+
+def _decoller_cle(texte, dictionnaire):
+    def separer(trouve):
+        mot = normaliser(trouve.group(1))
+        return f"{trouve.group(1)} {trouve.group(2)}.C." if (mot,) in dictionnaire.par_forme else trouve.group(0)
+
+    return _RE_CLE_COLLEE.sub(separer, texte or "")
+
+
+def _decoller_mots(jetons, dictionnaire):
+    """
+    « Stringbass » -> string bass, « CornetinB » et « Cornetin B » -> cornet in b : des mots collés qui
+    ne peuvent se lire que d'une façon, même quand un autre mot de l'étiquette est un instrument.
+    """
+    resultat = []
+    for i, jeton in enumerate(jetons):
+        if (jeton,) not in dictionnaire.par_forme:
+            morceaux = dictionnaire.collees.get(jeton)
+            if morceaux is None and len(jeton) >= 7:
+                if jeton[-2:] in MOTS_EN and i + 1 < len(jetons) and jetons[i + 1] in NOTES_APRES_EN \
+                        and (jeton[:-2],) in dictionnaire.par_forme:
+                    morceaux = [jeton[:-2], jeton[-2:]]
+                else:
+                    decoupe = decoller(jeton, dictionnaire)
+                    if decoupe and len(decoupe) == 3 and decoupe[1] in MOTS_EN and decoupe[2] in NOTES_APRES_EN:
+                        morceaux = decoupe
+            if morceaux:
+                resultat.extend(morceaux)
+                continue
+        resultat.append(jeton)
+    return resultat
+
+
+def _reunir_basses(jetons, dictionnaire):
+    """« Clarinetto basso in La », « Trombón bajo » : « basse » fait partie du nom de l'instrument."""
+    resultat = []
+    i = 0
+    while i < len(jetons):
+        suivant = jetons[i + 1] if i + 1 < len(jetons) else None
+        if suivant in _MOTS_BASSE and not (i + 2 < len(jetons) and jetons[i + 2] in _MOTS_CLE):
+            description = dictionnaire.par_forme.get((jetons[i],))
+            if description is None and len(jetons[i]) >= 5 and jetons[i].isalpha():
+                proche = process.extractOne(jetons[i], dictionnaire.liste_mots_simples, scorer=fuzz.ratio,
+                                            score_cutoff=SEUIL_APPROCHE)
+                description = dictionnaire.mots_simples[proche[0]] if proche else None
+            nom = _INSTRUMENTS_BASSES.get(description["nom"]) if description else None
+            if nom in dictionnaire.par_nom:
+                resultat.append(_jeton_grave(nom))
+                i += 2
+                continue
+        resultat.append(jetons[i])
+        i += 1
+    return resultat
+
+
+def _preparer(jetons, dictionnaire):
+    return _reunir_basses(_reunir_saxophones(_decoller_mots(jetons, dictionnaire), dictionnaire), dictionnaire)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -445,8 +574,18 @@ def _chercher_instrument(jetons, pris, dictionnaire, approche_permise=True):
     if trouves:
         # Le premier trouvé, sauf si un synonyme plus long commence dans ses jetons.
         premier = trouves[0]
+        if premier[0]["nom"] == "Guitare basse" and premier[2] - premier[1] == 1:
+            # « Ut Bass (Contrabass) » : le mot « bass » seul cède à la contrebasse écrite en entier.
+            cordes = next((t for t in trouves[1:] if t[0]["nom"] == "Contrebasse"), None)
+            if cordes:
+                pris[premier[1]] = "instrument"
+                premier = cordes
+        if premier[0].get("appoint"):
+            autre = next((t for t in trouves[1:] if t[0]["nom"] != premier[0]["nom"]), None)
+            if autre is None:
+                return None, []
         # Un mot du nom retenu n'est pas un second instrument (« baryton » dans « saxophone baryton »).
-        return premier, [t for t in trouves[1:] if t[1] >= premier[2] and t[0]["nom"] != premier[0]["nom"]]
+        return premier, [t for t in trouves if t[1] >= premier[2] and t[0]["nom"] != premier[0]["nom"]]
     if not approche_permise:
         return None, []
     # Recherche approchée : un mot mal lu (« Clarinctte », « Trompctte »).
@@ -484,8 +623,10 @@ def _chercher_transposition(jetons, pris, debut_instrument, fin_instrument):
     if debut_instrument is not None:
         for i in (fin_instrument, debut_instrument - 1):
             if 0 <= i < len(jetons) and not pris[i] and jetons[i] in NOTES_VOISINES:
-                if jetons[i] in LIAISONS and i + 1 < len(jetons) and jetons[i + 1] not in PUPITRES:
-                    continue  # « Gran cassa e Piatti » : « e » veut dire « et », pas « mi »
+                if i and jetons[i] in LIAISONS and i + 1 < len(jetons) and jetons[i + 1] not in PUPITRES:
+                    continue  # « Gran cassa e Piatti » : « e » veut dire « et », pas « mi » ; « Corno in E » : mi
+                if jetons[i] == "la" and i < debut_instrument:
+                    continue  # « La Trompette » : l'article
                 return NOTES_VOISINES[jetons[i]], [i]
     return None, []
 
@@ -534,13 +675,14 @@ def lire_etiquette(texte):
     Lit une étiquette d'instrument. Renvoie None si aucun instrument n'est reconnu, sinon
     {"instrument": nom de l'Instrument, "transposition", "pupitre", "cle", "confiance" (0 à 1),
     "reste": jetons non expliqués, "approche": vrai si le nom a été reconnu à une lettre près ou décollé,
-    "tonalite_ecrite": vrai si la transposition est écrite}.
+    "tonalite_ecrite", "cle_ecrite": vrai si la transposition, la clé sont écrites et non déduites,
+    "sigle": vrai si le nom tient en une ou deux lettres (« Ss », « As »), que l'OCR invente facilement,
+    "en_cle_de_fa": l'instrument à prendre si la partie est en clé de fa (« Basse Si♭ »), ou None}.
     """
-    jetons = jetons_etiquette(texte)
-    if not jetons:
+    if not jetons_etiquette(texte):
         return None
     dictionnaire = _charger_dictionnaire()
-    jetons = _reunir_saxophones(jetons, dictionnaire)
+    jetons = _preparer(jetons_etiquette(_decoller_cle(texte, dictionnaire)), dictionnaire)
     pris = [None] * len(jetons)
 
     cle_ecrite = _chercher_cle(jetons, pris)
@@ -554,7 +696,7 @@ def lire_etiquette(texte):
             decolle = decolle or morceaux is not None
             nouveaux.extend(morceaux or [jeton])
         if decolle:
-            jetons = _reunir_saxophones(nouveaux, dictionnaire)
+            jetons = _preparer(nouveaux, dictionnaire)
             pris = [None] * len(jetons)
             cle_ecrite = _chercher_cle(jetons, pris)
         (trouve, autres) = _chercher_instrument(jetons, pris, dictionnaire)
@@ -564,6 +706,11 @@ def lire_etiquette(texte):
     for j in range(debut, fin):
         pris[j] = "instrument"
 
+    cle_voisine = None
+    if description["cle_defaut"] == "fa" or description["nom"] in CUIVRES_CLE_SELON_TRANSPOSITION:
+        for j, jeton in enumerate(jetons):
+            if jeton in _CLES_VOISINES and not pris[j] and not cle_voisine and not (j and jetons[j - 1] in MOTS_EN):
+                cle_voisine, pris[j] = jeton, "cle"
     transposition, indices = _chercher_transposition(jetons, pris, debut, fin)
     explicite = transposition is not None
     for j in indices:
@@ -572,24 +719,56 @@ def lire_etiquette(texte):
 
     nom = description["nom"]
     bemol_perdu = False
+    mi_ou_si = False
+    basse_ambigue = False
     if explicite and indices:
         note = jetons[indices[-1]]
-        if NOTE_SANS_BEMOL.get(note) and NOTE_SANS_BEMOL[note] == description["transposition_defaut"]:
+        if note == "bs" or (note == "si" and transposition == "autre"):
+            transposition = "sib"
+            bemol_perdu = True
+        elif NOTE_SANS_BEMOL.get(note) and NOTE_SANS_BEMOL[note] == description["transposition_defaut"]:
             # « Clarinette en Si » : le bémol a sans doute été perdu (OCR, police musicale).
             transposition = description["transposition_defaut"]
             bemol_perdu = True
+        elif transposition == "mi" and nom in _AUSSI_EN_MIB:
+            bemol_perdu = True
+        elif note == "b" and nom in _AUSSI_EN_MIB and description["transposition_defaut"] != "sib":
+            mi_ou_si = True  # « Tuba in B » : « in E♭ » se lit aussi « in B »
+        if _tonalite_fixe(nom, jetons) and transposition not in (description["transposition_defaut"], "ut"):
+            # « Baritone Sax in B » : un saxophone baryton n'existe qu'en Mi♭, la note est mal lue.
+            transposition = description["transposition_defaut"]
+            bemol_perdu = True
     if explicite:
-        mot = jetons[debut] if fin - debut == 1 else None
-        remplacant = _SELON_TRANSPOSITION.get((nom, transposition, mot)) or _SELON_TRANSPOSITION.get(
-            (nom, transposition, None)
-        )
-        if remplacant:
-            autre = dictionnaire.par_forme.get(tuple(normaliser(remplacant).split()))
-            if autre:
-                description = autre
-                nom = autre["nom"]
+        remplacant = _SELON_TRANSPOSITION.get((nom, transposition))
+        if nom == "Guitare basse" and fin - debut == 1:
+            remplacant = "Tuba"
+            if jetons[debut] in _BASSES_FRANCAISES and transposition in ("sib", "ut"):
+                basse_ambigue = True
+                if transposition == "sib" and cle_ecrite != "fa":
+                    remplacant = "Euphonium"
+        if remplacant in dictionnaire.par_nom:
+            description = dictionnaire.par_nom[remplacant]
+            nom = remplacant
     else:
         transposition = description["transposition_defaut"]
+    percussions = {nom} | {t[0]["nom"] for t in autres if t[0]["famille"] == "percussions"}
+    hors_parentheses = re.sub(r"\([^()]*\)", " ", texte)
+    if autres and description["famille"] == "percussions" and "Percussions" in dictionnaire.par_nom \
+            and len(percussions) >= 2 and percussions != {"Grosse caisse", "Cymbales"} \
+            and (hors_parentheses == texte or (lire_etiquette(hors_parentheses) or {}).get("instrument") != nom):
+        # Un seul musicien pour plusieurs percussions. Grosse caisse et cymbales vont ensemble depuis toujours ;
+        # « Glockenspiel (Triangle) » est la partie de glockenspiel, avec quelques mesures de triangle.
+        description = dictionnaire.par_nom["Percussions"]
+        nom, transposition = "Percussions", ""
+    if description["famille"] == "percussions":
+        # Les autres percussions de la même partie sont expliquées (« Bongos y Congas », « Caixa i Triangle »).
+        for j in range(fin, len(jetons)):
+            seconde = next((n for n in range(min(LONGUEUR_MAX_SYNONYME, len(jetons) - j), 0, -1)
+                            if dictionnaire.par_forme.get(tuple(jetons[j : j + n]), {}).get("famille") == "percussions"), 0)
+            if seconde and not any(pris[j : j + seconde]):
+                pris[j : j + seconde] = ["instrument"] * seconde
+                if jetons[j - 1] == _ET_CATALAN and not pris[j - 1]:
+                    pris[j - 1] = "liaison"
 
     pupitre, indices = _chercher_pupitre(jetons, pris)
     for j in indices:
@@ -619,8 +798,14 @@ def lire_etiquette(texte):
         confiance *= 0.9
     if bemol_perdu:
         confiance *= 0.7
+    if mi_ou_si:
+        confiance *= 0.85
     if cuivre_en_sib_suppose:
         confiance *= 0.9
+    if cle_voisine:
+        confiance *= 0.95 if cle_voisine == cle else 0.75
+    if _RE_BASSE_APRES_VIRGULE.search(texte.lower()):
+        confiance *= 0.75
     if not explicite and _tonalite_fixe(nom, jetons):
         confiance *= 0.95
     elif not explicite and description["transposition_defaut"] not in ("", "ut"):
@@ -633,9 +818,10 @@ def lire_etiquette(texte):
     chiffres_perdus = [m for m in reste if m.isdigit()]
     confiance *= 0.85 ** len(chiffres_perdus)
     if autres:
-        # Deux instruments différents dans la même étiquette (« Glockenspiel / Xylophone ») : on
-        # garde le premier, mais c'est moins sûr.
+        # Deux instruments différents dans la même étiquette (« Glockenspiel / Xylophone ») : la personne vérifie.
         confiance *= 0.8
+    if basse_ambigue:
+        confiance = min(confiance, CONFIANCE_BASSE_AMBIGUE)
     return {
         "instrument": nom,
         "transposition": transposition,
@@ -645,6 +831,9 @@ def lire_etiquette(texte):
         "reste": " ".join(reste),
         "approche": bool(approche or decolle),
         "tonalite_ecrite": explicite,
+        "cle_ecrite": bool(cle_ecrite),
+        "sigle": sum(map(len, jetons[debut:fin])) <= 2,
+        "en_cle_de_fa": "Tuba" if basse_ambigue and nom == "Euphonium" else None,
     }
 
 
@@ -656,3 +845,24 @@ def normaliser_pupitre(pupitre):
     pris = [None] * len(jetons)
     valeur, _ = _chercher_pupitre(jetons, pris)
     return valeur or normaliser(pupitre)
+
+
+_RE_TONALITE_SEULE = re.compile(
+    r"^(?:solo |solist |soliste |lead )?(?:instruments?|part|partie|stimme|parte) (?:en |in )?(?P<a>\w+)(?: [1-4])?$"
+    r"|^(?P<b>\w+) (?:solo )?instruments?$")
+
+
+def lire_tonalite_seule(texte):
+    """
+    « Solo Part in B♭ », « E♭ Instruments », « Partie en Ut » : une partie pour tout instrument de cette
+    tonalité. Renvoie la transposition, ou None.
+    """
+    jetons = ["instrument" if len(j) >= 8 and fuzz.ratio(j, "instrument") >= 88 else j for j in jetons_etiquette(texte)]
+    trouve = _RE_TONALITE_SEULE.match(" ".join(jetons))
+    if trouve is None:
+        return None
+    if trouve.group("a"):
+        note = trouve.group("a")
+        en = f" {note}" in normaliser(corriger_alterations(texte)) and re.search(r"\b(?:en|in)\b", normaliser(texte))
+        return (NOTES_APRES_EN if en else NOTES_SURES).get(note)
+    return {**NOTES_SURES, "c": "ut", "f": "fa"}.get(trouve.group("b"))

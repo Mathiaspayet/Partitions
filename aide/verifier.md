@@ -12,14 +12,21 @@ bibliothèque tant que vous n'avez pas validé.
    pupitre. Corrigez ce qui est faux.
 4. Si une coupure est mal placée, choisissez la page et cliquez sur **Couper avant cette page**
    (touche C), ou réunissez deux parties.
-   Une vignette marquée **Deux parties ?** porte deux parties l'une sous l'autre (deux demi-pages). Une
-   page ne se range que dans une partie : vérifiez que c'est la vôtre qui est proposée.
+   Une vignette marquée **Deux parties ?** porte deux parties, l'une sous l'autre (deux demi-pages) ou côte à
+   côte (page double). Une page ne se range que dans une partie : vérifiez que c'est la vôtre qui est proposée.
+   Dans un recueil, chaque grand titre commence un morceau : si c'est un mouvement du morceau d'avant, réunissez
+   les deux.
 5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
+   Une page que Partitions n'a pas su lire vous est proposée quand même, à vérifier, plutôt que laissée de côté
+   sans rien dire.
 6. Quand tout est juste, cliquez sur **Valider**. Les parties sont rangées dans la bibliothèque.
 
 Si le morceau existe déjà dans la bibliothèque, Partitions vous le propose : rattachez la partie à
 ce morceau plutôt que d'en créer un second. Un arrangeur différent de celui du morceau connu n'est
 jamais rattaché tout seul : Partitions vous laisse choisir.
+
+Un champ vide veut dire que Partitions n'a pas trouvé, ou n'était pas assez sûr de lui : un nom d'arrangeur écrit
+sans « arr. » reste vide, par exemple. Et « Basse Si♭ » peut être un euphonium ou un tuba : regardez la clé.
 
 ## Un fichier envoyé par Claude
 

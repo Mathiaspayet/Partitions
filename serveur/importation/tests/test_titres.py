@@ -3,8 +3,12 @@ from django.test import TestCase
 
 from importation.titres import (
     comparer_titres,
+    est_un_tempo,
     lire_nom_de_fichier,
+    n_est_qu_un_tempo,
+    nomme_un_conducteur,
     reparer_titre,
+    titre_confirme,
     titre_dans_l_entete,
     titre_du_fichier,
     titres_identiques,
@@ -146,3 +150,89 @@ class ReparationTests(TestCase):
         self.assertEqual(reparer_titre("Danse : le phare", ["danse le phare"]), "Danse : le phare")
         self.assertEqual(reparer_titre("Taramb ska", ["Tarambouska"]), "Taramb ska")
         self.assertEqual(reparer_titre("Le Phare", []), "Le Phare")
+
+
+class TempoTests(TestCase):
+    """Un tempo, une nuance ou un changement d'allure n'est jamais un titre… quand ce n'est que cela."""
+
+    def test_tempos_et_nuances(self):
+        for texte in ("Andante (♩ = 88)", "Andante (o =ec, 88", "Andante ( F", "Allegro M.M. 120", "Slowe", "Faster",
+                      "rit.", "molto cresc.", "Cadenza", "Poco meno mosso", "Gently", "Tempo I", "Adagio"):
+            self.assertTrue(n_est_qu_un_tempo(texte), texte)
+
+    def test_titres_qui_commencent_comme_un_tempo(self):
+        for texte in ("Allegro barbaro", "Adagio (Rivière)", "La Cadenza", "Slow Bossa", "Marche lente du phare", "Lente"):
+            self.assertFalse(est_un_tempo(texte), texte)
+
+    def test_danses(self):
+        # « Valse » est un tempo sous un titre, et un titre quand il n'y a que lui.
+        for texte in ("Valse", "Swing 42", "Valse (1900)"):
+            self.assertTrue(est_un_tempo(texte), texte)
+            self.assertFalse(n_est_qu_un_tempo(texte), texte)
+
+
+class TitreConfirmeTests(TestCase):
+    """Le titre lu sur la page, confronté à celui du nom de fichier."""
+
+    def test_debris_de_tampon_devant_le_titre(self):
+        for lu in ("ch. W. K. HARBOUR SONG", "3; K. ~.? HARBOUR SONG", "— xe HARBOUR SONG"):
+            self.assertEqual(titre_confirme(lu, "Harbour song", ""), ("HARBOUR SONG", True), lu)
+
+    def test_debut_du_titre_perdu(self):
+        self.assertEqual(titre_confirme("ARBOUR SONG", "Harbour song", ""), ("Harbour song", True))
+
+    def test_petits_mots_du_titre(self):
+        # « Oh », « Go », « My » : de vrais mots, même lus par OCR ; le nom du fichier les a oubliés.
+        for mot in ("Oh", "Go", "My", "Do", "Ma", "Si", "O", "Be", "Tu"):
+            self.assertEqual(titre_confirme(f"{mot} Bright Harbour", "Bright Harbour", ""), (f"{mot} Bright Harbour", False), mot)
+
+    def test_petits_debris_devant_le_titre(self):
+        # Les mêmes lettres, mais écrites autrement que le titre : des débris.
+        for debris in ("IN~ o", "y", "it", "Us;", "~ A u"):
+            self.assertEqual(titre_confirme(f"{debris} BRIGHT HARBOUR", "Bright Harbour", ""), ("BRIGHT HARBOUR", True), debris)
+        for lu in ("OH BRIGHT HARBOUR", "Oh, Bright Harbour", "“Oh Bright Harbour”", "To a Bright Harbour"):
+            self.assertEqual(titre_confirme(lu, "Bright Harbour", ""), (lu, False), lu)
+
+    def test_debut_perdu_d_un_mot_court(self):
+        self.assertEqual(titre_confirme("AY AFTER THE RAIN", "Day after the rain", ""), ("Day after the rain", True))
+        for lu, fichier in (("OUR QUIET HARBOUR", "Your quiet harbour"), ("One for the Rain", "Done for the rain"),
+                            ("AY HARBOUR", "Day Harbour")):  # un vrai mot, ou trop peu de texte pour en être sûr
+            self.assertEqual(titre_confirme(lu, fichier, ""), (lu, False), lu)
+
+    def test_un_titre_du_texte_du_pdf_n_est_jamais_ampute(self):
+        for lu, fichier in (("R. V. Harbour Song", "Harbour Song"), ("Arbour Song", "Harbour Song"), ("Xy Bright Harbour", "Bright Harbour")):
+            self.assertEqual(titre_confirme(lu, fichier, lu, ocr=False), (lu, False), lu)
+
+    def test_un_autre_premier_mot(self):
+        # « Our » n'est pas « Your » mal lu ; « Side » n'est pas « Seaside ».
+        for lu, fichier in (("Our Quiet Harbour", "Your Quiet Harbour"), ("Side Street", "Seaside Street")):
+            self.assertEqual(titre_confirme(lu, fichier, ""), (lu, False), lu)
+
+    def test_mots_qui_font_partie_du_titre(self):
+        for lu, fichier in (("Suite nº 2 – Le Moulin", "Le Moulin"), ("OLD HARBOUR SONG", "Harbour song"),
+                            ("II. Harbour Song", "Harbour song"), ("The Harbour Song", "Harbour song"),
+                            ("Op. 3 Harbour Song", "Harbour song"), ("Harbour Song", "Phare")):
+            self.assertEqual(titre_confirme(lu, fichier, lu), (lu, False), lu)
+
+    def test_sous_titre_pris_pour_le_titre(self):
+        for lu in ("Version pour quatuor", "From the motion picture Tidal", "- Pasodoble -", "Andante (♩ = 88)", None):
+            entete = f"{lu} | Le vieux Moulin"
+            self.assertEqual(titre_confirme(lu, "Le vieux moulin", entete), ("Le vieux Moulin", True), lu)
+
+    def test_le_nom_du_fichier_ne_suffit_pas(self):
+        # Un autre titre est écrit sur la page, ou celui du fichier n'y est pas : la page garde raison.
+        for lu, fichier, entete in (
+            ("Carnet de bal", "Valse des mouettes", "Carnet de bal | Valse des mouettes"),
+            ("Version pour quatuor", "Le vieux moulin", "Version pour quatuor | Ada Fontaine"),
+            (None, "Le vieux moulin", "Clarinette en Sib"), (None, "Phare", "Phare"), (None, "scan 001", "scan 001"),
+        ):
+            self.assertEqual(titre_confirme(lu, fichier, entete), (lu, False), (lu, fichier))
+
+
+class ConducteurTests(TestCase):
+    def test_nom_d_un_conducteur(self):
+        for nom in ("Danse du phare - Conducteur.pdf", "Danse_Full Score.pdf", "Danse - Score.pdf", "Partitura Danse.pdf",
+                    "Danse du phare partitur.pdf", "Danse GUION.pdf"):
+            self.assertTrue(nomme_un_conducteur(nom), nom)
+        for nom in ("The Final Score.pdf", "Le conducteur de train.pdf", "Danse du phare - Clarinette 1.pdf", "scan001.pdf"):
+            self.assertFalse(nomme_un_conducteur(nom), nom)

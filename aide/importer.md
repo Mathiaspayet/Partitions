@@ -66,6 +66,14 @@ partition rangée est sur la tablette. La supprimer de la liste avant ce moment 
 vos annotations restent sur la partition rangée. Si vous recevez de nouveau le même fichier (le chef
 renvoie le même PDF), l'appli vous dit dans quelle œuvre de la bibliothèque il est déjà rangé.
 
+## Pour que Partitions se trompe moins
+
+- Un nom de fichier clair l'aide quand une page se lit mal : le titre, un tiret, puis l'instrument, la
+  tonalité, le numéro et la clé, par exemple « Danse du phare - Trombone Sib 1 (clé de sol).pdf » ou
+  « Danse du phare - Conducteur.pdf ». Ce qui est écrit sur la page passe toujours avant.
+- Créez d'abord vos formations (page **Formations**) : leur nom, imprimé ou tamponné sur les
+  partitions, n'est alors pas pris pour un compositeur ou pour un titre.
+
 ## Et ensuite ?
 
 Partitions propose un découpage (quels morceaux, quelles parties) que vous vérifiez : voir

@@ -67,6 +67,9 @@ _RE_LICENCE = re.compile(
     r"|\b(?:un)?authori[sz]ed\s+(?:for|to|cop\w+)\b|\bautoris[ée]e?\s+pour\b"
     r"|\b(?:order|commande|bestellung|bestellnummer|ordine|pedido|purchase|invoice|facture|rechnung|fattura|factura)"
     r"\s+(?:n|no|nr|num|numero|number|nummer)?\s*\d{4,}\b"
+    # « Edición exclusiva para el Orfeón del Pinar », « Exklusive Ausgabe für… » : le nom de l'acheteur suit.
+    r"|\b(?:edition|edicion|edicio|edizione|edicao|ausgabe)\s+(?:\w+\s+)?(?:exclusiv|esclusiv|exklusiv)\w*\b"
+    r"|\b(?:exclusiv|esclusiv|exklusiv)\w*\s+(?:edition|edicion|edicio|edizione|edicao|ausgabe)\b"
     r"|\balle\s+rechte\s+(?:vorbehalten|bei|liegen|reserviert)\b|\btutti\s+i\s+diritti\b|\btodos\s+los\s+derechos\b|\beigentum\s+(?:des|der|und)\s+verl\w+",
 )
 
@@ -186,7 +189,8 @@ def lire_credit(texte):
     Rôles : compositeur, parolier, auteurs (paroles et musique), arrangeur, compositeur_arrangeur, interprete,
     origine.
     """
-    texte = " ".join((texte or "").split())
+    # « * Music by… » : un signe lu devant la ligne ; « Words € Music by… » : l'esperluette mal lue.
+    texte = re.sub(r"^[^\w(]+(?=\w)", "", _RE_ESPERLUETTE_MAL_LUE.sub(" & ", " ".join((texte or "").split())))
     reperes = []
     for trouve in _RE_ROLES.finditer(texte):
         rang = next(k for k in range(len(_ROLES)) if trouve.group(f"r{k}") is not None)
@@ -226,6 +230,7 @@ _RE_DATES = re.compile(
 # « arr. (2004) Jean Duroc » : l'année de l'arrangement, avant le nom.
 _RE_ANNEE_EN_TETE = re.compile(r"^[\s.,:;–-]*(?:\(\s*\d{4}\s*\)|\d{4}(?=\s+[^\W\d]))[\s.,:;–-]*")
 _RE_ENTRE_NOMS = re.compile(r"\s+(?:[-–—]|et|and|und)\s+|\s*[/&;]\s*", re.IGNORECASE)
+_RE_ESPERLUETTE_MAL_LUE = re.compile(r"(?<=[^\W\d_])\s*€\s*(?=[^\W\d_])")  # « Rose Lenoir € Jean Duroc »
 _ABREVIATIONS_FINALES = {"jr", "sr", "st"}
 # Mots d'un vocabulaire fermé, écrits à la place d'un compositeur : corrigés quand une lettre manque ou
 # a changé de place (« Tradtiionnel »). Aucun nom de personne n'est jamais corrigé.
@@ -249,7 +254,7 @@ def nettoyer_noms(texte):
     séparés par des virgules (« Léo Marchal - Jean Duroc/ » -> « Léo Marchal, Jean Duroc ») ; des noms de
     famille seuls ou un nom de groupe sont gardés comme ils sont écrits (« Marchal et Duroc »).
     """
-    texte = " ".join(_RE_DATES.sub(" ", texte or "").split())
+    texte = " ".join(_RE_DATES.sub(" ", _RE_ESPERLUETTE_MAL_LUE.sub(" & ", texte or "")).split())
     texte = texte.strip(" \t|/,;:·•*_-–—\"“”()")
     dernier = re.search(r"(\w+)\.$", texte)
     if dernier and len(dernier.group(1)) > 1 and dernier.group(1).lower() not in _ABREVIATIONS_FINALES:
@@ -315,3 +320,56 @@ def est_un_groupe(texte):
     """« Les Rameurs », « The Rowers » : un groupe, qui peut aussi bien jouer ou arranger que composer."""
     mots = normaliser(texte).split()
     return len(mots) > 1 and (mots[0] in ("la", "le", "les", "the", "los", "las") or est_une_formation(texte))
+
+
+def noms_des_formations():
+    """Noms des formations de la bibliothèque : leur tampon n'est ni un compositeur, ni un titre."""
+    from bibliotheque.models import Ensemble
+
+    return list(Ensemble.objets_actifs.values_list("nom", flat=True))
+
+
+# Mots qu'une formation partage avec toutes les autres : ils ne la désignent pas.
+_MOTS_DE_FORMATION = _FORMATIONS | {
+    "orchestre", "orchestra", "orquesta", "orquestra", "orchester", "ensemble", "musique", "musica", "musical", "musicale",
+    "societe", "sociedad", "societat", "association", "union", "amicale", "batterie", "brass", "band", "big", "jazz", "groupe",
+    "group", "combo", "chorale", "choeur", "municipale", "municipal", "ville", "junior", "jeunes", "ecole", "conservatoire",
+    "duo", "trio", "quatuor", "quartet", "quartette", "quintette", "quintet", "sextuor", "sextet", "septuor", "octuor", "octet",
+}
+_PETITS_MOTS = {"les", "the", "des", "los", "las", "del", "der", "die", "das", "von", "sur", "aux", "and", "und", "pour", "for"}
+
+
+def est_une_formation_connue(texte, formations, tampon=False):
+    """
+    Le nom d'une de nos formations, même mal lu sur un tampon (« L'Echo du Valion » pour « L'Écho du Vallon »). C'est
+    son nom entier qui la désigne : tous ses mots propres, dans l'ordre, sans mot étranger devant. Un nom de famille
+    ou de lieu qu'elle partage (« Jean Duroc » et le « Big Band Duroc ») ne la désigne pas.
+    « tampon » : là où l'on cherche un nom de personne, la même allure suffit (même premier mot propre, même petit
+    mot de liaison, 70 % du nom), parce qu'un tampon à moitié lu ne doit pas devenir un compositeur.
+    """
+    lus = normaliser(texte).split()
+    mots = [m for m in lus if len(m) >= 3 and m not in _PETITS_MOTS]
+    communs = [m for m in mots if any(fuzz.ratio(m, commun) >= 85 for commun in _MOTS_DE_FORMATION)]
+    for formation in formations:
+        nom = [m for m in normaliser(formation).split() if len(m) >= 3 and m not in _PETITS_MOTS]
+        propres = [m for m in nom if m not in _MOTS_DE_FORMATION]
+        if sum(map(len, propres)) < 4:
+            continue
+        liaisons = set(normaliser(formation).split()) - set(nom)
+        if tampon and len(propres) >= 2 and mots and fuzz.ratio(mots[0], propres[0]) >= 80 and liaisons & set(lus) \
+                and fuzz.ratio(" ".join(lus), normaliser(formation)) >= 70:
+            return True
+        restants, etrangers = list(propres), 0
+        for mot in mots:
+            if restants and fuzz.ratio(mot, restants[0]) >= 80:
+                restants.pop(0)
+            elif restants and mot not in communs:
+                etrangers += 1  # « Marche de l'Harmonie du Vallon » : un titre
+        if restants or etrangers:
+            continue
+        # « Lise Marchal » et le « Duo Lise Marchal », « Vallon » et l'« Harmonie du Vallon » : une personne, un lieu.
+        # Un prénom et un nom n'ont ni article ni « sainte ».
+        nomme = len(propres) >= 2 and (len(lus) > len(mots) or mots[0] in ("saint", "sainte", "san", "santa", "sankt"))
+        if communs or len(propres) == len(nom) or nomme:
+            return True
+    return False

@@ -201,3 +201,121 @@ class DecollageTests(TestCase):
         self.assertEqual(etiquettes.decoller("horninf1", dictionnaire), ["horn", "in", "f", "1"])
         self.assertIsNone(etiquettes.decoller("allegro", dictionnaire))
         self.assertIsNone(etiquettes.decoller("horn", dictionnaire))  # trop court, rien à décoller
+
+
+class EtiquettesDifficilesTests(TestCase):
+    """Bémols perdus, basses, noms composés, mots collés, percussions : chaque règle avec ses contre-exemples."""
+
+    def setUp(self):
+        etiquettes.oublier_dictionnaire()
+
+    def verifier(self, cas):
+        for texte, attendu in cas.items():
+            lu = lire_etiquette(texte)
+            self.assertEqual(lu and (lu["instrument"], lu["transposition"], lu["pupitre"]), attendu, texte)
+
+    def test_bemol_mal_lu(self):
+        self.verifier({
+            "E> Cornet 2": ("Cornet", "mib", "2"), "B» Bugle 1": ("Bugle", "sib", "1"),
+            "Bugle en Si B": ("Bugle", "sib", ""), "Clarinette Si bémol 2": ("Clarinette", "sib", "2"),
+            "B flat Trumpet 1": ("Trompette", "sib", "1"), "Cornet 4 in Bs": ("Cornet", "sib", "4"),
+            "Tuba si,": ("Tuba", "sib", ""), "Cornet in C4": ("Cornet", "ut", "4"), "Bugle 2 inB": ("Bugle", "sib", "2"),
+        })
+        for texte in ("Tuba si,", "Cornet 4 in Bs", "Tuba in B"):
+            self.assertLess(lire_etiquette(texte)["confiance"], 0.9, texte)
+        for texte in ("Bugle in B", "Cornet in B"):  # il n'y a pas de Mi♭ avec quoi le confondre
+            self.assertEqual(lire_etiquette(texte)["confiance"], 1.0, texte)
+
+    def test_notes_qui_restent_ce_qu_elles_sont(self):
+        self.verifier({
+            "Trompette en La": ("Trompette", "la", ""), "Corno in E": ("Cor", "mi", ""), "Cor en Mi 4": ("Cor", "mi", "4"),
+            "Cor en Ré": ("Cor", "re", ""), "La Trompette": ("Trompette", "sib", ""),
+        })
+        self.assertLess(lire_etiquette("Corno in E")["confiance"], 0.9)  # un bémol perdu, peut-être
+        self.assertEqual(lire_etiquette("Trompette en La")["confiance"], 1.0)
+
+    def test_saxophone_a_la_tonalite_impossible(self):
+        for texte, attendu in {"Baritone Sax in B 2": ("Saxophone baryton", "mib", "2"),
+                               "Tenor Sax in Eb": ("Saxophone ténor", "sib", "")}.items():
+            self.verifier({texte: attendu})
+            self.assertLess(lire_etiquette(texte)["confiance"], 0.9, texte)
+        self.verifier({"Soprano Sax in C": ("Saxophone soprano", "ut", "")})  # celui-là existe
+
+    def test_basses_d_harmonie(self):
+        self.verifier({
+            "Bass in E♭": ("Tuba", "mib", ""), "E» Basse": ("Tuba", "mib", ""), "Bass in F": ("Tuba", "fa", ""),
+            "Bass": ("Guitare basse", "ut", ""), "Bass Guitar": ("Guitare basse", "ut", ""),
+            "La Basse": ("Guitare basse", "ut", ""),
+            "Ut Bass (Contrabass)": ("Contrebasse", "ut", ""), "Double Bass": ("Contrebasse", "ut", ""),
+        })
+
+    def test_basse_si_bemol_est_ambigue(self):
+        for texte, instrument in {"Basse Si♭": "Euphonium", "Basse Si♭ clé de fa": "Tuba"}.items():
+            lu = lire_etiquette(texte)
+            self.assertEqual((lu["instrument"], lu["transposition"]), (instrument, "sib"), texte)
+            self.assertLessEqual(lu["confiance"], 0.6, texte)
+        self.assertEqual(lire_etiquette("Basse Si♭")["en_cle_de_fa"], "Tuba")
+        self.assertIsNone(lire_etiquette("Euphonium Si♭")["en_cle_de_fa"])
+
+    def test_basse_fait_partie_du_nom(self):
+        self.verifier({
+            "Clarinetto basso in La": ("Clarinette basse", "la", ""), "Trombone basso": ("Trombone basse", "ut", ""),
+            "Trombón bajo": ("Trombone basse", "ut", ""), "Saxofon baix": ("Saxophone basse", "sib", ""),
+            "Fliscorno bajo": ("Euphonium", "ut", ""), "Bombardino": ("Euphonium", "ut", ""),
+            "Trombone Bass clef": ("Trombone", "ut", ""), "Trombone 3 & Bass": ("Trombone", "ut", "3"),
+        })
+
+    def test_basse_apres_une_virgule(self):
+        # L'index à l'anglaise (« Clarinet, Bass »), ou deux instruments : à vérifier.
+        for texte, attendu in {"Trombone, Bass": "Trombone basse", "Clarinet, Bass": "Clarinette basse"}.items():
+            lu = lire_etiquette(texte)
+            self.assertEqual(lu["instrument"], attendu)
+            self.assertLess(lu["confiance"], 0.8, texte)
+        self.assertGreaterEqual(lire_etiquette("Bass Trombone, 3")["confiance"], 0.9)
+
+    def test_fa_ou_sol_dit_la_cle_d_un_instrument_grave(self):
+        # Un trombone, un basson, un violoncelle ne sont jamais en fa ni en sol.
+        for texte in ("Trombone Fa", "Trombone 1 Fa", "Trombone Sol", "Basson Sol", "Fa Trombone 2", "Violoncelle Fa"):
+            lu = lire_etiquette(texte)
+            self.assertEqual((lu["transposition"], lu["tonalite_ecrite"], lu["reste"]), ("ut", False, ""), texte)
+        self.assertEqual(lire_etiquette("Trombone Fa")["cle"], "fa")
+        self.assertLess(lire_etiquette("Basson Sol")["confiance"], 0.8)
+        self.verifier({"Cor Fa": ("Cor", "fa", ""), "Flûte Sol": ("Flûte", "sol", ""), "Tuba en Fa": ("Tuba", "fa", ""),
+                       "F Tuba": ("Tuba", "fa", ""), "Trompette Fa": ("Trompette", "fa", "")})
+
+    def test_mots_colles_a_cote_d_un_autre_instrument(self):
+        self.verifier({
+            "Soprano SaxophoneinC": ("Saxophone soprano", "ut", ""), "Alto Flutein G": ("Flûte alto", "sol", ""),
+            "EUPHONIUMT.C.": ("Euphonium", "sib", ""), "Bassin d'Arcachon": None,
+        })
+        self.assertEqual(lire_etiquette("EUPHONIUMT.C.")["cle"], "sol")
+
+    def test_i_catalan(self):
+        self.verifier({"Gran cassa i Plats": ("Grosse caisse", "", ""), "Caixa i Triangle": ("Percussions", "", ""), "Clarinette i": ("Clarinette", "sib", "1"),
+                       "Trombone I": ("Trombone", "ut", "1")})
+
+    def test_plusieurs_percussions(self):
+        self.verifier({
+            "Triangle, Tambourine": ("Percussions", "", ""), "Snare Drum & Cymbals": ("Percussions", "", ""),
+            "Triangle, Claves, Cowbell.": ("Percussions", "", ""), "Big Concert Drum": ("Grosse caisse", "", ""),
+            "Bongos y Congas": ("Percussions latines", "", ""), "Triangle": ("Triangle", "", ""),
+            "Gran cassa e Piatti": ("Grosse caisse", "", ""), "Claves": None, "Plats": None,
+        })
+        self.assertLess(lire_etiquette("Triangle, Tambourine")["confiance"], 0.9)
+
+    def test_seconde_percussion_entre_parentheses(self):
+        # La partie de glockenspiel, où le musicien prend aussi le triangle : à vérifier.
+        lu = lire_etiquette("Glockenspiel (Triangle)")
+        self.assertEqual((lu["instrument"], lu["cle"]), ("Glockenspiel", "sol"))
+        self.assertLess(lu["confiance"], 0.9)
+        self.assertEqual(lire_etiquette("Percussion (Triangle, Tambourine)")["instrument"], "Percussions")
+
+    def test_sigles(self):
+        for texte in ("ss", "As", "Cl. 1", "C.A."):
+            self.assertTrue(lire_etiquette(texte)["sigle"], texte)
+        self.assertFalse(lire_etiquette("Bar.")["sigle"])
+
+    def test_tonalite_sans_instrument(self):
+        for texte, attendu in {"Solo Part in B♭": "sib", "Instrumant Ut": "ut", "C Instruments": "ut", "Partie en Ut": "ut", "Part 2": None,
+                               "Part I": None, "Solo Instrument": None, "Cornet in C": None}.items():
+            self.assertEqual(etiquettes.lire_tonalite_seule(texte), attendu, texte)
