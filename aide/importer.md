@@ -59,6 +59,11 @@ Dans l'appli, ouvrez **Reçues**, puis :
 La partition est lisible et annotable **tout de suite**, même sans réseau. Elle part au NAS à la
 prochaine synchronisation, où vous la vérifiez comme les autres. Vos annotations la suivent.
 
+Une fois rangée dans la bibliothèque, elle quitte la liste **Reçues** dès que la partition rangée est
+sur la tablette. La supprimer de la liste avant ce moment ne fait rien perdre : vos annotations restent
+sur la partition rangée. Si vous recevez de nouveau le même fichier (le chef renvoie le même PDF),
+l'appli vous dit dans quelle œuvre de la bibliothèque il est déjà rangé.
+
 ## Et ensuite ?
 
 Partitions propose un découpage (quels morceaux, quelles parties) que vous vérifiez : voir

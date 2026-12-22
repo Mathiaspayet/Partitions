@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -127,8 +128,12 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val bloque = verrouille || enScene
     val eink = reglages.profilEcran == ProfilEcran.EINK
-    val moi by remember(conteneur) { conteneur.bibliotheque.moi() }.collectAsState(initial = null)
-    val toutes by remember(conteneur, page.partie) { conteneur.bibliotheque.annotations(page.partie) }.collectAsState(initial = emptyList())
+    // Lus une fois pour toute la partie (et gardés quand la page tourne) : le calque d'une nouvelle page a
+    // ses annotations dès sa première image, jamais la page nue puis ses annotations (§12.9).
+    val lecture = remember(service, page.partie) { service.lecture(page.partie) }
+    val lu = key(lecture) { lecture.collectAsState() }.value
+    val moi = lu?.moi
+    val toutes = lu?.annotations ?: emptyList()
     val apercu by service.apercu.collectAsState()
     val choix by service.choix.collectAsState()
     val selection by service.selection.collectAsState()

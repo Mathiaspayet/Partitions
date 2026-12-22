@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,7 +51,6 @@ import fr.partitions.noyau.geometrie.Boite
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.tournepage.TourneMinute
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -124,6 +124,7 @@ fun EcranLecture(
     val ecritures = remember(conteneur) { EcrituresLecture(conteneur) }
     val chargement = remember(conteneur) { ChargementLecture(conteneur) }
     val session = remember(conteneur) {
+        val annotations = ServiceAnnotations.de(conteneur)
         SessionLecture(
             RenduPages.pour(conteneur),
             portee,
@@ -132,6 +133,9 @@ fun EcranLecture(
                 ouverture = ecritures::ouverture,
                 coupure = ecritures::coupure,
                 journal = conteneur::journal,
+                // Une page arrive avec ses annotations, dans la même image (§12.9).
+                annotationsLues = annotations::annotationsLues,
+                lireAnnotations = annotations::lireAnnotations,
             ),
         )
     }
@@ -144,13 +148,13 @@ fun EcranLecture(
     val etat by session.etat.collectAsState()
     val affichage by session.affichage.collectAsState()
     val contenu by session.contenuCourant.collectAsState()
-    val moi by remember(conteneur) { conteneur.bibliotheque.moi() }.collectAsState(null)
     val partieAffichee = affichage?.partie?.uuid
-    val annotations by remember(partieAffichee) {
-        partieAffichee?.let { conteneur.bibliotheque.annotations(it) } ?: flowOf(emptyList())
-    }.collectAsState(emptyList())
-    val liens = remember(annotations, moi, reglages.annotationsAutreCompte) {
-        LienSaut.visibles(annotations, moi, reglages.annotationsAutreCompte)
+    // La même lecture que les calques (compte et annotations ensemble) : les liens de saut d'une page
+    // sont connus dès qu'elle s'affiche, et la partie lue reste lue tant qu'elle est à l'écran.
+    val lectureAffichee = remember(partieAffichee) { partieAffichee?.let { ServiceAnnotations.de(conteneur).lecture(it) } }
+    val luAffichee = lectureAffichee?.let { flux -> key(flux) { flux.collectAsState() }.value }
+    val liens = remember(luAffichee, reglages.annotationsAutreCompte) {
+        luAffichee?.let { LienSaut.visibles(it.annotations, it.moi, reglages.annotationsAutreCompte) } ?: emptyList()
     }
 
     var barreVisible by remember { mutableStateOf(!conteneur.etatScene.enScene) }

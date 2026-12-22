@@ -50,4 +50,6 @@ validez-la d'abord dans **Import**.
 - Elles apparaissent dans le **livret** et l'**export annoté** d'une partie.
 - Si une partie est remplacée par une nouvelle version, vos annotations restent sur l'ancienne. Sur
   la fiche du morceau (ou à l'ouverture sur la tablette), un bouton propose de **reprendre vos
-  annotations** sur la nouvelle version.
+  annotations** sur la nouvelle version. Une seule fois suffit : dès que la nouvelle version porte
+  vos annotations (reprises sur le site ou sur un autre appareil), la proposition disparaît partout,
+  pour ne jamais les mettre en double.

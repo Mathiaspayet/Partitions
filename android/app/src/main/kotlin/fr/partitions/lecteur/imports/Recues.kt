@@ -3,6 +3,7 @@ package fr.partitions.lecteur.imports
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.lecteur.donnees.LigneAnnotation
 import fr.partitions.lecteur.donnees.NiveauxJournal
 import fr.partitions.noyau.modeles.DonneesSetlist
 import fr.partitions.noyau.modeles.ElementSetlist
@@ -16,6 +17,15 @@ data class EtatRecue(
     /** Faux : tout va bien ou ça suit son cours. Vrai : la personne a quelque chose à regarder. */
     val aRegarder: Boolean = false,
 )
+
+/**
+ * La reçue est rangée dans la bibliothèque du NAS sous sa propre partie (même uuid que `uuid_partie`) :
+ * ses annotations sont celles de cette partie rangée (elles y sont parties, ou y partiront). C'est vrai
+ * dès que le NAS l'a validée ainsi, avant même que le PDF rangé soit sur la tablette (« Rangée sur le
+ * NAS : elle quittera cette liste… »). Une reçue rangée autrement (plusieurs parties) ne l'est pas.
+ */
+fun rangeeSurNas(envoi: EnvoiImport): Boolean = envoi.etat == EtatsEnvoi.RANGEE ||
+    (envoi.etatNas == EtatsImportNas.VALIDE && envoi.uuidPartie != null && envoi.uuidPartie in lireListe(envoi.parties))
 
 /** Textes d'état d'une reçue (fonction pure, testée sans base). */
 object TextesRecues {
@@ -35,12 +45,16 @@ object TextesRecues {
         else -> EtatRecue("Supprimée de la tablette.")
     }
 
-    /** Ce qu'il faut savoir avant de la supprimer (affiché dans la confirmation). */
+    /**
+     * Ce qu'il faut savoir avant de la supprimer (affiché dans la confirmation). `annotations` : celles
+     * qui seront effacées ([Recues.nombreAnnotations]) ; une reçue rangée sur le NAS n'en efface aucune.
+     */
     fun confirmation(envoi: EnvoiImport, annotations: Int, setlists: Int): String {
         val lignes = ArrayList<String>()
-        lignes += when (annotations) {
-            0 -> "Vous n'avez fait aucune annotation sur cette partition."
-            1 -> "Votre annotation sur cette partition sera effacée."
+        lignes += when {
+            rangeeSurNas(envoi) -> "Vos annotations restent sur la partition rangée dans la bibliothèque."
+            annotations == 0 -> "Vous n'avez fait aucune annotation sur cette partition."
+            annotations == 1 -> "Votre annotation sur cette partition sera effacée."
             else -> "Vos $annotations annotations sur cette partition seront effacées."
         }
         if (setlists > 0) {
@@ -83,6 +97,8 @@ object TextesRecues {
         MotifRefus.ILLISIBLE -> "« ${refus.nom} » n'a pas pu être lu. Partagez-le à nouveau depuis l'autre appli."
         MotifRefus.PLACE -> "« ${refus.nom} » n'a pas été ajouté : la tablette n'a plus de place. Libérez-en dans Réglages, Tablette."
         MotifRefus.DEJA_RECUE -> "« ${refus.nom} » est déjà dans les partitions reçues."
+        MotifRefus.DEJA_RANGEE -> "« ${refus.nom} » a déjà été reçue et rangée dans la bibliothèque : retrouvez-la dans " +
+            (refus.oeuvre?.let { "l'œuvre « $it »." } ?: "la Bibliothèque.")
     }
 
     /** « PDF · 3 pages · 850 ko ». */
@@ -120,10 +136,19 @@ class Recues(private val conteneur: Conteneur) {
         return File(conteneur.dossiers.racine, chemin).takeIf { it.isFile }
     }
 
-    /** Nombre d'annotations (de tous les comptes) posées sur la reçue. */
-    suspend fun nombreAnnotations(envoi: EnvoiImport): Int = withContext(conteneur.io) {
-        envoi.uuidPartie?.let { base.annotations().deLaPartie(it).size } ?: 0
+    /**
+     * Les annotations que la suppression effacerait : les miennes (jamais celles d'un autre compte),
+     * et aucune si la reçue est rangée sur le NAS (elles appartiennent alors à la partie rangée).
+     */
+    private fun aEffacer(envoi: EnvoiImport): List<LigneAnnotation> {
+        val partie = envoi.uuidPartie ?: return emptyList()
+        if (rangeeSurNas(envoi)) return emptyList()
+        val moi = conteneur.depot.etat().utilisateur
+        return base.annotations().deLaPartie(partie).filter { it.utilisateur == moi }
     }
+
+    /** Nombre d'annotations que la suppression de la reçue effacerait ([aEffacer]). */
+    suspend fun nombreAnnotations(envoi: EnvoiImport): Int = withContext(conteneur.io) { aEffacer(envoi).size }
 
     /** Les setlists (non supprimées) qui contiennent cette reçue. */
     suspend fun setlistsAvec(envoi: EnvoiImport): List<String> = withContext(conteneur.io) {
@@ -135,23 +160,20 @@ class Recues(private val conteneur: Conteneur) {
         runCatching { JsonApi.decodeFromString(DonneesSetlist.serializer(), donnees) }.getOrDefault(DonneesSetlist())
 
     /**
-     * Supprime une reçue, à la demande explicite de la personne (après confirmation) : ses annotations
-     * sont supprimées (elles partent au NAS comme suppressions), elle est retirée des setlists, elle
-     * n'est plus envoyée. Ses copies sont effacées si le NAS a déjà le fichier ; sinon elles restent
-     * jusqu'à « Libérer de la place ». Renvoie le nombre d'annotations supprimées.
+     * Supprime une reçue, à la demande explicite de la personne (après confirmation) : mes annotations
+     * sur elle sont supprimées (elles partent au NAS comme suppressions), elle est retirée des setlists,
+     * elle n'est plus envoyée. Une reçue rangée sur le NAS ([rangeeSurNas]) garde ses annotations : elles
+     * sont sur la partie rangée de la bibliothèque, seule la ligne de la liste disparaît. Les annotations
+     * d'un autre compte ne sont jamais touchées. Ses copies sont effacées si le NAS a déjà le fichier ;
+     * sinon elles restent jusqu'à « Libérer de la place ». Renvoie le nombre d'annotations supprimées.
      */
     suspend fun supprimer(uuid: String): Int = withContext(conteneur.io) {
         val envoi = base.envois().parUuid(uuid) ?: return@withContext 0
         if (envoi.etat == EtatsEnvoi.SUPPRIMEE) return@withContext 0
         var annotations = 0
-        envoi.uuidPartie?.let { partie ->
-            // Une partie déjà rangée sur le NAS garde ses annotations (elles y sont parties).
-            if (envoi.etat != EtatsEnvoi.RANGEE) {
-                for (a in base.annotations().deLaPartie(partie)) {
-                    conteneur.ecritures.supprimer(a.uuid)
-                    annotations++
-                }
-            }
+        for (a in aEffacer(envoi)) {
+            conteneur.ecritures.supprimer(a.uuid)
+            annotations++
         }
         for (s in setlistsAvec(envoi)) {
             val ligne = base.setlists().parUuid(s) ?: continue

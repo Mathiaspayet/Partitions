@@ -14,6 +14,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.printToString
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.annotations.NombreAnnotations
 import fr.partitions.lecteur.annotations.Outil
 import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.commun.ActionLecture
@@ -37,6 +39,7 @@ import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.theme.ThemePartitions
+import fr.partitions.noyau.navigation.ModePage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -320,6 +323,56 @@ class EcranLectureTest {
         assertFalse(annotationsEnAttente(c, emptySet()))
         c.ecritures.creerAnnotation(inconnue, 0, "texte", buildJsonObject { put("x", 0.5); put("y", 0.5); put("texte", "Doux") })
         assertTrue(annotationsEnAttente(c, setOf(inconnue, RADETZKY_CLARINETTE)))
+    }
+
+    /** Le nombre d'annotations dessinées par chaque calque à l'écran (un par page affichée). */
+    private fun annotationsDessinees(): List<Int> =
+        compose.onAllNodesWithTag("calque-annotations").fetchSemanticsNodes().map { it.config[NombreAnnotations] }.sorted()
+
+    @Test
+    fun `une page tournee arrive avec ses annotations, dans la meme image`() {
+        // Sur liseuse chaque changement est un rafraîchissement (§12.9) : jamais la page nue, puis ses
+        // annotations un instant après. Ici, en demi-page, l'écran coupé (bas de la page 2, haut de la
+        // page 3) est fait de deux pages nouvelles, chacune avec son annotation de Camille.
+        regler { it.copy(modePage = ModePage(ModePage.DEMI_PAGE)) }
+        ouvrir(RouteLecture(partie = RADETZKY_CLARINETTE))
+        repere("p. 2/3")
+        compose.waitUntil(20_000) { annotationsDessinees() == listOf(1) }
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithTag("pages").performTouchInput { click(Offset(width * 0.95f, height * 0.5f)) }
+        var images = 0
+        var coupe = false
+        while (!coupe && images < 400) {
+            coupe = compose.onAllNodesWithTag("poignee-coupure").fetchSemanticsNodes().isNotEmpty()
+            val attendues = if (coupe) listOf(1, 1) else listOf(1)
+            assertEquals("image $images (écran coupé : $coupe)", attendues, annotationsDessinees())
+            Thread.sleep(5)
+            compose.mainClock.advanceTimeByFrame()
+            images++
+        }
+        compose.mainClock.autoAdvance = true
+        assertTrue("la page finit par tourner", coupe)
+    }
+
+    @Test
+    fun `a l'ouverture, la premiere page arrive avec ses annotations`() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            CompositionLocalProvider(LocalConteneur provides essai.conteneur) {
+                ThemePartitions(ProfilEcran.CLASSIQUE) { EcranLecture(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur, temoin) }
+            }
+        }
+        var images = 0
+        var affichee = false
+        while (!affichee && images < 2_000) {
+            affichee = compose.onAllNodesWithTag("pages").fetchSemanticsNodes().isNotEmpty()
+            if (affichee) assertEquals("image $images : la page 2 et le trait de Camille ensemble", listOf(1), annotationsDessinees())
+            Thread.sleep(5)
+            compose.mainClock.advanceTimeByFrame()
+            images++
+        }
+        compose.mainClock.autoAdvance = true
+        assertTrue("la page finit par s'afficher", affichee)
     }
 
     @Test

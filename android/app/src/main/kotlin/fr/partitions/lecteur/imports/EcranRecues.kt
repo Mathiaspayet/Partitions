@@ -151,7 +151,11 @@ internal fun EcranRecues(navigateur: Navigateur, scannerDisponible: Boolean) {
                         portee.launch {
                             val n = gestion.supprimer(p.envoi.uuid)
                             message = MessageRecues(
-                                "« ${p.envoi.titre} » a été supprimée" + (if (n > 0) " avec ses annotations." else "."),
+                                if (rangeeSurNas(p.envoi)) {
+                                    "« ${p.envoi.titre} » a quitté cette liste : elle reste rangée dans la bibliothèque, avec vos annotations."
+                                } else {
+                                    "« ${p.envoi.titre} » a été supprimée" + (if (n > 0) " avec ses annotations." else ".")
+                                },
                                 TonBandeau.INFO,
                             )
                         }

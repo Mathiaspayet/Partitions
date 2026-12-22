@@ -27,14 +27,18 @@ import fr.partitions.noyau.modeles.JsonApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -83,6 +87,9 @@ data class SelectionAnnotations(val partie: String, val page: Int, val uuids: Se
 
 /** Ce que les boutons « Annuler » et « Rétablir » peuvent faire. */
 data class EtatAnnulation(val peutAnnuler: Boolean = false, val peutRefaire: Boolean = false)
+
+/** Ce que dessinent les calques d'une partie : le compte de la tablette (null : pas appairée) et les annotations. */
+data class LectureCalque(val moi: String?, val annotations: List<AnnotationLocale>)
 
 /**
  * Ce qui est déjà écrit mais pas encore revenu de la base (quelques dizaines de millisecondes) : le
@@ -137,6 +144,12 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
         /** Réglage du module : la barre intégrée au calque est « haut » (par défaut) ou « bas ». */
         const val CLE_BARRE = "annotations.barre"
+
+        /** Combien de temps la lecture des annotations d'une partie survit à son dernier calque (page tournée). */
+        const val GARDE_LECTURE_MS = 5_000L
+
+        /** Au plus ce temps d'attente des annotations avant d'afficher une page (base lente). */
+        const val ATTENTE_LECTURE_MS = 1_000L
 
         private fun r5(v: Double) = round(v * 100_000.0) / 100_000.0
         private fun borner(v: Double) = min(1.0, max(0.0, v))
@@ -216,6 +229,36 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** uuid du compte de la tablette (null : pas encore appairée). */
     suspend fun moi(): String? = withContext(conteneur.io) { conteneur.depot.etat().utilisateur }
+
+    private val lectures = HashMap<String, StateFlow<LectureCalque?>>()
+
+    /**
+     * Ce que dessinent les calques d'une partie : ses annotations et le compte de la tablette, lus
+     * ensemble, une fois pour tous les calques de la partie ; null tant que la base n'a pas répondu.
+     *
+     * Le flux reste actif [GARDE_LECTURE_MS] après son dernier abonné : quand la page tourne, le calque
+     * de la nouvelle page a ses annotations dès sa première image (§12.9). Ensuite il s'arrête et
+     * oublie sa valeur : jamais d'annotations périmées montrées un instant au retour sur la partie.
+     */
+    fun lecture(partie: String): StateFlow<LectureCalque?> = synchronized(lectures) {
+        lectures.getOrPut(partie) {
+            combine(conteneur.bibliotheque.moi(), conteneur.bibliotheque.annotations(partie)) { moi, annotations ->
+                LectureCalque(moi, annotations)
+            }.stateIn(conteneur.portee, SharingStarted.WhileSubscribed(GARDE_LECTURE_MS, 0), null)
+        }
+    }
+
+    /** Les annotations de cette partie sont-elles déjà lues (les calques les dessineront tout de suite) ? */
+    fun annotationsLues(partie: String): Boolean = lecture(partie).value != null
+
+    /**
+     * Attend que les annotations de cette partie soient lues : le lecteur garde l'ancienne page jusque-là,
+     * pour que la nouvelle arrive avec ses annotations, en un seul rafraîchissement (§12.9). Une base
+     * lente ne bloque jamais la lecture : passé [ATTENTE_LECTURE_MS], la page s'affiche quand même.
+     */
+    suspend fun lireAnnotations(partie: String) {
+        withTimeoutOrNull(ATTENTE_LECTURE_MS) { lecture(partie).first { it != null } }
+    }
 
     private suspend fun annotations(partie: String): List<AnnotationLocale> = conteneur.bibliotheque.annotations(partie).first()
 
@@ -600,10 +643,21 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         null
     }
 
+    /**
+     * La nouvelle version porte déjà au moins une de mes annotations (non supprimée) : la reprise a été
+     * faite ailleurs (sur le site, sur l'autre appareil du compte, avant une réinstallation), ou j'ai
+     * déjà annoté cette version. Alors on ne propose ni ne copie rien, sinon tout serait en double.
+     * C'est la règle du NAS (`parties._anciennes_annotations`, §4.1).
+     */
+    private suspend fun dejaAnnotee(partie: String, moi: String): Boolean = withContext(conteneur.io) {
+        conteneur.base.annotations().deLaPartie(partie).any { it.utilisateur == moi }
+    }
+
     /** Faut-il proposer « Reprendre mes N annotations de l'ancienne version » pour cette partie ? */
     suspend fun aReprendre(partie: String): Reprise? {
         if (conteneur.reglages.fluxModule(cleReprise(partie), "").first().isNotEmpty()) return null
         val moi = moi() ?: return null
+        if (dejaAnnotee(partie, moi)) return null
         val (ancienne, liste) = ancienneAnnotee(partie, moi) ?: return null
         val n = nbPages(partie)
         val hors = if (n == null) 0 else liste.count { it.page >= n }
@@ -613,9 +667,15 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /**
      * Copie mes annotations de l'ancienne version : nouveaux uuid, mêmes coordonnées et numéros de page ;
      * celles au-delà du nombre de pages ne sont pas copiées (et sont comptées). Une seule entrée « Annuler ».
+     * Rien n'est copié si la nouvelle version porte déjà de mes annotations (la synchro a pu apporter
+     * les copies faites ailleurs entre l'affichage du bandeau et le toucher) : `ResultatReprise(0, 0)`.
      */
     suspend fun reprendre(partie: String): ResultatReprise? = ecrire {
         val moi = moi() ?: throw TabletteNonAppairee()
+        if (dejaAnnotee(partie, moi)) {
+            conteneur.reglages.ecrireModule(cleReprise(partie), "faite")
+            return@ecrire ResultatReprise(0, 0)
+        }
         val (_, liste) = ancienneAnnotee(partie, moi) ?: return@ecrire ResultatReprise(0, 0)
         val n = nbPages(partie)
         val (gardees, hors) = liste.partition { n == null || it.page < n }

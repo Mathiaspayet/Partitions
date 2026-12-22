@@ -5,6 +5,7 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
 
 /**
@@ -90,10 +91,15 @@ abstract class BaseLecteur : RoomDatabase() {
                 .build()
 
         /** Base en mémoire, pour les tests (requêtes permises sur le fil principal de Robolectric). */
-        fun enMemoire(contexte: Context): BaseLecteur =
+        fun enMemoire(contexte: Context, pilote: SQLiteDriver = AndroidSQLiteDriver()): BaseLecteur =
             Room.inMemoryDatabaseBuilder(contexte.applicationContext, BaseLecteur::class.java)
-                .setDriver(AndroidSQLiteDriver())
+                .setDriver(pilote)
                 .allowMainThreadQueries()
                 .build()
+                // Ouverte tout de suite, avant d'être partagée : Room 3 ouvre sa connexion à la première
+                // requête, et quand plusieurs flux la demandent en même temps il peut en ouvrir deux.
+                // Sur le fichier de l'appli les deux voient les mêmes tables ; sur « :memory: » la seconde
+                // est une base vide, sans tables (« no such table » au hasard dans les essais).
+                .also { it.etatSynchro().lire() }
     }
 }

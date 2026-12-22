@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.commun.PageAffichee
@@ -123,6 +124,15 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         capture.compose.waitForIdle()
     }
 
+    /**
+     * La barre attend le compte lu dans la base (et l'autre compte de la maison) pour s'afficher en une
+     * fois (§12.9) : on l'attend avant de photographier, sinon la capture peut la manquer.
+     */
+    private fun attendreBarre() {
+        capture.compose.waitUntil(8_000) { capture.compose.onAllNodesWithTag("barre-annotations").fetchSemanticsNodes().isNotEmpty() }
+        capture.compose.waitForIdle()
+    }
+
     private fun profilApplique() = attendre { conteneur.reglagesActuels.value.profilEcran == profil.profil }
 
     @Test
@@ -132,6 +142,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.STYLO)
         afficher()
         attendreNombre(11)
+        attendreBarre()
         capture.photographier("annotations-outils")
     }
 
@@ -169,6 +180,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.modifierChoix { it.copy(symbole = "point_orgue") }
         afficher()
         attendreNombre(11)
+        attendreBarre()
         capture.compose.waitUntil(5_000) {
             capture.compose.onNodeWithTag("barre-annotations").fetchSemanticsNode().boundsInRoot.top > 100f
         }
@@ -195,6 +207,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.SURLIGNEUR)
         afficher()
         attendreNombre(14)
+        attendreBarre()
         capture.photographier("annotations-autre-compte")
     }
 
@@ -205,6 +218,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.SELECTION)
         afficher()
         attendreNombre(11)
+        attendreBarre()
         val p = page!!
         fun e(u: Double, v: Double) = p.versEcran(Point(u, v)).let { PointF(it.x.toFloat(), it.y.toFloat()) }
         val lasso = listOf(e(0.1, 0.6), e(0.5, 0.6), e(0.5, 0.7), e(0.1, 0.7), e(0.1, 0.6))
@@ -221,6 +235,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.TEXTE)
         afficher()
         attendreNombre(11)
+        attendreBarre()
         val p = page!!
         // Un texte en haut de la page : la barre passe en bas pour ne pas cacher l'endroit visé.
         val a = p.versEcran(Point(0.3, 0.2))
@@ -238,6 +253,7 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.LIEN)
         afficher()
         attendreNombre(11)
+        attendreBarre()
         val p = page!!
         val a = p.versEcran(Point(0.12, 0.88))
         val b = p.versEcran(Point(0.4, 0.93))
@@ -268,6 +284,10 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         service.choisirOutil(Outil.STYLO)
         afficher(verrouille = true)
         attendreNombre(11)
+        // Laisser à une barre le temps de lire le compte (elle ne s'affiche qu'ensuite) : toujours aucune.
+        Thread.sleep(200)
+        capture.compose.mainClock.advanceTimeBy(500)
+        capture.compose.waitForIdle()
         capture.compose.onNodeWithTag("barre-annotations").assertDoesNotExist()
         capture.compose.onNodeWithTag("annoter").assertDoesNotExist()
         capture.photographier("annotations-verrouille")

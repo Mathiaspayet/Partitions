@@ -514,7 +514,9 @@ compte « Reprendre mes N annotations de l'ancienne version » tant qu'il n'a ri
 (`bibliotheque/parties.reprendre_annotations`, §9) ; ses annotations sont **copiées** (nouveaux uuid,
 par `echanges.appliquer_changements`, donc avec révision et historique), celles d'une page qui
 n'existe plus restent seulement sur l'ancienne version. L'appli Android propose la même reprise ; elle
-ne doit pas la proposer quand la nouvelle version porte déjà des annotations du compte (sinon doublons).
+ne doit pas la proposer quand la nouvelle version porte déjà des annotations du compte (sinon doublons) :
+même règle que le NAS, seules comptent les annotations non supprimées du compte, et une annotation de
+l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre` et `reprendre`, §12.11).
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -2487,7 +2489,12 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
 - Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé sur
   `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`.
 - Tourner une page : l'ancienne page reste affichée jusqu'à ce que le bitmap suivant soit prêt, sans
-  état intermédiaire (un seul rafraîchissement e-ink).
+  état intermédiaire (un seul rafraîchissement e-ink). Les annotations de la nouvelle page sont prêtes
+  elles aussi : la session ne publie un écran qu'une fois les annotations de ses parties lues
+  (`RappelsLecture.annotationsLues` / `lireAnnotations`, attente bornée à 1 s pour qu'une base lente ne
+  bloque jamais la page). Les calques d'une partie partagent une seule lecture (compte de la tablette et
+  annotations ensemble, `ServiceAnnotations.lecture(partie)`), gardée 5 s après le dernier calque puis
+  oubliée : le calque d'une page nouvelle dessine ses annotations dès sa première image.
 - `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.
 - Thèmes par `ColorMatrix` ; contraste élevé = seuil global par page : histogramme de luminance sur une
   copie de 256 px de large, seuil `t` par la méthode d'Otsu, gardé en cache par (sha256, page), appliqué
@@ -2717,7 +2724,10 @@ des contrats font foi pour les cas limites résumés ici).
   changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
   jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. Sur tous
   les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
-  « tablette pas encore reliée ») : il attend la première réponse.
+  « tablette pas encore reliée ») : il attend la première réponse. La barre d'annotations, par exemple,
+  lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
+  complète (outils et bouton « Annotations de … » dans la même image). De même, une page tournée arrive avec ses
+  annotations dans la même image, jamais la page nue puis ses annotations (§12.5).
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,
@@ -2802,7 +2812,13 @@ des contrats font foi pour les cas limites résumés ici).
   de pages sont signalées). L'ancienne version est la plus proche, en remontant les `remplacee_par`, qui
   porte des annotations à moi. Le bandeau (`PropositionReprise`) est affiché par le calque de la première
   page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
-  `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ».
+  `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ». Ce réglage est propre à
+  l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est proposé ni copié dès que la
+  nouvelle version porte une de mes annotations non supprimées (reprise faite sur le site, sur l'autre
+  appareil du compte ou avant une réinstallation, copies arrivées par la synchro). Si elles arrivent
+  entre l'affichage du bandeau et le toucher, `reprendre` ne copie rien (`ResultatReprise(0, 0)`) et le
+  bandeau dit « Vos annotations sont déjà sur cette version ». Limite connue : deux appareils qui
+  reprennent tous deux hors ligne, avant toute synchro, ne se voient pas et créent des doublons.
 - **Mise à jour de l'appli** : à chaque synchro, si `version_code > BuildConfig.VERSION_CODE`, l'APK est
   téléchargé dans `filesDir/maj/partitions-<code>.apk` (reprise par `Range`) et son SHA-256 vérifié. Un
   bandeau discret « Mise à jour disponible » apparaît seulement dans l'écran Bibliothèque, jamais dans le
@@ -3068,7 +3084,10 @@ le réseau local.
 la ligne `EnvoiImport` (état `a_envoyer`, `uuid_partie` tiré au hasard) ; tout se fait sous un verrou,
 hors du fil de l'interface. Le type est reconnu par les premiers octets (PDF, JPEG, PNG, HEIC/HEIF),
 jamais par le nom ni le type annoncé. Refusés sans rien garder (avec un message) : type inconnu, fichier
-vide ou illisible, place insuffisante, même SHA-256 qu'une reçue non supprimée. Un PDF que la tablette ne
+vide ou illisible, place insuffisante, même SHA-256 qu'une reçue non supprimée (motif `DEJA_RECUE` si elle
+est encore dans la liste ; `DEJA_RANGEE` si elle a déjà été rangée et l'a quittée : le message parle alors
+de la bibliothèque et nomme l'œuvre quand elle est sur la tablette, jamais des « partitions reçues » où
+elle n'est plus). Un PDF que la tablette ne
 sait pas ouvrir est gardé (`nb_pages = 0`, « Lire » grisé) et part quand même au NAS. Une image reçoit un
 **PDF d'affichage** `envois/<uuid>-affichage.pdf` (`cheminAffichage`) : un JPEG y est recopié tel quel
 (DCTDecode), avec l'orientation EXIF en `/Rotate` et une MediaBox tirée de la résolution JFIF (96 ppp
@@ -3099,9 +3118,15 @@ si Google Play Services et une caméra). Par reçue : Lire (`RouteLecture(recue 
 ouvre `Recues.fichierAffichage`), « Ajouter à une setlist » (élément `fichier` avec `import`, titre
 « <titre> (reçue) », par `ecritures.modifierSetlist`), « Supprimer » après une confirmation qui donne le
 nombre d'annotations et de setlists touchées. Pas de dialogue : les confirmations sont des panneaux de
-l'écran. **Supprimer** (`Recues.supprimer`) : annotations supprimées par `ecritures.supprimer`
-(suppressions synchronisées normalement), élément retiré des setlists, état `supprimee` ; les copies sont
-effacées tout de suite si la reçue était déjà au NAS, sinon gardées jusqu'à « Libérer de la place ».
+l'écran. **Supprimer** (`Recues.supprimer`) : mes annotations sur la reçue supprimées par
+`ecritures.supprimer` (suppressions synchronisées normalement), élément retiré des setlists, état
+`supprimee` ; les copies sont effacées tout de suite si la reçue était déjà au NAS, sinon gardées jusqu'à
+« Libérer de la place ». **Rangée sur le NAS = annotations gardées** (`rangeeSurNas`) : une reçue `rangee`,
+ou validée par le NAS avec `uuid_partie` dans `parties` même si le PDF rangé n'est pas encore arrivé,
+ne supprime aucune annotation : elles sont celles de la partie rangée de la bibliothèque (déjà parties
+au NAS ou en route) ; la confirmation dit « Vos annotations restent sur la partition rangée dans la
+bibliothèque ». Les annotations d'un autre compte ne sont jamais ni comptées ni supprimées (une
+suppression qu'on ne peut pas envoyer resterait coincée dans la file).
 
 **Réglages** (`ui/reglages/EcranReglages`) : un seul écran à rubriques (liste à gauche et rubrique à
 droite à partir de 900 dp de large ; sinon la liste, puis la rubrique en plein écran, « retour » revenant
