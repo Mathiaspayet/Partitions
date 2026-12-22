@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -58,10 +60,13 @@ import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.Profil
+import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -156,6 +161,48 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     val autre = lu.autre
     val portee = conteneur.portee
     val nuancier = LocalNuancier.current
+    val compacte = barreCompacte
+
+    // Les outils, les commandes, puis « Terminer ».
+    val outils: @Composable () -> Unit = {
+        for (o in OUTILS) {
+            BoutonOutil(libelleOutil(o), choisi = choix.outil == o, onClick = { service.choisirOutil(o) }, modifier = Modifier.testTag("outil-${o.name.lowercase()}"))
+        }
+    }
+    val commandes: @Composable () -> Unit = {
+        BoutonOutil(stringResource(R.string.annotations_annuler), choisi = false, actif = annulation.peutAnnuler, onClick = { portee.launch { service.annuler() } }, modifier = Modifier.testTag("annuler"))
+        BoutonOutil(stringResource(R.string.annotations_retablir), choisi = false, actif = annulation.peutRefaire, onClick = { portee.launch { service.refaire() } }, modifier = Modifier.testTag("retablir"))
+        if (autre != null) {
+            Separateur()
+            BoutonOutil(
+                stringResource(R.string.annotations_autre_compte, autre.nomAffiche),
+                choisi = reglages.annotationsAutreCompte,
+                onClick = { portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = !it.annotationsAutreCompte) } } },
+                modifier = Modifier.testTag("autre-compte"),
+            )
+        }
+        if (enBas != null && demande == null) {
+            Separateur()
+            BoutonOutil(
+                stringResource(if (enBas) R.string.annotations_barre_haut else R.string.annotations_barre_bas),
+                choisi = false,
+                onClick = { portee.launch { conteneur.reglages.ecrireModule(ServiceAnnotations.CLE_BARRE, if (enBas) "haut" else "bas") } },
+                modifier = Modifier.testTag("deplacer-barre"),
+            )
+        }
+    }
+    val terminer: @Composable () -> Unit = {
+        BoutonOutil(
+            stringResource(R.string.annotations_terminer),
+            choisi = false,
+            encadre = true,
+            onClick = {
+                service.terminer()
+                conteneur.rafraichisseur.menuFerme(vue)
+            },
+            modifier = Modifier.testTag("terminer"),
+        )
+    }
 
     Surface(
         modifier = modifier.then(exclusion).testTag("barre-annotations"),
@@ -165,45 +212,30 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // Les outils et les commandes (repliés sur deux lignes si la place manque), « Terminer »
-            // toujours à droite.
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    for (o in OUTILS) {
-                        BoutonOutil(libelleOutil(o), choisi = choix.outil == o, onClick = { service.choisirOutil(o) }, modifier = Modifier.testTag("outil-${o.name.lowercase()}"))
-                    }
-                    Separateur()
-                    BoutonOutil(stringResource(R.string.annotations_annuler), choisi = false, actif = annulation.peutAnnuler, onClick = { portee.launch { service.annuler() } }, modifier = Modifier.testTag("annuler"))
-                    BoutonOutil(stringResource(R.string.annotations_retablir), choisi = false, actif = annulation.peutRefaire, onClick = { portee.launch { service.refaire() } }, modifier = Modifier.testTag("retablir"))
-                    if (autre != null) {
+            if (!compacte) {
+                // Repliés sur deux lignes si la place manque, « Terminer » toujours à droite.
+                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        outils()
                         Separateur()
-                        BoutonOutil(
-                            stringResource(R.string.annotations_autre_compte, autre.nomAffiche),
-                            choisi = reglages.annotationsAutreCompte,
-                            onClick = { portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = !it.annotationsAutreCompte) } } },
-                            modifier = Modifier.testTag("autre-compte"),
-                        )
+                        commandes()
                     }
-                    if (enBas != null && demande == null) {
-                        Separateur()
-                        BoutonOutil(
-                            stringResource(if (enBas) R.string.annotations_barre_haut else R.string.annotations_barre_bas),
-                            choisi = false,
-                            onClick = { portee.launch { conteneur.reglages.ecrireModule(ServiceAnnotations.CLE_BARRE, if (enBas) "haut" else "bas") } },
-                            modifier = Modifier.testTag("deplacer-barre"),
-                        )
-                    }
+                    terminer()
                 }
-                BoutonOutil(
-                    stringResource(R.string.annotations_terminer),
-                    choisi = false,
-                    encadre = true,
-                    onClick = {
-                        service.terminer()
-                        conteneur.rafraichisseur.menuFerme(vue)
-                    },
-                    modifier = Modifier.testTag("terminer"),
-                )
+            } else if (demande == null) {
+                // Téléphone : des lignes qui se font glisser, la musique garde la place. Pendant qu'un
+                // formulaire (texte, lien) est ouvert, elles s'effacent : « Fermer » y ramène.
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LigneGlissante(Modifier.weight(1f), 4.dp) {
+                        if (ecranBas) {
+                            outils()
+                            Separateur()
+                        }
+                        commandes()
+                    }
+                    terminer()
+                }
+                if (!ecranBas) LigneGlissante(espace = 4.dp) { outils() }
             }
             val d = demande
             val s = selection
@@ -223,6 +255,40 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
  * l'autre compte de la maison s'il y en a un.
  */
 private data class CompteLu(val uuid: String?, val autre: Profil?)
+
+/**
+ * Sur un téléphone, la barre entière cacherait les deux tiers de la page : outils, couleurs et symboles
+ * tiennent chacun sur une ligne qui se fait glisser de côté.
+ */
+private val barreCompacte: Boolean
+    @Composable get() = ecranEtroit || ecranBas
+
+/** Une ligne plus large que l'écran, qui se fait glisser du doigt (téléphone). */
+@Composable
+private fun LigneGlissante(modifier: Modifier = Modifier, espace: Dp = 8.dp, contenu: @Composable () -> Unit) {
+    Row(
+        modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(espace),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { contenu() }
+}
+
+/**
+ * Un formulaire de la barre : ses champs, puis ses boutons. Sur un téléphone, les champs défilent si la
+ * place manque (écran couché, clavier ouvert) et les boutons restent toujours visibles.
+ */
+@Composable
+private fun Formulaire(repere: String, champs: @Composable () -> Unit, boutons: @Composable () -> Unit) {
+    val espace = Arrangement.spacedBy(6.dp)
+    Column(Modifier.widthIn(max = 640.dp).testTag(repere), verticalArrangement = espace) {
+        if (barreCompacte) {
+            Column(Modifier.weight(1f, fill = false).then(defilementVertical()), verticalArrangement = espace) { champs() }
+        } else {
+            champs()
+        }
+        boutons()
+    }
+}
 
 @Composable
 private fun Separateur() {
@@ -275,7 +341,7 @@ private fun Pastille(couleur: Couleur, choisie: Boolean, onClick: () -> Unit) {
     val nuancier = LocalNuancier.current
     Row(
         Modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = if (barreCompacte) 48.dp else 44.dp)
             .clip(MaterialTheme.shapes.small)
             .border(if (choisie) nuancier.bordure * 2 else nuancier.bordure, if (choisie) couleurs.primary else nuancier.ligne, MaterialTheme.shapes.small)
             .selectable(selected = choisie, role = Role.RadioButton, onClick = onClick)
@@ -296,7 +362,7 @@ private fun ChoixMesure(mesure: Mesure, rang: Int, choisie: Boolean, onClick: ()
     val nuancier = LocalNuancier.current
     Row(
         Modifier
-            .heightIn(min = 44.dp)
+            .heightIn(min = if (barreCompacte) 48.dp else 44.dp)
             .clip(MaterialTheme.shapes.small)
             .border(if (choisie) nuancier.bordure * 2 else nuancier.bordure, if (choisie) couleurs.primary else nuancier.ligne, MaterialTheme.shapes.small)
             .selectable(selected = choisie, role = Role.RadioButton, onClick = onClick)
@@ -318,10 +384,11 @@ private fun Ligne(titre: String, contenu: @Composable () -> Unit) {
     }
 }
 
-/** Les réglages d'un outil sur une seule ligne (couleurs | tailles), repliée si la place manque. */
+/** Les réglages d'un outil sur une seule ligne (couleurs | tailles), repliée (ou glissante) si la place manque. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LigneReglages(contenu: @Composable () -> Unit) {
+    if (barreCompacte) return LigneGlissante { contenu() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         contenu()
     }
@@ -331,6 +398,8 @@ private fun LigneReglages(contenu: @Composable () -> Unit) {
 @Composable
 private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, styletSeulement: Boolean) {
     val eink = estEink
+    // Écran bas : la phrase d'aide laisse la place à la musique quand l'outil a déjà ses réglages.
+    val avecAide = !ecranBas
     @Composable
     fun Couleurs(choisie: String, surligneur: Boolean, changer: (ChoixOutils, String) -> ChoixOutils) {
         val actuelle = Palettes.pourProfil(choisie, eink, surligneur)
@@ -350,7 +419,7 @@ private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, stylet
                     Separateur()
                     Mesures(Palettes.EPAISSEURS_STYLO, choix.epaisseurStylo) { c, v -> c.copy(epaisseurStylo = v) }
                 }
-                Aide(stringResource(if (styletSeulement) R.string.annotations_aide_stylo_stylet else R.string.annotations_aide_stylo))
+                if (avecAide) Aide(stringResource(if (styletSeulement) R.string.annotations_aide_stylo_stylet else R.string.annotations_aide_stylo))
             }
             Outil.SURLIGNEUR -> {
                 LigneReglages {
@@ -358,7 +427,7 @@ private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, stylet
                     Separateur()
                     Mesures(Palettes.EPAISSEURS_SURLIGNEUR, choix.epaisseurSurligneur) { c, v -> c.copy(epaisseurSurligneur = v) }
                 }
-                Aide(stringResource(R.string.annotations_aide_surligneur))
+                if (avecAide) Aide(stringResource(R.string.annotations_aide_surligneur))
             }
             Outil.GOMME -> Aide(stringResource(R.string.annotations_aide_gomme))
             Outil.SELECTION -> Aide(stringResource(R.string.annotations_aide_selection))
@@ -368,7 +437,7 @@ private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, stylet
                     Separateur()
                     Mesures(Palettes.TAILLES_TEXTE, choix.tailleTexte) { c, v -> c.copy(tailleTexte = v) }
                 }
-                Aide(stringResource(R.string.annotations_aide_texte))
+                if (avecAide) Aide(stringResource(R.string.annotations_aide_texte))
             }
             Outil.SYMBOLE -> {
                 PaletteSymboles(choix.symbole) { nom -> service.modifierChoix { it.copy(symbole = nom) } }
@@ -377,7 +446,7 @@ private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, stylet
                     Separateur()
                     Mesures(Palettes.TAILLES_SYMBOLE, choix.tailleSymbole) { c, v -> c.copy(tailleSymbole = v) }
                 }
-                Aide(stringResource(R.string.annotations_aide_symbole))
+                if (avecAide) Aide(stringResource(R.string.annotations_aide_symbole))
             }
             Outil.LIEN -> Aide(stringResource(R.string.annotations_aide_lien))
             Outil.AUCUN -> Unit
@@ -394,8 +463,9 @@ internal fun PaletteSymboles(choisi: String, modifier: Modifier = Modifier, choi
     val nuancier = LocalNuancier.current
     val peintre = remember(contexte) { Peintre(contexte.assets, PoliceAnnotations.charger(contexte.assets)) }
     val encre = couleurs.onSurface
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (nom in Symboles.NOMS) {
+    @Composable
+    fun Cases(noms: List<String>) {
+        for (nom in noms) {
             val libelle = Symboles.libelle(nom)
             val estChoisi = nom == choisi
             val chemin = remember(nom) { Symboles.chemin(contexte.assets, nom) }
@@ -419,6 +489,17 @@ internal fun PaletteSymboles(choisi: String, modifier: Modifier = Modifier, choi
                 }
             }
         }
+    }
+    if (barreCompacte) {
+        // Deux rangées qui se font glisser ensemble (une seule sur un écran couché).
+        val rangees = if (ecranBas) 1 else 2
+        Column(modifier.horizontalScroll(rememberScrollState()).testTag("palette-symboles"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (rangee in Symboles.NOMS.chunked((Symboles.NOMS.size + rangees - 1) / rangees)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Cases(rangee) }
+            }
+        }
+    } else {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { Cases(Symboles.NOMS) }
     }
 }
 
@@ -449,7 +530,7 @@ private fun FormulaireTexte(demande: Demande.Texte, service: ServiceAnnotations)
             // Champ pas encore attaché : la personne touchera le champ elle-même.
         }
     }
-    Column(Modifier.widthIn(max = 640.dp).testTag("formulaire-texte"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Formulaire("formulaire-texte", champs = {
         Text(
             stringResource(if (demande.uuid == null) R.string.annotations_texte_titre else R.string.annotations_texte_modifier_titre),
             style = MaterialTheme.typography.titleMedium,
@@ -462,6 +543,7 @@ private fun FormulaireTexte(demande: Demande.Texte, service: ServiceAnnotations)
             modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("champ-texte"),
         )
         if (demande.uuid != null) Aide(stringResource(R.string.annotations_texte_vide))
+    }, boutons = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BoutonPrincipal(
                 stringResource(if (demande.uuid == null) R.string.annotations_texte_poser else R.string.annotations_enregistrer),
@@ -471,7 +553,7 @@ private fun FormulaireTexte(demande: Demande.Texte, service: ServiceAnnotations)
             )
             BoutonTexte(stringResource(R.string.annotations_fermer), onClick = { service.fermerDemande() })
         }
-    }
+    })
 }
 
 /** Le formulaire d'un lien de saut : page d'arrivée, hauteur, libellé. */
@@ -485,24 +567,27 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
     val derniere = (demande.nbPages ?: 999) - 1
     val moins = stringResource(R.string.annotations_lien_moins)
     val plus = stringResource(R.string.annotations_lien_plus)
-    Column(Modifier.widthIn(max = 640.dp).testTag("formulaire-lien"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Formulaire("formulaire-lien", champs = {
         Text(
             stringResource(if (demande.uuid == null) R.string.annotations_lien_titre else R.string.annotations_lien_modifier_titre),
             style = MaterialTheme.typography.titleMedium,
         )
         Ligne(stringResource(R.string.annotations_lien_mene)) {
-            BoutonOutil("−", choisi = false, encadre = true, actif = cible > 0, onClick = { cible = maxOf(0, cible - 1) }, modifier = Modifier.semantics { contentDescription = moins }, largeurMin = 48.dp)
-            Text(
-                if (demande.nbPages != null) {
-                    stringResource(R.string.annotations_lien_page_sur, cible + 1, demande.nbPages)
-                } else {
-                    stringResource(R.string.annotations_lien_page, cible + 1)
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("page-cible"),
-            )
-            BoutonOutil("+", choisi = false, encadre = true, actif = cible < derniere, onClick = { cible = minOf(derniere, cible + 1) }, modifier = Modifier.semantics { contentDescription = plus }, largeurMin = 48.dp)
+            // Groupés : sur un écran étroit, « + » ne part pas seul à la ligne suivante.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                BoutonOutil("−", choisi = false, encadre = true, actif = cible > 0, onClick = { cible = maxOf(0, cible - 1) }, modifier = Modifier.semantics { contentDescription = moins }, largeurMin = 48.dp)
+                Text(
+                    if (demande.nbPages != null) {
+                        stringResource(R.string.annotations_lien_page_sur, cible + 1, demande.nbPages)
+                    } else {
+                        stringResource(R.string.annotations_lien_page, cible + 1)
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.testTag("page-cible"),
+                )
+                BoutonOutil("+", choisi = false, encadre = true, actif = cible < derniere, onClick = { cible = minOf(derniere, cible + 1) }, modifier = Modifier.semantics { contentDescription = plus }, largeurMin = 48.dp)
+            }
         }
         Ligne(stringResource(R.string.annotations_lien_arrivee)) {
             for ((valeur, texte) in ARRIVEES) BoutonOutil(stringResource(texte), choisi = arrivee == valeur, onClick = { arrivee = valeur })
@@ -515,6 +600,7 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
             modifier = Modifier.fillMaxWidth().testTag("champ-libelle"),
         )
         Aide(stringResource(R.string.annotations_lien_exemple))
+    }, boutons = {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             BoutonPrincipal(
                 stringResource(if (demande.uuid == null) R.string.annotations_lien_creer else R.string.annotations_enregistrer),
@@ -526,7 +612,7 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
             }
             BoutonTexte(stringResource(R.string.annotations_fermer), onClick = { service.fermerDemande() })
         }
-    }
+    })
 }
 
 /**
@@ -536,6 +622,7 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
  * pour cette partie. Jamais en scène. Le calque l'affiche de lui-même (sur la
  * première page affichée de la partie) ; un lecteur peut aussi le placer.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PropositionReprise(partie: String, modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
@@ -576,7 +663,7 @@ fun PropositionReprise(partie: String, modifier: Modifier = Modifier) {
             val copiables = r.nombre - r.horsPages
             Text(pluralStringResource(R.plurals.annotations_reprise_question, r.nombre, r.nombre), style = MaterialTheme.typography.bodyLarge)
             if (r.horsPages > 0) Aide(pluralStringResource(R.plurals.annotations_reprise_hors_pages, r.horsPages, r.horsPages))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 if (copiables > 0) {
                     BoutonPrincipal(
                         pluralStringResource(R.plurals.annotations_reprise_bouton, copiables, copiables),

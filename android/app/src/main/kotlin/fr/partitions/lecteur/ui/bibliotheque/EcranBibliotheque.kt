@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -76,6 +78,7 @@ import fr.partitions.lecteur.ui.setlists.EtatSetlistHorsLigne
 import fr.partitions.lecteur.ui.setlists.EtiquetteEtat
 import fr.partitions.lecteur.ui.setlists.LigneSetlist
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Duration
 import java.time.Instant
@@ -444,17 +447,28 @@ private fun ContenuRubrique(
             }
         }
         rubrique == Rubriques.RECUES -> Column(Modifier.fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            val explication: @Composable (Modifier) -> Unit = { m ->
                 Text(
                     stringResource(R.string.bibliotheque_recues_explication),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
+                    modifier = m,
                 )
+            }
+            val gerer: @Composable () -> Unit = {
                 BoutonTexte(stringResource(R.string.bibliotheque_gerer_recues), { navigateur.aller(RouteRecues) })
+            }
+            if (ecranEtroit) {
+                explication(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
+                gerer()
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    explication(Modifier.weight(1f))
+                    gerer()
+                }
             }
             if (recues.isEmpty()) {
                 EcranVide(stringResource(R.string.bibliotheque_recues_vide_titre), stringResource(R.string.bibliotheque_recues_vide_message))
@@ -559,6 +573,7 @@ private fun TexteDiscret(texte: String) {
 }
 
 /** La setlist du jour, en grand : quand, où, son état hors ligne, et « Jouer la setlist ». */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CarteDuJour(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, aujourdHui: LocalDate, formation: String?, navigateur: Navigateur) {
     val n = LocalNuancier.current
@@ -574,22 +589,27 @@ private fun CarteDuJour(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, auj
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    setlist.titre,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+            if (ecranEtroit) {
+                Text(setlist.titre, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 EtiquetteEtat(etat)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        setlist.titre,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    EtiquetteEtat(etat)
+                }
             }
             Text(
                 listOfNotNull(Formats.quandEtOu(setlist.date, setlist.heure, setlist.lieu, aujourdHui), formation).joinToString(" · "),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val premier = etat?.premier
                 BoutonPrincipal(
                     stringResource(R.string.bibliotheque_jouer_setlist),

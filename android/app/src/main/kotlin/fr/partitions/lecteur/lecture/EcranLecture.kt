@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
+import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.noyau.geometrie.Boite
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.tournepage.TourneMinute
@@ -169,6 +172,7 @@ fun EcranLecture(
     var panneau by remember { mutableStateOf<Panneau?>(null) }
     var edition by remember { mutableStateOf<EditionPage?>(null) }
     var propositionScene by rememberSaveable { mutableStateOf(true) }
+    var hauteurBarre by remember { mutableIntStateOf(0) }
     val menusOuverts = barreVisible || panneau != null || edition != null
     val masqueParTournage = remember { booleanArrayOf(false, false) } // [masqué par une page tournée, déjà ouvert]
 
@@ -320,13 +324,15 @@ fun EcranLecture(
     val theme = affichage?.theme ?: reglages.themeLecture
     val pret = etat is EtatSession.Pret && affichage != null
     val titreEcran = stringResource(R.string.lecture_titre)
+    val bas = ecranBas
     Box(
         Modifier
             .fillMaxSize()
             .background(if (pret) Color(ThemesLecture.fond(theme)) else MaterialTheme.colorScheme.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             // La taille de l'écran de lecture, connue avant la première page (rendu à cette taille).
-            .onSizeChanged { session.dimensionner(it.width, it.height) }
+            // « Bas » se lit sur la fenêtre : le clavier ouvert pour une annotation ne change pas de mode.
+            .onSizeChanged { session.dimensionner(it.width, it.height, ecranBas = bas) }
             .testTag("ecran:$titreEcran"),
     ) {
         when (val e = etat) {
@@ -355,7 +361,7 @@ fun EcranLecture(
         val a = affichage
         val setlist = contenu as? ContenuLecture.Setlist
         if (pret && a != null && edition == null && barreVisible && !annote) {
-            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth()) {
+            Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().onSizeChanged { hauteurBarre = it.height }) {
                 BarreLecture(
                     affichage = a,
                     contenu = contenu,
@@ -405,6 +411,7 @@ fun EcranLecture(
                     panneau = null
                     edition = it
                 },
+                sousLaBarre = with(LocalDensity.current) { hauteurBarre.toDp() },
             )
         }
         when (val ed = edition) {
