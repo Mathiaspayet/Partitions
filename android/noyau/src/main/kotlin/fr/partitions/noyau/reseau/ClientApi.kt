@@ -18,6 +18,9 @@ import fr.partitions.noyau.modeles.RequeteMoi
 import fr.partitions.noyau.modeles.VersionApplication
 import fr.partitions.noyau.synchro.ApiSynchro
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -26,6 +29,7 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import java.io.File
 import java.io.IOException
 import java.security.SecureRandom
@@ -52,6 +56,12 @@ class ChoixAdresse(
         const val GARDE_MS = 15 * 60 * 1000L
         const val DELAI_LOCAL_MS = 3_000L
         const val DELAI_HTTPS_MS = 10_000L
+
+        /**
+         * Délai de connexion en https pendant l'appairage : court, car une box qui ne sait pas revenir sur sa
+         * propre adresse publique ne répond rien, et l'adresse de la maison attend derrière (§6.6).
+         */
+        const val DELAI_APPAIRAGE_MS = 5_000L
     }
 
     /** L'identifiant du réseau actuel ; [ClientApi] y installe le sien s'il en reçoit un. */
@@ -90,6 +100,8 @@ class ChoixAdresse(
     }
 
     fun delaiConnexion(adresse: String): Long = if (PolitiqueAdresses.estLocale(adresse)) DELAI_LOCAL_MS else DELAI_HTTPS_MS
+
+    fun delaiAppairage(adresse: String): Long = minOf(delaiConnexion(adresse), DELAI_APPAIRAGE_MS)
 }
 
 /**
@@ -214,18 +226,64 @@ class ClientApi(
 
     // --- Appairage (sans jeton) ---
 
-    /** POST /api/v1/appairage à une adresse donnée (QR ou saisie) ; renvoie le jeton (à garder chiffré). */
+    /**
+     * POST /api/v1/appairage à une adresse donnée (QR ou saisie) ; renvoie le jeton (à garder chiffré).
+     *
+     * Dernière barrière du §6.6 : le code à distance (16 caractères) ne part jamais vers une adresse http,
+     * quoi que demande l'appelant ([IllegalArgumentException], rien n'est envoyé).
+     *
+     * [NasInjoignable.demandePartie] dit si la demande était partie quand la connexion s'est coupée ; une
+     * réponse qui n'est pas celle de Partitions donne une [ErreurApi] dont `duNas` est faux.
+     */
     fun appairer(adresse: String, requete: RequeteAppairage): ReponseAppairage {
         val normalisee = PolitiqueAdresses.normaliser(adresse)?.takeIf { choix.estPermise(it) }
             ?: throw IllegalArgumentException("Adresse refusée : seules les adresses https, ou http sur le réseau local, sont permises.")
-        val reponse = try {
-            client(normalisee).newCall(Request.Builder().url(url(normalisee, "/appairage")).post(json(RequeteAppairage.serializer(), requete)).build()).execute()
-        } catch (e: IOException) {
-            throw NasInjoignable(NasInjoignable.TEXTE, e)
+        require(PolitiqueAdresses.estHttps(normalisee) || Appairage.normaliserCodeDistant(requete.code) == null) {
+            "Le code à distance ne part qu'en https."
         }
-        val resultat = lire(reponse, ReponseAppairage.serializer())
+        val envoi = SuiviEnvoi()
+        val client = client(normalisee).newBuilder()
+            .connectTimeout(choix.delaiAppairage(normalisee), TimeUnit.MILLISECONDS)
+            .eventListener(envoi)
+            .build()
+        val resultat = try {
+            val reponse = client.newCall(Request.Builder().url(url(normalisee, "/appairage")).post(UnSeulEnvoi(json(RequeteAppairage.serializer(), requete))).build()).execute()
+            reponse.use {
+                verifier(it)
+                val corps = it.body.string()
+                try {
+                    JsonApi.decodeFromString(ReponseAppairage.serializer(), corps)
+                } catch (e: SerializationException) {
+                    // « 200 » d'une box ou d'un portail Wi-Fi : ce n'est pas notre NAS qui a répondu.
+                    throw ErreurApi(it.code, ErreurApi.codeDuStatut(it.code), corps.take(200), duNas = false)
+                }
+            }
+        } catch (e: IOException) {
+            throw NasInjoignable(NasInjoignable.TEXTE, e, demandePartie = envoi.partie)
+        }
         choix.reussie(normalisee)
         return resultat
+    }
+
+    /**
+     * Un corps envoyé une fois au plus. OkHttp renvoie de lui-même une demande dont la connexion se coupe ; ici, le
+     * NAS a peut-être déjà accepté le code, et le second envoi ferait croire à un code périmé.
+     */
+    private class UnSeulEnvoi(private val corps: RequestBody) : RequestBody() {
+        override fun contentType() = corps.contentType()
+        override fun contentLength() = corps.contentLength()
+        override fun writeTo(sink: BufferedSink) = corps.writeTo(sink)
+        override fun isOneShot() = true
+    }
+
+    /** Retient si la demande a commencé à partir (connexion établie, certificat vérifié en https). */
+    private class SuiviEnvoi : EventListener() {
+        @Volatile var partie = false
+            private set
+
+        override fun requestHeadersStart(call: Call) {
+            partie = true
+        }
     }
 
     // --- Synchro ---
