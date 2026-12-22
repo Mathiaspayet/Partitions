@@ -3133,8 +3133,8 @@ des contrats font foi pour les cas limites résumés ici).
     que l'appli note dans son propre journal sont lues dans la base du serveur, une fois finie la synchro du
     retour au premier plan (elle envoie le journal en dernier, puis demande `/api/v1/application`).
   - Ce que l'appli remplace en silence quand ça ne démarre pas (encre du stylet, lecteur de QR codes,
-    recherche de visages) est vérifié par les chargements de bibliothèques natives qu'Android note dans
-    logcat (« nativeloader »). Un appareil photo absent de l'émulateur donne un avertissement, pas un échec.
+    recherche de visages) est vérifié par les bibliothèques natives présentes dans la mémoire de l'appli
+    (`/proc/<pid>/maps`), ou par celles qu'Android note dans logcat (« nativeloader » ; Android 14 ne le fait pas). Un appareil photo absent de l'émulateur donne un avertissement, pas un échec.
   - Tout diagnostic est dans le journal du job, sans rien à télécharger : étape, textes à l'écran, aperçu
     de la page en caractères, trace avec les noms d'origine (`retrace` du SDK), fin de logcat et du
     journal du serveur.
