@@ -2685,7 +2685,11 @@ des contrats font foi pour les cas limites résumés ici).
   `reactivecircus/android-emulator-runner@v2` (API 34, x86_64). Elle lance un petit jeu d'`androidTest` :
   rendu réel de `contrats/pdf/*.pdf` comparé aux PNG de pypdfium2 (luminance moyenne par carrés de 4 × 4 pixels, écart de plus de 40 niveaux sur moins de 3 % des carrés : deux moteurs de rendu s’écartent de 0,1 à 3,5 %, une échelle fausse de 1 % donne 17 %),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
-  `dispatchKeyEvent` de la pédale.
+  `dispatchKeyEvent` de la pédale. L'image embarque l'APK : le job « image » attend donc aussi cette
+  tâche (`needs`), et sur `main` ne publie que si elle a réussi (ou a été sautée faute d'appli) ; sur
+  les autres branches, l'image est quand même construite et essayée dès que serveur, interface et appli
+  sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
+  `serveur/exploitation/tests/test_ci.py`.
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
   `-Pintegration` (et `-Ppython=…`) : `:noyau:test` (moteur seul, deux tablettes) et
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF

@@ -5,8 +5,9 @@
 #   3. appli Android, s'il y a un dossier android/ : tests, captures, APK signé (règles §12.1) ;
 #   4. image Docker (avec l'APK), tests de l'import DANS l'image avec le jeu d'essai, puis essai
 #      d'installation complet sur un faux NAS (ci/essai_integration.sh) ;
-#   5. sur la branche main seulement : publication de l'image testée sur ghcr.io. Le Watchtower
-#      partagé du NAS l'installe ensuite tout seul (5 minutes environ).
+#   5. sur la branche main seulement, et seulement si les tests sur émulateur ont réussi : publication
+#      de l'image testée sur ghcr.io. Le Watchtower partagé du NAS l'installe ensuite tout seul
+#      (5 minutes environ).
 name: CI
 
 on:
@@ -299,7 +300,12 @@ jobs:
   # -------------------------------------------------------------------------------------------
   image:
     name: Image Docker et essai sur un faux NAS
-    needs: [tests-serveur, e2e, android]
+    # L'image embarque l'APK : sur main, elle n'est publiée qu'après les tests sur émulateur
+    # (migrations Room, rendu PDF réel, pédale), d'où « android-appareil » ici. Sur toutes les branches,
+    # elle est construite et essayée dès que serveur, interface et appli sont verts, même si l'émulateur
+    # a échoué ; jamais après une annulation. Un job rouge se relance par « Re-run failed jobs ».
+    needs: [tests-serveur, e2e, android, android-appareil]
+    if: ${{ !cancelled() && needs.tests-serveur.result == 'success' && needs.e2e.result == 'success' && needs.android.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -330,11 +336,22 @@ jobs:
       - name: Essai d'installation et de fonctionnement sur un faux NAS
         run: IMAGE=partitions:essai APK_ATTENDU=${{ needs.android.outputs.apk == 'oui' && '1' || '0' }} ci/essai_integration.sh
 
-      - name: Connexion à ghcr.io
+      - name: Les tests sur émulateur ont réussi (sinon, pas de publication)
         if: github.ref == 'refs/heads/main'
+        env:
+          RESULTAT_EMULATEUR: ${{ needs.android-appareil.result }}
+        run: |
+          # « skipped » : pas d'appli Android dans le dépôt, donc rien à essayer sur émulateur.
+          if [ "$RESULTAT_EMULATEUR" != "success" ] && [ "$RESULTAT_EMULATEUR" != "skipped" ]; then
+            echo "::error::Les tests sur émulateur n'ont pas réussi (${RESULTAT_EMULATEUR:-inconnu}) : l'image n'est pas publiée, les tablettes gardent la version d'avant. Ouvrez le job « Appli Android sur émulateur » : si l'échec vient d'un souci passager, cliquez sur Re-run failed jobs (l'image sera publiée ensuite) ; sinon, transmettez la page à Claude."
+            exit 1
+          fi
+          echo "Tests sur émulateur : $RESULTAT_EMULATEUR. Publication de l'image."
+      - name: Connexion à ghcr.io
+        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped')
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Publication de l'image testée
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && (needs.android-appareil.result == 'success' || needs.android-appareil.result == 'skipped')
         run: |
           # ghcr.io/<propriétaire du dépôt>/partitions, en minuscules (exigé par Docker).
           IMAGE_PUBLIEE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/partitions"
