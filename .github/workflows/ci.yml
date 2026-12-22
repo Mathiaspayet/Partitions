@@ -519,7 +519,20 @@ jobs:
         run: |
           # ghcr.io/<propriétaire du dépôt>/partitions, en minuscules (exigé par Docker).
           IMAGE_PUBLIEE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/partitions"
+          # ghcr.io coupe parfois un envoi sans raison (« unknown blob ») : on recommence, et seuls les morceaux
+          # qui manquent repartent. Sans cela, une image bonne et testée n'arriverait pas sur le NAS.
+          envoyer() {
+            for essai in 1 2 3 4; do
+              if docker push "$1"; then return 0; fi
+              if [ "$essai" -lt 4 ]; then
+                echo "::warning::ghcr.io a refusé l'envoi de l'image (essai $essai sur 4) : nouvel essai."
+                sleep $((essai * 15))
+              fi
+            done
+            echo "::error::L'image est bonne, mais ghcr.io a refusé 4 fois de la recevoir : rien n'est publié. Attendez une heure, puis cliquez sur Re-run failed jobs ; si cela recommence, transmettez la page à Claude."
+            return 1
+          }
           for etiquette in latest ${{ github.sha }}; do
             docker tag partitions:essai "$IMAGE_PUBLIEE:$etiquette"
-            docker push "$IMAGE_PUBLIEE:$etiquette"
+            envoyer "$IMAGE_PUBLIEE:$etiquette"
           done
