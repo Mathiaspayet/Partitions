@@ -5,7 +5,8 @@
 # Lancé par la CI de GitHub à chaque envoi (et possible en local sur une machine Linux avec Docker).
 # NE JAMAIS LANCER SUR LE NAS : le script refuse de démarrer si /volume1 existe.
 #
-# Il refait l'installation comme sur le NAS (préparation à blanc, puis réelle, puis docker compose up)
+# Il refait l'installation comme sur le NAS (préparation à blanc, puis réelle, puis démarrage du projet
+# comme Container Manager : « Construire », puis « Démarrer » ; l'interface de DSM n'est pas essayée)
 # et vérifie pour de vrai :
 #   - l'image ne contient ni docs/, ni android/, ni jeu-essai/, ni e2e/, ni ci/, ni .env ;
 #   - l'installation refuse une bibliothèque à la racine d'un dossier partagé, n'écrit rien à blanc,
@@ -142,7 +143,11 @@ grep -q "À BLANC" <<<"$sortie" || echec "le mode à blanc n'est pas annoncé"
 ok "rien n'a été écrit"
 
 etape "Installation pour de vrai"
-installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer
+sortie="$(installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer)"
+echo "$sortie"
+grep -q "ÉTAPE SUIVANTE : créer le projet dans Container Manager" <<<"$sortie" \
+  || echec "l'installation ne dit pas de créer le projet"
+[ -z "$(compose ps -aq)" ] || echec "l'installation a créé des conteneurs : c'est au projet de le faire"
 for f in docker-compose.yml .env donnees sauvegardes; do [ -e "$DOSSIER_APPLI/$f" ] || echec "$f manquant"; done
 [ "$($SUDO stat -c %a "$DOSSIER_APPLI/.env")" = "600" ] || echec ".env n'est pas protégé (600)"
 $SUDO grep -q "^PARTITIONS_PUID=\"$PUID\"" "$DOSSIER_APPLI/.env" || echec "PUID mal lu sur le dossier de la bibliothèque"
@@ -150,18 +155,22 @@ compose config --quiet || echec "docker-compose.yml refusé par Docker"
 SECRET_AVANT="$($SUDO grep '^DJANGO_SECRET_KEY=' "$DOSSIER_APPLI/.env")"
 ok "fichiers écrits et docker-compose.yml valide"
 
-etape "Démarrage des conteneurs"
-compose up -d
+etape "Démarrage du projet (comme Container Manager : Construire, puis Démarrer)"
+# D'après l'aide de Synology : Construire = « docker-compose up --build --no-start », Démarrer = « start ».
+compose up --build --no-start
+compose start
 attendre "l'appli web répond" 180 curl --noproxy '*' -fsS "http://127.0.0.1:$PORT/sante/"
 attendre "le worker donne signe de vie" 180 dans_worker python /app/sante_worker.py
 attendre "la sonde de santé de l'app répond" 30 dans_app python /app/sante_app.py
 for conteneur in partitions-app partitions-worker; do
   etiquette="$($SUDO docker inspect "$conteneur" --format '{{index .Config.Labels "com.centurylinklabs.watchtower.scope"}}')"
   [ "$etiquette" = "gestion-locative" ] || echec "$conteneur n'a pas l'étiquette du Watchtower partagé"
+  projet="$($SUDO docker inspect "$conteneur" --format '{{index .Config.Labels "com.docker.compose.project"}}')"
+  [ "$projet" = "partitions" ] || echec "$conteneur est dans le projet « $projet », pas dans « partitions »"
 done
 ports="$($SUDO docker inspect partitions-worker --format '{{json .HostConfig.PortBindings}}')"
 [ "$ports" = "{}" ] || [ "$ports" = "null" ] || echec "le worker est joignable depuis l'extérieur : $ports"
-ok "étiquette Watchtower sur les deux conteneurs, aucun port ouvert pour le worker"
+ok "un seul projet « partitions », étiquette Watchtower sur les deux conteneurs, aucun port ouvert pour le worker"
 
 # ---------------------------------------------------------------------------
 etape "Règles des dossiers : lecture seule là où il faut"
@@ -302,8 +311,10 @@ $SUDO find "$BIBLIOTHEQUE/Originaux" -type f -print0 | $SUDO xargs -0 sha256sum 
 ok "PDF reçu, original gardé à l'octet près, import « À vérifier »"
 
 # ---------------------------------------------------------------------------
-etape "Relancer l'installation garde les secrets"
-installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer
+etape "Relancer l'installation garde les secrets (étape 5f du guide)"
+sortie="$(installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer)"
+echo "$sortie"
+grep -q "ÉTAPE SUIVANTE : recréer les conteneurs" <<<"$sortie" || echec "la suite à donner n'est pas la bonne"
 [ "$($SUDO grep '^DJANGO_SECRET_KEY=' "$DOSSIER_APPLI/.env")" = "$SECRET_AVANT" ] || echec "la clé secrète a changé"
 compose up -d
 attendre "l'appli web répond toujours" 120 curl --noproxy '*' -fsS "http://127.0.0.1:$PORT/sante/"
@@ -324,7 +335,9 @@ COMMANDE="$(shell_app "from exploitation.sauvegardes import commande_restauratio
 compose down
 $SUDO mv "$DOSSIER_APPLI/donnees" /volume1/donnees-perdues
 # Étape 3 du guide : l'installation relancée avec --appliquer, SANS « docker compose up -d ».
-installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer
+sortie="$(installer --bibliotheque "$BIBLIOTHEQUE" --partages "$PARTAGE,/volume1/photo" --appliquer)"
+echo "$sortie"
+grep -q "AVANT de créer" <<<"$sortie" || echec "l'installation ne dit pas de restaurer d'abord"
 [ -z "$(compose ps -q)" ] || echec "l'installation a démarré les conteneurs"
 # Étape 5 du guide : la ligne exacte de la page Sauvegardes, conteneurs absents.
 $SUDO bash -c "$COMMANDE" || echec "la commande de restauration a échoué"

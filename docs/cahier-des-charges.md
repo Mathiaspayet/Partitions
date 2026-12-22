@@ -169,7 +169,7 @@ qu'elle ferait, puis l'accord explicite.
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| E1 | Installation | Une commande unique dans le Planificateur de tâches, à blanc d'abord, puis pour de vrai. Elle refuse une bibliothèque à la racine d'un dossier partagé. |
+| E1 | Installation | Une commande unique dans le Planificateur de tâches, à blanc d'abord, puis pour de vrai : elle écrit les fichiers. Puis un projet `partitions` créé dans Container Manager à partir de ces fichiers, qui démarre les deux conteneurs ensemble. La commande refuse une bibliothèque à la racine d'un dossier partagé. |
 | E2 | Mises à jour | Automatiques par le Watchtower partagé ; l'image contient aussi la dernière version de l'appli Android, toujours signée avec la même clé. |
 | E3 | Sauvegardes | Chaque jour (dans la journée, rattrapée au démarrage) : copie cohérente de la base dans `sauvegardes/`, vérifiée (intégrité, nombre de lignes), 14 jours gardés. Hyper Backup sauvegarde le dossier de la bibliothèque et `docker/partitions` **sans** `donnees/` (la base vivante), planifié entre 9 h et 19 h. Restauration par une commande du Planificateur, donnée par la page Sauvegardes. |
 | E4 | Vérification | Chaque jour : chaque fichier de la base existe et a la bonne empreinte ; un fichier déplacé est retrouvé ; un fichier manquant ou altéré est signalé. |
@@ -190,10 +190,11 @@ qu'elle ferait, puis l'accord explicite.
 
 Le détail technique (modèles, formats, API, arborescence) est dans [`architecture.md`](architecture.md).
 
-- Deux conteneurs sur le NAS, la même image : `partitions-app` (site web, API des tablettes,
-  connecteur Claude ; voit la bibliothèque **en lecture seule**) et `partitions-worker` (import, OCR,
-  découpage, miniatures, dossier de dépôt, sauvegardes, vérifications ; seul à écrire dans la
-  bibliothèque ; voit en lecture seule les dossiers partagés déclarés pour I3).
+- Un projet `partitions` dans Container Manager, qui regroupe deux conteneurs de la même image :
+  `partitions-app` (site web, API des tablettes, connecteur Claude ; voit la bibliothèque **en lecture
+  seule**) et `partitions-worker` (import, OCR, découpage, miniatures, dossier de dépôt, sauvegardes,
+  vérifications ; seul à écrire dans la bibliothèque ; voit en lecture seule les dossiers partagés
+  déclarés pour I3).
 - Base SQLite dans `/volume1/docker/partitions/donnees`, partagée par les deux conteneurs, sauvegardée
   par l'appli elle-même dans `/volume1/docker/partitions/sauvegardes`.
 - Bibliothèque dans un sous-dossier d'un dossier partagé choisi à l'installation, par exemple
@@ -251,7 +252,8 @@ gestes de la tête…).
 3. Fusionner dans `main` ; rendre public le paquet `ghcr.io/mathiaspayet/partitions` la première fois.
 4. Réserver l'adresse IP du NAS dans la box (bail DHCP fixe).
 5. Créer le dossier de la bibliothèque dans File Station, avec son compte habituel.
-6. Lancer la tâche d'installation à blanc, puis pour de vrai.
+6. Lancer la tâche d'installation à blanc, puis pour de vrai, puis créer le projet `partitions` dans
+   Container Manager.
 7. Régler le proxy inversé de DSM et le certificat pour `partitions.<domaine>`.
 8. Créer les deux comptes, les formations et les pupitres (carte « Pour bien démarrer »).
 9. Ajouter la bibliothèque et `docker/partitions` (sans `donnees/`) à Hyper Backup, entre 9 h et 19 h.

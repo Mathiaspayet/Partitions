@@ -90,6 +90,9 @@ class ConnexionTests(TestCase):
         page = self.client.get(self.url)
         self.assertContains(page, "Identifiant")
         self.assertContains(page, "Mot de passe oublié ?")
+        # Le guide donne la ligne entière : « python manage.py … » seule échouerait dans le Planificateur.
+        self.assertContains(page, "guide d'installation, « Mot de passe oublié »", html=False)
+        self.assertNotContains(page, "manage.py")
 
     def test_connexion_reussie(self):
         reponse = self.client.post(self.url, {"username": "camille", "password": MOT_DE_PASSE})

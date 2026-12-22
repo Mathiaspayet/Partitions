@@ -2122,10 +2122,15 @@ son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) 
 l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
 présente sur une tablette.
 
+La ligne vise le projet `partitions` de Container Manager (§11.1) : même dossier, même nom (`name:` du
+fichier). Elle l'arrête et le redémarre elle-même ; elle reste une seule commande, pour que la base ne soit
+jamais recopiée sous un conteneur en marche parce qu'une étape faite à la main aurait été oubliée.
+
 Après une panne de disque (`docs/installation-nas.md`), l'ordre est imposé : fichiers remis par Hyper
 Backup, installation relancée avec `--appliquer` **sans** `&& docker compose up -d`, puis la ligne de
 restauration ci-dessus (qui démarre les conteneurs) avec la plus récente sauvegarde **d'avant la
-panne**. Un test du guide (`test_docker.GuideInstallationTests.test_panne_de_disque_pas_a_pas`) et
+panne**, et enfin le projet recréé dans Container Manager (le créer démarre les conteneurs : jamais
+avant la restauration). Un test du guide (`test_docker.GuideInstallationTests.test_panne_de_disque_pas_a_pas`) et
 l'étape « panne de disque » du faux NAS (§11.4) le vérifient.
 
 ### 10.4 Vérification quotidienne
@@ -2159,8 +2164,35 @@ validation n'écrit pendant la vérification, donc pas de faux positif.
 `/volume1/docker/partitions/` contient `docker-compose.yml`, `.env` (droits 0600), `installation.log`,
 `donnees/` (base SQLite, sur le disque local, jamais sur un partage réseau) et `sauvegardes/`.
 
-Commande du Planificateur de tâches (utilisateur root), à blanc puis réelle (avec `--appliquer && docker
-compose up -d`) :
+**Un projet de Container Manager.** Les deux conteneurs forment un seul projet, `partitions`, visible
+dans l'onglet Projet de Container Manager (démarrer et arrêter ensemble ; les deux conteneurs, avec leurs
+journaux, au même endroit). Un projet lancé en ligne de commande n'est pas inscrit dans cet onglet
+(rapporté par des utilisateurs, pas par l'aide de Synology) : la tâche planifiée **écrit donc les fichiers sans rien démarrer**, puis le projet est créé
+dans Container Manager (nom `partitions`, chemin `docker/partitions`, `docker-compose.yml` déjà présent,
+sans portail Web Station), ce qui démarre les conteneurs. Le nom est le même des deux côtés
+(`NOM_DU_PROJET`, écrit en `name:` dans le fichier) : les commandes `docker compose` lancées ensuite par
+une tâche dans `/volume1/docker/partitions` agissent sur ce projet. Trois cas :
+
+| Situation | Ce qui démarre les conteneurs |
+| --- | --- |
+| Première installation | la création du projet dans Container Manager (guide, 5d) |
+| Adresse ou dossier partagé changé | la tâche, terminée par `--appliquer && docker compose up -d` (guide, 5f) : les conteneurs sont recréés ; le « Redémarrer » du projet garderait les anciens réglages |
+| Restauration, panne de disque | la ligne de restauration (§10.3) |
+
+Ce que DSM fait d'un projet, observé sur DSM 7.4.1 par les tests d'un outil tiers
+([emberstack/terraform-provider-synology](https://github.com/emberstack/terraform-provider-synology),
+`design/architecture.md`, « Container Manager »), jamais encore sur le NAS visé (DS1522+) :
+
+- créer un projet dans un dossier qui a déjà un `docker-compose.yml` garde ce fichier et son contenu ;
+- DSM lit, comme Docker, le premier de `compose.yaml`, `compose.yml`, `docker-compose.yml` : un
+  `compose.yaml` oublié dans le dossier ferait ignorer nos réglages sans un mot. `preparer-installation`
+  le refuse donc avant d'écrire (`verifier_seul_fichier_de_projet`), sans le supprimer ni le renommer ;
+- un nom de projet avec des majuscules est refusé, ainsi qu'un second projet dans le même dossier : un
+  projet mal nommé doit être supprimé puis recréé (guide, 5d) ;
+- « Supprimer » enlève le projet, ses conteneurs et leurs images, et laisse le dossier. L'aide de Synology
+  dit « les conteneurs et les données » : le guide continue donc à le déconseiller.
+
+Commande du Planificateur de tâches (utilisateur root), à blanc puis réelle (avec `--appliquer`) :
 
 ```
 mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "<dossier>" --partages "<p1>,<p2>" --adresses "https://partitions.<domaine>,http://<IP du NAS>:8050" ; } > installation.log 2>&1
@@ -2171,8 +2203,8 @@ triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que le
 (NFC/NFD acceptés) ; la commande ne montre que `/volume1` : un dossier (bibliothèque ou partage) d'un
 autre volume (`/volume2`, `/volumeUSB1`…) non monté sous `/hote` est refusé avec la ligne exacte à
 ajouter à la commande (« -v /volumeN:/hote/volumeN:ro » juste après celle de `/volume1`,
-`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
-(`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
+`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse
+une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé (`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
 bibliothèque ou dans le dossier de l'appli (un partage absent d'un volume montré n'est qu'une
 remarque) ; refuse les
 chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les
@@ -2180,11 +2212,16 @@ tablettes refuseraient (§6.6 : la fonction `bibliotheque.appairage.adresse_auto
 appelée telle quelle, et un test passe `contrats/adresses.json`) ; lit PUID/PGID sur le dossier
 de la bibliothèque (`stat().st_uid/st_gid`) ; tire les secrets (gardés s'ils existent, comme les clés
 inconnues du `.env`) ; écrit `.env` (créé en 0600) et `docker-compose.yml` ; crée `donnees/` et
-`sauvegardes/` (ce dernier redonné à PUID:PGID). Une erreur sort par « ERREUR : … » et le code 2.
+`sauvegardes/` (ce dernier redonné à PUID:PGID). Une erreur sort par « ERREUR : … » et le code 2. Avec
+`--appliquer`, ses dernières lignes disent l'« ÉTAPE SUIVANTE » (`etape_suivante`), selon ce que contient le
+dossier : la base existe → recréer les conteneurs (`&& docker compose up -d`) ; pas de base mais des
+sauvegardes → restaurer avant de créer le projet (panne de disque) ; ni l'une ni les autres → créer le
+projet.
 
 ### 11.2 `docker-compose.yml` (écrit par l'installation)
 
-Services `app` (`container_name: partitions-app`) et `worker` (`container_name: partitions-worker`) :
+`name: partitions` (nom du projet, §11.1). Services `app` (`container_name: partitions-app`) et `worker`
+(`container_name: partitions-worker`) :
 même image, `restart: unless-stopped`, `env_file: .env`, étiquette
 `com.centurylinklabs.watchtower.scope=gestion-locative`, `user: "0:0"` (ils partagent la même base
 SQLite : même utilisateur obligatoire ; les fichiers écrits sont redonnés à PUID:PGID, §3.2).
@@ -2216,7 +2253,8 @@ et `-shm`. Clés du `.env` : celles du §2.1.
 ### 11.4 Essai sur « faux NAS » (CI)
 
 `ci/essai_integration.sh` lance l'installation à blanc puis réelle dans un faux `/volume1`, démarre les
-conteneurs, et vérifie : santé des deux ; une écriture de l'app dans `/bibliotheque` échoue ; une
+conteneurs comme le fait Container Manager à la création d'un projet (construire, puis démarrer : l'interface
+de DSM elle-même n'est pas essayée), et vérifie : santé des deux ; un seul projet, `partitions` ; une écriture de l'app dans `/bibliotheque` échoue ; une
 écriture sous `/nas` échoue ; l'app ne voit pas `/nas` ; un fichier créé par le worker appartient à
 PUID:PGID ; un PDF déposé dans `À importer/` arrive dans « À vérifier ». En plus : contenu de l'image
 (dossiers interdits absents, langues de Tesseract, APK), refus d'une racine de partage, étiquettes

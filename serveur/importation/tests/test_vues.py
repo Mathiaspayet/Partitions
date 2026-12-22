@@ -431,7 +431,9 @@ class ExplorerTests(VuesDEssai, TestCase):
     def test_sans_dossier_partage(self):
         reponse = self.client.get(reverse("importation:explorer"))
         self.assertContains(reponse, "Aucun dossier partagé n'est ouvert à Partitions")
-        self.assertContains(reponse, "PARTITIONS_PARTAGES")
+        # Le .env est récrit par la tâche d'installation : c'est son option qu'il faut changer, pas le fichier.
+        self.assertContains(reponse, "<code>--partages</code>")
+        self.assertNotContains(reponse, "PARTITIONS_PARTAGES")
 
     def test_parcourir_et_importer(self):
         nas = self.dossier_temporaire / "nas"
