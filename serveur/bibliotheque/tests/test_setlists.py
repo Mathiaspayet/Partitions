@@ -142,6 +142,44 @@ class EnregistrerTests(TestCase):
             setlists.enregistrer_setlist({"uuid": str(uuid.uuid4()), "lieu": "Kiosque"}, par=self.camille, via="web")
 
 
+class RevisionAttendueTests(TestCase):
+    """
+    Celui qui écrit dit quelle version il a lue (revision_attendue : Claude, page web qui recalcule la
+    liste) : si la setlist a changé depuis, rien n'est écrit et l'erreur dit qui l'a changée (CC-01).
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille")
+        self.sacha = creer_compte("sacha")
+        self.sacha.profil.nom_affiche = "Sacha"
+        self.sacha.profil.save()
+        self.setlist = setlists.enregistrer_setlist({"titre": "Fête de la musique"}, par=self.camille, via="web")
+
+    def test_revision_a_jour(self):
+        modifiee = setlists.enregistrer_setlist(
+            {"uuid": str(self.setlist.uuid), "lieu": "Kiosque"}, par=self.camille, via="claude", revision_attendue=self.setlist.revision
+        )
+        self.assertEqual(modifiee.lieu, "Kiosque")
+
+    def test_setlist_changee_depuis_la_lecture(self):
+        lue = self.setlist.revision
+        setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "elements": [{"type": "pause", "texte": "Entracte"}]},
+                                     par=self.sacha, via="web")
+        avant = Setlist.objects.get(pk=self.setlist.pk)
+        with self.assertRaises(setlists.SetlistModifieeEntretemps) as refus:
+            setlists.enregistrer_setlist(
+                {"uuid": str(self.setlist.uuid), "elements": []}, par=self.camille, via="claude", revision_attendue=lue
+            )
+        self.assertIsInstance(refus.exception, setlists.SetlistInvalide)  # même traitement que tout refus
+        message = str(refus.exception)
+        self.assertIn("« Fête de la musique » a été modifiée entre-temps", message)
+        self.assertIn("par Sacha, depuis le site web", message)
+        self.assertIn("rien n'a été enregistré", message)
+        apres = Setlist.objects.get(pk=self.setlist.pk)
+        self.assertEqual((apres.revision, apres.elements), (avant.revision, avant.elements))
+        self.assertFalse(Historique.objects.filter(via="claude").exists())
+
+
 class FichierRecuTests(TestCase):
     def test_l_element_fichier_devient_une_oeuvre(self):
         camille = creer_compte("camille")

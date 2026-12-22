@@ -17,6 +17,7 @@ import uuid
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.utils import timezone
 
 from . import historique
 from .models import Ensemble, Historique, Profil, Setlist
@@ -40,6 +41,38 @@ LONGUEURS = {"titre": 200, "lieu": 200, "notes": 10000}
 
 class SetlistInvalide(ValueError):
     """Données de setlist refusées ; le message, en français, dit ce qui ne va pas."""
+
+
+class SetlistModifieeEntretemps(SetlistInvalide):
+    """
+    La setlist a changé depuis que celui qui écrit l'a lue (revision_attendue) : rien n'est écrit.
+    « derniere » : la dernière ligne d'historique qui a changé son contenu (« creer » ou « modifier »),
+    pour dire qui l'a changée, d'où et quand ; None si on ne la retrouve pas.
+    """
+
+    def __init__(self, setlist, derniere=None):
+        self.setlist = setlist
+        self.derniere = derniere
+        super().__init__(
+            f"La setlist « {setlist.titre} » a été modifiée entre-temps{self.origine()} : rien n'a été "
+            "enregistré. Relisez-la, puis refaites le changement sur la version à jour."
+        )
+
+    def origine(self):
+        """« (par Sacha, depuis le site web, le 22/12/2026 à 14:03) », ou « » si on ne sait pas."""
+        ligne = self.derniere
+        if ligne is None:
+            return ""
+        morceaux = []
+        if ligne.utilisateur_id:
+            profil = getattr(ligne.utilisateur, "profil", None)
+            morceaux.append(f"par {getattr(profil, 'nom_affiche', '') or ligne.utilisateur.get_username()}")
+        if ligne.appareil_id:
+            morceaux.append(f"sur la tablette « {ligne.appareil.nom} »")
+        else:
+            morceaux.append({"web": "depuis le site web", "claude": "par Claude"}.get(ligne.via, f"({ligne.get_via_display()})"))
+        morceaux.append(f"le {timezone.localtime(ligne.quand):%d/%m/%Y à %H:%M}")
+        return " (" + ", ".join(morceaux) + ")"
 
 
 # ---------------------------------------------------------------------------
@@ -218,7 +251,17 @@ def appliquer_champs(setlist, donnees, *, completer_cles=True):
 # ---------------------------------------------------------------------------
 
 
-def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None):
+def derniere_ecriture(setlist):
+    """La dernière ligne d'historique qui a changé le contenu de la setlist (« creer » ou « modifier »)."""
+    return (
+        Historique.objects.filter(objet_uuid=setlist.uuid, action__in=("creer", "modifier"))
+        .select_related("utilisateur__profil", "appareil")
+        .order_by("-quand", "-id")
+        .first()
+    )
+
+
+def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_attendue=None):
     """
     Crée (sans « uuid ») ou modifie (avec « uuid ») une setlist et la renvoie.
 
@@ -236,6 +279,11 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None):
     valeur de la personne, la plus récente, est écrite, et la version qu'elle remplace est gardée dans
     une nouvelle setlist « <titre> (version de <auteur>) », notée dans l'historique (« conflit »).
     La setlist renvoyée porte alors cette copie dans l'attribut « version_gardee » (None sinon).
+
+    revision_attendue (modification seulement, facultatif) : la révision de la setlist telle que celui qui
+    écrit l'a lue (Claude : celle de voir_setlist ; une page web : celle d'où elle a calculé la nouvelle
+    liste). Si la setlist a changé depuis, rien n'est écrit : SetlistModifieeEntretemps. La comparaison
+    se fait dans la transaction de l'écriture : rien ne peut se glisser entre les deux.
     """
     donnees = dict(donnees)
     identifiant = donnees.pop("uuid", None)
@@ -247,6 +295,8 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None):
                 raise SetlistInvalide(
                     f"La setlist « {setlist.titre} » est à la corbeille : restaurez-la avant de la modifier."
                 )
+            if revision_attendue is not None and setlist.revision != revision_attendue:
+                raise SetlistModifieeEntretemps(setlist, derniere_ecriture(setlist))
             creation = False
         else:
             setlist = Setlist()

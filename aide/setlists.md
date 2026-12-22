@@ -14,7 +14,10 @@ affiche le début du suivant, avec **votre** partie.
 
 ## Ranger les morceaux
 
-- Faites glisser chaque ligne par sa poignée pour changer l'ordre.
+- Faites glisser chaque ligne par sa poignée pour changer l'ordre. Si la setlist a été changée
+  ailleurs pendant que la page était ouverte (sur une tablette, par Claude ou dans un autre onglet), le
+  déplacement n'est pas enregistré : un message le dit et la liste à jour s'affiche. Refaites
+  simplement le déplacement.
 - Sur chaque morceau, cliquez sur **Modifier** pour écrire une **note** (« reprise au signe ») ou
   cocher **Enchaîner avec le suivant** : la tablette l'affichera en bas de la dernière page.
 

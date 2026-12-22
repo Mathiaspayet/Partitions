@@ -1525,9 +1525,16 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
   (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
   la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre (si la liste a changé ailleurs depuis
-  l'ouverture de la page, rien n'est écrit : « Pendant que la page était ouverte, cette setlist a changé
-  ailleurs (tablette, Claude ou une autre page) : rechargez la page, puis refaites le déplacement. ») ;
+- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
+  affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
+  nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
+  depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
+  écrit (400) : « Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou
+  une autre page) : rechargez la page, puis refaites le déplacement. », et `setlist.js` remet aussitôt à
+  l'écran la liste du NAS (Sortable avait déjà déplacé les lignes). Chaque action sur les éléments
+  (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
+  (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
+  la page, puis recommencez. ») ;
   pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`).
@@ -1778,7 +1785,11 @@ correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> P
 modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
 trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
 # bibliotheque/setlists.py
-enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
+enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_attendue=None)
+    # lève SetlistInvalide ; base : §8.2 ; revision_attendue (modification) : révision lue par celui qui
+    # écrit, comparée dans la transaction ; différente -> SetlistModifieeEntretemps (sous-classe de
+    # SetlistInvalide, rien d'écrit, message : qui l'a changée, d'où, quand, d'après la dernière ligne
+    # « creer »/« modifier » de l'historique)
 instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py

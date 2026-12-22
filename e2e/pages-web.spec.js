@@ -96,11 +96,42 @@ test.describe("pages web", () => {
     const message = page.locator(".messages .message.error");
     await expect(message).toContainText("Pendant que la page était ouverte, cette setlist a changé ailleurs");
     await expect(message).toContainText("rechargez la page, puis refaites le déplacement");
+    // La liste du NAS (avec la pause ajoutée ailleurs) revient à l'écran sans recharger.
+    await expect(page.locator("#elements li[data-uuid]")).toHaveCount(avant.length + 1);
     await page.reload();
     const apres = await titresSetlist(page);
     expect(apres.slice(0, avant.length), "l'ordre n'a pas bougé").toEqual(avant);
     expect(apres[apres.length - 1], "la pause ajoutée ailleurs est gardée").toBe("Pause café");
     // Le refus (statut 400, voulu) est noté dans la console par le navigateur et par htmx : rien d'autre.
+    const attendues = erreursJavascript.filter((texte) => /status of 400|Response Status Error Code 400/.test(texte));
+    expect(attendues.length).toBeGreaterThanOrEqual(1);
+    erreursJavascript.splice(0, erreursJavascript.length, ...erreursJavascript.filter((texte) => !attendues.includes(texte)));
+  });
+
+  test("glisser-déposer après un déplacement fait ailleurs : refusé, la liste du NAS revient à l'écran", async ({ page, context, erreursJavascript }) => {
+    await ouvrirSetlist(page, "Concert de printemps");
+    const avant = await titresSetlist(page);
+    expect(avant.length).toBeGreaterThanOrEqual(3);
+    // Pendant que la page est ouverte, un autre onglet (ou une tablette) déplace un morceau, sans rien
+    // ajouter ni retirer : même nombre de lignes, autre ordre.
+    const autre = await context.newPage();
+    await autre.goto(page.url());
+    const enregistre = autre.waitForResponse((r) => r.request().method() === "POST" && r.status() === 200);
+    await glisser(autre, 0, 2);
+    await enregistre;
+    const ordreAilleurs = await titresSetlist(autre);
+    expect(ordreAilleurs).not.toEqual(avant);
+    await autre.close();
+    // La page restée ouverte montre encore l'ancien ordre ; on y déplace une autre ligne.
+    const refus = page.waitForResponse((r) => r.request().method() === "POST" && r.status() === 400);
+    await glisser(page, 1, 2);
+    await refus;
+    const message = page.locator(".messages .message.error");
+    await expect(message).toContainText("Pendant que la page était ouverte, cette setlist a changé ailleurs");
+    // Sans recharger, la liste affichée redevient celle du NAS (le déplacement de l'autre onglet).
+    await expect.poll(() => titresSetlist(page)).toEqual(ordreAilleurs);
+    await page.reload();
+    expect(await titresSetlist(page), "l'ordre fait ailleurs est gardé").toEqual(ordreAilleurs);
     const attendues = erreursJavascript.filter((texte) => /status of 400|Response Status Error Code 400/.test(texte));
     expect(attendues.length).toBeGreaterThanOrEqual(1);
     erreursJavascript.splice(0, erreursJavascript.length, ...erreursJavascript.filter((texte) => !attendues.includes(texte)));
