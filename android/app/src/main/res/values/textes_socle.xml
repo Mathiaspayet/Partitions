@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Textes du socle (nom de l'appli, éléments communs). Chaque module a son propre fichier
+  textes_<module>.xml : on n'écrit pas dans celui d'un autre module (pas de conflit entre agents).
+-->
+<resources>
+    <string name="nom_appli">Partitions</string>
+</resources>

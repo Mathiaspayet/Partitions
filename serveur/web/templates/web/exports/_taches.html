@@ -1,0 +1,22 @@
+<section id="taches-export" class="section"{% if en_cours %} hx-get="{{ request.path }}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %} aria-live="polite">
+  {% if taches %}
+  <h2 class="petit-titre">Derniers PDF</h2>
+  <ul class="liste">
+    {% for tache in taches %}
+    <li>
+      {% if tache.etat == "terminee" %}{% icone "succes" 20 classe="texte-succes" %}{% elif tache.etat == "erreur" %}{% icone "erreur" 20 classe="texte-danger" %}{% else %}<span class="indicateur actif" aria-hidden="true"></span>{% endif %}
+      <div class="principal">
+        {% if tache.etat == "terminee" and tache.remplace %}<span class="titre discret">{{ tache.nom_fichier }}</span>
+        {% elif tache.etat == "terminee" and tache.chemin %}<a class="titre" href="{% url 'web:telecharger' tache.pk %}">{{ tache.nom_fichier }}</a>
+        {% elif tache.etat == "erreur" %}<span class="titre">La fabrication a échoué</span>
+        {% else %}<span class="titre">Fabrication en cours…</span>{% endif %}
+        <span class="meta">{{ tache.cree_le|date:"j F à H:i" }}{% if tache.message %} · {{ tache.message }}{% endif %}{% if tache.remplace %} · remplacé par un PDF plus récent, effacé du NAS{% elif tache.chemin %} · rangé dans {{ tache.chemin }}{% endif %}</span>
+      </div>
+      {% if tache.etat == "terminee" and tache.chemin and not tache.remplace %}<a class="bouton secondaire petit" href="{% url 'web:telecharger' tache.pk %}">{% icone "telecharger" 18 %}Télécharger</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if en_cours %}<p class="discret petit">Le NAS fabrique le PDF ; cette liste se met à jour toute seule.</p>{% endif %}
+  {% endif %}
+</section>
+{% if oob %}{% include "web/exports/_bouton.html" %}{% endif %}

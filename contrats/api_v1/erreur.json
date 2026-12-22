@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "description": "Corps d'une erreur (§6.1) : code de contrats/erreurs.json, message, numéro de détail. Ici : tablette déconnectée.",
+ "requete": {
+  "methode": "GET",
+  "chemin": "/api/v1/moi",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  }
+ },
+ "statut": 401,
+ "reponse": {
+  "erreur": "jeton_invalide",
+  "message": "Cette tablette n'est plus reconnue par le serveur.",
+  "detail": "4F2A"
+ }
+}

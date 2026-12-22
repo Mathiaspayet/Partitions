@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « maj ». Seul ce module modifie ce fichier (préfixe maj_). -->
+<resources>
+    <string name="maj_titre">Mise à jour de l\'appli</string>
+    <string name="maj_bandeau">Mise à jour disponible (version %1$s). Vos partitions et annotations restent.</string>
+    <string name="maj_bandeau_action">Voir</string>
+    <string name="maj_installee">Version installée : %1$s (n° %2$d).</string>
+    <string name="maj_prete">Nouvelle version prête : %1$s</string>
+    <string name="maj_explication">Avant l\'installation, la tablette envoie ses modifications au NAS. L\'appli redémarre ensuite d\'elle-même ; vos partitions, annotations et réglages restent sur la tablette.</string>
+    <string name="maj_installer">Installer la mise à jour</string>
+    <string name="maj_envoi_en_cours">Envoi des modifications au NAS…</string>
+    <string name="maj_a_jour">L\'appli est à jour</string>
+    <string name="maj_a_jour_explication">À chaque synchronisation, la tablette regarde si le NAS propose une version plus récente et la télécharge d\'avance.</string>
+    <string name="maj_verifier">Vérifier maintenant</string>
+    <string name="maj_verification">Vérification…</string>
+    <string name="maj_rien_de_neuf">Le NAS ne propose pas de version plus récente pour l\'instant (ou il ne répond pas).</string>
+</resources>

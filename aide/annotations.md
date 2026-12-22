@@ -1,0 +1,55 @@
+# Annoter une partition
+
+Vous pouvez écrire sur vos partitions : doigtés, respirations, nuances, « regarder le chef »…
+Vos annotations sont enregistrées **à part** : le PDF n'est jamais modifié, et chacun a les siennes.
+
+## Annoter sur la tablette
+
+1. Ouvrez la partition (en répétition, pas en mode scène).
+2. Touchez la partition pour afficher la barre du lecteur, puis **Annoter** : la barre d'outils apparaît.
+3. Choisissez un outil (voir la liste ci-dessous), une couleur et une épaisseur.
+4. Écrivez. **Annuler** et **Rétablir** corrigent un geste.
+5. Touchez **Terminer** pour revenir à la lecture.
+
+Les outils :
+
+- **Stylo** et **Surligneur** ;
+- **Texte**, pour écrire au clavier ;
+- **Symboles** : nuances (pp à fff), respiration, point d'orgue, crescendo, accent, lunettes
+  « regarder le chef », doigtés, flèches, cercle ;
+- **Sélection**, pour déplacer ou supprimer une annotation ;
+- **Gomme**, qui n'efface que vos propres annotations.
+
+Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écrit, le doigt tourne
+les pages, et la main posée sur l'écran est ignorée.
+
+## Les liens de saut (reprises, D.S., coda)
+
+Posez un **lien** sur la partition : en concert, un toucher sur le lien saute à la bonne page et au
+bon endroit. Un bouton **← retour** reste affiché pour revenir d'où vous venez.
+
+## Les annotations de l'autre compte
+
+Vous pouvez afficher celles de l'autre personne (case **Voir les annotations de l'autre compte**, dans **Réglages**, puis **Annotations**). Elles
+s'affichent plus pâles, sous les vôtres, et restent en lecture seule : vous ne pouvez ni les modifier
+ni les effacer. C'est pareil sur la tablette et dans le lecteur web.
+
+## Sur l'ordinateur ou l'iPad
+
+Le lecteur web (bouton **Lire** sur un morceau ou une setlist) affiche aussi les annotations. Le
+bouton **Annoter** y propose un stylo, un surligneur, une gomme et du texte, au stylet ou à la
+souris. Il faut être en ligne : hors ligne, les outils se grisent.
+
+Une partition reçue mais **pas encore rangée** se lit dans le lecteur web, sans pouvoir l'annoter :
+validez-la d'abord dans **Import**.
+
+## Ce que deviennent vos annotations
+
+- Elles partent au NAS à la prochaine synchronisation, puis vers vos autres appareils.
+- Si vous annotez la même page sur deux tablettes, les deux annotations sont gardées.
+- Elles apparaissent dans le **livret** et l'**export annoté** d'une partie.
+- Si une partie est remplacée par une nouvelle version, vos annotations restent sur l'ancienne. Sur
+  la fiche du morceau (ou à l'ouverture sur la tablette), un bouton propose de **reprendre vos
+  annotations** sur la nouvelle version. Une seule fois suffit : dès que la nouvelle version porte
+  vos annotations (reprises sur le site ou sur un autre appareil), la proposition disparaît partout,
+  pour ne jamais les mettre en double.

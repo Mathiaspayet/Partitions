@@ -1,0 +1,27 @@
+{
+ "version": 1,
+ "description": "Une partition reçue sur la tablette part au NAS (multipart/form-data, un fichier par requête) ; 201 à la réception, 200 avec le même import si l'envoi est rejoué.",
+ "requete": {
+  "methode": "POST",
+  "chemin": "/api/v1/imports",
+  "entetes": {
+   "Authorization": "Bearer <jeton>",
+   "X-Version-App": "57"
+  },
+  "format": "multipart/form-data",
+  "corps": {
+   "fichier": "<octets du PDF>",
+   "uuid": "a0000000-0000-4000-8000-0000000000e1",
+   "uuid_partie": "a0000000-0000-4000-8000-0000000000e2",
+   "nom": "Scan du 21 décembre.pdf"
+  }
+ },
+ "statut": 201,
+ "reponse": {
+  "import": {
+   "uuid": "a0000000-0000-4000-8000-0000000000e1",
+   "etat": "recu",
+   "nom": "Scan du 21 décembre.pdf"
+  }
+ }
+}

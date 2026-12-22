@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « etat ». Seul ce module modifie ce fichier (préfixe etat_). -->
+<resources>
+    <string name="etat_titre">État de la synchronisation</string>
+
+    <string name="etat_section_synchro">Synchronisation</string>
+    <string name="etat_derniere">Dernière synchronisation réussie : %1$s.</string>
+    <string name="etat_jamais">Aucune synchronisation réussie pour l\'instant.</string>
+    <string name="etat_synchroniser">Synchroniser maintenant</string>
+    <string name="etat_scene_pas_de_synchro">Pas de synchronisation en mode scène. Pour synchroniser, quittez la scène : maintenez 2 secondes l\'icône « Quitter la scène », en haut de la bibliothèque.</string>
+
+    <string name="etat_section_attente">En attente d\'envoi</string>
+    <string name="etat_attente_inconnue">Ce qui attend d\'être envoyé n\'a pas pu être compté (rien n\'est perdu). Revenez en arrière, puis rouvrez cet écran.</string>
+    <string name="etat_recues_une">1 partition reçue sur la tablette pas encore envoyée au NAS.</string>
+    <string name="etat_recues">%1$d partitions reçues sur la tablette pas encore envoyées au NAS.</string>
+
+    <string name="etat_section_rejets">Modifications refusées par le NAS</string>
+    <string name="etat_rejets_explication">Le NAS n\'a pas accepté ces modifications. Elles restent gardées sur la tablette : rien n\'est effacé. Refaites-les si besoin, puis touchez « J\'ai compris ».</string>
+    <string name="etat_rejet_vu">J\'ai compris</string>
+    <string name="etat_rejets_anciens">Afficher les modifications refusées déjà lues (%1$d)</string>
+    <string name="etat_rejets_masquer">Masquer les modifications refusées déjà lues</string>
+
+    <string name="etat_section_fichiers">Partitions sur la tablette</string>
+    <string name="etat_fichiers_presents">%1$s sur la tablette (%2$s).</string>
+    <string name="etat_fichiers_complets">Toutes les partitions prévues sont sur la tablette.</string>
+    <plurals name="etat_fichiers_manquants">
+        <item quantity="one">%1$d partition pas encore téléchargée : elle arrivera à une prochaine synchronisation.</item>
+        <item quantity="many">%1$d partitions pas encore téléchargées : elles arriveront aux prochaines synchronisations.</item>
+        <item quantity="other">%1$d partitions pas encore téléchargées : elles arriveront aux prochaines synchronisations.</item>
+    </plurals>
+    <plurals name="etat_fichiers_difficulte">
+        <item quantity="one">%1$d partition non téléchargée. %2$s</item>
+        <item quantity="many">%1$d partitions non téléchargées. %2$s</item>
+        <item quantity="other">%1$d partitions non téléchargées. %2$s</item>
+    </plurals>
+    <string name="etat_place_libre">Place libre sur la tablette : %1$s.</string>
+    <string name="etat_liberer">Libérer de la place</string>
+    <string name="etat_liberer_rien">Aucune partition ne peut être retirée pour l\'instant : celles de la tablette servent toutes (gardées, setlists à venir, favoris ou ouvertes récemment).</string>
+    <plurals name="etat_liberer_confirmer">
+        <item quantity="one">%1$d partition (%2$s) ne fait plus partie de ce que la tablette garde : elle sera retirée. Ses annotations restent sur la tablette, et le NAS garde la partition.</item>
+        <item quantity="many">%1$d partitions (%2$s) ne font plus partie de ce que la tablette garde : elles seront retirées. Leurs annotations restent sur la tablette, et le NAS garde les partitions.</item>
+        <item quantity="other">%1$d partitions (%2$s) ne font plus partie de ce que la tablette garde : elles seront retirées. Leurs annotations restent sur la tablette, et le NAS garde les partitions.</item>
+    </plurals>
+    <string name="etat_liberer_bouton">Retirer ces partitions</string>
+    <string name="etat_annuler">Annuler</string>
+
+    <string name="etat_section_setlists">Setlists à venir</string>
+    <string name="etat_setlist_complete">tout est sur la tablette</string>
+
+    <string name="etat_section_journal">Derniers événements</string>
+    <string name="etat_journal_erreur">Erreur :</string>
+    <string name="etat_journal_attention">Attention :</string>
+
+    <string name="etat_section_tablette">Cette tablette</string>
+    <string name="etat_version">Version de l\'appli : %1$s (%2$d)</string>
+    <string name="etat_nom_tablette">Nom de la tablette : %1$s</string>
+    <string name="etat_compte">Compte : %1$s</string>
+    <string name="etat_relier">Relier de nouveau au NAS</string>
+    <string name="etat_mise_a_jour">Mise à jour de l\'appli</string>
+    <string name="etat_relier_explication">Relier de nouveau la tablette garde tout ce qu\'elle contient : partitions, annotations et modifications pas encore envoyées.</string>
+    <string name="etat_effacer">Effacer les données de la tablette</string>
+    <string name="etat_effacer_explication">Tout ce qui est sur cette tablette sera effacé : partitions, annotations, setlists et lien avec le NAS. Les réglages de l\'écran et de la pédale restent.</string>
+    <string name="etat_effacer_rien_perdu">Tout a été envoyé au NAS : rien ne sera perdu, tout reviendra après avoir relié la tablette.</string>
+    <string name="etat_effacer_perdu_un">1 modification pas encore envoyée au NAS sera perdue.</string>
+    <string name="etat_effacer_perdus">%1$d modifications pas encore envoyées au NAS seront perdues.</string>
+    <string name="etat_effacer_bouton">Tout effacer</string>
+</resources>

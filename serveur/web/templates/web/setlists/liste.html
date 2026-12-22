@@ -1,0 +1,33 @@
+{% extends "web/page.html" %}
+{% block titre %}Setlists{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Setlists</h1>
+    <p class="sous-titre">Concerts et répétitions : les morceaux dans l'ordre, prêts sur les tablettes.</p>
+  </div>
+  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-setlist">{% icone "plus" %}Nouvelle setlist</button></div>
+</div>
+
+{% if not a_venir and not sans_date and not passees %}
+<div class="vide section">
+  <span class="medaillon">{% icone "setlists" %}</span>
+  <h3>Aucune setlist</h3>
+  <p>Préparez le programme d'un concert ou d'une répétition : il sera copié sur les tablettes, avec la bonne partie pour chacun.</p>
+  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-setlist">{% icone "plus" %}Nouvelle setlist</button></div>
+</div>
+{% endif %}
+
+{% if a_venir %}<section class="section"><h2>À venir</h2>{% include "web/setlists/_liste.html" with liste=a_venir %}</section>{% endif %}
+{% if sans_date %}<section class="section"><h2>Sans date</h2>{% include "web/setlists/_liste.html" with liste=sans_date %}</section>{% endif %}
+{% if passees %}<section class="section"><h2>Passées</h2>{% include "web/setlists/_liste.html" with liste=passees %}</section>{% endif %}
+
+<dialog class="dialogue" id="dialogue-setlist" aria-labelledby="dialogue-setlist-titre"{% if ouvrir_creation %} data-ouvrir{% endif %}>
+  <form method="post">{% csrf_token %}
+    <div class="dialogue-entete"><h2 id="dialogue-setlist-titre">Nouvelle setlist</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
+    <div class="dialogue-corps formulaire">{% include "web/_formulaire.html" with formulaire=formulaire %}</div>
+    <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Créer la setlist</button></div>
+  </form>
+</dialog>
+{% endblock %}

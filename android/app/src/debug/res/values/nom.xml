@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Appli d'essai (fr.partitions.lecteur.essai) : un autre nom, pour ne pas la confondre avec la vraie. -->
+<resources>
+    <string name="nom_appli">Partitions (essai)</string>
+</resources>

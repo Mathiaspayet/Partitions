@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Architecture §12.1 : http permis (NAS à la maison, adresse locale), seulement vers les certificats du
+     système en https. La sécurité vient de PolitiqueAdresses et de la preuve d'identité du NAS (§6.6). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

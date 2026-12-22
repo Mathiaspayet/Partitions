@@ -1,0 +1,360 @@
+/*
+ * Styles propres aux pages du module web (bibliothèque, fiches, formations, setlists, aide).
+ * Ils complètent partitions.css (charte commune) sans en changer les composants : mêmes variables,
+ * mêmes rayons, mêmes zones tactiles de 44 px.
+ */
+
+/* Petits utilitaires ------------------------------------------------------------------------ */
+
+.marge-haut-petite { margin-top: 0.6rem; }
+.texte-danger { color: var(--danger); }
+.texte-succes { color: var(--succes); }
+.texte-attention { color: var(--attention); }
+.petit-titre {
+  margin: 1.25rem 0 0.6rem;
+  font-family: var(--police-texte);
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--encre-2);
+}
+.bouton.petit {
+  min-height: 2.25rem;
+  padding: 0 0.8rem;
+  font-size: 0.875rem;
+}
+.indicateur.actif { display: inline-block; }
+.icone.retourne { transform: rotate(180deg); }
+.pastille-couleur {
+  display: inline-block;
+  flex: none;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: var(--couleur, var(--accent));
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+.pastille-couleur.grande {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin-right: 0.6rem;
+  vertical-align: 0.05em;
+}
+
+/* Filtres de la bibliothèque et de l'historique -------------------------------------------- */
+
+.filtres {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+.filtres-champs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+}
+.filtre {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 9rem;
+  font-size: 0.85rem;
+  color: var(--discret);
+}
+.filtre.large { flex: 1 1 16rem; }
+.filtre > span { font-weight: 550; }
+.filtre select,
+.filtre input {
+  min-height: var(--cible);
+}
+.filtres .case { min-height: var(--cible); }
+
+/* Miniatures sans image ----------------------------------------------------------------------- */
+
+.sans-vignette {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--ligne-forte);
+}
+
+/* Fiche d'une œuvre : cartes des parties --------------------------------------------------- */
+
+.cartes-parties {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.carte-partie {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.carte-partie.la-mienne {
+  border-color: var(--succes);
+  box-shadow: inset 4px 0 0 var(--succes), var(--ombre-1);
+}
+.vignette-partie {
+  flex: none;
+  width: 6.5rem;
+  aspect-ratio: 1 / 1.414;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 3px;
+  background: var(--page-pdf);
+}
+.vignette-partie img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.ordre-partie {
+  display: inline-flex;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.corps-partie {
+  flex: 1;
+  min-width: 0;
+}
+.corps-partie h3 {
+  font-family: var(--police-texte);
+  font-size: 1.05rem;
+}
+.grille-champs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+}
+.grille-champs .champ:has(textarea) { grid-column: 1 / -1; }
+.choix-partie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.choix-partie select { min-height: 2.25rem; max-width: 18rem; }
+.fiche {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.45rem 1rem;
+  margin: 0;
+}
+.fiche dt { color: var(--discret); font-size: 0.9rem; }
+.fiche dd { margin: 0; }
+dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
+.rangee-vignette {
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+}
+.vignette-actuelle {
+  flex: none;
+  border: 1px solid var(--ligne);
+  border-radius: 3px;
+  background: var(--page-pdf);
+}
+.rangee-vignette ul { padding-left: 1.1rem; }
+
+/* Formations -------------------------------------------------------------------------------- */
+
+.grille-cartes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.carte.lien.carte-formation {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  height: 100%;
+  border-top: 4px solid var(--couleur, var(--accent));
+}
+.titre-formation {
+  font-family: var(--police-titre);
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--encre);
+}
+.pupitres-formation {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.4rem;
+}
+.avatar-petit {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--couleur, var(--accent));
+  color: #fff;
+  font-weight: 700;
+}
+.pupitres-membre {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+}
+.pupitre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pupitre .bouton-icone { width: 2rem; height: 2rem; min-height: 2rem; }
+.ajout-repertoire { align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
+
+/* Setlists ---------------------------------------------------------------------------------- */
+
+.notes-setlist { color: var(--encre-2); }
+.mise-en-page-setlist {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  gap: 1.25rem;
+  align-items: start;
+}
+.colonne-laterale {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.liste-boutons { list-style: none; padding: 0; }
+.liste-boutons .bouton { width: 100%; justify-content: flex-start; }
+.ajout-element { align-items: flex-end; flex-wrap: wrap; gap: 0.6rem; }
+.liste-setlist { margin-top: 0.75rem; }
+.liste-setlist > li { align-items: flex-start; flex-wrap: nowrap; }
+.liste-setlist .principal { flex: 1; min-width: 0; }
+.liste-setlist .numero,
+.liste-setlist .poignee { margin-top: 0.3rem; }
+.liste-setlist .sans-numero { display: inline-flex; justify-content: flex-end; color: var(--discret); }
+.liste-setlist > li.element-pause,
+.liste-setlist > li.element-texte { background: var(--surface-2); }
+.texte-element { font-style: italic; font-weight: 500; }
+.parties-comptes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.35rem;
+}
+.actions-element {
+  display: flex;
+  flex: none;
+  gap: 0.1rem;
+}
+.actions-element .bouton-icone[disabled] { opacity: 0.35; cursor: default; }
+
+/* Aide ---------------------------------------------------------------------------------------- */
+
+.carte.lien.carte-aide {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  height: 100%;
+}
+.numero-aide {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: var(--accent-doux);
+  color: var(--accent);
+  font-weight: 700;
+}
+.mise-en-page-aide {
+  display: grid;
+  grid-template-columns: minmax(0, var(--largeur-texte)) 15rem;
+  gap: 2.5rem;
+  align-items: start;
+}
+.texte-aide { line-height: 1.6; }
+.texte-aide h2 { margin-top: 1.8rem; }
+.texte-aide li { margin: 0.25rem 0; }
+.texte-aide code {
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  /* Une adresse d'exemple (« http://…:8050/tablettes/installer/ ») se coupe au besoin : sinon, sur
+     un téléphone, toute la page défilerait de côté. Seul le code se coupe ainsi, pas le texte. */
+  overflow-wrap: anywhere;
+}
+.sommaire-aide {
+  position: sticky;
+  top: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+}
+.sommaire-aide ul { margin: 0; padding: 0; list-style: none; }
+.sommaire-aide li { margin: 0.15rem 0; }
+.sommaire-aide a {
+  display: block;
+  padding: 0.35rem 0;
+  text-decoration: none;
+}
+.sommaire-aide a[aria-current="page"] { font-weight: 700; color: var(--encre); }
+
+/* Petits écrans ------------------------------------------------------------------------------ */
+
+@media (max-width: 960px) {
+  .mise-en-page-setlist,
+  .mise-en-page-aide { grid-template-columns: minmax(0, 1fr); }
+  .sommaire-aide { position: static; }
+}
+
+@media (max-width: 600px) {
+  .carte-partie { gap: 0.75rem; }
+  .vignette-partie { width: 4.5rem; }
+  .liste-setlist > li { flex-wrap: wrap; }
+  .actions-element { width: 100%; justify-content: flex-end; }
+  .filtre { min-width: calc(50% - 0.5rem); flex: 1 1 calc(50% - 0.5rem); }
+  .fiche { grid-template-columns: 1fr; }
+  .fiche dt { margin-top: 0.4rem; }
+}
+
+/* Bouton discret d'une action destructrice (« Mettre à la corbeille »). */
+.bouton.discret.texte-danger,
+.bouton.discret.texte-danger:hover { color: var(--danger); }
+.colonne-principale {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.colonne-principale > .section { margin-top: 0; }
+.colonne-laterale .bouton { white-space: normal; text-align: left; }
+
+/* Fiche d'une œuvre : « Reprendre mes annotations de l'ancienne version » (CDC B2). */
+.reprendre-annotations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin: 0.6rem 0;
+}
+
+.reprendre-annotations p {
+  margin: 0;
+}
+
+/* Le bouton est long : il passe à la ligne plutôt que de dépasser de la carte. */
+.reprendre-annotations .bouton {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+  padding-block: 0.45rem;
+}

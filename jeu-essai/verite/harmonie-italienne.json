@@ -1,0 +1,177 @@
+{
+ "fichier": "harmonie-italienne.pdf",
+ "nb_pages": 23,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Marcia Trionfale",
+   "compositeur": "Giuseppe Verdi",
+   "arrangeur": "Pierre Lenoir"
+  }
+ ],
+ "segments": [
+  {
+   "debut": 1,
+   "fin": 2,
+   "oeuvre": "o1",
+   "type": "conducteur",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Partitura"
+  },
+  {
+   "debut": 3,
+   "fin": 4,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Flûte",
+   "transposition": "ut",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Flauto I"
+  },
+  {
+   "debut": 5,
+   "fin": 8,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Clarinette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Clarinetto I in Si♭"
+  },
+  {
+   "debut": 9,
+   "fin": 10,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Clarinette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Clarinetto II in Si♭"
+  },
+  {
+   "debut": 11,
+   "fin": 12,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Saxophone alto",
+   "transposition": "mib",
+   "cle": "sol",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Sax contralto in Mi♭"
+  },
+  {
+   "debut": 13,
+   "fin": 15,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Tromba I in Si♭"
+  },
+  {
+   "debut": 16,
+   "fin": 16,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Cor",
+   "transposition": "fa",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Corno in Fa I"
+  },
+  {
+   "debut": 17,
+   "fin": 18,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trombone",
+   "transposition": "ut",
+   "cle": "fa",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trombone II"
+  },
+  {
+   "debut": 19,
+   "fin": 19,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Baryton",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Flicorno baritono in Si♭"
+  },
+  {
+   "debut": 20,
+   "fin": 21,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Timbales",
+   "transposition": "ut",
+   "cle": "fa",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Timpani"
+  },
+  {
+   "debut": 22,
+   "fin": 22,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Grosse caisse",
+   "transposition": "",
+   "cle": "percussion",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Gran cassa e Piatti"
+  }
+ ],
+ "types_pages": [
+  "garde",
+  "conducteur",
+  "conducteur",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie"
+ ],
+ "pages_non_couvertes": [
+  {
+   "page": 0,
+   "type": "garde"
+  }
+ ]
+}

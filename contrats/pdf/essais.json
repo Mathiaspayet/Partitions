@@ -1,0 +1,130 @@
+{
+ "version": 1,
+ "description": "PDF d'essai du lecteur (architecture §12.12) et leurs réglages de pages au format de Partie.pages (§5.3) : « taille » = taille du repère des annotations en points ; rognage_auto = boîte de l'encre plus 2 % de marge ; coupure_auto = milieu de la bande blanche entre les systèmes 4 et 5. Produits par contrats/outils/generer_pdf_essai.py ; rendus de référence dans rendus/ (ci/generer_rendus.py).",
+ "fichiers": {
+  "partie-essai.pdf": {
+   "titre": "Marche d'essai – Trompette en Sib 2",
+   "usage": "Rognage automatique et alignement des bords (page 2 décalée de 12 points comme un scan), échelle commune (page 3 plus courte), demi-page (bande blanche plus large au milieu).",
+   "pages": [
+    {
+     "taille": [
+      595,
+      842
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.097,
+      0.0239,
+      0.9032,
+      0.8982
+     ],
+     "coupure": null,
+     "coupure_auto": 0.467
+    },
+    {
+     "taille": [
+      595,
+      842
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.1171,
+      0.0219,
+      0.9234,
+      0.8388
+     ],
+     "coupure": null,
+     "coupure_auto": 0.4076
+    },
+    {
+     "taille": [
+      595,
+      842
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.097,
+      0.0219,
+      0.9032,
+      0.3941
+     ],
+     "coupure": null,
+     "coupure_auto": null
+    }
+   ]
+  },
+  "tailles-mixtes.pdf": {
+   "titre": "Tailles mélangées",
+   "usage": "Échelle commune entre pages de tailles différentes, page à afficher tournée de 90°, petite carte.",
+   "pages": [
+    {
+     "taille": [
+      595,
+      842
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.097,
+      0.0293,
+      0.9032,
+      0.587
+     ],
+     "coupure": null,
+     "coupure_auto": null
+    },
+    {
+     "taille": [
+      842,
+      595
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.0627,
+      0.038,
+      0.9375,
+      0.7603
+     ],
+     "coupure": null,
+     "coupure_auto": null
+    },
+    {
+     "taille": [
+      595,
+      842
+     ],
+     "rotation": 90,
+     "rognage": null,
+     "rognage_auto": [
+      0.038,
+      0.0625,
+      0.7561,
+      0.9373
+     ],
+     "coupure": null,
+     "coupure_auto": null
+    },
+    {
+     "taille": [
+      420,
+      298
+     ],
+     "rotation": 0,
+     "rognage": null,
+     "rognage_auto": [
+      0.0505,
+      0.0463,
+      0.9498,
+      0.7782
+     ],
+     "coupure": null,
+     "coupure_auto": null
+    }
+   ]
+  }
+ }
+}

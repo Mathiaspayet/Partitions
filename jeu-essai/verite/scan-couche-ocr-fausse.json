@@ -1,0 +1,31 @@
+{
+ "fichier": "scan-couche-ocr-fausse.pdf",
+ "nb_pages": 2,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Le Carillon de Vendôme",
+   "compositeur": "Florentin Pépin",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 1,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Cor",
+   "transposition": "fa",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Cor en Fa 2"
+  }
+ ],
+ "types_pages": [
+  "partie",
+  "partie"
+ ],
+ "pages_non_couvertes": []
+}

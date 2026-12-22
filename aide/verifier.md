@@ -1,0 +1,56 @@
+# Vérifier un import
+
+Après l'analyse, Partitions vous montre ce qu'il a compris : les morceaux trouvés et, pour chacun,
+les pages de chaque partie (« Clarinette en Si♭ 1 : pages 3 à 4 »). Rien n'entre dans la
+bibliothèque tant que vous n'avez pas validé.
+
+## Vérifier pas à pas
+
+1. Cliquez sur **Import** : les imports prêts sont dans **À vérifier**.
+2. Ouvrez un import. Les miniatures des pages sont à gauche, les parties proposées à droite.
+3. Pour chaque partie, regardez le titre du morceau, l'instrument, la transposition et le numéro de
+   pupitre. Corrigez ce qui est faux.
+4. Si une coupure est mal placée, choisissez la page et cliquez sur **Couper avant cette page**
+   (touche C), ou réunissez deux parties.
+5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
+6. Quand tout est juste, cliquez sur **Valider**. Les parties sont rangées dans la bibliothèque.
+
+Si le morceau existe déjà dans la bibliothèque, Partitions vous le propose : rattachez la partie à
+ce morceau plutôt que d'en créer un second. Un arrangeur différent de celui du morceau connu n'est
+jamais rattaché tout seul : Partitions vous laisse choisir.
+
+## Nouvelle version d'une partie
+
+S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisissez-la dans
+**Nouvelle version d'une partie existante ?** : l'ancienne reste lisible. Si c'est en fait un autre
+arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
+existantes ne sont alors pas touchées.
+
+## Aller plus vite au clavier
+
+Sur un ordinateur, la touche **?** affiche les raccourcis : flèches pour changer de page ou de
+partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import suivant.
+
+## Valider plusieurs imports d'un coup
+
+Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
+ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Un import qui
+remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais validé d'un
+coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est plus long,
+mais rien ne vous échappe.
+
+## Un import ne vous convient pas
+
+- **Écarter l'import** : il sort de la liste, le fichier reste dans **Originaux**. Vous pourrez le
+  reprendre plus tard (bouton **Reprendre cet import**).
+- Un fichier déjà dans la bibliothèque est signalé comme **doublon** : il n'est pas importé deux
+  fois.
+
+## Après coup
+
+Sur la fiche d'un morceau, vous pouvez toujours corriger une partie : son libellé, son instrument,
+sa place dans la liste (flèches « Placer avant » et « Placer après »), son ordre de lecture avec les
+reprises (« 1-3, 2, 4 »). Vous pouvez aussi **remplacer son PDF** par une meilleure version.
+L'ancienne version est gardée avec ses annotations, et un bouton vous propose de **reprendre vos
+annotations** sur la nouvelle. Sur le NAS, la nouvelle version prend le nom habituel du fichier ;
+l'ancienne est rangée dans le sous-dossier **Anciennes versions** du morceau.

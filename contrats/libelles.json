@@ -1,0 +1,286 @@
+{
+ "version": 1,
+ "description": "Libellé automatique d'une partie, affiché quand Partie.libelle est vide. Python : bibliotheque/libelles.py. Partie d'instrument : « <instrument>[ en <transposition>][ <pupitre>][ (<clé>)] » (transposition écrite si ni vide, ni « ut », ni « autre » ; clé écrite si elle diffère de la clé habituelle de l'instrument) ; sans instrument : « Partie[ <pupitre>] ». Autres types : « <Type>[ <instrument en minuscules>][ <pupitre>] ». Puis « – <tonalité> » si une tonalité est donnée.",
+ "transpositions": {
+  "ut": "Ut",
+  "sib": "Si♭",
+  "mib": "Mi♭",
+  "fa": "Fa",
+  "la": "La",
+  "re": "Ré",
+  "sol": "Sol",
+  "reb": "Ré♭",
+  "lab": "La♭",
+  "mi": "Mi"
+ },
+ "cles": {
+  "sol": "clé de sol",
+  "fa": "clé de fa",
+  "ut3": "clé d'ut 3",
+  "ut4": "clé d'ut 4"
+ },
+ "types": {
+  "partie": "Partie",
+  "conducteur": "Conducteur",
+  "grille": "Grille",
+  "lead_sheet": "Lead sheet",
+  "paroles": "Paroles",
+  "tablature": "Tablature",
+  "autre": "Autre"
+ },
+ "cas": [
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "sib",
+    "cle": "",
+    "pupitre": "1",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Clarinette",
+    "transposition_defaut": "sib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Clarinette en Si♭ 1"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Clarinette",
+    "transposition_defaut": "sib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Clarinette"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "ut",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Clarinette",
+    "transposition_defaut": "sib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Clarinette"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "autre",
+    "cle": "",
+    "pupitre": "2",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Clarinette",
+    "transposition_defaut": "sib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Clarinette 2"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "sib",
+    "cle": "sol",
+    "pupitre": "1 & 2",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Trombone",
+    "transposition_defaut": "ut",
+    "cle_defaut": "fa"
+   },
+   "attendu": "Trombone en Si♭ 1 & 2 (clé de sol)"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "fa",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Trombone",
+    "transposition_defaut": "ut",
+    "cle_defaut": "fa"
+   },
+   "attendu": "Trombone"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "ut4",
+    "pupitre": "3",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Trombone",
+    "transposition_defaut": "ut",
+    "cle_defaut": "fa"
+   },
+   "attendu": "Trombone 3 (clé d'ut 4)"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "percussion",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Guitare",
+    "transposition_defaut": "ut",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Guitare"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "mib",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": "Fa majeur"
+   },
+   "instrument": {
+    "nom": "Saxophone alto",
+    "transposition_defaut": "mib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Saxophone alto en Mi♭ – Fa majeur"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "2",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Partie 2"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Partie"
+  },
+  {
+   "partie": {
+    "type": "grille",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": "Sol"
+   },
+   "instrument": null,
+   "attendu": "Grille – Sol"
+  },
+  {
+   "partie": {
+    "type": "grille",
+    "transposition": "sib",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Grille"
+  },
+  {
+   "partie": {
+    "type": "tablature",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": {
+    "nom": "Guitare",
+    "transposition_defaut": "ut",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Tablature guitare"
+  },
+  {
+   "partie": {
+    "type": "conducteur",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Conducteur"
+  },
+  {
+   "partie": {
+    "type": "lead_sheet",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "chant",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Lead sheet chant"
+  },
+  {
+   "partie": {
+    "type": "paroles",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Paroles"
+  },
+  {
+   "partie": {
+    "type": "autre",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "",
+    "tonalite": ""
+   },
+   "instrument": null,
+   "attendu": "Autre"
+  },
+  {
+   "partie": {
+    "type": "partie",
+    "transposition": "",
+    "cle": "",
+    "pupitre": "  1  ",
+    "tonalite": "  "
+   },
+   "instrument": {
+    "nom": "Clarinette",
+    "transposition_defaut": "sib",
+    "cle_defaut": "sol"
+   },
+   "attendu": "Clarinette 1"
+  }
+ ]
+}

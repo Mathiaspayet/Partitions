@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Manifeste de l'appli Partitions (architecture §12.1, §12.10, §12.11). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Synchronisation avec le NAS (API v1) et état du réseau. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Caméra : QR code d'appairage et geste de la tête (T4). Demandée seulement dans les réglages,
+         jamais en scène. Aucune caméra n'est exigée : les liseuses n'en ont souvent pas. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Mise à jour de l'appli depuis le NAS (§12.11). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- « Ne pas déranger » pendant le mode scène (demandé au premier lancement ou dans les réglages). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Exemption d'optimisation de batterie : la synchro en arrière-plan reste possible. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <!-- Permissions ajoutées par le SDK Onyx dont l'appli n'a pas besoin : retirées, pour qu'aucune
+         bibliothèque ne puisse ouvrir une demande d'autorisation (règle d'or 6) ni écrire hors de l'appli.
+         La pédale Bluetooth est un clavier : aucune permission Bluetooth n'est nécessaire. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <uses-permission android:name="android.permission.DUMP" tools:node="remove" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" tools:node="remove" />
+    <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
+
+    <application
+        android:name=".AppliPartitions"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:label="@string/nom_appli"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Partitions"
+        tools:replace="android:allowBackup,android:label">
+
+        <!-- Une seule activité (§12.1). configChanges : brancher une pédale Bluetooth (clavier),
+             tourner l'écran ou changer de densité ne recrée rien. Aucune orientation imposée. -->
+        <activity
+            android:name=".ActivitePrincipale"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Recevoir une partition partagée par une autre appli (§12.11). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/heic" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/jpeg" />
+                <data android:mimeType="image/png" />
+                <data android:mimeType="image/heic" />
+            </intent-filter>
+
+            <!-- Lien d'appairage du QR code : partitions://appairer?v=1&code=…&adresse=… (§6.6). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="partitions" android:host="appairer" />
+            </intent-filter>
+        </activity>
+
+        <!-- Résultat de l'installation d'une mise à jour (PackageInstaller, §12.11). -->
+        <receiver
+            android:name=".maj.RecepteurInstallation"
+            android:exported="false" />
+    </application>
+</manifest>

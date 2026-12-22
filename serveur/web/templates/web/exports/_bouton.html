@@ -1,0 +1,2 @@
+{# Bouton « Fabriquer le PDF » : dans la page, et renvoyé « hors bande » (oob) avec la liste rechargée, pour se réactiver quand le PDF est prêt. #}
+<button type="submit" id="bouton-fabriquer" class="bouton"{% if en_cours %} disabled{% endif %}{% if oob %} hx-swap-oob="true"{% endif %}>{% icone "telecharger" %}{% if en_cours %}Fabrication en cours…{% else %}Fabriquer le PDF{% endif %}</button>

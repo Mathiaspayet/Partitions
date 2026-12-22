@@ -1,0 +1,3042 @@
+{
+ "version": 1,
+ "description": "Cas de lecture des étiquettes d'instrument (architecture §5.6.4), à passer à 100 % sans Tesseract. attendu null : aucun instrument reconnu.",
+ "cas": [
+  {
+   "texte": "Clarinette en Si♭ 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Sib 2",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette Si♭ 3",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1re Clarinette Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "2e Clarinette en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "3ème clarinette en si bémol",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette basse en Si♭",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Petite clarinette en Mi♭",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette alto Mi♭",
+   "attendu": {
+    "instrument": "Clarinette alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Mib",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flûte 1",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flûtes 1 & 2",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Petite flûte",
+   "attendu": {
+    "instrument": "Piccolo",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Hautbois",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Hautbois 2",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor anglais en Fa",
+   "attendu": {
+    "instrument": "Cor anglais",
+    "transposition": "fa",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Basson 1",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Bassons 1 et 2",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "1 & 2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Saxophone alto 1 en Mi♭",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone alto Mib 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone ténor Si♭",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone baryton Mi♭",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone soprano en Si♭",
+   "attendu": {
+    "instrument": "Saxophone soprano",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Si♭ 1",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette 2 en Ut",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Ut 3",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cornet Si♭ 1",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bugle Si♭",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor en Fa 1 & 3",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1 & 3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor en Fa 2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cors en Mi♭ 1-2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "mib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor 3 & 4 en Fa",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "3 & 4",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor en Ré",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "re",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombone 1",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Trombone 2 (Ut) clé de Fa",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Trombone 1 en Si♭",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombone Si♭ clé de sol 3",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombones 1 et 2",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1 & 2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Trombone basse",
+   "attendu": {
+    "instrument": "Trombone basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Trombone basse clé de fa",
+   "attendu": {
+    "instrument": "Trombone basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Baryton Si♭",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxhorn baryton Si♭",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euphonium en Si♭",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euphonium Ut",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Euphonium Si♭ clé de sol",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxhorn basse Si♭",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Basse Sib",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Basses Si♭ 1 & 2",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Basse Mi♭",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Contrebasse Si♭",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Contrebasse Mib",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tuba",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Tuba en Ut",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Timbales",
+   "attendu": {
+    "instrument": "Timbales",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Caisse claire",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Grosse caisse",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Cymbales",
+   "attendu": {
+    "instrument": "Cymbales",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Percussion 1",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "1",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Percussions 2",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "2",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Batterie",
+   "attendu": {
+    "instrument": "Batterie",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Glockenspiel",
+   "attendu": {
+    "instrument": "Glockenspiel",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Xylophone",
+   "attendu": {
+    "instrument": "Xylophone",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Jeu de timbres",
+   "attendu": {
+    "instrument": "Glockenspiel",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tambour de basque",
+   "attendu": {
+    "instrument": "Tambourin",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Piano",
+   "attendu": {
+    "instrument": "Piano",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Guitare",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Guitare basse",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Basse",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Basse électrique",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Chant",
+   "attendu": {
+    "instrument": "Chant",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Voix",
+   "attendu": {
+    "instrument": "Chant",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Chœurs",
+   "attendu": {
+    "instrument": "Chœurs",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violon 1",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violons II",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Alto",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violon alto",
+   "attendu": {
+    "instrument": "Alto (cordes)",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "ut3"
+   }
+  },
+  {
+   "texte": "Violoncelle",
+   "attendu": {
+    "instrument": "Violoncelle",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Contrebasse",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Harpe",
+   "attendu": {
+    "instrument": "Harpe",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clavier",
+   "attendu": {
+    "instrument": "Clavier",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Orgue",
+   "attendu": {
+    "instrument": "Orgue",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Accordéon",
+   "attendu": {
+    "instrument": "Accordéon",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Partie de clarinette 1 en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flûte en Sol",
+   "attendu": {
+    "instrument": "Flûte alto",
+    "transposition": "sol",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en La",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "la",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Ré",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "re",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Mi♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette Solo",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "solo",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cornet Solo Si♭",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "solo",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette 1 & 2 en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone ténor 1 + 2",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinettes 2/3",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2 & 3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette 2 et 1 en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Premier cornet Si♭",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Deuxième trompette en Si♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor 1 en Fa",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor Fa",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone alto en Mi♭ 1 & 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flûte à bec",
+   "attendu": {
+    "instrument": "Flûte à bec",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Mandoline",
+   "attendu": {
+    "instrument": "Mandoline",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Ukulélé",
+   "attendu": {
+    "instrument": "Ukulélé",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Harmonica",
+   "attendu": {
+    "instrument": "Harmonica",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Synthé",
+   "attendu": {
+    "instrument": "Clavier",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Percussion (2 joueurs)",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "(2) Clarinettes en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1st B♭ Clarinet",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "2nd Bb Clarinet",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "3rd Clarinet in B♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "B♭ Clarinet 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bass Clarinet in B♭",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "B♭ Bass Clarinet",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "E♭ Clarinet",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Alto Clarinet",
+   "attendu": {
+    "instrument": "Clarinette alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flute 1",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flute 2 & Piccolo",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Piccolo",
+   "attendu": {
+    "instrument": "Piccolo",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Oboe",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "English Horn",
+   "attendu": {
+    "instrument": "Cor anglais",
+    "transposition": "fa",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bassoon 1",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "1st Alto Saxophone",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Alto Sax 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "E♭ Alto Saxophone 1",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tenor Saxophone B♭",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Baritone Saxophone E♭",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bari Sax",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Soprano Sax",
+   "attendu": {
+    "instrument": "Saxophone soprano",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1st Trumpet in B♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trumpet in C 2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "B♭ Trumpet 3",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trumpet 1 in B♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Solo Cornet",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "solo",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flugelhorn",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Horn in F 1",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "F Horn 2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Horns 3 & 4 in F",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "3 & 4",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "2nd Horn in E♭",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tenor Horn E♭",
+   "attendu": {
+    "instrument": "Saxhorn alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bass Trombone",
+   "attendu": {
+    "instrument": "Trombone basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Euphonium B♭ T.C.",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euphonium B.C.",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Baritone T.C.",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Baritone B.C.",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Bass in E♭ T.C.",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "B♭ Bass",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "E♭ Bass",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Timpani",
+   "attendu": {
+    "instrument": "Timbales",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Snare Drum",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Bass Drum",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Cymbals",
+   "attendu": {
+    "instrument": "Cymbales",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Percussion 2",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "2",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Mallet Percussion",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Drums",
+   "attendu": {
+    "instrument": "Batterie",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Bells",
+   "attendu": {
+    "instrument": "Glockenspiel",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Keyboard",
+   "attendu": {
+    "instrument": "Clavier",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Electric Guitar",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bass Guitar",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Electric Bass",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Lead Vocals",
+   "attendu": {
+    "instrument": "Chant",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Backing Vocals",
+   "attendu": {
+    "instrument": "Chœurs",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violin I",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Viola",
+   "attendu": {
+    "instrument": "Alto (cordes)",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "ut3"
+   }
+  },
+  {
+   "texte": "Cello",
+   "attendu": {
+    "instrument": "Violoncelle",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Double Bass",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "String Bass",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "First Trumpet in B♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombone 1 & 2 bass clef",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1 & 2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Trumpet in B♭ treble clef",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1. Klarinette in B",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "2. Klarinette in B",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Klarinette in Es",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Es-Klarinette",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bassklarinette in B",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flöte 1",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Oboe 2",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Fagott",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Altsaxophon in Es",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Altsaxophon 1 in Es",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tenorsaxophon in B",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Baritonsaxophon in Es",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1. Trompete in B",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompete 2 in C",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flügelhorn in B",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "1. Horn in Es",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Waldhorn in F 2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Posaune 1",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Bassposaune",
+   "attendu": {
+    "instrument": "Trombone basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Tenorhorn in B",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bariton in B",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euphonium in B",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tuba in C",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Pauken",
+   "attendu": {
+    "instrument": "Timbales",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Kleine Trommel",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Große Trommel",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Schlagzeug",
+   "attendu": {
+    "instrument": "Batterie",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Becken",
+   "attendu": {
+    "instrument": "Cymbales",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Klavier",
+   "attendu": {
+    "instrument": "Piano",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Gitarre",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "E-Bass",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Gesang",
+   "attendu": {
+    "instrument": "Chant",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violine 2",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Kontrabass",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "1. und 2. Klarinette in B",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Posaune 3 Bassschlüssel",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "3",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Bariton in B Violinschlüssel",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinetto I in Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinetto II in Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinetto basso in Si♭",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flauto",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flauto I",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Ottavino",
+   "attendu": {
+    "instrument": "Piccolo",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Oboe I",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Fagotto",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Sax contralto in Mi♭",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxofono tenore in Si♭",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tromba I in Si♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tromba in Do",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Corno in Fa I",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Corni in Fa 1 e 2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombone I",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Flicorno soprano in Si♭",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flicorno baritono in Si♭",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tamburo",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Gran cassa",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Piatti",
+   "attendu": {
+    "instrument": "Cymbales",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Violino I",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Violoncello",
+   "attendu": {
+    "instrument": "Violoncelle",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Contrabbasso",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Chitarra",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Prima Tromba in Si♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Secondo Clarinetto in Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombone II chiave di basso",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Clarinete 1 en Si♭",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinete bajo",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Requinto en Mi♭",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flauta",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompeta 2 en Si♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompa en Fa",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombón 1",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Bombardino en Si♭",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxofón alto en Mi♭",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxofón tenor",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Caja",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Bombo",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Platillos",
+   "attendu": {
+    "instrument": "Cymbales",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Guitarra",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bajo eléctrico",
+   "attendu": {
+    "instrument": "Guitare basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Voz",
+   "attendu": {
+    "instrument": "Chant",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Fliscorno en Si♭",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Primera Trompeta en Si♭",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trombón 2 clave de fa",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Cl. 1 Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cl. B.",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cl. Mib",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Fl. 2",
+   "attendu": {
+    "instrument": "Flûte",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Htb.",
+   "attendu": {
+    "instrument": "Hautbois",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bsn. 1",
+   "attendu": {
+    "instrument": "Basson",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Sax. A. Mib 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax. T. Sib",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax. Bar.",
+   "attendu": {
+    "instrument": "Saxophone baryton",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "A. Sax 1",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "T. Sax 2",
+   "attendu": {
+    "instrument": "Saxophone ténor",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tpt. 1",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trp. 2 Sib",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tbn. 3",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "3",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Pos. 1 & 2",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1 & 2",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Hn. 1 F",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euph. T.C.",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tba.",
+   "attendu": {
+    "instrument": "Tuba",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Timp.",
+   "attendu": {
+    "instrument": "Timbales",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Perc. 1",
+   "attendu": {
+    "instrument": "Percussions",
+    "transposition": "",
+    "pupitre": "1",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "S.D.",
+   "attendu": {
+    "instrument": "Caisse claire",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "B.D.",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "Glock.",
+   "attendu": {
+    "instrument": "Glockenspiel",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Xyl.",
+   "attendu": {
+    "instrument": "Xylophone",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Vib.",
+   "attendu": {
+    "instrument": "Vibraphone",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Pno.",
+   "attendu": {
+    "instrument": "Piano",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Gtr.",
+   "attendu": {
+    "instrument": "Guitare",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Kbd.",
+   "attendu": {
+    "instrument": "Clavier",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Vln. 1",
+   "attendu": {
+    "instrument": "Violon",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Vla.",
+   "attendu": {
+    "instrument": "Alto (cordes)",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "ut3"
+   }
+  },
+  {
+   "texte": "Vc.",
+   "attendu": {
+    "instrument": "Violoncelle",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Cb.",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Db.",
+   "attendu": {
+    "instrument": "Contrebasse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Hp.",
+   "attendu": {
+    "instrument": "Harpe",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Picc.",
+   "attendu": {
+    "instrument": "Piccolo",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "C.A.",
+   "attendu": {
+    "instrument": "Cor anglais",
+    "transposition": "fa",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Crt. 2",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Flgh.",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bar. T.C.",
+   "attendu": {
+    "instrument": "Baryton",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "B. Cl.",
+   "attendu": {
+    "instrument": "Clarinette basse",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trb. basse",
+   "attendu": {
+    "instrument": "Trombone basse",
+    "transposition": "ut",
+    "pupitre": "",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "Cl. 2 & 3",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2 & 3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Si} 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Sih 2",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Si| 3",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinctte en Sib 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompctte en Sib 2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophonc alto Mib",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Tromb0ne 1",
+   "attendu": {
+    "instrument": "Trombone",
+    "transposition": "ut",
+    "pupitre": "1",
+    "cle": "fa"
+   }
+  },
+  {
+   "texte": "| Clarinette en Sib 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Si 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone alto en Mi 2",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor en Fa I",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "CLARINETTE EN SIb 1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette.en Si♭.1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Si♭ 1      2",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Si♭ 2   5",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "~Cor en Fa 2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Bugle Si6",
+   "attendu": {
+    "instrument": "Bugle",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "E Clarinet",
+   "attendu": {
+    "instrument": "Petite clarinette",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinet in B 2",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trumpet in B 1",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Horn in E♭",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette en Si\u0000 2",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Saxophone alto en Mi",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette en Si] 1",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Euphonium Sib T.C.",
+   "attendu": {
+    "instrument": "Euphonium",
+    "transposition": "sib",
+    "pupitre": "",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette_Sib_1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette-en-Ut-2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "ut",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Sax-alto-Mib-1",
+   "attendu": {
+    "instrument": "Saxophone alto",
+    "transposition": "mib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Marche des Volontaires",
+   "attendu": null
+  },
+  {
+   "texte": "Louis Ganne",
+   "attendu": null
+  },
+  {
+   "texte": "Allegro moderato",
+   "attendu": null
+  },
+  {
+   "texte": "",
+   "attendu": null
+  },
+  {
+   "texte": "12",
+   "attendu": null
+  },
+  {
+   "texte": "Conducteur",
+   "attendu": null
+  },
+  {
+   "texte": "arr. Jean Dupont",
+   "attendu": null
+  },
+  {
+   "texte": "Page 2",
+   "attendu": null
+  },
+  {
+   "texte": "%%% ### ~~~",
+   "attendu": null
+  },
+  {
+   "texte": "Score in C",
+   "attendu": null
+  },
+  {
+   "texte": "Liste d'instrumentation",
+   "attendu": null
+  },
+  {
+   "texte": "lre Clarinette en Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "ler Cornet Sib",
+   "attendu": {
+    "instrument": "Cornet",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "lst Trumpet in Bb",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Cor en Fal & 3",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1 & 3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Trompette_Sib2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Clarinette Sib3",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "3",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Gran cassa e Piatti",
+   "attendu": {
+    "instrument": "Grosse caisse",
+    "transposition": "",
+    "pupitre": "",
+    "cle": "percussion"
+   }
+  },
+  {
+   "texte": "lire Clarinette en Sib",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "lire Trompette Sib",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "HorninF1&2",
+   "attendu": {
+    "instrument": "Cor",
+    "transposition": "fa",
+    "pupitre": "1 & 2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "TrumpetinBb2",
+   "attendu": {
+    "instrument": "Trompette",
+    "transposition": "sib",
+    "pupitre": "2",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "ClarinetteSib1",
+   "attendu": {
+    "instrument": "Clarinette",
+    "transposition": "sib",
+    "pupitre": "1",
+    "cle": "sol"
+   }
+  },
+  {
+   "texte": "Allegromoderato",
+   "attendu": null
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{% extends "web/base.html" %}
+{% block titre %}Connexion{% endblock %}
+{% block entete %}{% endblock %}
+{% block classe_contenu %}accueil-connexion{% endblock %}
+{% block contenu %}
+<div class="carte">
+  {% include "comptes/_blason.html" %}
+  <form method="post" class="formulaire">
+    {% csrf_token %}
+    {% include "web/_formulaire.html" with formulaire=form %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="bouton large">Se connecter</button>
+  </form>
+  <details class="aide-repliable marge-haut">
+    <summary>Mot de passe oublié ?</summary>
+    <p>L'autre compte peut vous donner un mot de passe provisoire depuis la page <strong>Comptes</strong>
+       des réglages. Vous en choisirez un nouveau à la connexion suivante.</p>
+    <p class="sans-marge">Si personne ne peut se connecter, l'administrateur du NAS en crée un depuis le
+       Planificateur de tâches de DSM : la marche à suivre et la commande exacte sont dans le
+       guide d'installation, « Mot de passe oublié ».</p>
+  </details>
+</div>
+{% endblock %}

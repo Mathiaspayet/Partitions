@@ -1,0 +1,79 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Installer l'appli{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'synchro:tablettes' %}">Tablettes</a></li>
+  <li><span aria-current="page">Installer l'appli</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Installer l'appli Partitions</h1>
+    <p class="sous-titre">Pour les tablettes et liseuses Android. Une seule installation : les mises à jour arrivent ensuite depuis le NAS.</p>
+  </div>
+</div>
+
+{% if not apk %}
+<div class="alerte attention section">
+  {% icone "attention" %}
+  <div>
+    <p class="sans-marge"><strong>L'appli n'est pas encore disponible sur ce NAS.</strong></p>
+    <p class="sans-marge">Elle est ajoutée à chaque nouvelle version du serveur, qui arrive toute seule par la mise à jour
+      automatique. Attendez la prochaine mise à jour, puis rechargez cette page.</p>
+  </div>
+</div>
+{% endif %}
+
+<div class="grille deux section">
+  <section class="carte" aria-labelledby="titre-installation">
+    <h2 id="titre-installation">Sur la tablette</h2>
+    <ol class="etapes">
+      <li>
+        <span class="repere" aria-hidden="true">1</span>
+        <div class="principal">
+          <span class="titre">Ouvrir ce site dans le navigateur de la tablette</span>
+          <span class="meta">{% if adresse_page %}Tapez <code>{{ adresse_page }}</code> ou scannez le QR code ci-contre.{% else %}Tapez l'adresse du NAS dans le navigateur, puis ouvrez la page Tablettes.{% endif %}</span>
+        </div>
+      </li>
+      <li>
+        <span class="repere" aria-hidden="true">2</span>
+        <div class="principal">
+          <span class="titre">Toucher « Télécharger l'appli »</span>
+          <span class="meta">À la maison, sur le Wi-Fi du NAS, la page s'ouvre sans se connecter. Depuis l'extérieur, connectez-vous d'abord avec votre identifiant habituel.</span>
+        </div>
+      </li>
+      <li>
+        <span class="repere" aria-hidden="true">3</span>
+        <div class="principal">
+          <span class="titre">Ouvrir le fichier téléchargé</span>
+          <span class="meta">Android demande d'autoriser l'installation depuis le navigateur (« sources inconnues ») : acceptez, une seule fois.</span>
+        </div>
+      </li>
+      <li>
+        <span class="repere" aria-hidden="true">4</span>
+        <div class="principal">
+          <a class="titre" href="{% url 'synchro:ajouter_tablette' %}">Relier la tablette au NAS</a>
+          <span class="meta">Ouvrez Partitions, puis affichez un code depuis « Ajouter une tablette ».</span>
+        </div>
+      </li>
+    </ol>
+    {% if apk %}
+    <a class="bouton large marge-haut" href="{% url 'synchro:telecharger_appli' %}" download>{% icone "telecharger" %}Télécharger l'appli ({{ apk.taille|taille_lisible }})</a>
+    <p class="petit discret">Version {{ apk.version_nom }} (n° {{ apk.version_code }}).
+      Empreinte SHA-256 : <code class="empreinte">{{ apk.sha256 }}</code></p>
+    {% endif %}
+  </section>
+
+  <section class="carte centre" aria-labelledby="titre-qr-page">
+    <h2 id="titre-qr-page">Ouvrir cette page sur la tablette</h2>
+    {% if qr %}
+    <div class="qr">{{ qr }}</div>
+    <p class="petit discret">Scannez ce QR code avec l'appareil photo de la tablette, si elle en a un.</p>
+    {% else %}
+    <p class="discret">Aucune adresse du NAS n'est enregistrée : tapez l'adresse à la main dans le navigateur de la tablette.</p>
+    {% endif %}
+    <p class="petit discret">Sur une liseuse sans appareil photo, tapez l'adresse : c'est court.</p>
+  </section>
+</div>
+{% endblock %}

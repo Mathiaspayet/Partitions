@@ -1,0 +1,108 @@
+{% load static %}<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f7f3ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171512" media="(prefers-color-scheme: dark)">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "defaultSwapStyle": "outerHTML"}'>
+  <title>{% block titre %}Partitions{% endblock %} · Partitions</title>
+  <link rel="icon" href="{% static 'web/icone.svg' %}" type="image/svg+xml">
+  <link rel="stylesheet" href="{% static 'web/partitions.css' %}">
+  {% block tete %}{% endblock %}
+</head>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-adresse-connexion="{% url 'comptes:connexion' %}">
+  {% include "web/icones.html" %}
+  <a class="lien-evitement" href="#contenu">Aller au contenu</a>
+
+  {% block entete %}
+  {% if sans_navigation or not user.is_authenticated %}
+  <header class="entete-site entete-simple">
+    <div class="conteneur">
+      <a class="marque" href="{% url 'web:accueil' %}">{% icone "cle" %}Partitions</a>
+    </div>
+  </header>
+  {% else %}
+  <header class="entete-site">
+    <div class="conteneur">
+      <a class="marque" href="{% url 'web:accueil' %}">{% icone "cle" %}Partitions</a>
+      <nav class="navigation-principale" aria-label="Menu principal">
+        {% include "web/_navigation.html" %}
+      </nav>
+      <div class="outils-entete">
+        <a class="bouton-icone" href="{% if sujet_aide %}{% url 'web:aide_sujet' sujet_aide %}{% else %}{% url 'web:aide' %}{% endif %}" title="Aide sur cette page">{% icone "aide" 22 titre="Aide" %}</a>
+        <details class="deroulant menu-compte">
+          <summary class="compte-resume" aria-label="Mon compte">
+            <span class="avatar" style="--couleur: {{ profil.couleur|default:'#1F3A5F' }}" aria-hidden="true">{{ profil.nom_affiche|default:user.get_username|first|upper }}</span>
+            <span class="nom">{{ profil.nom_affiche|default:user.get_username }}</span>
+            {% icone "chevron_bas" 16 %}
+          </summary>
+          <div class="deroulant-panneau">
+            <p class="legende sans-marge">Connecté en tant que <strong>{{ user.get_username }}</strong></p>
+            <a href="{% url 'comptes:comptes' %}">{% icone "formations" %}Comptes</a>
+            <a href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}Changer mon mot de passe</a>
+            <a href="{% url 'web:historique' %}">{% icone "historique" %}Historique</a>
+            <div class="separateur" role="separator"></div>
+            <form method="post" action="{% url 'comptes:deconnexion' %}">
+              {% csrf_token %}
+              <button type="submit">{% icone "deconnexion" %}Se déconnecter</button>
+            </form>
+          </div>
+        </details>
+        <details class="deroulant menu-mobile">
+          <summary class="bouton-icone cadre" aria-label="Menu">{% icone "menu" 22 %}</summary>
+          <nav class="deroulant-panneau" aria-label="Menu principal">
+            {% include "web/_navigation.html" %}
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+  {% endif %}
+  {% endblock %}
+
+  <main id="contenu" class="{% block classe_contenu %}conteneur contenu{% endblock %}" tabindex="-1">
+    <div class="messages" id="messages" role="status" aria-live="polite">
+      {% for message in messages %}
+      <div class="message {{ message.tags }}">
+        {% if message.level == DEFAULT_MESSAGE_LEVELS.SUCCESS %}{% icone "succes" %}{% elif message.level == DEFAULT_MESSAGE_LEVELS.WARNING %}{% icone "attention" %}{% elif message.level == DEFAULT_MESSAGE_LEVELS.ERROR %}{% icone "erreur" %}{% else %}{% icone "info" %}{% endif %}
+        <span class="texte-message">{{ message }}</span>
+        <button type="button" class="bouton-icone" data-fermer-message title="Fermer">{% icone "fermer" 18 titre="Fermer" %}</button>
+      </div>
+      {% endfor %}
+    </div>
+    {% block contenu %}{% endblock %}
+  </main>
+
+  <footer class="pied-site">
+    <div class="conteneur">
+      <span>Partitions{% if version %} · version {{ version }}{% endif %}</span>
+      {% if user.is_authenticated and not sans_navigation %}<a href="{% url 'web:aide' %}">Aide</a>{% endif %}
+    </div>
+  </footer>
+
+  {# Dialogue de confirmation partagé : voir Partitions.confirmer() dans partitions.js. #}
+  <dialog class="dialogue" id="dialogue-confirmation" aria-labelledby="dialogue-confirmation-titre">
+    <form method="dialog">
+      <div class="dialogue-entete">
+        <h2 id="dialogue-confirmation-titre">Confirmer</h2>
+        <button type="submit" value="non" class="bouton-icone" title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+      </div>
+      <div class="dialogue-corps"><p data-texte></p></div>
+      <div class="dialogue-actions">
+        <button type="submit" value="non" class="bouton secondaire">Annuler</button>
+        <button type="submit" value="oui" class="bouton" data-bouton-oui>Confirmer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="{% static 'web/vendor/htmx/htmx.min.js' %}" defer></script>
+  <script src="{% static 'web/partitions.js' %}" defer></script>
+  {% if user.is_authenticated and profil %}{# modifications du lecteur web restées en attente (§8.4) #}
+  <script type="module" src="{% static 'lecteur/envoi_differe.mjs' %}" data-envoi-differe data-compte="{{ profil.uuid }}" data-adresse="{% url 'lecteur:api_synchro' %}"></script>
+  {% endif %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

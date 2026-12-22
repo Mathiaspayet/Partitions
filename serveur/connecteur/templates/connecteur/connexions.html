@@ -1,0 +1,108 @@
+{% extends "web/base.html" %}
+{% block titre %}Connexions de Claude{% endblock %}
+{% block classe_contenu %}conteneur contenu moyen{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li><span aria-current="page">Connexions de Claude</span></li>
+</ol></nav>
+<div class="entete-page">
+  <div>
+    <h1>Connexions de Claude</h1>
+    <p class="sous-titre">Claude peut ranger les partitions importées, corriger les fiches, préparer les
+       setlists et dire ce qui vous manque. Chaque ligne ci-dessous est une appli Claude (site, téléphone,
+       ordinateur ou Claude Code) que vous avez autorisée.</p>
+  </div>
+</div>
+
+<section class="section" aria-labelledby="titre-adresse">
+  <h2 id="titre-adresse">Adresse du connecteur</h2>
+  {% if adresse_mcp %}
+  <div class="carte">
+    <p>Dans Claude, ouvrez <strong>Paramètres → Connecteurs → Ajouter un connecteur personnalisé</strong>,
+       nommez-le « Partitions » et collez cette adresse :</p>
+    <p><code>{{ adresse_mcp }}</code></p>
+    <p class="discret petit sans-marge">Claude vous renverra ensuite ici pour vous connecter et autoriser
+       l'accès. Le guide complet est dans la documentation (« Connecteur Claude »).</p>
+  </div>
+  {% else %}
+  <div class="alerte attention">{% icone "attention" %}<div>
+    <p><strong>Partitions n'a pas encore d'adresse https.</strong> Claude ne se connecte qu'à une adresse
+       sécurisée, joignable depuis Internet.</p>
+    <p>Suivez l'étape « Accès depuis l'extérieur » du guide d'installation (proxy inversé de DSM et
+       certificat Let's Encrypt). L'adresse en <code>https://</code> doit aussi figurer dans les
+       adresses de la tâche d'installation (<code>--adresses</code>) : si elle n'y est pas, suivez la partie
+       « Changer une adresse ou un dossier partagé » du guide.</p>
+    {% if adresse_essai %}<p class="petit sans-marge">Mode développement : adresse d'essai <code>{{ adresse_essai }}</code>.</p>{% endif %}
+  </div></div>
+  {% endif %}
+</section>
+
+<section class="section" aria-labelledby="titre-applis">
+  <h2 id="titre-applis">Applis autorisées</h2>
+  {% if lignes %}
+  <div class="tableau-defilant">
+    <table class="tableau">
+      <thead><tr><th>Appli</th><th>Compte</th><th>Autorisée le</th><th>Dernier usage</th><th>État</th><th><span class="visuellement-cache">Actions</span></th></tr></thead>
+      <tbody>
+        {% for ligne in lignes %}
+        <tr>
+          <td>{{ ligne.appli }}</td>
+          <td>{{ ligne.compte }}</td>
+          <td>{{ ligne.jeton.cree_le|date:"j F Y à H:i" }}</td>
+          <td>{% if ligne.jeton.utilise_le %}{{ ligne.jeton.utilise_le|date:"j F Y à H:i" }}{% else %}<span class="discret">jamais</span>{% endif %}</td>
+          <td>{% if ligne.active %}<span class="badge succes point">Active</span>{% else %}<span class="badge attention point">Expirée</span>{% endif %}</td>
+          <td>
+            <form method="post" action="{% url 'connecteur:retirer' ligne.jeton.pk %}"
+                  data-confirmer="« {{ ligne.appli }} » ne pourra plus utiliser Partitions. Pour s'en servir à nouveau, il faudra reconnecter le connecteur depuis Claude."
+                  data-confirmer-titre="Retirer l'accès ?" data-confirmer-bouton="Retirer l'accès" data-danger>
+              {% csrf_token %}
+              <button type="submit" class="bouton secondaire">{% icone "fermer" %}Retirer</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="discret petit marge-haut">Une connexion inutilisée pendant 90 jours expire : Claude vous demandera alors de
+     vous reconnecter.</p>
+  {% else %}
+  <div class="vide">
+    <span class="medaillon">{% icone "lien" %}</span>
+    <h3>Aucune appli Claude connectée</h3>
+    <p>Ajoutez le connecteur dans Claude avec l'adresse ci-dessus : la première connexion vous demandera
+       votre identifiant Partitions, puis votre accord.</p>
+  </div>
+  {% endif %}
+</section>
+
+{% if nb_inutilises %}
+<section class="section" aria-labelledby="titre-inutilises">
+  <h2 id="titre-inutilises">Enregistrements inutilisés</h2>
+  <div class="carte">
+    <p>{% if nb_inutilises == 1 %}1 enregistrement de Claude n'a jamais servi{% else %}{{ nb_inutilises }} enregistrements de Claude n'ont jamais servi{% endif %} :
+       une connexion commencée puis abandonnée, ou des essais venus d'Internet. Ils ne donnent aucun accès
+       à vos partitions. Vous pouvez les effacer ; une appli Claude autorisée n'est pas touchée.</p>
+    <form method="post" action="{% url 'connecteur:effacer_inutilises' %}"
+          data-confirmer="Les enregistrements qui n'ont jamais servi seront effacés. Les applis autorisées ci-dessus restent connectées."
+          data-confirmer-titre="Effacer les enregistrements inutilisés ?" data-confirmer-bouton="Effacer">
+      {% csrf_token %}
+      <button type="submit" class="bouton secondaire">Effacer les enregistrements inutilisés</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
+<section class="section" aria-labelledby="titre-limites">
+  <h2 id="titre-limites">Ce que Claude peut faire</h2>
+  <div class="carte">
+    <p>Claude agit au nom du compte qui l'a autorisé ; chaque modification est notée dans l'historique
+       avec la mention « Claude ». Il peut lire la bibliothèque, regarder les en-têtes des partitions
+       importées, corriger et valider un import (avec votre accord), corriger les fiches, gérer les
+       répertoires et les setlists.</p>
+    <p class="sans-marge">Il ne peut <strong>jamais</strong> effacer une partition, vider la corbeille,
+       toucher aux fichiers reçus (gardés dans « Originaux »), ni gérer les comptes et les tablettes.</p>
+  </div>
+</section>
+{% endblock %}

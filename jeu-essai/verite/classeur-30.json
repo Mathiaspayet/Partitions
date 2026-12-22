@@ -1,0 +1,611 @@
+{
+ "fichier": "classeur-30.pdf",
+ "nb_pages": 60,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Marche des Volontaires",
+   "compositeur": "Louis Ganne",
+   "arrangeur": "Pierre Lenoir"
+  },
+  {
+   "cle": "o2",
+   "titre": "Le Pont des Arts",
+   "compositeur": "Gabriel Parès",
+   "arrangeur": "Pierre Lenoir"
+  },
+  {
+   "cle": "o3",
+   "titre": "Ouverture en Ré",
+   "compositeur": "Émile Waldteufel",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o4",
+   "titre": "Valse des Lilas",
+   "compositeur": "Robert Planquette",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o5",
+   "titre": "Sambre et Meuse",
+   "compositeur": "Jacques Offenbach",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o6",
+   "titre": "Fanfare pour un matin",
+   "compositeur": "Léo Delibes",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o7",
+   "titre": "Les Cadets de Gascogne",
+   "compositeur": "Charles Gounod",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o8",
+   "titre": "Suite provençale",
+   "compositeur": "Georges Bizet",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o9",
+   "titre": "Hymne à la joie",
+   "compositeur": "Henri Kling",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o10",
+   "titre": "Défilé de printemps",
+   "compositeur": "Paul Wachs",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o11",
+   "titre": "Polka des Mineurs",
+   "compositeur": "Camille Saint-Saëns",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o12",
+   "titre": "Rhapsodie d'automne",
+   "compositeur": "John Philip Sousa",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o13",
+   "titre": "Les Gars de la Marine",
+   "compositeur": "Julius Fučík",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o14",
+   "titre": "Promenade en barque",
+   "compositeur": "Carl Teike",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o15",
+   "titre": "Choral et Fugue",
+   "compositeur": "Franz von Suppé",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o16",
+   "titre": "Le Carillon de Vendôme",
+   "compositeur": "Gustave Wettge",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o17",
+   "titre": "Danse paysanne",
+   "compositeur": "André Messager",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o18",
+   "titre": "Retraite aux flambeaux",
+   "compositeur": "Édouard Lalo",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o19",
+   "titre": "Air de la Montagne",
+   "compositeur": "Victor Turine",
+   "arrangeur": "Pierre Lenoir"
+  },
+  {
+   "cle": "o20",
+   "titre": "Galop final",
+   "compositeur": "Florentin Pépin",
+   "arrangeur": "Pierre Lenoir"
+  },
+  {
+   "cle": "o21",
+   "titre": "Sérénade pour les bois",
+   "compositeur": "Louis Ganne",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o22",
+   "titre": "Le Petit Train",
+   "compositeur": "Gabriel Parès",
+   "arrangeur": "Pierre Lenoir"
+  },
+  {
+   "cle": "o23",
+   "titre": "Prélude festif",
+   "compositeur": "Émile Waldteufel",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o24",
+   "titre": "Trois Chansons d'Auvergne",
+   "compositeur": "Robert Planquette",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o25",
+   "titre": "Marche lorraine",
+   "compositeur": "Jacques Offenbach",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o26",
+   "titre": "La Fête au village",
+   "compositeur": "Léo Delibes",
+   "arrangeur": "Marie Dubois"
+  },
+  {
+   "cle": "o27",
+   "titre": "Nocturne",
+   "compositeur": "Charles Gounod",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o28",
+   "titre": "Barcarolle",
+   "compositeur": "Georges Bizet",
+   "arrangeur": ""
+  },
+  {
+   "cle": "o29",
+   "titre": "Paso doble du Sud",
+   "compositeur": "Henri Kling",
+   "arrangeur": "Jean Martin"
+  },
+  {
+   "cle": "o30",
+   "titre": "Grand Défilé",
+   "compositeur": "Paul Wachs",
+   "arrangeur": "Pierre Lenoir"
+  }
+ ],
+ "segments": [
+  {
+   "debut": 0,
+   "fin": 2,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette en Si♭ 2"
+  },
+  {
+   "debut": 3,
+   "fin": 4,
+   "oeuvre": "o2",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2e Trompette Si♭"
+  },
+  {
+   "debut": 5,
+   "fin": 7,
+   "oeuvre": "o3",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trumpet 2 in B♭"
+  },
+  {
+   "debut": 8,
+   "fin": 8,
+   "oeuvre": "o4",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2nd B♭ Trumpet"
+  },
+  {
+   "debut": 9,
+   "fin": 11,
+   "oeuvre": "o5",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompete 2 in B"
+  },
+  {
+   "debut": 12,
+   "fin": 13,
+   "oeuvre": "o6",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Tromba II in Si♭"
+  },
+  {
+   "debut": 14,
+   "fin": 15,
+   "oeuvre": "o7",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette 2 en Si♭"
+  },
+  {
+   "debut": 16,
+   "fin": 18,
+   "oeuvre": "o8",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2. Trompete in B"
+  },
+  {
+   "debut": 19,
+   "fin": 20,
+   "oeuvre": "o9",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette Si♭ 2"
+  },
+  {
+   "debut": 21,
+   "fin": 21,
+   "oeuvre": "o10",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "B♭ Trumpet 2"
+  },
+  {
+   "debut": 22,
+   "fin": 23,
+   "oeuvre": "o11",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Tpt. 2 B♭"
+  },
+  {
+   "debut": 24,
+   "fin": 25,
+   "oeuvre": "o12",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompeta 2 en Si♭"
+  },
+  {
+   "debut": 26,
+   "fin": 27,
+   "oeuvre": "o13",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette en Si♭ 2"
+  },
+  {
+   "debut": 28,
+   "fin": 29,
+   "oeuvre": "o14",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Seconda Tromba in Si♭"
+  },
+  {
+   "debut": 30,
+   "fin": 31,
+   "oeuvre": "o15",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette 2 Si♭"
+  },
+  {
+   "debut": 32,
+   "fin": 33,
+   "oeuvre": "o16",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2nd Trumpet in B♭"
+  },
+  {
+   "debut": 34,
+   "fin": 35,
+   "oeuvre": "o17",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette en Si♭ II"
+  },
+  {
+   "debut": 36,
+   "fin": 37,
+   "oeuvre": "o18",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trp. 2 Si♭"
+  },
+  {
+   "debut": 38,
+   "fin": 38,
+   "oeuvre": "o19",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette 2 (Si♭)"
+  },
+  {
+   "debut": 39,
+   "fin": 40,
+   "oeuvre": "o20",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trumpet in B♭ 2"
+  },
+  {
+   "debut": 41,
+   "fin": 42,
+   "oeuvre": "o21",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Deuxième trompette en Si♭"
+  },
+  {
+   "debut": 43,
+   "fin": 44,
+   "oeuvre": "o22",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Tromba 2 in Si♭"
+  },
+  {
+   "debut": 45,
+   "fin": 47,
+   "oeuvre": "o23",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2e Trompette en Si♭"
+  },
+  {
+   "debut": 48,
+   "fin": 48,
+   "oeuvre": "o24",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompete in B 2"
+  },
+  {
+   "debut": 49,
+   "fin": 50,
+   "oeuvre": "o25",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette en Si♭ 2"
+  },
+  {
+   "debut": 51,
+   "fin": 52,
+   "oeuvre": "o26",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trumpet II in B♭"
+  },
+  {
+   "debut": 53,
+   "fin": 53,
+   "oeuvre": "o27",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette Si♭ 2"
+  },
+  {
+   "debut": 54,
+   "fin": 55,
+   "oeuvre": "o28",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2. Trompete in B"
+  },
+  {
+   "debut": 56,
+   "fin": 57,
+   "oeuvre": "o29",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Trompette en Si♭ 2"
+  },
+  {
+   "debut": 58,
+   "fin": 59,
+   "oeuvre": "o30",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2nd Trumpet B♭"
+  }
+ ],
+ "types_pages": [
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie"
+ ],
+ "pages_non_couvertes": []
+}

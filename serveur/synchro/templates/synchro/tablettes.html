@@ -1,0 +1,147 @@
+{% extends "web/base.html" %}
+{% load static synchro_affichage %}
+{% block titre %}Tablettes{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Tablettes</h1>
+    <p class="sous-titre">Les tablettes reliées au NAS reçoivent vos partitions et les gardent pour jouer sans réseau.</p>
+    {% if adresse_installation %}<p class="discret petit sans-marge">Pour installer l'appli, ouvrez <code>{{ adresse_installation }}</code>
+      dans le navigateur de la tablette, à la maison : la page s'ouvre sans se connecter.</p>{% endif %}
+  </div>
+  <div class="actions">
+    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette</a>
+    <a class="bouton secondaire" href="{% url 'synchro:installer_appli' %}">{% icone "telecharger" %}Installer l'appli</a>
+  </div>
+</div>
+
+{% if not resumes %}
+<div class="vide">
+  <span class="medaillon">{% icone "tablettes" %}</span>
+  <h2>Aucune tablette reliée pour l'instant</h2>
+  <p>Installez l'appli Partitions sur la tablette, puis reliez-la au NAS avec un code : elle recevra
+     vos partitions et pourra les afficher même sans réseau, sur scène.</p>
+  <div class="actions">
+    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette</a>
+    <a class="bouton secondaire" href="{% url 'synchro:installer_appli' %}">{% icone "telecharger" %}Installer l'appli</a>
+  </div>
+</div>
+{% else %}
+<p class="discret petit">Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes, par exemple
+   pour une tablette perdue. C'est noté dans l'<a href="{% url 'web:historique' %}">historique</a> avec le nom de
+   la personne qui l'a fait.</p>
+<div class="grille deux section liste-tablettes">
+  {% for resume in resumes %}{% with appareil=resume.appareil %}
+  <section class="carte tablette" aria-labelledby="tablette-{{ appareil.uuid }}">
+    <div class="carte-entete">
+      <h2 id="tablette-{{ appareil.uuid }}" class="nom-tablette">{% icone "tablettes" %}{{ appareil.nom }}</h2>
+      <span class="badge proprietaire"><span class="avatar petit-avatar" style="--couleur: {{ resume.profil.couleur }}" aria-hidden="true">{{ resume.profil.nom_affiche|first|upper }}</span>{{ resume.profil.nom_affiche }}</span>
+    </div>
+    <p class="discret petit sans-marge">
+      {% if appareil.modele %}{{ appareil.modele }} · {% endif %}{% if appareil.version_app %}appli n° {{ appareil.version_app }} · {% endif %}ajoutée le {{ appareil.cree_le|date:"j F Y" }}
+    </p>
+
+    <dl class="faits">
+      <div>
+        <dt>Dernière synchro réussie</dt>
+        <dd>{% if appareil.derniere_synchro_reussie %}{{ appareil.derniere_synchro_reussie|il_y_a }}{% else %}<span class="discret">pas encore</span>{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Partitions copiées</dt>
+        <dd>{{ appareil.get_perimetre_display }}{% if resume.fichiers_manquants %} · <span class="texte-attention">{{ resume.fichiers_manquants }} à télécharger</span>{% endif %}</dd>
+      </div>
+      <div>
+        <dt>Annotations reçues ({{ jours_activite }} jours)</dt>
+        <dd>{{ resume.activite.annotations|default:"0" }}</dd>
+      </div>
+      <div>
+        <dt>En attente sur la tablette</dt>
+        <dd>{% if resume.en_attente is not None %}{{ resume.en_attente }} changement{{ resume.en_attente|pluralize }}{% else %}<span class="discret">inconnu</span>{% endif %}</dd>
+      </div>
+      {% if resume.place_libre is not None %}
+      <div>
+        <dt>Place libre</dt>
+        <dd>{{ resume.place_libre|taille_lisible }}</dd>
+      </div>
+      {% endif %}
+      <div>
+        <dt>Vue par le NAS</dt>
+        <dd>{% if appareil.vu_le %}{{ appareil.vu_le|il_y_a }}{% else %}<span class="discret">jamais</span>{% endif %}</dd>
+      </div>
+    </dl>
+
+    {% if resume.trop_ancienne %}
+    <div class="alerte attention">{% icone "attention" %}<p class="sans-marge"><strong>Appli trop ancienne :</strong> la tablette ne se synchronise plus. Elle propose la mise à jour dans sa bibliothèque ; sinon, <a href="{% url 'synchro:installer_appli' %}">installez la dernière version</a>.</p></div>
+    {% endif %}
+    {% if resume.ecart_horloge %}
+    <div class="alerte attention">{% icone "attention" %}<p class="sans-marge"><strong>L'horloge de la tablette a {{ resume.texte_ecart }}.</strong> Dans les paramètres d'Android, activez « Date et heure automatiques » : les annotations seront mieux datées.</p></div>
+    {% endif %}
+    {% if resume.rejets or resume.activite.refus %}
+    <div class="alerte">{% icone "info" %}<p class="sans-marge">{% if resume.rejets %}{{ resume.rejets }} modification{{ resume.rejets|pluralize }} refusée{{ resume.rejets|pluralize }} {{ resume.rejets|pluralize:"est,sont" }} gardée{{ resume.rejets|pluralize }} sur la tablette (rien n'est perdu). {% endif %}Le détail est dans l'<a href="{% url 'web:historique' %}">historique</a>.</p></div>
+    {% endif %}
+
+    {% if resume.setlists %}
+    <h3 class="petit-titre">Setlists à venir</h3>
+    <ul class="liste compacte">
+      {% for element in resume.setlists %}
+      <li>
+        <div class="principal">
+          <span class="titre">{{ element.setlist.titre }}</span>
+          <span class="meta">{% if element.setlist.date %}{{ element.setlist.date|date:"l j F" }}{% else %}sans date{% endif %}</span>
+        </div>
+        {% if element.manquants %}<span class="badge attention point">{{ element.manquants }} fichier{{ element.manquants|pluralize }} manquant{{ element.manquants|pluralize }}</span>
+        {% else %}<span class="badge succes point">Prête</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div class="rangee actions-tablette">
+      <button type="button" class="bouton secondaire" data-ouvrir-dialogue="renommer-{{ appareil.uuid }}">{% icone "modifier" %}Renommer</button>
+      <a class="bouton discret" href="{% url 'synchro:revoquer' appareil.uuid %}">{% icone "fermer" %}Déconnecter</a>
+    </div>
+
+    <dialog class="dialogue" id="renommer-{{ appareil.uuid }}" aria-labelledby="renommer-titre-{{ appareil.uuid }}">
+      <form method="post" action="{% url 'synchro:renommer' appareil.uuid %}">
+        {% csrf_token %}
+        <div class="dialogue-entete">
+          <h2 id="renommer-titre-{{ appareil.uuid }}">Renommer la tablette</h2>
+          <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+        </div>
+        <div class="dialogue-corps formulaire">
+          <div class="champ">
+            <label for="nom-{{ appareil.uuid }}">Nom</label>
+            <input id="nom-{{ appareil.uuid }}" name="nom" type="text" maxlength="100" required value="{{ appareil.nom }}">
+            <p class="aide-champ">Par exemple « Liseuse de Camille » : c'est le nom affiché ici et dans l'historique.</p>
+          </div>
+        </div>
+        <div class="dialogue-actions">
+          <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
+          <button type="submit" class="bouton">Enregistrer</button>
+        </div>
+      </form>
+    </dialog>
+  </section>
+  {% endwith %}{% endfor %}
+</div>
+{% endif %}
+
+{% if revoques %}
+<section class="section" aria-labelledby="titre-revoquees">
+  <h2 id="titre-revoquees">Tablettes déconnectées</h2>
+  <p class="discret">Elles ne se synchronisent plus mais gardent leurs partitions et leurs annotations. Pour en relier une de nouveau, ajoutez-la avec un nouveau code : ce qu'elle n'avait pas encore envoyé partira alors au NAS.</p>
+  <ul class="liste">
+    {% for appareil in revoques %}
+    <li>
+      <div class="principal">
+        <span class="titre">{{ appareil.nom }}</span>
+        <span class="meta">{{ appareil.utilisateur.profil.nom_affiche }}{% if appareil.modele %} · {{ appareil.modele }}{% endif %}{% if appareil.vu_le %} · vue pour la dernière fois le {{ appareil.vu_le|date:"j F Y" }}{% endif %}</span>
+      </div>
+      <span class="badge">Déconnectée</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

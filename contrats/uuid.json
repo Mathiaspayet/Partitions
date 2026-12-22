@@ -1,0 +1,81 @@
+{
+ "version": 1,
+ "description": "Uuid déterministes (architecture §4.0.4) : uuid version 5 (RFC 9562, SHA-1) d'un espace et d'un texte UTF-8. Les uuid du texte sont écrits en minuscules avec tirets (36 caractères) ; un ensemble absent s'écrit « - ». « utilisateur » est l'uuid du Profil du compte. Les espaces sont eux-mêmes uuid5(NAMESPACE_URL, « https://partitions.invalid/espaces/<nom> »). Une entrée en majuscules est d'abord mise en minuscules (3e vecteur).",
+ "espaces": {
+  "favori": "8fbeb775-afcd-5c21-86ae-a6909cdb4dc5",
+  "choix_partie": "c8acbc03-b999-5585-8926-30ff48da4f85",
+  "lecture": "636d3fb0-af70-5243-8ce9-9d728ba69333"
+ },
+ "textes": {
+  "favori": "<utilisateur>:<oeuvre>",
+  "choix_partie": "<utilisateur>:<oeuvre>:<ensemble ou ->",
+  "lecture": "<utilisateur>:<partie>"
+ },
+ "vecteurs": [
+  {
+   "espace": "favori",
+   "entree": {
+    "utilisateur": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "50f10e19-b774-5444-90ed-7e702f493ebc"
+  },
+  {
+   "espace": "favori",
+   "entree": {
+    "utilisateur": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23"
+   },
+   "texte": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "cbd4b3f9-6fec-5a72-942e-7620f8ef3a54"
+  },
+  {
+   "espace": "favori",
+   "entree": {
+    "utilisateur": "6F1C1F9E-6A59-4D0E-9A39-2B8A6B1F0C11",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "50f10e19-b774-5444-90ed-7e702f493ebc"
+  },
+  {
+   "espace": "choix_partie",
+   "entree": {
+    "utilisateur": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+    "ensemble": "a9f8e7d6-c5b4-4a39-8281-706f5e4d3c2b"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23:a9f8e7d6-c5b4-4a39-8281-706f5e4d3c2b",
+   "uuid": "91f2d365-e2ac-5171-8b92-3fe1eb8d2412"
+  },
+  {
+   "espace": "choix_partie",
+   "entree": {
+    "utilisateur": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+    "ensemble": null
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23:-",
+   "uuid": "4bdaf7a6-32e9-5f86-8468-9aa65b70ceff"
+  },
+  {
+   "espace": "lecture",
+   "entree": {
+    "utilisateur": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11",
+    "partie": "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716",
+   "uuid": "3c65657e-2f2d-5c91-a024-bceed1a65345"
+  },
+  {
+   "espace": "lecture",
+   "entree": {
+    "utilisateur": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42",
+    "partie": "5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716"
+   },
+   "texte": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42:5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716",
+   "uuid": "81f698f2-77ef-5240-b2c7-458621fbce9f"
+  }
+ ]
+}

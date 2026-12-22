@@ -1,0 +1,334 @@
+"""
+Setlists (web:setlists, web:setlist, web:feuille_setlist), architecture §8.3.
+
+Chaque changement (ordre, ajout, note, retrait) réécrit la liste des éléments par
+bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et historique. « Dupliquer »
+crée une nouvelle setlist avec les mêmes éléments (titre et date à choisir).
+"""
+import json
+from collections import Counter
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from bibliotheque import corbeille, taches
+from bibliotheque.models import Oeuvre, Repertoire, Setlist, Tache
+from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
+
+from .. import setlists_etat
+from ..formulaires import FormulaireSetlist
+from ..pdf import feuille
+from .outils import comptes, erreur, est_htmx, objet_ou_404, retour
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def setlists(request):
+    formulaire = FormulaireSetlist(request.POST if request.method == "POST" else None, initial={"type": Setlist.Type.CONCERT})
+    if request.method == "POST" and formulaire.is_valid():
+        try:
+            setlist = enregistrer_setlist(formulaire.donnees() | {"elements": []}, par=request.user, via="web")
+        except SetlistInvalide as refus:
+            formulaire.add_error(None, str(refus))
+        else:
+            return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
+    aujourd_hui = timezone.localdate()
+    toutes = list(Setlist.objets_actifs.select_related("ensemble").order_by("date", "heure", "titre"))
+    for setlist in toutes:
+        setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
+    a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
+    sans_date = [s for s in toutes if not s.date]
+    passees = sorted((s for s in toutes if s.date and s.date < aujourd_hui), key=lambda s: s.date, reverse=True)
+    return render(
+        request,
+        "web/setlists/liste.html",
+        {
+            "a_venir": a_venir,
+            "sans_date": sans_date,
+            "passees": passees,
+            "formulaire": formulaire,
+            "ouvrir_creation": request.method == "POST",
+            "rubrique": "setlists",
+            "sujet_aide": "setlists",
+        },
+        status=400 if request.method == "POST" else 200,
+    )
+
+
+def derniere_feuille(setlist):
+    """La dernière feuille A4 de cette setlist rangée sur le NAS (tâche terminée), ou None."""
+    for tache in Tache.objects.filter(type="feuille_setlist", etat=Tache.Etat.TERMINEE).order_by("-id")[:200]:
+        parametres = tache.parametres if isinstance(tache.parametres, dict) else {}
+        resultat = tache.resultat if isinstance(tache.resultat, dict) else {}
+        if parametres.get("setlist") == str(setlist.uuid) and resultat.get("chemin"):
+            tache.chemin = resultat["chemin"]
+            return tache
+    return None
+
+
+def titre_de_copie(titre):
+    """« Concert de printemps » -> « Concert de printemps (copie) », sans dépasser la longueur permise."""
+    suffixe = " (copie)"
+    return titre[: LONGUEURS["titre"] - len(suffixe)].rstrip() + suffixe
+
+
+def libelles_distincts(oeuvres):
+    """
+    Le libellé proposé pour chaque œuvre dans « Ajouter l'œuvre » : « Titre (Compositeur) », précisé
+    seulement quand deux œuvres auraient le même (arrangements d'un même morceau) : arrangeur,
+    sous-titre, éditeur, formations qui la jouent, puis un numéro. Chaque libellé est unique : choisir
+    une proposition désigne une seule œuvre. Renvoie {pk: libellé}.
+    """
+    libelles = {o.pk: f"{o.titre} ({o.compositeur})" if o.compositeur else o.titre for o in oeuvres}
+
+    def preciser(precision):
+        compte = Counter(libelles.values())
+        doublons = [o for o in oeuvres if compte[libelles[o.pk]] > 1]
+        valeurs = precision(doublons) if doublons else {}
+        for oeuvre in doublons:
+            if valeurs.get(oeuvre.pk):
+                libelles[oeuvre.pk] += f" · {valeurs[oeuvre.pk]}"
+
+    preciser(lambda doublons: {o.pk: f"arr. {o.arrangeur}" if o.arrangeur else "" for o in doublons})
+    preciser(lambda doublons: {o.pk: o.sous_titre for o in doublons})
+    preciser(lambda doublons: {o.pk: f"éd. {o.editeur}" if o.editeur else "" for o in doublons})
+
+    def formations(doublons):
+        noms = {}
+        lignes = Repertoire.objets_actifs.filter(oeuvre__in=doublons, ensemble__supprime=False).order_by("ensemble__nom")
+        for oeuvre_id, nom in lignes.values_list("oeuvre_id", "ensemble__nom"):
+            noms.setdefault(oeuvre_id, []).append(nom)
+        return {pk: "répertoire de " + ", ".join(liste) for pk, liste in noms.items()}
+
+    preciser(formations)
+    compte, vus = Counter(libelles.values()), Counter()
+    for oeuvre in oeuvres:
+        libelle = libelles[oeuvre.pk]
+        if compte[libelle] > 1:
+            vus[libelle] += 1
+            libelles[oeuvre.pk] = f"{libelle} · n° {vus[libelle]}"
+    return libelles
+
+
+def _contexte(request, setlist, *, formulaire=None):
+    etat = setlists_etat.etat_setlist(setlist)
+    deja = {e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"}
+    oeuvres = list(
+        Oeuvre.objets_actifs.order_by("titre_tri", "pk").only("uuid", "titre", "sous_titre", "compositeur", "arrangeur", "editeur")
+    )
+    libelles = libelles_distincts(oeuvres)
+    for oeuvre in oeuvres:
+        oeuvre.deja = str(oeuvre.uuid) in deja
+        oeuvre.libelle = libelles[oeuvre.pk]
+    return {
+        "setlist": setlist,
+        # L'ordre que la page affiche, renvoyé avec un glisser-déposer (§8.3 : refus si le NAS a changé).
+        "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
+        "etat": etat,
+        "oeuvres": oeuvres,
+        "comptes": comptes(),
+        "formulaire": formulaire or FormulaireSetlist(instance=setlist),
+        "feuille_nas": derniere_feuille(setlist),
+        "titre_copie": titre_de_copie(setlist.titre),
+        "rubrique": "setlists",
+        "sujet_aide": "setlists",
+    }
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def setlist(request, uuid):
+    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    adresse = reverse("web:setlist", args=[objet.uuid])
+    if request.method == "POST":
+        try:
+            reponse = _action(request, objet, adresse)
+        except SetlistInvalide as refus:
+            if est_htmx(request):
+                return JsonResponse({"message": str(refus)}, status=400)
+            return erreur(request, adresse, str(refus))
+        if reponse is not None:
+            return reponse
+        objet.refresh_from_db()
+        if est_htmx(request):
+            return render(request, "web/setlists/_elements.html", _contexte(request, objet))
+        return retour(request, adresse)
+    return render(request, "web/setlists/detail.html", _contexte(request, objet))
+
+
+# Architecture §8.3 : la liste affichée n'est plus celle du NAS (tablette, Claude, autre page). Pour un
+# déplacement, setlist.js remet aussitôt la liste à jour à l'écran : rien à recharger.
+PAGE_PERIMEE_ORDRE = (
+    "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "
+    "votre déplacement n'est pas enregistré. La liste à jour est maintenant affichée : refaites le déplacement."
+)
+PAGE_PERIMEE = (
+    "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une autre page) : "
+    "rechargez la page, puis recommencez."
+)
+
+
+def _ecrire_elements(request, objet, elements, *, perimee=PAGE_PERIMEE):
+    """
+    Écrit la nouvelle liste, calculée à partir de « objet » tel qu'il a été lu au début de la requête :
+    si la setlist a changé entre-temps (même de quelques millisecondes), rien n'est écrit.
+    """
+    try:
+        enregistrer_setlist(
+            {"uuid": str(objet.uuid), "elements": elements}, par=request.user, via="web", revision_attendue=objet.revision
+        )
+    except SetlistModifieeEntretemps:
+        raise SetlistInvalide(perimee) from None
+
+
+def _action(request, objet, adresse):
+    """Applique l'action demandée ; renvoie une réponse, ou None pour réafficher la liste."""
+    action = request.POST.get("action")
+    elements = [dict(e) for e in objet.elements or []]
+    par_cle = {e["cle"]: e for e in elements}
+
+    if action == "modifier":
+        formulaire = FormulaireSetlist(request.POST, instance=Setlist.objets_actifs.get(pk=objet.pk))
+        if not formulaire.is_valid():
+            contexte = _contexte(request, objet, formulaire=formulaire)
+            contexte["ouvrir_fiche"] = True
+            return render(request, "web/setlists/detail.html", contexte, status=400)
+        # La base (valeurs affichées à l'ouverture de la page) : seuls les champs changés ici s'écrivent,
+        # ce qu'une tablette ou Claude a changé entre-temps reste (§8.2).
+        revision = objet.revision
+        resultat = enregistrer_setlist(
+            {"uuid": str(objet.uuid)} | formulaire.donnees(), par=request.user, via="web", base=formulaire.base()
+        )
+        if resultat.version_gardee is not None:
+            return retour(
+                request,
+                adresse,
+                "Pendant que vous la modifiiez, cette setlist a aussi été modifiée ailleurs (tablette, Claude ou "
+                "une autre page). Vos changements sont enregistrés ; la version qu'ils remplacent est gardée dans la "
+                f"setlist « {resultat.version_gardee.titre} » : comparez les deux, puis mettez celle qui ne sert plus "
+                "à la corbeille.",
+                messages.WARNING,
+            )
+        return retour(request, adresse, "Setlist enregistrée." if resultat.revision != revision else "Rien n'a changé.")
+
+    if action == "ordre":
+        try:
+            ordre = json.loads(request.POST.get("ordre", "[]"))
+        except ValueError:
+            return HttpResponseBadRequest("Ordre illisible.")
+        try:
+            affiche = json.loads(request.POST.get("avant") or "null")
+        except ValueError:
+            affiche = None
+        actuel = [e["cle"] for e in elements]
+        if (
+            not isinstance(ordre, list)
+            or not isinstance(affiche, list)
+            or affiche != actuel
+            or sorted(map(str, ordre)) != sorted(actuel)
+        ):
+            # La page montrait une liste qui n'est plus celle du NAS (morceau ajouté, retiré ou déplacé sur
+            # une tablette, par Claude ou dans un autre onglet) : rien n'est écrit, la personne sait quoi
+            # faire. « avant » : l'ordre que la page affichait (data-ordre-affiche de la liste rendue).
+            raise SetlistInvalide(PAGE_PERIMEE_ORDRE)
+        _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre], perimee=PAGE_PERIMEE_ORDRE)
+        return None
+
+    if action == "ajouter":
+        nature = request.POST.get("type")
+        if nature == "oeuvre":
+            try:
+                oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+            except Http404:
+                raise SetlistInvalide("Choisissez une œuvre dans la liste proposée.") from None
+            nouvel = {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
+        elif nature in ("pause", "texte"):
+            texte = (request.POST.get("texte") or "").strip() or ("Pause" if nature == "pause" else "")
+            if not texte:
+                raise SetlistInvalide("Écrivez le texte à afficher.")
+            nouvel = {"type": nature, "texte": texte}
+        else:
+            return HttpResponseBadRequest("Type d'élément inconnu.")
+        _ecrire_elements(request, objet, elements + [nouvel])
+        return None
+
+    if action in ("element", "retirer", "monter", "descendre"):
+        cle = request.POST.get("cle")
+        if cle not in par_cle:
+            raise SetlistInvalide("Cet élément n'existe plus : rechargez la page.")
+        element = par_cle[cle]
+        if action == "retirer":
+            elements = [e for e in elements if e["cle"] != cle]
+        elif action in ("monter", "descendre"):
+            i = elements.index(element)
+            j = i - 1 if action == "monter" else i + 1
+            if 0 <= j < len(elements):
+                elements[i], elements[j] = elements[j], elements[i]
+        else:
+            if element["type"] == "oeuvre":
+                note = (request.POST.get("note") or "").strip()
+                if note:
+                    element["note"] = note
+                else:
+                    element.pop("note", None)
+                if request.POST.get("enchainer") == "1":
+                    element["enchainer"] = True
+                else:
+                    element.pop("enchainer", None)
+            elif element["type"] in ("pause", "texte"):
+                texte = (request.POST.get("texte") or "").strip()
+                if not texte:
+                    raise SetlistInvalide("Le texte ne peut pas être vide : retirez l'élément s'il ne sert plus.")
+                element["texte"] = texte
+        _ecrire_elements(request, objet, elements)
+        return None
+
+    if action == "dupliquer":
+        donnees = {
+            nom: getattr(objet, nom)
+            for nom in ("type", "heure", "lieu", "notes")
+        } | {
+            "titre": (request.POST.get("titre") or "").strip() or titre_de_copie(objet.titre),
+            "date": request.POST.get("date") or None,
+            "ensemble": objet.ensemble if objet.ensemble_id and not objet.ensemble.supprime else None,
+            "elements": [dict(e) for e in objet.elements or []],
+        }
+        copie = enregistrer_setlist(donnees, par=request.user, via="web")
+        return retour(
+            request, reverse("web:setlist", args=[copie.uuid]),
+            f"Setlist « {copie.titre} » créée à partir de « {objet.titre} ». Changez ce qui doit l'être.",
+        )
+
+    if action == "corbeille":
+        corbeille.mettre_a_la_corbeille(objet, par=request.user, via="web")
+        return retour(request, reverse("web:setlists"), f"Setlist « {objet.titre} » mise à la corbeille. Vous pouvez la restaurer depuis la corbeille.")
+    return HttpResponseBadRequest("Action inconnue.")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def feuille_setlist(request, uuid):
+    """
+    La feuille A4 à poser sur le pupitre ou au sol, fabriquée à la demande et montrée tout de suite.
+    En POST (bouton de la page), le worker en range aussi une copie dans Exports/Feuilles/ (tâche
+    feuille_setlist ; la précédente de cette setlist est alors effacée, §3.6 g). En GET, rien n'est
+    écrit sur le NAS.
+    """
+    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    if request.method == "POST":
+        en_attente = any(
+            (t.parametres or {}).get("setlist") == str(objet.uuid)
+            for t in Tache.objects.filter(type="feuille_setlist", etat__in=(Tache.Etat.ATTENTE, Tache.Etat.EN_COURS))
+        )
+        if not en_attente:
+            taches.planifier("feuille_setlist", {"setlist": str(objet.uuid), "par": request.user.pk}, priorite=3)
+    contenu = feuille.produire(objet)
+    reponse = HttpResponse(contenu, content_type="application/pdf")
+    nom = feuille.nom_fichier(objet)
+    reponse["Content-Disposition"] = f"inline; filename*=UTF-8''{nom}"
+    return reponse

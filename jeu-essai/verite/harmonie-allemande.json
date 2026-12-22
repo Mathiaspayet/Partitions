@@ -1,0 +1,196 @@
+{
+ "fichier": "harmonie-allemande.pdf",
+ "nb_pages": 30,
+ "oeuvres": [
+  {
+   "cle": "o1",
+   "titre": "Frühlingsmarsch",
+   "compositeur": "Carl Teike",
+   "arrangeur": ""
+  }
+ ],
+ "segments": [
+  {
+   "debut": 1,
+   "fin": 2,
+   "oeuvre": "o1",
+   "type": "conducteur",
+   "instrument": null,
+   "transposition": "",
+   "cle": "",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Partitur"
+  },
+  {
+   "debut": 3,
+   "fin": 6,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Flûte",
+   "transposition": "ut",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Flöte 1"
+  },
+  {
+   "debut": 7,
+   "fin": 7,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Clarinette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "1. Klarinette in B"
+  },
+  {
+   "debut": 8,
+   "fin": 8,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Clarinette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "2. Klarinette in B"
+  },
+  {
+   "debut": 9,
+   "fin": 9,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Saxophone alto",
+   "transposition": "mib",
+   "cle": "sol",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Altsaxophon in Es"
+  },
+  {
+   "debut": 10,
+   "fin": 10,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Baryton",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Tenorhorn in B"
+  },
+  {
+   "debut": 11,
+   "fin": 11,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trompette",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "1. Trompete in B"
+  },
+  {
+   "debut": 12,
+   "fin": 15,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Bugle",
+   "transposition": "sib",
+   "cle": "sol",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Flügelhorn in B"
+  },
+  {
+   "debut": 16,
+   "fin": 19,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Cor",
+   "transposition": "fa",
+   "cle": "sol",
+   "pupitre": "2",
+   "copie_de": null,
+   "etiquette": "Waldhorn in F 2"
+  },
+  {
+   "debut": 20,
+   "fin": 22,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Trombone",
+   "transposition": "ut",
+   "cle": "fa",
+   "pupitre": "1",
+   "copie_de": null,
+   "etiquette": "Posaune 1"
+  },
+  {
+   "debut": 23,
+   "fin": 25,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Tuba",
+   "transposition": "ut",
+   "cle": "fa",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Tuba in C"
+  },
+  {
+   "debut": 26,
+   "fin": 29,
+   "oeuvre": "o1",
+   "type": "partie",
+   "instrument": "Batterie",
+   "transposition": "",
+   "cle": "percussion",
+   "pupitre": "",
+   "copie_de": null,
+   "etiquette": "Schlagzeug"
+  }
+ ],
+ "types_pages": [
+  "garde",
+  "conducteur",
+  "conducteur",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie",
+  "partie"
+ ],
+ "pages_non_couvertes": [
+  {
+   "page": 0,
+   "type": "garde"
+  }
+ ]
+}

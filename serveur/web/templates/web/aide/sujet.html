@@ -1,0 +1,18 @@
+{% extends "web/page.html" %}
+{% block titre %}{{ page.titre }}{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'web:aide' %}">Aide</a></li>
+  <li><span aria-current="page">{{ page.titre }}</span></li>
+</ol></nav>
+<div class="mise-en-page-aide">
+  <article class="texte-aide">
+    <h1>{{ page.titre }}</h1>
+    {{ page.html|safe }}
+  </article>
+  <nav class="sommaire-aide" aria-label="Autres sujets d'aide">
+    <h2 class="petit-titre">Autres sujets</h2>
+    <ul>{% for sujet in sujets %}{% if sujet.existe %}<li><a href="{% url 'web:aide_sujet' sujet.slug %}"{% if sujet.slug == page.slug %} aria-current="page"{% endif %}>{{ sujet.titre }}</a></li>{% endif %}{% endfor %}</ul>
+  </nav>
+</div>
+{% endblock %}

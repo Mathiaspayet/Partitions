@@ -1,0 +1,59 @@
+{% extends "web/page.html" %}
+{% block titre %}Formations{% endblock %}
+{% block contenu %}
+<div class="entete-page">
+  <div>
+    <h1>Formations</h1>
+    <p class="sous-titre">Les groupes où vous jouez, vos pupitres et leur répertoire.</p>
+  </div>
+  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}Nouvelle formation</button></div>
+</div>
+
+{% if actives %}
+<ul class="grille-cartes section">
+  {% for ensemble in actives %}
+  <li>
+    <a class="carte lien carte-formation" href="{% url 'web:ensemble' ensemble.uuid %}" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}">
+      <span class="titre-formation">{{ ensemble.nom }}</span>
+      <span class="discret petit">{{ ensemble.get_type_display }} · {{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }} au répertoire</span>
+      <span class="pupitres-formation">
+        {% for pupitre in ensemble.liste_pupitres %}<span class="badge">{{ pupitre.utilisateur.profil.nom_affiche|default:pupitre.utilisateur.get_username }} : {{ pupitre }}</span> {% empty %}<span class="badge attention">Aucun pupitre</span>{% endfor %}
+      </span>
+    </a>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<div class="vide section">
+  <span class="medaillon">{% icone "formations" %}</span>
+  <h3>Aucune formation pour l'instant</h3>
+  <p>Créez l'harmonie, le big band ou le groupe où vous jouez, puis indiquez votre pupitre : la tablette saura ouvrir votre partie.</p>
+  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}Nouvelle formation</button></div>
+</div>
+{% endif %}
+
+{% if archivees %}
+<section class="section">
+  <h2>Formations archivées</h2>
+  <ul class="liste">
+    {% for ensemble in archivees %}
+    <li>{% icone "dossier" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:ensemble' ensemble.uuid %}">{{ ensemble.nom }}</a><span class="meta">{{ ensemble.get_type_display }} · {{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }}</span></div></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<dialog class="dialogue" id="dialogue-formation" aria-labelledby="dialogue-formation-titre"{% if ouvrir_creation %} data-ouvrir{% endif %}>
+  <form method="post">{% csrf_token %}
+    <div class="dialogue-entete">
+      <h2 id="dialogue-formation-titre">Nouvelle formation</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+    </div>
+    <div class="dialogue-corps formulaire">{% include "web/_formulaire.html" with formulaire=formulaire %}</div>
+    <div class="dialogue-actions">
+      <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
+      <button type="submit" class="bouton">Créer la formation</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

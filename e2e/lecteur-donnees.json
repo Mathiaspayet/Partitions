@@ -1,0 +1,27 @@
+{
+  "description": "Données fixes des tests de bout en bout du lecteur web (lues par lecteur_donnees.py et par les tests Playwright). Comptes de démonstration de donnees_demo.",
+  "mot_de_passe": "partitions-demo",
+  "moi": "camille",
+  "autre": "sacha",
+  "oeuvre_essai": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b01",
+  "partie_essai": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b02",
+  "oeuvre_reperes": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b03",
+  "partie_reperes": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b04",
+  "oeuvre_tacet": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b05",
+  "partie_tacet": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b06",
+  "oeuvre_mixte": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b07",
+  "partie_mixte": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b08",
+  "setlist": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b09",
+  "partie_grille": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b14",
+  "import_recu": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b15",
+  "setlist_recue": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b16",
+  "oeuvre_corbeille": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b17",
+  "partie_corbeille": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b18",
+  "setlist_longue": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b19",
+  "annotations_autre": {
+    "trait": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b10",
+    "texte": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b11",
+    "symbole": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b12",
+    "lien": "6c1f0d8e-3a52-4b8e-9d1a-0e5f3c2a7b13"
+  }
+}

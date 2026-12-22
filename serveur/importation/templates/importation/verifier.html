@@ -1,0 +1,160 @@
+{% extends "web/base.html" %}
+{% load static %}
+{% block titre %}Vérifier · {{ titre }}{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'importation/importation.css' %}">
+{# Analyse ou rangement en cours : la page se recharge toute seule. #}
+{% if progression or en_validation %}<meta http-equiv="refresh" content="3">{% endif %}{% endblock %}
+{% block classe_contenu %}conteneur contenu verification{% if editable %} avec-barre{% endif %}{% endblock %}
+{% block contenu %}
+<nav class="fil" aria-label="Fil d'Ariane"><ol>
+  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><span aria-current="page">Vérifier</span></li>
+</ol></nav>
+
+<div class="entete-page entete-verification">
+  <div>
+    <h1>{{ titre }}</h1>
+    <p class="sous-titre">{{ nom }}{% if imp.nb_pages %} · {{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }}{% endif %} · {{ source }} le {{ imp.cree_le|date:"j F Y à H:i" }}</p>
+  </div>
+  <div class="actions">
+    {% if donnees.file.rang %}<span class="badge">{{ donnees.file.rang }} sur {{ donnees.file.total }} à vérifier</span>{% endif %}
+    {% if imp.chemin_pdf %}<a class="bouton secondaire" href="{% url 'importation:pdf' imp.uuid %}" target="_blank" rel="noopener">{% icone "lire" %}Ouvrir le PDF</a>{% endif %}
+    {% if editable %}<button type="button" class="bouton-icone cadre" data-action="raccourcis" title="Raccourcis clavier (?)" aria-label="Raccourcis clavier">{% icone "info" 20 %}</button>{% endif %}
+  </div>
+</div>
+
+{% include "exploitation/_alerte_disque.html" with marge=True %}
+
+{% if en_validation %}
+  <div class="alerte">
+    {% icone "info" %}<p><strong>Rangement en cours.</strong> Le service d'import range les parties dans la bibliothèque ; cette page se met à jour toute seule.</p>
+  </div>
+{% elif imp.etat == "valide" %}
+  <div class="alerte succes">
+    {% icone "succes" %}
+    <div>
+      <p><strong>Cet import est validé</strong>{% if imp.valide_le %} (le {{ imp.valide_le|date:"j F Y à H:i" }}){% endif %} : {{ imp.parties|length }} partie{{ imp.parties|length|pluralize }} rangée{{ imp.parties|length|pluralize }} dans la bibliothèque.</p>
+      {% if oeuvres %}<p>Œuvre{{ oeuvres|length|pluralize }} :{% for oeuvre in oeuvres %} <a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %},{% endif %}{% endfor %}</p>{% endif %}
+    </div>
+  </div>
+  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a></p>
+{% elif imp.etat == "ecarte" %}
+  <div class="alerte attention">
+    {% icone "attention" %}
+    <div>
+      <p><strong>Cet import est écarté :</strong> rien n'a été rangé dans la bibliothèque. L'original reste dans le dossier Originaux.</p>
+      {% if imp.message %}<p>{{ imp.message }}</p>{% endif %}
+    </div>
+  </div>
+  <div class="rangee">
+    <a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a>
+    {% if peut_reprendre %}
+    <form method="post" action="{% url 'importation:reprendre' imp.uuid %}" class="en-ligne">{% csrf_token %}<button type="submit" class="bouton">Reprendre cet import</button></form>
+    {% endif %}
+  </div>
+{% elif progression %}
+  <div class="carte attente-analyse">
+    <span class="indicateur visible" aria-hidden="true"></span>
+    <div>
+      <p class="sans-marge"><strong>
+        {% if progression.etape == "analyse" %}Analyse des pages : {{ progression.fait }} sur {{ progression.total }}
+        {% elif progression.etape == "envoi" or progression.etape == "interrompu" %}Les photos de cet envoi ne sont pas toutes arrivées.
+        {% elif progression.etape == "reception" %}Fichier reçu, mise en place dans la bibliothèque…
+        {% else %}En attente d'analyse{% endif %}</strong></p>
+      <p class="discret sans-marge">La page de vérification s'ouvre toute seule dès que l'analyse est finie.</p>
+      {% if progression.etape == "analyse" and progression.total %}<progress max="{{ progression.total }}" value="{{ progression.fait }}"></progress>{% endif %}
+    </div>
+  </div>
+{% elif not editable %}
+  <div class="alerte danger">
+    {% icone "erreur" %}
+    <p>{{ imp.message|default:"Cet import n'a pas pu être lu." }}</p>
+  </div>
+  <div class="rangee">
+    <a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a>
+    <form method="post" action="{% url 'importation:ecarter' imp.uuid %}" class="en-ligne">{% csrf_token %}<input type="hidden" name="suivant" value="non"><button type="submit" class="bouton discret">Écarter</button></form>
+  </div>
+{% endif %}
+
+{% if editable %}
+  {% if imp.message %}
+  <div class="alerte attention">
+    {% icone "attention" %}
+    <div>
+      <p>{{ imp.message }}</p>
+      {% if imp.etat == "erreur" %}
+      <form method="post" action="{% url 'importation:reprendre' imp.uuid %}" class="en-ligne">{% csrf_token %}<button type="submit" class="bouton discret">{% icone "rafraichir" %}Relancer l'analyse</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <div id="verification" data-verification>
+    <noscript><div class="alerte danger">{% icone "erreur" %}<p>La vérification a besoin de JavaScript : activez-le dans votre navigateur, puis rechargez la page.</p></div></noscript>
+    <p class="discret chargement"><span class="indicateur visible" aria-hidden="true"></span> Préparation des pages…</p>
+  </div>
+  {{ donnees|json_script:"donnees-verification" }}
+
+  <div class="barre-validation" data-barre hidden>
+    <div class="conteneur barre-contenu">
+      <div class="barre-resume">
+        <span data-resume aria-live="polite"></span>
+        <span class="etat-enregistrement" data-etat-enregistrement aria-live="polite"></span>
+      </div>
+      <div class="barre-actions">
+        <button type="button" class="bouton discret" data-action="ecarter-import">Écarter l'import</button>
+        <button type="button" class="bouton" data-action="valider" title="Ctrl + Entrée">
+          {% icone "coche" %}{% if donnees.urls.suivant %}Valider et passer au suivant{% else %}Valider{% endif %}
+          <kbd class="raccourci">Ctrl ↵</kbd>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <dialog class="dialogue dialogue-page" id="dialogue-page" aria-labelledby="dialogue-page-titre">
+    <div class="dialogue-entete">
+      <h2 id="dialogue-page-titre" data-titre-page>Page</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer (Échap)">{% icone "fermer" titre="Fermer" %}</button>
+    </div>
+    <div class="dialogue-corps">
+      <div class="page-agrandie"><img data-image-page alt=""></div>
+      <p class="petit discret" data-entete-page></p>
+    </div>
+    <div class="dialogue-actions">
+      <button type="button" class="bouton secondaire" data-page-pas="-1" title="Page précédente (←)">{% icone "chevron_gauche" %}<span class="visuellement-cache">Page précédente</span></button>
+      <button type="button" class="bouton secondaire" data-coupure-page>Couper avant cette page (C)</button>
+      <button type="button" class="bouton secondaire" data-page-pas="1" title="Page suivante (→)"><span class="visuellement-cache">Page suivante</span>{% icone "chevron_droite" %}</button>
+    </div>
+  </dialog>
+
+  <dialog class="dialogue" id="dialogue-raccourcis" aria-labelledby="dialogue-raccourcis-titre">
+    <div class="dialogue-entete">
+      <h2 id="dialogue-raccourcis-titre">Raccourcis clavier</h2>
+      <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+    </div>
+    <div class="dialogue-corps">
+      <table class="tableau raccourcis">
+        <tbody>
+          <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td>Partie suivante / précédente</td></tr>
+          <tr><td><kbd>N</kbd></td><td>Prochaine partie à vérifier</td></tr>
+          <tr><td><kbd>I</kbd> · <kbd>P</kbd> · <kbd>T</kbd></td><td>Aller à l'instrument, au pupitre, au titre de l'œuvre</td></tr>
+          <tr><td><kbd>X</kbd></td><td>Écarter la partie (ou la remettre)</td></tr>
+          <tr><td><kbd>R</kbd></td><td>Réunir la partie avec la précédente</td></tr>
+          <tr><td><kbd>C</kbd></td><td>Couper avant la page choisie (ou réunir)</td></tr>
+          <tr><td><kbd>Entrée</kbd></td><td>Agrandir la page choisie ; <kbd>←</kbd> <kbd>→</kbd> pour feuilleter</td></tr>
+          <tr><td><kbd>Échap</kbd></td><td>Quitter le champ (les raccourcis remarchent)</td></tr>
+          <tr><td><kbd>Ctrl</kbd> + <kbd>Entrée</kbd></td><td>Valider et passer à l'import suivant</td></tr>
+          <tr><td><kbd>?</kbd></td><td>Cette aide</td></tr>
+        </tbody>
+      </table>
+      <p class="petit discret">Dans la liste des instruments : tapez quelques lettres (ou une abréviation : « cl », « tpt »), <kbd>↓</kbd> <kbd>↑</kbd> pour choisir, <kbd>Entrée</kbd> pour valider le choix.</p>
+    </div>
+  </dialog>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if editable %}
+<script src="{% static 'importation/libelles.js' %}" defer></script>
+<script src="{% static 'importation/verification.js' %}" defer></script>
+{% endif %}
+{% endblock %}

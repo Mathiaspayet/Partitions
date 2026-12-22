@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes du module « oeuvre ». Seul ce module modifie ce fichier (préfixe oeuvre_). -->
+<resources>
+    <string name="oeuvre_titre">Œuvre</string>
+
+    <string name="oeuvre_absente_titre">Cette œuvre n\'est plus sur la tablette</string>
+    <string name="oeuvre_absente_message">Elle a peut-être été supprimée ou retirée des formations copiées sur cette tablette. Revenez en arrière pour choisir une autre œuvre.</string>
+    <string name="oeuvre_retour">Revenir en arrière</string>
+
+    <!-- Informations -->
+    <string name="oeuvre_arrangement">Arrangement : %1$s</string>
+    <string name="oeuvre_paroles">Paroles : %1$s</string>
+    <string name="oeuvre_repertoire">Au répertoire de : %1$s</string>
+    <string name="oeuvre_tonalite">en %1$s</string>
+    <string name="oeuvre_tempo">tempo %1$s</string>
+    <string name="oeuvre_duree">%1$d min %2$02d</string>
+    <string name="oeuvre_dans_favoris">Dans mes favoris</string>
+    <string name="oeuvre_pas_favori">Ajouter à mes favoris</string>
+
+    <!-- Carte « Ma partie » -->
+    <string name="oeuvre_ma_partie">Ma partie</string>
+    <string name="oeuvre_lire_ma_partie">Lire ma partie</string>
+    <string name="oeuvre_pas_encore_copiee">Pas encore sur la tablette : elle sera copiée à la prochaine synchronisation avec le NAS. En attendant, vous pouvez lire une autre partie ci-dessous.</string>
+    <string name="oeuvre_je_ne_joue_pas">Je ne joue pas ce morceau</string>
+    <string name="oeuvre_tacet_titre">Tacet : vous ne jouez pas ce morceau</string>
+    <string name="oeuvre_tacet_message">Dans vos setlists, il est marqué « tacet ». Vous pouvez changer d\'avis à tout moment.</string>
+    <string name="oeuvre_je_joue">Je joue ce morceau</string>
+    <string name="oeuvre_aucune_partie">Aucune partie ne correspond à vos pupitres</string>
+    <string name="oeuvre_aucune_partie_pour">Pas de partie pour %1$s</string>
+    <string name="oeuvre_choisir_explication">Choisissez la partie à lire avec « Toujours celle-ci » : l\'appli s\'en souviendra.</string>
+    <string name="oeuvre_choix_formation">Ces choix valent pour %1$s.</string>
+    <string name="oeuvre_choix_partout">Ces choix valent pour toutes vos formations.</string>
+
+    <!-- Liste des parties -->
+    <plurals name="oeuvre_parties">
+        <item quantity="one">%1$d partie</item>
+        <item quantity="many">%1$d parties</item>
+        <item quantity="other">%1$d parties</item>
+    </plurals>
+    <plurals name="oeuvre_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="many">%1$d pages</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="oeuvre_pas_sur_tablette">pas sur la tablette</string>
+    <string name="oeuvre_ancienne_version">ancienne version</string>
+    <string name="oeuvre_toujours_celle_ci">Toujours celle-ci</string>
+    <string name="oeuvre_aucune_partie_titre">Aucune partie pour cette œuvre</string>
+    <string name="oeuvre_aucune_partie_message">Ses partitions n\'ont pas encore été importées sur le NAS.</string>
+</resources>

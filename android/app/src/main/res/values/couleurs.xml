@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Couleurs hors Compose (icône, fenêtre au démarrage). La palette de l'interface est dans
+     ui/theme/Couleurs.kt (charte du site : papier, encre, bleu d'encre). -->
+<resources>
+    <color name="icone_fond">#1F3A5F</color>
+    <color name="papier">#F7F3EA</color>
+    <color name="encre">#1D1B17</color>
+</resources>

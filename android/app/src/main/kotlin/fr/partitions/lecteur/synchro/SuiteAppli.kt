@@ -1,0 +1,245 @@
+package fr.partitions.lecteur.synchro
+
+import fr.partitions.lecteur.donnees.BaseLecteur
+import fr.partitions.lecteur.donnees.Dossiers
+import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.lecteur.donnees.EtatsFichier
+import fr.partitions.lecteur.donnees.FichierLocal
+import fr.partitions.lecteur.imports.SuiviRecues
+import fr.partitions.noyau.modeles.EtatTablette
+import fr.partitions.noyau.perimetre.Correspondance
+import fr.partitions.noyau.perimetre.Perimetre
+import fr.partitions.noyau.reseau.ClientApi
+import fr.partitions.noyau.reseau.ErreurApi
+import fr.partitions.noyau.reseau.Telechargeur
+import fr.partitions.noyau.synchro.Depot
+import fr.partitions.noyau.synchro.Horloges
+import fr.partitions.noyau.synchro.OutilsJson
+import fr.partitions.noyau.synchro.SuiteSynchro
+import java.io.File
+import java.io.IOException
+
+/**
+ * Ce que l'appli fait après le tirage du moteur (§12.3 règle 2, §12.4, §12.11), dans cet ordre :
+ * 1. envoi des partitions reçues sur la tablette (`POST /api/v1/imports`, un fichier par requête) ;
+ * 2. état des imports envoyés (`GET /api/v1/imports?uuids=…`) ;
+ *    ces deux étapes, et le passage « rangée » d'une reçue après les téléchargements, sont celles du
+ *    module imports ([SuiviRecues], propriétaire des reçues et de leurs messages) ;
+ * 3. recalcul du périmètre et passe de retrait (jamais en scène) ;
+ * 4. téléchargement des PDF manquants, dans l'ordre du noyau, avec reprise et contrôle de la place ;
+ * 5. vignettes de la bibliothèque (`/fichiers/<sha>/pages/0.jpg?largeur=400`) ;
+ * 6. calcul de l'état de la tablette, envoyé au NAS par le `PATCH /moi` du moteur.
+ *
+ * `continuer()` (donné par le moteur : faux en scène) est consulté avant chaque fichier ; `arreter()`
+ * (le `isStopped` du travail en arrière-plan) aussi. Un 401 ou un 426 remonte au moteur, qui suspend la
+ * synchro sans rien effacer ; une coupure réseau aussi (le partiel est gardé pour la reprise).
+ */
+internal class SuiteAppli(
+    private val base: BaseLecteur,
+    private val depot: Depot,
+    private val dossiers: Dossiers,
+    private val horloges: Horloges,
+    private val client: ClientApi,
+    private val perimetre: String,
+    private val inclureAutreCompte: Boolean,
+    private val placeLibre: () -> Long,
+    private val telecharger: Boolean,
+    private val partiesOuvertes: () -> Set<String>,
+    private val enScene: () -> Boolean,
+    private val arreter: () -> Boolean,
+    private val enAttente: () -> Int,
+    private val avancer: (EtapeSynchro, Long, Long) -> Unit,
+    private val recues: SuiviRecues,
+    /** « Tout télécharger maintenant » d'une setlist : ses PDF passent en tête des téléchargements. */
+    private val setlistPrioritaire: String? = null,
+) : SuiteSynchro {
+    /** Renseignés pendant la passe, lus par l'orchestrateur à la fin. */
+    @Volatile var placeManquante: Long? = null
+        private set
+
+    @Volatile var fichiersManquants: Int = 0
+        private set
+
+    private val local = PerimetreLocal(base, depot)
+
+    private fun maintenant() = horloges.maintenant()
+
+    private fun date() = OutilsJson.texteDate(maintenant())
+
+    override fun apresTirage(continuer: () -> Boolean): EtatTablette? {
+        val peut = { continuer() && !arreter() }
+        val utilisateur = depot.etat().utilisateur ?: return null
+
+        envoyerRecues(peut)
+        if (!peut()) return null
+        suivreImports(peut)
+
+        val calcul = local.calculer(utilisateur, perimetre, inclureAutreCompte, maintenant())
+        noterFichiersVoulus(calcul)
+        RetraitFichiers(base, dossiers, depot).appliquer(calcul, partiesOuvertes(), enScene(), maintenant())
+
+        if (telecharger && peut()) {
+            telechargerManquants(calcul, peut)
+            vignettes(peut)
+        }
+        rangerRecues()
+
+        val final = calcul.copy(presents = local.presents())
+        fichiersManquants = final.manquants.size
+        return EtatTablette(
+            setlists = local.setlistsAVenir(final),
+            fichiersManquants = fichiersManquants,
+            placeLibre = placeLibre(),
+            enAttente = enAttente(),
+            rejets = depot.rejets().size,
+        )
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Partitions reçues (§12.11)
+    // ------------------------------------------------------------------------------------------
+
+    private fun envoyerRecues(peut: () -> Boolean) {
+        val total = base.envois().parEtat(EtatsEnvoi.A_ENVOYER).size.toLong()
+        if (total == 0L) return
+        avancer(EtapeSynchro.RECUES, 0, total)
+        passager("Envoi des partitions reçues") { recues.envoyer(peut) }
+    }
+
+    private fun suivreImports(peut: () -> Boolean) {
+        passager("Suivi des partitions reçues") { recues.suivre(peut) }
+    }
+
+    /**
+     * L'ordre des téléchargements du noyau, avec les PDF de la setlist prioritaire d'abord (ma partie de
+     * chaque morceau, puis les autres parties de ses œuvres retenues par le périmètre). Rien d'ajouté :
+     * seulement réordonné, le périmètre reste celui du noyau.
+     */
+    private fun enTete(calcul: PerimetreLocal.Calcul, manquants: List<Perimetre.Fichier>): List<Perimetre.Fichier> {
+        val setlist = calcul.donnees.setlists.firstOrNull { it.uuid == setlistPrioritaire && !it.supprime } ?: return manquants
+        val d = calcul.donnees
+        val ensemble = setlist.ensemble?.takeIf { it.isNotEmpty() }
+        val miennes = setlist.oeuvres.mapNotNull { Correspondance.maPartie(d.correspondance, calcul.contexte.utilisateur, it, ensemble) }
+        val autres = d.parties.filter { it.oeuvre in setlist.oeuvres }.map { it.uuid }
+        val shas = (miennes + autres).mapNotNull { d.fichiers[it]?.sha256 }.toCollection(LinkedHashSet())
+        val rang = shas.withIndex().associate { (i, sha) -> sha to i }
+        return manquants.sortedBy { rang[it.sha256] ?: Int.MAX_VALUE }
+    }
+
+    /** Une reçue validée dans SA partie quitte « Reçues » une fois le PDF rangé téléchargé. */
+    private fun rangerRecues() {
+        recues.verifierRangees()
+    }
+
+    /**
+     * Un refus passager du NAS sur les reçues (NAS occupé…) ne doit pas empêcher les téléchargements :
+     * on le note et on réessaiera à la prochaine synchro. Un 401 ou un 426 remonte au moteur (synchro
+     * suspendue sans rien effacer) ; une coupure réseau aussi.
+     */
+    private fun passager(etape: String, bloc: () -> Unit) {
+        try {
+            bloc()
+        } catch (e: ErreurApi) {
+            if (e.jetonRefuse || e.miseAJourRequise) throw e
+            depot.journal("attention", "$etape : le NAS a répondu ${e.statut} (${e.code}) ; nouvel essai à la prochaine synchronisation.")
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------
+    // Périmètre et téléchargements (§12.4)
+    // ------------------------------------------------------------------------------------------
+
+    /** Une ligne `fichier_local` pour chaque PDF voulu ; un PDF « présent » disparu du disque est à retélécharger. */
+    private fun noterFichiersVoulus(calcul: PerimetreLocal.Calcul) {
+        val dao = base.fichiers()
+        for (f in calcul.voulus) {
+            val actuel = dao.parSha(f.sha256)
+            when {
+                actuel == null -> dao.ecrire(FichierLocal(f.sha256, f.taille))
+                actuel.etat == EtatsFichier.RETIRE -> dao.ecrire(actuel.copy(etat = EtatsFichier.A_TELECHARGER, taille = f.taille))
+                actuel.etat == EtatsFichier.PRESENT && !dossiers.pdf(f.sha256).isFile ->
+                    dao.ecrire(actuel.copy(etat = EtatsFichier.A_TELECHARGER, verifieLe = null))
+            }
+        }
+    }
+
+    private fun telechargerManquants(calcul: PerimetreLocal.Calcul, peut: () -> Boolean) {
+        val manquants = enTete(calcul, calcul.voulus.filter { base.fichiers().parSha(it.sha256)?.etat != EtatsFichier.PRESENT })
+        if (manquants.isEmpty()) {
+            placeManquante = null
+            return
+        }
+        val telechargeur = Telechargeur(dossiers.fichiers, client, placeLibre)
+        placeManquante = null
+        for ((i, f) in manquants.withIndex()) {
+            if (!peut()) return
+            avancer(EtapeSynchro.FICHIERS, i.toLong(), manquants.size.toLong())
+            val issue = telechargeur.telecharger(f.sha256, f.taille, client.cheminFichier(f.sha256))
+            noter(f, issue)
+            when (issue) {
+                is Telechargeur.Issue.PlaceInsuffisante -> {
+                    placeManquante = issue.manque
+                    depot.journal("attention", issue.message)
+                    return
+                }
+                // Coupure au milieu : le partiel est gardé, la prochaine synchro reprendra là où on s'est arrêté.
+                is Telechargeur.Issue.Interrompu -> {
+                    depot.journal("info", "Téléchargement interrompu (${issue.cause?.javaClass?.simpleName ?: "fin de connexion"}) : reprise à la prochaine synchro.")
+                    return
+                }
+                else -> Unit
+            }
+        }
+        avancer(EtapeSynchro.FICHIERS, manquants.size.toLong(), manquants.size.toLong())
+    }
+
+    private fun noter(f: Perimetre.Fichier, issue: Telechargeur.Issue) {
+        val dao = base.fichiers()
+        val actuel = dao.parSha(f.sha256) ?: FichierLocal(f.sha256, f.taille)
+        val nouveau = when (issue) {
+            is Telechargeur.Issue.Pret ->
+                actuel.copy(etat = EtatsFichier.PRESENT, verifieLe = date(), erreur = null, essais = 0, horsPerimetreDepuis = null)
+            Telechargeur.Issue.Abime -> {
+                depot.journal("erreur", "Empreinte fausse trois fois de suite : ${f.sha256}")
+                actuel.copy(etat = EtatsFichier.ABIME, erreur = TEXTE_ABIME, essais = actuel.essais + 1)
+            }
+            Telechargeur.Issue.Altere -> actuel.copy(etat = EtatsFichier.ALTERE, erreur = TEXTE_ALTERE, essais = actuel.essais + 1)
+            Telechargeur.Issue.Introuvable -> actuel.copy(erreur = TEXTE_INTROUVABLE, essais = actuel.essais + 1)
+            is Telechargeur.Issue.Refus -> actuel.copy(erreur = issue.erreur.texte, essais = actuel.essais + 1)
+            // Passagers : on réessaiera sans rien afficher.
+            is Telechargeur.Issue.Indisponible, is Telechargeur.Issue.Interrompu, is Telechargeur.Issue.PlaceInsuffisante -> actuel
+        }
+        if (nouveau != actuel || dao.parSha(f.sha256) == null) dao.ecrire(nouveau)
+    }
+
+    /** Vignettes des PDF présents (petites images de la bibliothèque), jamais calculées pendant la lecture. */
+    private fun vignettes(peut: () -> Boolean) {
+        val aFaire = base.fichiers().tous()
+            .filter { it.etat == EtatsFichier.PRESENT && !dossiers.miniature(it.sha256).isFile }
+            .map { it.sha256 }
+        dossiers.miniatures.mkdirs()
+        for ((i, sha) in aFaire.withIndex()) {
+            if (!peut()) return
+            avancer(EtapeSynchro.MINIATURES, i.toLong(), aFaire.size.toLong())
+            try {
+                client.ouvrir(client.cheminMiniature(sha, 0, LARGEUR_VIGNETTE), 0, null).use { reponse ->
+                    if (reponse.code == 200) {
+                        val partiel = File(dossiers.miniatures, "$sha.jpg.partiel")
+                        partiel.outputStream().use { reponse.body.byteStream().copyTo(it) }
+                        // Une vignette est un cache : on la pose d'un coup (jamais à moitié écrite).
+                        if (!partiel.renameTo(dossiers.miniature(sha))) partiel.delete()
+                    }
+                }
+            } catch (e: IOException) {
+                return // NAS parti : les vignettes attendront la prochaine synchro
+            }
+        }
+    }
+
+    companion object {
+        const val LARGEUR_VIGNETTE = 400
+        const val TEXTE_ABIME = "Fichier abîmé sur le NAS : il sera retéléchargé à la prochaine synchronisation."
+        const val TEXTE_ALTERE = "Ce fichier a changé sur le NAS depuis son import : vérifiez la page État du site."
+        const val TEXTE_INTROUVABLE = "Ce fichier est introuvable sur le NAS : vérifiez qu'il n'est pas à la corbeille du site."
+    }
+}

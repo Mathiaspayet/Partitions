@@ -1,0 +1,952 @@
+/*
+ * Pages de l'import : liste, dépôt, vérification, dossiers du NAS.
+ * Complète web/partitions.css (mêmes variables, mêmes composants) ; rien n'est écrit en dur.
+ *
+ * Plan : 1. communs  2. liste  3. dépôt  4. vérification (flux, œuvre, partie, vignettes, coupures,
+ *        champs, liste d'instruments, barre de validation, agrandissement)  5. dossiers du NAS
+ */
+
+/* 1. Communs ------------------------------------------------------------------------------- */
+
+.titre-section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.titre-section h2 {
+  margin: 0;
+}
+.compte {
+  display: inline-block;
+  min-width: 1.6rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--encre-2);
+  font-family: var(--police-texte);
+  font-size: 0.85rem;
+  font-weight: 650;
+  text-align: center;
+  vertical-align: middle;
+}
+.indicateur.visible {
+  display: inline-block;
+  flex: none;
+}
+progress {
+  width: 100%;
+  max-width: 22rem;
+  height: 0.45rem;
+  margin-top: 0.35rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  accent-color: var(--accent-fond);
+}
+progress::-webkit-progress-bar {
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--accent-fond);
+}
+progress::-moz-progress-bar {
+  border-radius: 999px;
+  background: var(--accent-fond);
+}
+.texte-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--attention);
+}
+code.chemin {
+  word-break: break-all;
+}
+.marge-gauche {
+  margin-left: 0.5rem;
+}
+
+/* 2. Liste des imports ---------------------------------------------------------------------- */
+
+.liste-imports > li {
+  flex-wrap: nowrap;
+}
+.liste-imports .principal {
+  min-width: 0;
+  flex: 1;
+}
+.liste-imports .meta {
+  overflow-wrap: anywhere;
+}
+.liste-imports .actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.vignette-import {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 4.9rem;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 3px;
+  background: var(--page-pdf);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.08);
+}
+.vignette-import img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.vignette-import.icone-seule {
+  height: 3.5rem;
+  border-radius: 50%;
+  border-color: transparent;
+  background: var(--accent-doux);
+  color: var(--accent);
+  box-shadow: none;
+}
+.vignette-import.icone-seule.danger {
+  background: var(--danger-doux);
+  color: var(--danger);
+}
+.vignette-import.icone-seule.succes {
+  background: var(--succes-doux);
+  color: var(--succes);
+}
+@media (max-width: 40rem) {
+  .liste-imports > li {
+    flex-wrap: wrap;
+  }
+  .liste-imports .principal {
+    flex-basis: calc(100% - 5rem);
+  }
+}
+
+/* 3. Dépôt ---------------------------------------------------------------------------------- */
+
+.depot .zone-depot {
+  min-height: 12rem;
+  justify-content: center;
+}
+.carte-case {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  align-items: flex-start;
+}
+.carte-case input {
+  margin-top: 0.15rem;
+}
+.question-groupe .rangee {
+  margin-top: 0.75rem;
+}
+.liste-envois > li {
+  flex-wrap: nowrap;
+}
+.liste-envois .principal {
+  flex: 1;
+  min-width: 0;
+}
+.liste-envois .titre {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.liste-envois .en-erreur .meta {
+  color: var(--danger);
+}
+.liste-envois .envoi-groupe .titre {
+  font-weight: 700;
+}
+.liste-envois .action-envoi {
+  flex: none;
+}
+.fin-envois {
+  margin-top: 1rem;
+}
+@media (max-width: 40rem) {
+  .sur-ordinateur {
+    display: none;
+  }
+  .liste-envois > li {
+    flex-wrap: wrap;
+  }
+  .liste-envois .principal {
+    flex-basis: calc(100% - 7rem);
+  }
+}
+
+/* 4. Vérification --------------------------------------------------------------------------- */
+
+.verification.avec-barre {
+  padding-bottom: 7rem;
+}
+.entete-verification h1 {
+  overflow-wrap: anywhere;
+}
+.chargement {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.attente-analyse {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.flux-verification {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+/* Répertoire */
+.repertoire {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  padding: 0.85rem 1.1rem;
+}
+.puces {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.puce {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 2.5rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--encre);
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+.puce:hover {
+  background: var(--surface-2);
+}
+.puce.cochee {
+  border-color: var(--accent);
+  background: var(--accent-doux);
+  color: var(--accent);
+  font-weight: 600;
+}
+.puce input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+.puce .score {
+  color: var(--discret);
+  font-family: var(--police-chiffres);
+  font-size: 0.8rem;
+}
+
+/* Fiche œuvre */
+.oeuvre {
+  border-left: 4px solid var(--accent-fond);
+  padding: 1.1rem 1.35rem 1.2rem;
+}
+.oeuvre-entete {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+.etiquette-oeuvre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.oeuvre-champs input {
+  height: 2.75rem;
+}
+.oeuvre-champs .large input {
+  font-family: var(--police-titre);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+.rattachement {
+  margin: 0 0 0.5rem;
+}
+.plus-de-details {
+  margin-top: 0.6rem;
+}
+.plus-de-details > summary {
+  display: inline-block;
+  padding: 0.35rem 0;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.plus-de-details[open] > summary {
+  margin-bottom: 0.6rem;
+}
+.candidats {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--ligne);
+}
+.candidats .etiquette {
+  margin: 0;
+  font-size: 0.88rem;
+}
+.recherche-oeuvre {
+  width: 100%;
+  max-width: 30rem;
+}
+.recherche-oeuvre .resultats {
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.recherche-oeuvre .resultats li {
+  padding: 0.3rem 0;
+}
+.rappel-oeuvre {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.2rem 0 -0.2rem;
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* Grille de champs (œuvre et partie) */
+.grille-champs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.9rem;
+}
+.grille-champs .champ {
+  gap: 0.25rem;
+}
+.grille-champs .champ > label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--encre-2);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+.grille-champs .large {
+  grid-column: 1 / -1;
+}
+.grille-champs input,
+.grille-champs select {
+  min-height: 2.6rem;
+  padding-top: 0.4rem;
+  padding-bottom: 0.4rem;
+}
+.oeuvre-champs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Sur un écran large, titre, compositeur et arrangeur tiennent sur une ligne : les parties
+   (le cœur de la vérification) remontent dans l'écran. */
+@media (min-width: 60rem) {
+  .oeuvre-champs {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .oeuvre-champs .large {
+    grid-column: auto;
+  }
+}
+.champ .doute {
+  color: var(--attention);
+  font-weight: 600;
+}
+.champ kbd {
+  margin-left: auto;
+  font-size: 0.7rem;
+  opacity: 0.75;
+}
+input[aria-invalid="true"] {
+  border-color: var(--danger) !important;
+  box-shadow: 0 0 0 3px var(--danger-doux) !important;
+}
+
+/* Fiche partie */
+.segment {
+  position: relative;
+  padding: 0;
+  overflow: visible;
+  transition: box-shadow var(--transition), border-color var(--transition);
+  scroll-margin-top: 1rem;
+  scroll-margin-bottom: 7rem;
+}
+.segment:focus {
+  outline: none;
+}
+.segment.courant {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), var(--ombre-2);
+}
+.segment.a-verifier::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 4px;
+  border-radius: var(--rayon) 0 0 var(--rayon);
+  background: var(--attention);
+}
+.segment-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.85rem;
+  padding: 0.8rem 1.1rem 0.7rem 1.25rem;
+  border-bottom: 1px solid var(--ligne);
+}
+.numero-segment {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--encre-2);
+  font-family: var(--police-chiffres);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+.segment.courant .numero-segment {
+  background: var(--accent-fond);
+  color: var(--sur-accent);
+}
+.titre-segment {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.1rem 0.7rem;
+  min-width: 12rem;
+}
+.titre-segment h3 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.badges-segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.petit-bouton {
+  min-height: 2.25rem;
+  padding: 0 0.75rem;
+  font-size: 0.85rem;
+}
+.segment-corps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  gap: 1.1rem 1.4rem;
+  padding: 1rem 1.1rem 1.1rem 1.25rem;
+}
+.segment.ecarte .segment-corps {
+  grid-template-columns: 1fr;
+  opacity: 0.65;
+}
+.segment.ecarte .titre-segment h3 {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  color: var(--discret);
+}
+.segment-ecarte {
+  margin: 0;
+}
+.segment-visuel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Bande d'en-tête : ce qu'on lit pour reconnaître la partie */
+.bande-entete {
+  display: block;
+  width: 100%;
+  max-width: 40rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-petit);
+  background: var(--page-pdf);
+  cursor: zoom-in;
+}
+.bande-entete img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 3rem;
+}
+.bande-entete:hover {
+  border-color: var(--ligne-forte);
+}
+
+/* Vignettes et coupures */
+.pages-segment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 0.35rem 0;
+}
+.case-vignette {
+  position: relative;
+  display: flex;
+}
+.vignette {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0 0.15rem;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--discret);
+  font: inherit;
+  cursor: zoom-in;
+}
+.vignette .papier {
+  position: relative;
+  display: block;
+  width: 5.25rem;
+  aspect-ratio: 1 / 1.414;
+  overflow: hidden;
+  border: 1px solid var(--ligne);
+  border-radius: 2px;
+  background: var(--page-pdf);
+  box-shadow: 0 1px 2px rgba(60, 45, 20, 0.08), 0 3px 8px rgba(60, 45, 20, 0.06);
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+.vignette img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.vignette .badge {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.2rem;
+  left: 0.2rem;
+  justify-content: center;
+  padding: 0.05rem 0.3rem;
+  font-size: 0.68rem;
+}
+.vignette .numero-page {
+  font-family: var(--police-chiffres);
+  font-size: 0.78rem;
+}
+.vignette:hover .papier,
+.vignette:focus-visible .papier {
+  transform: translateY(-2px);
+  box-shadow: var(--ombre-2);
+}
+.vignette.choisie .numero-page,
+.vignette:focus-visible .numero-page {
+  color: var(--accent);
+  font-weight: 700;
+}
+.ignorer-page {
+  position: absolute;
+  top: -0.1rem;
+  right: -0.1rem;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--encre-2);
+  cursor: pointer;
+  box-shadow: var(--ombre-1);
+}
+.case-vignette:hover .ignorer-page,
+.case-vignette:focus-within .ignorer-page {
+  display: inline-flex;
+}
+.ignorer-page:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+@media (hover: none) {
+  .ignorer-page {
+    display: inline-flex;
+  }
+}
+
+/* Coupure possible entre deux pages : une fente discrète, des ciseaux au survol */
+.coupure {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--rayon-petit);
+  background: none;
+  color: var(--discret);
+  cursor: pointer;
+}
+.coupure::before {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  bottom: 1.6rem;
+  left: 50%;
+  border-left: 2px dotted var(--ligne-forte);
+  transform: translateX(-50%);
+}
+.coupure .ciseaux {
+  position: relative;
+  z-index: 1;
+  padding: 0.1rem 0;
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 0.95rem;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+.coupure:hover,
+.coupure:focus-visible {
+  background: var(--danger-doux);
+  color: var(--danger);
+}
+.coupure:hover::before,
+.coupure:focus-visible::before {
+  border-left: 2px dashed var(--danger);
+}
+.coupure:hover .ciseaux,
+.coupure:focus-visible .ciseaux {
+  opacity: 1;
+  background: var(--danger-doux);
+}
+
+/* Coupure active entre deux parties : « Réunir » */
+.jonction {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  margin: -0.45rem 0;
+}
+.jonction::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 1.5rem;
+  left: 1.5rem;
+  border-top: 2px dashed var(--ligne-forte);
+}
+.bouton-jonction {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2rem;
+  padding: 0.15rem 0.8rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 999px;
+  background: var(--papier);
+  color: var(--encre-2);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.bouton-jonction:hover,
+.bouton-jonction:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-doux);
+  color: var(--accent);
+}
+.bouton-jonction .ciseaux {
+  font-size: 0.95rem;
+}
+
+/* Pages ignorées */
+.pages-ignorees {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.25rem;
+  padding: 0.75rem 1.1rem;
+  border: 1px dashed var(--ligne-forte);
+  border-radius: var(--rayon);
+  background: var(--surface-2);
+}
+/* Les vignettes à gauche, l'explication et les boutons à droite : une seule rangée. */
+.pages-ignorees .pages-segment {
+  order: -1;
+  flex: 0 1 auto;
+}
+.pages-ignorees .ignorees-entete {
+  flex: 1 1 20rem;
+  margin-bottom: 0;
+}
+.pages-ignorees:focus {
+  outline: none;
+}
+.ignorees-entete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.5rem;
+}
+.pages-ignorees .vignette .papier {
+  width: 3.75rem;
+  opacity: 0.7;
+}
+.pages-ignorees .bouton {
+  min-height: 2.4rem;
+  font-size: 0.88rem;
+}
+
+/* Liste d'instruments (combobox) */
+.combo {
+  position: relative;
+}
+.combo-liste {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0.3rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--ligne-forte);
+  border-radius: var(--rayon-petit);
+  background: var(--surface);
+  box-shadow: var(--ombre-2);
+}
+.combo-liste li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.4rem;
+  padding: 0.3rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.combo-liste li.actif,
+.combo-liste li:hover {
+  background: var(--accent-doux);
+  color: var(--accent);
+}
+.combo-liste .famille {
+  color: var(--discret);
+  font-size: 0.78rem;
+}
+.combo-liste .aucun {
+  color: var(--discret);
+  cursor: default;
+}
+
+/* Barre de validation, toujours visible en bas */
+.barre-validation {
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-top: 1px solid var(--ligne);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: 0 -6px 24px rgba(60, 45, 20, 0.1);
+  backdrop-filter: blur(6px);
+}
+.barre-contenu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+.barre-resume {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+}
+.etat-enregistrement {
+  color: var(--discret);
+  font-size: 0.82rem;
+}
+.etat-enregistrement.succes {
+  color: var(--succes);
+}
+.etat-enregistrement.danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+.barre-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.barre-actions .bouton {
+  min-height: 3rem;
+}
+.barre-actions .bouton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.raccourci {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+/* Agrandissement d'une page */
+.dialogue-page {
+  width: min(56rem, calc(100vw - 2rem));
+  max-width: none;
+}
+.page-agrandie {
+  display: flex;
+  justify-content: center;
+  padding: 0.5rem;
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+}
+.page-agrandie img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 16rem);
+  background: var(--page-pdf);
+  box-shadow: var(--ombre-2);
+}
+.dialogue-page .dialogue-actions {
+  justify-content: space-between;
+}
+.raccourcis td:first-child {
+  white-space: nowrap;
+}
+
+/* Petits écrans : une colonne */
+@media (max-width: 60rem) {
+  .segment-corps {
+    grid-template-columns: 1fr;
+  }
+  .bande-entete {
+    max-width: none;
+  }
+}
+@media (max-width: 30rem) {
+  .grille-champs,
+  .oeuvre-champs {
+    grid-template-columns: 1fr;
+  }
+  .barre-actions {
+    width: 100%;
+  }
+  .barre-actions .bouton {
+    flex: 1;
+  }
+  .raccourci {
+    display: none;
+  }
+}
+
+/* 5. Dossiers du NAS ---------------------------------------------------------------------- */
+
+.chemin-nas {
+  margin-bottom: 1rem;
+}
+.aller-dossier {
+  margin-bottom: 1.5rem;
+}
+.aller-dossier label {
+  display: block;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.aller-dossier .en-ligne {
+  display: flex;
+  gap: 0.5rem;
+}
+.aller-dossier input {
+  flex: 1;
+  min-width: 0;
+}
+.aller-dossier p {
+  margin: 0.35rem 0 0;
+}
+.importer-dossier {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.importer-dossier h2 {
+  font-size: 1.3rem;
+  overflow-wrap: anywhere;
+}
+.liste-dossiers > li,
+.liste-fichiers > li {
+  flex-wrap: nowrap;
+}
+.liste-dossiers .principal,
+.liste-fichiers .principal {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.icone-dossier {
+  display: inline-flex;
+  color: var(--accent);
+}
+.liste-dossiers > li.non-importable .icone-dossier,
+.liste-dossiers > li.non-importable .titre {
+  color: var(--discret);
+}
