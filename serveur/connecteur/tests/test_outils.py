@@ -495,6 +495,15 @@ class ImportsTests(BibliothequeDEssai, TestCase):
         self.assertNotIn(str(self.dossier_temporaire), json.dumps(detail, ensure_ascii=False))
 
 
+    def test_voir_import_page_a_deux_parties(self):
+        analyse = analyse_douteuse()
+        analyse["pages"][0]["seconde_partie"] = {"nom": "Saxophone baryton", "texte": "Eb Baritone Sax",
+                                                 "titre": "Marche des Volontaires"}
+        detail = self.outil("voir_import", uuid=str(self.import_a_verifier(analyse=analyse).uuid))
+        self.assertIn("Eb Baritone Sax", detail["lecture_des_pages"][0]["seconde_partie"])
+        self.assertNotIn("seconde_partie", detail["lecture_des_pages"][1])
+
+
 class VoirEntetesTests(BibliothequeDEssai, TestCase):
     def test_debuts_et_pages_douteuses(self):
         imp = self.import_a_verifier(analyse=analyse_douteuse())

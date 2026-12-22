@@ -1048,6 +1048,7 @@ def _lecture_page(page):
         ),
         "titre": page.get("titre"),
         "compositeur": page.get("compositeur"),
+        "parolier": page.get("parolier"),
         "arrangeur": page.get("arrangeur"),
         "numero_imprime": page.get("numero_page"),
         "rotation": page.get("rotation") or 0,
@@ -1057,6 +1058,13 @@ def _lecture_page(page):
     }
     if page.get("page_double"):
         lecture["page_double"] = "page double : à couper ?"
+    seconde = page.get("seconde_partie")
+    if seconde:
+        lecture["seconde_partie"] = (
+            f"un second en-tête plus bas sur la page : « {seconde.get('texte')} » ({seconde.get('nom')}), "
+            f"titre « {seconde.get('titre')} ». Une page n'est qu'à une partie : regarder avec voir_page "
+            "et demander à la personne laquelle garder"
+        )
     return {cle: valeur for cle, valeur in lecture.items() if valeur not in (None, "")}
 
 

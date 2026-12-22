@@ -237,6 +237,13 @@ class DepotWebTests(VuesDEssai, TestCase):
 
 
 class VerificationTests(VuesDEssai, TestCase):
+    def test_page_qui_porte_deux_parties(self):
+        imp = self.import_a_verifier(nom="Marche.pdf")
+        imp.analyse["pages"][0]["seconde_partie"] = {"nom": "Saxophone baryton", "texte": "Sax baryton", "titre": "Marche"}
+        imp.save(update_fields=["analyse"])
+        donnees = self.client.get(reverse("importation:verifier", args=[imp.uuid])).context["donnees"]
+        self.assertEqual([page["deux_parties"] for page in donnees["pages"]], [True, False])
+
     def test_page_de_verification_et_ses_donnees(self):
         premier = self.import_a_verifier(nom="Marche.pdf")
         second = self.import_a_verifier(pdf_partie(1, graine=5), nom="Valse.pdf")

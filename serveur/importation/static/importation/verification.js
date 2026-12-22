@@ -485,6 +485,7 @@
     const badges = [];
     if (infos.rotation) badges.push(el("span", { classe: "badge", texte: "Tournée " + infos.rotation + "°" }));
     if (infos.double) badges.push(el("span", { classe: "badge attention", texte: "Page double ?" }));
+    if (infos.deux_parties) badges.push(el("span", { classe: "badge attention", texte: "Deux parties ?" }));
     const bouton = el(
       "button",
       {

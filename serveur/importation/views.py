@@ -374,6 +374,7 @@ def _pages_pour_verification(imp):
                 "type": page.get("type") or "",
                 "rotation": services.rotation_page(imp, index),
                 "double": bool(page.get("page_double")),
+                "deux_parties": bool(page.get("seconde_partie")),
                 "sans_portee": bool(page) and not page.get("portees"),
                 "entete": " ".join(str(page.get("entete") or "").split())[:300],
                 "titre": page.get("titre") or "",
