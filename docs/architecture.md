@@ -2710,6 +2710,25 @@ des contrats font foi pour les cas limites résumés ici).
   consommé que si T3 est activé ; `KEYCODE_PAGE_UP/PAGE_DOWN` (boutons de certaines liseuses) s'apprend
   comme une pédale. Indicateur discret « pédale déconnectée » (rouge) dès que la pédale apprise n'est plus
   connectée.
+- **Aucun appui avalé avant l'activité.** Android distingue le « mode tactile » (le dernier geste était un
+  doigt) du mode clavier. Pour une touche de navigation (flèches, centre, Tab, Espace, Entrée, Page
+  suivante ou précédente, Début, Fin : ce qu'envoient les pédales), `ViewRootImpl` quitte le mode tactile
+  AVANT de livrer l'appui à la fenêtre ; si aucune vue n'a le focus, il le propose et, dès qu'une vue le
+  prend, il CONSOMME l'appui. Or, depuis Android 9, aucune vue n'a le focus en mode tactile tant qu'aucun
+  champ ne l'a pris : sans précaution, le premier appui de pédale après chaque toucher de l'écran est perdu
+  (seul le relâchement arrive). Règle : la vue racine de l'activité (`RacineFenetre`) refuse le focus
+  proposé à la sortie du mode tactile, et à ce moment-là seulement ; l'appui arrive donc à
+  `dispatchKeyEvent`. Si la pédale ne le prend pas, Android repropose le focus après coup pour Tab et les
+  flèches, et il est accepté : la navigation au clavier physique est inchangée.
+  Aucune vue ne garde un focus factice : un conteneur focalisable qui garderait le focus marcherait pour la
+  pédale, mais bloquerait les flèches d'un clavier physique (la vue Compose a la même taille que lui, Android
+  ne la voit donc pas comme « la suivante ») et serait à reprendre à chaque champ fermé. Ne jamais donner le
+  focus à la vue Compose pour contourner le problème : elle le passerait au premier champ de texte, qui
+  ouvrirait le clavier. L'interface se pose donc avec `setContentView(RacineFenetre)`, pas `setContent { }`.
+  Limite : une touche va à la fenêtre d'Android qui a le focus. Le lecteur n'ouvre aucune autre fenêtre
+  (barre, panneaux et formulaires sont dans celle de l'activité), mais une fenêtre du système (volet des
+  notifications, confirmation d'épinglage) ou l'autre appli d'un écran divisé, touchée en dernier, reçoit
+  les appuis à la place du lecteur : toucher la partition les lui rend.
 - **Zones tactiles** (T1) ; réglage « en scène, pédale seulement » qui désactive les zones de tourne-page,
   sauf tant que l'indicateur « pédale déconnectée » est allumé (le toucher prend alors le relais). La source
   des périphériques (`SourcePeripheriques`, vraie par défaut) peut être posée pour tout un écran par
@@ -2739,6 +2758,9 @@ des contrats font foi pour les cas limites résumés ici).
   minuté en défilement. Cas dans `contrats/minutage.json`.
 
 **Mise en œuvre dans l'appli** (paquet `tournepage/`) :
+- `RacineFenetre` : la vue racine de l'activité, qui laisse passer le premier appui après un toucher (règle
+  ci-dessus). Testée à travers le vrai `ViewRootImpl` (`PremierAppuiPedaleTest`) : un test qui appelle
+  `dispatchKeyEvent`, ou qui injecte par `UiAutomation` sous Robolectric, saute cette étape d'Android.
 - `RecepteurPedale` (`conteneur.recepteurTouches`) applique `TouchesPedale` du noyau avec les réglages
   à jour (`reglagesActuels`) et émet sur le bus (source `PEDALE`). Une touche apprise n'est consommée
   **que si un lecteur écoute le bus** (`bus.ecoute`) : hors lecture, les flèches et les boutons de page
@@ -3057,9 +3079,10 @@ des contrats font foi pour les cas limites résumés ici).
   par le moteur seul (`RenduPdfReelTest`) et par le chemin complet du lecteur (`RenduLecteurReelTest`),
   avec le même critère (`ComparaisonRendu`, utilitaire commun des `androidTest`),
   `reperes.pdf`, `MigrationTestHelper`, accès `http` à `10.0.2.2` autorisé par la configuration réseau,
-  `dispatchKeyEvent` de la pédale (touche injectée seulement quand la fenêtre a le focus : Android jette
-  une touche arrivée avant ; en cas d'échec, le message donne focus, apprentissage, bus, réglages lus et
-  touches vues par la fenêtre). L'image embarque l'APK : le job « image » attend donc aussi cette
+  la pédale à travers le système (`PedaleReelleTest` : un appui, puis « toucher l'écran, appuyer », deux
+  fois ; §12.7). La touche est injectée seulement quand la fenêtre a le focus (Android jette une touche
+  arrivée avant) ; en cas d'échec, le message donne le mode tactile, la vue qui a le focus, le focus de la
+  fenêtre et les touches vues par la fenêtre. L'image embarque l'APK : le job « image » attend donc aussi cette
   tâche (`needs`), et sur `main` ne publie que si elle a réussi (ou a été sautée faute d'appli) ; sur
   les autres branches, l'image est quand même construite et essayée dès que serveur, interface et appli
   sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par

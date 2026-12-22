@@ -591,8 +591,9 @@ suffit pour les points 13 à 15).
 **La pédale et le stylet**
 
 6. **Pédale Bluetooth** : associez-la dans les réglages Bluetooth d'Android, puis dans l'appli
-   **Réglages**, **Tourne-page** (aide de l'appli : « Utiliser une pédale tourne-page »). Chaque appui tourne exactement une page (jamais deux) ; après
-   10 minutes sans s'en servir, le premier appui marche encore. Éteignez puis rallumez la pédale :
+   **Réglages**, **Tourne-page** (aide de l'appli : « Utiliser une pédale tourne-page »). Chaque appui
+   tourne exactement une page (jamais deux) ; le premier appui marche aussi juste après avoir touché
+   l'écran, et après 10 minutes sans s'en servir. Éteignez puis rallumez la pédale :
    elle se reconnecte seule et l'indicateur « Pédale déconnectée » disparaît.
 7. **Boutons de page de la liseuse** (s'il y en a) : ils s'apprennent comme une pédale et tournent les
    pages.
