@@ -2274,7 +2274,12 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
 - Cache LRU borné en octets à 6 × largeur × hauteur de l'écran × 4, bitmaps réutilisés, vidé sur
   `onTrimMemory(TRIM_MEMORY_RUNNING_LOW)`.
 - Tourner une page : l'ancienne page reste affichée jusqu'à ce que le bitmap suivant soit prêt, sans
-  état intermédiaire (un seul rafraîchissement e-ink).
+  état intermédiaire (un seul rafraîchissement e-ink). Les annotations de la nouvelle page sont prêtes
+  elles aussi : la session ne publie un écran qu'une fois les annotations de ses parties lues
+  (`RappelsLecture.annotationsLues` / `lireAnnotations`, attente bornée à 1 s pour qu'une base lente ne
+  bloque jamais la page). Les calques d'une partie partagent une seule lecture (compte de la tablette et
+  annotations ensemble, `ServiceAnnotations.lecture(partie)`), gardée 5 s après le dernier calque puis
+  oubliée : le calque d'une page nouvelle dessine ses annotations dès sa première image.
 - `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.
 - Thèmes par `ColorMatrix` ; contraste élevé = seuil global par page : histogramme de luminance sur une
   copie de 256 px de large, seuil `t` par la méthode d'Otsu, gardé en cache par (sha256, page), appliqué
@@ -2506,7 +2511,8 @@ des contrats font foi pour les cas limites résumés ici).
   les profils, un écran qui attend la base n'affiche jamais un message faux (« Aucune setlist prévue »,
   « tablette pas encore reliée ») : il attend la première réponse. La barre d'annotations, par exemple,
   lit ensemble le compte de la tablette et l'autre compte de la maison et ne s'affiche qu'ensuite,
-  complète (outils et bouton « Annotations de … » dans la même image).
+  complète (outils et bouton « Annotations de … » dans la même image). De même, une page tournée arrive avec ses
+  annotations dans la même image, jamais la page nue puis ses annotations (§12.5).
 - Interface `Rafraichisseur` : sur Onyx, `EpdController.invalidate(vue, UpdateMode.GC)` toutes les N pages
   (réglage « Nettoyage complet toutes les N pages », 5 par défaut, 0 = jamais) et après la fermeture d'un
   menu par-dessus la page ; e-ink générique : une image entièrement noire puis une entièrement blanche,

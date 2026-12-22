@@ -139,6 +139,13 @@ class RappelsLecture(
     /** La coupure de la demi-page a été déplacée au doigt (Partie.pages, §5.3). */
     val coupure: (partie: String, page: Int, valeur: Double) -> Unit = { _, _, _ -> },
     val journal: (niveau: String, message: String) -> Unit = { _, _ -> },
+    /**
+     * Les annotations de cette partie sont-elles déjà lues ? Un écran n'est publié qu'avec elles (comme
+     * avec ses images) : la page et ses annotations arrivent dans la même image (§12.9).
+     */
+    val annotationsLues: (partie: String) -> Boolean = { true },
+    /** Attend que les annotations de cette partie soient lues (borné : une base lente ne bloque pas la page). */
+    val lireAnnotations: suspend (partie: String) -> Unit = {},
 )
 
 /**
@@ -146,8 +153,9 @@ class RappelsLecture(
  *
  * Toutes les règles de navigation viennent du noyau (`Navigation`, `FluxSetlist`,
  * `PreparationSetlist`, `Geometrie`) : la session leur donne les pages et la taille de l'écran, puis
- * prépare les images. Un nouvel écran n'est publié dans [affichage] que lorsque toutes ses images sont
- * prêtes : l'ancienne page reste affichée jusque-là (un seul rafraîchissement e-ink). Les écrans
+ * prépare les images. Un nouvel écran n'est publié dans [affichage] que lorsque toutes ses images (et
+ * les annotations de ses pages, voir [RappelsLecture.annotationsLues]) sont prêtes : l'ancienne page
+ * reste affichée jusque-là (un seul rafraîchissement e-ink). Les écrans
  * suivant et précédent sont rendus à l'avance : tourner la page est alors immédiat.
  *
  * Les méthodes sont appelées sur le fil principal (l'écran) ; [portee] y lance les attentes.
@@ -572,8 +580,11 @@ class SessionLecture(
 
         val visibles = cible.tuiles.map { attentes.getValue(it) }
         val seuilsManquants = seuilsAPreparer(cible)
+        val annotationsManquantes = cible.pages.map { it.first.partie }.distinct().filterNot(rappels.annotationsLues)
         preparation?.cancel()
-        if (seuilsManquants.isEmpty() && visibles.all { it.isCompleted && it.getCompletionExceptionOrNull() == null }) {
+        if (seuilsManquants.isEmpty() && annotationsManquantes.isEmpty() &&
+            visibles.all { it.isCompleted && it.getCompletionExceptionOrNull() == null }
+        ) {
             publier(cible, attentes, numero)
             return
         }
@@ -581,6 +592,7 @@ class SessionLecture(
             try {
                 for (d in visibles) d.await()
                 for ((f, page) in seuilsManquants) rendu.seuil(f, page)
+                for (partie in annotationsManquantes) rappels.lireAnnotations(partie)
                 if (numero == numeroCible) {
                     relances = 0
                     publier(cible, attentes, numero)
