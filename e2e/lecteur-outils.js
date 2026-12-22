@@ -137,7 +137,11 @@ async function boiteAnnotation(page, uuid) {
       const annotation = info.annotations.get(identifiant);
       if (!annotation || annotation.page !== morceau.page) continue;
       const rotation = (info.pages[morceau.page] || {}).rotation || 0;
-      return boiteEcran(annotation, morceau, rotation, info.tailles[morceau.page]);
+      // boiteEcran compte depuis le coin de la scène ; la scène commence sous la palette quand elle
+      // est ouverte en haut (K3) : on ajoute son décalage pour avoir des coordonnées de la fenêtre.
+      const [x0, y0, x1, y1] = boiteEcran(annotation, morceau, rotation, info.tailles[morceau.page]);
+      const scene = document.querySelector("#scene").getBoundingClientRect();
+      return [x0 + scene.left, y0 + scene.top, x1 + scene.left, y1 + scene.top];
     }
     return null;
   }, uuid);

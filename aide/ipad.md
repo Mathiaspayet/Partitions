@@ -10,7 +10,7 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 
 Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
 (clavier). Il affiche vos annotations et, plus pâles, celles de l'autre compte (case **Annotations de
-l'autre compte** du menu), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
+l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
 que les vôtres.
 
 Dans le menu :
@@ -30,8 +30,9 @@ navigateur et partent dès son retour : un bandeau en affiche le nombre. Gardez 
 jusqu'à ce qu'il disparaisse.
 
 Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
-l'écran pendant que vous écrivez est ignorée. En portrait, la palette des outils se met en bas ; la
-flèche de la palette la déplace en haut ou en bas.
+l'écran pendant que vous écrivez est ignorée. La palette des outils se met en haut en paysage et en
+bas en portrait ; la partition se range à côté d'elle, sans jamais passer dessous. La flèche de la
+palette la déplace en haut ou en bas, et l'iPad s'en souvient.
 
 Si le NAS ne répond plus pendant que vous annotez, vos modifications attendent dans le navigateur.
 **Fermer** vous prévient s'il en reste ; elles partiront toutes seules dès que vous rouvrirez une page

@@ -1620,6 +1620,12 @@ function positionPalette() {
   return window.matchMedia && window.matchMedia("(orientation: portrait)").matches ? "bas" : "haut";
 }
 
+/**
+ * Place la palette (haut ou bas) et lui réserve sa bande d'écran : tant qu'elle est ouverte, la scène
+ * s'arrête à son bord et les pages se rangent dans le reste. La palette ne cache donc jamais la
+ * musique, en portrait comme en paysage, quel que soit le mode (K3). Renvoie vrai si la place des
+ * pages a changé (à redessiner).
+ */
 function majPalette() {
   const palette = $("palette");
   const position = positionPalette();
@@ -1628,15 +1634,31 @@ function majPalette() {
   const libelle = position === "haut" ? "Mettre la palette en bas de l'écran" : "Mettre la palette en haut de l'écran";
   bouton.title = libelle;
   bouton.setAttribute("aria-label", libelle);
+  let [reserveHaut, reserveBas] = [0, 0];
+  if (!palette.hidden) {
+    const boite = palette.getBoundingClientRect();
+    if (position === "haut") reserveHaut = Math.ceil(boite.bottom) + 6;
+    else reserveBas = Math.ceil(window.innerHeight - boite.top) + 6;
+  }
+  const corps = document.body.style;
+  const avant = `${corps.getPropertyValue("--reserve-palette-haut")}/${corps.getPropertyValue("--reserve-palette-bas")}`;
+  corps.setProperty("--reserve-palette-haut", `${reserveHaut}px`);
+  corps.setProperty("--reserve-palette-bas", `${reserveBas}px`);
   // En bas, la palette remonte le bandeau d'état, « Ensuite » et « Retour » au-dessus d'elle.
-  const hauteur = !palette.hidden && position === "bas" ? palette.offsetHeight + 8 : 0;
-  document.body.style.setProperty("--hauteur-palette-bas", `${hauteur}px`);
+  corps.setProperty("--hauteur-palette-bas", `${!palette.hidden && position === "bas" ? palette.offsetHeight + 8 : 0}px`);
+  return avant !== `${reserveHaut}px/${reserveBas}px`;
+}
+
+/** La taille de la scène a changé (fenêtre tournée, palette ouverte ou déplacée) : on refait la mise en page. */
+function adapterALaScene() {
+  if (mesurerEcran()) reconstruire();
+  afficher();
 }
 
 function deplacerPalette() {
   prefs.palette = positionPalette() === "haut" ? "bas" : "haut";
   enregistrerPreferences();
-  majPalette();
+  if (majPalette()) adapterALaScene();
 }
 
 function choisirOutil(outil) {
@@ -1648,7 +1670,7 @@ function choisirOutil(outil) {
   fermerSaisieTexte();
   document.body.dataset.outil = outil || "";
   $("palette").hidden = !outil;
-  majPalette();
+  if (majPalette()) adapterALaScene();
   if (outil) basculerBarre(false);
   majOutils();
   majCoupure();
@@ -1916,8 +1938,7 @@ async function demarrer() {
     clearTimeout(minuterieTaille);
     minuterieTaille = setTimeout(() => {
       majPalette(); // portrait ↔ paysage
-      if (mesurerEcran()) reconstruire();
-      else afficher();
+      adapterALaScene();
     }, 120);
   });
   window.addEventListener("online", () => {

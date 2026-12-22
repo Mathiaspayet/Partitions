@@ -2,7 +2,7 @@
 // zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture,
 // palette d'annotation en portrait.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, capture, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
 
 const IPAD = devices["iPad Pro 11 landscape"];
 
@@ -286,4 +286,58 @@ test("en https (contexte sécurisé) : pas de conseil sur la veille dans le menu
   await page.touchscreen.tap(IPAD.viewport.width / 2, 20);
   await expect(page.locator("#barre")).toBeVisible();
   await expect(page.locator("#conseil-veille")).toBeHidden();
+});
+
+/** Les rectangles de la palette et des pages affichées se recouvrent-ils ? (pixels CSS) */
+async function paletteSurLaMusique(page) {
+  return page.evaluate(() => {
+    const p = document.querySelector("#palette").getBoundingClientRect();
+    return Array.from(document.querySelectorAll(".cadre-page"))
+      .map((cadre) => cadre.getBoundingClientRect())
+      .filter((c) => c.width > 0 && c.height > 0)
+      .some((c) => p.left < c.right && c.left < p.right && p.top < c.bottom && c.top < p.bottom);
+  });
+}
+
+test("iPad en paysage (1024 × 768) : la palette ne cache jamais la musique, où qu'elle soit (K3)", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await ouvrirPartie(page);
+  const avant = await rendu(page);
+  await ouvrirPalette(page);
+  await attendreRendu(page, avant); // la page se range sous la palette
+  await expect(page.locator("#palette")).toHaveAttribute("data-position", "haut");
+  await capture(page, testInfo, "ipad-paysage-palette");
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  // Le haut de la première portée reçoit le stylet (la palette n'est pas dessus).
+  const cadre = await page.locator(".cadre-page").first().boundingBox();
+  const haut = Math.round(cadre.y + cadre.height * 0.15);
+  expect(await page.evaluate((y) => Boolean(document.elementFromPoint(512, y).closest("#palette")), haut)).toBe(false);
+  const creees = await annotationsCreees(page, () => pointeurs(page, [...ligne(41, "pen", [420, 600], haut, 0.6), ["pointerup", 41, "pen", [600, haut], 0]]));
+  expect(creees).toHaveLength(1);
+  expect(creees[0].donnees.donnees.points[0][1]).toBeLessThan(0.2);
+
+  // Déplacée en bas : toujours rien de caché ; le choix est retenu au retour dans le lecteur.
+  let precedent = await rendu(page);
+  await page.click("#bouton-palette");
+  await attendreRendu(page, precedent);
+  await expect(page.locator("#palette")).toHaveAttribute("data-position", "bas");
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  await capture(page, testInfo, "ipad-paysage-palette-bas");
+
+  // Deux pages côte à côte (toute la largeur) : la palette ne les couvre pas non plus.
+  await page.click("#bouton-terminer");
+  await choisirDansMenu(page, "#choix-mode", "deux_pages:2");
+  precedent = await rendu(page);
+  await ouvrirPalette(page);
+  await attendreRendu(page, precedent);
+  expect(await paletteSurLaMusique(page)).toBe(false);
+  await capture(page, testInfo, "ipad-paysage-palette-deux-pages");
+
+  // Palette fermée : la page reprend toute la hauteur.
+  precedent = await rendu(page);
+  await page.click("#bouton-terminer");
+  await attendreRendu(page, precedent);
+  const pleine = await page.locator(".cadre-page").first().boundingBox();
+  expect(pleine.y + pleine.height).toBeGreaterThan(700);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("bas");
 });

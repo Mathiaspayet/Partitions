@@ -55,10 +55,11 @@ body.lecteur {
   stroke-linejoin: round;
 }
 
-/* La scène : la partition, les annotations, le trait en cours. */
+/* La scène : la partition, les annotations, le trait en cours. Palette ouverte, la scène lui laisse
+   sa bande (en haut ou en bas) : la palette ne cache jamais la musique (K3, §8.4). */
 .scene {
   position: fixed;
-  inset: 0;
+  inset: var(--reserve-palette-haut, 0px) 0 var(--reserve-palette-bas, 0px) 0;
   overflow: hidden;
   background: #ffffff;
   touch-action: none;

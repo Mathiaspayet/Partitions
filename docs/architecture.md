@@ -1697,10 +1697,14 @@ Précisions (module lecteur) :
   stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
   l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
   qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
-  sortie). **Palette** : en haut en paysage, en bas en portrait (le haut de la page, titre et premières
-  portées, reste libre) ; le bouton « Mettre la palette en haut / en bas » la déplace, choix retenu
-  (préférence `palette`) ; en bas, le bandeau d'état, « Ensuite » et « Retour » remontent au-dessus
-  d'elle. Les traits sont simplifiés (Douglas-Peucker,
+  sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
+  bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
+  qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
+  `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
+  l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;
+  elles reprennent toute la hauteur quand on la ferme (K3 : en paysage 1024 × 768, la palette sur
+  deux rangées cachait le titre et la première portée). En bas, le bandeau d'état, « Ensuite » et
+  « Retour » remontent au-dessus d'elle. Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
   « Annotations de l'autre compte »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
