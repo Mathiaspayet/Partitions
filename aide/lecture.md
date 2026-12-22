@@ -36,6 +36,12 @@ Changer de partie dans une setlist ne vaut que pour cette séance. Pour que l'ap
 une autre partie de cette œuvre, ouvrez l'œuvre dans la bibliothèque et touchez
 **Toujours celle-ci** à côté de la partie voulue.
 
+## Sur un téléphone
+
+Tout marche pareil, sur un petit écran. Téléphone droit, la page entière tient dans la largeur.
+Téléphone couché, la musique prend toute la largeur et avance d'un écran à la fois, quel que soit
+le mode de page choisi ; votre choix revient quand vous redressez le téléphone.
+
 ## Le menu Page : rotation, rognage, ordre de lecture
 
 Touchez le milieu de la page, puis **Page** :
