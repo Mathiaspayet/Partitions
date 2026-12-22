@@ -410,29 +410,38 @@ Détails : [Préparer une setlist](../aide/setlists.md).
 
 ### 5.1 Installer l'appli
 
-À faire une seule fois par tablette, à la maison, en Wi-Fi. Les mises à jour arrivent ensuite toutes
-seules.
+À faire une fois par tablette ou téléphone. Quand l'appareil est relié au NAS (5.2), les mises à jour
+arrivent toutes seules. Si l'appli est déjà installée mais que l'appareil n'est pas encore relié,
+installez d'abord la dernière version par-dessus l'ancienne, de la même façon.
 
-1. Sur la tablette, ouvrez Chrome à l'adresse `http://<IP du NAS>:8050/tablettes/installer/`.
-   L'adresse exacte est affichée sur la page **Tablettes** du site (bouton **Installer l'appli**).
-   À la maison, cette page s'ouvre sans se connecter.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**, et scannez le QR code
+   avec l'appareil photo de la tablette ou du téléphone. Il marche à la maison comme ailleurs, sans se
+   connecter au site, pendant 30 minutes (rechargez la page pour en avoir un nouveau).
+   Sans appareil photo : ouvrez Chrome à l'adresse écrite sous le QR code. À la maison, c'est
+   `http://<IP du NAS>:8050/tablettes/installer/`, et la page s'ouvre sans se connecter.
 2. Touchez **Télécharger l'appli**, puis ouvrez le fichier téléchargé.
 3. Android demande l'autorisation d'installer une appli venue du navigateur : acceptez (selon la
    marque, **Paramètres**, puis **Autoriser cette source**), revenez, puis touchez **Installer**.
 
 ### 5.2 Relier la tablette au NAS (appairage)
 
-Relier la tablette, c'est la présenter au NAS une fois pour toutes. **Cela ne marche qu'à la maison,
-la tablette sur le Wi-Fi de la maison** : le NAS refuse de relier une tablette depuis un autre réseau
-(salle de répétition, 4G), pour que personne ne puisse intercepter le code.
+Relier la tablette, c'est la présenter au NAS une fois pour toutes. Cela marche à la maison comme
+ailleurs (autre Wi-Fi, 4G), si l'accès depuis l'extérieur est en place
+([`installation-nas.md`](installation-nas.md), étape 7) ; sinon, seulement sur le Wi-Fi de la maison. Un
+téléphone Android se relie de la même façon.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette**, puis sur
-   **Afficher un code**. La page montre l'**Adresse du NAS**, un **Code** de 8 caractères (valable
-   10 minutes) et un QR code.
+1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
+   sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. L'écran « Bienvenue dans Partitions » s'affiche : touchez
    **Commencer**.
-3. À l'étape **Relier la tablette au NAS**, tapez l'adresse et le code, puis touchez **Relier la
-   tablette**. Si la tablette a un appareil photo, **Scanner le QR code** va plus vite.
+3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
+   de liseuses), tapez l'adresse et le code affichés à côté du QR code, puis touchez **Relier la
+   tablette**. Prenez les deux dans le même cadre, car ils vont ensemble :
+   - **Ailleurs qu'à la maison** : l'adresse en `https://` et le code long (16 caractères) ;
+   - **À la maison** : l'adresse locale et le code court (8 caractères).
+
+   Le code court ne marche que sur le réseau de la maison, et le code long seulement en `https://` :
+   ainsi, personne ne peut intercepter un code sur un Wi-Fi inconnu.
 4. Répondez aux étapes suivantes. Chacune se change plus tard dans les **Réglages** de l'appli, et
    **Plus tard** permet de passer :
    - « Est-ce une liseuse ? » : **Oui, c'est une liseuse** ou **Non, c'est une tablette classique** ;
@@ -446,7 +455,10 @@ la tablette sur le Wi-Fi de la maison** : le NAS refuse de relier une tablette d
    - « Vous avez une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
 5. Touchez **Lancer la première synchronisation**. La première copie prend quelques minutes :
    laissez l'appli ouverte, la tablette branchée si possible. À « C'est prêt », touchez **Ouvrir la
-   bibliothèque**.
+   bibliothèque**. En 4G, les partitions attendent le Wi-Fi, ou **Télécharger maintenant** (5.3).
+
+Si l'appli répond qu'une tablette se relie « seulement depuis la maison », ou n'accepte qu'un code de
+8 caractères, c'est une ancienne version : installez la dernière (5.1), puis affichez un nouveau code.
 
 ![L'étape « Relier la tablette au NAS » de l'appli : on y tape l'adresse et le code affichés par le site](images/guide/tablette-relier.png)
 
@@ -476,6 +488,13 @@ Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les part
 
 S'y ajoutent toujours les partitions reçues sur la tablette et celles ouvertes ces 30 derniers jours.
 Les fiches, les setlists et les annotations arrivent toujours toutes.
+
+**En données mobiles (4G, 5G) ou en partage de connexion**, l'appli ne consomme pas votre forfait sans
+vous le demander : les fiches, les setlists et vos annotations se synchronisent, mais les partitions
+attendent le Wi-Fi. La bibliothèque l'indique, par exemple « Données mobiles : 12 partitions (45 Mo)
+attendent le Wi-Fi. » Elles se téléchargent toutes seules à la synchronisation suivante en Wi-Fi. S'il
+vous les faut avant : touchez **Voir**, puis **Télécharger maintenant** ; ou, pour une seule setlist,
+ouvrez-la et touchez **Tout télécharger maintenant**.
 
 Deux règles de prudence : une partition n'est **jamais retirée juste après une synchronisation** (elle
 reste encore 7 jours) et **jamais** si elle sert dans une setlist à venir. Et si le NAS a tout à coup
@@ -519,6 +538,10 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 - **Annoter** (5.6) et **Scène** (5.9).
 
 ![La barre du lecteur dans une setlist de concert du jour, avec la proposition de passer en mode scène](images/guide/tablette-barre-lecteur.png)
+
+**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit.
+Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
+page choisi ; votre choix revient quand vous redressez le téléphone.
 
 **Le menu Page** règle la page affichée, pour vous deux et sur tous vos appareils, sans jamais toucher
 au PDF :
@@ -686,7 +709,7 @@ Détails : [Sur une liseuse](../aide/liseuse.md).
 ### 5.12 Mettre à jour l'appli
 
 Le NAS reçoit tout seul les nouvelles versions, et la tablette les télécharge pendant la
-synchronisation. Vous n'avez rien à chercher.
+synchronisation (en Wi-Fi seulement, sauf si vous le demandez). Vous n'avez rien à chercher.
 
 1. Un bandeau « Mise à jour disponible » apparaît dans la bibliothèque (jamais pendant la lecture ni
    en scène). Touchez **Voir** quand vous avez un moment, à la maison.

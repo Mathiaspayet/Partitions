@@ -47,8 +47,9 @@ elle la bonne.
 
 ## La tablette ne se synchronise plus
 
-1. Vérifiez qu'elle est en Wi-Fi et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir,
-   c'est normal).
+1. Vérifiez qu'elle a du réseau (le Wi-Fi de la maison ; ailleurs, un Wi-Fi ou la 4G, si le NAS a une
+   adresse en `https://`) et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir, c'est normal).
+   En 4G, il est normal que les partitions attendent le Wi-Fi : la bibliothèque dit combien.
 2. Sur l'ordinateur, ouvrez **Tablettes** : regardez la date de la dernière synchronisation réussie.
 3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
    [Mettre à jour l'appli](mise-a-jour.md).

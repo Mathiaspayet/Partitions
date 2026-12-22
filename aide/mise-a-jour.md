@@ -1,7 +1,7 @@
 # Mettre à jour l'appli
 
 Le NAS reçoit tout seul les nouvelles versions de Partitions, appli Android comprise. La tablette les
-récupère pendant la synchronisation : vous n'avez rien à télécharger vous-même.
+récupère pendant la synchronisation, en Wi-Fi : vous n'avez rien à télécharger vous-même.
 
 ## Installer une mise à jour
 

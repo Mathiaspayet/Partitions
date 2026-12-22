@@ -29,14 +29,20 @@
   {
    "code": "code_expire",
    "statut_http": 422,
-   "message": "Ce code a expiré.",
+   "message": "Ce code ne marche plus : il a déjà servi, ou il a plus de 10 minutes.",
    "action": "Affichez un nouveau code sur la page Tablettes du site."
   },
   {
    "code": "appairage_hors_maison",
    "statut_http": 403,
-   "message": "Une tablette se relie au NAS seulement depuis la maison.",
-   "action": "Mettez la tablette sur le Wi-Fi de la maison, puis tapez l'adresse locale du NAS (192.168…) affichée sur la page Tablettes."
+   "message": "Ce code court ne marche qu'avec l'adresse locale du NAS, à la maison.",
+   "action": "À la maison, tapez l'adresse locale (192.168…) avec ce code ; ailleurs, l'adresse en https:// avec le code long (16 caractères). Tout est affiché sur la page Tablettes du site."
+  },
+  {
+   "code": "appairage_sans_https",
+   "statut_http": 403,
+   "message": "Ce code long ne marche qu'avec l'adresse du NAS en https://.",
+   "action": "Tapez l'adresse en https:// affichée avec ce code sur la page Tablettes du site ; à la maison, vous pouvez aussi taper l'adresse locale et le code court."
   },
   {
    "code": "trop_d_essais",

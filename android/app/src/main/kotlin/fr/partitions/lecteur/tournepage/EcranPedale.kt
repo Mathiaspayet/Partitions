@@ -50,6 +50,7 @@ import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.tournepage.ActionPedale
 import kotlinx.coroutines.launch
@@ -181,12 +182,8 @@ fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = nul
                 val codes = pedale.affectations.filterValues { it == action }.keys.sorted()
                 val attendue = apprentissage?.takeIf { it.apprise == null && it.action == action } != null
                 HorizontalDivider(thickness = LocalNuancier.current.bordure, color = LocalNuancier.current.ligne)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("action:${action.name}"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
+                val touche: @Composable (Modifier) -> Unit = { m ->
+                    Column(m) {
                         Text(action.libelle, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (attendue) {
@@ -200,6 +197,8 @@ fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = nul
                             color = if (attendue) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+                val boutons: @Composable () -> Unit = {
                     if (attendue) {
                         BoutonTexte(stringResource(R.string.tournepage_assistant_annuler), { recepteur?.arreterApprentissage() })
                     } else {
@@ -209,6 +208,22 @@ fun SectionPedale(modifier: Modifier = Modifier, surPasAPas: (() -> Unit)? = nul
                                 ecrire { r -> r.copy(pedale = codes.fold(r.pedale) { p, code -> p.oublier(code) }) }
                             })
                         }
+                    }
+                }
+                if (ecranEtroit) {
+                    // Téléphone : le nom de la touche sur toute la largeur, les boutons dessous.
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("action:${action.name}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        touche(Modifier.fillMaxWidth())
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { boutons() }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("action:${action.name}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        touche(Modifier.weight(1f))
+                        boutons()
                     }
                 }
             }
@@ -277,6 +292,11 @@ fun SectionZonesTactiles(modifier: Modifier = Modifier) {
                 surChange = { v -> ecrire { r -> r.copy(zones = r.zones.copy(actives = v)) } },
                 tag = "zones-actives",
             )
+            val etroit = ecranEtroit
+            // Écran étroit : l'aperçu passe au-dessus des choix, assez large pour que ses mots se lisent.
+            if (etroit) {
+                ApercuZones(zones.largeurPourcent, sens, zones.actives, Modifier.align(Alignment.CenterHorizontally).fillMaxWidth(if (sens == SensZones.HORIZONTAL) 0.8f else 0.5f))
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.tournepage_zones_sens), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
@@ -301,7 +321,7 @@ fun SectionZonesTactiles(modifier: Modifier = Modifier) {
                         tag = "zones-taille",
                     )
                 }
-                ApercuZones(zones.largeurPourcent, sens, zones.actives, Modifier.weight(0.6f))
+                if (!etroit) ApercuZones(zones.largeurPourcent, sens, zones.actives, Modifier.weight(0.6f))
             }
             LigneInterrupteur(
                 titre = stringResource(R.string.tournepage_zones_balayage),

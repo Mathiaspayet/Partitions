@@ -1,6 +1,8 @@
 """Historique, file de tâches, miniatures et filtre du journal."""
 import io
 import logging
+from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 from django.test import SimpleTestCase, TestCase
@@ -135,6 +137,11 @@ class JournalTests(SimpleTestCase):
             '{"jeton": "abc", "nom": "x"}': '{"jeton": "[masqué]", "nom": "x"}',
             "{'refresh_token': 'zzz'}": "{'refresh_token': '[masqué]'}",
             "password=hunter2": "password=[masqué]",
+            # Code à distance (§6.6) et jeton de la page « Installer l'appli » (§8.1).
+            "partitions://appairer?v=1&code=K7QM4XZP&code_distant=ABCDEFGHJKMNPQRS&adresse=x":
+                "partitions://appairer?v=1&code=[masqué]&code_distant=[masqué]&adresse=x",
+            '{"code_distant": "ABCD-EFGH-JKMN-PQRS"}': '{"code_distant": "[masqué]"}',
+            '"GET /tablettes/installer/?jeton=appli.1abcDE.x_y-Z HTTP/1.1" 200': '"GET /tablettes/installer/?jeton=[masqué] HTTP/1.1" 200',
             "rien de secret": "rien de secret",
         }
         for entree, attendu in cas.items():
@@ -159,6 +166,58 @@ class JournalTests(SimpleTestCase):
         self.assertNotIn("123-456", texte)
         self.assertNotIn("abcdef", texte)
         self.assertIn("[masqué]", texte)
+
+    def test_journal_des_acces_de_gunicorn(self):
+        """
+        gunicorn écrit chaque demande (adresse complète et page d'origine) avec sa propre sortie, sans passer
+        par les réglages de Django : sans filtre, le jeton de la page « Installer l'appli » y serait en clair.
+        """
+        from gunicorn.config import Config
+        from gunicorn.glogging import Logger
+
+        config = Config()
+        config.set("accesslog", "-")
+        acces = logging.getLogger("gunicorn.access")
+        anciens = (list(acces.handlers), list(acces.filters), acces.propagate, acces.level)
+
+        def remettre():
+            acces.handlers, acces.filters, acces.propagate = anciens[0], anciens[1], anciens[2]
+            acces.setLevel(anciens[3])
+
+        self.addCleanup(remettre)
+        gunicorn = Logger(config)
+        flux = io.StringIO()
+        for sortie in acces.handlers:
+            sortie.setStream(flux)
+        journal.proteger_journaux_des_acces()
+        journal.proteger_journaux_des_acces()
+        self.assertEqual(len([f for f in acces.filters if isinstance(f, journal.FiltreSecrets)]), 1, "Un seul filtre, même appelé deux fois.")
+        environ = {
+            "REMOTE_ADDR": "192.168.1.30", "REQUEST_METHOD": "GET", "RAW_URI": "/tablettes/installer/?jeton=appli.1abcDE.secret-ici",
+            "SERVER_PROTOCOL": "HTTP/1.1", "HTTP_REFERER": "https://partitions.exemple.fr/tablettes/installer/?jeton=appli.1abcDE.secret-ici",
+            "HTTP_USER_AGENT": "Essai",
+        }
+        reponse = SimpleNamespace(status="200 OK", sent=12, headers=[])
+        gunicorn.access(reponse, SimpleNamespace(headers=[]), environ, timedelta(seconds=1))
+        ligne = flux.getvalue()
+        self.assertIn('"GET /tablettes/installer/?jeton=[masqué] HTTP/1.1" 200 12', ligne)
+        self.assertEqual(ligne.count("[masqué]"), 2, "La demande et la page d'origine.")
+        self.assertNotIn("secret-ici", ligne)
+
+    def test_le_journal_des_acces_est_protege_au_demarrage(self):
+        """config/wsgi.py (gunicorn et runserver) pose le filtre."""
+        import importlib
+
+        acces = logging.getLogger("gunicorn.access")
+        ancien = list(acces.filters)
+        self.addCleanup(lambda: setattr(acces, "filters", ancien))
+        acces.filters = []
+        with self.assertLogs("partitions.appairage", level="INFO"):
+            import config.wsgi
+
+            importlib.reload(config.wsgi)
+            logging.getLogger("partitions.appairage").info("fin")
+        self.assertTrue(any(isinstance(filtre, journal.FiltreSecrets) for filtre in acces.filters))
 
     def test_branche_dans_les_reglages(self):
         from django.conf import settings

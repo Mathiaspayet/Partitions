@@ -55,6 +55,8 @@ def main():
             "PARTITIONS_DONNEES": str(dossier / "donnees"),
             "PARTITIONS_BIBLIOTHEQUE": str(dossier / "bibliotheque"),
             "PARTITIONS_SAUVEGARDES": str(dossier / "sauvegardes"),
+            # Adresses d'exemple : celle de l'extérieur (https) et celle de la maison, longues comme les vraies.
+            "PARTITIONS_ADRESSES": "https://partitions.un-domaine-assez-long.exemple.fr,http://192.168.100.200:8050",
             "PARTITIONS_DEBUG": "0",
             "PYTHONUNBUFFERED": "1",
         }

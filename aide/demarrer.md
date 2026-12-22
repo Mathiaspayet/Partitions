@@ -34,13 +34,12 @@ Sans pupitre, Partitions ne sait pas quelle partie ouvrir pour vous. Voir
 
 Voir [Importer des partitions](importer.md) et [Vérifier un import](verifier.md).
 
-## 4. Ajouter une tablette
+## 4. Ajouter une tablette ou un téléphone
 
-1. Cliquez sur **Tablettes**, puis sur **Ajouter une tablette**, puis sur **Afficher un code** : une
-   adresse, un code et un QR code s'affichent.
-2. Sur la tablette, à la maison, installez l'appli, ouvrez-la et touchez **Commencer**.
-3. À l'étape **Relier la tablette au NAS**, scannez le QR code ou tapez l'adresse et le code, puis
-   touchez **Relier la tablette**.
+1. Cliquez sur **Tablettes**, puis sur **Installer l'appli** : scannez le QR code avec la tablette ou le
+   téléphone, téléchargez l'appli, installez-la, ouvrez-la et touchez **Commencer**.
+2. Sur l'ordinateur, cliquez sur **Ajouter une tablette ou un téléphone**, puis sur **Afficher un code**.
+3. Dans l'appli, à l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**.
 
 Voir [Relier une tablette](tablettes.md).
 

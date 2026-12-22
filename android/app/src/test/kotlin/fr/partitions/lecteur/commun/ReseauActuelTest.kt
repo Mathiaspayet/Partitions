@@ -5,9 +5,12 @@ import android.net.ConnectivityManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.ReseauEssai
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -26,6 +29,18 @@ class ReseauActuelTest {
         assertEquals(actif!!.networkHandle.toString(), reseau.identifiant())
         shadowOf(connectivite).setDefaultNetworkActive(false)
         assertNull(reseau.identifiant())
+    }
+
+    @Test
+    fun `donnees mobiles reconnues, jamais le Wi-Fi ni l'absence de reseau`() {
+        val reseau = ReseauActuel(contexte)
+        ReseauEssai.donneesMobiles()
+        assertTrue("données mobiles ou partage de connexion", reseau.facture())
+        ReseauEssai.wifi()
+        assertFalse("Wi-Fi", reseau.facture())
+        ReseauEssai.donneesMobiles()
+        ReseauEssai.aucun()
+        assertFalse("sans réseau, rien à économiser", reseau.facture())
     }
 
     @Test

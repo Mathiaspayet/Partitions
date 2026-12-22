@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 
 /**
@@ -29,8 +33,10 @@ fun EcranVide(
     actionSecondaire: String? = null,
     surActionSecondaire: () -> Unit = {},
 ) {
+    // Sur un téléphone couché, le bouton « quoi faire » serait sous le bord : l'écran vide défile.
+    val defile = if (ecranBas || ecranEtroit) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().then(defile).padding(if (ecranBas) 16.dp else 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

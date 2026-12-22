@@ -93,6 +93,13 @@ class CapturesSynchroTest(private val profil: ProfilsCapture) {
     }
 
     @Test
+    fun appairagePreRempliHorsDeLaMaison() {
+        val lien = Appairage.lienQr("ABCD2345", listOf("https://partitions.exemple.fr", "http://192.168.1.10:8050"), "ABCDEFGHJKMNPQRS")
+        avecConteneur { EcranAppairage(RouteAppairage(lien), NavigateurInerte) }
+        capture.photographier("synchro-appairage-lien-https")
+    }
+
+    @Test
     fun appairageLienIllisible() {
         // Le refus d'un code par le NAS est vérifié dans ServiceAppairageTest ; ici, le rendu d'un message.
         avecConteneur { EcranAppairage(RouteAppairage("partitions://appairer?v=9"), NavigateurInerte) }

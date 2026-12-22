@@ -64,6 +64,7 @@ import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.ListePaginee
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.modeles.DonneesSetlist
 import fr.partitions.noyau.modeles.ElementSetlist
@@ -309,6 +310,17 @@ private fun LigneEdition(
     val n = LocalNuancier.current
     val e = a.element
     val forme = MaterialTheme.shapes.small
+    // Écran étroit : « Enchaîner » passe sous le titre, qui n'est plus réduit à deux lettres.
+    val etroit = ecranEtroit
+    val enchainer: @Composable () -> Unit = {
+        Row(
+            Modifier.clickable { actions.enchainer(e.cle, e.enchainer != true) }.padding(end = 4.dp).testTag("enchainer:${e.cle}"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = e.enchainer == true, onCheckedChange = { actions.enchainer(e.cle, it) })
+            Text(stringResource(R.string.setlists_enchainer), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -359,16 +371,9 @@ private fun LigneEdition(
             if (a.detail.isNotBlank()) {
                 Text(a.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (e.type == "oeuvre" && etroit) enchainer()
         }
-        if (e.type == "oeuvre") {
-            Row(
-                Modifier.clickable { actions.enchainer(e.cle, e.enchainer != true) }.padding(end = 4.dp).testTag("enchainer:${e.cle}"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = e.enchainer == true, onCheckedChange = { actions.enchainer(e.cle, it) })
-                Text(stringResource(R.string.setlists_enchainer), style = MaterialTheme.typography.bodyMedium)
-            }
-        }
+        if (e.type == "oeuvre" && !etroit) enchainer()
         if (e.type != "fichier") {
             IconButton(onClick = { actions.modifier(e.cle) }, modifier = Modifier.testTag("modifier:${e.cle}")) {
                 Icon(
@@ -403,6 +408,7 @@ fun EnTetePanneau(titre: String, fermer: String, surFermer: () -> Unit) {
  * Ajouter des morceaux : recherche locale dans le répertoire de la formation de la setlist (ou
  * toute la bibliothèque) ; chaque toucher ajoute le morceau, à la suite du précédent.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PanneauAjoutMorceau(
     oeuvres: List<OeuvreResume>,
@@ -423,7 +429,7 @@ fun PanneauAjoutMorceau(
         EnTetePanneau(stringResource(R.string.setlists_ajouter_morceau), stringResource(R.string.setlists_termine), surFermer)
         ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         if (ensemble != null && nomFormation != null) {
-            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choix(stringResource(R.string.setlists_repertoire_de, nomFormation), !toutes) { toutes = false }
                 Choix(stringResource(R.string.setlists_toute_bibliotheque), toutes) { toutes = true }
             }

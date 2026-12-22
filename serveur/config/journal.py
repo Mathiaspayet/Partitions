@@ -1,10 +1,13 @@
 """
 Filtre commun du journal (architecture §2.2) : aucun secret n'y est jamais écrit.
 
-Sont masqués : l'en-tête Authorization (jeton d'appareil, jeton OAuth), les jetons, les codes
-d'appairage et les « code », « refresh_token », « access_token » d'OAuth, qu'ils apparaissent dans
-une adresse (?code=...), un corps de formulaire (code=...&...), du JSON ("jeton": "...") ou un
-dictionnaire passé en argument au journal.
+Sont masqués : l'en-tête Authorization (jeton d'appareil, jeton OAuth), les jetons (y compris celui du
+lien d'installation de l'appli, §8.1), les codes d'appairage et les « code », « refresh_token »,
+« access_token » d'OAuth, qu'ils apparaissent dans une adresse (?code=...), un corps de formulaire
+(code=...&...), du JSON ("jeton": "...") ou un dictionnaire passé en argument au journal.
+
+Les réglages de Django (LOGGING) posent ce filtre sur la sortie commune. Le journal des accès de gunicorn
+a sa propre sortie, qui n'en dépend pas : proteger_journaux_des_acces() l'y ajoute au démarrage.
 """
 import logging
 import re
@@ -21,6 +24,7 @@ NOMS_SECRETS = (
     "refresh_token",
     "code",
     "code_appairage",
+    "code_distant",
     "code_verifier",
     "client_secret",
     "password",
@@ -66,3 +70,16 @@ class FiltreSecrets(logging.Filter):
         if record.exc_text:
             record.exc_text = masquer(record.exc_text)
         return True
+
+
+# Journaux qui écrivent chaque demande avec son adresse complète : gunicorn (dans l'image) et le serveur
+# de développement de Django. Ils ont leur propre sortie, hors de LOGGING.
+JOURNAUX_DES_ACCES = ("gunicorn.access", "django.server")
+
+
+def proteger_journaux_des_acces():
+    """Pose FiltreSecrets sur les journaux des accès (une seule fois) ; appelé par config/wsgi.py dans chaque processus."""
+    for nom in JOURNAUX_DES_ACCES:
+        acces = logging.getLogger(nom)
+        if not any(isinstance(filtre, FiltreSecrets) for filtre in acces.filters):
+            acces.addFilter(FiltreSecrets())

@@ -25,7 +25,7 @@ d'essai, sans toucher au lanceur), puis démarre le serveur web et le worker (qu
 essais passent l'un après l'autre (une seule base).
 
 - `pages-web.spec.js` : pages web (recherche, setlists, copie d'une setlist, livret et feuille A4
-  fabriqués par le worker, corbeille, petits écrans). Il utilise
+  fabriqués par le worker, corbeille, petits écrans, ajout d'un téléphone par l'adresse en https). Il utilise
   `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
   JavaScript.
 - `import-verification.spec.js` : page de vérification d'un import (une partie à remplacer n'est

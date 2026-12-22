@@ -8,10 +8,11 @@
     <h1>Tablettes</h1>
     <p class="sous-titre">Les tablettes reliées au NAS reçoivent vos partitions et les gardent pour jouer sans réseau.</p>
     {% if adresse_installation %}<p class="discret petit sans-marge">Pour installer l'appli, ouvrez <code>{{ adresse_installation }}</code>
-      dans le navigateur de la tablette, à la maison : la page s'ouvre sans se connecter.</p>{% endif %}
+      dans le navigateur de la tablette, à la maison : la page s'ouvre sans se connecter.{% if adresse_distante %} Ailleurs, scannez le QR code
+      de la page <a href="{% url 'synchro:installer_appli' %}">Installer l'appli</a>.{% endif %}</p>{% endif %}
   </div>
   <div class="actions">
-    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette</a>
+    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette ou un téléphone</a>
     <a class="bouton secondaire" href="{% url 'synchro:installer_appli' %}">{% icone "telecharger" %}Installer l'appli</a>
   </div>
 </div>
@@ -20,10 +21,10 @@
 <div class="vide">
   <span class="medaillon">{% icone "tablettes" %}</span>
   <h2>Aucune tablette reliée pour l'instant</h2>
-  <p>Installez l'appli Partitions sur la tablette, puis reliez-la au NAS avec un code : elle recevra
+  <p>Installez l'appli Partitions sur la tablette ou le téléphone, puis reliez-le au NAS avec un code : il recevra
      vos partitions et pourra les afficher même sans réseau, sur scène.</p>
   <div class="actions">
-    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette</a>
+    <a class="bouton" href="{% url 'synchro:ajouter_tablette' %}">{% icone "plus" %}Ajouter une tablette ou un téléphone</a>
     <a class="bouton secondaire" href="{% url 'synchro:installer_appli' %}">{% icone "telecharger" %}Installer l'appli</a>
   </div>
 </div>

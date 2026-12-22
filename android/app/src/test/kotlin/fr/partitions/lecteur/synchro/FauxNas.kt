@@ -38,8 +38,14 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Response
 import okio.Buffer
+import java.net.ConnectException
 import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
@@ -50,7 +56,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * Un faux NAS pour les tests de l'appli : un vrai serveur HTTP local (MockWebServer) qui répond comme
  * l'API v1 (§6), avec le NAS simulé du noyau ([ServeurSimule], mêmes règles que Django) pour la
- * synchro. Il sait aussi : appairer avec un code, prouver son identité, servir les PDF avec reprise
+ * synchro. Il sait aussi : appairer avec un code (à la maison, ou à distance par son adresse https), prouver son identité, servir les PDF avec reprise
  * (`Range` / `If-Range`), couper un téléchargement, refuser le jeton (401), exiger une version (426),
  * recevoir les partitions reçues, le journal, et proposer un APK.
  */
@@ -59,7 +65,41 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
     private val nas = MockWebServer()
     val requetes = CopyOnWriteArrayList<RecordedRequest>()
 
+    /** Les deux codes d'une même demande (§6.6) : celui de la maison, et le code à distance (null : pas d'https). */
     var code = "ABCD2345"
+    var codeDistant: String? = null
+
+    /** Comme sur le vrai NAS : se servir d'un des deux codes use les deux (422 code_expire ensuite). */
+    @Volatile var codeAUsageUnique = false
+    @Volatile var codeUtilise = false
+
+    /**
+     * L'adresse https du NAS, vue de la tablette (null : pas d'accès extérieur). Le client ([client]) y joint
+     * ce faux NAS comme à travers le proxy inversé de DSM : en-têtes `X-Forwarded-Proto: https` et
+     * `X-Real-IP`. (Le vrai TLS est essayé dans `integration/AppairageDistanceReelTest`.)
+     */
+    @Volatile var adresseHttps: String? = null
+
+    /** Pas de réponse par Internet (box qui ne sait pas revenir sur sa propre adresse publique, 4G coupée). */
+    @Volatile var internetCoupe = false
+
+    /** La tablette n'est pas à la maison : l'adresse locale ne répond pas. */
+    @Volatile var maisonHorsDePortee = false
+
+    /** Le proxy inversé ne dit pas que la demande est en https (réglage manquant). */
+    @Volatile var proxyMuet = false
+
+    /** Une réponse du proxy lui-même (statut), sans que Partitions soit joint : 502 si l'appli est arrêtée. */
+    @Volatile var panneDuProxy: Int? = null
+
+    /** 429 trop_d_essais pour les demandes venues d'Internet (comptées à part de la maison). */
+    @Volatile var tropDEssaisDistants = false
+
+    /** L'appairage est accepté par le NAS, mais la connexion se coupe avant sa réponse (une seule fois). */
+    @Volatile var perdreReponseAppairage = false
+
+    /** Ce que la tablette a voulu envoyer à l'appairage, dans l'ordre : (adresse visée, code), même sans réponse. */
+    val codesEnvoyes = CopyOnWriteArrayList<Pair<String, String>>()
     var jeton = "jeton-essai-" + "0123456789abcdef".repeat(2)
     val appareil = "6f1c2a8e-0000-4000-8000-0000000000a1"
     var nomAppareil = "Tablette de Camille"
@@ -77,6 +117,9 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
 
     /** Les adresses rendues par l'appairage (par défaut : celle du faux NAS). */
     @Volatile var adressesAppairage: List<String>? = null
+
+    /** Les adresses rendues par GET /moi (par défaut : celle du faux NAS, et l'adresse https s'il y en a une). */
+    @Volatile var adressesMoi: List<String>? = null
 
     /** Les adresses (`schéma://hôte:port`) que le client a essayé de joindre, dans l'ordre, même sans réponse. */
     val essais = CopyOnWriteArrayList<String>()
@@ -129,14 +172,33 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
         jeton = { conteneur.coffre.jeton() },
         appareil = { runBlocking { conteneur.reglages.actuels().appareilUuid } },
         base = OkHttpClient.Builder()
-            .addInterceptor { chaine ->
-                val url = chaine.request().url
-                essais.add("${url.scheme}://${url.host}:${url.port}")
-                chaine.proceed(chaine.request())
-            }
+            .addInterceptor(::acheminer)
             .addInterceptor(EnTeteVersionApp(conteneur.versionCode)).build(),
         choix = ChoixAdresse(permise = { true }),
     )
+
+    /** Le réseau entre la tablette et ce faux NAS : note la demande, puis la laisse passer, la coupe ou la fait passer par le « proxy ». */
+    private fun acheminer(chaine: Interceptor.Chain): Response {
+        val demande = chaine.request()
+        val url = demande.url
+        essais.add("${url.scheme}://${url.host}:${url.port}")
+        if (url.encodedPath.endsWith("/appairage")) {
+            val corps = Buffer().also { demande.body!!.writeTo(it) }.readUtf8()
+            val port = if (url.port == HttpUrl.defaultPort(url.scheme)) "" else ":${url.port}"
+            codesEnvoyes.add("${url.scheme}://${url.host}$port" to JsonApi.decodeFromString(RequeteAppairage.serializer(), corps).code)
+        }
+        val parInternet = adresseHttps?.toHttpUrl()?.let { it.scheme == url.scheme && it.host == url.host && it.port == url.port } == true
+        if (!parInternet) {
+            if (maisonHorsDePortee && url.port == nas.port) throw ConnectException("maison hors de portée")
+            return chaine.proceed(demande)
+        }
+        if (internetCoupe) throw ConnectException("Internet coupé")
+        val relayee = demande.newBuilder()
+            .url(url.newBuilder().scheme("http").host("127.0.0.1").port(nas.port).build())
+            .header("X-Real-IP", "203.0.113.7")
+        if (!proxyMuet) relayee.header("X-Forwarded-Proto", "https")
+        return chaine.proceed(relayee.build())
+    }
 
     /** Branche l'appli sur ce faux NAS. */
     fun brancher(conteneur: Conteneur) {
@@ -159,11 +221,15 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
         val chemin = r.url.encodedPath.removePrefix("/api/v1")
         val methode = r.method
 
-        // Sans jeton : appairage et preuve d'identité.
-        if (chemin == "/appairage" && methode == "POST") return appairer(JsonApi.decodeFromString(RequeteAppairage.serializer(), corps(r)))
+        val relayee = r.headers["X-Real-IP"] != null // passée par le proxy inversé de DSM
+        val panne = panneDuProxy
+        if (relayee && panne != null) return MockResponse.Builder().code(panne).body("<html>Bad Gateway</html>").build()
+
+        // Sans jeton : appairage et preuve d'identité (jamais rendue à travers le proxy, §6.6).
+        if (chemin == "/appairage" && methode == "POST") return appairer(JsonApi.decodeFromString(RequeteAppairage.serializer(), corps(r)), r)
         if (chemin == "/identite" && methode == "POST") {
             val requete = JsonApi.decodeFromString(RequeteIdentite.serializer(), corps(r))
-            if (requete.appareil != appareil) return erreur(404, "introuvable")
+            if (requete.appareil != appareil || relayee) return erreur(404, "introuvable")
             return json(200, """{"preuve": "${Appairage.preuveIdentite(Appairage.empreinte(jeton), requete.defi)}"}""")
         }
 
@@ -226,21 +292,33 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
             utilisateur = UtilisateurDistant(utilisateur, nomAffiche),
             appareil = AppareilDistant(appareil, nomAppareil),
             serveur = EtatServeur(version = "essai", revision = serveur.compteur, seuil = serveur.seuil, epoque = serveur.epoque, versionAppMinimale = versionMinimale),
-            adresses = listOf(adresse()),
+            adresses = adressesMoi ?: listOfNotNull(adresse(), adresseHttps),
         ),
     )
 
-    private fun appairer(requete: RequeteAppairage): MockResponse {
-        if (horsMaison) return erreur(403, "appairage_hors_maison")
-        if (requete.code != code) return erreur(422, "code_invalide")
+    /** Mêmes règles, dans le même ordre, que `synchro/vues_api.appairage` et `services.appairer`. */
+    private fun appairer(requete: RequeteAppairage, r: RecordedRequest): MockResponse {
+        val relayee = horsMaison || r.headers["X-Real-IP"] != null
+        if (Appairage.normaliserCodeDistant(requete.code) != null) {
+            if (r.headers["X-Forwarded-Proto"] != "https") return erreur(403, "appairage_sans_https")
+        } else if (Appairage.normaliserCode(requete.code) != null && relayee) {
+            return erreur(403, "appairage_hors_maison")
+        }
+        if (tropDEssaisDistants && relayee) return erreur(429, "trop_d_essais")
+        if (requete.code != code && requete.code != codeDistant) return erreur(422, "code_invalide")
+        if (codeAUsageUnique && codeUtilise) return erreur(422, "code_expire")
+        codeUtilise = true
         val reponse = ReponseAppairage(
             jeton = jeton,
             appareil = AppareilDistant(appareil, nomAppareil),
             utilisateur = UtilisateurDistant(utilisateur, nomAffiche),
-            adresses = adressesAppairage ?: listOf(adresse()),
+            adresses = adressesAppairage ?: listOfNotNull(adresse(), adresseHttps),
             epoque = serveur.epoque,
         )
-        return json(201, JsonApi.encodeToString(ReponseAppairage.serializer(), reponse))
+        val acceptee = json(201, JsonApi.encodeToString(ReponseAppairage.serializer(), reponse))
+        if (!perdreReponseAppairage) return acceptee
+        perdreReponseAppairage = false
+        return acceptee.newBuilder().onResponseStart(SocketEffect.CloseSocket()).build()
     }
 
     /** Sert un fichier entier (200) ou sa fin (206) si `Range` et `If-Range` concordent ; coupe si demandé. */

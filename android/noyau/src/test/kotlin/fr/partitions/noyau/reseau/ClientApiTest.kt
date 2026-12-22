@@ -16,6 +16,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -400,7 +401,90 @@ class ClientApiTest {
 
         reponses = { json(422, """{"erreur": "code_expire", "message": "", "detail": ""}""") }
         val e = echoue<ErreurApi> { c.appairer(adresse(), RequeteAppairage("ABCD-EFGH", "Tablette", "Modèle", "1.0")) }
-        assertEquals("Ce code a expiré.", e.texte)
+        assertEquals("Ce code ne marche plus : il a déjà servi, ou il a plus de 10 minutes.", e.texte)
+        assertTrue(e.duNas)
         assertFalse(e.jetonRefuse)
+    }
+
+    private val appairageAccepte = """{"jeton": "nouveau", "appareil": {"uuid": "$appareil", "nom": "T"},
+        "utilisateur": {"uuid": "u1", "nom_affiche": "Essai"}, "adresses": [], "epoque": "e1"}"""
+
+    @Test
+    fun `le code a distance ne part jamais vers une adresse http`() {
+        reponses = { json(201, appairageAccepte) }
+        val c = client()
+        for (code in listOf("ABCDEFGHJKMNPQRS", "ABCD-EFGH-JKMN-PQRS", "abcd efgh jkmn pqrs")) {
+            for (a in listOf(adresse(), adresse().removePrefix("http://"), "http://192.168.1.10:8050")) {
+                echoue<IllegalArgumentException> { c.appairer(a, RequeteAppairage(code, "Tablette", "Modèle", "1.0")) }
+            }
+        }
+        assertTrue("rien n'est parti", recues.isEmpty())
+        // Le code de la maison, lui, part vers cette même adresse.
+        assertEquals("nouveau", c.appairer(adresse(), RequeteAppairage("ABCDEFGH", "Tablette", "Modèle", "1.0")).jeton)
+    }
+
+    @Test
+    fun `une reponse perdue apres l'envoi se distingue d'un NAS eteint`() {
+        val requete = RequeteAppairage("ABCDEFGH", "Tablette", "Modèle", "1.0")
+        val eteint = MockWebServer().apply { start() }
+        val adresseEteinte = eteint.url("/").toString().trimEnd('/')
+        eteint.close()
+        assertFalse("rien n'est parti : le code n'a pas pu servir", echoue<NasInjoignable> { client().appairer(adresseEteinte, requete) }.demandePartie)
+
+        // Le NAS a reçu la demande, puis la connexion se coupe avant la réponse.
+        reponses = { json(201, appairageAccepte).newBuilder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        assertTrue(echoue<NasInjoignable> { client().appairer(adresse(), requete) }.demandePartie)
+
+        // Même sur une connexion déjà ouverte : la demande n'est pas renvoyée en douce (le code semblerait périmé).
+        reponses = { json(201, appairageAccepte) }
+        val c = client()
+        c.appairer(adresse(), requete)
+        reponses = { json(201, appairageAccepte).newBuilder().onResponseStart(SocketEffect.CloseSocket()).build() }
+        val avant = recues.size
+        assertTrue(echoue<NasInjoignable> { c.appairer(adresse(), requete) }.demandePartie)
+        assertEquals("une seule demande", 1, recues.size - avant)
+
+        // La réponse se coupe au milieu.
+        reponses = { MockResponse.Builder().code(201).body(appairageAccepte).setHeader("Content-Length", appairageAccepte.toByteArray().size + 50).onResponseEnd(SocketEffect.CloseSocket()).build() }
+        val choix = ChoixAdresse({ maintenant }, { true })
+        assertTrue(echoue<NasInjoignable> { client(choix = choix).appairer(adresse(), requete) }.demandePartie)
+        assertNull("une adresse sans réponse complète n'est pas retenue", choix.active)
+    }
+
+    @Test
+    fun `une reponse qui n'est pas de Partitions n'est pas prise pour celle du NAS`() {
+        val requete = RequeteAppairage("ABCDEFGH", "Tablette", "Modèle", "1.0")
+        val choix = ChoixAdresse({ maintenant }, { true })
+        val c = client(choix = choix)
+        for ((statut, corps) in listOf(200 to "<html>Ma box</html>", 200 to """{"ok": true}""", 404 to "<html>", 502 to "<html>", 403 to """{"error": "forbidden"}""")) {
+            reponses = { MockResponse.Builder().code(statut).body(corps).build() }
+            val e = echoue<ErreurApi> { c.appairer(adresse(), requete) }
+            assertEquals(statut, e.statut)
+            assertFalse("$statut $corps", e.duNas)
+        }
+        assertNull(choix.active)
+        reponses = { json(429, """{"erreur": "trop_d_essais", "message": ""}""") }
+        assertTrue(echoue<ErreurApi> { c.appairer(adresse(), requete) }.duNas)
+    }
+
+    @Test
+    fun `une redirection n'emmene jamais le code ailleurs`() {
+        // 307 et 308 demandent de renvoyer le même corps : un https qui renverrait vers une adresse http y ferait partir le code.
+        for (statut in listOf(301, 302, 307, 308)) {
+            recues.clear()
+            reponses = { MockResponse.Builder().code(statut).addHeader("Location", adresse() + "/ailleurs").build() }
+            val e = echoue<ErreurApi> { client().appairer(adresse(), RequeteAppairage("ABCDEFGH", "Tablette", "Modèle", "1.0")) }
+            assertEquals(statut, e.statut)
+            assertFalse(e.duNas)
+            assertEquals(listOf("/api/v1/appairage"), chemins())
+        }
+    }
+
+    @Test
+    fun `pendant l'appairage, une adresse https muette ne fait pas attendre longtemps`() {
+        val choix = ChoixAdresse()
+        assertEquals(5_000L, choix.delaiAppairage("https://partitions.exemple.fr"))
+        assertEquals(ChoixAdresse.DELAI_LOCAL_MS, choix.delaiAppairage("http://192.168.1.10:8050"))
+        assertEquals("la synchro garde son délai", ChoixAdresse.DELAI_HTTPS_MS, choix.delaiConnexion("https://partitions.exemple.fr"))
     }
 }

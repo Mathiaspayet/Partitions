@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,11 +51,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
+import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.navigation.ModePage
 import fr.partitions.noyau.navigation.PreparationSetlist
@@ -62,6 +70,7 @@ import kotlinx.coroutines.launch
  * montre ou la cache, une page tournée la cache (la musique d'abord). En scène, il ne reste que
  * « Aller à » (liste de la setlist) : ni fermeture, ni réglages.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BarreLecture(
     affichage: Affichage,
@@ -76,6 +85,21 @@ fun BarreLecture(
 ) {
     val setlist = contenu as? ContenuLecture.Setlist
     val n = LocalNuancier.current
+    val etroit = ecranEtroit
+    val boutons: @Composable () -> Unit = {
+        if (setlist != null) BoutonBarre(R.string.lecture_aller_a, panneau == Panneau.ALLER_A) { surPanneau(Panneau.ALLER_A) }
+        if (!enScene) {
+            if (oeuvreAffichee(affichage, contenu) != null) {
+                BoutonBarre(R.string.lecture_parties, panneau == Panneau.PARTIES) { surPanneau(Panneau.PARTIES) }
+            }
+            BoutonBarre(R.string.lecture_affichage, panneau == Panneau.AFFICHAGE) { surPanneau(Panneau.AFFICHAGE) }
+            if (affichage.partie != null && affichage.pages.isNotEmpty()) {
+                BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
+            }
+            if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surAnnoter)
+            BoutonBarre(R.string.lecture_scene, false, surScene)
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -114,18 +138,12 @@ fun BarreLecture(
                         )
                     }
                 }
-                if (setlist != null) BoutonBarre(R.string.lecture_aller_a, panneau == Panneau.ALLER_A) { surPanneau(Panneau.ALLER_A) }
-                if (!enScene) {
-                    if (oeuvreAffichee(affichage, contenu) != null) {
-                        BoutonBarre(R.string.lecture_parties, panneau == Panneau.PARTIES) { surPanneau(Panneau.PARTIES) }
-                    }
-                    BoutonBarre(R.string.lecture_affichage, panneau == Panneau.AFFICHAGE) { surPanneau(Panneau.AFFICHAGE) }
-                    if (affichage.partie != null && affichage.pages.isNotEmpty()) {
-                        BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
-                    }
-                    if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surAnnoter)
-                    BoutonBarre(R.string.lecture_scene, false, surScene)
-                }
+                if (!etroit) boutons()
+            }
+            // Téléphone tenu droit : le titre garde sa ligne, les boutons passent dessous (sur une seconde
+            // ligne si le texte est agrandi). Aucun n'est jamais hors de l'écran.
+            if (etroit) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { boutons() }
             }
             HorizontalDivider(thickness = n.bordure, color = if (estEink) MaterialTheme.colorScheme.outline else n.ligne)
         }
@@ -134,7 +152,12 @@ fun BarreLecture(
 
 @Composable
 private fun BoutonBarre(texte: Int, choisi: Boolean, surClic: () -> Unit) {
-    TextButton(onClick = surClic, modifier = Modifier.heightIn(min = 48.dp)) {
+    val etroit = ecranEtroit
+    TextButton(
+        onClick = surClic,
+        modifier = Modifier.heightIn(min = 48.dp).then(if (etroit) Modifier.widthIn(min = 48.dp) else Modifier),
+        contentPadding = if (etroit) PaddingValues(horizontal = 6.dp) else ButtonDefaults.TextButtonContentPadding,
+    ) {
         Text(
             stringResource(texte),
             style = MaterialTheme.typography.labelLarge,
@@ -163,6 +186,8 @@ fun PanneauLecture(
     surFermer: () -> Unit,
     surChangerPartie: (String) -> Unit,
     surEdition: (EditionPage) -> Unit,
+    /** Hauteur de la barre d'outils : le panneau s'ouvre dessous, sans cacher ses boutons. */
+    sousLaBarre: Dp = 0.dp,
 ) {
     Box(
         Modifier
@@ -181,7 +206,7 @@ fun PanneauLecture(
             }
             .testTag("fond-panneau"),
     )
-    BoxWithConstraints(Modifier.fillMaxSize().padding(top = 60.dp, end = 8.dp, start = 8.dp, bottom = 8.dp), contentAlignment = Alignment.TopEnd) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(top = max(60.dp, sousLaBarre), end = 8.dp, start = 8.dp, bottom = 8.dp), contentAlignment = Alignment.TopEnd) {
         val hauteurMax = maxHeight
         Surface(
             shape = MaterialTheme.shapes.small,
@@ -248,12 +273,20 @@ private fun PanneauAffichage(affichage: Affichage, controleur: ControleurLecture
             stringResource(if (eink) R.string.lecture_mode_defilement_eink else R.string.lecture_mode_defilement),
             mode.type == ModePage.DEFILEMENT,
         ) { choisirMode(ModePage(ModePage.DEFILEMENT)) }
-        if (mode.type == ModePage.DEUX_PAGES && affichage.mode.type != ModePage.DEUX_PAGES) {
+        if (mode.type == ModePage.DEUX_PAGES && affichage.mode.type != ModePage.DEUX_PAGES && !ecranBas) {
             Text(
                 stringResource(R.string.lecture_mode_deux_pages_portrait),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+        }
+        if (mode.type != ModePage.DEFILEMENT && ecranBas) {
+            Text(
+                stringResource(R.string.lecture_mode_ecran_bas),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("mode-ecran-bas"),
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 6.dp), color = LocalNuancier.current.ligne)
@@ -405,7 +438,8 @@ private fun <T> ListePanneau(
     ligne: @Composable (T) -> Unit,
 ) {
     if (elements.size <= parPage) {
-        Column(Modifier.padding(vertical = 4.dp)) {
+        // Défile si l'écran est trop bas (téléphone couché) : le dernier morceau reste atteignable.
+        Column(defilementVertical().padding(vertical = 4.dp)) {
             for (e in elements) {
                 key(cle(e)) {
                     ligne(e)
@@ -423,7 +457,7 @@ private fun <T> ListePanneau(
 private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, surEdition: (EditionPage) -> Unit) {
     val partie = affichage.partie ?: return
     val page = affichage.pages.firstOrNull() ?: return
-    Column(Modifier.padding(bottom = 8.dp)) {
+    Column(defilementVertical().padding(bottom = 8.dp)) {
         TitrePanneau(stringResource(R.string.lecture_page_titre, page.affichee.page + 1))
         if (!partie.modifiable) {
             Text(
@@ -458,6 +492,7 @@ private fun ActionPanneau(texte: String, surClic: () -> Unit) {
 }
 
 /** « Concert aujourd'hui : passer en mode scène ? » : un bandeau, jamais une fenêtre. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Modifier = Modifier) {
     val n = LocalNuancier.current
@@ -467,21 +502,30 @@ fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Mo
         border = BorderStroke(n.bordure, if (estEink) MaterialTheme.colorScheme.outline else n.ligne),
         modifier = modifier.fillMaxWidth().testTag("proposition-scene"),
     ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 56.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(R.string.lecture_proposition_scene),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-            )
+        val question: @Composable (Modifier) -> Unit = { m ->
+            Text(stringResource(R.string.lecture_proposition_scene), style = MaterialTheme.typography.bodyMedium, modifier = m.padding(vertical = 6.dp))
+        }
+        val reponses: @Composable () -> Unit = {
             TextButton(onClick = surRefuser, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.lecture_pas_maintenant), style = MaterialTheme.typography.labelLarge)
             }
             TextButton(onClick = surEntrer, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.lecture_entrer_scene), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (ecranEtroit) {
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp)) {
+                question(Modifier)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { reponses() }
+            }
+        } else {
+            Row(
+                Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp).heightIn(min = 56.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                question(Modifier.weight(1f))
+                reponses()
             }
         }
     }

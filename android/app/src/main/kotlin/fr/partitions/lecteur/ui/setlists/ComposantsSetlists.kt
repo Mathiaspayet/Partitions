@@ -58,5 +58,6 @@ fun LigneSetlist(
         } else {
             null
         },
+        finDessous = true,
     )
 }

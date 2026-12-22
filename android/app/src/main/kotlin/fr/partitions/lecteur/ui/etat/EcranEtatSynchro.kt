@@ -130,6 +130,8 @@ class ActionsEtat(
     val surRetour: () -> Unit = {},
     val surAction: (MessageEtat) -> Unit = {},
     val surSynchroniser: () -> Unit = {},
+    /** « Télécharger maintenant », en données mobiles (§12.4). */
+    val surTelecharger: () -> Unit = {},
     val surRejetVu: (LigneRejet) -> Unit = {},
     val surLiberer: () -> Unit = {},
     val surRelier: () -> Unit = {},
@@ -244,6 +246,7 @@ fun EcranEtatSynchro(navigateur: Navigateur) {
             surRetour = navigateur::retour,
             surAction = { m -> m.route?.let { navigateur.aller(it) } },
             surSynchroniser = { portee.launch { declencheurs.synchroniserMaintenant(); rafraichir++ } },
+            surTelecharger = { portee.launch { declencheurs.synchroniserMaintenant(memeFacture = true); rafraichir++ } },
             surRejetVu = { rejet ->
                 portee.launch {
                     withContext(conteneur.io) {
@@ -346,6 +349,19 @@ fun ContenuEtatSynchro(donnees: DonneesEtatSynchro, confirmation: ConfirmationEt
                             modifier = Modifier.testTag("etat:synchroniser"),
                             actif = d.appairee && !d.enScene && !d.progression.enCours,
                         )
+                        // Données mobiles : ce qui n'a pas été téléchargé, et le bouton pour le faire quand même.
+                        d.dernier?.attenteWifi?.takeIf { !d.progression.enCours && !d.enScene }?.let { attente ->
+                            Text(
+                                stringResource(R.string.synchro_attente_wifi_explication),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.testTag("etat:attente-wifi"),
+                            )
+                            BoutonSecondaire(
+                                stringResource(R.string.synchro_telecharger_maintenant, Formats.taille(attente.octets)),
+                                actions.surTelecharger,
+                                modifier = Modifier.testTag("etat:telecharger"),
+                            )
+                        }
                         // En scène, le bouton est grisé : dire pourquoi, et comment en sortir.
                         if (d.enScene) {
                             Text(

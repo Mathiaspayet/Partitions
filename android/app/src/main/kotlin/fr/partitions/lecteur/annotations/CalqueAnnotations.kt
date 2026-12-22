@@ -51,6 +51,8 @@ import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.donnees.AnnotationLocale
 import fr.partitions.lecteur.reglages.ProfilEcran
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.noyau.geometrie.Point
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -173,7 +175,10 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
 
     // Barre intégrée : en haut ou en bas (choix de la personne), et à l'opposé du formulaire ouvert
     // (texte, lien) pour ne pas cacher l'endroit visé.
-    val positionBarre by remember(conteneur) { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_BARRE, "haut") }.collectAsState(initial = "haut")
+    // Sans choix : en haut, sauf sur un téléphone tenu droit, où la page laisse libre le bas de l'écran.
+    val positionParDefaut = if (ecranEtroit && !ecranBas) "bas" else "haut"
+    val positionChoisie by remember(conteneur) { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_BARRE, "") }.collectAsState(initial = "")
+    val positionBarre = positionChoisie.ifEmpty { positionParDefaut }
     val barreEnBas = run {
         val o = origine
         val y = if (demande != null && o != null) service.ordonneeDemande() else null

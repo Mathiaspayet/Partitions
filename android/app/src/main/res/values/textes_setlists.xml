@@ -42,7 +42,7 @@
         <item quantity="other">%1$d partitions pas encore copiées sur la tablette.</item>
     </plurals>
     <string name="setlists_telechargement_lance">Téléchargement demandé : les partitions arrivent dès que le NAS répond.</string>
-    <string name="setlists_telechargement_impossible">Le NAS ne répond pas pour l\'instant. Les partitions seront copiées à la prochaine synchronisation ; vérifiez que la tablette est sur le Wi-Fi de la maison.</string>
+    <string name="setlists_telechargement_impossible">Le NAS ne répond pas pour l\'instant. Réessayez quand la tablette a du réseau (Wi-Fi ou 4G) et que le NAS est allumé ; sinon, les partitions seront copiées à la prochaine synchronisation en Wi-Fi.</string>
     <string name="setlists_absente_titre">Cette setlist n\'est plus sur la tablette</string>
     <string name="setlists_absente_message">Elle a peut-être été supprimée. Revenez à la liste des setlists pour en choisir une autre.</string>
     <string name="setlists_retour">Revenir en arrière</string>
@@ -103,6 +103,12 @@
     <string name="setlists_ajouter_recue">Ajouter une partition reçue</string>
     <string name="setlists_ajouter_pause">Ajouter une pause</string>
     <string name="setlists_ajouter_texte">Ajouter un texte</string>
+    <!-- Téléphone : « Ajouter : » puis des boutons courts, sur une ou deux lignes. -->
+    <string name="setlists_ajouter_suivi">Ajouter :</string>
+    <string name="setlists_court_morceau">Morceau</string>
+    <string name="setlists_court_recue">Reçue</string>
+    <string name="setlists_court_pause">Pause</string>
+    <string name="setlists_court_texte">Texte</string>
     <string name="setlists_insertion_apres">Les ajouts se placent après « %1$s ». Touchez-le à nouveau pour ajouter à la fin.</string>
     <string name="setlists_insertion_fin">Les ajouts se placent à la fin. Touchez un élément pour ajouter juste après.</string>
     <string name="setlists_glisser">Faire glisser « %1$s » pour le déplacer</string>

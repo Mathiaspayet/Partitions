@@ -40,12 +40,17 @@ object CatalogueErreurs {
 /**
  * Réponse d'erreur du NAS. `code` vient du corps (`{"erreur": …}`) ou, à défaut, du statut HTTP ;
  * `message` et `action` viennent du catalogue (le texte du serveur est gardé dans `detailServeur`).
+ *
+ * `duNas` : la réponse portait un code d'erreur de Partitions. Faux : rien ne dit que c'est notre NAS qui a
+ * répondu (page d'erreur du proxy de DSM, box, autre appareil à la même adresse sur un Wi-Fi étranger), et le
+ * code n'est qu'une supposition d'après le statut.
  */
 class ErreurApi(
     val statut: Int,
     val code: String,
     val detailServeur: String = "",
     val retryAfterS: Long? = null,
+    val duNas: Boolean = true,
 ) : Exception("Erreur $statut ($code) : $detailServeur") {
     val definition: DefinitionErreur? get() = CatalogueErreurs.definition(code)
     val texte: String get() = definition?.message ?: "Le NAS a refusé la demande."
@@ -61,8 +66,11 @@ class ErreurApi(
         fun depuis(reponse: okhttp3.Response): ErreurApi {
             val texte = runCatching { reponse.body.string() }.getOrDefault("")
             val corps = runCatching { JsonApi.decodeFromString(CorpsErreur.serializer(), texte) }.getOrNull()
-            val code = corps?.erreur?.takeIf { it.isNotEmpty() } ?: codeDuStatut(reponse.code)
-            return ErreurApi(reponse.code, code, corps?.message ?: texte.take(200), reponse.header("Retry-After")?.toLongOrNull())
+            val code = corps?.erreur?.takeIf { it.isNotEmpty() }
+            return ErreurApi(
+                reponse.code, code ?: codeDuStatut(reponse.code), corps?.message ?: texte.take(200),
+                reponse.header("Retry-After")?.toLongOrNull(), duNas = code != null,
+            )
         }
 
         /** Code par défaut d'un statut sans corps lisible (proxy, page d'erreur…). */
@@ -79,8 +87,13 @@ class ErreurApi(
     }
 }
 
-/** Le NAS n'a pas répondu (éteint, hors de portée, coupure) : rien n'est perdu, on réessaiera. */
-class NasInjoignable(message: String, cause: Throwable? = null) : IOException(message, cause) {
+/**
+ * Le NAS n'a pas répondu (éteint, hors de portée, coupure) : rien n'est perdu, on réessaiera.
+ *
+ * `demandePartie` (appairage seulement) : la demande est partie mais la réponse s'est perdue. Le NAS l'a
+ * peut-être acceptée, et le code a alors servi.
+ */
+class NasInjoignable(message: String, cause: Throwable? = null, val demandePartie: Boolean = false) : IOException(message, cause) {
     companion object {
         const val TEXTE = "NAS éteint ou hors de portée : tout est disponible hors ligne."
     }
