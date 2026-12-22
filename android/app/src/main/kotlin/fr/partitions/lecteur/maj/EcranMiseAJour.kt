@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
@@ -43,12 +44,22 @@ fun EcranMiseAJour(navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
     val miseAJour = conteneur.declencheursSynchro.miseAJour
     val version by miseAJour.disponible.collectAsStateWithLifecycle()
+    val enAttente by miseAJour.enAttenteDeWifi.collectAsStateWithLifecycle()
     val message by miseAJour.message.collectAsStateWithLifecycle()
     val enScene by conteneur.etatScene.modeScene.collectAsStateWithLifecycle()
     val contexte = LocalContext.current
     val portee = rememberCoroutineScope()
     var enCours by remember { mutableStateOf(false) }
     var verifie by remember { mutableStateOf(false) }
+    val verifier = { memeFacture: Boolean ->
+        enCours = true
+        portee.launch {
+            miseAJour.verifier(memeFacture)
+            verifie = true
+            enCours = false
+        }
+        Unit
+    }
     ContenuMiseAJour(
         versionInstallee = conteneur.versionNom,
         codeInstalle = conteneur.versionCode,
@@ -64,15 +75,10 @@ fun EcranMiseAJour(navigateur: Navigateur) {
                 enCours = false
             }
         },
-        surVerifier = {
-            enCours = true
-            portee.launch {
-                miseAJour.verifier()
-                verifie = true
-                enCours = false
-            }
-        },
+        surVerifier = { verifier(false) },
         surRetour = navigateur::retour,
+        enAttente = enAttente,
+        surTelecharger = { verifier(true) },
     )
 }
 
@@ -89,6 +95,8 @@ fun ContenuMiseAJour(
     surInstaller: () -> Unit,
     surVerifier: () -> Unit,
     surRetour: () -> Unit,
+    enAttente: MiseAJour.VersionEnAttente? = null,
+    surTelecharger: () -> Unit = {},
 ) {
     val titre = stringResource(R.string.maj_titre)
     EcranAvecBarre(titre = titre, retour = surRetour, modifier = Modifier.testTag("ecran:$titre")) {
@@ -103,6 +111,15 @@ fun ContenuMiseAJour(
                         BoutonPrincipal(
                             stringResource(if (enCours) R.string.maj_envoi_en_cours else R.string.maj_installer),
                             surInstaller,
+                            actif = !enCours,
+                        )
+                    }
+                    enAttente != null -> {
+                        Text(stringResource(R.string.maj_attente_wifi, enAttente.versionNom), style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.maj_attente_wifi_explication, Formats.taille(enAttente.taille)), style = MaterialTheme.typography.bodyLarge)
+                        BoutonSecondaire(
+                            stringResource(if (enCours) R.string.maj_telechargement else R.string.maj_telecharger),
+                            surTelecharger,
                             actif = !enCours,
                         )
                     }

@@ -12,6 +12,10 @@
         <item quantity="many">%1$d partitions arriveront à la prochaine synchronisation.</item>
         <item quantity="other">%1$d partitions arriveront à la prochaine synchronisation.</item>
     </plurals>
+    <!-- Données mobiles : aussi utilisés par l'écran d'état. -->
+    <string name="synchro_attente_wifi_titre">Bibliothèque reçue, partitions à télécharger</string>
+    <string name="synchro_attente_wifi_explication">Pour ne pas consommer votre forfait, l\'appli a reçu les fiches, les setlists et les annotations, mais pas les pages des partitions. Elles se téléchargeront toutes seules à la prochaine synchronisation en Wi-Fi. Si vous en avez besoin avant, téléchargez-les maintenant.</string>
+    <string name="synchro_telecharger_maintenant">Télécharger maintenant (%1$s)</string>
     <string name="synchro_ouvrir_bibliotheque">Ouvrir la bibliothèque</string>
     <string name="synchro_pas_appairee">La tablette n\'est pas encore reliée au NAS : elle ne peut pas recevoir de partitions.</string>
     <string name="synchro_relier">Relier la tablette</string>

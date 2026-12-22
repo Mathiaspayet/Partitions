@@ -29,13 +29,20 @@ data class Progression(
 }
 
 /**
+ * Les partitions que la synchro a laissées au NAS pour ne pas consommer un forfait (§12.4) : leur nombre et
+ * leur taille, pour que la personne décide en sachant ce que coûterait « Télécharger maintenant ».
+ */
+data class AttenteWifi(val partitions: Int, val octets: Long)
+
+/**
  * Le résultat d'une synchro, vu par l'appli.
  *
  * - `issue` : celle du moteur du noyau ;
  * - `message` : un texte prêt à afficher (ce qui s'est passé puis ce qu'on peut faire), ou null ;
  * - `appairee` : faux si la tablette n'est pas encore reliée au NAS (rien n'a été tenté) ;
  * - `fichiersManquants` : les partitions du périmètre pas encore sur la tablette ;
- * - `placeManquante` : en octets, si les téléchargements se sont arrêtés faute de place.
+ * - `placeManquante` : en octets, si les téléchargements se sont arrêtés faute de place ;
+ * - `attenteWifi` : ce qui attend le Wi-Fi, si la synchro s'est faite en données mobiles.
  */
 data class ResultatSynchro(
     val issue: IssueSynchro,
@@ -44,4 +51,5 @@ data class ResultatSynchro(
     val appairee: Boolean = true,
     val fichiersManquants: Int = 0,
     val placeManquante: Long? = null,
+    val attenteWifi: AttenteWifi? = null,
 )

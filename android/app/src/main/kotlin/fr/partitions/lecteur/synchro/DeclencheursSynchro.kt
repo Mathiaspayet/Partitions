@@ -9,6 +9,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.appairage.ServiceAppairage
+import fr.partitions.lecteur.commun.ReseauActuel
 import fr.partitions.lecteur.maj.MiseAJour
 import fr.partitions.lecteur.ui.bibliotheque.ServicesBibliotheque
 import fr.partitions.noyau.reseau.ClientApi
@@ -42,11 +43,16 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
     /** Place libre sur le stockage de l'appli (remplaçable dans les tests). */
     @Volatile var placeLibre: () -> Long = { StatFs(conteneur.dossiers.racine.path).availableBytes }
 
-    val orchestrateur = OrchestrateurSynchro(conteneur, { fabriqueClient() }, { placeLibre() })
+    private val reseau = ReseauActuel(conteneur.contexte)
+
+    /** Le réseau en cours est-il payé au volume (données mobiles) ? Remplaçable dans les tests. */
+    @Volatile var reseauFacture: () -> Boolean = reseau::facture
+
+    val orchestrateur = OrchestrateurSynchro(conteneur, { fabriqueClient() }, { placeLibre() }, { reseauFacture() })
 
     val appairage = ServiceAppairage(conteneur, { fabriqueClient() })
 
-    val miseAJour = MiseAJour(conteneur, { fabriqueClient() }, orchestrateur, { placeLibre() })
+    val miseAJour = MiseAJour(conteneur, { fabriqueClient() }, orchestrateur, { placeLibre() }, { reseauFacture() })
 
     val effacement = EffacementTablette(conteneur, orchestrateur)
 
@@ -136,8 +142,11 @@ class DeclencheursSynchro(private val conteneur: Conteneur) {
             withContext(conteneur.io) { orchestrateur.estAppairee() }
     }
 
-    /** Le bouton « Synchroniser » (hors scène) : synchro complète tout de suite. */
-    suspend fun synchroniserMaintenant(): ResultatSynchro = orchestrateur.synchroniser()
+    /**
+     * Le bouton « Synchroniser » (hors scène) : synchro complète tout de suite. `memeFacture` : « Télécharger
+     * maintenant », les partitions aussi alors qu'on est en données mobiles.
+     */
+    suspend fun synchroniserMaintenant(memeFacture: Boolean = false): ResultatSynchro = orchestrateur.synchroniser(memeFacture = memeFacture)
 
     companion object {
         const val INTERVALLE_MS = 15 * 60 * 1000L

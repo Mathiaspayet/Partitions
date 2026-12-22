@@ -31,7 +31,7 @@ class HorlogesEssai(var maintenant: Instant = Instant.parse("2026-12-21T18:00:00
 
 /**
  * Un Conteneur de test : base Room en mémoire, DataStore et dossiers dans un dossier temporaire, clé
- * du jeton logicielle (pas de Keystore sous Robolectric), moteur PDF à base d'images.
+ * du jeton logicielle (pas de Keystore sous Robolectric), moteur PDF à base d'images, réseau Wi-Fi.
  * Penser à [fermer] après le test.
  */
 class ConteneurEssai private constructor(val conteneur: Conteneur, private val dossier: File, private val portee: CoroutineScope) {
@@ -58,6 +58,7 @@ class ConteneurEssai private constructor(val conteneur: Conteneur, private val d
             fils: CoroutineDispatcher = Dispatchers.Unconfined,
             io: CoroutineDispatcher = Dispatchers.Unconfined,
         ): ConteneurEssai {
+            ReseauEssai.wifi()
             val dossier = Files.createTempDirectory("partitions-essai").toFile()
             val portee = CoroutineScope(SupervisorJob() + fils)
             val magasin = PreferenceDataStoreFactory.create(scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)) {

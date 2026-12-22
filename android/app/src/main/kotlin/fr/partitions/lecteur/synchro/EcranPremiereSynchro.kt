@@ -44,6 +44,7 @@ import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.etat.MessagesEtat
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
@@ -65,17 +66,19 @@ fun EcranPremiereSynchro(navigateur: Navigateur) {
     val orchestrateur = conteneur.declencheursSynchro.orchestrateur
     val portee = rememberCoroutineScope()
     var essai by rememberSaveable { mutableIntStateOf(0) }
+    // « Télécharger maintenant » : la personne a lu combien de Mo, on ne le redemande plus sur cet écran.
+    var memeFacture by rememberSaveable { mutableStateOf(false) }
     var resultat by remember { mutableStateOf<ResultatSynchro?>(null) }
     val progression by orchestrateur.progression.collectAsStateWithLifecycle()
 
     GarderEcranAllume()
     LaunchedEffect(essai) {
         resultat = null
-        var r = orchestrateur.synchroniser()
+        var r = orchestrateur.synchroniser(memeFacture = memeFacture)
         // Une synchro tournait déjà (celle des fiches, lancée après l'appairage) : on attend sa fin.
         while (r.issue == IssueSynchro.DEJA_EN_COURS) {
             delay(500)
-            r = orchestrateur.synchroniser()
+            r = orchestrateur.synchroniser(memeFacture = memeFacture)
         }
         resultat = r
     }
@@ -91,6 +94,10 @@ fun EcranPremiereSynchro(navigateur: Navigateur) {
         },
         surRelier = { navigateur.aller(RouteAppairage()) },
         surMettreAJour = { navigateur.aller(RouteMiseAJour) },
+        surTelecharger = {
+            memeFacture = true
+            essai++
+        },
     )
 }
 
@@ -104,6 +111,7 @@ fun ContenuPremiereSynchro(
     surTerminer: () -> Unit,
     surRelier: () -> Unit,
     surMettreAJour: () -> Unit,
+    surTelecharger: () -> Unit = {},
 ) {
     val titre = stringResource(R.string.synchro_titre_premiere)
     EcranAvecBarre(titre = titre, modifier = Modifier.testTag("ecran:$titre")) {
@@ -122,6 +130,17 @@ fun ContenuPremiereSynchro(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_relier), surRelier)
                             BoutonTexte(continuer, surTerminer)
+                        }
+                    }
+                    resultat.issue == IssueSynchro.TERMINEE && resultat.attenteWifi != null -> {
+                        // Données mobiles (§12.4) : jamais « Vos partitions sont sur la tablette », c'est faux.
+                        val attente = resultat.attenteWifi
+                        Text(stringResource(R.string.synchro_attente_wifi_titre), style = MaterialTheme.typography.headlineSmall)
+                        BandeauInfo(MessagesEtat.attenteWifi(attente), ton = TonBandeau.ATTENTION)
+                        Text(stringResource(R.string.synchro_attente_wifi_explication), style = MaterialTheme.typography.bodyLarge)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            BoutonPrincipal(stringResource(R.string.synchro_ouvrir_bibliotheque), surTerminer)
+                            BoutonSecondaire(stringResource(R.string.synchro_telecharger_maintenant, Formats.taille(attente.octets)), surTelecharger)
                         }
                     }
                     resultat.issue == IssueSynchro.TERMINEE -> {

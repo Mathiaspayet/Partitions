@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
  * - [nasInjoignable] : vrai quand la dernière synchro n'a pas joint le NAS (état normal le soir) ;
  * - [toutTelecharger] : une synchro tout de suite, avec les PDF de la setlist en tête des
  *   téléchargements. Rien en scène, rien avant la fin du premier lancement, rien si une synchro tourne
- *   déjà (elle téléchargera de toute façon ce qui manque).
+ *   déjà (elle téléchargera de toute façon ce qui manque). Demandé par la personne : ces PDF-là viennent
+ *   aussi en données mobiles, les autres attendent le Wi-Fi (§12.4).
  */
 class SynchroBibliotheque(
     private val conteneur: Conteneur,
