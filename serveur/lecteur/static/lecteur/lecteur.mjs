@@ -154,15 +154,33 @@ function coupuresDe(info) {
 // ---------------------------------------------------------------------------------------------
 
 let minuterieAnnonce = null;
+let morceauAnnonce = null; // annonce « du morceau » : l'élément de setlist dont elle parle, sinon null
 
-function annoncer(texte, duree = 3500) {
+/**
+ * Message bref, sans fenêtre. duMorceau : il parle du morceau affiché (« Grille : affichée pour ce
+ * morceau. ») et s'efface dès qu'on passe à un autre ; les autres (envoi, réseau) restent leur durée.
+ */
+function annoncer(texte, duree = 3500, { duMorceau = false } = {}) {
   const zone = $("annonce");
   zone.textContent = texte;
   zone.hidden = false;
+  morceauAnnonce = duMorceau && etat.e ? etat.e.element : null;
   clearTimeout(minuterieAnnonce);
-  minuterieAnnonce = setTimeout(() => {
-    zone.hidden = true;
-  }, duree);
+  minuterieAnnonce = setTimeout(effacerAnnonce, duree);
+}
+
+function effacerAnnonce() {
+  clearTimeout(minuterieAnnonce);
+  minuterieAnnonce = null;
+  $("annonce").hidden = true;
+}
+
+/**
+ * Une annonce parle du morceau affiché (« Grille : affichée pour ce morceau. ») : au morceau suivant,
+ * elle s'efface tout de suite au lieu de rester ses 3,5 s sur le nouveau (K4).
+ */
+function effacerAnnonceDUnAutreMorceau() {
+  if (morceauAnnonce !== null && !$("annonce").hidden && etat.e && etat.e.element !== morceauAnnonce) effacerAnnonce();
 }
 
 const MESSAGE_CORBEILLE =
@@ -686,6 +704,7 @@ function afficher() {
 }
 
 function afficherMaintenant() {
+  effacerAnnonceDUnAutreMorceau();
   const resultat = dessinDe(etat.e);
   if (!resultat) return;
   const { aff, morceaux, separation, info } = resultat;
@@ -1269,7 +1288,7 @@ function maintenantIso() {
 /** Faux (avec un message) pour une partition reçue : on la lit, sans rien y écrire. */
 function modifiable(info) {
   if (!info || !info.recue) return true;
-  annoncer("Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page Import pour l'annoter.", 6000);
+  annoncer("Partition reçue, pas encore rangée : lecture seule. Rangez-la depuis la page Import pour l'annoter.", 6000, { duMorceau: true });
   return false;
 }
 
@@ -1307,7 +1326,7 @@ function gommer(point) {
       if (prefs.autres && gommeActive && !gommeActive.annonce) {
         gommeActive.annonce = true;
         const nom = config.comptes[annotation.utilisateur]?.nom || "l'autre compte";
-        annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez gommer que les vôtres.`);
+        annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez gommer que les vôtres.`, 3500, { duMorceau: true });
       }
       continue;
     }
@@ -1400,7 +1419,7 @@ function modifierPage(info, page, valeurs) {
     return;
   }
   if (info.corbeille) {
-    annoncer("Cette partie a été mise à la corbeille : restaurez-la depuis la corbeille du site pour changer ses réglages.", 6000);
+    annoncer("Cette partie a été mise à la corbeille : restaurez-la depuis la corbeille du site pour changer ses réglages.", 6000, { duMorceau: true });
     majCoupure();
     return;
   }
@@ -1864,7 +1883,7 @@ async function choisirPartie(oeuvre, uuid) {
   reconstruire();
   etat.e = etat.setlist.ouvrir(cle);
   afficherMaintenant();
-  annoncer(`${preparation.parties[uuid].libelle} : affichée pour ce morceau.`);
+  annoncer(`${preparation.parties[uuid].libelle} : affichée pour ce morceau.`, 3500, { duMorceau: true });
 }
 
 // ---------------------------------------------------------------------------------------------

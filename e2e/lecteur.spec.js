@@ -622,10 +622,16 @@ test.describe("autres parties et partition reçue", () => {
     await expect(page.locator("#repere")).toHaveAttribute("data-complet", "1/2 · Tailles mélangées – Grille · p. 1/2");
     await expect(page.locator("#annonce")).toContainText("Grille : affichée pour ce morceau.");
     await page.waitForTimeout(260);
+    // Une page plus loin dans le même morceau : l'annonce reste.
+    await touche(page, "ArrowRight");
+    expect((await etat(page)).position).toBe("1");
+    await expect(page.locator("#annonce")).toBeVisible();
     // Élément « fichier » : la partition reçue (pas encore rangée) s'affiche, sans menu « Autres parties ».
     await touche(page, "n");
     const e = await etat(page);
     expect([e.element, e.position, e.pages]).toEqual(["r2", "0", "0"]);
+    // L'annonce du morceau précédent s'efface tout de suite (K4), bien avant ses 3,5 s.
+    await expect(page.locator("#annonce")).toBeHidden({ timeout: 300 });
     await expect(page.locator("#special")).toBeHidden();
     await expect(page.locator("#repere")).toHaveAttribute("data-complet", /^2\/2 · Scan du concert – Partition reçue · p\. 1\//);
     await capture(page, testInfo, "setlist-partition-recue");

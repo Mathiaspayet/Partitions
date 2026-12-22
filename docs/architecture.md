@@ -1750,7 +1750,10 @@ Précisions (module lecteur) :
   d'abord (celles qui correspondent à un pupitre du compte, §7) puis « Les autres parties ». Hors
   setlist, choisir ouvre `lecteur:partie` de cette partie ; dans une setlist, la partie remplace la
   trouvée **pour ce morceau et cette lecture seulement** (rien n'est enregistré : pour changer de partie
-  pour de bon, la fiche de l'œuvre écrit un `ChoixPartie`).
+  pour de bon, la fiche de l'œuvre écrit un `ChoixPartie`). L'annonce « Grille : affichée pour ce
+  morceau. » est une annonce **du morceau** : elle s'efface dès qu'on passe à un autre morceau, comme
+  les autres annonces qui parlent du morceau affiché (partition reçue en lecture seule, partie à la
+  corbeille, gomme sur l'autre compte) ; celles de l'envoi et du réseau gardent leur durée.
 - **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
