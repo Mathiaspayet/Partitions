@@ -183,7 +183,15 @@ def donnees_accueil(utilisateur):
         "tablettes": tablettes(),
         "sauvegarde": derniere_sauvegarde(),
         "dernieres_oeuvres": list(Oeuvre.objets_actifs.order_by("-id")[:5]),
+        "alerte_disque": _alerte_disque(),
     }
+
+
+def _alerte_disque():
+    """Disque du NAS presque plein, mesuré en direct (SFI-05) : None s'il reste de la place."""
+    from exploitation.outils import alerte_disque
+
+    return alerte_disque()
 
 
 def _nb_ensembles():

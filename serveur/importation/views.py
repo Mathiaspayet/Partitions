@@ -220,7 +220,9 @@ def _sections():
 @login_required
 @require_GET
 def liste(request):
-    return render(request, "importation/liste.html", _sections())
+    from exploitation.outils import alerte_disque  # place mesurée en direct (SFI-05)
+
+    return render(request, "importation/liste.html", {**_sections(), "alerte_disque": alerte_disque()})
 
 
 @login_required
@@ -466,6 +468,8 @@ def donnees_verification(imp):
 @login_required
 @require_GET
 def verifier(request, uuid):
+    from exploitation.outils import alerte_disque  # place mesurée en direct (SFI-05)
+
     imp = get_object_or_404(Import, uuid=uuid)
     editable = imp.etat == Import.Etat.A_VERIFIER or (
         imp.etat == Import.Etat.ERREUR and bool(imp.chemin_pdf) and bool(imp.nb_pages)
@@ -481,6 +485,7 @@ def verifier(request, uuid):
         "progression": services.progression(imp) if imp.etat in (Import.Etat.RECU, Import.Etat.ANALYSE) else None,
         "peut_reprendre": imp.etat in (Import.Etat.ECARTE, Import.Etat.ERREUR) and not imp.doublon_de_id,
         "oeuvres": list(Oeuvre.objets_actifs.filter(uuid__in=imp.oeuvres or []).order_by("titre")),
+        "alerte_disque": alerte_disque(),
     }
     if contexte["editable"]:
         contexte["donnees"] = donnees_verification(imp)

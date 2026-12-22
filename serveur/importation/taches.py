@@ -11,7 +11,8 @@ peuvent être relancés sans dégât (le worker réessaie une tâche en échec).
 
 Si l'analyse fait tomber le worker (page géante rendue en mémoire, plantage de PDFium), son « except »
 ne tourne jamais : analyse_plantee() met alors l'import « en erreur » avec un message clair, comme
-services.analyser() le fait pour une erreur ordinaire (§10.1).
+services.analyser() le fait pour une erreur ordinaire (§10.1). De même, validation_plantee() écrit sur
+l'import pourquoi sa validation n'a pas abouti (il reste « à vérifier »).
 """
 from bibliotheque.taches import apres_plantage, gestionnaire
 
@@ -58,6 +59,30 @@ def analyse_plantee(tache, definitif):
             "l'import à la main."
         )
     services.mettre_en_erreur(imp, message)
+
+
+@apres_plantage("valider_import")
+def validation_plantee(tache, definitif):
+    """
+    La validation a fait tomber le worker (scan trop gros pour la mémoire du NAS, en général) : son
+    « except » n'a jamais tourné. L'import le dit, sans changer d'état (il reste « à vérifier » : on peut
+    corriger la proposition, écarter l'import ou attendre le nouvel essai).
+    """
+    imp = _import_de(tache)
+    if imp is None or imp.etat not in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR):
+        return
+    if definitif:
+        message = (
+            "La validation a fait s'arrêter le service d'import à chaque essai (fichier sans doute trop gros "
+            "pour la mémoire du NAS). Coupez le PDF en plusieurs fichiers plus petits, ou scannez-le à "
+            "300 ppp, puis déposez-les ; vous pouvez écarter cet import."
+        )
+    else:
+        message = (
+            "La validation a fait s'arrêter le service d'import (fichier sans doute trop gros pour la mémoire "
+            "du NAS). Elle sera réessayée dans quelques minutes."
+        )
+    services.noter_message(imp, message)
 
 
 @gestionnaire("valider_import")

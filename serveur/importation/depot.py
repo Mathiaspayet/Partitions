@@ -106,9 +106,21 @@ class Surveillance:
             )
             try:
                 imp = prendre(chemin, relatif)
-            except OSError:
+            except OSError as erreur:
                 # Fichier verrouillé (partage Windows), disque occupé... : réessayé au prochain passage.
-                logger.warning("Dépôt : « %s » n'a pas pu être pris, nouvel essai au prochain passage", relatif, exc_info=True)
+                if services.disque_plein(erreur):
+                    # Rien ne s'arrangera tout seul : une erreur au journal ; les pages Import, tableau de
+                    # bord et État affichent la place libre mesurée en direct (SFI-05).
+                    logger.error(
+                        "Dépôt : « %s » n'a pas pu être pris, le disque du NAS est plein. Nouvel essai au "
+                        "prochain passage, une fois la place libérée.",
+                        relatif,
+                        exc_info=True,
+                    )
+                else:
+                    logger.warning(
+                        "Dépôt : « %s » n'a pas pu être pris, nouvel essai au prochain passage", relatif, exc_info=True
+                    )
                 continue
             except Exception:  # noqa: BLE001 - un fichier qui pose problème ne bloque pas les autres
                 logger.exception("Dépôt : erreur imprévue sur « %s » (mis de côté jusqu'à ce qu'il change)", relatif)

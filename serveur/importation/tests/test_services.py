@@ -280,6 +280,60 @@ class ArriveeTests(ImportsDEssai, TestCase):
         self.assertEqual(second.etat, Import.Etat.ANALYSE)
 
 
+class PhotoTropGrandeTests(ImportsDEssai, TestCase):
+    """
+    Une photo au-delà de la limite de Pillow (2 × MAX_IMAGE_PIXELS, environ 179 millions de pixels :
+    mode 200 Mpx des Galaxy Ultra) n'est jamais décodée. L'import passe en erreur avec un message clair,
+    au lieu de rester « reçu » sans un mot pendant que la tâche échoue en anglais (SEC-03). La limite
+    est abaissée le temps du test : une photo de 100 × 100 joue le rôle d'une photo de 200 Mpx.
+    """
+
+    def setUp(self):
+        super().setUp()
+        from PIL import Image
+
+        correctif = mock.patch.object(Image, "MAX_IMAGE_PIXELS", 1000)
+        correctif.start()
+        self.addCleanup(correctif.stop)
+
+    def executer_la_reception(self):
+        from exploitation import execution
+
+        tache = execution.prendre_prochaine()
+        self.assertEqual(tache.type, "recevoir_arrivee")
+        execution.executer(tache)
+        tache.refresh_from_db()
+        return tache
+
+    def verifier_erreur_claire(self, imp, tache, nom):
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.ERREUR)
+        self.assertIn("trop grande", imp.message)
+        self.assertIn(nom, imp.message)
+        self.assertIn("Mpx", imp.message)
+        self.assertNotIn("decompression", imp.message.lower())
+        # La tâche s'est bien terminée : pas de nouvel essai, pas de message anglais.
+        self.assertEqual(tache.etat, Tache.Etat.TERMINEE)
+        self.assertEqual(tache.tentatives, 0)
+        # L'original est gardé tel quel.
+        for original in imp.originaux:
+            self.assertEqual(fichiers.sha256_fichier(fichiers.chemin_absolu(original["chemin"])), original["sha256"])
+
+    def test_photo_seule_trop_grande(self):
+        imp = services.recevoir(jpeg(100, 100), "IMG_200mpx.jpg", source=Import.Source.WEB, utilisateur=None)
+        tache = self.executer_la_reception()
+        self.verifier_erreur_claire(imp, tache, "IMG_200mpx.jpg")
+
+    def test_groupe_dont_une_photo_est_trop_grande(self):
+        groupe = services.creer_groupe(source=Import.Source.WEB, utilisateur=None)
+        services.recevoir(jpeg(10, 10), "IMG_1.jpg", source=Import.Source.WEB, utilisateur=None, groupe=str(groupe.uuid))
+        services.recevoir(jpeg(100, 100), "IMG_2.jpg", source=Import.Source.WEB, utilisateur=None, groupe=str(groupe.uuid))
+        services.terminer_groupe(groupe, par=None)
+        tache = self.executer_la_reception()
+        self.verifier_erreur_claire(groupe, tache, "IMG_2.jpg")
+        self.assertEqual(len(groupe.originaux), 2)
+
+
 # ---------------------------------------------------------------------------
 # 3. Analyse (doublures de importation.analyse et importation.decoupage)
 # ---------------------------------------------------------------------------
@@ -707,6 +761,55 @@ class ValidationTests(ImportsDEssai, TestCase):
         self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
         self.assertIn("ne s'affiche pas", imp.message)
         self.assertFalse(Partie.objects.exists())
+
+    # -- disque plein (SFI-05) : le message dit de libérer de la place, pas de réimprimer le PDF -------
+
+    def test_disque_plein_pendant_l_ecriture(self):
+        import errno
+
+        imp = self.import_pret()
+        plein = OSError(errno.ENOSPC, "No space left on device")
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=plein), self.assertLogs("importation.services", "ERROR"):
+            with self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+        self.assertIn("plein", imp.message)
+        self.assertIn("place", imp.message)
+        self.assertNotIn("Imprimer", imp.message)
+
+    def test_quota_du_dossier_partage_atteint(self):
+        import errno
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=OSError(errno.EDQUOT, "Disk quota exceeded")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertIn("plein", imp.message)
+
+    def test_base_pleine_dans_la_transaction(self):
+        from django.db import OperationalError
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.historique.tracer", side_effect=OperationalError("database or disk is full")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OperationalError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+        self.assertIn("plein", imp.message)
+        self.assertIn("place", imp.message)
+
+    def test_autre_erreur_du_disque_message_habituel(self):
+        import errno
+
+        imp = self.import_pret()
+        with mock.patch("importation.services.fichiers.ecrire_nouveau", side_effect=OSError(errno.EIO, "Input/output error")):
+            with self.assertLogs("importation.services", "ERROR"), self.assertRaises(OSError):
+                services.executer_validation(imp, par=None, via="web")
+        imp.refresh_from_db()
+        self.assertIn("Imprimer → Enregistrer en PDF", imp.message)
+        self.assertNotIn("plein", imp.message)
 
     def test_verifier_rendu_refuse_un_pdf_abime(self):
         with self.assertRaises(services.ValidationImpossible):

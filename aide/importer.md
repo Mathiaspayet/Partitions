@@ -15,6 +15,8 @@ découper.
 4. Cliquez sur **Envoyer les fichiers**.
 
 Chaque photo devient une page A4 (en largeur si la photo est en largeur), sans perte de qualité.
+Une photo prise en mode « 200 Mpx » (certains téléphones) est trop grande pour le NAS : l'import le
+dit ; reprenez-la en 12 ou 50 Mpx, ou réduisez-la.
 Un PDF protégé contre la copie ou l'impression s'importe aussi ; seul un PDF qui demande un mot
 de passe pour s'ouvrir est refusé, avec ce qu'il faut faire.
 

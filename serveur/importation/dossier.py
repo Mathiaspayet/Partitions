@@ -36,7 +36,7 @@ from django.conf import settings
 from django.db import transaction
 
 from bibliotheque import fichiers, historique
-from bibliotheque.taches import planifier
+from bibliotheque.taches import planifier, point_de_controle
 
 from . import services
 from .models import Import
@@ -420,6 +420,7 @@ def importer(chemin, *, utilisateur=None, tache=None):
             resultats["erreurs"] += 1
         resultats["fait"] += 1
         _ecrire_progression(tache, resultats, dernier)
+        point_de_controle()  # le worker regarde aussi « À importer » pendant un long import (CO-01)
     _ecrire_progression(tache, resultats, dernier, force=True)
     with transaction.atomic():
         historique.tracer(

@@ -142,7 +142,9 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
     _erreurs/                 fichiers non importables, chacun avec un .txt explicatif
   Bibliothèque/
     <Titre> (<Compositeur>)/
-      <Titre> - <Libellé de la partie>.pdf
+      <Titre> - <Libellé de la partie>.pdf      version courante de la partie
+      Anciennes versions/
+        <Titre> - <Libellé de la partie>.pdf    partie remplacée (B2), gardée avec ses annotations
   Originaux/
     AAAA-MM/<nom d'origine>   fichier reçu, tel quel (suffixe « (2) » en cas de collision)
   Exports/
@@ -179,7 +181,10 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
   Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
   ou « (archivé) » selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
-  « fichier manquant » ou « fichier altéré » (§10.4).
+  « fichier manquant » ou « fichier altéré » (§10.4). Anti-formule : une cellule qui commence par
+  `=`, `+`, `-`, `@`, une tabulation ou un retour chariot est préfixée d'une apostrophe
+  (`verification.neutraliser_cellule`), pour qu'un tableur l'affiche au lieu de l'évaluer
+  (« -Intro- » devient « '-Intro- ») ; le chemin et l'empreinte ne sont jamais concernés.
 
 ### 3.2 Écritures (`bibliotheque/fichiers.py`, seul module qui écrit sur le NAS)
 
@@ -225,7 +230,8 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 
 ### 3.4 Arrivée des fichiers
 
-- **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s. Un
+- **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s,
+  **y compris pendant une tâche longue** (points de contrôle, §10.1). Un
   fichier est pris quand sa taille et sa date de modification sont identiques à deux passages de suite
   et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`
   et, dans la même transaction que la mise à jour de la base, l'`Import` (source `depot`) est créé
@@ -245,7 +251,11 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   par pypdf, l'outil de la validation (`services._copiable_par_pypdf`, extraction de sa première
   page) : un PDF que PDFium lit mais dont pypdf ne peut pas copier les pages est refusé tout de suite,
   avec la marche à suivre (« Imprimer → Enregistrer en PDF »), au lieu d'échouer plus tard à la
-  validation. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  validation. Une photo au-delà de la limite de Pillow (2 × `Image.MAX_IMAGE_PIXELS`, environ
+  179 millions de pixels : mode 200 Mpx de certains téléphones) n'est jamais décodée :
+  `services._ouvrir_photo`, par où passe toute photo, en fait une `FichierIllisible` (« trop grande…
+  reprenez-la en 12 ou 50 Mpx »), donc un import en erreur ou un fichier dans `_erreurs/`, jamais une
+  tâche qui échoue en boucle. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
   éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
@@ -308,21 +318,38 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   que le document est ouvert, si bien que la mémoire d'un gros scan grandissait avec le nombre de
   pages. Mesures : photo de 12 Mpx (72 ppp) 1 613 Mo → 221 Mo ; photo de 24 Mpx 1 937 Mo → 231 Mo ;
   scan de 160 pages (290 Mo) 767 Mo → 506 Mo, pour 8 % de temps en plus.
+- **Mémoire de la validation et de la réception** : `extraire_pages()` (validation, et
+  `_copiable_par_pypdf` à la réception) passe à pypdf un **fichier ouvert**, lu à la demande, jamais un
+  chemin : avec un chemin, pypdf copie tout le fichier en mémoire, et cette copie ne part qu'au passage
+  du ramasse-miettes cyclique, une fois par partie. Un lecteur par appel (jamais partagé entre parties).
+  Mesures sur un scan de 160 pages (234 Mo) : validation en 40 parties 3 047 Mo → 169 Mo ; 6 scans
+  déposés ensemble dans « À importer » 1 423 Mo → 91 Mo. Test : `test_memoire_validation` (ramasse-miettes
+  coupé, la mémoire tenue après 10 extractions reste sous 2 fois la taille du fichier).
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
-  qu'Android) : une page qui ne se rend pas bloque la validation avec un message clair.
+  qu'Android) : une page qui ne se rend pas bloque la validation avec un message clair. **Toutes** les
+  parties sont extraites et rendues avant que la première soit écrite dans `Bibliothèque/` : chacune
+  attend dans `<DONNEES>/tmp/validation-<n>/` (effaçable, §3.6 b ; sur disque et non en mémoire, pour
+  un gros scan), dossier retiré à la fin, réussite ou échec. Une partie qui ne s'affiche pas ne laisse
+  donc aucun PDF orphelin sous `Bibliothèque/`. Un arrêt brutal ou un disque plein pendant l'écriture
+  peut encore en laisser : la validation relancée les reprend (même empreinte), sinon la vérification
+  quotidienne les signale (§10.4).
 
 ### 3.6 Suppressions automatiques permises (liste fermée)
 
 Seules ces suppressions sont faites sans action humaine, toutes par `bibliotheque/fichiers.py` ou par
 la tâche de nettoyage : (a) les sauvegardes de `/sauvegardes` dont le nom suit
-`^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, au-delà des 14 plus récentes ;
+`^partitions_base_\d{4}-\d{2}-\d{2}_\d{2}h\d{2}m\d{2}\.(sqlite3|json)$`, seulement si elles sont **à la fois**
+hors des 14 plus récentes **et** datées (d'après leur nom) d'au moins 14 jours avant la plus récente (on
+garde donc toujours au moins 14 jours, cahier des charges E3, et toujours les 14 plus récentes ; les
+sauvegardes « avant restauration » et à la demande ne poussent rien dehors) ;
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
 essais d'appairage (`EssaiAppairage`) de plus d'un jour ; (f) un dossier de `Bibliothèque/` resté
-**vide** après un rangement (tâche `renommer_fichiers`, §10.1), puis ses parents devenus vides, jamais
+**vide** après un rangement (tâche `renommer_fichiers`, §10.1) ou après le vidage de la corbeille (son
+dernier PDF parti dans `Corbeille/`, `corbeille._ranger_fichiers`), puis ses parents devenus vides, jamais
 `Bibliothèque/` elle-même (`os.rmdir` refuse un dossier qui contient quoi que ce soit, même un fichier
 caché ou un `@eaDir`) ; (g) un PDF de `Exports/Livrets/`, `Exports/Annotés/` ou `Exports/Feuilles/`
 remplacé par une fabrication plus récente du **même document** (même type, même objet, même compte,
@@ -426,7 +453,8 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
   seules** : elles ne disparaissent qu'avec la ligne qu'elles désignent (ci-dessous).
 - `vider_corbeille()` concerne les lots des objets affichés dans la corbeille (œuvres, parties,
   formations, setlists). D'abord, hors transaction, les fichiers des parties concernées sont déplacés
-  dans `Corbeille/` (§3.2). Puis **une seule transaction** : les setlists actives qui désignent une
+  dans `Corbeille/` (§3.2) ; le dossier de `Bibliothèque/` que cela laisse vide est retiré (§3.6 f).
+  Puis **une seule transaction** : les setlists actives qui désignent une
   formation purgée reçoivent `ensemble = null` ; on liste explicitement toutes les lignes de ces lots,
   plus toutes les lignes (pierres tombales comprises) qui désignent une ligne purgée ; on écrit
   `seuil = max(seuil actuel, plus haute révision des lignes effacées)` dans
@@ -1595,7 +1623,15 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   qui corresponde à un pupitre de la personne connectée : c'est la liste de numérisation.
 - **État** (`exploitation:etat`) : dernière sauvegarde et sa vérification, dernière vérification de la
   bibliothèque, âge du signe de vie du worker, tâches en erreur, espace libre du volume
-  (`shutil.disk_usage('/bibliotheque')`). Ses boutons envoient un `POST` à la même adresse :
+  (`exploitation.outils.place_libre()`, `shutil.disk_usage('/bibliotheque')`, mesuré en direct, sans
+  lire ni écrire la base). **Disque presque plein** (moins de 5 Go ou de 5 % libres) : la même alerte
+  (`exploitation/_alerte_disque.html`, « Libérez de la place… ») s'affiche aussi sur le tableau de bord,
+  la liste des imports et la page de vérification d'un import, car sur un disque plein le message d'un
+  import en échec peut lui-même ne pas s'écrire (la base est sur le même volume). Une validation qui
+  échoue faute de place (`OSError` `ENOSPC` ou `EDQUOT`, SQLite « database or disk is full ») écrit
+  « Le disque du NAS est plein… Libérez de la place… » au lieu du conseil de réimprimer le PDF
+  (`services.disque_plein`) ; au dépôt, l'erreur est journalisée en erreur et le fichier, resté dans
+  « À importer », est repris au passage suivant. Ses boutons envoient un `POST` à la même adresse :
   `action=verifier` (tâche `verification`, priorité 3), `action=sauvegarder` (tâche `sauvegarde`,
   priorité 8), `action=relancer` avec `tache=<pk>` (tâche en erreur) ; une tâche déjà en attente ou en
   cours du même type n'est pas dédoublée. Pas de nom d'URL supplémentaire.
@@ -1805,7 +1841,18 @@ connecteur et le worker n'écrivent que par elles.
 ### 10.1 Boucle (`exploitation/worker.py`)
 
 - Toutes les 5 s, prend la `Tache` en attente de plus haute priorité ; toutes les 10 s, regarde
-  `À importer/` (§3.4, `importation.depot.examiner_depot()`). Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
+  `À importer/` (§3.4, `importation.depot.examiner_depot()`), **aussi pendant une tâche longue** :
+  une seule boucle, mais des **points de contrôle coopératifs** (`bibliotheque.taches.point_de_controle()`)
+  appelés à chaque page analysée (`services.rappel_progression`), entre deux fichiers d'`importer_dossier`
+  et de la `verification`, entre deux parties d'une validation. Le worker y enregistre, le temps de
+  chaque tâche (`taches.points_de_controle(rappel)`), un rappel qui fait un passage sur le dépôt si
+  10 s sont écoulées, **dans le même fil** (PDFium n'est pas sûr entre fils : pas de fil à part), jamais
+  dans une transaction (`connection.in_atomic_block`), jamais après l'arrêt demandé, jamais dans un
+  passage, et dont une erreur est journalisée sans faire échouer la tâche hôte. Hors d'une tâche du
+  worker (app web, commandes) et depuis un autre fil (serveur interne), le point de contrôle ne fait
+  rien. Ainsi un fichier déposé apparaît en moins de 30 s même pendant l'analyse d'un gros scan
+  (cahier des charges, critère 4). Si le worker tombe pendant un tel passage (`depot_prise_en_cours`
+  rempli), c'est le fichier déposé qui est mis de côté ; la tâche hôte reprend sans compter d'échec. Tâches du jour (avec rattrapage au démarrage si l'heure est passée) : sauvegarde
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,
@@ -1813,7 +1860,11 @@ connecteur et le worker n'écrivent que par elles.
   déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
-  œuvre active, **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
+  œuvre active ; un fichier qui ne sert plus qu'à d'**anciennes versions** (parties remplacées, hors
+  corbeille, œuvre active) va dans `<Titre> (<Compositeur>)/Anciennes versions/`
+  (`fichiers.chemin_ancienne_version`), pour que le nom standard désigne toujours la version courante
+  (règle d'or n° 3) ; un fichier encore utilisé par une partie courante garde le nom de celle-ci. Le
+  tout **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
   une restauration de la base, dans `Exports/` ou dans un dossier créé à la racine) ; un fichier partagé
   par plusieurs parties n'existe qu'une fois et prend le nom de la première partie active (ordre de
   l'œuvre, puis l'œuvre la plus ancienne). Par `fichiers.deplacer` seulement (jamais d'écrasement,
@@ -1827,8 +1878,11 @@ connecteur et le worker n'écrivent que par elles.
   (`Corbeille/`, `Exports/`, dossier créé à la main) ; trace `fichier_renomme` (via `systeme`).
   Planifiée par la fiche d'œuvre du web (titre ou compositeur modifiés, un champ de la partie qui change
   son libellé affiché, ou l'ordre des parties quand un fichier est partagé ; une seule tâche en
-  attente), par le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé
-  (§10.4).
+  attente), par le connecteur (§14), par la vérification quand elle retrouve un fichier déplacé
+  (§10.4) et par la **validation d'un import** (dans sa transaction) quand un segment remplace une
+  partie (nouvelle version : l'ancienne part dans « Anciennes versions/ ») ou quand l'import complète le
+  compositeur d'une œuvre existante (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »).
+  Une seule tâche en attente : `bibliotheque.taches.planifier_rangement`, que `web.ecritures` reprend.
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
@@ -1846,7 +1900,9 @@ connecteur et le worker n'écrivent que par elles.
     autres tâches passent. La fonction `@apres_plantage(type)` du gestionnaire est alors appelée
     (`definitif` vrai au dernier échec), car son propre `except` n'a jamais tourné : pour
     `analyser_import`, l'import passe « en erreur » avec un message qui dit quoi faire (sinon il
-    resterait « en analyse »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
+    resterait « en analyse ») ; pour `valider_import`, l'import reste « à vérifier » mais porte un
+    message (« … trop gros pour la mémoire du NAS. Elle sera réessayée » ; au dernier essai : « Coupez le
+    PDF en plusieurs fichiers plus petits… ; vous pouvez écarter cet import »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
     tâches coupées, fichier du dépôt mis de côté) : la page État le signale dans son bandeau pendant 24 h,
     puis dans la carte du worker jusqu'au démarrage suivant.
 - Toujours au démarrage : `importation.services.reprendre_receptions_interrompues()` planifie la
@@ -1903,8 +1959,10 @@ un fichier de `<DONNEES>/tmp/`, passé en `journal_mode=DELETE` ; puis `PRAGMA i
 répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement la copie est écrite par
 `fichiers.ecrire_nouveau` (partiel caché, `fsync`, `os.link`, §3.2) sous
 `partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`, avec à côté `partitions_base_….json` (`sauvegarde`,
-`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; les
-14 plus récentes sont gardées (§3.6). La sauvegarde est aussitôt restaurée à l'essai dans
+`creee_le`, `version`, `raison`, `taille`, `sha256`, `lignes` par table) ; propriétaire PUID:PGID ; rétention
+(`supprimer_anciennes`, §3.6 a) : au moins 14 jours, et toujours les 14 plus récentes (une sauvegarde
+n'est effacée que hors des 14 plus récentes et datée d'au moins 14 jours avant la plus récente ; la date
+de référence est celle de la plus récente sauvegarde, pas l'horloge). La sauvegarde est aussitôt restaurée à l'essai dans
 `<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
 Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
 
@@ -1958,6 +2016,14 @@ introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`
 sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
 est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
 dit (« index CSV gardé tel quel … restaurez »).
+
+**PDF sans partie.** Les PDF de `Bibliothèque/` qu'aucune ligne `Fichier` ne décrit (une fois les
+fichiers retrouvés mis à part : validation interrompue puis écartée, PDF posé à la main) sont
+**signalés, jamais effacés ni déplacés** (règle d'or n° 2) : comptés dans le résumé (« N PDF sans partie
+dans Bibliothèque/ (laissés en place) »), journalisés, et listés (50 au plus) sur la page État avec
+l'action proposée : « Ce PDF n'appartient à aucune partie : importez-le ou mettez-le de côté. »
+(`Reglage("etat_verification")`, clés `inconnus` et `nb_inconnus`). Le worker est seul : aucune
+validation n'écrit pendant la vérification, donc pas de faux positif.
 
 ## 11. Conteneurs et installation
 

@@ -210,7 +210,8 @@ L'appli y crée elle-même ses sous-dossiers au premier démarrage :
   à la main) ;
 - `Originaux/` : chaque fichier reçu, tel quel ;
 - `Exports/`, `Corbeille/` et `index-bibliotheque.csv` (la liste de toutes les parties, lisible dans
-  un tableur, refaite chaque jour).
+  un tableur, refaite chaque jour ; un titre qui commence par `=`, `+`, `-` ou `@` y est précédé d'une
+  apostrophe, pour que le tableur l'affiche tel quel au lieu de le calculer).
 
 Accents, espaces et apostrophes dans les noms ne posent pas de problème (c'est vérifié par les tests
 automatiques, avec un nom encore plus piégé).
@@ -367,7 +368,8 @@ Une fois cette adresse en place, vous pouvez brancher Claude sur Partitions : le
 ## Étape 8 — Ajouter Partitions à Hyper Backup
 
 Chaque jour à 8 h 45, l'appli copie proprement sa base dans `docker/partitions/sauvegardes`, la
-restaure à l'essai pour s'assurer qu'elle est bonne, et garde les 14 plus récentes. Si le NAS était
+restaure à l'essai pour s'assurer qu'elle est bonne, et garde au moins 14 jours de sauvegardes (et
+toujours les 14 plus récentes). Si le NAS était
 éteint à 8 h 45, la sauvegarde est faite dès son démarrage. Ces sauvegardes sont sur le NAS lui-même :
 pour survivre à une panne de disque, Hyper Backup doit les copier ailleurs.
 
