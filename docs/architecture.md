@@ -1644,8 +1644,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
   depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
   écrit (400) : « Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou
-  une autre page) : rechargez la page, puis refaites le déplacement. », et `setlist.js` remet aussitôt à
-  l'écran la liste du NAS (Sortable avait déjà déplacé les lignes). Chaque action sur les éléments
+  une autre page) : votre déplacement n'est pas enregistré. La liste à jour est maintenant affichée :
+  refaites le déplacement. », et `setlist.js` remet aussitôt à l'écran la liste du NAS (Sortable avait déjà
+  déplacé les lignes) : pas besoin de recharger la page. Chaque action sur les éléments
   (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
   (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
   la page, puis recommencez. ») ;
