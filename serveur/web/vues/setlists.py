@@ -6,7 +6,9 @@ bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et histo
 crée une nouvelle setlist avec les mêmes éléments (titre et date à choisir).
 """
 import json
+from collections import Counter
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -15,7 +17,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, taches
-from bibliotheque.models import Oeuvre, Setlist, Tache
+from bibliotheque.models import Oeuvre, Repertoire, Setlist, Tache
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, enregistrer_setlist
 
 from .. import setlists_etat
@@ -75,12 +77,54 @@ def titre_de_copie(titre):
     return titre[: LONGUEURS["titre"] - len(suffixe)].rstrip() + suffixe
 
 
+def libelles_distincts(oeuvres):
+    """
+    Le libellé proposé pour chaque œuvre dans « Ajouter l'œuvre » : « Titre (Compositeur) », précisé
+    seulement quand deux œuvres auraient le même (arrangements d'un même morceau) : arrangeur,
+    sous-titre, éditeur, formations qui la jouent, puis un numéro. Chaque libellé est unique : choisir
+    une proposition désigne une seule œuvre. Renvoie {pk: libellé}.
+    """
+    libelles = {o.pk: f"{o.titre} ({o.compositeur})" if o.compositeur else o.titre for o in oeuvres}
+
+    def preciser(precision):
+        compte = Counter(libelles.values())
+        doublons = [o for o in oeuvres if compte[libelles[o.pk]] > 1]
+        valeurs = precision(doublons) if doublons else {}
+        for oeuvre in doublons:
+            if valeurs.get(oeuvre.pk):
+                libelles[oeuvre.pk] += f" · {valeurs[oeuvre.pk]}"
+
+    preciser(lambda doublons: {o.pk: f"arr. {o.arrangeur}" if o.arrangeur else "" for o in doublons})
+    preciser(lambda doublons: {o.pk: o.sous_titre for o in doublons})
+    preciser(lambda doublons: {o.pk: f"éd. {o.editeur}" if o.editeur else "" for o in doublons})
+
+    def formations(doublons):
+        noms = {}
+        lignes = Repertoire.objets_actifs.filter(oeuvre__in=doublons, ensemble__supprime=False).order_by("ensemble__nom")
+        for oeuvre_id, nom in lignes.values_list("oeuvre_id", "ensemble__nom"):
+            noms.setdefault(oeuvre_id, []).append(nom)
+        return {pk: "répertoire de " + ", ".join(liste) for pk, liste in noms.items()}
+
+    preciser(formations)
+    compte, vus = Counter(libelles.values()), Counter()
+    for oeuvre in oeuvres:
+        libelle = libelles[oeuvre.pk]
+        if compte[libelle] > 1:
+            vus[libelle] += 1
+            libelles[oeuvre.pk] = f"{libelle} · n° {vus[libelle]}"
+    return libelles
+
+
 def _contexte(request, setlist, *, formulaire=None):
     etat = setlists_etat.etat_setlist(setlist)
     deja = {e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"}
-    oeuvres = list(Oeuvre.objets_actifs.order_by("titre_tri").only("uuid", "titre", "compositeur"))
+    oeuvres = list(
+        Oeuvre.objets_actifs.order_by("titre_tri", "pk").only("uuid", "titre", "sous_titre", "compositeur", "arrangeur", "editeur")
+    )
+    libelles = libelles_distincts(oeuvres)
     for oeuvre in oeuvres:
         oeuvre.deja = str(oeuvre.uuid) in deja
+        oeuvre.libelle = libelles[oeuvre.pk]
     return {
         "setlist": setlist,
         "etat": etat,
@@ -131,8 +175,23 @@ def _action(request, objet, adresse):
             contexte = _contexte(request, objet, formulaire=formulaire)
             contexte["ouvrir_fiche"] = True
             return render(request, "web/setlists/detail.html", contexte, status=400)
-        enregistrer_setlist({"uuid": str(objet.uuid)} | formulaire.donnees(), par=request.user, via="web")
-        return retour(request, adresse, "Setlist enregistrée.")
+        # La base (valeurs affichées à l'ouverture de la page) : seuls les champs changés ici s'écrivent,
+        # ce qu'une tablette ou Claude a changé entre-temps reste (§8.2).
+        revision = objet.revision
+        resultat = enregistrer_setlist(
+            {"uuid": str(objet.uuid)} | formulaire.donnees(), par=request.user, via="web", base=formulaire.base()
+        )
+        if resultat.version_gardee is not None:
+            return retour(
+                request,
+                adresse,
+                "Pendant que vous la modifiiez, cette setlist a aussi été modifiée ailleurs (tablette, Claude ou "
+                "une autre page). Vos changements sont enregistrés ; la version qu'ils remplacent est gardée dans la "
+                f"setlist « {resultat.version_gardee.titre} » : comparez les deux, puis mettez celle qui ne sert plus "
+                "à la corbeille.",
+                messages.WARNING,
+            )
+        return retour(request, adresse, "Setlist enregistrée." if resultat.revision != revision else "Rien n'a changé.")
 
     if action == "ordre":
         try:
@@ -140,7 +199,12 @@ def _action(request, objet, adresse):
         except ValueError:
             return HttpResponseBadRequest("Ordre illisible.")
         if not isinstance(ordre, list) or sorted(ordre) != sorted(par_cle):
-            return HttpResponseBadRequest("La setlist a changé entre-temps : rechargez la page.")
+            # La page montrait une liste qui n'est plus celle du NAS (morceau ajouté ou retiré sur une
+            # tablette, par Claude ou dans un autre onglet) : rien n'est écrit, la personne sait quoi faire.
+            raise SetlistInvalide(
+                "Pendant que la page était ouverte, cette setlist a changé ailleurs (tablette, Claude ou une "
+                "autre page) : rechargez la page, puis refaites le déplacement."
+            )
         _ecrire_elements(request, objet, [par_cle[cle] for cle in ordre])
         return None
 

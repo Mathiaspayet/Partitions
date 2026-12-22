@@ -162,8 +162,9 @@ def _enregistrer_ordre_parties(oeuvre, parties, par):
     with transaction.atomic():
         for position, partie in enumerate(parties):
             if partie.ordre != position:
-                ecritures.modifier(partie, {"ordre": position}, par=par,
-                                   resume=f"Ordre des parties de « {oeuvre.titre} » changé.")
+                # Seul le rang s'écrit (fonction partagée) : les réglages qu'une tablette vient d'envoyer restent.
+                versions.modifier_partie(partie, {"ordre": position}, par=par, via="web",
+                                         resume=f"Ordre des parties de « {oeuvre.titre} » changé.")
                 changees.append(partie)
     fichiers_partages = (
         Partie.objets_actifs.filter(fichier_id__in=[partie.fichier_id for partie in changees], remplacee_par__isnull=True)
@@ -186,7 +187,7 @@ def oeuvre(request, uuid):
     if request.method == "POST":
         try:
             return _action_oeuvre(request, objet, adresse)
-        except EcritureRefusee as refus:
+        except (EcritureRefusee, versions.ModificationImpossible) as refus:
             return erreur(request, adresse, str(refus))
     return render(request, "web/bibliotheque/oeuvre.html", _contexte_oeuvre(request, objet))
 
@@ -213,7 +214,12 @@ def _action_oeuvre(request, objet, adresse):
             contexte = _contexte_oeuvre(request, objet, formulaires_parties={partie.pk: formulaire})
             contexte["partie_ouverte"] = partie.pk
             return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
-        changes = ecritures.modifier_partie(partie, formulaire.champs(), par=par)
+        # Seuls les champs changés sur cette page s'écrivent (base = valeurs affichées à son ouverture) :
+        # un ordre de lecture ou des réglages de pages envoyés par une tablette entre-temps restent (§8.2).
+        try:
+            changes = versions.modifier_partie(partie, formulaire.champs(), par=par, via="web", base=formulaire.base())
+        except versions.ModificationImpossible as refus:
+            return erreur(request, adresse + f"#partie-{partie.uuid}", str(refus))
         if ecritures.CHAMPS_NOM_PARTIE.intersection(changes):
             ecritures.planifier_rangement(f"partie « {partie} » modifiée")
         return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")

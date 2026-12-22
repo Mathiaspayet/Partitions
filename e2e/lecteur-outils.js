@@ -80,6 +80,15 @@ async function pixelsDeCouleur(page, selecteur, couleur, tolerance = 40) {
 
 /** Centre à l'écran d'une annotation affichée (calculé par annotations.mjs dans la page). */
 async function centreAnnotation(page, uuid) {
+  // Les annotations sont lues après le premier affichage de la page : on attend qu'elles soient là
+  // (sans quoi, sur une machine chargée, la page est rendue mais l'annotation pas encore connue).
+  await page
+    .waitForFunction(
+      (identifiant) => window.lecteurPartitions.etat.affiches.some(({ info }) => info.annotationsChargees && info.annotations.has(identifiant)),
+      uuid,
+      { timeout: 10_000 },
+    )
+    .catch(() => {});
   return page.evaluate(async (identifiant) => {
     const { boiteEcran } = await import("/static/lecteur/annotations.mjs");
     const { etat } = window.lecteurPartitions;

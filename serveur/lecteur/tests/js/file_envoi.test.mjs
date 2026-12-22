@@ -84,3 +84,134 @@ describe("file d'envoi", () => {
     assert.deepEqual((await stock.lister("autre")).map((e) => e.id_changement), ["c"]);
   });
 });
+
+/*
+ * envoyerLot : partagé par le lecteur et par les autres pages du site (envoi_differe.mjs). Une
+ * modification ne quitte la file que sur une réponse du serveur qui la règle.
+ */
+function fileSimulee(ids) {
+  const reste = new Set(ids);
+  return {
+    reste,
+    async retirer(identifiants) {
+      for (const id of identifiants) reste.delete(id);
+    },
+  };
+}
+
+function changement(n) {
+  return { type: "annotation", uuid: `u${n}`, id_changement: `c${n}` };
+}
+
+describe("envoyerLot", () => {
+  test("acquittés et refusés pour de bon quittent la file, erreur_serveur reste", async () => {
+    const paquet = [changement(1), changement(2), changement(3), changement(4)];
+    const f = fileSimulee(paquet.map((c) => c.id_changement));
+    const bilan = await file.envoyerLot(paquet, {
+      file: f,
+      requete: async () => ({
+        statut: 200,
+        corps: {
+          resultats: [
+            { id_changement: "c1", statut: "applique", objet: { uuid: "u1" } },
+            { id_changement: "c2", statut: "conflit", objet: { uuid: "u2" } },
+            { id_changement: "c3", statut: "refuse", erreur: "parent_efface" },
+            { id_changement: "c4", statut: "refuse", erreur: "erreur_serveur" },
+          ],
+        },
+      }),
+    });
+    assert.deepEqual([...f.reste], ["c4"]);
+    assert.equal(bilan.suite, "reessayer");
+    assert.equal(bilan.attente, 30000);
+    assert.equal(bilan.resultats.length, 4);
+  });
+
+  test("réseau coupé ou 502 du proxy : rien ne quitte la file", async () => {
+    for (const reponse of [{ reseau: true }, { statut: 502, corps: null, entetes: new Map() }]) {
+      const f = fileSimulee(["c1"]);
+      const bilan = await file.envoyerLot([changement(1)], { file: f, requete: async () => reponse });
+      assert.equal(bilan.suite, "reessayer");
+      assert.equal(bilan.message, null);
+      assert.deepEqual([...f.reste], ["c1"]);
+    }
+  });
+
+  test("Retry-After respecté ; 4xx du lot entier : un message, la file est gardée", async () => {
+    const f = fileSimulee(["c1"]);
+    const occupe = await file.envoyerLot([changement(1)], {
+      file: f,
+      requete: async () => ({ statut: 503, corps: null, entetes: new Map([["Retry-After", "12"]]) }),
+    });
+    assert.equal(occupe.attente, 12000);
+    const refuse = await file.envoyerLot([changement(1)], {
+      file: f,
+      requete: async () => ({ statut: 400, corps: { erreur: "requete_invalide", message: "Corps illisible." }, entetes: new Map() }),
+    });
+    assert.equal(refuse.message, "Corps illisible.");
+    assert.deepEqual([...f.reste], ["c1"]);
+  });
+
+  test("session expirée (401, 403) : on s'arrête, rien ne quitte la file", async () => {
+    for (const statut of [401, 403]) {
+      const f = fileSimulee(["c1"]);
+      const bilan = await file.envoyerLot([changement(1)], { file: f, requete: async () => ({ statut, corps: null, entetes: new Map() }) });
+      assert.equal(bilan.suite, "session");
+      assert.deepEqual([...f.reste], ["c1"]);
+    }
+  });
+
+  test("413 : le lot est coupé en deux et chaque moitié part", async () => {
+    const paquet = [changement(1), changement(2), changement(3)];
+    const f = fileSimulee(["c1", "c2", "c3"]);
+    const tailles = [];
+    const bilan = await file.envoyerLot(paquet, {
+      file: f,
+      requete: async (corps) => {
+        tailles.push(corps.changements.length);
+        assert.ok(corps.horloge_envoi);
+        if (corps.changements.length > 2) return { statut: 413, corps: null, entetes: new Map() };
+        return { statut: 200, corps: { resultats: corps.changements.map((c) => ({ id_changement: c.id_changement, statut: "applique" })) } };
+      },
+    });
+    assert.deepEqual(tailles, [3, 2, 1]);
+    assert.equal(bilan.suite, "continuer");
+    assert.equal(bilan.resultats.length, 3);
+    assert.equal(f.reste.size, 0);
+  });
+});
+
+describe("resumerResultats (envoi depuis une page du site)", () => {
+  test("acquittées, refus groupés par phrase, erreur_serveur ni l'un ni l'autre", () => {
+    const efface = "L'élément auquel cette modification se rattache a été mis à la corbeille.";
+    const bilan = file.resumerResultats([
+      { statut: "applique" },
+      { statut: "conflit", message: "Les deux versions sont gardées." },
+      { statut: "refuse", erreur: "parent_efface", message: efface },
+      { statut: "refuse", erreur: "parent_efface", message: efface },
+      { statut: "refuse", erreur: "proprietaire" },
+      { statut: "refuse", erreur: "erreur_serveur", message: "Le serveur n'a pas pu enregistrer cette modification." },
+    ]);
+    assert.equal(bilan.acquittees, 2);
+    assert.deepEqual(bilan.refus, [
+      { nombre: 2, message: efface },
+      { nombre: 1, message: "Le serveur l'a refusée." },
+    ]);
+  });
+
+  test("rien reçu : rien à dire", () => {
+    assert.deepEqual(file.resumerResultats([]), { acquittees: 0, refus: [] });
+    assert.deepEqual(file.resumerResultats(undefined), { acquittees: 0, refus: [] });
+  });
+});
+
+test("resumerResultats : la position de lecture (ignorée) ne fait pas dire « enregistrée »", () => {
+  const bilan = file.resumerResultats(
+    [
+      { id_changement: "lecture-1", statut: "applique" },
+      { id_changement: "trait-1", statut: "refuse", erreur: "objet_efface", message: "Mis à la corbeille." },
+    ],
+    new Set(["lecture-1"]),
+  );
+  assert.deepEqual(bilan, { acquittees: 0, refus: [{ nombre: 1, message: "Mis à la corbeille." }] });
+});

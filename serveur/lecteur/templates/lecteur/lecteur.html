@@ -52,7 +52,7 @@
 
   <nav id="barre" class="barre" hidden aria-label="Menu du lecteur">
     <div class="barre-ligne">
-      <a class="bouton-barre" href="{{ config.retour }}">{% icone "chevron_gauche" 20 %}Fermer</a>
+      <a id="lien-fermer" class="bouton-barre" href="{{ config.retour }}">{% icone "chevron_gauche" 20 %}Fermer</a>
       <strong class="barre-titre">{{ titre }}</strong>
       <button id="bouton-fermer-barre" class="bouton-barre icone-seule" type="button" title="Cacher le menu">{% icone "fermer" 20 titre="Cacher le menu" %}</button>
     </div>
@@ -100,6 +100,7 @@
     </span>
     <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
     <label class="case"><input id="case-autres" type="checkbox"> Annotations de l'autre compte</label>
+    <button id="bouton-palette" class="outil icone-seule" type="button" title="Mettre la palette en bas de l'écran" aria-label="Mettre la palette en bas de l'écran">{% icone "chevron_bas" 18 %}</button>
     <button id="bouton-terminer" class="outil principal" type="button">{% icone "coche" 18 %}Terminer</button>
   </div>
 
@@ -129,6 +130,17 @@
     <p id="parties-oeuvre" class="parties-oeuvre"></p>
     <div id="parties-liste" class="sommaire-liste parties-liste"></div>
     <p class="parties-aide">Le choix vaut pour cette lecture. Pour changer votre partie pour de bon, ouvrez la fiche du morceau.</p>
+  </dialog>
+
+  <dialog id="confirmation-fermer" class="sommaire confirmation" aria-labelledby="confirmation-fermer-titre">
+    <form method="dialog">
+      <div class="sommaire-entete"><h2 id="confirmation-fermer-titre">Fermer le lecteur ?</h2></div>
+      <p id="confirmation-fermer-texte" class="confirmation-texte"></p>
+      <div class="confirmation-actions">
+        <button class="bouton-barre" value="rester" autofocus>Rester ici</button>
+        <button class="bouton-barre principal" value="fermer">Fermer quand même</button>
+      </div>
+    </form>
   </dialog>
 
   <noscript><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>

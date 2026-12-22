@@ -17,7 +17,7 @@ import * as G from "./geometrie.mjs";
 import * as N from "./navigation.mjs";
 import { THEMES, couleurFond, estInverse } from "./themes.mjs";
 import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
-import { changementAEnvoyer, enregistrementPour, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
+import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
 import { ErreurFichier, Rendu } from "./rendu.mjs";
 import * as S from "./selecteur.mjs";
 
@@ -40,7 +40,8 @@ const DELAI_LECTURE_MS = 4000;
 const ANTI_REBOND_MS = 250;
 
 function lirePreferences() {
-  const defaut = { mode: "une_page", avance: 1, theme: "original", autres: true, doigt: null, couleur: "rouge", stylet_vu: false };
+  // palette : null = selon l'orientation (en bas en portrait, en haut en paysage), ou "haut" / "bas".
+  const defaut = { mode: "une_page", avance: 1, theme: "original", autres: true, doigt: null, couleur: "rouge", stylet_vu: false, palette: null };
   try {
     return { ...defaut, ...(JSON.parse(localStorage.getItem(CLE_PREFS)) || {}) };
   } catch (_erreur) {
@@ -163,6 +164,9 @@ function annoncer(texte, duree = 3500) {
     zone.hidden = true;
   }, duree);
 }
+
+const MESSAGE_CORBEILLE =
+  "Cette partie a été mise à la corbeille : vos réglages sont gardés avec elle et reviendront si on la restaure.";
 
 function texteErreur(code, repli = "") {
   const erreur = config.erreurs[code];
@@ -361,6 +365,14 @@ function appliquerObjet(objet, enregistrementsRestants) {
   } else if (objet.type === "partie") {
     const info = etat.parties.get(objet.uuid);
     if (!info) return;
+    if (objet.supprime) {
+      // Mise à la corbeille ailleurs pendant la lecture : le serveur a gardé la modification avec elle
+      // (§6.4.3) et ne la ressortira qu'à sa restauration. Sa révision n'est pas reprise (elle ne
+      // servira de base à rien) et les réglages affichés restent ceux de cette page.
+      if (!info.corbeille) annoncer(MESSAGE_CORBEILLE, 8000);
+      info.corbeille = true;
+      return;
+    }
     info.serveur = { revision: objet.revision, pages: clonerPages(objet.donnees.pages) };
     info.revision = objet.revision;
     const autres = enregistrementsRestants.filter((e) => e.changement.type === "partie" && e.changement.uuid === info.uuid);
@@ -441,52 +453,34 @@ function envoyer() {
   return envoiEnCours;
 }
 
-/** Envoie un lot ; renvoie vrai si l'on peut continuer avec le suivant. */
+/** Envoie un lot (file_envoi.envoyerLot) ; renvoie vrai si l'on peut continuer avec le suivant. */
 async function envoyerLot(paquet) {
-  const reponse = await requeteJson(config.adresses.synchro, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRFToken": jetonCsrf },
-    body: JSON.stringify({ horloge_envoi: new Date().toISOString(), changements: paquet }),
+  const bilan = await envoyerLotPartage(paquet, {
+    file,
+    requete: (corps) =>
+      requeteJson(config.adresses.synchro, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": jetonCsrf },
+        body: JSON.stringify(corps),
+      }),
   });
-  if (reponse.reseau) {
-    planifierReessai();
-    return false;
-  }
-  if (reponse.statut === 413 && paquet.length > 1) {
-    const moitie = Math.ceil(paquet.length / 2);
-    return (await envoyerLot(paquet.slice(0, moitie))) && envoyerLot(paquet.slice(moitie));
-  }
-  if (reponse.statut === 401 || reponse.statut === 403) return false; // bandeau affiché ; rien n'est perdu
-  if (reponse.statut !== 200 || !reponse.corps || !Array.isArray(reponse.corps.resultats)) {
-    const attente = Number(reponse.entetes?.get("Retry-After")) * 1000;
-    planifierReessai(Number.isFinite(attente) && attente > 0 ? attente : null);
-    if (reponse.statut >= 400 && reponse.statut < 500) annoncer(reponse.corps?.message || "Une modification n'a pas pu être envoyée.");
-    return false;
-  }
-  delaiReessai = 5000;
-  const resultats = reponse.corps.resultats;
-  const aRetirer = [];
-  let reessayer = false;
-  for (const resultat of resultats) {
-    const suite = issue(resultat);
-    if (suite === "reessayer") {
-      reessayer = true;
-      continue;
-    }
-    aRetirer.push(resultat.id_changement);
-    if (suite === "refuse") {
-      const code = resultat.erreur;
-      annoncer(texteErreur(code, resultat.message), 6000);
+  if (bilan.suite === "session") return false; // bandeau affiché ; rien n'est perdu
+  if (bilan.message) annoncer(bilan.message);
+  if (bilan.statut === 200) delaiReessai = 5000;
+  for (const resultat of bilan.resultats) {
+    if (issue(resultat) === "refuse") {
+      annoncer(texteErreur(resultat.erreur, resultat.message), 6000);
       if (!resultat.objet) retirerAnnotationLocale(resultat.uuid);
     } else if (resultat.statut === "conflit" && resultat.message) {
       annoncer(resultat.message, 5000);
     }
   }
-  await file.retirer(aRetirer.filter(Boolean));
-  const restants = await file.lister(moi);
-  for (const resultat of resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
-  if (reessayer) {
-    planifierReessai(30000);
+  if (bilan.resultats.length) {
+    const restants = await file.lister(moi);
+    for (const resultat of bilan.resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
+  }
+  if (bilan.suite === "reessayer") {
+    planifierReessai(bilan.attente);
     return false;
   }
   return true;
@@ -975,8 +969,9 @@ document.addEventListener("keydown", (evenement) => {
 // ---------------------------------------------------------------------------------------------
 
 const geste = { pointeur: null, x: 0, y: 0, t: 0, decalage: 0, glisse: false, autres: 0 };
-let trait = null; // {pointeur, morceau, info, points: [[u, v, p]], ecran: [[x, y, l]]}
-let gommeActive = null;
+let trait = null; // {pointeur, genre, morceau, info, points: [[u, v, p]], ecran: [[x, y, l]]}
+let gommeActive = null; // {pointeur, genre}
+let saisieDemandee = null; // pointeur qui ouvrira une saisie de texte en se relevant
 let styletActif = false;
 
 /** Garde le pointeur sur l'élément pendant le geste (refusé pour un pointeur déjà relâché : sans gravité). */
@@ -1020,24 +1015,47 @@ scene.addEventListener("pointerdown", (evenement) => {
     majOutils();
   }
   if (evenement.target.closest(".saisie-texte, .special button")) return;
+  const doigt = evenement.pointerType === "touch";
+  // Un doigt posé pendant que le stylet écrit (la paume), ou pendant un trait ou un gommage déjà en
+  // cours (second doigt) : ignoré, même avec « Dessiner au doigt » (§8.4). Le trait en cours continue.
+  if (doigt && (styletActif || trait || gommeActive)) {
+    if (pointeurDessine(evenement)) evenement.preventDefault();
+    return;
+  }
   const point = pointDe(evenement);
   if (pointeurDessine(evenement)) {
     evenement.preventDefault();
-    if (evenement.pointerType === "pen") styletActif = true;
-    if (etat.outil === "texte") return; // la saisie s'ouvre au relâcher
+    if (evenement.pointerType === "pen") {
+      styletActif = true;
+      // La main s'est posée juste avant le stylet (« Dessiner au doigt ») : sa tache est abandonnée.
+      if (trait && trait.genre === "touch") abandonnerTrait();
+      // Le doigt ne dessine pas : la main posée juste avant le stylet avait commencé un geste, annulé
+      // (en glissant pendant l'écriture puis en se relevant, elle tournerait la page).
+      if (geste.pointeur !== null) geste.autres += 1;
+      if (gommeActive && gommeActive.genre === "touch") gommeActive = null;
+      if (saisieDemandee !== null && saisieDemandee !== evenement.pointerId) saisieDemandee = null;
+    }
+    // Jamais deux traits à la fois : un trait resté ouvert (relâcher perdu) est terminé d'abord.
+    if (trait && trait.pointeur !== evenement.pointerId) {
+      terminerTrait();
+      abandonnerTrait();
+    }
+    if (etat.outil === "texte") {
+      saisieDemandee = evenement.pointerId; // la saisie s'ouvre au relâcher
+      return;
+    }
     const affiche = affichePour(point);
     if (!affiche || !modifiable(affiche.info)) return;
     capturer(scene, evenement.pointerId);
     if (etat.outil === "gomme") {
-      gommeActive = { pointeur: evenement.pointerId };
+      gommeActive = { pointeur: evenement.pointerId, genre: evenement.pointerType };
       gommer(point);
     } else {
-      trait = { pointeur: evenement.pointerId, ...affiche, points: [], ecran: [] };
+      trait = { pointeur: evenement.pointerId, genre: evenement.pointerType, ...affiche, points: [], ecran: [] };
       ajouterPointTrait(evenement);
     }
     return;
   }
-  if (styletActif && evenement.pointerType === "touch") return; // paume posée pendant l'écriture
   if (geste.pointeur !== null) {
     geste.autres += 1; // deuxième doigt : pas de geste
     return;
@@ -1089,8 +1107,9 @@ function finGeste(evenement, annule = false) {
     gommeActive = null;
     return;
   }
-  if (etat.outil === "texte" && pointeurDessine(evenement) && !annule) {
-    ouvrirSaisieTexte(pointDe(evenement));
+  if (etat.outil === "texte" && saisieDemandee === evenement.pointerId) {
+    saisieDemandee = null;
+    if (!annule && pointeurDessine(evenement)) ouvrirSaisieTexte(pointDe(evenement));
     if (evenement.pointerType === "pen") setTimeout(() => (styletActif = false), 400);
     return;
   }
@@ -1203,6 +1222,12 @@ function dessinerEncre() {
   );
 }
 
+/** Oublie le trait en cours sans l'enregistrer (tache de la paume posée avant le stylet). */
+function abandonnerTrait() {
+  trait = null;
+  effacerEncre();
+}
+
 function effacerEncre() {
   const contexte = calqueEncre.getContext("2d");
   contexte.setTransform(1, 0, 0, 1, 0, 0);
@@ -1299,10 +1324,15 @@ function ouvrirSaisieTexte(point) {
     lineHeight: `${hauteur}px`,
     color: COULEURS[prefs.couleur] || COULEURS.rouge,
   });
-  const valider = () => {
+  // Un seul point de sortie, qui ne sert qu'une fois : retirer la zone qui a le focus déclenche
+  // « blur » pendant le remove() (Chromium, WebKit), qui ne doit ni enregistrer ni la retirer à nouveau.
+  let finie = false;
+  const terminer = (garder) => {
+    if (finie) return;
+    finie = true;
     const texte = zone.value.replace(/\s+$/u, "");
-    zone.remove();
-    if (texte.trim()) {
+    if (zone.isConnected) zone.remove();
+    if (garder && texte.trim()) {
       creerAnnotation(info, morceau.page, "texte", {
         x: Math.round(u * 1e5) / 1e5,
         y: Math.round(v * 1e5) / 1e5,
@@ -1312,24 +1342,28 @@ function ouvrirSaisieTexte(point) {
       });
     }
   };
+  zone.terminer = terminer;
   zone.addEventListener("keydown", (evenement) => {
     evenement.stopPropagation();
     if (evenement.key === "Enter" && !evenement.shiftKey) {
       evenement.preventDefault();
-      valider();
+      terminer(true); // Entrée : enregistrer
     } else if (evenement.key === "Escape") {
-      zone.remove();
+      evenement.preventDefault();
+      terminer(false); // Échap : abandonner la saisie
     }
   });
-  zone.addEventListener("blur", () => {
-    if (zone.isConnected) valider();
-  });
+  zone.addEventListener("blur", () => terminer(true)); // toucher ailleurs : enregistrer
   scene.appendChild(zone);
   setTimeout(() => zone.focus(), 0);
 }
 
+/** Ferme la saisie ouverte en gardant son texte (toucher ailleurs, autre outil, « Terminer »). */
 function fermerSaisieTexte() {
-  for (const zone of scene.querySelectorAll(".saisie-texte")) zone.remove();
+  for (const zone of scene.querySelectorAll(".saisie-texte")) {
+    if (zone.terminer) zone.terminer(true);
+    else zone.remove();
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1339,6 +1373,11 @@ function fermerSaisieTexte() {
 function modifierPage(info, page, valeurs) {
   if (!modifiable(info)) {
     reconstruire(); // la coupure déplacée revient à sa place
+    return;
+  }
+  if (info.corbeille) {
+    annoncer("Cette partie a été mise à la corbeille : restaurez-la depuis la corbeille du site pour changer ses réglages.", 6000);
+    majCoupure();
     return;
   }
   const base = {};
@@ -1455,7 +1494,69 @@ function enregistrerLecture() {
     changement.donnees = { derniere_position: position };
     changement.base = { derniere_position: lecture.serveur };
   }
-  ajouterChangement(changement, config.partie.uuid);
+  return ajouterChangement(changement, config.partie.uuid);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Fermer : rien ne doit rester en attente sans que la personne le sache (§8.4)
+// ---------------------------------------------------------------------------------------------
+
+/** Les modifications en attente qui comptent pour la personne (la position de lecture ne compte pas). */
+async function modificationsEnAttente() {
+  if (!moi) return 0;
+  return (await file.lister(moi)).filter((e) => e.changement.type !== "lecture").length;
+}
+
+function texteFermeture(n) {
+  const un = n === 1;
+  const debut = un
+    ? "1 modification n'est pas encore enregistrée sur le serveur"
+    : `${n} modifications ne sont pas encore enregistrées sur le serveur`;
+  if (file.memoire) {
+    return `${debut}. Ce navigateur ne peut pas ${un ? "la" : "les"} garder (navigation privée) : ${
+      un ? "elle sera perdue" : "elles seront perdues"
+    } si vous fermez le lecteur maintenant.`;
+  }
+  const raison = etat.session === "ok" ? ", qui ne répond pas pour l'instant" : " : votre session a expiré";
+  const suite = etat.session === "ok" ? "dès qu'il répondra" : "dès que vous vous serez reconnecté";
+  return `${debut}${raison}. ${un ? "Elle reste gardée" : "Elles restent gardées"} dans ce navigateur et ${
+    un ? "partira" : "partiront"
+  } ${suite}, depuis n'importe quelle page de Partitions.`;
+}
+
+let fermetureConfirmee = false;
+
+async function fermerLecteur(evenement) {
+  evenement.preventDefault();
+  const adresse = evenement.currentTarget.href;
+  annoncer("Enregistrement des modifications…", 10000);
+  try {
+    await enregistrerLecture();
+    // Un dernier envoi (au plus 8 s : un serveur qui ne répond pas ne bloque pas la fermeture).
+    await Promise.race([envoyer(), new Promise((resoudre) => setTimeout(resoudre, 8000))]);
+  } catch (erreur) {
+    console.error("Envoi avant la fermeture impossible", erreur);
+  }
+  $("annonce").hidden = true;
+  const restantes = await modificationsEnAttente();
+  if (!restantes) {
+    fermetureConfirmee = true;
+    location.href = adresse;
+    return;
+  }
+  const dialogue = $("confirmation-fermer");
+  $("confirmation-fermer-texte").textContent = texteFermeture(restantes);
+  dialogue.returnValue = "";
+  dialogue.addEventListener(
+    "close",
+    () => {
+      if (dialogue.returnValue !== "fermer") return;
+      fermetureConfirmee = true;
+      location.href = adresse;
+    },
+    { once: true },
+  );
+  dialogue.showModal();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1470,6 +1571,31 @@ function basculerBarre(ouvrir = null) {
   $("bouton-menu").setAttribute("aria-expanded", visible ? "true" : "false");
 }
 
+/** Position de la palette : choisie par la personne, sinon en bas en portrait (le haut de la page reste libre). */
+function positionPalette() {
+  if (prefs.palette === "haut" || prefs.palette === "bas") return prefs.palette;
+  return window.matchMedia && window.matchMedia("(orientation: portrait)").matches ? "bas" : "haut";
+}
+
+function majPalette() {
+  const palette = $("palette");
+  const position = positionPalette();
+  palette.dataset.position = position;
+  const bouton = $("bouton-palette");
+  const libelle = position === "haut" ? "Mettre la palette en bas de l'écran" : "Mettre la palette en haut de l'écran";
+  bouton.title = libelle;
+  bouton.setAttribute("aria-label", libelle);
+  // En bas, la palette remonte le bandeau d'état, « Ensuite » et « Retour » au-dessus d'elle.
+  const hauteur = !palette.hidden && position === "bas" ? palette.offsetHeight + 8 : 0;
+  document.body.style.setProperty("--hauteur-palette-bas", `${hauteur}px`);
+}
+
+function deplacerPalette() {
+  prefs.palette = positionPalette() === "haut" ? "bas" : "haut";
+  enregistrerPreferences();
+  majPalette();
+}
+
 function choisirOutil(outil) {
   if (outil && etat.horsLigne) {
     annoncer("Hors ligne : lecture seule");
@@ -1479,6 +1605,7 @@ function choisirOutil(outil) {
   fermerSaisieTexte();
   document.body.dataset.outil = outil || "";
   $("palette").hidden = !outil;
+  majPalette();
   if (outil) basculerBarre(false);
   majOutils();
   majCoupure();
@@ -1550,6 +1677,15 @@ function initialiserInterface() {
   $("bouton-retour").addEventListener("click", () => commande({ type: "retour" }));
   $("bouton-annoter").addEventListener("click", () => choisirOutil("stylo"));
   $("bouton-terminer").addEventListener("click", () => choisirOutil(null));
+  $("bouton-palette").addEventListener("click", deplacerPalette);
+  $("lien-fermer").addEventListener("click", fermerLecteur);
+  // Sans IndexedDB (navigation privée), fermer l'onglet perdrait la file : le navigateur le demande.
+  // (Avec IndexedDB, rien n'est perdu : la file part depuis n'importe quelle page du site.)
+  window.addEventListener("beforeunload", (evenement) => {
+    if (!file.memoire || !etat.enAttente || fermetureConfirmee) return;
+    evenement.preventDefault();
+    evenement.returnValue = "";
+  });
   for (const bouton of document.querySelectorAll("[data-outil]")) {
     bouton.addEventListener("click", () => choisirOutil(bouton.dataset.outil));
   }
@@ -1698,6 +1834,7 @@ async function demarrer() {
   appliquerTheme();
   mesurerEcran();
   initialiserInterface();
+  majPalette();
   majBandeauEtat();
   await file.ouvrir();
   await compterEnAttente();
@@ -1718,6 +1855,7 @@ async function demarrer() {
   window.addEventListener("resize", () => {
     clearTimeout(minuterieTaille);
     minuterieTaille = setTimeout(() => {
+      majPalette(); // portrait ↔ paysage
       if (mesurerEcran()) reconstruire();
       else afficher();
     }, 120);

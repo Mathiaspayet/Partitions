@@ -218,7 +218,7 @@ def _affichable(valeur):
     return str(valeur)
 
 
-def modifier_partie(partie, champs, *, par, via, base=None, appareil=None):
+def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None):
     """
     Corrige la fiche d'une partie : « champs » = {nom: valeur du modèle} parmi CHAMPS_FICHE
     (« instrument » : un Instrument ou None ; « ordre_lecture » : liste d'index ou None). Renvoie la
@@ -231,6 +231,8 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None):
     l'historique (« conflit », les deux valeurs dans le détail, §6.4.3).
     Seuls les champs modifiés sont enregistrés : les réglages de pages qu'une tablette a envoyés
     pendant ce temps ne sont jamais remis à l'ancienne valeur. Lève ModificationImpossible.
+    resume (facultatif) : la phrase de l'historique (« Ordre des parties de … changé. ») ; par défaut
+    « Partie « … » modifiée (champs). ».
     """
     if "fichier" in champs or "fichier_id" in champs:
         raise ModificationImpossible("Le fichier d'une partie ne change jamais : utilisez « Remplacer le PDF ».")
@@ -285,7 +287,7 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None):
             par=par,
             via=via,
             appareil=appareil,
-            resume=f"Partie « {nom_partie} » modifiée ({', '.join(voulus)}).",
+            resume=resume or f"Partie « {nom_partie} » modifiée ({', '.join(voulus)}).",
             details={"avant": avant, "apres": apres},
         )
     return list(voulus)

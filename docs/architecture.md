@@ -1476,20 +1476,35 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `Partitions.confirmer(texte, {titre, bouton, danger})` (promesse d'un booléen) ;
   attributs `data-confirmer` (formulaires), `data-ouvrir-dialogue`/`data-fermer-dialogue`,
   `data-fermer-message`, `data-zone-depot`, `data-triable` (Sortable, poignée `.poignee`, événement
-  `partitions:ordre`). htmx 2.0.11 et Sortable 1.15.7 sont fournis dans `web/static/web/vendor/`
-  (aucun CDN) ; htmx envoie le jeton CSRF par `hx-headers` sur `<body>`.
+  `partitions:ordre`), `<dialog data-ouvrir>` (rouvert au chargement : formulaire renvoyé avec ses
+  erreurs ; aucun script en ligne dans les pages), `data-statut-formation` (un `<select>` actif
+  seulement si le `select[name=formation]` du même formulaire a une valeur). htmx 2.0.11 et
+  Sortable 1.15.7 sont fournis dans `web/static/web/vendor/` (aucun CDN) ; htmx envoie le jeton CSRF
+  par `hx-headers` sur `<body>`. **Session terminée pendant qu'une page est ouverte** : une requête
+  htmx renvoyée vers la page de connexion (`data-adresse-connexion` du `<body>`) n'est jamais insérée
+  dans la page : on y va pour de bon, avec `?next=` = la page en cours ; un 403 sans message JSON (jeton
+  CSRF d'une autre session) affiche « La page a expiré : rechargez-la, puis recommencez. ».
 - **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
   qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
   les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
-  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris), relus avec
-  `formulaire[nom].initial` / `changed_data`. La fonction partagée n'écrit que les champs que la personne
-  a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et `parties.modifier_partie(partie,
-  champs, …, base=…)` (§9). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
+  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris ; Django les
+  garde tels quels quand le formulaire revient avec une erreur), relus par `formulaire.base()`
+  (`web.formulaires.AvecBase`, mêmes formats que `donnees()` / `champs()` ; une valeur de base qu'on ne
+  sait plus relire, formation ou instrument passés à la corbeille, est ignorée). La formation d'une
+  setlist est choisie par son uuid (`to_field_name="uuid"`). La fonction partagée n'écrit que les champs
+  que la personne a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et
+  `parties.modifier_partie(partie, champs, …, base=…)` (§9) ; l'ordre des parties d'une œuvre passe aussi
+  par `parties.modifier_partie` (une partie n'est jamais écrite par `web.ecritures.modifier`, qui
+  enregistre la ligne entière). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
   personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
-  (attribut `version_gardee` de la setlist renvoyée, à annoncer : « La setlist avait été modifiée
-  entre-temps ; l'autre version est gardée dans « … » ») ; pour une partie, elle est notée dans
-  l'historique (« conflit »). Seuls les champs modifiés sont enregistrés (`save(update_fields=…)`),
-  jamais `pages`.
+  (attribut `version_gardee` de la setlist renvoyée, annoncé : « Pendant que vous la modifiiez, cette
+  setlist a aussi été modifiée ailleurs (tablette, Claude ou une autre page). Vos changements sont
+  enregistrés ; la version qu'ils remplacent est gardée dans la setlist « … » ») ; pour une partie, elle
+  est notée dans l'historique (« conflit »). Une formation passée à la corbeille pendant que la fiche
+  était ouverte : le formulaire revient, dialogue rouvert, avec « Cette formation n'est plus proposée
+  (elle a peut-être été mise à la corbeille entre-temps) : choisissez-en une autre, ou « Aucune ». ».
+  Rien de changé : « Rien n'a changé. », sans écriture. Seuls les champs modifiés sont enregistrés
+  (`save(update_fields=…)`), jamais `pages`. Fins de ligne des notes ramenées à « \n ».
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1502,19 +1517,29 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
   (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
   la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre ; pour chacun des deux comptes, la partie
-  trouvée (§7.2) de chaque élément et les manques ; l'état de chaque tablette (« prête » ou « N fichiers
-  manquants », d'après `Appareil.etat`) ; durée totale et durée cumulée (somme des `duree_secondes`).
+- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre (si la liste a changé ailleurs depuis
+  l'ouverture de la page, rien n'est écrit : « Pendant que la page était ouverte, cette setlist a changé
+  ailleurs (tablette, Claude ou une autre page) : rechargez la page, puis refaites le déplacement. ») ;
+  pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
+  chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
+  durée cumulée (somme des `duree_secondes`).
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
   « Dupliquer » (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
   saisie) : nouvelle setlist avec les mêmes éléments, mêmes type, heure, lieu et notes, même formation si elle
   n'est pas à la corbeille, par `setlists.enregistrer_setlist`.
+  « Ajouter l'œuvre » propose chaque œuvre sous un libellé **unique** (`libelles_distincts`) :
+  « Titre (Compositeur) », précisé seulement pour des homonymes (arrangements d'un même morceau) par
+  « arr. … », le sous-titre, « éd. … », « répertoire de <formations> », puis « n° k ». Le champ caché de
+  l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un champ vide ou
+  un texte qui ne désigne pas exactement une proposition est refusé par le navigateur, avec un message en
+  français (`setCustomValidity`). Dans la liste des morceaux, une œuvre arrangée montre « arr. … ».
 - **Fiche d'une œuvre** (`web:oeuvre`) : l'ordre des parties (champ `Partie.ordre`) se change par les
   boutons « monter »/« descendre » (`POST action=deplacer_partie`, `partie`, `sens`) ou par
   glisser-déposer (`POST action=ordre_parties`, liste `ordre` des uuid) ; seules les parties dont le
-  rang change sont réécrites (`ecritures.modifier`), et le rangement des fichiers est planifié si un
-  fichier partagé change de « première partie » (§10.1). `POST action=reprendre_annotations` (`partie`)
-  : voir §4.1.
+  rang change sont réécrites, et seulement ce champ, par la fonction partagée `parties.modifier_partie`
+  (historique « Ordre des parties de « … » changé. » ; jamais `ecritures.modifier`, qui réécrirait toute
+  la ligne), et le rangement des fichiers est planifié si un fichier partagé change de « première
+  partie » (§10.1). `POST action=reprendre_annotations` (`partie`) : voir §4.1.
 - **Livret** (`web:livret`, tâche `livret_setlist`) : pour un compte, dans l'ordre de la setlist : une
   page sommaire (avec liens), puis la partie trouvée de chaque élément, avec la rotation appliquée mais
   pas le rognage, et ses annotations (case cochée par défaut ; liens de saut exclus). Dans la marge haute
@@ -1524,7 +1549,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   hors ligne de l'iPad et de l'iPhone (ouvert dans Fichiers ou Livres) et la liasse papier de secours.
   Même bouton sur une œuvre (ma partie de l'œuvre).
   Les pages `web:livret`, `web:livret_oeuvre` et `web:exporter_annote` montrent les dernières
-  fabrications (rechargées par htmx tant qu'une tâche avance) ; `POST` planifie la tâche (priorité 3,
+  fabrications (rechargées par htmx tant qu'une tâche avance ; chaque fragment rechargé renvoie aussi
+  « hors bande » le bouton `#bouton-fabriquer`, qui se réactive quand le PDF est prêt, sans recharger
+  la page) ; `POST` planifie la tâche (priorité 3,
   pas de doublon tant qu'une tâche du même objet et du même compte attend). Paramètres :
   `livret_setlist` `{"setlist"|"oeuvre": uuid, "utilisateur": pk, "annotations": bool, "par": pk}`,
   `exporter_annote` `{"partie": uuid, "utilisateur": pk, "par": pk}`, `feuille_setlist`
@@ -1552,10 +1579,11 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   longue setlist passe sur deux colonnes, puis une ligne par morceau, sans descendre sous 24 pt
   (au-delà : « … et N de plus »).
 - **Bibliothèque** (`web:bibliotheque`) : recherche instantanée (htmx, titre, compositeur, arrangeur,
-  étiquettes, sans accents), filtres formation, statut au répertoire, instrument, genre, « où j'ai une
-  partie », favoris, corbeille exclue ; tris titre, compositeur, derniers ajouts, durée ; 48 œuvres par
-  page ; vignette de la première page de ma partie (`/fichiers/<sha256>/pages/0.jpg?largeur=400`,
-  servie par le module lecteur).
+  étiquettes, sans accents), filtres formation, statut au répertoire (toujours affiché, désactivé et
+  vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
+  choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
+  compositeur, derniers ajouts, durée ; 48 œuvres par page ; vignette de la première page de ma partie
+  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur).
 - **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
   sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
   liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est
@@ -1643,8 +1671,17 @@ Précisions (module lecteur) :
   point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
   (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
   gomme (ses propres annotations seulement), texte ; au stylet (Pointer Events, Apple Pencil,
-  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »),
-  et la paume est ignorée pendant qu'un stylet écrit. Les traits sont simplifiés (Douglas-Peucker,
+  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »).
+  **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
+  gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
+  juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
+  stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
+  l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
+  qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
+  sortie). **Palette** : en haut en paysage, en bas en portrait (le haut de la page, titre et premières
+  portées, reste libre) ; le bouton « Mettre la palette en haut / en bas » la déplace, choix retenu
+  (préférence `palette`) ; en bas, le bandeau d'état, « Ensuite » et « Retour » remontent au-dessus
+  d'elle. Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
   « Annotations de l'autre compte »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
@@ -1653,7 +1690,19 @@ Précisions (module lecteur) :
   réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
-  (échec réseau), sondage toutes les 15 s.
+  (échec réseau), sondage toutes les 15 s. L'envoi d'un lot et le tri de la file selon les résultats
+  sont dans `file_envoi.envoyerLot` (testé par node), partagé par le lecteur et par
+  `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
+  Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
+  le lecteur a été fermé, avec un message tant qu'elles attendent (il ne crée jamais la base IndexedDB).
+  **« Fermer »** : enregistre la position de lecture, tente un dernier envoi (8 s au plus) ; s'il reste
+  des modifications (position de lecture exclue), un dialogue le dit (« 1 modification n'est pas
+  encore enregistrée sur le serveur… ») avec « Rester ici » et « Fermer quand même ». `beforeunload`
+  seulement sans IndexedDB (file en mémoire : seul cas où fermer perd quelque chose). **Partie mise à
+  la corbeille pendant la lecture** : le serveur garde la modification avec elle (§6.4.3) et renvoie
+  l'objet `supprime=true` ; le lecteur n'en reprend pas la révision, annonce « Cette partie a été mise
+  à la corbeille : vos réglages sont gardés avec elle et reviendront si on la restaure. » et refuse
+  ensuite rotation et coupure avec le même motif.
 - **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
   Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
@@ -1725,7 +1774,7 @@ remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   #
 remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
 version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
-modifier_partie(partie, champs, *, par, via, base=None, appareil=None) -> [champs modifiés]   # fiche ; §8.2
+modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)

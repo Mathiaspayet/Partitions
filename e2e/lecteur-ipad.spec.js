@@ -1,7 +1,8 @@
 // Lecteur web sur iPad (émulation dans Chromium : écran tactile, taille et agent de Safari d'iPad) :
-// zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture.
+// zones tactiles, Apple Pencil (Pointer Events « pen » avec pression), paume posée pendant l'écriture,
+// palette d'annotation en portrait.
 const { test, expect, devices } = require("@playwright/test");
-const { attendreRendu, capture, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, capture, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu } = require("./lecteur-outils");
 
 const IPAD = devices["iPad Pro 11 landscape"];
 
@@ -52,6 +53,56 @@ async function traitStylet(page, points, pression = 0.6) {
   );
 }
 
+/**
+ * Une suite de Pointer Events mêlant stylet et doigts : [type, pointerId, "pen" | "touch", [x, y], pression].
+ * Comme Safari sur iPad : chaque contact a son pointerId ; la paume est un contact « touch ».
+ */
+async function pointeurs(page, suite) {
+  await page.evaluate((liste) => {
+    const scene = document.querySelector("#scene");
+    for (const [type, id, genre, [x, y], pression] of liste) {
+      scene.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: id,
+          pointerType: genre,
+          isPrimary: genre === "pen" || id === 41,
+          pressure: type === "pointerup" ? 0 : pression,
+          clientX: x,
+          clientY: y,
+          buttons: type === "pointerup" ? 0 : 1,
+          width: genre === "touch" ? 40 : 1,
+          height: genre === "touch" ? 40 : 1,
+        }),
+      );
+    }
+  }, suite);
+}
+
+/** Un trait de (x0, y) à (x1, y) en n pas, pour le pointeur donné. */
+function ligne(id, genre, [x0, x1], y, pression, n = 10) {
+  const suite = [["pointerdown", id, genre, [x0, y], pression]];
+  for (let i = 1; i <= n; i += 1) suite.push(["pointermove", id, genre, [x0 + ((x1 - x0) * i) / n, y], pression]);
+  return suite;
+}
+
+/** Les annotations de Camille créées pendant `action` (réponses de /lecteur/api/synchro). */
+async function annotationsCreees(page, action) {
+  const avant = new Set((await annotationsServeur(page)).map((a) => a.uuid));
+  await action();
+  await expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+  await page.waitForTimeout(600); // un éventuel second trait parasite aurait le temps de partir
+  await expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+  return (await annotationsServeur(page)).filter((a) => !avant.has(a.uuid));
+}
+
+async function ouvrirPalette(page) {
+  await page.touchscreen.tap(page.viewportSize().width / 2, 20);
+  await page.click("#bouton-annoter");
+  await expect(page.locator("#palette")).toBeVisible();
+}
+
 test("zones tactiles : à droite la page suivante, à gauche la précédente, en haut le menu", async ({ page }, testInfo) => {
   await ouvrirPartie(page);
   const [largeur, hauteur] = [IPAD.viewport.width, IPAD.viewport.height];
@@ -90,6 +141,29 @@ test("Apple Pencil : le stylet dessine avec sa pression, le doigt continue de to
   expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
 });
 
+test("la main posée juste avant le stylet, qui glisse pendant l'écriture, ne tourne pas la page", async ({ page }) => {
+  // Un stylet a déjà été vu : le doigt ne dessine pas, il tourne les pages.
+  await page.addInitScript(() => localStorage.setItem("partitions-lecteur:preferences", JSON.stringify({ stylet_vu: true })));
+  await ouvrirPartie(page);
+  await ouvrirPalette(page);
+  await expect(page.locator("#case-doigt")).not.toBeChecked();
+  const stylet = ligne(41, "pen", [450, 690], 500, 0.6, 20);
+  const creees = await annotationsCreees(page, () =>
+    pointeurs(page, [
+      ["pointerdown", 7, "touch", [950, 650], 0.5], // la main se pose d'abord
+      ...stylet.slice(0, 11),
+      ["pointermove", 7, "touch", [880, 652], 0.5], // elle glisse pendant l'écriture
+      ...stylet.slice(11),
+      ["pointermove", 7, "touch", [820, 655], 0.5],
+      ["pointerup", 41, "pen", [690, 500], 0],
+      ["pointerup", 7, "touch", [820, 655], 0],
+    ]),
+  );
+  expect(creees).toHaveLength(1);
+  await page.waitForTimeout(400);
+  expect((await etat(page)).position).toBe("0");
+});
+
 test("setlist sur iPad, en portrait", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 834, height: 1194 });
   await ouvrirSetlist(page);
@@ -99,4 +173,99 @@ test("setlist sur iPad, en portrait", async ({ page }, testInfo) => {
   await expect(page.locator("#ensuite")).toBeVisible();
   await capture(page, testInfo, "ipad-setlist-ensuite");
   expect((await etat(page)).element).toBe("e1");
+});
+
+test.describe("« Dessiner au doigt » coché", () => {
+  test.beforeEach(async ({ page }) => {
+    // Après le localStorage.clear() du beforeEach général : la case a été cochée, un stylet a déjà été vu.
+    await page.addInitScript(() => localStorage.setItem("partitions-lecteur:preferences", JSON.stringify({ doigt: true, stylet_vu: true })));
+  });
+
+  test("la paume posée pendant l'écriture au stylet est ignorée : le trait du stylet est gardé", async ({ page }) => {
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    await expect(page.locator("#case-doigt")).toBeChecked();
+    const stylet = ligne(41, "pen", [450, 690], 500, 0.6, 20);
+    const creees = await annotationsCreees(page, () =>
+      pointeurs(page, [
+        ...stylet.slice(0, 11),
+        ["pointerdown", 7, "touch", [700, 650], 0.5], // la main se pose
+        ["pointermove", 7, "touch", [702, 652], 0.5],
+        ...stylet.slice(11),
+        ["pointerup", 41, "pen", [690, 500], 0],
+        ["pointerup", 7, "touch", [702, 652], 0],
+      ]),
+    );
+    expect(creees).toHaveLength(1);
+    const points = creees[0].donnees.donnees.points;
+    // Le trait entier (450 → 690 px), pas seulement sa première moitié : une ligne droite peut être
+    // simplifiée à ses deux bouts, on mesure donc son étendue.
+    const xs = points.map((p) => p[0]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.3);
+    for (const point of points) expect(point[2]).toBeCloseTo(0.6, 2);
+  });
+
+  test("la paume posée juste avant le stylet ne laisse pas de tache", async ({ page }) => {
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const creees = await annotationsCreees(page, () =>
+      pointeurs(page, [
+        ["pointerdown", 7, "touch", [700, 650], 0.5], // la main se pose d'abord
+        ["pointermove", 7, "touch", [703, 652], 0.5],
+        ...ligne(41, "pen", [450, 690], 520, 0.6, 20),
+        ["pointerup", 41, "pen", [690, 520], 0],
+        ["pointerup", 7, "touch", [703, 652], 0],
+      ]),
+    );
+    expect(creees).toHaveLength(1);
+    for (const point of creees[0].donnees.donnees.points) expect(point[2]).toBeCloseTo(0.6, 2);
+  });
+
+  test("au doigt, un second doigt posé pendant le trait ne le remplace pas", async ({ page }) => {
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const doigt = ligne(41, "touch", [450, 690], 540, 1, 20);
+    const creees = await annotationsCreees(page, () =>
+      pointeurs(page, [
+        ...doigt.slice(0, 11),
+        ["pointerdown", 8, "touch", [700, 650], 1],
+        ["pointermove", 8, "touch", [702, 652], 1],
+        ...doigt.slice(11),
+        ["pointerup", 41, "touch", [690, 540], 0],
+        ["pointerup", 8, "touch", [702, 652], 0],
+      ]),
+    );
+    expect(creees).toHaveLength(1);
+    const points = creees[0].donnees.donnees.points;
+    expect(points.length).toBeGreaterThan(1);
+    // Le trait va de gauche à droite sur toute sa longueur : ce n'est pas la tache du second doigt.
+    expect(points[points.length - 1][0] - points[0][0]).toBeGreaterThan(0.15);
+  });
+});
+
+test("iPad en portrait : la palette laisse libre le haut de la page, et se déplace", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await ouvrirPartie(page);
+  await ouvrirPalette(page);
+  await capture(page, testInfo, "ipad-portrait-palette");
+  // Le haut de la première portée (y = 150) reçoit le stylet : la palette n'est pas dessus.
+  expect(await page.evaluate(() => Boolean(document.elementFromPoint(384, 150).closest("#palette")))).toBe(false);
+  let creees = await annotationsCreees(page, () => pointeurs(page, [...ligne(41, "pen", [300, 470], 150, 0.6), ["pointerup", 41, "pen", [470, 150], 0]]));
+  expect(creees).toHaveLength(1);
+  expect(creees[0].donnees.donnees.points[0][1]).toBeLessThan(0.2);
+
+  // « Déplacer la palette » : elle passe en haut, le bas de la page devient libre ; l'appareil s'en souvient.
+  await page.click("#bouton-palette");
+  await expect(page.locator("#palette")).toHaveAttribute("data-position", "haut");
+  const boite = await page.locator("#palette").boundingBox();
+  expect(boite.y).toBeLessThan(20);
+  // Bas de la page affichée (la partie d'essai est rognée : elle ne descend pas forcément jusqu'en bas).
+  const cadre = await page.locator(".cadre-page").first().boundingBox();
+  const bas = Math.round(Math.min(1000, cadre.y + cadre.height - 30));
+  expect(bas).toBeGreaterThan(boite.y + boite.height + 20);
+  expect(await page.evaluate((y) => Boolean(document.elementFromPoint(384, y).closest("#palette")), bas)).toBe(false);
+  creees = await annotationsCreees(page, () => pointeurs(page, [...ligne(41, "pen", [300, 470], bas, 0.6), ["pointerup", 41, "pen", [470, bas], 0]]));
+  expect(creees).toHaveLength(1);
+  await capture(page, testInfo, "ipad-portrait-palette-haut");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("partitions-lecteur:preferences")).palette)).toBe("haut");
 });

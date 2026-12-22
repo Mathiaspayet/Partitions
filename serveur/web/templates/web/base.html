@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="{% static 'web/partitions.css' %}">
   {% block tete %}{% endblock %}
 </head>
-<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
+<body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-adresse-connexion="{% url 'comptes:connexion' %}">
   {% include "web/icones.html" %}
   <a class="lien-evitement" href="#contenu">Aller au contenu</a>
 
@@ -100,6 +100,9 @@
 
   <script src="{% static 'web/vendor/htmx/htmx.min.js' %}" defer></script>
   <script src="{% static 'web/partitions.js' %}" defer></script>
+  {% if user.is_authenticated and profil %}{# modifications du lecteur web restées en attente (§8.4) #}
+  <script type="module" src="{% static 'lecteur/envoi_differe.mjs' %}" data-envoi-differe data-compte="{{ profil.uuid }}" data-adresse="{% url 'lecteur:api_synchro' %}"></script>
+  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

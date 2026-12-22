@@ -281,18 +281,5 @@ def planifier_rangement(raison):
         taches.planifier("renommer_fichiers", {"raison": raison})
 
 
-def modifier_partie(partie, champs, *, par, via="web"):
-    """Corrige la fiche d'une partie (jamais son fichier : une nouvelle version passe par remplacer_partie)."""
-    if "fichier" in champs or "fichier_id" in champs:
-        raise EcritureRefusee("Le fichier d'une partie ne change jamais : utilisez « Remplacer le PDF ».")
-    return modifier(
-        partie,
-        champs,
-        par=par,
-        via=via,
-        resume=f"Partie « {partie.oeuvre.titre} – {partie.libelle_affiche} » modifiée ({{champs}}).",
-    )
-
-
 def maintenant():
     return timezone.now()
