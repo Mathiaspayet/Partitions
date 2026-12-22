@@ -205,6 +205,31 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(apres, 'id="saisie-maison"')
         self.assertNotIn("code_distant", apres.context["lien"])
 
+    def test_une_appli_ancienne_pas_encore_reliee_est_a_mettre_a_jour_d_abord(self):
+        """L'appli ne reçoit ses mises à jour qu'une fois reliée : une ancienne version refuse encore hors de la maison."""
+        installer = reverse("synchro:installer_appli")
+        for reponse in (self.client.get(reverse("synchro:ajouter_tablette")), self.client.post(reverse("synchro:ajouter_tablette"))):
+            contenu = " ".join(texte(reponse).split())
+            self.assertIn("la dernière version", contenu)
+            self.assertIn(f'href="{installer}"', contenu)
+            self.assertNotIn("Une seule fois", contenu)
+        # Avec le code, les mots de l'ancienne appli : la personne les a sous les yeux.
+        self.assertIn("« seulement depuis la maison »", contenu)
+        self.assertIn("8 caractères", contenu[contenu.index("« seulement depuis la maison »"):][:120])
+        page = " ".join(texte(self.client.get(installer)).split())
+        self.assertNotIn("Une seule installation", page)
+        self.assertIn("quand l'appareil est relié au NAS, les mises à jour arrivent toutes seules", page)
+
+    def test_adresse_https_en_service_mais_pas_declaree(self):
+        """Le proxy inversé marche, mais --adresses ne connaît que la maison : refaire l'étape 7 ne changerait rien."""
+        proxy = {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7", "HTTP_X_FORWARDED_PROTO": "https"}
+        with override_settings(PARTITIONS_ADRESSES=["http://192.168.1.10:8050"]):
+            contenu = " ".join(texte(self.client.get(reverse("synchro:ajouter_tablette"), **proxy)).split())
+        self.assertIn("Le site s'ouvre déjà par une adresse en <code>https://</code> ?", contenu)
+        self.assertIn("<code>--adresses</code>", contenu)
+        self.assertIn("étape 5f", contenu)
+        self.assertNotIn("étape 5f", texte(self.client.get(reverse("synchro:ajouter_tablette"), **proxy)))
+
     def test_sans_adresse_de_la_maison_seul_le_code_long_est_propose(self):
         with override_settings(PARTITIONS_ADRESSES=["https://partitions.exemple.org"]):
             reponse = self.client.post(reverse("synchro:ajouter_tablette"))

@@ -408,7 +408,9 @@ Détails : [Préparer une setlist](../aide/setlists.md).
 
 ### 5.1 Installer l'appli
 
-À faire une seule fois par tablette ou téléphone. Les mises à jour arrivent ensuite toutes seules.
+À faire une fois par tablette ou téléphone. Quand l'appareil est relié au NAS (5.2), les mises à jour
+arrivent toutes seules. Si l'appli est déjà installée mais que l'appareil n'est pas encore relié,
+installez d'abord la dernière version par-dessus l'ancienne, de la même façon.
 
 1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**, et scannez le QR code
    avec l'appareil photo de la tablette ou du téléphone. Il marche à la maison comme ailleurs, sans se
@@ -451,7 +453,10 @@ téléphone Android se relie de la même façon.
    - « Vous avez une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
 5. Touchez **Lancer la première synchronisation**. La première copie prend quelques minutes :
    laissez l'appli ouverte, la tablette branchée si possible. À « C'est prêt », touchez **Ouvrir la
-   bibliothèque**.
+   bibliothèque**. En 4G, les partitions attendent le Wi-Fi, ou **Télécharger maintenant** (5.3).
+
+Si l'appli répond qu'une tablette se relie « seulement depuis la maison », ou n'accepte qu'un code de
+8 caractères, c'est une ancienne version : installez la dernière (5.1), puis affichez un nouveau code.
 
 ![L'étape « Relier la tablette au NAS » de l'appli : on y tape l'adresse et le code affichés par le site](images/guide/tablette-relier.png)
 

@@ -16,6 +16,9 @@ parties, celles de vos setlists à venir et vos annotations.
    navigateur : touchez **Paramètres**, activez **Autoriser cette source**, puis revenez et touchez
    **Installer**.
 
+L'appli est déjà sur l'appareil, mais il n'est pas encore relié au NAS ? Installez quand même la dernière
+version, par-dessus l'ancienne : les mises à jour n'arrivent toutes seules qu'une fois l'appareil relié.
+
 ## 2. Relier l'appareil au NAS
 
 Cela marche à la maison comme ailleurs (autre Wi-Fi, 4G). Si le NAS n'a pas d'adresse en `https://`, la
@@ -29,7 +32,11 @@ page le dit : l'appareil doit alors être à la maison, sur le même Wi-Fi que l
 4. Suivez les étapes suivantes : liseuse ou non, partitions à garder, pédale. Tout se retrouve plus
    tard dans les réglages de l'appli.
 
-La première synchronisation copie vos partitions : comptez quelques minutes.
+La première synchronisation copie vos partitions : comptez quelques minutes. En 4G, seules les fiches, les
+setlists et les annotations arrivent : les partitions attendent le Wi-Fi, ou **Télécharger maintenant**.
+
+Si l'appli répond qu'une tablette se relie « seulement depuis la maison », ou n'accepte qu'un code de
+8 caractères, c'est une ancienne version : refaites l'étape 1, puis affichez un nouveau code.
 
 ## Quelle adresse, quel code ?
 
@@ -45,9 +52,11 @@ marche plus : affichez-en un nouveau, rien n'est perdu.
 
 ## La synchronisation
 
-Elle se fait toute seule quand la tablette est en Wi-Fi et que le NAS est allumé : à l'ouverture de
-l'appli, puis toutes les 15 minutes. Jamais en mode scène. Le soir, quand le NAS est éteint, c'est
-normal : la tablette continue de marcher et rattrape le lendemain.
+Elle se fait toute seule quand la tablette a du réseau (Wi-Fi ou 4G) et que le NAS est allumé : à
+l'ouverture de l'appli, puis toutes les 15 minutes. Jamais en mode scène. Hors de la maison, il faut que
+le NAS ait une adresse en `https://`. En 4G, les partitions attendent le Wi-Fi, pour ne pas consommer votre
+forfait : voir [Régler la tablette](reglages-tablette.md). Le soir, quand le NAS est éteint, c'est normal : la
+tablette continue de marcher et rattrape le lendemain.
 
 Un morceau n'est jamais retiré de la tablette juste après une synchronisation (il faut 7 jours), et
 jamais s'il est dans une setlist à venir.

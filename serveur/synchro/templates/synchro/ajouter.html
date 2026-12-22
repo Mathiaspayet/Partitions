@@ -33,6 +33,8 @@
     <p class="sans-marge"><strong>L'appareil doit être à la maison, sur le même Wi-Fi que le NAS.</strong></p>
     <p class="sans-marge">Pour en ajouter un à distance, il faut d'abord l'accès depuis l'extérieur (une adresse en
       <code>https://</code>) : guide d'installation, étape 7, «&nbsp;Accès depuis l'extérieur : proxy inversé et certificat&nbsp;».</p>
+    <p class="sans-marge">Le site s'ouvre déjà par une adresse en <code>https://</code> ? Il reste à la déclarer : ajoutez-la à
+      l'option <code>--adresses</code> de la tâche d'installation (guide d'installation, étape 5f).</p>
   </div>
 </div>
 {% endif %}
@@ -57,6 +59,10 @@
       </form>
     </div>
     <p class="petit discret marge-haut">« Ouvrir dans l'appli » relie l'appareil sur lequel cette page est ouverte, si l'appli y est installée.</p>
+    {% if code_distant %}
+    <p class="petit discret">L'appli répond qu'une tablette se relie « seulement depuis la maison », ou n'accepte qu'un code de 8 caractères ?
+      C'est une ancienne version : <a href="{% url 'synchro:installer_appli' %}">installez la dernière version</a> par-dessus, puis scannez un nouveau code.</p>
+    {% endif %}
   </section>
 
   <section class="carte" aria-labelledby="titre-saisie">
@@ -106,7 +112,7 @@
         <span class="repere" aria-hidden="true">1</span>
         <div class="principal">
           <a class="titre" href="{% url 'synchro:installer_appli' %}">Installer l'appli sur l'appareil</a>
-          <span class="meta">Une seule fois : les mises à jour arrivent ensuite toutes seules depuis le NAS.</span>
+          <span class="meta">Même si l'appli y est déjà, installez la dernière version par-dessus : les mises à jour n'arrivent toutes seules qu'une fois l'appareil relié.</span>
         </div>
       </li>
       <li>
@@ -132,7 +138,7 @@
   <section class="carte" aria-labelledby="titre-bon-a-savoir">
     <h2 id="titre-bon-a-savoir">Bon à savoir</h2>
     <ul class="texte">
-      {% if adresse_distante %}<li>À la maison comme ailleurs : l'appareil peut être sur le Wi-Fi de la maison, sur un autre Wi-Fi ou en 4G.</li>{% endif %}
+      {% if adresse_distante %}<li>À la maison comme ailleurs : l'appareil peut être sur le Wi-Fi de la maison, sur un autre Wi-Fi ou en 4G. En 4G, les partitions attendent le Wi-Fi, sauf si vous demandez dans l'appli de les télécharger.</li>{% endif %}
       <li>L'appareil est relié à votre compte : vos annotations et vos choix de partie le suivent.</li>
       <li>Ensuite, il joint le NAS sur le réseau local{% if adresse_maison %} (<code>{{ adresse_maison }}</code>){% endif %} à la maison ; ailleurs, par l'adresse extérieure{% if adresse_distante %} (<code>{{ adresse_distante }}</code>){% else %}, si elle est configurée{% endif %}.</li>
       <li>Un appareil perdu se déconnecte depuis la page Tablettes : il ne peut plus rien recevoir ni envoyer.</li>

@@ -464,6 +464,10 @@ les tablettes se synchronisent aussi hors de la maison. C'est aussi l'adresse du
    jamais le port 8050** sur Internet : sans HTTPS, les mots de passe circuleraient en clair.
 6. Ouvrez `https://partitions.<votre domaine>` : la page de connexion s'affiche avec le cadenas du
    navigateur.
+7. Vérifiez que Partitions connaît cette adresse : elle doit être dans `--adresses` (étape 5a), car c'est
+   elle que le QR code donne aux tablettes et aux téléphones. Dans l'appli, ouvrez **Réglages**, puis
+   **État du serveur** : elle est dans la liste « Adresses de l'appli », avec « depuis partout ». Sinon,
+   ajoutez-la comme à l'étape 5f.
 
 Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez que l'adresse en
 `https://` de `--adresses` est exactement celle-ci ; sinon, corrigez-la comme à l'étape 5f.
@@ -689,10 +693,14 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
   son original, toujours intact dans `Originaux/`.
 - **Place insuffisante** : libérez de la place sur le volume (la page État dit combien il reste).
 - **Un téléphone se relie à la maison, mais pas en 4G** : ouvrez `https://partitions.<votre domaine>` dans
-  son navigateur, Wi-Fi coupé. Si la page ne s'ouvre pas, reprenez l'étape 7. Si elle s'ouvre mais que
-  l'appli dit « Ce code long ne marche qu'avec l'adresse du NAS en https:// », le proxy inversé ne dit pas
-  à Partitions que la demande est en HTTPS : à l'étape 7, dans **En-tête personnalisé**, ajoutez
-  `X-Forwarded-Proto` avec la valeur `https`, puis enregistrez.
+  son navigateur, Wi-Fi coupé. Si la page ne s'ouvre pas, reprenez l'étape 7. Si elle s'ouvre, mais que
+  la page « Ajouter une tablette ou un téléphone » dit que l'appareil doit être à la maison, l'adresse
+  manque dans `--adresses` : ajoutez-la (étape 5f). Sinon, c'est l'appli qui dit quoi corriger :
+  - « Une tablette se relie au NAS seulement depuis la maison » : c'est une ancienne version de l'appli.
+    Installez la dernière par-dessus (page **Tablettes**, puis **Installer l'appli**).
+  - « Ce code long ne marche qu'avec l'adresse du NAS en https:// » : le proxy inversé ne dit pas à
+    Partitions que la demande est en HTTPS. À l'étape 7, dans **En-tête personnalisé**, ajoutez
+    `X-Forwarded-Proto` avec la valeur `https`, puis enregistrez.
 
 ### Mot de passe oublié
 

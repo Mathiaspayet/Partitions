@@ -1383,7 +1383,11 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   adresse `https` et le code à distance) et « À la maison » (la première adresse `http` et le code
   court). Un bouton « Ouvrir dans l'appli Partitions » (même lien) appaire l'appareil sur lequel elle
   est ouverte. Sans adresse https : pas de code à distance, et la page dit que l'ajout à distance
-  demande l'accès extérieur (guide d'installation, étape 7). Elle suit l'appairage en rechargeant
+  demande l'accès extérieur (guide d'installation, étape 7) ou, si le site s'ouvre déjà en https, de
+  déclarer cette adresse (étape 5f). Une appli d'avant le code à distance, pas encore reliée, ne reçoit
+  aucune mise à jour (elles passent par la synchro) et refuse toujours hors de la maison avec ses propres
+  textes : la page, l'aide et le guide disent d'installer d'abord la dernière version par-dessus. Elle suit
+  l'appairage en rechargeant
   `synchro:etat_code` toutes les 3 s (htmx), qui répond 286 (fin du suivi) dès que le code est utilisé
   ou n'est plus valable. Adresses encodées en pourcent (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`,
   hexadécimal majuscule). À la lecture : préfixe `partitions://appairer` sans casse (sinon
