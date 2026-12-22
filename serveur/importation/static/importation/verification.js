@@ -331,6 +331,13 @@
   function propositionAEnvoyer() {
     // Les œuvres sans partie et sans titre (créées puis abandonnées) ne sont pas envoyées.
     const utilisees = new Set(P.segments.map(function (segment) { return segment.oeuvre; }));
+    // Une partie d'une nouvelle œuvre ne remplace rien (le champ n'est montré qu'avec une œuvre existante).
+    const rattachees = new Set(
+      P.oeuvres.filter(function (oeuvre) { return oeuvre.existante; }).map(function (oeuvre) { return oeuvre.cle; })
+    );
+    P.segments.forEach(function (segment) {
+      if (segment.remplace && !rattachees.has(segment.oeuvre)) segment.remplace = null;
+    });
     return {
       oeuvres: P.oeuvres.filter(function (oeuvre) {
         return utilisees.has(oeuvre.cle) || oeuvre.titre || oeuvre.existante;
@@ -648,6 +655,9 @@
             "data-focus": "oeuvre-" + oeuvre.cle + "-detacher",
             onclick: function () {
               oeuvre.existante = null;
+              // Une nouvelle œuvre ne remplace aucune partie : le choix « Nouvelle version d'une
+              // partie existante ? » disparaît, sa valeur aussi (sinon elle partirait au serveur).
+              oublierRemplacements(oeuvre);
               if (!oeuvre.titre) oeuvre.titre = existante.titre;
               changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-titre" });
             },
@@ -679,8 +689,17 @@
     return el("section", { classe: "oeuvre carte", "data-oeuvre": oeuvre.cle, "aria-label": "Œuvre " + numero }, contenu);
   }
 
+  // Les parties de cette œuvre ne remplacent plus rien (œuvre détachée ou rattachée à une autre) :
+  // une partie remplacée appartient toujours à l'œuvre existante choisie.
+  function oublierRemplacements(oeuvre) {
+    P.segments.forEach(function (segment) {
+      if (segment.oeuvre === oeuvre.cle) segment.remplace = null;
+    });
+  }
+
   function rattacher(oeuvre, choix) {
     D.existantes[choix.uuid] = { uuid: choix.uuid, titre: choix.titre, compositeur: choix.compositeur || "" };
+    if (oeuvre.existante !== choix.uuid) oublierRemplacements(oeuvre);
     oeuvre.existante = choix.uuid;
     changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-detacher" });
     annoncer("Rattachée à l'œuvre existante « " + choix.titre + " ».");

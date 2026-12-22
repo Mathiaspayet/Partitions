@@ -97,14 +97,14 @@
   {
    "code": "parent_efface",
    "statut_http": null,
-   "message": "L'élément auquel cette modification se rattache a été mis à la corbeille.",
-   "action": "Restaurez-le depuis la corbeille du site si vous voulez garder cette modification."
+   "message": "L'élément auquel cette modification se rattache a été effacé définitivement du NAS.",
+   "action": "La modification n'a pas pu y être enregistrée ; elle est gardée dans l'historique du site."
   },
   {
    "code": "objet_efface",
    "statut_http": null,
-   "message": "Cet élément a été mis à la corbeille entre-temps.",
-   "action": "Restaurez-le depuis la corbeille du site si vous voulez garder cette modification."
+   "message": "Cet élément a été effacé définitivement du NAS entre-temps.",
+   "action": "La modification n'a pas pu être enregistrée ; elle est gardée dans l'historique du site."
   },
   {
    "code": "erreur_serveur",

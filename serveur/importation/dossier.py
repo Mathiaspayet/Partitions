@@ -19,6 +19,13 @@ Les chemins échangés sont ceux du NAS, tels que la personne les connaît (« /
 Ils sont toujours mis sous la forme Unicode NFC (« é » en un seul caractère) : un chemin tapé ou collé
 depuis un Mac (forme NFD, « e » suivi de l'accent) désigne le même dossier, et un dossier écrit en NFD
 sur le disque est retrouvé à partir de son nom tapé normalement.
+
+Le dossier de Partitions lui-même (la bibliothèque) peut se trouver dans un dossier partagé ouvert :
+c'est la disposition du guide (bibliothèque /volume1/musique/Partitions, partage /volume1/musique).
+Il n'est jamais importé : l'explorateur le montre « non importable » sans compter ses fichiers,
+l'import d'un dossier parent le saute, et le choisir (lui ou l'un de ses dossiers) est refusé. Il est
+reconnu à son identité sur le disque (périphérique et inode, les mêmes sous /nas et sous la racine de
+la bibliothèque du worker), et par son chemin du NAS (PARTITIONS_BIBLIOTHEQUE_NAS) quand il est connu.
 """
 import logging
 import os
@@ -99,10 +106,50 @@ def _completer(chemin):
     return candidats[0] + ("/" + reste if reste else "")
 
 
+def _identite(chemin):
+    """(périphérique, inode) d'un dossier, ou None s'il ne peut pas être lu."""
+    try:
+        etat = os.stat(chemin)
+    except (OSError, ValueError):
+        return None
+    return (etat.st_dev, etat.st_ino)
+
+
+def identites_bibliotheque():
+    """
+    Les identités sur le disque du dossier de Partitions : sa racine dans le worker et, quand le
+    chemin du NAS de la bibliothèque est connu, ce même chemin vu sous /nas. Un montage du même
+    dossier (le partage /volume1/musique monté en lecture seule) garde le périphérique et l'inode.
+    """
+    candidats = [fichiers.racine_bibliotheque()]
+    chemin_nas_bibliotheque = str(settings.PARTITIONS_BIBLIOTHEQUE_NAS or "").strip().strip("/")
+    if chemin_nas_bibliotheque:
+        candidats.append(racine_nas() / chemin_nas_bibliotheque)
+    return {identite for identite in map(_identite, candidats) if identite is not None}
+
+
+def est_la_bibliotheque(dossier, identites=None):
+    """Vrai si ce dossier monté est le dossier de Partitions lui-même."""
+    identites = identites_bibliotheque() if identites is None else identites
+    return bool(identites) and _identite(dossier) in identites
+
+
+def _dans_la_bibliotheque(reel, base, identites):
+    """Vrai si « reel » (sous le partage « base ») est le dossier de Partitions ou l'un de ses dossiers."""
+    courant = Path(reel)
+    while True:
+        if est_la_bibliotheque(courant, identites):
+            return True
+        if str(courant) == base or courant.parent == courant:
+            return False
+        courant = courant.parent
+
+
 def resoudre(chemin):
     """
     Le dossier monté qui correspond au chemin du NAS donné, après résolution des liens symboliques.
-    Lève CheminRefuse s'il sort des dossiers partagés ouverts à Partitions ou n'existe pas.
+    Lève CheminRefuse s'il sort des dossiers partagés ouverts à Partitions, n'existe pas, ou s'il est
+    le dossier de Partitions lui-même (ou l'un de ses dossiers).
     """
     chemin = normaliser_chemin(chemin)
     if not chemin:
@@ -114,6 +161,11 @@ def resoudre(chemin):
         if reel == base or reel.startswith(base + os.sep):
             if not os.path.isdir(reel):
                 raise CheminRefuse(f"Le dossier « {chemin} » n'existe pas (ou plus) sur le NAS.")
+            if _dans_la_bibliotheque(reel, base, identites_bibliotheque()):
+                raise CheminRefuse(
+                    f"« {chemin} » fait partie du dossier de Partitions lui-même : ses partitions sont déjà "
+                    "dans la bibliothèque (et ses livrets en sont tirés). Choisissez un autre dossier."
+                )
             return Path(reel)
     raise CheminRefuse(
         f"Le dossier « {chemin} » n'est pas dans les dossiers partagés ouverts à Partitions. "
@@ -168,35 +220,53 @@ def _parent(chemin):
 # ---------------------------------------------------------------------------
 
 
-def _compter(dossier, limite, echeance):
+def _a_importer(dossier, identites):
+    """Les fichiers importables sous « dossier », sans jamais entrer dans le dossier de Partitions."""
+    return fichiers.parcourir(
+        dossier,
+        extensions=fichiers.EXTENSIONS_IMPORT,
+        ignorer=lambda sous_dossier: est_la_bibliotheque(sous_dossier, identites),
+    )
+
+
+def _compter(dossier, limite, echeance, identites=frozenset()):
     """Nombre de fichiers importables sous « dossier » ; (nombre, complet ?)."""
     nombre = 0
-    for _chemin in fichiers.parcourir(dossier, extensions=fichiers.EXTENSIONS_IMPORT):
+    for _chemin in _a_importer(dossier, identites):
         nombre += 1
         if nombre >= limite or time.monotonic() > echeance:
             return nombre, False
     return nombre, True
 
 
+def _entree(nom, chemin, monte, echeance, identites):
+    """Un dossier de la liste : le dossier de Partitions lui-même porte « bibliotheque » et ne compte pas."""
+    if est_la_bibliotheque(monte, identites):
+        return {"nom": nom, "chemin": chemin, "nb_fichiers": 0, "complet": True, "bibliotheque": True}
+    nombre, complet = _compter(monte, LIMITE_COMPTAGE, echeance, identites)
+    return {"nom": nom, "chemin": chemin, "nb_fichiers": nombre, "complet": complet}
+
+
 def explorer(chemin=""):
     """
     Contenu d'un dossier du NAS pour la page « Importer un dossier » :
-    {"chemin", "parent", "dossiers": [{"nom", "chemin", "nb_fichiers", "complet"}],
+    {"chemin", "parent", "dossiers": [{"nom", "chemin", "nb_fichiers", "complet"[, "bibliotheque"]}],
      "fichiers": [{"nom", "taille"}] (au plus 50), "nb_fichiers" (directement dedans),
      "nb_fichiers_total", "complet"}.
     À la racine (chemin vide), les dossiers sont les dossiers partagés ouverts à Partitions.
+    Le dossier de Partitions lui-même porte « bibliotheque »: True (non importable, 0 fichier compté).
     Lève CheminRefuse.
     """
     chemin = normaliser_chemin(chemin)
     echeance = time.monotonic() + BUDGET_COMPTAGE_S
+    identites = identites_bibliotheque()
     if not chemin:
         dossiers = []
         for partage in partages():
             monte = _sur_le_disque(racine_nas(), partage)
             if not monte.is_dir():
                 continue
-            nombre, complet = _compter(monte, LIMITE_COMPTAGE, echeance)
-            dossiers.append({"nom": partage, "chemin": partage, "nb_fichiers": nombre, "complet": complet})
+            dossiers.append(_entree(partage, partage, monte, echeance, identites))
         return {
             "chemin": "",
             "parent": None,
@@ -229,11 +299,11 @@ def explorer(chemin=""):
     complet_total = True
     total = len(noms)
     for entree in sous_dossiers:
-        nombre, complet = _compter(entree.path, LIMITE_COMPTAGE, echeance)
-        complet_total = complet_total and complet
-        total += nombre
         nom = fichiers.nfc(entree.name)
-        dossiers.append({"nom": nom, "chemin": f"{chemin}/{nom}", "nb_fichiers": nombre, "complet": complet})
+        sous_dossier = _entree(nom, f"{chemin}/{nom}", entree.path, echeance, identites)
+        complet_total = complet_total and sous_dossier["complet"]
+        total += sous_dossier["nb_fichiers"]
+        dossiers.append(sous_dossier)
     return {
         "chemin": chemin,
         "parent": _parent(chemin),
@@ -322,19 +392,22 @@ def _ecrire_progression(tache, resultats, dernier, force=False):
 
 def importer(chemin, *, utilisateur=None, tache=None):
     """
-    Copie dans Originaux/ chaque PDF ou photo du dossier (sous-dossiers compris) et crée un Import par
-    fichier. Renvoie {"total", "fait", "importes", "deja_connus", "erreurs", "chemin"}.
+    Copie dans Originaux/ chaque PDF ou photo du dossier (sous-dossiers compris, sauf le dossier de
+    Partitions lui-même) et crée un Import par fichier. Renvoie {"total", "fait", "importes", "deja_connus", "erreurs", "chemin"}.
     Lève CheminRefuse si le dossier n'est pas accessible.
     """
     chemin = normaliser_chemin(chemin)
     dossier = resoudre(chemin)
-    a_importer = list(fichiers.parcourir(dossier, extensions=fichiers.EXTENSIONS_IMPORT))
+    # Le dossier de Partitions (s'il est dans le dossier choisi) n'est jamais parcouru : sa corbeille,
+    # ses livrets et ses originaux écartés reviendraient comme de nouveaux imports.
+    a_importer = list(_a_importer(dossier, identites_bibliotheque()))
     resultats = {"chemin": chemin, "total": len(a_importer), "fait": 0, "importes": 0, "deja_connus": 0, "erreurs": 0}
     dernier = [0.0]
     _ecrire_progression(tache, resultats, dernier, force=True)
     for source in a_importer:
         # Le chemin à partir du dossier choisi : « Marche/scan.pdf » propose « Marche » comme titre.
-        relatif = source.relative_to(dossier).as_posix()
+        # « source » reste le chemin réel (peut-être en NFD) ; le nom gardé en base est en NFC.
+        relatif = fichiers.nfc(source.relative_to(dossier).as_posix())
         try:
             empreinte = fichiers.sha256_fichier(source)
             if services.doublon_par_empreintes({empreinte}) is not None:
@@ -384,9 +457,13 @@ def _importer_fichier(source, relatif, empreinte, chemin, utilisateur):
             via="web",
             resume=f"Fichier « {relatif} » copié depuis le dossier « {chemin} » : il va être analysé.",
         )
+        # Planifiée avec l'Import : un arrêt brutal avant la fin de preparer() ne le laisse pas « reçu »
+        # pour toujours (à la reprise de l'import du dossier, ce fichier est « déjà connu »).
+        reception = services.planifier_reception(imp)
     try:
         services.preparer(imp)
     except Exception:  # noqa: BLE001 - la copie est faite : la tâche « recevoir_arrivee » reprend la suite
         logger.exception("Import du dossier %s : préparation de « %s » confiée au worker", chemin, relatif)
-        planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=services.PRIORITE_RECEPTION)
+    else:
+        services.clore_reception(reception)
     return imp

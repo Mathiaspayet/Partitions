@@ -169,3 +169,89 @@ class FichierRecuTests(TestCase):
         self.assertEqual(Setlist.objects.get(pk=autre.pk).revision, revision_autre)
         self.assertEqual(Historique.objects.filter(action="modifier", via="systeme").count(), 1)
         self.assertEqual(setlists.remplacer_fichier_recu(recu, oeuvre.uuid), 0)
+
+
+class FicheOuverteDepuisUnMomentTests(TestCase):
+    """
+    Une page web envoie tous les champs de sa fiche, avec les valeurs affichées à son chargement
+    (« base »). Seuls les champs que la personne a changés s'écrivent : un champ modifié entre-temps
+    par une tablette n'est pas remis à l'ancienne valeur (§6.4.3 : un conflit de setlist ne perd rien).
+    """
+
+    def setUp(self):
+        from synchro.models import Appareil
+
+        self.mathias = creer_compte("mathias")
+        self.camille = creer_compte("camille")
+        self.appareil = Appareil.objects.create(
+            utilisateur=self.camille, nom="Tablette de Camille", jeton_empreinte=uuid.uuid4().hex * 2
+        )
+        self.setlist = setlists.enregistrer_setlist(
+            {"titre": "Concert de printemps", "lieu": "Salle des fêtes", "heure": "20:00", "date": "2027-04-10"},
+            par=self.mathias,
+            via="web",
+        )
+        # Ce que la page de Mathias affiche (et renverra telle quelle dans les champs qu'il ne touche pas).
+        self.affiche = {
+            "titre": "Concert de printemps", "type": "concert", "ensemble": None, "date": datetime.date(2027, 4, 10),
+            "heure": datetime.time(20, 0), "lieu": "Salle des fêtes", "notes": "",
+        }
+
+    def tablette_change_le_lieu(self, lieu="Église Saint-Martin"):
+        from bibliotheque import echanges
+
+        self.setlist.refresh_from_db()
+        resultat = echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(self.setlist.uuid), "id_changement": str(uuid.uuid4()),
+              "base_revision": self.setlist.revision, "age_ms": 0,
+              "donnees": {"lieu": lieu}, "base": {"lieu": "Salle des fêtes"}}],
+            utilisateur=self.camille, appareil=self.appareil, via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+        self.assertEqual(resultat["statut"], "applique")
+
+    def enregistrer_la_page(self, **changes):
+        envoye = {**self.affiche, **changes}
+        return setlists.enregistrer_setlist(
+            {"uuid": str(self.setlist.uuid), **envoye}, par=self.mathias, via="web", base=self.affiche
+        )
+
+    def test_un_champ_change_par_une_tablette_reste(self):
+        self.tablette_change_le_lieu()
+        enregistree = self.enregistrer_la_page(heure="20:30")
+        self.setlist.refresh_from_db()
+        self.assertEqual(self.setlist.lieu, "Église Saint-Martin")
+        self.assertEqual(self.setlist.heure, datetime.time(20, 30))
+        self.assertIsNone(enregistree.version_gardee)
+        self.assertEqual(Setlist.objects.count(), 1)
+        derniere = Historique.objects.filter(objet_uuid=self.setlist.uuid, action="modifier").order_by("-id").first()
+        self.assertEqual(derniere.details["apres"], {"heure": "20:30"})
+
+    def test_rien_de_change_par_la_personne(self):
+        self.tablette_change_le_lieu()
+        self.setlist.refresh_from_db()
+        revision = self.setlist.revision
+        self.enregistrer_la_page()
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.revision, self.setlist.lieu), (revision, "Église Saint-Martin"))
+
+    def test_le_meme_champ_change_des_deux_cotes(self):
+        """La personne (la plus récente) gagne ; la version de la tablette est gardée dans une copie."""
+        self.tablette_change_le_lieu()
+        enregistree = self.enregistrer_la_page(lieu="Salle polyvalente")
+        self.setlist.refresh_from_db()
+        self.assertEqual(self.setlist.lieu, "Salle polyvalente")
+        copie = enregistree.version_gardee
+        self.assertIsNotNone(copie)
+        self.assertEqual(copie.titre, "Concert de printemps (version de Tablette de Camille)")
+        self.assertEqual(copie.lieu, "Église Saint-Martin")
+        self.assertEqual(copie.date, datetime.date(2027, 4, 10))
+        conflit = Historique.objects.get(action="conflit", objet_uuid=self.setlist.uuid)
+        self.assertEqual(conflit.details["champs"], ["lieu"])
+        self.assertEqual(conflit.details["copie"], str(copie.uuid))
+
+    def test_sans_base_tous_les_champs_donnes_s_ecrivent(self):
+        """Sans « base », le contrat ne change pas : les champs donnés sont écrits (Claude, worker)."""
+        self.tablette_change_le_lieu()
+        setlists.enregistrer_setlist({"uuid": str(self.setlist.uuid), "lieu": "Salle B"}, par=self.mathias, via="claude")
+        self.setlist.refresh_from_db()
+        self.assertEqual(self.setlist.lieu, "Salle B")

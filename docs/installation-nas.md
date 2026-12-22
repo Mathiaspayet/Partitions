@@ -196,9 +196,19 @@ mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker
    - `--bibliotheque` : le dossier créé à l'étape 4, entre guillemets.
    - `--partages` (facultatif) : les dossiers partagés où vous avez déjà des partitions, séparés par
      des virgules, pour pouvoir les « importer d'un dossier » depuis l'appli. Ils sont montrés en
-     **lecture seule**. Pour n'en mettre aucun, retirez `--partages "…"`.
+     **lecture seule**. Pour n'en mettre aucun, retirez `--partages "…"`. Si un de ces dossiers
+     contient la bibliothèque (comme `/volume1/musique` ci-dessus, qui contient
+     `/volume1/musique/Partitions`), c'est prévu : l'appli montre le dossier `Partitions` grisé,
+     « Bibliothèque de Partitions (non importable) », et ne le réimporte jamais (ni ses livrets, ni
+     sa corbeille).
    - `--adresses` : l'adresse extérieure (étape 7) d'abord, puis l'adresse à la maison. Les
      tablettes les essaient dans cet ordre.
+   - **Si la bibliothèque ou un dossier partagé est sur un autre volume** que `volume1` (son chemin
+     commence par `/volume2`, `/volume3` ou `/volumeUSB1`, par exemple), la commande doit aussi montrer
+     ce volume : juste après ` -v /volume1:/hote/volume1:ro`, ajoutez ` -v /volume2:/hote/volume2:ro`
+     (avec le bon numéro ; un ajout par volume). Sans cela, `installation.log` dit « ERREUR : … Le
+     volume /volume2 n'est pas montré à l'installation » et donne la ligne exacte à ajouter. Faites le
+     même ajout dans la commande de l'étape 5c.
 
 5. **OK**. DSM peut afficher un avertissement sur les scripts lancés en `root` : c'est normal,
    confirmez.
@@ -214,8 +224,11 @@ Cette première version est **à blanc** : elle vérifie tout et montre ce qu'el
    puis **Ouvrir avec l'éditeur de texte**).
 4. Vous devez y lire « À BLANC : rien n'a été écrit », le dossier de la bibliothèque, les dossiers
    partagés montrés en lecture seule et les adresses. Si vous lisez « ERREUR », le message dit quoi
-   corriger (par exemple : la bibliothèque est un dossier partagé entier, ou elle n'existe pas).
-   Une « Remarque : le dossier partagé … n'existe pas sur ce NAS, il est ignoré » est sans gravité.
+   corriger (par exemple : la bibliothèque est un dossier partagé entier, ou elle n'existe pas, ou
+   elle est sur un volume que la commande ne montre pas encore : voir l'étape 5a).
+   Une « Remarque : le dossier partagé … n'existe pas sur ce NAS, il est ignoré » veut dire que ce
+   dossier ne sera pas proposé à l'import : vérifiez son nom dans File Station (majuscules, accents),
+   corrigez `--partages`, puis relancez l'essai.
 
 ### 5c. Installation pour de vrai
 
@@ -402,6 +415,12 @@ L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli w
 - **« Le worker ne répond pas »** sur la page État : il redémarre peut-être après une mise à jour.
   Attendez deux minutes. Sinon, dans **Container Manager**, `partitions-worker` doit être « En cours
   d'exécution » ; sinon sélectionnez-le, puis **Action**, puis **Démarrer**.
+- **« Le worker s'est arrêté brutalement »** sur la page État : il a été coupé sans qu'on le lui
+  demande (le plus souvent un fichier trop gros pour sa mémoire, ou abîmé ; parfois une coupure de
+  courant). Il a redémarré tout seul. La tâche coupée est réessayée plus tard (les autres continuent
+  en attendant), puis passe « en erreur » si cela recommence ; s'il s'agit d'un import, supprimez-le
+  et envoyez une version plus légère (un scan à 300 ppp). Un fichier déposé dans `À importer` qui l'a
+  fait tomber est mis de côté dans `À importer/_erreurs`, avec une note.
 - **Un fichier « introuvable » ou « modifié »** sur la page État : un fichier de `Bibliothèque/` a
   été déplacé, renommé ou abîmé. Un fichier simplement déplacé dans la bibliothèque est retrouvé tout
   seul à la vérification suivante (bouton **Vérifier maintenant**). Un fichier abîmé se remplace par
@@ -431,25 +450,94 @@ L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**,
 À faire seulement si la base a un vrai problème (erreur de manipulation importante, base abîmée).
 Les fichiers PDF ne sont jamais touchés par une restauration, et **rien n'est effacé sur les
 tablettes** : leurs annotations reviennent toutes seules à la synchronisation suivante.
+Ce qui a été changé sur une tablette depuis la sauvegarde (setlists, rotations et rognages de pages)
+repart aussi vers le NAS tout seul. Si la même setlist a été changée des deux côtés (sur une tablette
+avant la restauration, et sur le site après), le changement le plus récent l'emporte et l'autre
+version est gardée à côté, sous le nom « <titre> (version de Tablette de …) » : supprimez-la si vous
+n'en avez pas besoin.
 
 1. Dans l'appli : **Réglages**, puis **État**, puis **Sauvegardes**.
 2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
    étapes du Planificateur de tâches (tâche `root`, désactivée, exécutée une fois).
-3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit finir par « RESTAURATION
-   TERMINÉE ». La base d'avant a d'abord été sauvegardée : on peut revenir en arrière de la même façon.
+3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit contenir « RESTAURATION
+   TERMINÉE » (suivi des lignes du redémarrage des conteneurs). La base d'avant a d'abord été
+   sauvegardée : on peut revenir en arrière de la même façon.
+
+**Si `restauration.log` dit que la base actuelle est abîmée** (« La base actuelle n'a pas pu être
+sauvegardée … Rien n'a été changé »), c'est souvent la raison même de la restauration. Le compte rendu
+donne alors, sur une ligne à part, une nouvelle commande : la même, avec ` --forcer` juste après le nom
+du fichier, à l'intérieur des accolades, par exemple :
+
+```bash
+cd /volume1/docker/partitions && { docker compose stop app worker && docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde "partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3" --forcer ; docker compose up -d ; } > restauration.log 2>&1
+```
+
+1. Copiez cette ligne depuis `restauration.log` (avec le vrai nom du fichier).
+2. Planificateur de tâches : sélectionnez la tâche de restauration, **Modifier**, onglet **Paramètres
+   de tâche** : effacez l'ancienne commande, collez la nouvelle **en entier**, puis **OK**.
+3. **Exécuter**, puis relisez `restauration.log` : il doit contenir « RESTAURATION TERMINÉE ».
+
+N'ajoutez pas `--forcer` vous-même au bout de l'ancienne ligne : après `2>&1`, c'est une erreur de
+syntaxe, la tâche échoue sans rien écrire dans `restauration.log`. La base abîmée n'est pas perdue :
+elle est d'abord copiée telle quelle dans `docker/partitions/donnees/base-abimee_….sqlite3` (le compte
+rendu donne le nom).
 
 ### Après une panne de disque
 
-1. Réparez le volume, puis restaurez avec **Hyper Backup** le dossier de la bibliothèque et
-   `docker/partitions`.
-2. Relancez la tâche d'installation (étape 5c) : elle garde le fichier `.env` restauré.
-3. Arrêtez les conteneurs et restaurez la dernière sauvegarde de la base : créez une tâche comme pour
-   le mot de passe, avec cette commande (le nom du fichier se lit dans File Station, dossier
-   `docker/partitions/sauvegardes`, le plus récent) :
+La base (le dossier `donnees`) n'est pas dans Hyper Backup (étape 8) : après une panne, on remet
+d'abord les fichiers, puis on remet la base à partir de sa dernière sauvegarde. Tant que ce n'est pas
+fait, **ne démarrez pas les conteneurs** et **ne créez pas de compte** : l'appli partirait d'une base
+vide.
+
+1. **Notez le jour et l'heure de la panne** (même approximatifs) : ils servent à l'étape 4.
+2. Réparez le volume (**Gestionnaire de stockage**) ; si le volume a été recréé, réinstallez
+   **Container Manager** et **Hyper Backup** depuis le **Centre de paquets**. Puis restaurez les
+   fichiers avec **Hyper Backup** : sélectionnez votre tâche de sauvegarde, puis **Restaurer**, puis
+   **Données**. Choisissez la version la plus récente, cochez le dossier de la bibliothèque (par
+   exemple `musique`, puis `Partitions`) et `docker`, puis `partitions`, puis **Suivant** et
+   **Appliquer**. Attendez la fin.
+3. Réinstallez Partitions **sans démarrer les conteneurs** :
+   1. **Panneau de configuration**, puis **Planificateur de tâches**. Si la tâche
+      `Partitions – installation` a disparu avec la panne, recréez-la comme à l'étape 5a.
+   2. Sélectionnez-la, puis **Modifier**, onglet **Paramètres de tâche**. Dans la commande,
+      **effacez** ` && docker compose up -d` (gardez ` --appliquer`). Elle devient (avec votre dossier,
+      votre domaine, l'IP du NAS et, s'il y en a, les volumes ajoutés à l'étape 5a) :
+
+      ```bash
+      mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker run --rm --pull always -v /volume1/docker/partitions:/installation -v /volume1:/hote/volume1:ro ghcr.io/mathiaspayet/partitions:latest preparer-installation --bibliotheque "/volume1/musique/Partitions" --partages "/volume1/musique" --adresses "https://partitions.<votre domaine>,http://<IP du NAS>:8050" --appliquer ; } > installation.log 2>&1
+      ```
+
+   3. **OK**, puis **Exécuter**. Après une minute, `docker/partitions/installation.log` ne doit pas
+      contenir « ERREUR ». Elle garde le fichier `.env` restauré à l'étape 2 (les mots de passe
+      internes).
+4. Choisissez la sauvegarde de la base : dans **File Station**, ouvrez `docker`, puis `partitions`,
+   puis `sauvegardes`. Prenez le fichier `.sqlite3` **le plus récent daté d'avant la panne** (la date
+   et l'heure sont dans son nom : `partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3`). Si des fichiers sont
+   datés d'après la panne (les conteneurs ont déjà redémarré), ignorez-les.
+5. Restaurez-la : créez une tâche `Partitions – restauration` comme pour le mot de passe (utilisateur
+   `root`, **Activé** décoché), avec cette commande, où vous remplacez le nom du fichier par celui de
+   l'étape 4 :
 
    ```bash
    cd /volume1/docker/partitions && { docker compose stop app worker && docker compose run --rm --no-deps worker python manage.py restaurer_sauvegarde "partitions_base_AAAA-MM-JJ_HHhMMmSS.sqlite3" ; docker compose up -d ; } > restauration.log 2>&1
    ```
+
+   **OK**, puis **Exécuter**. Après deux minutes, `docker/partitions/restauration.log` doit contenir
+   « RESTAURATION TERMINÉE » (les lignes suivantes sont celles du démarrage des conteneurs : c'est
+   cette commande qui les démarre, sur la base restaurée). S'il dit que la base actuelle est abîmée,
+   voir « Restaurer une sauvegarde de la base » ci-dessus.
+6. Connectez-vous avec votre compte habituel : œuvres, setlists et réglages sont revenus.
+7. Remettez la tâche d'installation dans son état normal : **Modifier**, onglet **Paramètres de
+   tâche**, remettez ` && docker compose up -d` juste après ` --appliquer`, comme à l'étape 5c, puis
+   **OK** (sans l'exécuter).
+
+Les tablettes n'ont rien à faire : à leur synchronisation suivante, elles renvoient d'elles-mêmes ce
+que la sauvegarde n'avait pas encore (annotations, changements de la veille), sans rien effacer.
+
+Si les conteneurs ont démarré avant la restauration (étape 3 faite avec ` && docker compose up -d`,
+ou NAS redémarré entre-temps), rien n'est perdu : l'appli voit que sa base est vide alors que des
+sauvegardes ont du contenu. Elle ne sauvegarde pas cette base vide et garde l'ancien
+`index-bibliotheque.csv`. Reprenez simplement à l'étape 4.
 
 ## Les mises à jour
 

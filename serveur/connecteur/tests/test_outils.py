@@ -252,6 +252,22 @@ class ModifierPartieTests(BibliothequeDEssai, TestCase):
         self.assertIn("non modifiable", self.erreur("modifier_partie", uuid=uuid, champs={"fichier": "x.pdf"}))
         self.assertFalse(self.lignes_claude().exists())
 
+    def test_ordre_de_lecture_en_pages_a_partir_de_1(self):
+        """
+        Les consignes disent « pages à partir de 0 dans les outils » : ordre_lecture fait exception (il
+        s'écrit comme dans l'appli, pages à partir de 1). Sans le dire, Claude annoncerait des pages
+        décalées, ou décalerait un ordre de lecture à l'écriture (les reprises tomberaient faux sur scène).
+        """
+        from connecteur import mcp
+
+        consigne = " ".join(mcp.INSTRUCTIONS.split())
+        self.assertIn("sauf ordre_lecture", consigne)
+        self.assertIn("pages à partir de 1, sans conversion", consigne)
+        self.outil("modifier_partie", uuid=str(self.clarinette.uuid), champs={"ordre_lecture": "1-2, 1-2"})
+        partie = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))["parties"][0]
+        self.assertEqual(partie["ordre_lecture"], "1-2, 1-2")
+        self.assertIn("à partir de 1", partie["ordre_lecture_pages"])
+
 
 # ---------------------------------------------------------------------------
 # Formations et répertoires
@@ -284,7 +300,14 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
         self.assertEqual(ligne.statut, "a_travailler")
         self.assertIn("Rien n'a changé", self.outil("modifier_repertoire", statut="a_travailler", **arguments)["fait"])
         self.assertIn("passe à", self.outil("modifier_repertoire", statut="actuel", **arguments)["fait"])
-        self.assertIn("retirée", self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"])
+        fait = self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"]
+        self.assertIn("retirée", fait)
+        # La page Corbeille ne montre pas les lignes de répertoire : la réponse ne doit pas y envoyer.
+        self.assertNotIn("corbeille", fait)
+        self.assertIn("reste dans la bibliothèque", fait)
+        self.assertIn("modifier_repertoire", fait)
+        description = mcp_outils.OUTILS["modifier_repertoire"][0]["description"]
+        self.assertNotIn("restaurable", description)
         ligne.refresh_from_db()
         self.assertTrue(ligne.supprime)  # mise à la corbeille, jamais effacée
         self.assertIn("rien à retirer", self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"])
@@ -610,6 +633,102 @@ class SetlistsTests(BibliothequeDEssai, TestCase):
         self.assertFalse(Setlist.objects.filter(titre="X").exists())
 
 
+class SetlistExistanteTests(BibliothequeDEssai, TestCase):
+    """
+    Modifier une setlist qui existe déjà ne perd rien : « oeuvres » garde la clé, la note et
+    « enchaîner » des morceaux déjà là et refuse d'effacer pauses, textes et partitions reçues ; la
+    liste de voir_setlist se renvoie telle quelle dans « elements » (aller-retour sans perte).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.recue = self.import_a_verifier()
+        self.complete = setlists.enregistrer_setlist(
+            {
+                "titre": "Concert",
+                "ensemble": self.harmonie,
+                "date": timezone.localdate() + datetime.timedelta(days=3),
+                "elements": [
+                    {"cle": "a", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise au signe", "enchainer": True},
+                    {"cle": "b", "type": "pause", "texte": "Entracte"},
+                    {"cle": "c", "type": "texte", "texte": "Présentation des musiciens"},
+                    {"cle": "d", "type": "fichier", "import": str(self.recue.uuid), "titre": "Africa (reçue)"},
+                ],
+            },
+            par=self.camille,
+            via="web",
+        )
+
+    def test_oeuvres_refuse_d_effacer_pauses_textes_et_partitions_recues(self):
+        message = self.erreur(
+            "enregistrer_setlist", uuid=str(self.complete.uuid), oeuvres=[str(self.marche.uuid), str(self.valse.uuid)]
+        )
+        self.assertIn("elements", message)
+        self.assertIn("voir_setlist", message)
+        self.complete.refresh_from_db()
+        self.assertEqual([e["cle"] for e in self.complete.elements], ["a", "b", "c", "d"])
+
+    def test_oeuvres_garde_cle_note_et_enchainer(self):
+        setlist = setlists.enregistrer_setlist(
+            {
+                "titre": "Répétition",
+                "elements": [
+                    {"cle": "m", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise", "enchainer": True},
+                    {"cle": "e1", "type": "oeuvre", "oeuvre": str(self.valse.uuid)},
+                ],
+            },
+            par=self.camille,
+            via="web",
+        )
+        africa = creer_oeuvre("Africa")
+        resultat = self.outil(
+            "enregistrer_setlist", uuid=str(setlist.uuid), oeuvres=[str(africa.uuid), str(self.marche.uuid)]
+        )
+        self.assertIn("Valse lente", resultat["fait"])  # le morceau retiré est annoncé
+        setlist.refresh_from_db()
+        marche = setlist.elements[1]
+        self.assertEqual(
+            (marche["cle"], marche["note"], marche["enchainer"], marche["oeuvre"]), ("m", "reprise", True, str(self.marche.uuid))
+        )
+        nouvelle = setlist.elements[0]
+        self.assertEqual(nouvelle["oeuvre"], str(africa.uuid))
+        self.assertNotIn(nouvelle["cle"], ("m", "e1"))  # jamais la clé d'un élément retiré
+
+    def test_aller_retour_de_voir_setlist(self):
+        vue = self.outil("voir_setlist", uuid=str(self.complete.uuid))
+        elements = vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        self.outil("enregistrer_setlist", uuid=str(self.complete.uuid), elements=elements)
+        self.complete.refresh_from_db()
+        self.assertEqual([e["cle"] for e in self.complete.elements][:4], ["a", "b", "c", "d"])
+        self.assertEqual(
+            self.complete.elements[0],
+            {"cle": "a", "type": "oeuvre", "oeuvre": str(self.marche.uuid), "note": "reprise au signe", "enchainer": True},
+        )
+        self.assertEqual(self.complete.elements[3], {"cle": "d", "type": "fichier", "import": str(self.recue.uuid), "titre": "Africa (reçue)"})
+        self.assertEqual(self.complete.elements[4]["oeuvre"], str(self.valse.uuid))
+
+    def test_une_oeuvre_effacee_deja_dans_la_setlist_reste_acceptee(self):
+        fantome = "11111111-1111-4111-8111-111111111111"  # œuvre purgée de la corbeille
+        setlist = setlists.enregistrer_setlist(
+            {"titre": "Ancien programme", "elements": [{"cle": "a", "type": "oeuvre", "oeuvre": fantome},
+                                                      {"cle": "b", "type": "oeuvre", "oeuvre": str(self.marche.uuid)}]},
+            par=self.camille,
+            via="web",
+        )
+        vue = self.outil("voir_setlist", uuid=str(setlist.uuid))
+        self.assertEqual(vue["elements"][0]["oeuvre"]["titre"], "(œuvre supprimée)")
+        self.outil(
+            "enregistrer_setlist", uuid=str(setlist.uuid), elements=vue["elements"] + [{"type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        )
+        setlist.refresh_from_db()
+        self.assertEqual([e["oeuvre"] for e in setlist.elements], [fantome, str(self.marche.uuid), str(self.valse.uuid)])
+        # Une œuvre inconnue qui n'y était pas reste refusée.
+        self.assertIn(
+            "aucune œuvre active",
+            self.erreur("enregistrer_setlist", uuid=str(setlist.uuid), elements=[{"type": "oeuvre", "oeuvre": "22222222-2222-4222-8222-222222222222"}]),
+        )
+
+
 # ---------------------------------------------------------------------------
 # Il me manque, historique
 # ---------------------------------------------------------------------------
@@ -632,6 +751,47 @@ class ManquantsTests(BibliothequeDEssai, TestCase):
         creer_compte("troisieme")
         self.assertIn("aucun pupitre", self.outil("manquants", utilisateur="troisieme")["remarque"])
         self.assertIn("Comptes : camille, sacha", self.erreur("manquants", utilisateur="dominique"))
+
+    def test_meme_liste_que_la_page_il_me_manque(self):
+        """Une seule liste de numérisation : l'outil et la page web disent la même chose (§14, W8)."""
+        from web import manquants as page
+
+        # Formation archivée : son répertoire ne compte plus.
+        ancien = creer_ensemble("Ancien big band", archive=True)
+        creer_pupitre(ancien, self.camille, "Clarinette", transposition="sib")
+        Repertoire(ensemble=ancien, oeuvre=creer_oeuvre("Vieux standard"), statut=Repertoire.Statut.ACTUEL).save()
+        # Setlist sans formation d'un autre compte : ne concerne que lui.
+        setlists.enregistrer_setlist(
+            {"titre": "Récital de Sacha", "date": timezone.localdate() + datetime.timedelta(days=2),
+             "proprietaire": self.sacha, "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Morceau de Sacha").uuid)}]},
+            par=self.sacha, via="web",
+        )
+        # Setlist sans date de la formation : comptée, comme dans lister_setlists.
+        setlists.enregistrer_setlist(
+            {"titre": "Projet", "ensemble": self.harmonie,
+             "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Morceau sans date").uuid)}]},
+            par=self.camille, via="web",
+        )
+        # Setlist sans formation ni propriétaire : concerne tout le monde.
+        setlists.enregistrer_setlist(
+            {"titre": "Fête de la musique", "date": timezone.localdate() + datetime.timedelta(days=5), "proprietaire": None,
+             "elements": [{"type": "oeuvre", "oeuvre": str(creer_oeuvre("Pour tous").uuid)}]},
+            par=self.camille, via="web",
+        )
+        for compte, attendus in (
+            (self.camille, ["Pour tous", "Morceau sans date"]),
+            (self.sacha, ["Morceau de Sacha", "Pour tous", "Marche des Volontaires", "Morceau sans date"]),
+        ):
+            with self.subTest(compte=compte.username):
+                outil = [ligne["titre"] for ligne in self.outil("manquants", utilisateur=compte.username)["oeuvres"]]
+                web = [ligne["oeuvre"].titre for ligne in page.oeuvres_manquantes(compte)["lignes"]]
+                self.assertEqual(outil, web)
+                self.assertEqual(outil, attendus)
+        projet = next(
+            ligne for ligne in self.outil("manquants", utilisateur="sacha")["oeuvres"] if ligne["titre"] == "Morceau sans date"
+        )
+        self.assertEqual(projet["setlists"], ["Projet"])
+        self.assertEqual(projet["formations"], ["Harmonie municipale"])
 
 
 class HistoriqueTests(BibliothequeDEssai, TestCase):

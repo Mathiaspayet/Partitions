@@ -5,8 +5,10 @@
 1. Ouvrez **Réglages**, puis **Corbeille** : tout ce qui est supprimé y va d'abord.
 2. Cliquez sur **Restaurer** : le morceau revient avec ses parties et ses annotations.
 
-Même après avoir vidé la corbeille, le fichier reçu à l'origine reste dans le dossier **Originaux**
-du NAS : il suffit de l'importer de nouveau.
+Même après avoir vidé la corbeille, le PDF reste dans le dossier **Corbeille** du NAS, et le fichier
+reçu à l'origine reste dans **Originaux**. Pour retrouver la partition dans la bibliothèque, copiez
+l'un des deux dans le dossier **À importer** : elle est importée de nouveau, comme une nouvelle
+partition à vérifier.
 
 ## Qui a changé quoi ?
 
@@ -18,8 +20,11 @@ où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
 - **Pas de partie pour quelqu'un** dans une setlist : ouvrez la setlist, regardez la ligne en
   orange, puis importez la partie ou choisissez-en une sur la fiche du morceau.
 - **Tâche en erreur** : ouvrez **Réglages**, puis **État du serveur**, et cliquez sur **Relancer**.
-- **Fichier manquant ou altéré** : un fichier a été déplacé ou abîmé sur le NAS. Remettez-le à sa
-  place, ou remplacez la partie depuis la fiche du morceau.
+- **Fichier manquant ou altéré** : un fichier a été déplacé ou abîmé sur le NAS. Un fichier
+  simplement déplacé dans le dossier des partitions (même depuis un Mac) est retrouvé tout seul à la
+  vérification suivante, puis remis à sa place. Un PDF de la bibliothèque glissé par erreur dans
+  **À importer** est remis à sa place tout de suite. Sinon, remettez-le à sa place, ou remplacez la
+  partie depuis la fiche du morceau.
 - **Sauvegarde trop ancienne** : le NAS était peut-être éteint. Ouvrez **Réglages**, puis
   **Sauvegardes**, et cliquez sur **Sauvegarder maintenant**.
 - **Adresse refusée** sur la page **État du serveur** : une adresse donnée aux tablettes est mal

@@ -17,7 +17,8 @@ from django.utils import timezone
 
 from bibliotheque import appairage as regles
 from bibliotheque import echanges, revisions
-from bibliotheque.models import Partie, Reglage
+from bibliotheque.models import Reglage
+from comptes.reseau import est_reseau_local
 from importation import services as imports
 from importation.models import Import
 
@@ -110,6 +111,11 @@ def _epoque():
     return Reglage.lire(Reglage.EPOQUE)
 
 
+def _revision_restauration():
+    """Compteur de la dernière sauvegarde restaurée (§6.5), publié avec l'époque ; 0 sans restauration."""
+    return int(Reglage.lire(Reglage.REVISION_RESTAURATION) or 0)
+
+
 # ---------------------------------------------------------------------------
 # Appairage et preuve d'identité (§6.6), sans jeton
 # ---------------------------------------------------------------------------
@@ -118,7 +124,10 @@ def _epoque():
 @vue_api("POST")
 @_avec_corps(taille_max=16 * 1024)
 def appairage(request):
-    """{"code", "nom", "modele", "version_app"} -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque"}."""
+    """
+    {"code", "nom", "modele", "version_app"}
+    -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque", "revision_restauration"}.
+    """
     from comptes.reseau import adresse_ip
 
     donnees = request.donnees
@@ -140,6 +149,7 @@ def appairage(request):
             "utilisateur": _utilisateur(appareil.utilisateur),
             "adresses": services.adresses_tablettes(),
             "epoque": _epoque(),
+            "revision_restauration": _revision_restauration(),
         },
         statut=201,
     )
@@ -148,7 +158,16 @@ def appairage(request):
 @vue_api("POST")
 @_avec_corps(taille_max=4 * 1024)
 def identite(request):
-    """{"appareil": "<uuid>", "defi": "<32 octets base64>"} -> {"preuve": HMAC-SHA256 en hexadécimal}."""
+    """
+    {"appareil": "<uuid>", "defi": "<32 octets base64>"} -> {"preuve": HMAC-SHA256 en hexadécimal}.
+
+    Seulement pour une demande venue directement du réseau de la maison (§6.6) : la preuve ne sert
+    qu'aux adresses http, toujours locales. Rendue à travers le proxy de DSM, elle se relaierait : un
+    faux NAS sur un Wi-Fi étranger la demanderait au vrai par https, puis recevrait le jeton en clair.
+    Même réponse qu'un appareil inconnu, pour ne rien apprendre à qui essaie depuis Internet.
+    """
+    if not est_reseau_local(request):
+        return reponse_sans_code("Cet appareil n'est pas connu de ce serveur.", 404)
     defi = request.donnees.get("defi")
     if regles.decoder_defi(defi) is None:
         return reponse_sans_code("Le défi doit faire 32 octets, écrits en base64 standard (44 caractères).", 400)
@@ -176,6 +195,7 @@ def _moi(appareil):
             "revision": revisions.valeur_actuelle(),
             "seuil": int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0),
             "epoque": _epoque(),
+            "revision_restauration": _revision_restauration(),
             "version_app_minimale": services.version_minimale(),
         },
         "adresses": services.adresses_tablettes(),
@@ -336,19 +356,17 @@ def _etat_imports(request):
         return reponse_erreur("requete_trop_grosse", cause=f"{len(demandes)} uuids demandés")
     trouves = {
         imp.uuid: imp
-        for imp in Import.objects.filter(uuid__in=demandes, utilisateur=request.appareil.utilisateur).select_related("doublon_de")
+        for imp in Import.objects.filter(uuid__in=demandes, utilisateur=request.appareil.utilisateur).select_related(
+            "doublon_de", "doublon_import"
+        )
     }
     resultat = []
     for valeur in demandes:
         imp = trouves.get(valeur)
         if imp is None:
             continue
-        doublon_parties = []
-        if imp.doublon_de_id is not None:
-            doublon_parties = [
-                str(uuid)
-                for uuid in Partie.objets_actifs.filter(fichier_id=imp.doublon_de_id).order_by("id").values_list("uuid", flat=True)
-            ]
+        # Doublon d'un Fichier ou d'un autre import (le cas habituel d'un envoi de tablette).
+        doublon_parties = imports.parties_du_doublon(imp)
         resultat.append(
             {
                 "uuid": str(imp.uuid),

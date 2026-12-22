@@ -108,12 +108,20 @@ ALLOWED_HOSTS = ["*"]            # comme triphotos : aucune adresse absolue n'es
 CSRF_TRUSTED_ORIGINS = [adresses https de PARTITIONS_ADRESSES]
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False   # connexion en http à la maison ; HTTPS et HSTS = DSM
+SESSION_COOKIE_NAME = "partitions_session"         # jamais les noms par défaut de Django (voir ci-dessous)
+CSRF_COOKIE_NAME = "partitions_csrftoken"
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024
 FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 ```
 
 - `synchronous=FULL` : un envoi acquitté à la tablette survit à une coupure de courant.
 - Pas de `SECURE_SSL_REDIRECT` ni de HSTS dans Django.
+- Noms de cookies propres à Partitions : les cookies ne sont pas séparés par port (RFC 6265 §8.5), et
+  à la maison `http://<IP du NAS>:8050` partage ses cookies avec les autres applis du NAS ouvertes par
+  la même adresse ; avec `sessionid` et `csrftoken`, se connecter à une autre appli Django du NAS
+  déconnecterait Partitions. Le JavaScript lit le jeton CSRF dans `<meta name="csrf-token">`, et à
+  défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
+  une fois, à la mise à jour.
 - Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
   `refresh_token` OAuth (filtre de journal commun, testé).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
@@ -153,9 +161,20 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   ignorerait le dossier), au plus 200 octets UTF-8, nom vide → « Sans titre », noms réservés de
   Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`) suivis de « - ». Un nom déjà
   pris sous une autre forme Unicode (NFD d'un Mac) compte comme pris.
+- **NFC en base, nom réel sur le disque.** Sous Linux, « é » en NFC et en NFD sont deux noms
+  différents. La base et les comparaisons gardent la forme NFC, mais un chemin qui désigne un fichier
+  ou un dossier **déjà sur le disque** n'est jamais normalisé : `fichiers.chemin_absolu(chemin_rel)`
+  suit le chemin élément par élément et prend, pour chacun, le nom tel qu'il existe (NFC ou NFD) ;
+  `fichiers.relatif()` et le dépôt notent toujours la forme NFC ; `deplacer()` prend un chemin absolu
+  tel quel. `Fichier.chemin_absolu` passe par `fichiers.chemin_absolu`. Ainsi un fichier déposé, un
+  dossier d'œuvre ou un fichier rangé à la main depuis un Mac (NFD) est importé, validé et vérifié
+  comme les autres.
 - `Bibliothèque/` est tenue par l'appli : on n'y range rien à la main. Un fichier déplacé à la main
   est retrouvé par son empreinte (§10.4), son chemin est mis à jour (tracé), et la tâche
-  `renommer_fichiers` suivante le remet à sa place standard.
+  `renommer_fichiers` suivante le remet à sa place standard, **même s'il a été retrouvé hors de
+  `Bibliothèque/`** (`Corbeille/` après une restauration de la base, `Exports/`, dossier créé à la
+  racine). Seules exceptions : un fichier retrouvé dans `Originaux/` est **copié** à sa place (un
+  fichier de `Originaux/` ne bouge jamais) et un fichier posé dans `À importer/` est laissé au dépôt.
 - `index-bibliotheque.csv` : UTF-8 avec BOM, séparateur `;`, colonnes
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
   Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
@@ -200,38 +219,67 @@ Toute exploration (dépôt, import d'un dossier, vérification, recherche par em
 cette fonction. Elle ignore : les dossiers dont le nom commence par `@`, `#`, `.` ou `_` ; les fichiers
 `._*`, `.DS_Store`, `Thumbs.db`, `desktop.ini`, `~$*`, `*.tmp`, `*.part`, `*.partitions-partiel` ; et,
 pour l'import, toute extension autre que `.pdf .jpg .jpeg .png .heic .heif` (casse indifférente).
-Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
+Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé. Paramètre facultatif
+`ignorer(dossier)` : un sous-dossier pour lequel il renvoie vrai n'est pas parcouru (l'import d'un
+dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
 
 ### 3.4 Arrivée des fichiers
 
 - **Dossier de dépôt** : le worker regarde `À importer/` (sous-dossiers compris) toutes les 10 s. Un
   fichier est pris quand sa taille et sa date de modification sont identiques à deux passages de suite
-  et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`,
-  puis un `Import` (source `depot`) est créé. Le nom du sous-dossier est proposé comme titre si
+  et datent de plus de 10 s. Il est **déplacé** (§3.2, pas de suppression) vers `Originaux/AAAA-MM/`
+  et, dans la même transaction que la mise à jour de la base, l'`Import` (source `depot`) est créé
+  avec sa tâche `recevoir_arrivee` (voir plus bas). Le nom du sous-dossier est proposé comme titre si
   l'en-tête n'en donne pas. Un renommage refusé (fichier verrouillé par SMB) est réessayé au passage
   suivant. Les sous-dossiers vides restent.
 - **Envois par l'appli web ou la tablette** : l'app écrit le fichier dans `<DONNEES>/arrivees/<uuid>/<nom>`
   (elle ne voit la bibliothèque qu'en lecture), crée l'`Import` (état `recu`) et la tâche
   `recevoir_arrivee`. Le worker copie vers `Originaux/AAAA-MM/`, vérifie l'empreinte, puis efface
-  l'arrivée.
+  l'arrivée. Si le worker a été arrêté entre la copie et l'effacement, la reprise reconnaît la copie
+  déjà notée dans `Import.originaux` (même empreinte, copie intacte) : elle efface simplement l'arrivée,
+  sans deuxième copie « (2) » ni page en double ; `Import.originaux` n'a jamais deux entrées de même
+  empreinte.
 - Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
   `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
-  s'est passé puis ce que la personne peut faire.
+  s'est passé puis ce que la personne peut faire. Un PDF qui s'ouvre est aussi essayé dès la réception
+  par pypdf, l'outil de la validation (`services._copiable_par_pypdf`, extraction de sa première
+  page) : un PDF que PDFium lit mais dont pypdf ne peut pas copier les pages est refusé tout de suite,
+  avec la marche à suivre (« Imprimer → Enregistrer en PDF »), au lieu d'échouer plus tard à la
+  validation. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
     le processus ; un redémarrage refait simplement une première mesure) ;
   - un type non pris en charge (ni PDF, ni JPEG, PNG, HEIC/HEIF) va aussi dans `_erreurs/` avec son
     `.txt` ; un nom déjà présent dans `_erreurs/` reçoit le suffixe « (2) » ; trace `depot_en_erreur` ;
   - après la mise en place dans `Originaux/`, `services.preparer(imp)` fabrique le PDF (§3.5), l'ouvre
-    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). Si la
-    préparation plante après le déplacement, la tâche `recevoir_arrivee` est planifiée pour cet import :
-    elle reprend là où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux
-    essais du worker (§10.1) ;
+    une fois, écarte les doublons (§4.2) puis planifie `analyser_import` (état `analyse`). La tâche
+    `recevoir_arrivee` de cet import est **planifiée dans la transaction qui crée l'`Import`**
+    (`services.planifier_reception`) et close dès que la préparation réussit
+    (`services.clore_reception` : état `terminee`, « Préparé dès la réception. ») : si la préparation
+    plante, ou si le worker est arrêté brutalement (coupure de courant, `docker stop`), elle reprend là
+    où on en est (pas d'arrivée à copier, originaux déjà rangés) avec les nouveaux essais du worker
+    (§10.1). Un import n'est donc jamais bloqué « reçu » sans tâche. Filet de sécurité au démarrage du
+    worker : `services.reprendre_receptions_interrompues()` planifie une réception pour tout import
+    `recu` qui a des originaux et aucune tâche `recevoir_arrivee` (hors tâches terminées), et le
+    signale dans le journal (groupes de photos encore ouverts exclus : ils n'ont pas d'originaux) ;
   - **dossier du NAS** (`importation:explorer`, tâche `importer_dossier`) : chaque PDF ou photo est
     **copié** dans `Originaux/` (empreinte vérifiée), avec un `Import` (source `dossier`,
     `nom_origine` = chemin depuis le dossier choisi, « Marche/scan.pdf ») ; les fichiers déjà connus
     (même empreinte qu'un `Fichier` ou qu'un import non écarté) sont **sautés** ; l'avancement
     `{"chemin", "total", "fait", "importes", "deja_connus", "erreurs"}` est écrit dans `Tache.resultat`.
+    Comme pour le dépôt, la tâche `recevoir_arrivee` de chaque import est planifiée avec lui et close
+    si la préparation réussit ;
+  - **la bibliothèque de Partitions n'est jamais réimportée** par « Importer un dossier » : le guide
+    d'installation propose justement un partage (`/volume1/musique`) qui la contient
+    (`/volume1/musique/Partitions`). `dossier.identites_bibliotheque()` relève l'identité
+    (`st_dev`, `st_ino`) du dossier de la bibliothèque, vu par `/bibliotheque` et, si
+    `PARTITIONS_BIBLIOTHEQUE_NAS` est connu, sous `/nas` ; un dossier qui a cette identité (montage
+    lié ou lien symbolique compris) est sauté par le parcours (`ignorer`, §3.3 : ni `Exports/`, ni
+    `Corbeille/`, ni les originaux d'imports écartés ne reviennent comme nouveaux imports). L'explorateur
+    l'affiche grisé, sans lien, « Bibliothèque de Partitions (non importable) » et `0` fichier ;
+    `resoudre()` refuse de l'importer directement (ou un de ses sous-dossiers) avec un message qui dit
+    pourquoi et ce que la personne peut faire.
 
 ### 3.5 Fabrication des PDF
 
@@ -247,6 +295,19 @@ Un test crée ces fichiers parasites et vérifie qu'aucun n'est importé.
   « Ces photos forment une seule partition » donnent un seul import (pages dans l'ordre « naturel » des
   noms : IMG_2 avant IMG_10), nommé « IMG_1.jpg (+ 2 photos) ». Le PDF fabriqué est rangé à côté de la
   première photo (`Originaux/AAAA-MM/IMG_1.pdf`, suffixe « (2) » si le nom existe).
+- **Chaque photo est posée sur une page A4** (`services._mise_en_page_a4()`, `layout_fun` d'img2pdf,
+  `FitMode.into`, orientation automatique : A4 paysage pour une photo en largeur) : la taille de la
+  page ne dépend plus de la résolution notée dans la photo (72 ppp dans l'EXIF d'un téléphone, 96 ppp
+  par défaut), qui donnait des pages de plus d'un mètre. Le JPEG reste inséré octet pour octet, sans
+  ré-encodage (seule la page qui le contient change de taille).
+- **Mémoire de l'analyse** (le worker est limité à 1,5 Go) : un rendu de page ne dépasse jamais
+  `analyse.PIXELS_MAX_RENDU` (36 millions de pixels, un A3 à 300 ppp) : `analyse.ppp_plafonne()`
+  baisse la résolution des pages géantes (anciens imports, PDF venus d'ailleurs) au lieu de rendre
+  plusieurs centaines de millions de pixels. Et `analyser()` ferme puis rouvre le PDF toutes les
+  `analyse.PAGES_PAR_OUVERTURE` (20) pages : PDFium garde en cache ce qu'il a lu de chaque page tant
+  que le document est ouvert, si bien que la mémoire d'un gros scan grandissait avec le nombre de
+  pages. Mesures : photo de 12 Mpx (72 ppp) 1 613 Mo → 221 Mo ; photo de 24 Mpx 1 937 Mo → 231 Mo ;
+  scan de 160 pages (290 Mo) 767 Mo → 506 Mo, pour 8 % de temps en plus.
 - La rotation et le rognage trouvés par l'analyse ne sont **jamais** écrits dans le PDF : ils vont dans
   `Partie.pages` (§5.3).
 - À la validation, chaque page produite est rendue une fois par pypdfium2 (même moteur PDFium
@@ -405,7 +466,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
-| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
@@ -439,13 +500,35 @@ l'import reste visible dans la page Import.
 
 | Modèle | Champs |
 | --- | --- |
-| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
 non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
 le fichier est quand même gardé dans `Originaux/` (règle d'or n° 1), puis l'import passe en `ecarte`
-avec `doublon_de` et un message qui dit où est déjà ce fichier (trace `import_doublon`) ; il ne peut pas
-être repris. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+avec `doublon_de` (doublon d'un `Fichier`) ou `doublon_import` (doublon d'un autre import, le cas
+habituel : un `Fichier` est un extrait réécrit par pypdf, son empreinte n'est jamais celle de
+l'original) et un message qui dit où est déjà ce fichier puis ce que la personne peut faire (trace
+`import_doublon`) ; il ne peut pas être repris tant que l'autre copie existe, et « Reprendre » répète
+ce même message. L'import d'un dossier du NAS saute simplement les fichiers déjà connus.
+
+Ce qui ne compte **pas** comme doublon, pour qu'une partition supprimée puisse toujours revenir :
+- un `Fichier` à l'état `corbeille` (corbeille vidée) ;
+- un import `valide` dont aucune partie n'existe plus en base (`services._parties_purgees` : corbeille
+  vidée). Une partie encore **à la corbeille** compte : le message invite à la restaurer depuis la
+  Corbeille plutôt qu'à l'importer de nouveau.
+
+À la validation, `_ranger_fichier()` ne reprend un `Fichier` de même empreinte que s'il est hors
+corbeille **et intact à son chemin** ; sinon (corbeille vidée, fichier manquant ou altéré) un nouveau
+PDF est écrit sous `Bibliothèque/` et `valider()` remet cette **même** ligne (`sha256` est unique) à
+l'état `ok` avec le nouveau chemin (`_retablir_fichier`, trace `fichier_retabli`). Rien n'est jamais
+lié à un fichier de `Corbeille/`.
+
+Le PDF d'une partie active glissé de `Bibliothèque/` dans « À importer » est rangé par le dépôt dans
+`Originaux/` (règle d'or n° 1) puis écarté comme doublon du `Fichier` : `preparer()` voit que la copie
+de la bibliothèque manque et la **recopie** aussitôt à sa place depuis cet original
+(`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais touché), et le
+message le dit (« sa copie y manquait, elle a été remise à sa place »). La vérification quotidienne
+fait de même pour un `Fichier` manquant dont un original intact a la même empreinte (§10.4).
 
 Compléments (module import) :
 - `recevoir()` renvoie l'`Import` avec un attribut `deja_recu` (vrai si l'uuid fourni existait déjà :
@@ -463,7 +546,18 @@ Compléments (module import) :
   `verifier_proposition`) ; la validation est confiée au worker (`demander_validation` → tâche
   `valider_import`, seule à écrire dans la bibliothèque) ; la validation en masse prend les imports
   dont chaque partie a une confiance ≥ `Reglage("seuil_validation_masse")` (0,9) et chaque œuvre un
-  titre sûr ou une œuvre existante.
+  titre sûr ou une œuvre existante, **sauf** ceux dont un segment non écarté remplace une partie
+  existante (`remplace`) : une nouvelle version se confirme toujours à l'œil (I8, `services.est_sur`).
+- Une validation qui plante de façon inattendue (exception autre que les refus prévus) laisse sur
+  l'import un message avec un numéro de détail (« La validation n'a pas pu se faire (détail n° 3F2A)…
+  Elle est réessayée automatiquement… ») ; le même numéro est écrit dans le journal du worker avec la
+  trace complète. Le message est effacé quand la validation réussit.
+- Rattachement automatique (`decoupage._oeuvres`) : une œuvre connue n'est mise dans `existante` que
+  si la ressemblance est quasi certaine (`proposition.oeuvre_existante`) **et** que l'arrangeur lu est
+  vide ou ressemble à celui de l'œuvre connue (`proposition.arrangeur_compatible`, score ≥ 0,8). Un
+  autre arrangeur (ou un arrangeur lu alors que l'œuvre connue n'en a pas) peut être un autre
+  arrangement du même morceau : l'œuvre reste un simple candidat, et aucune partie n'est proposée en
+  remplacement.
 - Miniatures des pages d'un import (page de vérification) : `<DONNEES>/cache/imports/<uuid>/`
   `<page>-<largeur>-r<rotation>[-entete<hauteur en %>].jpg` (cache, §3.6 b), préparées à la fin de
   l'analyse (200 px pour chaque page, bande d'en-tête de 800 px au début de chaque partie).
@@ -493,12 +587,25 @@ vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page ver
 
 ### 4.5 `connecteur`
 
-`ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs.
-Différences de comportement avec triphotos, pour la règle d'or 2 : un code utilisé est **rendu expiré**
-(jamais effacé à l'échange ; la tâche de nettoyage l'efface, §3.6 e) ; les enregistrements de clients
-ne sont jamais effacés automatiquement (seul le retrait d'un accès par la personne, page
-`connecteur:connexions`, efface le jeton et, s'il n'en a plus, son client). Seules des empreintes
-SHA-256 des codes et des jetons sont gardées.
+`ClientOAuth`, `CodeOAuth`, `JetonOAuth` : repris de triphotos (`coeur/models.py`), mêmes champs, plus
+`ClientOAuth.ip` (adresse d'où l'enregistrement est venu, vraie adresse derrière le proxy de DSM,
+`comptes.reseau.adresse_ip`). Différences de comportement avec triphotos, pour la règle d'or 2 : un
+code utilisé est **rendu expiré** (jamais effacé à l'échange ; la tâche de nettoyage l'efface,
+§3.6 e) ; les enregistrements de clients ne sont jamais effacés automatiquement (seul le retrait d'un
+accès par la personne, page `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son
+client). Seules des empreintes SHA-256 des codes et des jetons sont gardées.
+
+**Enregistrement borné.** `POST /oauth/enregistrer/` est ouvert sur Internet sans authentification
+(RFC 7591) : un robot ne doit pas pouvoir remplir la base et ses sauvegardes. Le nom est tronqué à
+100 caractères, 5 adresses de retour au plus (500 caractères chacune). Un enregistrement identique
+(même nom, mêmes adresses) encore sans jeton est **réutilisé** (même `client_id`, aucune ligne
+créée). Sinon, seuls comptent les clients **sans jeton** (qu'aucune personne n'a autorisés) : au plus
+5 par heure depuis une même adresse, 20 par heure et 100 par 24 h en tout ; au-delà, réponse 429
+`{"error": "temporarily_unavailable"}` avec `Retry-After: 3600`. Ces clients ne sont pas effacés
+d'office (ce cas n'est pas dans la liste fermée du §3.6) : la page `connecteur:connexions` les compte
+(« N enregistrements de Claude n'ont jamais servi », ceux de plus d'une heure, pour ne pas casser une
+connexion en cours) et un bouton les efface à la demande de la personne (trace
+`effacer_enregistrements_claude`).
 
 ### 4.6 `web`
 
@@ -576,7 +683,14 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
-- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1).
+- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il n'a de sens que
+  si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**
+  œuvre. `verifier_proposition` oublie un `remplace` sur un segment dont l'œuvre n'a pas d'`existante`
+  (reste d'un rattachement abandonné : « Créer plutôt une nouvelle œuvre ») et refuse (422, message
+  pour la personne) une partie qui appartient à une autre œuvre. La page de vérification
+  (`verification.js`) efface d'elle-même ces choix quand on crée une nouvelle œuvre ou qu'on change
+  l'œuvre rattachée (`oublierRemplacements`), et n'envoie jamais de `remplace` pour une œuvre sans
+  `existante` (essai de bout en bout `e2e/import-verification.spec.js`).
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
 
@@ -823,16 +937,16 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
-| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
-| `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
+| `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
 | `GET /api/v1/synchro?depuis=N&limite=L[&complet=1]` | Tirage (§6.2) ; `depuis` et `limite` entiers positifs (sinon 400). La révision rendue est notée dans `Appareil.revision_vue` (sauf réinitialisation). |
 | `POST /api/v1/synchro` | Envoi des changements de la tablette (§6.4) : `{"horloge_envoi", "changements": [...]}` ; corps au-delà de 1 Mo ou plus de 200 changements → 413 `requete_trop_grosse`. |
 | `GET /api/v1/fichiers/<sha256>` | Le PDF (voir ci-dessous). |
 | `GET /api/v1/fichiers/<sha256>/pages/<n>.jpg?largeur=L` | Miniature d'une page (`n` à partir de 0), L ∈ {200, 400, 800, 1600}, 400 par défaut (cache serveur). `ETag: "<sha256>-<n>-<L>"`, `Cache-Control: private, max-age=604800`, 304 sur `If-None-Match`. Largeur refusée : 400 ; page hors du PDF : 404 sans code ; empreinte inconnue : 404 `fichier_introuvable` ; PDF absent ou illisible : 503 `fichier_indisponible` et une tâche `verification`. |
 | `POST /api/v1/imports` | Multipart, **un fichier par requête** : `fichier`, `uuid` (uuid de l'Import, tiré par la tablette), `uuid_partie` (facultatif), `nom` → 201 `{"import": {"uuid", "etat", "nom"}}` ; si cet uuid existe déjà : 200 avec l'import existant, sans nouvelle copie. Appelle `importation.services.recevoir` (source `appli`). Taille annoncée au-delà de `PARTITIONS_TAILLE_MAX_FICHIER` + 1 Mo : 413 `fichier_trop_gros` avant lecture ; `uuid` pris par l'autre compte : 400 ; refus de l'import repris tels quels (413 `fichier_trop_gros`, 415, 400). |
-| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier. |
+| `GET /api/v1/imports?uuids=a,b,…` | `{"imports": [{"uuid", "etat", "oeuvres", "parties", "doublon_parties"}]}`, seulement les imports de cet utilisateur, dans l'ordre demandé (uuids mal écrits ou inconnus ignorés ; plus de 200 : 413 `requete_trop_grosse`). `doublon_parties` : les parties actives qui ont déjà ce fichier (`importation.services.parties_du_doublon`) : celles du `Fichier` (`doublon_de`) ou, cas habituel, celles de l'import qui l'avait déjà reçu (`doublon_import`), chacune remplacée par sa version courante (`remplacee_par`) ; une partie à la corbeille n'y figure pas. |
 | `GET /api/v1/application` | `{"version_code", "version_nom", "sha256", "taille"}`, lu dans `/app/apk/version.json` ; 404 `fichier_introuvable` si pas d'APK ou description incomplète. Dossier : réglage ou variable `PARTITIONS_APK`, sinon `<BASE_DIR>/apk` (`/app/apk` dans l'image). |
 | `GET /api/v1/application/partitions.apk` | L'APK (`/app/apk/partitions.apk`), `Range` accepté, `ETag` = son SHA-256 annoncé, `Content-Disposition: attachment`. |
 | `POST /api/v1/journal` | `{"evenements": [{"quand", "niveau", "message", "details"}]}`, au plus 500 événements (sinon 413 `requete_trop_grosse`) → `{"enregistres": n, "ignores": n}`. `niveau` ∈ `debug`, `info`, `attention`, `erreur` (sinon `info`) ; `message` coupé à 2 000 caractères ; `details` au-delà de 8 Ko remplacés par `{"tronque", "taille", "debut"}` ; `quand` illisible : heure de réception ; au plus 5 000 événements par appareil sur 24 h (les suivants sont ignorés et comptés). |
@@ -870,6 +984,7 @@ fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
   "revision_serveur": 1400,      // pour afficher la progression seulement
   "seuil": 900,                  // Reglage plus_ancienne_revision_conservee
   "epoque": "<uuid>",            // §6.5
+  "revision_restauration": 1180, // §6.5 (0 : jamais de restauration)
   "encore": true,
   "reinitialiser": false,
   "objets": [
@@ -904,12 +1019,23 @@ Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
    `reinitialiser: true`, `objets: []`.
 2. Lire d'abord `plafond = Compteur.valeur`.
 3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
-   (en mode `complet`, seulement les objets non supprimés).
+   (en mode `complet`, la **première page** (`depuis=0`) ne prend que les objets non supprimés ; les
+   pages suivantes prennent aussi les pierres tombales, car une réinitialisation interrompue (entrée en
+   scène, NAS éteint) reprend parfois des heures après : un objet livré par une page déjà tirée puis mis
+   à la corbeille avant la reprise doit arriver comme pierre tombale, sinon la tablette le garderait
+   pour toujours. Scénario `suppression_pendant_une_reinitialisation_interrompue`).
 4. Fusionner, trier par révision, garder les `limite` premiers (`limite` ≤ 1000, défaut 500), et
    cesser d'en ajouter avant qu'un objet fasse dépasser 2 Mo à la réponse (le premier objet passe
    toujours, même plus gros). Une réponse `reinitialiser: true` a `revision: 0`.
 5. Si des objets ont été écartés à l'étape 4 : `encore = true`, `revision` = révision du dernier objet
    gardé. Sinon : `encore = false`, `revision = plafond`.
+6. Relire le seuil **après** les requêtes de l'étape 3 : le worker a pu vider la corbeille entre-temps
+   (plafond, seuil et requêtes sont des lectures séparées) et effacer des pierres tombales que la
+   tablette n'avait pas vues. La réponse donne toujours ce nouveau seuil. Hors mode complet, si
+   `0 < depuis < nouveau seuil`, répondre `reinitialiser: true` (comme à l'étape 1) au lieu de la
+   page ; en mode complet, la page est gardée et la tablette, voyant le seuil changer, recommence à 0
+   (§6.3 étape 4). Pas de transaction de lecture autour du tirage : avec `transaction_mode`
+   IMMEDIATE, elle bloquerait le worker.
 
 Pourquoi c'est sûr : la révision et la ligne sont écrites dans la même transaction (§4.0.1), donc toute
 révision ≤ compteur lu est déjà visible ; un objet modifié pendant le tirage reviendra plus loin avec sa
@@ -926,13 +1052,25 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
    puis `GET /api/v1/synchro?depuis=0&complet=1`, page après page. En mode complet, le serveur ne
    répond jamais `reinitialiser`.
 2. Chaque uuid reçu entre dans `vus`, dans la même transaction Room que la page. Après une coupure, la
-   reprise se fait au dernier `revision` reçu, sans vider `vus`.
+   reprise se fait au dernier `revision` reçu, sans vider `vus`. Les pages de la reprise peuvent
+   contenir des pierres tombales (§6.2 étape 3) : elles sont prises comme dans un tirage normal (objet
+   retiré, sauf changement en attente d'envoi, qui part ensuite comme modification).
 3. Seulement quand `encore = false` : elle supprime les objets locaux absents de `vus`, **sauf** ceux qui
    ont un changement en attente d'envoi, puis met `reinit_en_cours = false`.
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
-   été retiré » avec un bouton de confirmation dans les réglages.
+   été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`) avec un bouton « Retirer quand même… » en tête de
+   l'écran d'état de la synchro (`ui/etat/BandeauGardeFou.kt`, branché sur `synchro/GardeFou.kt` ; la
+   question est posée dans l'écran, jamais par une fenêtre surgissante, et rien ne s'affiche en scène) ;
+   l'indicateur `gardeFou` de l'état local reste levé tant que la personne n'a pas tranché, même après
+   des synchros normales. Le bouton appelle `MoteurSynchro.confirmerRetrait()` (sous le verrou ; rien à
+   faire si `gardeFou` est baissé) : `GET /moi` et envoi de la file comme une synchro, puis un nouveau
+   tirage complet (mode `reinitialisation_confirmee`, repris comme les autres après une coupure) dont
+   l'étape 3 retire les absents **sans** garde-fou (toujours sauf les lignes en attente), note au journal
+   le nombre retiré et baisse `gardeFou`. La liste n'est pas mémorisée : elle est refaite au moment de la
+   confirmation, sur l'état du NAS à cet instant (une partie restaurée entre-temps reste). Toute étape 3
+   qui retire sans déclencher le garde-fou baisse aussi `gardeFou`.
 
 ### 6.4 Envoi (`POST /api/v1/synchro`)
 
@@ -967,7 +1105,8 @@ Limites : au plus 200 changements et 1 Mo par requête ; au-delà, 413 et la tab
 
 **6.4.3 Traitement** (`bibliotheque/echanges.py`), dans l'ordre, **une transaction par changement** ;
 une exception sur un changement donne `refuse` `erreur_serveur` pour ce changement seulement, jamais une
-erreur 500 pour tout le lot. La réponse contient **toujours** `objet` (version serveur finale) sauf pour
+erreur 500 pour tout le lot ; ce refus-là n'est pas tracé (rien n'a été écrit) et la tablette garde le
+changement pour le renvoyer avec le même `id_changement` (§12.3 règle 4). La réponse contient **toujours** `objet` (version serveur finale) sauf pour
 une suppression d'objet inconnu (et, forcément, pour un changement refusé sur un uuid que le serveur
 n'a pas). Chaque refus est noté dans `Historique` (`action = "rejet"`, le changement complet dans
 `details`) ; chaque écriture d'une setlist a sa ligne d'historique (avec son `id_changement`) ; chaque
@@ -986,7 +1125,9 @@ envoi a une ligne de bilan (`action = "synchro"`).
    - sinon création avec l'uuid fourni (y compris une setlist purgée puis modifiée hors ligne).
    Précisions : une **modification** (`base` non vide ou `base_revision` > 0) d'un uuid inconnu est
    refusée `objet_efface` : la recréer avec ses seuls champs modifiés perdrait les autres ; la tablette
-   la renvoie en entier comme création (§12.3 règle 4). Une création à qui manque un champ obligatoire
+   la renvoie en entier comme création (§12.3 règle 4). `base_revision` 0 sur un uuid connu est la « base
+   inconnue » d'une réconciliation (§12.3 règle 8 b) : l'étape 5 voit toujours un conflit, et l'étape 6
+   tranche par la date chaque champ envoyé sans base. Une création à qui manque un champ obligatoire
    (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
    refusée `changement_invalide`.
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
@@ -1001,7 +1142,16 @@ envoi a une ligne de bilan (`action = "synchro"`).
      (`suppression_directe=False`), la modification s'applique et la ligne reste dans la corbeille avec
      son lot ; si elle était directe : annotation → la suppression gagne (`conflit`) ; setlist → la
      setlist sort de la corbeille avec la ligne d'historique « restaurée par une modification de
-     <appareil> » ; favori, choix, lecture → l'état reçu s'applique.
+     <appareil> » ; favori, choix, lecture → l'état reçu s'applique ; **partie → comme une cascade** :
+     les réglages reçus sont fusionnés (par page) sur la ligne supprimée et la partie reste à la
+     corbeille avec tout son lot. Une tablette ou le lecteur web ne sort jamais une partie de la
+     corbeille (§6.4.1) : la sortir seule laisserait ses annotations dans un lot sans tête, introuvables ;
+     seule `corbeille.restaurer()` la rend, avec ses annotations et les réglages gardés. La réponse est
+     alors `applique`, avec l'objet `supprime: true` et le message « La partie … est à la corbeille : la
+     modification est gardée avec elle et reviendra si on la restaure. » ; le lecteur web ne doit pas
+     reprendre la révision d'une pierre tombale comme base d'un nouvel envoi (il annonce que la partie a
+     été mise à la corbeille). `corbeille.tete_du_lot(lot)` donne la ligne supprimée directement d'un lot ;
+     le banc vérifie qu'une annotation supprimée en cascade a toujours une tête de lot à la corbeille.
    - **Modification contre modification : fusion par champ** (par page pour `pages`). Pour chaque champ
      reçu : si la valeur serveur est égale à la base → appliquer ; si elle est égale à la valeur reçue →
      rien ; sinon (y compris un champ reçu sans base, création rejouée) conflit sur ce champ : la date
@@ -1013,7 +1163,9 @@ envoi a une ligne de bilan (`action = "synchro"`).
      nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
      nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
      qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
-     l'historique). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     la dernière ligne « creer » ou « modifier » de l'historique, lue avant toute trace du changement
+     en cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
+     l'auteur d'une version ; `setlists.auteur_version`). La formation d'une setlist est une référence souple : purgée, elle devient `null`
      au lieu de `parent_efface`.
 7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
    (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu
@@ -1040,6 +1192,35 @@ mise à la corbeille entre-temps ; annotation sur une partie purgée.
 sauvegarde (§10.3). Il figure dans `GET /moi`, l'appairage et chaque tirage. Si la tablette voit une
 époque différente de celle qu'elle a gardée, ou un `revision_serveur` inférieur à son curseur, elle fait
 une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
+
+**Le compteur des révisions ne recule jamais.** Une restauration recopie le `Compteur` de la sauvegarde
+(M), puis le remonte au plus grand de M et du compteur de la base remplacée, lu avant la recopie ; si
+celui-ci est inconnu (base absente, illisible ou sans contenu, §10.2), il saute à M + 10⁹
+(`sauvegardes.SAUT_COMPTEUR_INCONNU`). Ainsi un numéro déjà donné à une tablette n'est jamais redonné à
+une autre écriture : une révision reçue après la restauration est toujours plus grande que toutes celles
+d'avant. M est gardé dans `Reglage("revision_restauration")` et publié à côté de l'époque (`GET /moi` :
+`serveur.revision_restauration` ; appairage et tirage : `revision_restauration` ; 0 sans restauration) :
+une version que la tablette avait fait acquitter avec une révision > M a été perdue par la restauration.
+D'où le critère de la règle 8 b du §12.3 (qui fait foi et donne le détail, lignes en attente
+comprises), pour une ligne écrivable de `revision_base` b et la version reçue de révision r :
+
+- même contenu que la tablette (champs qu'elle écrit, `pages` réglage par réglage), ou b ≤ M (la
+  version acquittée est dans la sauvegarde, ou plus ancienne) : la version reçue est prise ;
+- b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée comme
+  modification avec `base_revision` = r et pour base la version reçue (appliqué sans conflit) ;
+- b > M et r > M (objet modifié sur le serveur après la restauration ; alors r > b, puisque le compteur
+  ne recule pas) : si la ligne porte la dernière version que cette tablette a fait accepter, renvoi
+  avec `base_revision` = `REVISION_INCONNUE` (**0**) et **sans** base, daté de sa vraie modification :
+  le serveur voit un conflit (`revision` > 0), tranche champ par champ par la date et le trace (copie
+  « (version de …) » pour une setlist) ; sinon (version tirée d'un autre appareil), la version reçue
+  est prise.
+
+Pourquoi 0 et pas M dans le troisième cas : le serveur décide pareil (r > M ≥ 0, donc conflit et
+arbitrage par la date dans les deux cas), et la même valeur sert quand M est inconnu (NAS qui ne le
+publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.REVISION_INCONNUE`),
+vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
+d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
+en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
 
 ### 6.6 Appairage et adresses
 
@@ -1093,7 +1274,17 @@ une **réconciliation** (§12.3, règle 8) au lieu d'une réinitialisation.
   SHA-256(jeton) en hexadécimal minuscule (les 64 caractères ASCII, ce que le serveur garde) et pour
   message les 32 octets du défi décodé, rendu en hexadécimal minuscule. Sans concordance, l'adresse est
   ignorée (autre appareil à la même adresse sur un Wi-Fi étranger). Le résultat est gardé 15 minutes par
-  adresse.
+  adresse **et par réseau** (identifiant du réseau Android actif dans la clé du cache) : en changeant
+  de réseau, la tablette refait la preuve avant d'envoyer le jeton en http, et l'adresse active
+  (`ChoixAdresse`, gardée 15 minutes) est choisie de nouveau. L'identifiant vient du paramètre
+  `reseau` de `ClientApi` (repris par son `ChoixAdresse`) ; l'appli le lit dans `ConnectivityManager`
+  (`commun/ReseauActuel.kt` : `activeNetwork.networkHandle`, null hors réseau), le noyau seul n'en a pas.
+- **`/identite` ne répond qu'au réseau de la maison** (`comptes.reseau.est_reseau_local` : demande
+  directe d'une adresse locale, sans aucun en-tête de proxy `X-Forwarded-For`, `X-Real-IP`,
+  `Forwarded`, `X-Forwarded-Proto`) ; sinon 404 « Cet appareil n'est pas connu de ce serveur. », comme
+  un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
+  travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
+  au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -1224,7 +1415,7 @@ Noms réservés (chaque module implémente les siens) :
   comme partout ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
-  `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
   `connecteur:autoriser`, `connecteur:jeton` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
@@ -1281,6 +1472,18 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   `data-fermer-message`, `data-zone-depot`, `data-triable` (Sortable, poignée `.poignee`, événement
   `partitions:ordre`). htmx 2.0.11 et Sortable 1.15.7 sont fournis dans `web/static/web/vendor/`
   (aucun CDN) ; htmx envoie le jeton CSRF par `hx-headers` sur `<body>`.
+- **Fiches ouvertes depuis un moment** : une fiche web (setlist, partie) peut rester affichée pendant
+  qu'une tablette ou Claude change la même ligne. Elle transmet donc, avec les champs du formulaire,
+  les valeurs **affichées à son chargement** (`base`) : champs cachés `initial-<nom>`
+  (`show_hidden_initial=True` sur les champs du formulaire, `ordre_lecture_texte` compris), relus avec
+  `formulaire[nom].initial` / `changed_data`. La fonction partagée n'écrit que les champs que la personne
+  a changés : `setlists.enregistrer_setlist(donnees, …, base=…)` et `parties.modifier_partie(partie,
+  champs, …, base=…)` (§9). Un champ changé des deux côtés est un conflit (§6.4.3) : la valeur de la
+  personne gagne ; pour une setlist, l'ancienne est gardée dans « <titre> (version de <auteur>) »
+  (attribut `version_gardee` de la setlist renvoyée, à annoncer : « La setlist avait été modifiée
+  entre-temps ; l'autre version est gardée dans « … » ») ; pour une partie, elle est notée dans
+  l'historique (« conflit »). Seuls les champs modifiés sont enregistrés (`save(update_fields=…)`),
+  jamais `pages`.
 - **Messages** : ce qui s'est passé, puis ce que la personne peut faire, sans jargon ; le détail
   technique va au journal avec un numéro court affiché (« détail n° 4F2A »). Partout, y compris dans les
   `.txt` de `_erreurs/`.
@@ -1471,7 +1674,8 @@ Précisions (module lecteur) :
 - **Essais de bout en bout** : `e2e/serveur_essai.py` (seul lanceur, pour les pages web comme pour le
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
-  identifiants fixes dans `e2e/lecteur-donnees.json`. `npx playwright test` dans `e2e/` (Chromium
+  identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
+  d'un import, `e2e/import-verification.spec.js`). `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
@@ -1482,6 +1686,7 @@ tracer(action, objet, *, par, via, resume, details=None, appareil=None)
 # bibliotheque/corbeille.py
 mettre_a_la_corbeille(objet, *, par, via, appareil=None) -> lot ; restaurer(objet, *, par, via, appareil=None) -> n
 vider_corbeille(*, par, lots=None) -> {"lignes", "fichiers", "seuil"} ; lots_a_vider()   # tâche « vider_corbeille »
+tete_du_lot(lot) -> objet ou None   # la ligne mise directement à la corbeille (celle que restaurer() reçoit)
 # bibliotheque/revisions.py
 prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
@@ -1503,15 +1708,18 @@ erreurs_contrat()                       # toute la liste fermée (réponses et r
 # bibliotheque/taches.py
 planifier(type, parametres, priorite=5)
 @gestionnaire("type")                   # dans <app>/taches.py ; gestionnaire_de(type) pour le worker
+@apres_plantage("type")                 # facultatif : fonction(tache, definitif) si la tâche a fait tomber le worker (§10.1)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/setlists.py
-enregistrer_setlist(donnees, *, par, via, appareil=None)   # lève SetlistInvalide
+enregistrer_setlist(donnees, *, par, via, appareil=None, base=None)   # lève SetlistInvalide ; base : §8.2
+instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
 remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
 version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
+modifier_partie(partie, champs, *, par, via, base=None, appareil=None) -> [champs modifiés]   # fiche ; §8.2
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
@@ -1520,9 +1728,13 @@ enregistrer_proposition(imp, proposition, *, par, via)                     # vé
 demander_validation(imp, proposition, *, par, via) -> Tache              # côté app : tâche valider_import
 reprendre(imp, *, par, via)                                               # écarté -> à vérifier, erreur -> analyse
 traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_validation(imp, *, par, via)  # worker
+planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
+remettre_depuis_original(fichier, original_rel, *, via, raison) -> chemin | None   # worker, §4.2 et §10.4
+parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
 # importation/depot.py et importation/dossier.py (worker)
-examiner_depot() ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
+examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
+identites_bibliotheque() ; est_la_bibliotheque(dossier, identites=None)  # la bibliothèque n'est jamais réimportée
 ```
 
 Le socle écrit `historique`, `revisions`, `fichiers`, `miniatures`, `taches` et `correspondance` ;
@@ -1542,38 +1754,69 @@ connecteur et le worker n'écrivent que par elles.
   `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire
   déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
-  chaque fichier sous `Bibliothèque/`, d'état `ok`, utilisé par une partie active (ni à la corbeille, ni
-  remplacée) d'une œuvre active ; un fichier partagé par plusieurs parties n'existe qu'une fois et
-  prend le nom de la première partie active (ordre de l'œuvre, puis l'œuvre la plus ancienne). Par
-  `fichiers.deplacer` seulement (jamais d'écrasement, suffixe « (2) ») ; un fichier déjà à sa place ne
-  bouge pas (tâche relançable) ; un fichier à sa place avec un suffixe « (n) » ne bouge pas tant que le
-  nom sans suffixe est pris par un autre fichier, et le reprend dès qu'il est libre (deux passes :
-  d'abord ceux qui libèrent un nom, puis les autres) ; un dossier vidé par un déplacement est retiré,
-  ainsi que ses parents devenus vides (`fichiers.retirer_dossier_vide`, §3.6 f) ; trace
-  `fichier_renomme` (via `systeme`). Planifiée par la fiche d'œuvre du web (titre ou compositeur
-  modifiés, un champ de la partie qui change son libellé affiché, ou l'ordre des parties quand un
-  fichier est partagé ; une seule tâche en attente), par le connecteur (§14) et par la vérification
-  quand elle retrouve un fichier déplacé (§10.4).
+  chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
+  œuvre active, **où qu'il ait été retrouvé** (sous `Bibliothèque/`, mais aussi dans `Corbeille/` après
+  une restauration de la base, dans `Exports/` ou dans un dossier créé à la racine) ; un fichier partagé
+  par plusieurs parties n'existe qu'une fois et prend le nom de la première partie active (ordre de
+  l'œuvre, puis l'œuvre la plus ancienne). Par `fichiers.deplacer` seulement (jamais d'écrasement,
+  suffixe « (2) ») ; un fichier retrouvé dans `Originaux/` est **copié** (`fichiers.copier`, trace avec
+  `"copie": true`), jamais déplacé ; un fichier posé dans `À importer/` est laissé au dépôt ; un fichier
+  déjà à sa place ne bouge pas (tâche relançable) ; un fichier à sa place avec un suffixe « (n) » ne
+  bouge pas tant que le nom sans suffixe est pris par un autre fichier, et le reprend dès qu'il est
+  libre (deux passes : d'abord ceux qui libèrent un nom, puis les autres) ; un dossier de
+  `Bibliothèque/` vidé par un déplacement est retiré, ainsi que ses parents devenus vides
+  (`fichiers.retirer_dossier_vide`, §3.6 f), mais rien n'est jamais retiré hors de `Bibliothèque/`
+  (`Corbeille/`, `Exports/`, dossier créé à la main) ; trace `fichier_renomme` (via `systeme`).
+  Planifiée par la fiche d'œuvre du web (titre ou compositeur modifiés, un champ de la partie qui change
+  son libellé affiché, ou l'ordre des parties quand un fichier est partagé ; une seule tâche en
+  attente), par le connecteur (§14) et par la vérification quand elle retrouve un fichier déplacé
+  (§10.4).
 - Une tâche en échec est retentée 3 fois (1 min, 10 min, 1 h), puis reste en `erreur` avec son message,
   visible sur le tableau de bord. Chaque tâche peut être relancée sans dégât (`valider_import` vérifie
   d'abord si un `Fichier` de même empreinte existe déjà).
-- Au démarrage : les tâches `en_cours` repassent en `attente` (« interrompue par un redémarrage », sans
-  compter comme une tentative) ; ses propres fichiers `*.partitions-partiel` sont supprimés sous
-  `/bibliotheque` et `/sauvegardes` (ce motif seulement) ; contrôle que `tesseract --list-langs`
-  contient fra, eng, deu, ita, spa et osd.
-- Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche.
+- Au démarrage, les tâches `en_cours` repassent en `attente` (`execution.remettre_interrompues`). Deux
+  cas, lus dans le dernier `etat_worker` du worker précédent (`sante.arret_brutal_precedent()`) :
+  - **arrêt demandé** (`arrete_le` ≥ `vu_le` : NAS éteint à 20 h, mise à jour, `docker compose stop`,
+    restauration) : « interrompue par un redémarrage », **sans compter** comme une tentative, même si
+    Docker a coupé la tâche net à la fin du délai de grâce ;
+  - **arrêt brutal** (pas d'`arrete_le` : processus tué par le noyau pour mémoire dépassée —
+    `mem_limit` 1536m —, plantage de PDFium, qui tourne dans le processus, ou coupure de courant) : la
+    tâche coupée **compte un échec** (message « Le worker s'est arrêté brutalement pendant cette
+    tâche… », mêmes nouveaux essais 1 min, 10 min, 1 h, puis `erreur`). Sans cela, une tâche qui fait
+    tomber le worker serait reprise la première à chaque redémarrage (`restart: unless-stopped`), pour
+    toujours, et bloquerait toute la file (vérification et index CSV compris). Pendant ses délais, les
+    autres tâches passent. La fonction `@apres_plantage(type)` du gestionnaire est alors appelée
+    (`definitif` vrai au dernier échec), car son propre `except` n'a jamais tourné : pour
+    `analyser_import`, l'import passe « en erreur » avec un message qui dit quoi faire (sinon il
+    resterait « en analyse »). Le démarrage est noté dans `etat_worker.arret_brutal` (`le`, libellés des
+    tâches coupées, fichier du dépôt mis de côté) : la page État le signale dans son bandeau pendant 24 h,
+    puis dans la carte du worker jusqu'au démarrage suivant.
+- Toujours au démarrage : `importation.services.reprendre_receptions_interrompues()` planifie la
+  réception de tout import resté `recu` sans tâche (filet de sécurité, §3.4) ; ses propres fichiers
+  `*.partitions-partiel` sont supprimés sous `/bibliotheque` et `/sauvegardes` (ce motif seulement) ;
+  contrôle que `tesseract --list-langs` contient fra, eng, deu, ita, spa et osd.
+- Sur SIGTERM (Watchtower, arrêt du NAS), il ne prend plus de nouvelle tâche, et le fil du signe de vie
+  écrit **aussitôt** `arrete_le` dans la base, même si une tâche tourne encore (c'est ce qui distingue
+  ensuite un arrêt demandé d'un arrêt brutal) ; la fin de la boucle l'écrit de nouveau en sortant.
 - À chaque tour, si la base contient une migration inconnue de son code (base plus récente que le
   worker), il ne prend plus de tâche et attend d'être remplacé.
 - Signe de vie : il touche `/tmp/partitions-signe-de-vie` toutes les 30 s (chemin modifiable par
   `PARTITIONS_FICHIER_SIGNE_DE_VIE`, pour les essais) et écrit son état dans la base.
 - Réglages tenus par le worker (`Reglage`, JSON, lus par la page État) : `etat_worker` (démarrage,
-  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations),
+  dernier signe de vie, `arrete_le` sur SIGTERM, version, langues de Tesseract, état des migrations,
+  `arret_brutal`), `depot_prise_en_cours` (fichier du dépôt en train d'être pris),
   `planification_worker` (dernier lancement de chaque tâche du jour), `inventaire_sauvegardes` (liste des
   sauvegardes et résultat de leur vérification), `etat_verification` (problèmes déjà signalés).
 - Dossier de dépôt : la boucle appelle `importation.depot.examiner_depot()` (§3.4), qui déplace chaque
   fichier stable dans `Originaux/` (ou dans `_erreurs/` avec son `.txt`) et crée l'`Import`. Un fichier
   qui a provoqué une erreur imprévue est mis de côté jusqu'à ce qu'il change (ou jusqu'au redémarrage du
-  worker) : il n'est pas réessayé toutes les 10 s.
+  worker) : il n'est pas réessayé toutes les 10 s. Un fichier qui fait **tomber** le worker (PDFium
+  appelé dans le processus par `verifier_lisible`) ne lève aucune exception : juste avant de le prendre,
+  le réglage `depot_prise_en_cours` (`{"relatif", "mesure", "le"}`) est écrit, puis remis à `null` après.
+  Au démarrage, `depot.reprendre_apres_arret(plantage)` : après un arrêt brutal, si ce fichier est
+  toujours là et n'a pas changé, il va dans `_erreurs/` avec un `.txt` (« le service d'import s'est
+  arrêté brutalement pendant qu'il ouvrait ce fichier… ») ; après un arrêt demandé, il est simplement
+  repris.
 - **Serveur interne** (port 8001, réseau des conteneurs seulement, aucun `ports:`) :
   `GET /explorer?chemin=` (sous-dossiers et nombre de PDF, refus en dehors de `/nas`), appelé par l'app
   avec l'en-tête `X-Jeton-Interne` (repris de `coeur/serveur_interne.py` et `coeur/worker_client.py` de
@@ -1584,10 +1827,12 @@ connecteur et le worker n'écrivent que par elles.
   "nb_fichiers", "nb_fichiers_total", "complet"}` (chemins du NAS, « /volume1/musique/Harmonie » ;
   racine = les dossiers de `PARTITIONS_PARTAGES` ; comptage borné à 1000 fichiers et 3 s), ou 404
   `{"erreur": "introuvable", "message"}` hors des dossiers partagés (liens symboliques résolus) ; 403 sans
-  le bon jeton. Le chemin tapé dans la page (champ « Aller au dossier ») est mis en forme NFC, et chaque
-  élément est cherché aussi sous son autre forme Unicode (dossier créé depuis un Mac, en NFD) ; un
-  chemin recopié de File Station, sans le volume (« /musique/Harmonie »), est complété par le dossier
-  partagé du même nom s'il n'y en a qu'un. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
+  le bon jeton. Le dossier de la bibliothèque de Partitions, s'il est dans un dossier partagé, est
+  marqué `"bibliotheque": true` avec `nb_fichiers` 0 (clé absente pour les autres dossiers) : il n'est
+  ni compté ni importable (§3.4). Le chemin tapé dans la page (champ « Aller au dossier ») est mis en
+  forme NFC, et chaque élément est cherché aussi sous son autre forme Unicode (dossier créé depuis un
+  Mac, en NFD) ; un chemin recopié de File Station, sans le volume (« /musique/Harmonie »), est complété
+  par le dossier partagé du même nom s'il n'y en a qu'un. Côté app, `importation.dossier.demander_exploration(chemin)` passe par
   `exploitation.client_worker.explorer(chemin)` (connexion directe, jamais par un proxy ; lève
   `WorkerInjoignable` ou `RefusDuWorker`). Sur un poste de développement sans
   `PARTITIONS_JETON_INTERNE`, l'app explore directement. En développement : `manage.py worker
@@ -1605,6 +1850,16 @@ répondre `ok` et le nombre de lignes par table doit concorder ; alors seulement
 `<DONNEES>/tmp/` (intégrité, lignes et empreinte comparées au `.json`) par `verifier_sauvegarde`.
 Commandes : `sauvegarder_base`, `verifier_sauvegarde <fichier>`.
 
+**Base perdue.** `donnees/` n'est pas dans Hyper Backup : après une panne de disque, la base repart vide
+et attend sa restauration. Une base « sans contenu » n'a aucune ligne dans `TABLES_DU_CONTENU`
+(`auth_user`, `bibliotheque_oeuvre`, `importation_import`). La tâche `sauvegarde` du worker appelle
+`sauvegarder(refuser_base_perdue=True)` : si la copie est sans contenu alors qu'une sauvegarde du dossier
+en a (d'après son `.json` ; sans `.json`, elle compte comme pleine), rien n'est écrit (`BasePerdue`) et la
+tâche se termine `{"ignoree": true, "resume": "… restaurez …"}`. Sinon cette base vide deviendrait la
+sauvegarde « la plus récente », celle qu'on restaurerait par erreur, et pousserait les bonnes hors des 14
+gardées. Une installation neuve (aucune sauvegarde avec contenu) est sauvegardée normalement, et la
+commande `sauvegarder_base` sauvegarde toujours.
+
 ### 10.3 Restauration
 
 Uniquement par la commande `python manage.py restaurer_sauvegarde <fichier> [--forcer]`, conteneurs
@@ -1614,19 +1869,37 @@ stop app worker && docker compose run --rm --no-deps worker python manage.py res
 "<fichier>" ; docker compose up -d ; } > restauration.log 2>&1`. Elle attend d'abord que le worker soit
 arrêté (`etat_worker.arrete_le`), vérifie la sauvegarde choisie (restauration d'essai), refuse une
 sauvegarde qui contient une migration inconnue du code, sauvegarde d'abord la base actuelle (§10.2 ;
-`--forcer` passe outre si la base actuelle est illisible), puis **recopie la sauvegarde dans la base par
+`--forcer` passe outre si la base actuelle est illisible : le refus donne alors la ligne complète,
+`commande_restauration(nom, forcer=True)`, avec ` --forcer` juste après le nom du fichier, dans les
+accolades ; avec `--forcer`, la base illisible est d'abord copiée octet pour octet (et son `-wal`) dans
+`donnees/base-abimee_AAAA-MM-JJ_HHhMMmSS.sqlite3`, sans jamais rien écraser ; une base actuelle sans contenu, §10.2, n'est
+pas sauvegardée : la sortie le dit, « La base actuelle est vide »), puis **recopie la sauvegarde dans la base par
 l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
 son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
 l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde du matin ne fait perdre aucune annotation
 présente sur une tablette.
+
+Après une panne de disque (`docs/installation-nas.md`), l'ordre est imposé : fichiers remis par Hyper
+Backup, installation relancée avec `--appliquer` **sans** `&& docker compose up -d`, puis la ligne de
+restauration ci-dessus (qui démarre les conteneurs) avec la plus récente sauvegarde **d'avant la
+panne**. Un test du guide (`test_docker.GuideInstallationTests.test_panne_de_disque_pas_a_pas`) et
+l'étape « panne de disque » du faux NAS (§11.4) le vérifient.
 
 ### 10.4 Vérification quotidienne
 
 Chaque `Fichier` existe et a la bonne empreinte (sinon `etat` = `manquant` ou `altere`, signalé). Un
 fichier manquant est cherché parmi les fichiers inconnus de même taille (par `parcourir`), puis comparé
 par SHA-256 (méthode `copies_par_empreinte` de la gestion locative) ; retrouvé, son chemin est mis à
-jour et tracé. Les originaux (`Import.originaux`) sont vérifiés de la même façon. Puis l'index CSV est
-régénéré (`remplacer_index()`, §3.2).
+jour et tracé (puis `renommer_fichiers` le remet à sa place, §3.1). S'il n'est pas retrouvé ainsi mais
+qu'un original intact de `Import.originaux` a la même empreinte (le PDF de la bibliothèque glissé dans
+« À importer », que le dépôt a rangé dans `Originaux/`), il est **recopié** à sa place depuis cet
+original (`services.remettre_depuis_original`, trace `fichier_retrouve` ; l'original n'est jamais
+touché). Les originaux (`Import.originaux`) sont vérifiés de la même façon. Les chemins sont relus
+par `fichiers.chemin_absolu` (noms NFD d'un Mac, §3.1) ; un fichier qui pose problème est compté
+introuvable sans arrêter la vérification. Puis l'index CSV est régénéré (`remplacer_index()`, §3.2),
+sauf si la base est sans contenu (§10.2, base perdue) alors qu'un index existant liste des parties : il
+est alors gardé tel quel (c'est la seule liste lisible sans l'appli, règle d'or n° 3), et le résumé le
+dit (« index CSV gardé tel quel … restaurez »).
 
 ## 11. Conteneurs et installation
 
@@ -1644,9 +1917,13 @@ mkdir -p /volume1/docker/partitions && cd /volume1/docker/partitions && { docker
 
 `preparer-installation` (`serveur/exploitation/preparer_installation.py`, sans Django, sur le modèle de
 triphotos ; le NAS est vu sous `/hote`) : à blanc par défaut ; vérifie que les dossiers existent
-(NFC/NFD acceptés) ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
+(NFC/NFD acceptés) ; la commande ne montre que `/volume1` : un dossier (bibliothèque ou partage) d'un
+autre volume (`/volume2`, `/volumeUSB1`…) non monté sous `/hote` est refusé avec la ligne exacte à
+ajouter à la commande (« -v /volumeN:/hote/volumeN:ro » juste après celle de `/volume1`,
+`verifier_volume_montre`), jamais « n'existe pas, créez-le » ni une remarque qui l'ignorerait ; refuse une bibliothèque hors d'un `/volumeN`, à la racine d'un dossier partagé
 (`/volume1/<partage>`), dans le dossier de l'appli ou le contenant ; refuse un partage situé dans la
-bibliothèque ou dans le dossier de l'appli (un partage absent n'est qu'une remarque) ; refuse les
+bibliothèque ou dans le dossier de l'appli (un partage absent d'un volume montré n'est qu'une
+remarque) ; refuse les
 chemins relatifs, `..`, les caractères de contrôle et les virgules ; refuse toute adresse que les
 tablettes refuseraient (§6.6 : la fonction `bibliotheque.appairage.adresse_autorisee`, sans Django, est
 appelée telle quelle, et un test passe `contrats/adresses.json`) ; lit PUID/PGID sur le dossier
@@ -1693,7 +1970,9 @@ conteneurs, et vérifie : santé des deux ; une écriture de l'app dans `/biblio
 PUID:PGID ; un PDF déposé dans `À importer/` arrive dans « À vérifier ». En plus : contenu de l'image
 (dossiers interdits absents, langues de Tesseract, APK), refus d'une racine de partage, étiquettes
 Watchtower, explorateur avec et sans jeton, rattrapage des tâches du jour, sauvegarde manuelle,
-restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation.
+restauration par la ligne exacte de la page, index CSV, secrets conservés à la réinstallation, et la
+panne de disque du guide (base perdue, réinstallation sans démarrage, restauration : le compte revient
+et aucune sauvegarde vide n'est créée).
 
 ## 12. Appli Android
 
@@ -1805,11 +2084,21 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
    `base` = les valeurs de `donnees_base` (création : tous les champs).
 4. **Accusé** (`applique` ou `conflit`) : si `version_locale` n'a pas bougé depuis l'envoi, la ligne
    prend `objet`, `revision_base = objet.revision`, `donnees_base = objet.donnees`, `version_envoyee =
-   version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — les champs modifiés
-   localement depuis l'ancienne `donnees_base` sont réappliqués sur `objet.donnees`, puis `donnees_base`
-   et `revision_base` prennent `objet` ; la ligne reste en attente. `refuse` : le changement quitte la
+   version_locale`. Si l'utilisateur a modifié entre-temps : **rebasage** — seuls les champs modifiés
+   localement **depuis l'envoi** (valeur différente de celle envoyée, ou de l'ancienne `donnees_base`
+   pour un champ non envoyé) sont reposés sur `objet.donnees`, puis `donnees_base` et `revision_base`
+   prennent `objet` ; la ligne reste en attente. `pages` d'une partie se rebase **réglage par réglage**
+   (page × `rotation`/`rognage`/`coupure`), comme le NAS les fusionne (§6.4.3) : un réglage qu'une autre
+   tablette a posé sur une autre page, présent dans `objet`, n'est jamais remplacé par l'ancienne valeur
+   locale (sinon l'envoi suivant le déferait sans conflit). `refuse` : le changement quitte la
    file pour la table locale `rejets`, visible dans l'état de la synchro et jamais effacée sans action
-   humaine. Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
+   humaine. Sauf `refuse` `erreur_serveur` (exception imprévue ou base verrouillée côté NAS, rien
+   d'écrit ni de tracé là-bas) : rien ne bouge sur la tablette (ni `version_envoyee`, ni
+   `id_changement`), une ligne « erreur » va au journal et le changement repart **tel quel, avec le même
+   `id_changement`**, à la synchro suivante (le NAS le reconnaît à l'étape 2 s'il l'avait écrit
+   finalement) ; jamais basculé dans `rejets` après N essais, car une réinitialisation retirerait alors
+   la ligne (§6.3 étape 3) ; le bandeau « pas encore envoyées » (règle 10) le rend visible.
+   Exception : `refuse` `objet_efface` sur une modification d'un objet que la tablette peut
    créer (§6.4.1 ; annotations, favoris, choix, lectures : seulement les siens) : la ligne reste en
    attente et repart **en entier** comme une création (`base_revision: null`, `base` absente, nouvel
    `id_changement`) ; si cette création est refusée à son tour (`parent_efface`…), elle va dans `rejets`.
@@ -1827,10 +2116,35 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 8. **Réconciliation** (époque différente ou `revision_serveur` < curseur) : (a) tirage complet (mode
    complet du §6.3) **sans rien supprimer** ; les objets que la tablette ne peut pas écrire (§6.4.1)
    prennent la version reçue quelle que soit sa révision ; (b) pour ceux qu'elle peut écrire et dont
-   l'auteur est l'utilisateur du jeton (setlists : toutes) : renvoi comme créations (`base_revision:
-   null`, nouvel `id_changement`) de ceux qui sont absents du serveur et non supprimés localement, et
-   comme modifications de ceux (et des `pages`/`ordre_lecture` des parties) dont la `revision_base`
-   locale dépasse la révision reçue (version acquittée puis perdue), avec pour base la version reçue ; (c) seulement ensuite, retrait des objets
+   l'auteur est l'utilisateur du jeton (setlists : toutes ; parties : `pages` et `ordre_lecture`) :
+   renvoi comme créations (`base_revision: null`, nouvel `id_changement`) de ceux qui sont absents du
+   serveur et non supprimés localement ; pour les autres, **jamais de comparaison entre la
+   `revision_base` locale b et la révision reçue r** : une restauration recopie le compteur de la
+   sauvegarde, et le NAS redonne alors des numéros déjà vus par la tablette (b ≥ r ne prouve rien dès
+   qu'un objet est retouché entre la restauration et la synchro). Avec M = `revision_restauration` du
+   tirage (compteur de la sauvegarde restaurée, §6.5, qui résume la même règle ; absent ou 0 : inconnu,
+   tout b compte comme « peut-être perdu ») :
+   - même contenu (champs que la tablette écrit, `pages` sur les trois réglages) : version reçue prise ;
+   - b ≤ M : la sauvegarde contient la version de la tablette ou sa suite : version reçue prise ;
+   - b > M et r ≤ M (objet pas retouché depuis la restauration) : renvoi de la version acquittée en b
+     (`donnees_base`, jamais un changement refusé depuis, qui reste dans `rejets`) comme modification,
+     base = la version reçue (`base_revision` = r), appliqué sans conflit ;
+   - sinon, si la ligne porte la **dernière version que cette tablette a fait accepter** (`id_changement`
+     acquitté, pas dans `rejets`) : renvoi avec `base_revision` = `REVISION_INCONNUE` (0) et **sans
+     base**, toutes les valeurs que la tablette écrit (`pages` page par page), daté de sa vraie
+     modification (`modifie_le`, `age_ms`, `boot` d'origine). Le NAS voit un conflit (r > 0), tranche
+     champ par champ par la date, le trace et garde la version perdante (copie « (version de …) » pour
+     une setlist) : la version acquittée puis perdue revient si elle est plus récente, la retouche faite
+     sur le site depuis la restauration est gardée si elle l'est, et rien ne disparaît sans trace ;
+   - sinon (version tirée d'un autre appareil, sans date sûre) : version reçue prise ; c'est la tablette
+     auteur qui la renverra.
+   Une ligne **en attente** garde sa base si le NAS l'a encore à l'identique ou si b ≤ M ; sinon, base =
+   version reçue si r ≤ M, ou `REVISION_INCONNUE` : les champs modifiés depuis `donnees_base` partent
+   avec leur base, les autres sans base (tranchés par la date), nouvel `id_changement`. Compromis
+   accepté : quand le NAS tranche par la date, une version rejouée qui gagne crée aussi, pour une
+   setlist, une copie « (version de …) » de la version qu'elle remplace (bruit, rien de perdu) ; sans M
+   (NAS qui ne le publie pas), cela arrive même pour un objet pas retouché depuis la restauration. Les
+   résultats de ces renvois comptent dans le bilan de la synchro. (c) seulement ensuite, retrait des objets
    qu'elle ne peut pas créer (œuvres, parties…) absents de la liste, avec le garde-fou des 50 % (§6.3) ;
    (d) nouvelle époque mémorisée.
 9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée
@@ -2650,13 +2964,22 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?)`, `voir_setlist(uuid)`, `enregistrer_setlist(...)` | Setlists, avec l'état « ma partie » de chaque compte. |
-| `manquants(utilisateur?)` | La liste « Il me manque ». |
+| `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
 
 Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
-`debut`/`fin` des segments) ; un objet se désigne par son uuid (une formation aussi par son nom exact) ;
-`manquants` couvre le répertoire « actuel » et « à travailler » des formations du compte et les
-setlists à venir qui le concernent. Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
+`debut`/`fin` des segments), **sauf** `ordre_lecture` (`voir_oeuvre`, `modifier_partie`), écrit comme
+dans l'appli avec des pages à partir de 1, sans conversion (les consignes du serveur MCP le disent, et
+`voir_oeuvre` l'accompagne d'un champ `ordre_lecture_pages` qui le rappelle) ; un objet se désigne par
+son uuid (une formation aussi par son nom exact) ; `manquants` couvre le répertoire « actuel » et « à
+travailler » des formations du compte (sauf archivées) et les setlists à venir ou sans date qui le
+concernent (même liste que la page « Il me manque »). `enregistrer_setlist` : « elements » accepte la liste de
+`voir_setlist` telle quelle (champs de lecture `numero`, `duree`, `duree_cumulee`, `parties`, `etat`
+ignorés, `oeuvre` ramenée à son uuid ; une œuvre à la corbeille ou effacée déjà présente dans la setlist
+y reste) ; « oeuvres » remplace toute la liste : sur une setlist existante, chaque morceau déjà présent
+garde son élément (clé, note, `enchainer`), un nouveau reçoit une clé jamais prise dans cette setlist,
+les morceaux retirés sont annoncés dans « fait », et l'outil refuse si la setlist contient une pause,
+un texte ou une partition reçue (ils seraient effacés). Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
 la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
 Une modification de titre ou de libellé planifie `renommer_fichiers` si le worker sait le faire.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`

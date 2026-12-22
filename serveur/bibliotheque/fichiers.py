@@ -125,13 +125,31 @@ def _parties_relatives(chemin_rel):
 
 
 def chemin_absolu(chemin_rel, *, racine=None):
-    """Le chemin absolu d'un chemin relatif à la racine (sans le créer)."""
-    return _racine(racine).joinpath(*_parties_relatives(chemin_rel))
+    """
+    Le chemin absolu RÉEL d'un chemin relatif à la racine (sans le créer).
+
+    La base garde les chemins en NFC, mais un dossier ou un fichier créé depuis un Mac est souvent
+    écrit en NFD sur le disque, et Linux compare les noms octet par octet : chaque élément est donc
+    retrouvé tel qu'il est écrit sur le disque (_element_existant). Le premier élément qui n'existe
+    pas, et ceux qui suivent, sont donnés en NFC : c'est sous cette forme qu'ils seraient créés.
+    Un chemin réel du disque ne doit jamais être remis en NFC avant d'être relu.
+    """
+    courant = _racine(racine)
+    parties = _parties_relatives(chemin_rel)
+    for index, partie in enumerate(parties):
+        trouve = _element_existant(courant, partie)
+        if trouve is None:
+            return courant.joinpath(*parties[index:])
+        courant = trouve
+    return courant
 
 
 def relatif(chemin_abs, *, racine=None):
-    """Le chemin relatif (texte, séparateur « / ») d'un chemin absolu situé sous la racine."""
-    return Path(chemin_abs).relative_to(_racine(racine)).as_posix()
+    """
+    Le chemin relatif (texte, séparateur « / ») d'un chemin absolu situé sous la racine, en NFC :
+    c'est la forme gardée en base, que chemin_absolu() sait relire même si le disque l'écrit en NFD.
+    """
+    return nfc(Path(chemin_abs).relative_to(_racine(racine)).as_posix())
 
 
 def _verifier_sous_racine(chemin_abs, racine):
@@ -266,10 +284,11 @@ def _element_existant(parent, nom):
         return candidat
     try:
         entrees = os.listdir(parent)
-    except FileNotFoundError:
+    except OSError:  # dossier absent, ou « parent » est un fichier
         return None
+    cherche = nfc(nom)
     for entree in entrees:
-        if nfc(entree) == nfc(nom):
+        if nfc(entree) == cherche:
             return parent / entree
     return None
 
@@ -456,7 +475,10 @@ def deplacer(src, dst_rel, *, racine=None, mise_a_jour=None):
     Un original (Originaux/) n'est jamais déplacé.
     """
     base = _racine(racine)
-    src = Path(nfc(src))
+    src = Path(src)
+    # Un chemin absolu est un chemin réel du disque (venu de parcourir()) : jamais remis en NFC, sinon
+    # un nom écrit depuis un Mac (NFD) ne serait plus trouvé. Un chemin relatif vient de la base (NFC)
+    # et chemin_absolu() le retrouve sur le disque, quelle que soit sa forme.
     source = src if src.is_absolute() else chemin_absolu(src.as_posix(), racine=base)
     if not os.path.isfile(source) or os.path.islink(source):
         raise FileNotFoundError(f"Fichier à déplacer introuvable : {source}")
@@ -535,16 +557,22 @@ def dossier_est_ignore(nom):
     return nom.startswith(PREFIXES_DOSSIERS_IGNORES)
 
 
-def parcourir(racine, *, extensions=None):
+def parcourir(racine, *, extensions=None, ignorer=None):
     """
     Tous les fichiers sous « racine », sous-dossiers compris, dans un ordre stable, sauf les dossiers
     et fichiers ignorés (§3.3) et les liens symboliques. Avec extensions (par exemple
-    EXTENSIONS_IMPORT), seuls ces types de fichiers (casse indifférente).
+    EXTENSIONS_IMPORT), seuls ces types de fichiers (casse indifférente). Avec ignorer (fonction qui
+    reçoit le chemin d'un sous-dossier), les sous-dossiers pour lesquels elle répond vrai ne sont pas
+    parcourus (par exemple le dossier de Partitions vu dans un dossier partagé, §10.1).
     """
     if extensions is not None:
         extensions = tuple(extension.lower() for extension in extensions)
     for dossier, sous_dossiers, fichiers in os.walk(racine):
-        sous_dossiers[:] = sorted(nom for nom in sous_dossiers if not dossier_est_ignore(nom))
+        sous_dossiers[:] = sorted(
+            nom
+            for nom in sous_dossiers
+            if not dossier_est_ignore(nom) and not (ignorer is not None and ignorer(Path(dossier) / nom))
+        )
         for nom in sorted(fichiers):
             if est_ignore(nom):
                 continue

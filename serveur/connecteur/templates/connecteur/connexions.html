@@ -76,6 +76,23 @@
   {% endif %}
 </section>
 
+{% if nb_inutilises %}
+<section class="section" aria-labelledby="titre-inutilises">
+  <h2 id="titre-inutilises">Enregistrements inutilisés</h2>
+  <div class="carte">
+    <p>{% if nb_inutilises == 1 %}1 enregistrement de Claude n'a jamais servi{% else %}{{ nb_inutilises }} enregistrements de Claude n'ont jamais servi{% endif %} :
+       une connexion commencée puis abandonnée, ou des essais venus d'Internet. Ils ne donnent aucun accès
+       à vos partitions. Vous pouvez les effacer ; une appli Claude autorisée n'est pas touchée.</p>
+    <form method="post" action="{% url 'connecteur:effacer_inutilises' %}"
+          data-confirmer="Les enregistrements qui n'ont jamais servi seront effacés. Les applis autorisées ci-dessus restent connectées."
+          data-confirmer-titre="Effacer les enregistrements inutilisés ?" data-confirmer-bouton="Effacer">
+      {% csrf_token %}
+      <button type="submit" class="bouton secondaire">Effacer les enregistrements inutilisés</button>
+    </form>
+  </div>
+</section>
+{% endif %}
+
 <section class="section" aria-labelledby="titre-limites">
   <h2 id="titre-limites">Ce que Claude peut faire</h2>
   <div class="carte">

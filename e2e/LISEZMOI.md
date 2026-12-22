@@ -28,6 +28,9 @@ essais passent l'un après l'autre (une seule base).
   fabriqués par le worker, corbeille, petits écrans). Il utilise
   `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
   JavaScript.
+- `import-verification.spec.js` : page de vérification d'un import (une partie à remplacer n'est
+  jamais gardée en cachette quand on crée plutôt une nouvelle œuvre), avec les identifiants fixes de
+  `import-donnees.json` (données créées par `import_donnees.py`).
 - `lecteur.spec.js`, `lecteur-ipad.spec.js` : lecteur web sur ordinateur et en émulation d'iPad, avec
   les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
   par `lecteur_donnees.py`, dont une grille d'accords pour « Autres parties » et une partition reçue

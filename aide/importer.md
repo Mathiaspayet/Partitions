@@ -14,6 +14,10 @@ découper.
 3. Plusieurs photos d'un même morceau ? Cochez **Ces photos forment une seule partition**.
 4. Cliquez sur **Envoyer les fichiers**.
 
+Chaque photo devient une page A4 (en largeur si la photo est en largeur), sans perte de qualité.
+Un PDF protégé contre la copie ou l'impression s'importe aussi ; seul un PDF qui demande un mot
+de passe pour s'ouvrir est refusé, avec ce qu'il faut faire.
+
 L'analyse prend de quelques secondes à une minute et demie selon le nombre de pages. Quand elle est
 finie, l'import passe dans **À vérifier**.
 
@@ -26,7 +30,8 @@ C'est pratique pour un scanner réseau ou une grosse copie depuis l'ordinateur.
 3. Attendez une minute : Partitions les prend tout seul, puis les range dans **Originaux**.
 
 Le NAS doit être allumé. Un fichier illisible est mis de côté dans **À importer/_erreurs**, avec une
-petite note qui explique pourquoi.
+petite note qui explique pourquoi. Un fichier déjà dans la bibliothèque n'est pas importé une
+seconde fois : la page **Import** dit où il est déjà.
 
 ## Depuis un dossier qui existe déjà sur le NAS
 
@@ -37,6 +42,9 @@ sans toucher au dossier d'origine.
 2. Ouvrez les dossiers jusqu'au bon. Vous pouvez aussi coller son chemin tel que File Station le
    montre (par exemple « /musique/Harmonie ») dans **Aller directement à un dossier**.
 3. Cliquez sur **Importer ce dossier**.
+
+Le dossier de Partitions lui-même apparaît grisé, « Bibliothèque de Partitions (non importable) » :
+ses partitions y sont déjà.
 
 ## Depuis la tablette
 

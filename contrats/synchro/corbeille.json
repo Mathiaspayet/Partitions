@@ -780,6 +780,398 @@
    }
   },
   {
+   "nom": "reglages_d_une_partie_mise_seule_a_la_corbeille",
+   "description": "Une partie mise seule à la corbeille (avec les annotations des deux comptes dans son lot) reçoit deux rotations du lecteur web, la seconde sur la base de la pierre tombale : les réglages sont gardés sur la ligne supprimée, jamais la partie ne sort seule de la corbeille, et la restauration rend la partie, ses réglages et toutes ses annotations.",
+   "regles": [
+    "§6.4.1",
+    "§6.4.3 étape 6",
+    "§4.0.5"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000002",
+       "partie": "9a000000-0000-4000-8000-000000000001",
+       "page": 0,
+       "type": "trait",
+       "donnees": {
+        "points": [
+         [
+          0.1,
+          0.2,
+          1.0
+         ],
+         [
+          0.2,
+          0.25,
+          0.8
+         ]
+        ],
+        "couleur": "#C00000",
+        "epaisseur": 0.003,
+        "opacite": 1.0
+       },
+       "cree_le_client": "2026-12-22T18:30:00Z"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "marquer",
+     "nom": "ouverture"
+    },
+    {
+     "action": "mettre_a_la_corbeille",
+     "type": "partie",
+     "uuid": "9a000000-0000-4000-8000-000000000001",
+     "compte": "sacha"
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": null,
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "partie",
+        "uuid": "9a000000-0000-4000-8000-000000000001",
+        "id_changement": "1d000000-0000-4000-8000-000000000001",
+        "supprime": false,
+        "base_revision": "marque:ouverture",
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "pages": {
+          "0": {
+           "rotation": 90
+          }
+         }
+        },
+        "base": {
+         "pages": {
+          "0": {
+           "rotation": 0
+          }
+         }
+        }
+       }
+      ]
+     },
+     "via": "web",
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "9a000000-0000-4000-8000-000000000001",
+        "statut": "applique",
+        "message_contient": "corbeille",
+        "objet": {
+         "supprime": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": null,
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "partie",
+        "uuid": "9a000000-0000-4000-8000-000000000001",
+        "id_changement": "1d000000-0000-4000-8000-000000000002",
+        "supprime": false,
+        "base_revision": "actuelle:9a000000-0000-4000-8000-000000000001",
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "pages": {
+          "1": {
+           "rotation": 90
+          }
+         }
+        },
+        "base": {
+         "pages": {
+          "1": {
+           "rotation": 0
+          }
+         }
+        }
+       }
+      ]
+     },
+     "via": "web",
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "9a000000-0000-4000-8000-000000000001",
+        "statut": "applique",
+        "objet": {
+         "supprime": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "action": "verifier",
+     "objets": [
+      {
+       "type": "partie",
+       "uuid": "9a000000-0000-4000-8000-000000000001",
+       "supprime": true,
+       "suppression_directe": true
+      },
+      {
+       "type": "annotation",
+       "uuid": "a0000000-0000-4000-8000-000000000001",
+       "supprime": true,
+       "suppression_directe": false
+      },
+      {
+       "type": "annotation",
+       "uuid": "a0000000-0000-4000-8000-000000000002",
+       "supprime": true,
+       "suppression_directe": false
+      }
+     ]
+    },
+    {
+     "action": "restaurer",
+     "type": "partie",
+     "uuid": "9a000000-0000-4000-8000-000000000001",
+     "compte": "camille"
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "supprime": false,
+      "donnees": {
+       "pages": [
+        {
+         "rotation": 90
+        },
+        {
+         "rotation": 90
+        },
+        {
+         "rotation": 0
+        }
+       ]
+      }
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000001",
+      "supprime": false
+     },
+     {
+      "type": "annotation",
+      "uuid": "a0000000-0000-4000-8000-000000000002",
+      "supprime": false
+     }
+    ]
+   }
+  },
+  {
    "nom": "formation_a_la_corbeille",
    "description": "Supprimer une formation met à la corbeille ses pupitres, son répertoire et les choix de partie faits pour elle, pas ses setlists ; la vider détache ses setlists (formation nulle) sans les effacer.",
    "regles": [

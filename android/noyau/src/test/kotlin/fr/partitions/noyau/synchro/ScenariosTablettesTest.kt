@@ -168,7 +168,9 @@ open class ScenariosTablettesTest {
                 "restaurer" -> serveur.restaurer(etape["uuid"].texte()!!, etape["compte"].texte())
                 "vider_corbeille" -> serveur.viderCorbeille()
                 "sauvegarder" -> serveur.sauvegarder()
-                "restaurer_sauvegarde" -> serveur.restaurerSauvegarde()
+                "restaurer_sauvegarde" -> serveur.restaurerSauvegarde(ancienNas = (etape["ancien_nas"] as? JsonPrimitive)?.booleanOrNull == true)
+                "ecrire" -> serveur.ecrire(etape["uuid"].texte()!!, etape["donnees"]!!.jsonObject)
+                "panne" -> serveur.pannes = etape["nombre"].entier()!!.toInt()
                 "verifier" -> verifierFinal(ou, etape)
                 "envoyer" -> {
                     val corps = resoudre(etape["corps"]!!).jsonObject
@@ -227,6 +229,11 @@ open class ScenariosTablettesTest {
                     verifierResultats(ou, bilan.resultats.map { JsonApi.encodeToJsonElement(ResultatChangement.serializer(), it) }, etape["attendu"] as? JsonObject)
                 }
                 "tirer" -> assertEquals(ou, IssueSynchro.TERMINEE, t.moteur.tirerSeulement().issue)
+                "confirmer_retrait" -> {
+                    val bilan = t.moteur.confirmerRetrait()
+                    assertEquals("$ou : ${bilan.message}", IssueSynchro.TERMINEE, bilan.issue)
+                    verifierResultats(ou, bilan.resultats.map { JsonApi.encodeToJsonElement(ResultatChangement.serializer(), it) }, etape["attendu"] as? JsonObject)
+                }
                 "verifier" -> verifierTablette(ou, t, etape)
                 else -> fail("$ou : action de tablette « $action » inconnue")
             }
@@ -252,6 +259,7 @@ open class ScenariosTablettesTest {
                 val voulu = if (c.texte() == "serveur") serveur.compteur else c.entier()!!
                 assertEquals("$ou : curseur", voulu, t.depot.etat().curseur)
             }
+            (etape["garde_fou"] as? JsonPrimitive)?.booleanOrNull?.let { assertEquals("$ou : garde-fou ${t.depot.journal}", it, t.depot.etat().gardeFou) }
         }
 
         fun verifierFinal(ou: String, attendu: JsonObject) {
@@ -305,6 +313,15 @@ open class ScenariosTablettesTest {
     fun `tous les scenarios des tablettes`() {
         val scenarios = contrat["scenarios"]!!.jsonArray
         assertTrue(scenarios.size >= 13)
-        for (s in scenarios) Banc(s.jsonObject).executer()
+        // Tous les scénarios sont rejoués, puis les échecs sont rapportés ensemble (un par scénario).
+        val echecs = scenarios.mapNotNull { s ->
+            try {
+                Banc(s.jsonObject).executer()
+                null
+            } catch (e: AssertionError) {
+                "${s.jsonObject["nom"].texte()} : ${e.message}"
+            }
+        }
+        if (echecs.isNotEmpty()) fail("${echecs.size} scénario(s) en échec :\n" + echecs.joinToString("\n\n"))
     }
 }

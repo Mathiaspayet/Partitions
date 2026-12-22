@@ -946,3 +946,7 @@ input[aria-invalid="true"] {
   display: inline-flex;
   color: var(--accent);
 }
+.liste-dossiers > li.non-importable .icone-dossier,
+.liste-dossiers > li.non-importable .titre {
+  color: var(--discret);
+}

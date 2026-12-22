@@ -253,6 +253,19 @@ class ErreursContratTests(SimpleTestCase):
                 self.assertTrue(erreur["action"].endswith((".", "!")))
                 self.assertNotIn("Exception", erreur["message"] + erreur["action"])
 
+    def test_elements_effaces_definitivement(self):
+        """
+        « parent_efface » et « objet_efface » visent un élément effacé définitivement (corbeille vidée) :
+        aucun renvoi vers la corbeille, où il n'est plus.
+        """
+        contrat = {e["code"]: e for e in charger("erreurs.json")["par_changement"]}
+        for code in ("parent_efface", "objet_efface"):
+            with self.subTest(code=code):
+                self.assertIn("définitivement", contrat[code]["message"])
+                self.assertNotIn("corbeille", contrat[code]["message"] + contrat[code]["action"])
+                self.assertIn("historique du site", contrat[code]["action"])
+        self.assertIn("renvoyée à la prochaine synchronisation", contrat["erreur_serveur"]["action"])
+
 
 class SymbolesEtPolicesTests(SimpleTestCase):
     NOMS = {

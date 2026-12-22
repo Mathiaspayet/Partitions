@@ -44,6 +44,7 @@
    "revision": 74,
    "seuil": 0,
    "epoque": "00000000-0000-4000-8000-000000000003",
+   "revision_restauration": 0,
    "version_app_minimale": 0
   },
   "adresses": [

@@ -115,6 +115,77 @@ class EnregistrementTests(ConnexionClaude, TestCase):
         self.assertTrue(ClientOAuth.objects.filter(pk=vieux.pk).exists())
 
 
+class EnregistrementsEnRafaleTests(ConnexionClaude, TestCase):
+    """
+    /oauth/enregistrer/ est ouvert sur Internet sans authentification (RFC 7591) : un robot ne doit pas
+    pouvoir remplir la base (et ses 14 sauvegardes) en bouclant dessus (architecture §4.5).
+    """
+
+    def poster(self, nom="Claude", uris=(RETOUR,), ip="203.0.113.7"):
+        # Comme à travers le proxy inversé de DSM : la vraie adresse est dans X-Real-IP.
+        return self.client.post(
+            "/oauth/enregistrer/",
+            json.dumps({"client_name": nom, "redirect_uris": list(uris)}),
+            content_type="application/json",
+            REMOTE_ADDR="172.17.0.1",
+            HTTP_X_REAL_IP=ip,
+            **EN_HTTPS,
+        )
+
+    def test_le_meme_enregistrement_renvoie_le_meme_client(self):
+        premier = self.poster().json()["client_id"]
+        for _ in range(30):
+            self.assertEqual(self.poster().json()["client_id"], premier)
+        self.assertEqual(ClientOAuth.objects.count(), 1)
+        # Un nom ou des adresses différents : un autre client.
+        self.assertNotEqual(self.poster(nom="Claude Code").json()["client_id"], premier)
+        self.assertEqual(ClientOAuth.objects.count(), 2)
+
+    def test_limite_par_adresse(self):
+        for n in range(oauth.LIMITE_ENREGISTREMENTS_PAR_ADRESSE):
+            self.assertEqual(self.poster(nom=f"Robot {n}").status_code, 201)
+        reponse = self.poster(nom="Robot de trop")
+        self.assertEqual(reponse.status_code, 429)
+        self.assertEqual(reponse.json()["error"], "temporarily_unavailable")
+        self.assertEqual(reponse["Retry-After"], "3600")
+        self.assertEqual(reponse["Cache-Control"], "no-store")
+        # Une autre adresse (Claude lui-même) passe toujours.
+        self.assertEqual(self.poster(nom="Claude", ip="198.51.100.20").status_code, 201)
+        # Une heure plus tard, l'adresse retrouve ses essais.
+        ClientOAuth.objects.update(cree_le=timezone.now() - timedelta(hours=1, minutes=1))
+        self.assertEqual(self.poster(nom="Robot de trop").status_code, 201)
+
+    def test_plafond_global_par_heure_et_par_jour(self):
+        par_heure = oauth.LIMITE_ENREGISTREMENTS_PAR_HEURE
+        for n in range(par_heure - 1):
+            self.assertEqual(self.poster(nom=f"Robot {n}", ip=f"203.0.113.{n + 1}").status_code, 201)
+        self.assertEqual(self.poster(nom="Claude", ip="198.51.100.20").status_code, 201)
+        reponse = self.poster(nom="Robot de trop", ip="198.51.100.1")
+        self.assertEqual(reponse.status_code, 429)
+        self.assertEqual(reponse["Retry-After"], "3600")
+        # Claude qui se réenregistre à l'identique retrouve son client malgré le plafond, puis obtient
+        # un jeton : un client qui a servi ne compte plus.
+        self.connecter_claude(creer_compte("camille"))
+        self.assertEqual(self.poster(nom="Robot de trop", ip="198.51.100.1").status_code, 201)
+        self.assertEqual(self.poster(nom="Robot encore", ip="198.51.100.3").status_code, 429)
+        # Plafond sur 24 h.
+        ClientOAuth.objects.update(cree_le=timezone.now() - timedelta(hours=2))
+        par_jour = oauth.LIMITE_ENREGISTREMENTS_PAR_JOUR
+        for n in range(par_jour - ClientOAuth.objects.filter(jetons__isnull=True).count()):
+            ClientOAuth.objects.create(client_id=f"ancien-{n}", nom=f"Ancien {n}", redirect_uris=[RETOUR])
+        ClientOAuth.objects.update(cree_le=timezone.now() - timedelta(hours=2))
+        self.assertEqual(self.poster(nom="Encore un", ip="198.51.100.2").status_code, 429)
+        ClientOAuth.objects.update(cree_le=timezone.now() - timedelta(hours=25))
+        self.assertEqual(self.poster(nom="Encore un", ip="198.51.100.2").status_code, 201)
+
+    def test_taille_bornee(self):
+        reponse = self.poster(nom="N" * 300)
+        self.assertEqual(len(reponse.json()["client_name"]), oauth.LONGUEUR_MAX_NOM)
+        trop = [f"http://localhost:{1000 + n}/callback" for n in range(oauth.NOMBRE_MAX_ADRESSES_RETOUR + 1)]
+        self.assertEqual(self.poster(nom="Trop", uris=trop).status_code, 400)
+        self.assertLessEqual(oauth.NOMBRE_MAX_ADRESSES_RETOUR, 5)
+
+
 class AutorisationTests(ConnexionClaude, TestCase):
     def setUp(self):
         self.compte = creer_compte("camille")
@@ -238,7 +309,7 @@ class JetonTests(ConnexionClaude, TestCase):
 
     def test_code_d_un_autre_client(self):
         client_id = self.enregistrer()
-        autre = self.enregistrer()
+        autre = self.enregistrer(nom="Claude Code")  # le même nom et les mêmes adresses : le même client
         verificateur = secrets.token_urlsafe(48)
         code = self.obtenir_code(self.navigateur, client_id, verificateur)
         self.assertEqual(self.echanger(autre, code, verificateur).json()["error"], "invalid_grant")

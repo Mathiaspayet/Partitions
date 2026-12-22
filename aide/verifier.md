@@ -16,8 +16,15 @@ bibliothèque tant que vous n'avez pas validé.
 6. Quand tout est juste, cliquez sur **Valider**. Les parties sont rangées dans la bibliothèque.
 
 Si le morceau existe déjà dans la bibliothèque, Partitions vous le propose : rattachez la partie à
-ce morceau plutôt que d'en créer un second. S'il s'agit d'une nouvelle édition d'une partie que vous
-avez déjà, choisissez **nouvelle version de…** : l'ancienne reste lisible.
+ce morceau plutôt que d'en créer un second. Un arrangeur différent de celui du morceau connu n'est
+jamais rattaché tout seul : Partitions vous laisse choisir.
+
+## Nouvelle version d'une partie
+
+S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisissez-la dans
+**Nouvelle version d'une partie existante ?** : l'ancienne reste lisible. Si c'est en fait un autre
+arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
+existantes ne sont alors pas touchées.
 
 ## Aller plus vite au clavier
 
@@ -27,8 +34,10 @@ partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import
 ## Valider plusieurs imports d'un coup
 
 Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
-ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. En cas de doute,
-vérifiez un par un : c'est plus long, mais rien ne vous échappe.
+ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Un import qui
+remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais validé d'un
+coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est plus long,
+mais rien ne vous échappe.
 
 ## Un import ne vous convient pas
 

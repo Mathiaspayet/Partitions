@@ -13,11 +13,14 @@ import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.reseau.ErreurApi
 import fr.partitions.noyau.reseau.NasInjoignable
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -30,12 +33,19 @@ class MoteurSynchroTest {
         override fun boot(): Long? = 1
     }
 
-    /** Un faux NAS minimal : il applique tout, et sait refuser un lot trop gros ou un jeton. */
+    /**
+     * Un faux NAS minimal : il applique tout, et sait refuser un lot trop gros ou un jeton, avoir une
+     * panne passagère sur un changement (« erreur_serveur ») et demander une réinitialisation.
+     */
     private class FauxNas : ApiSynchro {
         var serveur = EtatServeur(version = "1", revision = 0, epoque = "e1")
         var erreur: Exception? = null
         var maxParLot = Int.MAX_VALUE
         var revision = 0L
+        var pannes = 0 // changements refusés en « erreur_serveur »
+        var reinitialiser = false // un tirage normal répond « reinitialiser » (seuil au-dessus du curseur)
+        var restauration: Long? = null // compteur de la sauvegarde restaurée (§6.5) ; null : pas publié
+        var refus: String? = null // le prochain changement est refusé avec ce code
         val envois = mutableListOf<RequeteEnvoi>()
         val tirages = mutableListOf<Long>()
         val etats = mutableListOf<RequeteMoi>()
@@ -49,7 +59,8 @@ class MoteurSynchroTest {
         override fun tirer(depuis: Long, limite: Int, complet: Boolean): ReponseTirage {
             erreur?.let { throw it }
             tirages += depuis
-            return ReponseTirage(revision = maxOf(depuis, revision), epoque = serveur.epoque, objets = objets.filter { it.revision > depuis })
+            if (reinitialiser && !complet) return ReponseTirage(revision = 0, revisionServeur = revision, epoque = serveur.epoque, reinitialiser = true)
+            return ReponseTirage(revision = maxOf(depuis, revision), epoque = serveur.epoque, objets = objets.filter { it.revision > depuis }, revisionRestauration = restauration)
         }
 
         override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
@@ -58,10 +69,34 @@ class MoteurSynchroTest {
             if (requete.changements.size > maxParLot) throw ErreurApi(413, "requete_trop_grosse")
             return ReponseEnvoi(
                 requete.changements.map {
+                    refus?.let { code ->
+                        refus = null
+                        return@map ResultatChangement(it.uuid, it.idChangement, Statuts.REFUSE, erreur = code, message = "Refusé.")
+                    }
+                    if (pannes > 0) {
+                        pannes--
+                        return@map ResultatChangement(it.uuid, it.idChangement, Statuts.REFUSE, erreur = "erreur_serveur", message = "Le serveur n'a pas pu enregistrer cette modification. (détail n° 1A2B)")
+                    }
                     revision++
-                    ResultatChangement(it.uuid, it.idChangement, Statuts.APPLIQUE, revision = revision, objet = ObjetSynchro(it.type, it.uuid, revision, it.supprime, donnees = it.donnees))
+                    ResultatChangement(it.uuid, it.idChangement, Statuts.APPLIQUE, revision = revision, objet = ObjetSynchro(it.type, it.uuid, revision, it.supprime, donnees = fusion(it)))
                 },
             )
+        }
+
+        /** L'objet final, comme le NAS : la version connue, plus les champs reçus (pages page par page). */
+        private fun fusion(changement: fr.partitions.noyau.modeles.Changement): JsonObject {
+            val avant = objets.firstOrNull { it.uuid == changement.uuid }?.donnees ?: JsonObject(emptyMap())
+            val resultat = LinkedHashMap(avant)
+            for ((cle, valeur) in changement.donnees) {
+                if (cle == "pages" && valeur is JsonObject) {
+                    val pages = (avant["pages"] as? JsonArray)?.toMutableList() ?: mutableListOf()
+                    for ((i, reglages) in valeur) pages[i.toInt()] = JsonObject((pages[i.toInt()] as JsonObject) + (reglages as JsonObject))
+                    resultat["pages"] = JsonArray(pages)
+                } else {
+                    resultat[cle] = valeur
+                }
+            }
+            return JsonObject(resultat)
         }
 
         override fun modifierMoi(requete: RequeteMoi): ReponseMoi {
@@ -210,5 +245,272 @@ class MoteurSynchroTest {
         assertEquals("2026-12-21T10:00:00Z", depot.etat().derniereSynchro)
         // age_ms n'est envoyé que pour un changement fait depuis le même démarrage.
         assertEquals(0L, nas.envois.single().changements.single().ageMs)
+    }
+
+    @Test
+    fun `un refus erreur_serveur garde le changement, le renvoie avec le meme id et survit a une reinitialisation`() {
+        // Fiche noyau n° 2 : avant, le changement allait dans les rejets, ne repartait jamais, puis la
+        // réinitialisation suivante effaçait l'annotation de la tablette.
+        val depot = depot()
+        val nas = FauxNas().apply { pannes = 2 }
+        val m = moteur(depot, nas)
+        m.creer(TypesObjet.ANNOTATION, "a1", annotation(1))
+        val bilan = m.synchroniser()
+        assertEquals(mapOf(Statuts.REFUSE to 1), bilan.statuts)
+        assertEquals("gardé en attente", 1, m.file().size)
+        assertTrue("pas dans les rejets", depot.rejets().isEmpty())
+        assertTrue(depot.journal.any { "renvoyé à la prochaine synchro" in it })
+        // Le NAS demande une réinitialisation et refuse encore une fois : la ligne absente du NAS reste.
+        nas.reinitialiser = true
+        assertEquals(IssueSynchro.TERMINEE, m.synchroniser().issue)
+        assertNotNull(depot.ligne("a1"))
+        assertEquals(1, m.file().size)
+        // NAS réparé : renvoyé, avec le même id_changement à chaque essai (le NAS reconnaît un renvoi).
+        nas.reinitialiser = false
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), m.synchroniser().statuts)
+        assertTrue(m.file().isEmpty())
+        assertEquals(3, nas.envois.size)
+        assertEquals(1, nas.envois.map { it.changements.single().idChangement }.toSet().size)
+        assertTrue(depot.rejets().isEmpty())
+    }
+
+    private fun partie(i: Int, revision: Long = 10L + i) = ObjetSynchro(
+        TypesObjet.PARTIE, "p$i", revision,
+        donnees = JsonObject(mapOf("pages" to JsonArray(listOf(JsonObject(mapOf("rotation" to JsonPrimitive(0))))))),
+    )
+
+    @Test
+    fun `garde-fou des 50 pour cent, la personne confirme et l'indicateur retombe`() {
+        // Fiche noyau n° 4 : avant, rien ne permettait de confirmer et gardeFou restait levé pour toujours.
+        val depot = depot()
+        val nas = FauxNas().apply { objets = (1..4).map { partie(it) }; revision = 20 }
+        val m = moteur(depot, nas)
+        assertEquals("rien à confirmer", IssueSynchro.TERMINEE, m.confirmerRetrait().issue)
+        assertTrue(nas.tirages.isEmpty())
+        m.synchroniser()
+        assertEquals(4, depot.lignes().size)
+        // Le NAS n'a plus qu'une partie sur quatre et demande une réinitialisation.
+        nas.objets = listOf(partie(1)); nas.revision = 40; nas.reinitialiser = true
+        m.synchroniser()
+        assertTrue(depot.etat().gardeFou)
+        assertEquals(4, depot.lignes().size)
+        nas.reinitialiser = false
+        m.synchroniser()
+        assertTrue("toujours levé après une synchro normale", depot.etat().gardeFou)
+        assertEquals(MoteurSynchro.TEXTE_GARDE_FOU, "Le NAS a beaucoup moins de partitions que la tablette : rien n'a été retiré.")
+        // Confirmation : tirage complet, retrait sans garde-fou, indicateur baissé.
+        assertEquals(IssueSynchro.TERMINEE, m.confirmerRetrait().issue)
+        assertFalse(depot.etat().gardeFou)
+        assertEquals(listOf("p1"), depot.lignes().map { it.uuid })
+        assertNull(depot.etat().modeComplet)
+        assertEquals(40L, depot.etat().curseur)
+    }
+
+    @Test
+    fun `une reinitialisation qui retire normalement baisse l'indicateur du garde-fou`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = (1..4).map { partie(it) }; revision = 20 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        depot.ecrireEtat(depot.etat().copy(gardeFou = true))
+        nas.objets = (1..3).map { partie(it) }; nas.revision = 40; nas.reinitialiser = true
+        m.synchroniser()
+        assertFalse(depot.etat().gardeFou)
+        assertEquals(3, depot.lignes().size)
+    }
+
+    private fun setlist(titre: String, lieu: String) = JsonObject(mapOf("titre" to JsonPrimitive(titre), "lieu" to JsonPrimitive(lieu)))
+
+    @Test
+    fun `reconciliation, une version acquittee qui differe du NAS repart sans base et datee de sa modification`() {
+        // Fiche noyau n° 1 : les numéros de révision sont redonnés après une restauration ; on compare les contenus.
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 5, donnees = setlist("Concert", "Salle A"))); revision = 5 }
+        var maintenant = Instant.parse("2026-12-21T10:00:00Z")
+        val h = object : Horloges {
+            override fun maintenant(): Instant = maintenant
+            override fun ecouleMs() = 5_000L
+            override fun boot(): Long? = null
+        }
+        val m = MoteurSynchro(depot, nas, h, verrou = Mutex())
+        m.synchroniser()
+        m.modifier("s1", JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))))
+        m.synchroniser() // acquitté en révision 6 : NAS = tablette = « Concert de Noël / Salle A »
+        // Restauration (nouvelle époque), puis retouche du lieu sur le site, qui reçoit la révision 6.
+        maintenant = Instant.parse("2026-12-21T11:00:00Z")
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 6, donnees = setlist("Concert", "Salle B")))
+        nas.revision = 6
+        m.synchroniser()
+        val renvoi = nas.envois.last().changements.single()
+        assertEquals(MoteurSynchro.REVISION_INCONNUE, renvoi.baseRevision)
+        assertEquals(setlist("Concert de Noël", "Salle A"), renvoi.donnees)
+        assertEquals("tous les champs partent sans base : le NAS tranche par la date", JsonObject(emptyMap()), renvoi.base)
+        assertEquals("datée de la vraie modification", "2026-12-21T10:00:00Z", renvoi.modifieLe)
+    }
+
+    @Test
+    fun `reconciliation, une version tiree d'un autre appareil prend celle du NAS sans rien renvoyer`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 7, donnees = setlist("Concert de Noël", "Salle A"))); revision = 7 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 6, donnees = setlist("Concert", "Salle A")))
+        nas.revision = 6
+        m.synchroniser()
+        assertTrue(nas.envois.isEmpty())
+        assertEquals(setlist("Concert", "Salle A"), depot.ligne("s1")!!.donnees)
+    }
+
+    @Test
+    fun `reconciliation, une ligne en attente sur une base que le NAS n'a plus garde la base de ses champs modifies`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 7, donnees = setlist("Concert de Noël", "Salle A"))); revision = 7 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.modifier("s1", JsonObject(mapOf("lieu" to JsonPrimitive("Kiosque"))))
+        // Restauration : le NAS a une autre version que la base de la ligne en attente.
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 6, donnees = setlist("Concert", "Salle A")))
+        nas.revision = 6
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals(MoteurSynchro.REVISION_INCONNUE, renvoi.baseRevision)
+        assertEquals(setlist("Concert de Noël", "Kiosque"), renvoi.donnees)
+        assertEquals("le lieu, modifié sur la tablette, garde sa base", JsonObject(mapOf("lieu" to JsonPrimitive("Salle A"))), renvoi.base)
+    }
+
+    @Test
+    fun `reconciliation, une ligne en attente dont le NAS a encore la base part comme d'habitude`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 7, donnees = setlist("Concert", "Salle A"))); revision = 7 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.modifier("s1", JsonObject(mapOf("lieu" to JsonPrimitive("Kiosque"))))
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 4, donnees = setlist("Concert", "Salle A")))
+        nas.revision = 6
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals(7L, renvoi.baseRevision)
+        assertEquals(JsonObject(mapOf("lieu" to JsonPrimitive("Kiosque"))), renvoi.donnees)
+    }
+
+    /** Tablette qui a fait acquitter « Concert de Noël / Salle A » en révision 6, puis restauration (époque e2). */
+    private fun acquitteeEn6(depot: Depot, nas: FauxNas): MoteurSynchro {
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 5, donnees = setlist("Concert", "Salle A")))
+        nas.revision = 5
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.modifier("s1", JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))))
+        m.synchroniser()
+        assertEquals(6L, depot.ligne("s1")!!.revisionBase)
+        nas.envois.clear()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        return m
+    }
+
+    @Test
+    fun `reconciliation avec le compteur publie, version perdue d'un objet pas retouche, renvoi sans conflit`() {
+        // §6.5 : M = 5, compteur de la sauvegarde ; la révision 6 acquittée après a été perdue.
+        val depot = depot()
+        val nas = FauxNas()
+        val m = acquitteeEn6(depot, nas)
+        nas.restauration = 5
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 5, donnees = setlist("Concert", "Salle A")))
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals("base = la version reçue, appliqué sans conflit", 5L, renvoi.baseRevision)
+        assertEquals(JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))), renvoi.donnees)
+        assertEquals(JsonObject(mapOf("titre" to JsonPrimitive("Concert"))), renvoi.base)
+    }
+
+    @Test
+    fun `reconciliation avec le compteur publie, version deja dans la sauvegarde, celle du NAS est prise`() {
+        // b = 6 ≤ M = 8 : la sauvegarde contient la version de la tablette ou sa suite (ici retouchée ailleurs).
+        val depot = depot()
+        val nas = FauxNas()
+        val m = acquitteeEn6(depot, nas)
+        nas.restauration = 8
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 8, donnees = setlist("Concert de Noël", "Kiosque")))
+        nas.revision = 8
+        m.synchroniser()
+        assertTrue(nas.envois.isEmpty())
+        assertEquals(setlist("Concert de Noël", "Kiosque"), depot.ligne("s1")!!.donnees)
+        assertEquals(8L, depot.ligne("s1")!!.revisionBase)
+    }
+
+    @Test
+    fun `reconciliation avec le compteur publie, objet retouche depuis la restauration, le NAS tranche`() {
+        val depot = depot()
+        val nas = FauxNas()
+        val m = acquitteeEn6(depot, nas)
+        nas.restauration = 5
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 7, donnees = setlist("Concert", "Salle B"))) // retouché sur le site
+        nas.revision = 7
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals(MoteurSynchro.REVISION_INCONNUE, renvoi.baseRevision)
+        assertEquals(setlist("Concert de Noël", "Salle A"), renvoi.donnees)
+        assertEquals(JsonObject(emptyMap()), renvoi.base)
+    }
+
+    @Test
+    fun `reconciliation avec le compteur publie, ligne en attente sur une base perdue, rebasee sur la version recue`() {
+        val depot = depot()
+        val nas = FauxNas()
+        val m = acquitteeEn6(depot, nas)
+        m.modifier("s1", JsonObject(mapOf("lieu" to JsonPrimitive("Kiosque")))) // en attente, base 6
+        nas.restauration = 5
+        nas.objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 5, donnees = setlist("Concert", "Salle A")))
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals(5L, renvoi.baseRevision)
+        assertEquals("le titre perdu et le lieu en attente repartent", setlist("Concert de Noël", "Kiosque"), renvoi.donnees)
+        assertEquals(setlist("Concert", "Salle A"), renvoi.base)
+    }
+
+    @Test
+    fun `reconciliation avec le compteur publie, un changement refuse ne repart pas avec la version perdue`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.SETLIST, "s1", 5, donnees = setlist("Concert", "Salle A"))); revision = 5 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.modifier("s1", JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))))
+        m.synchroniser() // acquitté en 6
+        nas.refus = "changement_invalide"
+        m.modifier("s1", JsonObject(mapOf("lieu" to JsonPrimitive("Lune"))))
+        m.synchroniser()
+        assertEquals(1, depot.rejets().size)
+        nas.envois.clear()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.restauration = 5
+        m.synchroniser()
+        val renvoi = nas.envois.single().changements.single()
+        assertEquals(5L, renvoi.baseRevision)
+        assertEquals("seule la version acquittée repart", JsonObject(mapOf("titre" to JsonPrimitive("Concert de Noël"))), renvoi.donnees)
+        assertEquals(1, depot.rejets().size)
+    }
+
+    @Test
+    fun `reconciliation d'une partie, les pages repartent page par page sans base`() {
+        val depot = depot()
+        val pages = { r: Int -> JsonArray(listOf(JsonObject(mapOf("rotation" to JsonPrimitive(0))), JsonObject(mapOf("rotation" to JsonPrimitive(r))))) }
+        val nas = FauxNas().apply { objets = listOf(ObjetSynchro(TypesObjet.PARTIE, "p1", 3, donnees = JsonObject(mapOf("pages" to pages(0), "notes" to JsonPrimitive(""))))); revision = 3 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.modifier("p1", JsonObject(mapOf("pages" to JsonObject(mapOf("1" to JsonObject(mapOf("rotation" to JsonPrimitive(90))))))))
+        m.synchroniser()
+        nas.serveur = nas.serveur.copy(epoque = "e2")
+        nas.objets = listOf(ObjetSynchro(TypesObjet.PARTIE, "p1", 3, donnees = JsonObject(mapOf("pages" to pages(0), "notes" to JsonPrimitive("")))))
+        nas.revision = 3
+        m.synchroniser()
+        val renvoi = nas.envois.last().changements.single()
+        assertEquals(MoteurSynchro.REVISION_INCONNUE, renvoi.baseRevision)
+        val page = { r: Int -> JsonObject(mapOf("rotation" to JsonPrimitive(r), "rognage" to JsonNull, "coupure" to JsonNull)) }
+        assertEquals("seuls les champs que la tablette écrit, pages par numéro", JsonObject(mapOf("0" to page(0), "1" to page(90))), renvoi.donnees["pages"])
+        assertFalse("notes" in renvoi.donnees)
+        assertEquals(JsonObject(emptyMap()), renvoi.base)
     }
 }

@@ -129,6 +129,8 @@ def resume_partie(partie):
         resume["libelle_automatique"] = partie.libelle_auto()
     if partie.ordre_lecture:
         resume["ordre_lecture"] = ordre_lecture.ecrire(partie.ordre_lecture)
+        # Exception à la règle des outils (pages à partir de 0) : à lire et à écrire tel quel.
+        resume["ordre_lecture_pages"] = "numéros de page à partir de 1, comme dans l'appli (sans conversion)"
     if partie.notes:
         resume["notes"] = partie.notes
     if partie.remplacee_par_id:
@@ -390,62 +392,27 @@ def alertes_setlists():
 def manquants_de(utilisateur):
     """
     Œuvres du répertoire (actuel ou à travailler) des formations où la personne a un pupitre, et des
-    setlists à venir qui la concernent, pour lesquelles aucune partie ne correspond à ses pupitres
-    (§7.2 ; un « tacet » choisi n'est pas un manque). C'est la liste de numérisation.
+    setlists à venir ou sans date qui la concernent, pour lesquelles aucune partie ne correspond à ses
+    pupitres (§7.2 ; un « tacet » choisi n'est pas un manque). C'est la liste de numérisation : la
+    même que la page « Il me manque » (web.manquants.oeuvres_manquantes, qui fixe les règles), dans le
+    même ordre (setlists les plus proches d'abord, puis par titre), seulement mise en forme ici.
     """
-    pupitres = pupitres_de(utilisateur)
-    formations = {}
-    for pupitre in pupitres:
-        if not pupitre.ensemble.supprime:
-            formations.setdefault(pupitre.ensemble_id, {"ensemble": pupitre.ensemble, "pupitres": []})
-            formations[pupitre.ensemble_id]["pupitres"].append(pupitre)
+    from web.manquants import oeuvres_manquantes
 
-    # (œuvre, formation ou None) à examiner, avec d'où vient la demande.
-    a_voir = {}
-    for ligne in (
-        Repertoire.objets_actifs.filter(ensemble_id__in=formations, statut__in=STATUTS_ACTIFS)
-        .select_related("oeuvre", "ensemble")
-        .order_by("oeuvre__titre_tri")
-    ):
-        if not ligne.oeuvre.supprime:
-            cle = (ligne.oeuvre_id, ligne.ensemble_id)
-            a_voir.setdefault(cle, {"oeuvre": ligne.oeuvre, "ensemble": ligne.ensemble, "setlists": [], "repertoire": True})
-    for setlist in setlists_a_venir():
-        if utilisateur not in comptes_concernes(setlist):
-            continue
-        ensemble = setlist.ensemble if setlist.ensemble_id and not setlist.ensemble.supprime else None
-        uuids = [e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"]
-        for oeuvre in Oeuvre.objets_actifs.filter(uuid__in=uuids):
-            cle = (oeuvre.pk, ensemble.pk if ensemble else None)
-            entree = a_voir.setdefault(cle, {"oeuvre": oeuvre, "ensemble": ensemble, "setlists": [], "repertoire": False})
-            entree["setlists"].append(f"{setlist.titre}" + (f" ({setlist.date:%d/%m/%Y})" if setlist.date else ""))
-
-    par_oeuvre = {}
-    for (oeuvre_id, ensemble_id), entree in a_voir.items():
-        if correspondance.ma_partie(utilisateur, entree["oeuvre"], entree["ensemble"]) is not None:
-            continue
-        ligne = par_oeuvre.setdefault(
-            oeuvre_id,
-            {
-                **resume_oeuvre(entree["oeuvre"]),
-                "formations": [],
-                "setlists": [],
-                "pupitres": [],
-                "parties_existantes": [p.libelle_affiche for p in parties_courantes(entree["oeuvre"])],
-            },
-        )
-        if entree["ensemble"] is not None:
-            if entree["repertoire"] or entree["ensemble"].nom not in ligne["formations"]:
-                ligne["formations"].append(entree["ensemble"].nom)
-            for pupitre in formations.get(ensemble_id, {}).get("pupitres", []):
-                if libelle_pupitre(pupitre) not in ligne["pupitres"]:
-                    ligne["pupitres"].append(libelle_pupitre(pupitre))
-        ligne["setlists"].extend(s for s in entree["setlists"] if s not in ligne["setlists"])
-    resultat = sorted(par_oeuvre.values(), key=lambda ligne: ligne["titre"].lower())
-    for ligne in resultat:
+    resultat = []
+    for ligne in oeuvres_manquantes(utilisateur, aujourd_hui=aujourdhui())["lignes"]:
+        oeuvre = ligne["oeuvre"]
+        manque = {
+            **resume_oeuvre(oeuvre),
+            "formations": [ensemble.nom for ensemble in ligne["ensembles"]],
+            "setlists": [s.titre + (f" ({s.date:%d/%m/%Y})" if s.date else "") for s in ligne["setlists"]],
+            "pupitres": [libelle_pupitre(p) for p in ligne["pupitres_concernes"]],
+            "parties_existantes": [p.libelle_affiche for p in parties_courantes(oeuvre)],
+        }
         for cle in ("formations", "setlists", "pupitres"):
-            if not ligne[cle]:
-                del ligne[cle]
+            if not manque[cle]:
+                del manque[cle]
+        resultat.append(manque)
     return resultat
 
 
