@@ -4,8 +4,11 @@ Recherche de la bibliothèque (web:bibliotheque, B5) : texte, filtres, tri.
 La recherche se fait sans tenir compte des accents ni des majuscules (contrats/normalisation.json) :
 chaque mot tapé doit se trouver dans le titre, le sous-titre, le compositeur, l'arrangeur, le parolier,
 le genre, la tonalité, l'éditeur, la référence ou les étiquettes. Une bibliothèque de quelques milliers
-d'œuvres se filtre en mémoire en quelques millisecondes.
+d'œuvres se filtre en mémoire ; seule la page affichée (48 œuvres) reçoit sa vignette et « ma partie »,
+sauf pour le filtre « Où j'ai une partie », qui la calcule pour toutes les œuvres filtrées, sans objet
+Django (web.correspondances). Moins d'une seconde pour 2000 œuvres de 25 parties.
 """
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
@@ -74,8 +77,77 @@ def texte_de(oeuvre):
     return normaliser(" ".join(m for m in morceaux if m))
 
 
+def _cle_de_tri(tri):
+    """Clé de tri des œuvres : aucun tri ne dépend de « ma partie », on trie donc avant de la calculer."""
+    if tri == "compositeur":
+        return lambda o: (normaliser(o.compositeur) or "~", o.titre_tri)
+    if tri == "recent":
+        return lambda o: -o.pk
+    if tri == "duree":
+        return lambda o: (o.duree_secondes is None, o.duree_secondes or 0, o.titre_tri)
+    return lambda o: (o.titre_tri, o.pk)
+
+
+class Resultats(Sequence):
+    """
+    Les œuvres trouvées, triées, comme une liste de Resultat (Paginator la découpe). Seule la tranche
+    lue (une page de 48) est préparée : « ma partie », vignette et favori. Avant (constat WL-03), tout
+    était préparé pour toute la bibliothèque à chaque page : 10 s pour 2000 œuvres.
+    """
+
+    def __init__(self, oeuvres, utilisateur, correspondances=None):
+        self._oeuvres = oeuvres
+        self._utilisateur = utilisateur
+        self._correspondances = correspondances  # déjà préparée pour toutes (« Où j'ai une partie »)
+        self._favoris = None
+
+    def __len__(self):
+        return len(self._oeuvres)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return self._preparer(self._oeuvres[index])
+        return self._preparer([self._oeuvres[index]])[0]
+
+    def __iter__(self):
+        return iter(self._preparer(self._oeuvres))
+
+    def _preparer(self, oeuvres):
+        if not oeuvres:
+            return []
+        correspondances = self._correspondances or Correspondances(oeuvres)
+        trouvees = correspondances.parties_de(self._utilisateur, oeuvres)
+        if self._favoris is None:
+            self._favoris = set(Favori.objets_actifs.filter(utilisateur=self._utilisateur).values_list("oeuvre_id", flat=True))
+        # Vignette : ma partie, sinon la première partie de l'œuvre (seulement pour les œuvres de la tranche).
+        sans_partie = [o.pk for o in oeuvres if trouvees[o.pk] in (None, TACET)]
+        premieres = {}
+        if sans_partie:
+            for partie in (
+                Partie.objets_actifs.filter(oeuvre_id__in=sans_partie, remplacee_par__isnull=True)
+                .select_related("fichier", "instrument")
+                .order_by("oeuvre_id", "ordre", "id")
+            ):
+                premieres.setdefault(partie.oeuvre_id, partie)
+        resultats = []
+        for oeuvre in oeuvres:
+            trouvee = trouvees[oeuvre.pk]
+            ma_partie = trouvee if trouvee not in (None, TACET) else None
+            resultats.append(
+                Resultat(
+                    oeuvre=oeuvre,
+                    vignette=ma_partie or premieres.get(oeuvre.pk),
+                    ma_partie=ma_partie,
+                    tacet=trouvee == TACET,
+                    nb_parties=oeuvre.nb,
+                    favori=oeuvre.pk in self._favoris,
+                )
+            )
+        return resultats
+
+
 def chercher(criteres, utilisateur):
-    """Renvoie la liste des Resultat (toutes les pages), triée."""
+    """Les Resultat de toutes les pages, triés (Resultats : seule la page lue est préparée)."""
     oeuvres = Oeuvre.objets_actifs.all()
     if criteres.formation:
         lignes = Repertoire.objets_actifs.filter(ensemble__uuid=criteres.formation)
@@ -95,43 +167,15 @@ def chercher(criteres, utilisateur):
     if criteres.texte:
         mots = normaliser(criteres.texte).split()
         oeuvres = [o for o in oeuvres if all(mot in texte_de(o) for mot in mots)]
+    oeuvres.sort(key=_cle_de_tri(criteres.tri))
 
-    correspondances = Correspondances(oeuvres)
-    favoris = set(Favori.objets_actifs.filter(utilisateur=utilisateur).values_list("oeuvre_id", flat=True))
-    premieres = {}
-    for partie in (
-        Partie.objets_actifs.filter(oeuvre_id__in=[o.pk for o in oeuvres], remplacee_par__isnull=True)
-        .select_related("fichier", "instrument")
-        .order_by("oeuvre_id", "ordre", "id")
-    ):
-        premieres.setdefault(partie.oeuvre_id, partie)
-
-    resultats = []
-    for oeuvre in oeuvres:
-        trouvee = correspondances.partie(utilisateur, oeuvre)
-        ma_partie = trouvee if trouvee not in (None, TACET) else None
-        if criteres.mes_parties and ma_partie is None:
-            continue
-        resultats.append(
-            Resultat(
-                oeuvre=oeuvre,
-                vignette=ma_partie or premieres.get(oeuvre.pk),
-                ma_partie=ma_partie,
-                tacet=trouvee == TACET,
-                nb_parties=oeuvre.nb,
-                favori=oeuvre.pk in favoris,
-            )
-        )
-
-    if criteres.tri == "compositeur":
-        resultats.sort(key=lambda r: (normaliser(r.oeuvre.compositeur) or "~", r.oeuvre.titre_tri))
-    elif criteres.tri == "recent":
-        resultats.sort(key=lambda r: -r.oeuvre.pk)
-    elif criteres.tri == "duree":
-        resultats.sort(key=lambda r: (r.oeuvre.duree_secondes is None, r.oeuvre.duree_secondes or 0, r.oeuvre.titre_tri))
-    else:
-        resultats.sort(key=lambda r: (r.oeuvre.titre_tri, r.oeuvre.pk))
-    return resultats
+    correspondances = None
+    if criteres.mes_parties:
+        # « Où j'ai une partie » a besoin de « ma partie » pour toutes les œuvres filtrées : calcul
+        # allégé (uuid seulement, sans objet Django) ; la page n'en construira que 48.
+        correspondances = Correspondances(oeuvres)
+        oeuvres = [o for o in oeuvres if correspondances.uuid_partie(utilisateur, o) not in (None, TACET)]
+    return Resultats(oeuvres, utilisateur, correspondances)
 
 
 def choix_des_filtres():

@@ -1583,7 +1583,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
   choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
   compositeur, derniers ajouts, durée ; 48 œuvres par page ; vignette de la première page de ma partie
-  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur).
+  (`/fichiers/<sha256>/pages/0.jpg?largeur=400`, servie par le module lecteur). Page suivante ou
+  précédente par htmx (`hx-get`, `hx-target="#resultats"`, `hx-push-url`). **Volume** : les œuvres sont
+  filtrées et triées d'abord (aucun tri ne dépend de « ma partie »), puis seule la page affichée reçoit
+  « ma partie », vignette et favori (`web/recherche.Resultats`, découpée par `Paginator`) ; le filtre
+  « où j'ai une partie » calcule « ma partie » pour toutes les œuvres filtrées par
+  `Correspondances.uuid_partie` (parties lues en tuples `values_list`, sans objet Django). Nombre de
+  requêtes SQL indépendant du nombre d'œuvres (test `web/tests/test_recherche_volume.py`) ; moins
+  d'une seconde pour 2000 œuvres de 25 parties.
 - **Aide** (`web:aide`, `web:aide_sujet`) : `web/aide.py` lit `aide/<sujet>.md` et n'en rend qu'un
   sous-ensemble sûr de Markdown (titres `#` à `###`, listes, `>` en encadré, gras, italique, code,
   liens vers un autre sujet `x.md`, une adresse du site `/…` ou `https://…`) ; tout le reste est

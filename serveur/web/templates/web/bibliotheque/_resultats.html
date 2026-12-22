@@ -16,10 +16,11 @@
     {% endfor %}
   </ul>
   {% if page.has_other_pages %}
+  {# Page suivante ou précédente : seuls les résultats sont rechargés (htmx), l'adresse suit ; sans JavaScript, un lien ordinaire. #}
   <nav class="pagination" aria-label="Pages de résultats">
-    {% if page.has_previous %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" rel="prev">{% icone "chevron_gauche" 18 %}<span>Précédente</span></a>{% endif %}
+    {% if page.has_previous %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" hx-get="{% url 'web:bibliotheque' %}?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.previous_page_number }}" hx-target="#resultats" hx-swap="outerHTML show:#resultats:top" hx-push-url="true" rel="prev">{% icone "chevron_gauche" 18 %}<span>Précédente</span></a>{% endif %}
     <span aria-current="page">Page {{ page.number }} sur {{ page.paginator.num_pages }}</span>
-    {% if page.has_next %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.next_page_number }}" rel="next"><span>Suivante</span>{% icone "chevron_droite" 18 %}</a>{% endif %}
+    {% if page.has_next %}<a href="?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.next_page_number }}" hx-get="{% url 'web:bibliotheque' %}?{{ parametres }}{% if parametres %}&amp;{% endif %}page={{ page.next_page_number }}" hx-target="#resultats" hx-swap="outerHTML show:#resultats:top" hx-push-url="true" rel="next"><span>Suivante</span>{% icone "chevron_droite" 18 %}</a>{% endif %}
   </nav>
   {% endif %}
   {% elif criteres.actifs %}
