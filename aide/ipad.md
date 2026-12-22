@@ -9,8 +9,9 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
-(clavier). Il affiche vos annotations et celles de l'autre compte, et permet d'annoter simplement au
-stylet ou à la souris.
+(clavier). Il affiche vos annotations et, plus pâles, celles de l'autre compte (case **Annotations de
+l'autre compte** du menu), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
+que les vôtres.
 
 Dans le menu :
 

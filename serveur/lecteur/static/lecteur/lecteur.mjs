@@ -16,7 +16,7 @@
 import * as G from "./geometrie.mjs";
 import * as N from "./navigation.mjs";
 import { THEMES, couleurFond, estInverse } from "./themes.mjs";
-import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
+import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, ordreDeDessin, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
 import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
 import { ErreurFichier, Rendu } from "./rendu.mjs";
 import * as S from "./selecteur.mjs";
@@ -868,10 +868,10 @@ function dessinerAnnotations() {
     contexte.beginPath();
     contexte.rect(x0, y0, x1 - x0, y1 - y0);
     contexte.clip();
-    for (const annotation of info.annotations.values()) {
-      if (annotation.page !== morceau.page) continue;
-      if (!prefs.autres && annotation.utilisateur !== moi) continue;
-      dessinerAnnotation(contexte, annotation, morceau, rotation, taille, symbole);
+    const dePage = Array.from(info.annotations.values()).filter((annotation) => annotation.page === morceau.page);
+    // L'autre compte dessous et pâle, puis les miennes ; surligneurs sous le reste (§5.5, WL-04).
+    for (const { annotation, attenuation } of ordreDeDessin(dePage, moi, prefs.autres)) {
+      dessinerAnnotation(contexte, annotation, morceau, rotation, taille, symbole, attenuation);
     }
     contexte.restore();
   }
@@ -1300,8 +1300,17 @@ function gommer(point) {
   const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
   const taille = info.tailles[morceau.page];
   for (const annotation of Array.from(info.annotations.values())) {
-    if (annotation.page !== morceau.page || annotation.utilisateur !== moi) continue; // seulement les miennes
-    if (!touche(annotation, point, morceau, rotation, taille, 12)) continue;
+    if (annotation.page !== morceau.page || !touche(annotation, point, morceau, rotation, taille, 12)) continue;
+    if (annotation.utilisateur !== moi) {
+      // Seulement les miennes (§8.4). Celle de l'autre compte, visible, reste : on dit pourquoi,
+      // une fois par geste, sans fenêtre (WL-04).
+      if (prefs.autres && gommeActive && !gommeActive.annonce) {
+        gommeActive.annonce = true;
+        const nom = config.comptes[annotation.utilisateur]?.nom || "l'autre compte";
+        annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez gommer que les vôtres.`);
+      }
+      continue;
+    }
     info.annotations.delete(annotation.uuid);
     dessinerAnnotations();
     ajouterChangement(

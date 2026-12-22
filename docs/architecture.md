@@ -781,7 +781,9 @@ pour un texte ou un symbole, seul le point d'ancrage suit la page, le dessin res
 Texte : corps de police = hauteur de ligne / 1,362 (ascendante + descendante de Noto Sans), ligne de
 base de la ligne n à (n × hauteur + 1,069 × corps) sous (x, y), lignes séparées par `\n`. Lien : cadre
 pointillé et libellé. Ordre : les annotations de l'autre compte d'abord (lecture seule, opacité × 0,45),
-puis les miennes ; dans chaque couche, les surligneurs sous le reste. Sur liseuse (§12.9), une couleur
+puis les miennes ; dans chaque couche, les surligneurs sous le reste (web : `ordreDeDessin` et le
+paramètre `attenuation` de `dessinerAnnotation`, qui multiplie toutes les opacités, comme
+`ATTENUATION_AUTRE_COMPTE` sur la tablette). Sur liseuse (§12.9), une couleur
 venue d'ailleurs est affichée en noir, ou en gris #555555 si elle est grise ou claire (luminance ≥ 0,5) ;
 un surligneur en gris ; l'annotation garde sa couleur. *Écart connu* : l'export PDF
 (`web/pdf/dessin.py`) prend corps = interligne / 1,2, ligne de base à 0,8 interligne et fait tourner le
@@ -1685,7 +1687,9 @@ Précisions (module lecteur) :
 - **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
   point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
   (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
-  gomme (ses propres annotations seulement), texte ; au stylet (Pointer Events, Apple Pencil,
+  gomme (ses propres annotations seulement : sur une annotation de l'autre compte, une annonce
+  brève, sans fenêtre, une fois par geste : « Cette annotation est celle de <nom> : vous ne pouvez
+  gommer que les vôtres. »), texte ; au stylet (Pointer Events, Apple Pencil,
   pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »).
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée

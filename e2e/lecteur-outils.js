@@ -78,8 +78,49 @@ async function pixelsDeCouleur(page, selecteur, couleur, tolerance = 40) {
   );
 }
 
+/**
+ * Pixels d'une couleur sur un canevas, quelle que soit leur opacité, et l'opacité maximale (0-255)
+ * parmi eux : les annotations de l'autre compte sont pâles (× 0,45, §5.5), donc alpha ≈ 115.
+ */
+async function opaciteDeCouleur(page, selecteur, couleur, tolerance = 40, zone = null) {
+  // zone : [x0, y0, x1, y1] à l'écran (pixels CSS), par exemple la boîte d'une annotation ; sinon tout
+  // le canevas (d'autres tests du même serveur peuvent avoir ajouté des annotations de mêmes couleurs).
+  return page.evaluate(
+    ([sel, [r, g, b], tol, z]) => {
+      const canevas = document.querySelector(sel);
+      const cadre = canevas.getBoundingClientRect();
+      const ratio = canevas.width / cadre.width;
+      const [x0, y0, x1, y1] = z
+        ? [
+            Math.max(0, Math.floor((z[0] - cadre.left) * ratio)),
+            Math.max(0, Math.floor((z[1] - cadre.top) * ratio)),
+            Math.min(canevas.width, Math.ceil((z[2] - cadre.left) * ratio)),
+            Math.min(canevas.height, Math.ceil((z[3] - cadre.top) * ratio)),
+          ]
+        : [0, 0, canevas.width, canevas.height];
+      const donnees = canevas.getContext("2d").getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data;
+      let pixels = 0;
+      let alphaMax = 0;
+      for (let i = 0; i < donnees.length; i += 4) {
+        if (donnees[i + 3] < 24) continue; // bords lissés presque transparents : couleur imprécise
+        if (Math.abs(donnees[i] - r) + Math.abs(donnees[i + 1] - g) + Math.abs(donnees[i + 2] - b) >= tol) continue;
+        pixels += 1;
+        alphaMax = Math.max(alphaMax, donnees[i + 3]);
+      }
+      return { pixels, alphaMax };
+    },
+    [selecteur, couleur, tolerance, zone],
+  );
+}
+
 /** Centre à l'écran d'une annotation affichée (calculé par annotations.mjs dans la page). */
 async function centreAnnotation(page, uuid) {
+  const boite = await boiteAnnotation(page, uuid);
+  return boite && [(boite[0] + boite[2]) / 2, (boite[1] + boite[3]) / 2];
+}
+
+/** Boîte à l'écran [x0, y0, x1, y1] d'une annotation affichée (annotations.mjs dans la page). */
+async function boiteAnnotation(page, uuid) {
   // Les annotations sont lues après le premier affichage de la page : on attend qu'elles soient là
   // (sans quoi, sur une machine chargée, la page est rendue mais l'annotation pas encore connue).
   await page
@@ -96,8 +137,7 @@ async function centreAnnotation(page, uuid) {
       const annotation = info.annotations.get(identifiant);
       if (!annotation || annotation.page !== morceau.page) continue;
       const rotation = (info.pages[morceau.page] || {}).rotation || 0;
-      const [x0, y0, x1, y1] = boiteEcran(annotation, morceau, rotation, info.tailles[morceau.page]);
-      return [(x0 + x1) / 2, (y0 + y1) / 2];
+      return boiteEcran(annotation, morceau, rotation, info.tailles[morceau.page]);
     }
     return null;
   }, uuid);
@@ -118,6 +158,7 @@ module.exports = {
   RACINE,
   annotationsServeur,
   attendreRendu,
+  boiteAnnotation,
   capture,
   centreAnnotation,
   choisirDansMenu,
@@ -126,6 +167,7 @@ module.exports = {
   etat,
   ouvrirPartie,
   ouvrirSetlist,
+  opaciteDeCouleur,
   pixelsDeCouleur,
   rendu,
   touche,

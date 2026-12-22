@@ -15,7 +15,10 @@
  *   (repère de lecture). Texte : (x, y) = coin haut gauche, « taille » = hauteur de ligne (police
  *   Noto Sans : corps = hauteur / 1,362, ligne de base à 1,069 corps sous le haut) ; symbole :
  *   (x, y) = centre, « taille » = hauteur de la boîte 100 × 100 du dessin ;
- * - lien : rectangle (x, y, largeur, hauteur) en fractions de la page, tourné avec elle.
+ * - lien : rectangle (x, y, largeur, hauteur) en fractions de la page, tourné avec elle ;
+ * - couches (ordreDeDessin) : l'autre compte d'abord, son opacité multipliée par 0,45, puis les
+ *   miennes ; dans chaque couche, les surligneurs sous le reste. Comme CalqueAnnotations.kt et
+ *   Peintre.kt sur la tablette (ATTENUATION_AUTRE_COMPTE).
  */
 import { largeurTrait, rectangleLien, repereVersEcran, tailleAnnotation } from "./geometrie.mjs";
 
@@ -23,6 +26,8 @@ export const POLICE_TEXTE = "Partitions Noto Sans";
 export const ASCENDANTE = 1.069; // métriques de contrats/polices/NotoSans-Regular.ttf (hhea, pour 1 em)
 export const HAUTEUR_LIGNE = 1.362; // ascendante + descendante (0,293)
 export const OPACITE_SURLIGNEUR = 0.35;
+/** Les annotations de l'autre compte sont plus pâles (lecture seule, A3) : même valeur que la tablette. */
+export const ATTENUATION_AUTRE_COMPTE = 0.45;
 
 function couleurValide(couleur, defaut = "#000000") {
   return typeof couleur === "string" && /^#[0-9a-fA-F]{6}$/.test(couleur) ? couleur : defaut;
@@ -148,6 +153,23 @@ export function arrondirPoints(points) {
 // Dessin
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * L'ordre de dessin d'une page (§5.5) : [{annotation, attenuation}], l'autre compte d'abord
+ * (attenuation 0,45, seulement si autresVisibles), puis les miennes (1) ; dans chaque couche, les
+ * surligneurs d'abord. Tri stable : à égalité, l'ordre reçu est gardé.
+ */
+export function ordreDeDessin(annotations, moi, autresVisibles) {
+  const liste = [];
+  for (const annotation of annotations) {
+    const mienne = annotation.utilisateur === moi;
+    if (!mienne && !autresVisibles) continue;
+    liste.push({ annotation, attenuation: mienne ? 1 : ATTENUATION_AUTRE_COMPTE, rang: liste.length });
+  }
+  const couche = (e) => (e.attenuation === 1 ? 2 : 0) + (e.annotation.type === "surligneur" ? 0 : 1);
+  liste.sort((a, b) => couche(a) - couche(b) || a.rang - b.rang);
+  return liste.map(({ annotation, attenuation }) => ({ annotation, attenuation }));
+}
+
 function dessinerTrait(ctx, d, morceau, rotation, taille, surligneur) {
   const points = pointsDe(d);
   if (!points.length) return;
@@ -159,7 +181,7 @@ function dessinerTrait(ctx, d, morceau, rotation, taille, surligneur) {
   ctx.fillStyle = couleurValide(d.couleur);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.globalAlpha = opacite;
+  ctx.globalAlpha *= opacite; // l'atténuation de l'autre compte est déjà dans globalAlpha
   const pressions = points.map((p) => (p.length > 2 && Number.isFinite(p[2]) ? p[2] : 1));
   const constante = pressions.every((p) => Math.abs(p - pressions[0]) < 1e-3);
   if (ecran.length === 1) {
@@ -167,7 +189,7 @@ function dessinerTrait(ctx, d, morceau, rotation, taille, surligneur) {
     ctx.beginPath();
     ctx.arc(ecran[0][0], ecran[0][1], rayon, 0, Math.PI * 2);
     ctx.fill();
-  } else if (constante || opacite < 1) {
+  } else if (constante || ctx.globalAlpha < 1) {
     // Une seule ligne (aucun recouvrement qui foncerait un surligneur aux jointures).
     const moyenne = pressions.reduce((s, p) => s + p, 0) / pressions.length;
     ctx.lineWidth = largeurTrait(epaisseur, moyenne, taille[0], morceau.echelle);
@@ -242,9 +264,20 @@ function dessinerLien(ctx, annotation, morceau, rotation, taille) {
 /**
  * Dessine une annotation ({type, donnees}) sur le canevas, dans le morceau d'écran de sa page.
  * symboles : fonction nom -> liste de Path2D (ou null si inconnu).
+ * attenuation : multiplie toutes les opacités (ATTENUATION_AUTRE_COMPTE pour l'autre compte).
  */
-export function dessinerAnnotation(ctx, annotation, morceau, rotation, taille, symboles = null) {
+export function dessinerAnnotation(ctx, annotation, morceau, rotation, taille, symboles = null, attenuation = 1) {
   const d = annotation.donnees || {};
+  ctx.save();
+  ctx.globalAlpha = attenuation;
+  try {
+    dessinerSelonType(ctx, annotation, d, morceau, rotation, taille, symboles);
+  } finally {
+    ctx.restore();
+  }
+}
+
+function dessinerSelonType(ctx, annotation, d, morceau, rotation, taille, symboles) {
   switch (annotation.type) {
     case "trait":
       dessinerTrait(ctx, d, morceau, rotation, taille, false);

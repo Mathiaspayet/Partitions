@@ -7,6 +7,7 @@ const {
   RACINE,
   annotationsServeur,
   attendreRendu,
+  boiteAnnotation,
   capture,
   centreAnnotation,
   choisirDansMenu,
@@ -15,6 +16,7 @@ const {
   etat,
   ouvrirPartie,
   ouvrirSetlist,
+  opaciteDeCouleur,
   pixelsDeCouleur,
   rendu,
   touche,
@@ -45,7 +47,8 @@ test.describe("lecture d'une partie", () => {
     const e = await etat(page);
     expect(e.position).toBe("0");
     expect(e.pages).toBe("0");
-    // La page est rendue (encre noire) et le trait bleu de Sacha est dessiné par-dessus.
+    // La page est rendue (encre noire) et le trait bleu de Sacha est dessiné par-dessus, pâle (§5.5 :
+    // opacité × 0,45 pour l'autre compte, comme sur la tablette ; constat WL-04).
     const encre = await page.evaluate(() => {
       const canevas = document.querySelector(".page-rendue");
       const d = canevas.getContext("2d").getImageData(0, 0, canevas.width, canevas.height).data;
@@ -54,8 +57,14 @@ test.describe("lecture d'une partie", () => {
       return { n, largeur: canevas.width, hauteur: canevas.height };
     });
     expect(encre.n).toBeGreaterThan(5000);
-    expect(await pixelsDeCouleur(page, "#calque-annotations", [0x15, 0x65, 0xc0])).toBeGreaterThan(200);
-    expect(await pixelsDeCouleur(page, "#calque-annotations", [0xc6, 0x28, 0x28], 60)).toBeGreaterThan(20); // « rit. »
+    const autre = donnees.annotations_autre;
+    const traitSacha = await opaciteDeCouleur(page, "#calque-annotations", [0x15, 0x65, 0xc0], 40, await boiteAnnotation(page, autre.trait));
+    expect(traitSacha.pixels).toBeGreaterThan(200);
+    expect(traitSacha.alphaMax).toBeLessThanOrEqual(120);
+    expect(traitSacha.alphaMax).toBeGreaterThan(90);
+    const texteSacha = await opaciteDeCouleur(page, "#calque-annotations", [0xc6, 0x28, 0x28], 60, await boiteAnnotation(page, autre.texte)); // « rit. »
+    expect(texteSacha.pixels).toBeGreaterThan(20);
+    expect(texteSacha.alphaMax).toBeLessThanOrEqual(120);
     // Règle 4 (§5.3) : la boîte rognée est centrée horizontalement et alignée en haut.
     const cadre = await page.locator(".cadre-page").first().boundingBox();
     expect(cadre.y).toBeLessThan(1);
@@ -437,12 +446,13 @@ test.describe("annotations", () => {
     const cree = (await (await reponse).json()).resultats[0].objet.uuid;
 
     await page.click('[data-outil="gomme"]');
-    // Gommer sur le trait de Sacha : rien ne part.
+    // Gommer sur le trait de Sacha : rien ne part, et le lecteur dit pourquoi (sans fenêtre).
     const trait = await centreAnnotation(page, donnees.annotations_autre.trait);
     await page.mouse.move(trait[0] - 60, trait[1]);
     await page.mouse.down();
     await page.mouse.move(trait[0] + 60, trait[1] + 20, { steps: 8 });
     await page.mouse.up();
+    await expect(page.locator("#annonce")).toHaveText("Cette annotation est celle de Sacha : vous ne pouvez gommer que les vôtres.");
     // Gommer sur mon trait.
     reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
     await page.mouse.move(550, 670);

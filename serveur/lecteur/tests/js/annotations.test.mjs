@@ -77,3 +77,96 @@ describe("annotations", () => {
     assert.equal(annotations.OPACITE_SURLIGNEUR, 0.35);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Couches et atténuation de l'autre compte (§5.5, constat WL-04) : comme Peintre.kt sur la tablette.
+// ---------------------------------------------------------------------------------------------
+
+/** Un faux contexte 2D qui note la valeur de globalAlpha à chaque dessin (trait, remplissage, texte). */
+function fauxContexte() {
+  const pile = [];
+  const etat = { globalAlpha: 1 };
+  const alphas = [];
+  const noter = () => alphas.push(Math.round(etat.globalAlpha * 1e6) / 1e6);
+  return {
+    alphas,
+    get globalAlpha() {
+      return etat.globalAlpha;
+    },
+    set globalAlpha(valeur) {
+      etat.globalAlpha = valeur;
+    },
+    save: () => pile.push({ ...etat }),
+    restore: () => Object.assign(etat, pile.pop()),
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    translate() {},
+    scale() {},
+    setLineDash() {},
+    stroke: noter,
+    fill: noter,
+    fillText: noter,
+    fillRect: noter,
+    strokeRect: noter,
+  };
+}
+
+describe("couches et atténuation de l'autre compte", () => {
+  const moi = "moi";
+  const a = (uuid, utilisateur, type) => ({ uuid, utilisateur, type, donnees: {} });
+
+  test("ordre : l'autre compte d'abord, puis les miennes ; les surligneurs dessous dans chaque couche", () => {
+    const liste = [
+      a("m-trait", moi, "trait"),
+      a("a-trait", "autre", "trait"),
+      a("m-surl", moi, "surligneur"),
+      a("a-texte", "autre", "texte"),
+      a("a-surl", "autre", "surligneur"),
+      a("m-texte", moi, "texte"),
+    ];
+    const ordre = annotations.ordreDeDessin(liste, moi, true);
+    assert.deepEqual(
+      ordre.map((e) => [e.annotation.uuid, e.attenuation]),
+      [
+        ["a-surl", annotations.ATTENUATION_AUTRE_COMPTE],
+        ["a-trait", annotations.ATTENUATION_AUTRE_COMPTE],
+        ["a-texte", annotations.ATTENUATION_AUTRE_COMPTE],
+        ["m-surl", 1],
+        ["m-trait", 1],
+        ["m-texte", 1],
+      ],
+    );
+    assert.equal(annotations.ATTENUATION_AUTRE_COMPTE, 0.45);
+    // Case « Annotations de l'autre » décochée : les miennes seules ; une Map est acceptée aussi.
+    const miennes = annotations.ordreDeDessin(new Map(liste.map((x) => [x.uuid, x])).values(), moi, false);
+    assert.deepEqual(miennes.map((e) => e.annotation.uuid), ["m-surl", "m-trait", "m-texte"]);
+  });
+
+  test("l'atténuation multiplie l'opacité de chaque type", () => {
+    const essais = [
+      [{ type: "trait", donnees: { points: [[0.1, 0.1, 1], [0.5, 0.1, 1]], couleur: "#1565C0" } }, 0.45],
+      [{ type: "surligneur", donnees: { points: [[0.1, 0.1, 1], [0.5, 0.1, 1]] } }, 0.1575],
+      [{ type: "trait", donnees: { points: [[0.1, 0.1, 0.2], [0.3, 0.1, 0.9], [0.5, 0.1, 0.4]] } }, 0.45],
+      [{ type: "texte", donnees: { x: 0.1, y: 0.1, texte: "rit." } }, 0.45],
+      [{ type: "symbole", donnees: { x: 0.5, y: 0.5, symbole: "f" } }, 0.45],
+    ];
+    const symboles = () => [{}];
+    for (const [annotation, attendu] of essais) {
+      const ctx = fauxContexte();
+      annotations.dessinerAnnotation(ctx, annotation, MORCEAU, 0, TAILLE, symboles, 0.45);
+      assert.ok(ctx.alphas.length > 0, annotation.type);
+      for (const alpha of ctx.alphas) assert.equal(alpha, attendu, `${annotation.type} : alpha ${alpha}`);
+      // Sans atténuation (mes annotations) : opacité propre.
+      const plein = fauxContexte();
+      annotations.dessinerAnnotation(plein, annotation, MORCEAU, 0, TAILLE, symboles);
+      for (const alpha of plein.alphas) assert.equal(alpha, Math.round((attendu / 0.45) * 1e6) / 1e6, annotation.type);
+    }
+    // Lien : son cadre et son fond pâlissent aussi.
+    const ctx = fauxContexte();
+    annotations.dessinerAnnotation(ctx, { type: "lien", donnees: { x: 0.1, y: 0.1, largeur: 0.2, hauteur: 0.1 } }, MORCEAU, 0, TAILLE, null, 0.45);
+    assert.ok(ctx.alphas.length >= 2);
+    for (const alpha of ctx.alphas) assert.equal(alpha, 0.45);
+  });
+});
