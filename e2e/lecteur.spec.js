@@ -18,6 +18,7 @@ const {
   ouvrirSetlist,
   opaciteDeCouleur,
   pixelsDeCouleur,
+  rechargerPartie,
   rendu,
   touche,
 } = require("./lecteur-outils");
@@ -251,8 +252,7 @@ test.describe("lecture d'une partie", () => {
     const corps = await (await reponse).json();
     expect(corps.resultats[0].statut).toBe("applique");
     expect(corps.resultats[0].objet.donnees.pages[0].rotation).toBe(90);
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     expect(await page.evaluate(() => window.lecteurPartitions.config.partie.pages[0].rotation)).toBe(90);
   });
 });
@@ -296,8 +296,7 @@ test.describe("annotations", () => {
       expect(y).toBeLessThan(0.8);
       expect(p).toBe(1);
     }
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2e, 0x7d, 0x32])).toBeGreaterThan(100);
   });
 
@@ -503,8 +502,7 @@ test.describe("annotations", () => {
     await expect(page.locator("#etat-envoi")).toContainText("Hors ligne : les pages déjà affichées restent lisibles, les autres reviendront avec le réseau.");
     await expect(page.locator("#bouton-annoter")).toBeDisabled();
     // Rechargée sans réseau vers le serveur : la modification est toujours là (IndexedDB).
-    await page.reload();
-    await attendreRendu(page, 0);
+    await rechargerPartie(page);
     expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(1);
     await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
     const uuid = await page.evaluate(async () => (await window.lecteurPartitions.file.lister(window.lecteurPartitions.config.moi.uuid))[0].changement.uuid);

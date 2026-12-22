@@ -25,12 +25,24 @@ async function attendreRendu(page, apres = 0) {
   );
 }
 
+/**
+ * Une partie rouvre à la position de lecture retenue : un essai précédent qui est resté plus de 4 s sur
+ * une autre page (machine chargée) ne doit pas décaler celui-ci. Retour à la première page.
+ */
+async function premierePage(page) {
+  await attendreRendu(page, 0);
+  if ((await etat(page)).position !== "0") await touche(page, "Home");
+}
+
 async function ouvrirPartie(page, uuid = donnees.partie_essai) {
   await page.goto(`/lecteur/parties/${uuid}/`);
-  await attendreRendu(page, 0);
-  // La partie rouvre à la position de lecture retenue : un essai précédent qui a tourné des pages
-  // pendant plus de 4 s ne doit pas décaler celui-ci.
-  if ((await etat(page)).position !== "0") await touche(page, "Home");
+  await premierePage(page);
+}
+
+/** Recharge la partie ouverte, puis revient à sa première page. */
+async function rechargerPartie(page) {
+  await page.reload();
+  await premierePage(page);
 }
 
 async function ouvrirSetlist(page, uuid = donnees.setlist) {
@@ -176,6 +188,7 @@ module.exports = {
   ouvrirSetlist,
   opaciteDeCouleur,
   pixelsDeCouleur,
+  rechargerPartie,
   rendu,
   touche,
 };
