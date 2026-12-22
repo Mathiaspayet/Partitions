@@ -8,7 +8,10 @@
  * IndexedDB (même après un rechargement de la page) et le bandeau en affiche le nombre.
  *
  * Fonctions pures (testées par node) : nouvelUuid, enregistrementPour, changementAEnvoyer, lots,
- * issue. Le stockage (classe FileEnvoi) n'est utilisé que dans le navigateur.
+ * issue, envoyerLot (avec une file et une requête simulées). Le stockage (classe FileEnvoi) n'est
+ * utilisé que dans le navigateur. La même file est vidée par le lecteur (lecteur.mjs) et, depuis
+ * les autres pages du site, par envoi_differe.mjs : une modification faite pendant une panne du
+ * serveur part dès qu'une page de Partitions est ouverte, même sans rouvrir le lecteur.
  */
 
 export const NOM_BASE = "partitions-lecteur";
@@ -104,6 +107,55 @@ export function issue(resultat) {
   return "reessayer";
 }
 
+/**
+ * Envoie un lot de changements (POST /lecteur/api/synchro) et range la file selon les résultats :
+ * un changement acquitté (« applique », « conflit ») ou refusé pour de bon quitte la file ; les autres
+ * y restent, rien n'est perdu.
+ *
+ * requete(corps) → Promise<{reseau: true} | {statut, corps, entetes}> ; file : {retirer(ids)}.
+ * Renvoie un bilan {suite, statut, attente, message, resultats} :
+ * - suite "continuer" : lot traité, on peut envoyer le suivant ;
+ * - suite "reessayer" : on réessaiera (après « attente » ms si le serveur l'a demandé, sinon au
+ *   rythme de l'appelant) ; « message » : phrase à montrer pour un refus 4xx du lot entier ;
+ * - suite "session" : 401 ou 403, il faut se reconnecter (ou recharger la page) ;
+ * resultats : les résultats du serveur, pour que l'appelant applique les objets et prévienne.
+ * Un lot trop gros (413) est coupé en deux.
+ */
+export async function envoyerLot(paquet, { requete, file }) {
+  const reponse = await requete({ horloge_envoi: new Date().toISOString(), changements: paquet });
+  if (reponse.reseau) return { suite: "reessayer", statut: 0, attente: null, message: null, resultats: [] };
+  if (reponse.statut === 413 && paquet.length > 1) {
+    const moitie = Math.ceil(paquet.length / 2);
+    const premier = await envoyerLot(paquet.slice(0, moitie), { requete, file });
+    if (premier.suite !== "continuer") return premier;
+    const second = await envoyerLot(paquet.slice(moitie), { requete, file });
+    return { ...second, resultats: [...premier.resultats, ...second.resultats] };
+  }
+  if (reponse.statut === 401 || reponse.statut === 403) {
+    return { suite: "session", statut: reponse.statut, attente: null, message: null, resultats: [] };
+  }
+  if (reponse.statut !== 200 || !reponse.corps || !Array.isArray(reponse.corps.resultats)) {
+    const attente = Number(reponse.entetes?.get?.("Retry-After")) * 1000;
+    const refusDuLot = reponse.statut >= 400 && reponse.statut < 500;
+    return {
+      suite: "reessayer",
+      statut: reponse.statut,
+      attente: Number.isFinite(attente) && attente > 0 ? attente : null,
+      message: refusDuLot ? reponse.corps?.message || "Une modification n'a pas pu être envoyée." : null,
+      resultats: [],
+    };
+  }
+  const resultats = reponse.corps.resultats;
+  const aRetirer = [];
+  let reessayer = false;
+  for (const resultat of resultats) {
+    if (issue(resultat) === "reessayer") reessayer = true;
+    else if (resultat.id_changement) aRetirer.push(resultat.id_changement);
+  }
+  await file.retirer(aRetirer);
+  return { suite: reessayer ? "reessayer" : "continuer", statut: 200, attente: reessayer ? 30000 : null, message: null, resultats };
+}
+
 // ---------------------------------------------------------------------------------------------
 // Stockage (IndexedDB, avec un repli en mémoire si IndexedDB est refusé)
 // ---------------------------------------------------------------------------------------------
@@ -119,6 +171,20 @@ export class FileEnvoi {
   constructor() {
     this.base = null;
     this.memoire = null; // repli : Map id -> enregistrement (perdu au rechargement)
+  }
+
+  /**
+   * La base existe-t-elle déjà dans ce navigateur ? (Les pages du site ne la créent pas : seul le
+   * lecteur y range des modifications.) Sans indexedDB.databases() (vieux navigateurs) : peut-être.
+   */
+  static async existe() {
+    if (!globalThis.indexedDB) return false;
+    if (typeof indexedDB.databases !== "function") return true;
+    try {
+      return (await indexedDB.databases()).some((base) => base.name === NOM_BASE);
+    } catch (_erreur) {
+      return true;
+    }
   }
 
   async ouvrir() {

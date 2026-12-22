@@ -193,7 +193,7 @@ body[data-theme="noir"] .repere {
 .ensuite {
   position: fixed;
   left: 50%;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px));
   transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
@@ -234,7 +234,7 @@ body[data-theme="noir"] .repere {
 .bouton-retour {
   position: fixed;
   left: max(10px, env(safe-area-inset-left));
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px));
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -338,6 +338,7 @@ body[data-theme="noir"] .bouton-menu {
 /* Menu */
 .barre {
   position: fixed;
+  z-index: 5; /* au-dessus de la palette des outils quand on ouvre le menu en annotant */
   left: 0;
   right: 0;
   top: 0;
@@ -435,9 +436,13 @@ body[data-theme="noir"] .bouton-menu {
 /* Palette des outils d'annotation */
 .palette {
   position: fixed;
-  left: 50%;
+  /* Centrée sur toute la largeur (avec left: 50 %, elle n'avait que la moitié de l'écran et passait
+     sur trois ou quatre lignes, cachant d'autant la partition). */
+  left: 0;
+  right: 0;
+  width: fit-content;
+  margin: 0 auto;
   top: max(6px, env(safe-area-inset-top));
-  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -450,6 +455,23 @@ body[data-theme="noir"] .bouton-menu {
   color: var(--encre);
   background: rgba(255, 253, 248, 0.97);
   box-shadow: var(--ombre);
+}
+
+/* En portrait, la palette se met en bas : le haut de la page (titre, premières portées) reste libre.
+   Le bouton « Déplacer la palette » la met en haut ou en bas, et ce choix est retenu (§8.4). */
+.palette[data-position="bas"] {
+  top: auto;
+  bottom: max(6px, env(safe-area-inset-bottom));
+}
+
+.outil.icone-seule {
+  padding: 0;
+  width: var(--cible);
+  justify-content: center;
+}
+
+.palette[data-position="bas"] #bouton-palette svg {
+  transform: rotate(180deg);
 }
 
 .outil[aria-pressed="true"] {
@@ -513,7 +535,7 @@ body[data-theme="noir"] .bouton-menu {
 .etat-envoi {
   position: fixed;
   right: max(10px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--hauteur-palette-bas, 0px));
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -614,6 +636,20 @@ body[data-theme="noir"] .bouton-menu {
 .sommaire-liste button:hover,
 .sommaire-liste button[aria-current="true"] {
   background: #e3e9f1;
+}
+
+.confirmation-texte {
+  margin: 0;
+  padding: 4px 18px 8px;
+  line-height: 1.45;
+}
+
+.confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 14px 14px;
 }
 
 .sans-javascript {

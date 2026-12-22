@@ -466,6 +466,33 @@ kbd {
   display: none;
 }
 
+/* iPad en paysage, petit portable (961 à 1180 px) : tout le menu reste visible, en plus serré. */
+@media (max-width: 1180px) {
+  .entete-site .conteneur {
+    gap: 0.6rem;
+  }
+
+  .compte-resume .nom {
+    display: none;
+  }
+
+  .navigation-principale .navigation a {
+    gap: 0.35rem;
+    padding: 0 0.5rem;
+  }
+
+  .navigation-principale .navigation a[aria-current="page"]::after {
+    left: 0.5rem;
+    right: 0.5rem;
+  }
+}
+
+@media (max-width: 1080px) {
+  .navigation-principale .navigation .icone {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .entete-site .navigation-principale {
     display: none;
@@ -1094,6 +1121,7 @@ a.chiffre:hover {
 }
 
 .tableau-defilant {
+  position: relative; /* les textes cachés (lecteurs d'écran) des cellules restent dans le cadre qui défile */
   overflow-x: auto;
   background: var(--surface);
   border: 1px solid var(--ligne);

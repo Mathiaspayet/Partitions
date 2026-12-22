@@ -27,9 +27,9 @@
       <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="oeuvre">
         <label class="filtre large"><span>Une œuvre</span>
-          <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Tapez un titre…" autocomplete="off" data-choix-oeuvre>
+          <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Tapez un titre…" autocomplete="off" required data-choix-oeuvre>
           <input type="hidden" name="oeuvre" data-uuid-oeuvre>
-          <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.titre }}{% if oeuvre.compositeur %} ({{ oeuvre.compositeur }}){% endif %}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
+          <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.libelle }}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
         </label>
         <button type="submit" class="bouton">{% icone "plus" %}Ajouter l'œuvre</button>
       </form>

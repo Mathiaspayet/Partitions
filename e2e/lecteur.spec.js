@@ -252,6 +252,108 @@ test.describe("annotations", () => {
     expect(textes).toContain("cresc.");
   });
 
+  test("texte : Échap annule la saisie ; toucher ailleurs garde le premier texte et en ouvre un second", async ({ page }) => {
+    const erreurs = [];
+    page.on("pageerror", (erreur) => erreurs.push(erreur.message));
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-annoter");
+    await page.click('[data-outil="texte"]');
+    await page.mouse.click(500, 420);
+    const zone = page.locator(".saisie-texte");
+    await expect(zone).toBeFocused();
+    await zone.fill("texte-A");
+    // Toucher ailleurs : « texte-A » est enregistré et une nouvelle zone s'ouvre à l'endroit touché.
+    const reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
+    await page.mouse.click(700, 600);
+    expect((await (await reponse).json()).resultats[0].objet.donnees.donnees.texte).toBe("texte-A");
+    await expect(zone).toHaveCount(1);
+    await expect(zone).toBeFocused();
+    const boite = await zone.boundingBox();
+    expect(Math.abs(boite.x - 700)).toBeLessThan(3);
+    // Échap : la saisie est abandonnée, rien n'est envoyé.
+    await zone.fill("texte-B");
+    await zone.press("Escape");
+    await expect(zone).toHaveCount(0);
+    await page.waitForTimeout(800);
+    expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+    const textes = (await annotationsServeur(page)).filter((a) => a.donnees.type === "texte").map((a) => a.donnees.donnees.texte);
+    expect(textes).toContain("texte-A");
+    expect(textes).not.toContain("texte-B");
+    // Échap n'a pas fermé l'outil (la touche est restée dans la zone de saisie).
+    await expect(page.locator("#palette")).toBeVisible();
+    expect(erreurs).toEqual([]);
+  });
+
+  test("Fermer avec une modification pas encore envoyée : on prévient, puis elle part depuis les autres pages", async ({ page }, testInfo) => {
+    // Le proxy de DSM répond 502 pendant la mise à jour du conteneur.
+    await page.route("**/lecteur/api/synchro", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502 Bad Gateway</html>" }));
+    await ouvrirPartie(page);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-annoter");
+    await dessinerTrait(page, [450, 380], [650, 380]);
+    await expect(page.locator("#etat-envoi")).toContainText("1 modification pas encore enregistrée");
+    const uuid = await page.evaluate(async () => (await window.lecteurPartitions.file.lister(window.lecteurPartitions.config.moi.uuid))[0].changement.uuid);
+    const adresse = page.url();
+
+    await page.click("#bouton-menu");
+    await page.click("#lien-fermer");
+    const dialogue = page.locator("#confirmation-fermer");
+    await expect(dialogue).toBeVisible();
+    await expect(dialogue).toContainText("1 modification n'est pas encore enregistrée sur le serveur");
+    await capture(page, testInfo, "fermer-avec-modification");
+    await page.click("#confirmation-fermer [value=rester]");
+    await expect(dialogue).toBeHidden();
+    expect(page.url()).toBe(adresse);
+
+    // Le menu est resté ouvert : « Fermer » est toujours là.
+    await page.click("#lien-fermer");
+    await expect(dialogue).toBeVisible();
+    await Promise.all([page.waitForURL(new RegExp(`/oeuvres/${donnees.oeuvre_essai}/`)), page.click("#confirmation-fermer [value=fermer]")]);
+
+    // Le serveur répond de nouveau : la page de l'œuvre (et toute page du site) envoie la file.
+    await page.unroute("**/lecteur/api/synchro");
+    await page.goto("/bibliotheque/");
+    await expect.poll(async () => (await annotationsServeur(page)).map((a) => a.uuid), { timeout: 20_000 }).toContain(uuid);
+    const restants = await page.evaluate(
+      () =>
+        new Promise((resoudre) => {
+          const requete = indexedDB.open("partitions-lecteur");
+          requete.onsuccess = () => {
+            const compte = requete.result.transaction("changements").objectStore("changements").count();
+            compte.onsuccess = () => resoudre(compte.result);
+          };
+        }),
+    );
+    expect(restants).toBe(0);
+  });
+
+  test("une partie mise à la corbeille pendant la lecture : la rotation est gardée avec elle, et on le dit", async ({ page, context }) => {
+    await ouvrirPartie(page, donnees.partie_corbeille);
+    const revisionAvant = await page.evaluate((uuid) => window.lecteurPartitions.etat.parties.get(uuid).revision, donnees.partie_corbeille);
+    // Ailleurs (une autre page, l'autre compte…), la partie part à la corbeille.
+    const jeton = (await context.cookies()).find((c) => c.name === "partitions_csrftoken").value;
+    const corbeille = await page.request.post(`/oeuvres/${donnees.oeuvre_corbeille}/`, {
+      form: { action: "corbeille_partie", partie: donnees.partie_corbeille },
+      headers: { "X-CSRFToken": jeton },
+      maxRedirects: 0,
+    });
+    expect(corbeille.status()).toBe(302);
+    await page.click("#bouton-menu");
+    const reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro") && r.request().method() === "POST");
+    await page.click("#bouton-rotation");
+    const resultat = (await (await reponse).json()).resultats[0];
+    expect(resultat.objet.supprime).toBe(true);
+    await expect(page.locator("#annonce")).toContainText("Cette partie a été mise à la corbeille");
+    // Sa révision n'est pas reprise : elle ne sert de base à rien.
+    const apres = await page.evaluate((uuid) => {
+      const info = window.lecteurPartitions.etat.parties.get(uuid);
+      return [info.revision, info.serveur.revision];
+    }, donnees.partie_corbeille);
+    expect(apres).toEqual([revisionAvant, revisionAvant]);
+    expect(await page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+  });
+
   test("gomme : efface mes annotations, jamais celles de l'autre compte", async ({ page }) => {
     await ouvrirPartie(page);
     await page.click("#bouton-menu");

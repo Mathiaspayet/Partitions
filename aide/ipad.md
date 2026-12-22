@@ -7,6 +7,14 @@ L'appli tourne sur Android. Sur un autre appareil, deux solutions :
 Ouvrez l'adresse de Partitions dans le navigateur, connectez-vous, puis **Lire** sur un morceau
 ou une setlist. Il faut que le NAS soit allumé et joignable.
 
+Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
+l'écran pendant que vous écrivez est ignorée. En portrait, la palette des outils se met en bas ; la
+flèche de la palette la déplace en haut ou en bas.
+
+Si le NAS ne répond plus pendant que vous annotez, vos modifications attendent dans le navigateur.
+**Fermer** vous prévient s'il en reste ; elles partiront toutes seules dès que vous rouvrirez une page
+de Partitions dans ce même navigateur.
+
 ## Le livret PDF (sans réseau)
 
 Sur la page d'une setlist, cliquez sur **Livret** : Partitions fabrique un seul PDF avec vos

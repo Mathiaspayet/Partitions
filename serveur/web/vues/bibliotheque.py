@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille
+from bibliotheque import corbeille, parties
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire
 from importation.services import ImportRefuse
 
@@ -184,7 +184,12 @@ def _action_oeuvre(request, objet, adresse):
             contexte = _contexte_oeuvre(request, objet, formulaires_parties={partie.pk: formulaire})
             contexte["partie_ouverte"] = partie.pk
             return render(request, "web/bibliotheque/oeuvre.html", contexte, status=400)
-        changes = ecritures.modifier_partie(partie, formulaire.champs(), par=par)
+        # Seuls les champs changés sur cette page s'écrivent (base = valeurs affichées à son ouverture) :
+        # un ordre de lecture ou des réglages de pages envoyés par une tablette entre-temps restent (§8.2).
+        try:
+            changes = parties.modifier_partie(partie, formulaire.champs(), par=par, via="web", base=formulaire.base())
+        except parties.ModificationImpossible as refus:
+            return erreur(request, adresse + f"#partie-{partie.uuid}", str(refus))
         if ecritures.CHAMPS_NOM_PARTIE.intersection(changes):
             ecritures.planifier_rangement(f"partie « {partie} » modifiée")
         return retour(request, adresse + f"#partie-{partie.uuid}", "Partie enregistrée." if changes else "Rien n'a changé.")
@@ -195,8 +200,7 @@ def _action_oeuvre(request, objet, adresse):
             for position, valeur in enumerate(uuids):
                 partie = Partie.objets_actifs.filter(uuid=valeur, oeuvre=objet).first()
                 if partie is not None:
-                    ecritures.modifier(partie, {"ordre": position}, par=par,
-                                       resume=f"Ordre des parties de « {objet.titre} » changé.")
+                    parties.modifier_partie(partie, {"ordre": position}, par=par, via="web")
         return retour(request, adresse, "Ordre des parties enregistré.")
 
     if action == "choix":

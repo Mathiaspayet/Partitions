@@ -57,7 +57,9 @@ def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit=
         "autres_comptes": [c for c in comptes() if c.pk != utilisateur.pk],
     }
     if est_htmx(request):
-        return render(request, "web/exports/_taches.html", contexte)
+        # La liste rechargée toutes les 2 s remet aussi à jour le bouton (hors bande) : il se réactive
+        # quand le PDF est prêt, sans recharger la page.
+        return render(request, "web/exports/_taches.html", contexte | {"oob": True})
     return render(request, gabarit, contexte)
 
 

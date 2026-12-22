@@ -11,6 +11,8 @@ Les identifiants fixes viennent de lecteur-donnees.json (lus aussi par les tests
 - « Tailles mélangées » : contrats/pdf/tailles-mixtes.pdf (échelle commune, page tournée).
 - « Pièce en tacet » : Camille ne la joue pas (choix « tacet »).
 - Une setlist : Marche d'essai (→ enchaîner), Pièce en tacet, Entracte, texte, Tailles mélangées.
+- « Partie qui part à la corbeille » : une partie de démonstration que l'essai met à la corbeille
+  pendant qu'elle est ouverte dans le lecteur (elle ne sert à aucun autre essai).
 """
 import json
 import os
@@ -118,6 +120,10 @@ def main():
     oeuvre_tacet, _ = creer_partie(
         DONNEES["oeuvre_tacet"], DONNEES["partie_tacet"], "Pièce en tacet", "", None,
         "Trompette en Sib 2", trompette,
+    )
+    creer_partie(
+        DONNEES["oeuvre_corbeille"], DONNEES["partie_corbeille"], "Partie qui part à la corbeille", "", None,
+        "Clarinette en Sib 1", clarinette,
     )
 
     # Choix de partie de Camille : la marche d'essai et les tailles mélangées partout, tacet sur la pièce.

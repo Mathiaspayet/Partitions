@@ -28,14 +28,13 @@
         {% for ensemble in filtres.formations %}<option value="{{ ensemble.uuid }}"{% if criteres.formation == ensemble.uuid|stringformat:"s" %} selected{% endif %}>{{ ensemble.nom }}{% if ensemble.archive %} (archivée){% endif %}</option>{% endfor %}
       </select>
     </label>
-    {% if criteres.formation %}
-    <label class="filtre"><span>Statut</span>
-      <select name="statut">
+    {# Le statut (actuel, à travailler, archive) est celui d'une formation : actif dès qu'on en choisit une (partitions.js). #}
+    <label class="filtre" title="Choisissez d'abord une formation"><span>Statut</span>
+      <select name="statut" data-statut-formation{% if not criteres.formation %} disabled{% endif %}>
         <option value="">Tous</option>
-        {% for valeur, libelle in filtres.statuts %}<option value="{{ valeur }}"{% if criteres.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
+        {% for valeur, libelle in filtres.statuts %}<option value="{{ valeur }}"{% if criteres.formation and criteres.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
       </select>
     </label>
-    {% endif %}
     <label class="filtre"><span>Genre</span>
       <select name="genre">
         <option value="">Tous</option>

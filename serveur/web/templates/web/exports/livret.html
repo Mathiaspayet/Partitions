@@ -26,7 +26,7 @@
     {% if avec_annotations %}<label class="case"><input type="checkbox" name="annotations" value="1" checked> <span>Inclure les annotations de {{ nom_compte }}</span></label>{% endif %}
     <div class="actions-formulaire">
       <a class="bouton secondaire" href="{{ retour }}">Retour</a>
-      <button type="submit" class="bouton"{% if en_cours %} disabled{% endif %}>{% icone "telecharger" %}{% if en_cours %}Fabrication en cours…{% else %}Fabriquer le PDF{% endif %}</button>
+      {% include "web/exports/_bouton.html" %}
     </div>
   </form>
 </div>

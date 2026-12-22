@@ -79,12 +79,94 @@ test.describe("pages web", () => {
     await ouvrirSetlist(page, "Concert de printemps");
     await page.click("a:has-text('Livret de Camille')");
     await page.click("button:has-text('Fabriquer le PDF')");
+    await expect(page.locator("#bouton-fabriquer")).toBeDisabled();
     const lien = page.locator("#taches-export a.bouton", { hasText: "Télécharger" }).first();
     await expect(lien).toBeVisible({ timeout: 30_000 });
+    // Le PDF est prêt : le bouton redevient « Fabriquer le PDF » sans recharger la page.
+    await expect(page.locator("#bouton-fabriquer")).toBeEnabled();
+    await expect(page.locator("#bouton-fabriquer")).toHaveText(/Fabriquer le PDF/);
     const [telechargement] = await Promise.all([page.waitForEvent("download"), lien.click()]);
     expect(telechargement.suggestedFilename()).toMatch(/Concert de printemps - Camille\.pdf$/);
     const debut = fs.readFileSync(await telechargement.path()).subarray(0, 5).toString();
     expect(debut).toBe("%PDF-");
+  });
+
+  test("setlist : « Ajouter l'œuvre » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
+    // Un second arrangement d'« Amazing Grace » (même titre, même compositeur).
+    await page.goto("/bibliotheque/");
+    await page.click("button:has-text('Nouvelle œuvre')");
+    await page.fill("#dialogue-oeuvre input[name=titre]", "Amazing Grace");
+    await page.fill("#dialogue-oeuvre input[name=compositeur]", "John Newton");
+    await page.click("#dialogue-oeuvre button:has-text(\"Créer l'œuvre\")");
+    await expect(page).toHaveURL(/\/oeuvres\/[0-9a-f-]{36}\/$/);
+    const nouvelle = page.url().match(/oeuvres\/([0-9a-f-]{36})/)[1];
+
+    await ouvrirSetlist(page, "Fête de la musique");
+    const options = await page.$$eval("#liste-oeuvres option", (liste) => liste.map((o) => ({ valeur: o.value, uuid: o.dataset.uuid })));
+    const homonymes = options.filter((o) => o.valeur.startsWith("Amazing Grace"));
+    expect(homonymes).toHaveLength(2);
+    expect(new Set(options.map((o) => o.valeur)).size, "chaque proposition se distingue des autres").toBe(options.length);
+    const choisie = homonymes.find((o) => o.uuid === nouvelle);
+    const lignes = page.locator("#elements li[data-uuid]");
+    const nombre = await lignes.count();
+    await page.fill("#choix-oeuvre", choisie.valeur);
+    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await expect(lignes).toHaveCount(nombre + 1);
+    await expect(lignes.last().locator("a.titre")).toHaveAttribute("href", `/oeuvres/${nouvelle}/`);
+    // Le champ est vide : un second clic ne rajoute pas l'œuvre précédente.
+    await expect(page.locator("#choix-oeuvre")).toHaveValue("");
+    await expect(page.locator("[data-uuid-oeuvre]")).toHaveValue("");
+    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await expect(page.locator("#choix-oeuvre:invalid, .messages .message.error")).not.toHaveCount(0);
+    await page.waitForTimeout(500);
+    await expect(lignes).toHaveCount(nombre + 1);
+  });
+
+  test("setlist : une modification refusée rouvre le dialogue avec l'erreur et la saisie", async ({ page, erreursJavascript }) => {
+    await ouvrirSetlist(page, "Concert de printemps");
+    await page.click("button:has-text('Modifier')");
+    const dialogue = page.locator("#dialogue-fiche");
+    await expect(dialogue).toBeVisible();
+    await dialogue.locator("textarea[name=notes]").fill("Tenue noire");
+    // Cas réel : l'autre compte vient de mettre cette formation à la corbeille.
+    await page.evaluate(() => {
+      const choix = document.querySelector("#dialogue-fiche select[name=ensemble]");
+      choix.add(new Option("Formation partie à la corbeille", "00000000-0000-4000-8000-000000000000"));
+      choix.value = "00000000-0000-4000-8000-000000000000";
+    });
+    await dialogue.locator("button[type=submit]:has-text('Enregistrer')").click();
+    await expect(page.locator("#dialogue-fiche[open]")).toBeVisible();
+    await expect(dialogue.locator(".erreurs-champ")).toBeVisible();
+    await expect(dialogue.locator("textarea[name=notes]")).toHaveValue("Tenue noire");
+    // Le formulaire refusé revient avec le statut 400 (voulu) : le navigateur le note dans la console.
+    const attendue = erreursJavascript.findIndex((texte) => texte.includes("status of 400"));
+    expect(attendue).toBeGreaterThanOrEqual(0);
+    erreursJavascript.splice(attendue, 1);
+  });
+
+  test("bibliothèque : le filtre « Statut au répertoire » s'active dès qu'on choisit une formation", async ({ page }) => {
+    await page.goto("/bibliotheque/");
+    const statut = page.locator("select[name=statut]");
+    await expect(statut).toBeDisabled();
+    const resultats = page.locator(".grille-miniatures > li");
+    let reponse = page.waitForResponse((r) => r.url().includes("formation="));
+    await page.selectOption("select[name=formation]", { label: "Harmonie de démonstration" });
+    await reponse;
+    await expect(statut).toBeEnabled();
+    const toutes = await resultats.count();
+    reponse = page.waitForResponse((r) => r.url().includes("statut=a_travailler"));
+    await statut.selectOption("a_travailler");
+    await reponse;
+    await expect(resultats).not.toHaveCount(toutes);
+    expect(await resultats.count()).toBeGreaterThanOrEqual(1);
+    await expect(resultats.first()).toContainText("The Liberty Bell");
+    // Plus de formation : le statut est remis à « Tous » et désactivé (il n'est plus envoyé).
+    reponse = page.waitForResponse((r) => r.url().includes("/bibliotheque/") && !r.url().includes("statut=a_travailler"));
+    await page.selectOption("select[name=formation]", "");
+    await reponse;
+    await expect(statut).toBeDisabled();
+    await expect(statut).toHaveValue("");
+    await expect(resultats).not.toHaveCount(1);
   });
 
   test("corbeille : mettre une œuvre à la corbeille (avec confirmation) puis la restaurer", async ({ page }) => {
@@ -103,23 +185,108 @@ test.describe("pages web", () => {
   });
 });
 
+test.describe("session terminée pendant qu'une page est ouverte", () => {
+  test("déconnecté dans un autre onglet : l'action htmx mène à la page de connexion", async ({ page, context }) => {
+    await connecter(page);
+    await ouvrirSetlist(page, "Fête de la musique");
+    const adresse = new URL(page.url()).pathname;
+    const autre = await context.newPage();
+    await autre.goto("/");
+    await autre.click("summary.compte-resume");
+    await autre.click("button:has-text('Se déconnecter')");
+    await autre.waitForURL(/\/comptes\/connexion\//);
+    await autre.close();
+    await page.fill("input[placeholder=Entracte]", "Pause boissons");
+    await page.click("button:has-text('Pause')");
+    await page.waitForURL((url) => url.pathname === "/comptes/connexion/" && url.searchParams.get("next") === adresse);
+    await expect(page.locator("#elements")).toHaveCount(0);
+  });
+
+  test("l'autre compte s'est reconnecté entre-temps : le message dit de recharger la page", async ({ browser }) => {
+    // Un contexte à part : la réponse 403 attendue s'écrit dans la console du navigateur.
+    const contexte = await browser.newContext({ baseURL: test.info().project.use.baseURL, locale: "fr-FR" });
+    const page = await contexte.newPage();
+    await connecter(page);
+    await ouvrirSetlist(page, "Fête de la musique");
+    const autre = await contexte.newPage();
+    await autre.goto("/");
+    await autre.click("summary.compte-resume");
+    await autre.click("button:has-text('Se déconnecter')");
+    await autre.waitForURL(/\/comptes\/connexion\//);
+    await connecter(autre, "sacha");
+    await autre.close();
+    await page.fill("input[placeholder=Entracte]", "Pause boissons");
+    await page.click("button:has-text('Pause')");
+    await expect(page.locator(".messages .message.error")).toContainText("La page a expiré : rechargez-la, puis recommencez.");
+    await contexte.close();
+  });
+});
+
+/** Largeur de la page et éléments qui la dépassent (pour un message d'échec utile). */
+async function debordement(page, largeur) {
+  return page.evaluate((limite) => {
+    const trop = [];
+    for (const element of document.querySelectorAll("body *")) {
+      const boite = element.getBoundingClientRect();
+      if (boite.right > limite + 0.5 && boite.width > 0) trop.push(`${element.tagName}.${element.className} → ${Math.round(boite.right)}`);
+    }
+    return { largeur: document.documentElement.scrollWidth, trop: trop.slice(0, 5) };
+  }, largeur);
+}
+
+async function adressesAVisiter(page) {
+  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/aide/setlists/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/import/"];
+  await page.goto("/bibliotheque/");
+  adresses.push(await page.getAttribute(".miniature", "href"));
+  await page.goto("/setlists/");
+  adresses.push(await page.getAttribute(".liste a.titre", "href"));
+  await page.goto("/formations/");
+  adresses.push(await page.getAttribute(".carte-formation", "href"));
+  return adresses;
+}
+
+for (const [largeur, hauteur] of [[1024, 768], [1080, 810]]) {
+  test.describe(`iPad en paysage (${largeur} px)`, () => {
+    test.use({ viewport: { width: largeur, height: hauteur } });
+
+    test(`à ${largeur} px, aucune page ne déborde et le menu du compte reste dans l'écran`, async ({ page }) => {
+      await connecter(page);
+      for (const adresse of await adressesAVisiter(page)) {
+        const reponse = await page.goto(adresse);
+        expect(reponse.status(), adresse).toBe(200);
+        const mesure = await debordement(page, largeur);
+        expect(mesure.largeur, `${adresse} déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(largeur);
+      }
+      await page.goto("/setlists/");
+      await page.click("summary.compte-resume");
+      await expect(page.locator(".menu-compte .deroulant-panneau")).toBeVisible();
+      expect(await page.evaluate(() => window.scrollX)).toBe(0);
+      const panneau = await page.locator(".menu-compte .deroulant-panneau").boundingBox();
+      expect(panneau.x + panneau.width).toBeLessThanOrEqual(largeur);
+      if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/${largeur}_menu_compte.png` });
+    });
+  });
+}
+
 test.describe("petits écrans", () => {
   test.use({ viewport: { width: 375, height: 800 } });
 
   test("à 375 px, aucune page ne déborde en largeur", async ({ page }) => {
     await connecter(page);
-    const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/aide/setlists/"];
-    await page.goto("/bibliotheque/");
-    adresses.push(await page.getAttribute(".miniature", "href"));
-    await page.goto("/setlists/");
-    adresses.push(await page.getAttribute(".liste a.titre", "href"));
-    await page.goto("/formations/");
-    adresses.push(await page.getAttribute(".carte-formation", "href"));
-    for (const adresse of adresses) {
+    // Au moins une sauvegarde, pour que sa page montre son tableau (le worker n'en fait une au
+    // démarrage qu'après 8 h 45) : un tableau large défile dans son cadre, sans élargir la page.
+    await page.goto("/etat/sauvegardes/");
+    if (!(await page.locator("table.tableau").count())) {
+      await page.click("button:has-text('Sauvegarder maintenant')");
+      await expect
+        .poll(async () => (await page.goto("/etat/sauvegardes/")) && page.locator("table.tableau").count(), { timeout: 60_000 })
+        .toBeGreaterThan(0);
+    }
+    for (const adresse of await adressesAVisiter(page)) {
       const reponse = await page.goto(adresse);
       expect(reponse.status(), adresse).toBe(200);
-      const largeur = await page.evaluate(() => document.documentElement.scrollWidth);
-      expect(largeur, `${adresse} déborde`).toBeLessThanOrEqual(375);
+      const mesure = await debordement(page, 375);
+      expect(mesure.largeur, `${adresse} déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(375);
       if (process.env.E2E_CAPTURES) {
         await page.screenshot({ path: `${process.env.E2E_CAPTURES}/375${adresse.replace(/[^a-z0-9]+/gi, "_")}.png`, fullPage: true });
       }

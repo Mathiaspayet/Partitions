@@ -3,6 +3,7 @@ Pages web (§8.1, §8.3) : chaque page s'ouvre, et chaque action écrit par les 
 (révision, historique, corbeille) sans jamais rien effacer.
 """
 import json
+import re
 
 from django.test import TestCase
 from django.urls import reverse
@@ -89,6 +90,16 @@ class OuvertureDesPagesTests(Base):
         self.assertTemplateUsed(partiel, "web/bibliotheque/_resultats.html")
         self.assertTemplateNotUsed(partiel, "web/base.html")
         self.assertContains(partiel, "Libertango")
+
+    def test_filtre_statut_toujours_present(self):
+        """Le filtre « Statut au répertoire » existe toujours ; il est désactivé tant qu'aucune formation n'est choisie."""
+        page = self.client.get(reverse("web:bibliotheque")).content.decode()
+        statut = re.search(r'<select name="statut"[^>]*>', page)
+        self.assertIsNotNone(statut)
+        self.assertIn("disabled", statut.group(0))
+        page = self.client.get(reverse("web:bibliotheque"), {"formation": str(self.harmonie.uuid)}).content.decode()
+        statut = re.search(r'<select name="statut"[^>]*>', page)
+        self.assertNotIn("disabled", statut.group(0))
 
     def test_fiche_montre_ma_partie(self):
         page = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
@@ -285,6 +296,21 @@ class SetlistsTests(Base):
         self.assertEqual(reponse.status_code, 400)
         self.assertIn("Choisissez une œuvre", reponse.json()["message"])
 
+    def test_oeuvres_de_meme_titre_proposees_sans_confusion(self):
+        """Deux arrangements d'un même morceau : chaque proposition « Ajouter l'œuvre » est unique."""
+        harmonie = creer_oeuvre("Amazing Grace", compositeur="John Newton", arrangeur="F. Dupont")
+        jazz = creer_oeuvre("Amazing Grace", compositeur="John Newton", arrangeur="F. Dupont")
+        sans_arrangeur = creer_oeuvre("Amazing Grace", compositeur="John Newton")
+        setlist = self.setlist()
+        page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
+        options = re.findall(r'<option value="([^"]*)" data-uuid="([^"]+)"', page.content.decode())
+        valeurs = [valeur for valeur, _ in options]
+        self.assertEqual(len(valeurs), len(set(valeurs)), valeurs)
+        par_uuid = {u: v for v, u in options}
+        for oeuvre in (harmonie, jazz, sans_arrangeur):
+            self.assertTrue(par_uuid[str(oeuvre.uuid)].startswith("Amazing Grace (John Newton)"))
+        self.assertIn("arr. F. Dupont", par_uuid[str(harmonie.uuid)])
+
     def test_feuille_a4(self):
         setlist = self.setlist()
         reponse = self.client.get(reverse("web:feuille_setlist", args=[setlist.uuid]))
@@ -303,6 +329,24 @@ class SetlistsTests(Base):
         page = self.client.get(adresse, HTTP_HX_REQUEST="true")
         self.assertTemplateUsed(page, "web/exports/_taches.html")
         self.assertContains(page, "every 2s")
+        self.assertContains(page, 'id="bouton-fabriquer"')
+        self.assertContains(page, "Fabrication en cours…")
+        # Le PDF est prêt : le fragment rechargé remet aussi le bouton « Fabriquer le PDF » (hors de la liste).
+        tache = Tache.objects.get(type="livret_setlist")
+        tache.etat = Tache.Etat.TERMINEE
+        tache.resultat = {"chemin": "Exports/Livrets/essai.pdf", "resume": "ok"}
+        tache.save()
+        page = self.client.get(adresse, HTTP_HX_REQUEST="true").content.decode()
+        self.assertNotIn("every 2s", page)
+        bouton = re.search(r'<button[^>]*id="bouton-fabriquer"[^>]*>', page)
+        self.assertIsNotNone(bouton, page)
+        self.assertIn('hx-swap-oob="true"', bouton.group(0))
+        self.assertNotIn("disabled", bouton.group(0))
+        self.assertIn("Fabriquer le PDF", page)
+        # Page complète : un seul bouton (pas de copie « hors bande »).
+        complete = self.client.get(adresse).content.decode()
+        self.assertEqual(complete.count('id="bouton-fabriquer"'), 1)
+        self.assertNotIn("hx-swap-oob", complete)
 
 
 class DiversTests(Base):

@@ -13,6 +13,9 @@
  *   data-zone-depot                  zone de dépôt : surbrillance au survol, fichiers déposés
  *                                    placés dans le <input type="file"> qu'elle contient
  *   data-triable                     liste réordonnable (Sortable) : événement « partitions:ordre »
+ *   <dialog data-ouvrir>             dialogue ouvert dès le chargement (formulaire renvoyé avec ses erreurs)
+ *   data-statut-formation            sur un <select> : actif seulement si le <select name="formation">
+ *                                    du même formulaire a une valeur (sinon vidé et désactivé)
  *
  * Aucune dépendance ; htmx (si présent) reçoit lui aussi le jeton CSRF (attribut hx-headers du <body>).
  */
@@ -286,18 +289,73 @@
     (racine || document).querySelectorAll("[data-triable]").forEach(preparerListeTriable);
   }
 
+  /* Le filtre « Statut » dépend de la formation choisie. Écouté à la capture : il est à jour avant que
+     htmx ne relise le formulaire (même événement « change »). */
+  function majStatutFormation(formulaire) {
+    const formation = formulaire.querySelector('select[name="formation"]');
+    formulaire.querySelectorAll("[data-statut-formation]").forEach(function (statut) {
+      const actif = !!(formation && formation.value);
+      statut.disabled = !actif;
+      if (!actif) statut.value = "";
+    });
+  }
+
+  document.addEventListener(
+    "change",
+    function (evenement) {
+      const cible = evenement.target;
+      if (cible instanceof HTMLSelectElement && cible.name === "formation" && cible.form) {
+        majStatutFormation(cible.form);
+      }
+    },
+    true
+  );
+
   document.addEventListener("DOMContentLoaded", function () {
     preparer(document);
+    // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
+    document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {
+      if (!dialogue.open && typeof dialogue.showModal === "function") dialogue.showModal();
+    });
   });
   // Contenus ajoutés par htmx.
   document.addEventListener("htmx:load", function (evenement) {
     preparer(evenement.target);
   });
+  /*
+   * Session terminée pendant que la page était ouverte (déconnexion dans un autre onglet, NAS
+   * redémarré…) : le serveur renvoie vers la page de connexion. Elle ne doit pas s'afficher à la place
+   * d'un morceau de page : on y va pour de bon, avec le retour vers la page en cours.
+   */
+  function adresseConnexion() {
+    return (document.body && document.body.dataset.adresseConnexion) || "/comptes/connexion/";
+  }
+
+  document.addEventListener("htmx:beforeSwap", function (evenement) {
+    const ADRESSE_CONNEXION = adresseConnexion();
+    const xhr = evenement.detail.xhr;
+    let adresse = null;
+    try {
+      adresse = xhr && xhr.responseURL ? new URL(xhr.responseURL) : null;
+    } catch (erreur) {
+      adresse = null;
+    }
+    if (!adresse || adresse.origin !== location.origin || adresse.pathname !== ADRESSE_CONNEXION) return;
+    if (location.pathname === ADRESSE_CONNEXION) return;
+    evenement.detail.shouldSwap = false;
+    evenement.detail.isError = false;
+    location.assign(ADRESSE_CONNEXION + "?next=" + encodeURIComponent(location.pathname + location.search));
+  });
+
   // Une erreur htmx s'affiche comme un message, avec la phrase du serveur si elle existe.
   document.addEventListener("htmx:responseError", function (evenement) {
-    let texte = "Le serveur a refusé la demande. Réessayez dans un instant.";
+    const xhr = evenement.detail.xhr;
+    let texte =
+      xhr && xhr.status === 403
+        ? "La page a expiré : rechargez-la, puis recommencez."
+        : "Le serveur a refusé la demande. Réessayez dans un instant.";
     try {
-      const contenu = JSON.parse(evenement.detail.xhr.responseText);
+      const contenu = JSON.parse(xhr.responseText);
       if (contenu && contenu.message) texte = contenu.message;
     } catch (erreur) {
       /* réponse non JSON : message générique */
