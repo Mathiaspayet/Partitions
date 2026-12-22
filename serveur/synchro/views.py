@@ -161,7 +161,13 @@ def _adresse_installation():
 def ajouter_tablette(request):
     """GET : explications et bouton « Afficher un code » ; POST : un nouveau code, l'adresse et le QR."""
     adresses = services.adresses_tablettes()
-    contexte = {"adresses": adresses, "adresse_locale": services.adresse_locale(adresses), "apk": fichiers.version_apk()}
+    contexte = {
+        "adresses": adresses,
+        "adresse_locale": services.adresse_locale(adresses),
+        "apk": fichiers.version_apk(),
+        # Le NAS ne relie une tablette que depuis la maison (§6.6) : rappel si la page vient du proxy.
+        "hors_maison": not reseau.est_reseau_local(request),
+    }
     if request.method == "POST":
         code, objet = services.creer_code(request.user)
         request.session[CLE_SESSION_CODE] = objet.pk

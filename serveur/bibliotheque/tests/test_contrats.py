@@ -231,6 +231,7 @@ class ErreursContratTests(SimpleTestCase):
         "csrf_invalide": 403,
         "code_invalide": 422,
         "code_expire": 422,
+        "appairage_hors_maison": 403,
         "trop_d_essais": 429,
         "fichier_introuvable": 404,
         "fichier_altere": 409,

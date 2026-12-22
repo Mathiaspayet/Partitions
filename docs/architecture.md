@@ -967,7 +967,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 403 `appairage_hors_maison` (demande qui ne vient pas directement du réseau de la maison, §6.6 : vérifiée avant tout le reste, le code n'est pas consommé et aucun essai n'est compté), 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
@@ -1125,12 +1125,38 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
 → `{"resultats": [{"uuid": "…", "id_changement": "…", "statut": "applique" | "conflit" | "refuse",
 "erreur": "<code>"?, "revision": 1401, "message": "", "objet": { … objet serveur final au format §6.2 }}]}`
 
+Champ facultatif du corps : `"restitution": true` (exactement `true`, sinon ignoré), seulement dans un
+envoi à part qu'une tablette fait à la fin d'une réconciliation pour rendre au NAS des objets d'un
+autre compte (exception du §6.4.1, §12.3 règle 8 c). Le lecteur web ne l'envoie jamais ; reçu sans
+appareil (lecteur web), il est ignoré.
+
 **6.4.1 Ce qu'une tablette peut écrire** (seulement avec le jeton de l'utilisateur concerné) :
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
 `setlist` (toutes : création, modification, suppression), `partie` (seulement `pages`, `ordre_lecture`,
 `rognage_independant`). Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`.
+
+**Seule exception : la restitution après une restauration de la base** (règle d'or n° 5 ; §6.5 ; §12.3
+règle 8 c). Une tablette garde les annotations, favoris, choix et lectures d'un autre compte qu'elle a
+reçus, même quand le NAS restauré ne les a plus (cas réel : une annotation faite sur le lecteur web de
+l'iPad après la sauvegarde du matin, que seule la tablette de l'autre personne avait tirée). Elle les
+rend au NAS dans un envoi marqué `"restitution": true`. Le serveur (`echanges.appliquer_changements(…,
+restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et seulement alors, la
+**création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
+`choix_partie` ou `lecture` dont le propriétaire est un **autre compte existant**, pour un uuid
+**inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
+L'objet est créé au nom de son auteur, daté de la réception, et tracé : `Historique` `creer`, résumé
+« Annotation de « Camille » restituée par « Tablette de Sacha » après une restauration de la base. »,
+`details` = `{"restitution": true, "restituee_par": <nom de l'appareil>, "proprietaire": <profil>,
+"id_changement": …}`. Tout le reste ne change pas : uuid connu d'un autre compte (même effacé) ou envoi
+sans la marque → `refuse` `proprietaire` (avec la version du NAS dans `objet`, que la tablette prend) ;
+parent purgé → `refuse` `parent_efface` (gardé dans les rejets de la tablette). Seul le renvoi
+identique d'une restitution déjà appliquée (même `id_changement`, réponse perdue) répond `applique`
+(étape 2). Le serveur simulé du noyau (`ServeurSimule`) suit la même règle. Effet de bord accepté (déjà
+vrai pour ses propres annotations) : une annotation créée après la sauvegarde, puis gommée et purgée
+de la corbeille avant la synchro de l'autre tablette, peut revenir ; mieux vaut qu'elle revienne que de
+la perdre.
 
 **6.4.2 Forme d'un changement.** `id_changement` : uuid tiré par la tablette pour chaque nouvelle
 version locale. Une création envoie tous les champs dans `donnees`, sans `base`. Une modification
@@ -1196,12 +1222,18 @@ envoi a une ligne de bilan (`action = "synchro"`).
      reçu s'applique.
    - Le perdant est noté dans `Historique` (`action = "conflit"`, les deux versions dans `details`).
    - **Setlist** : s'il y a eu un champ en conflit, la version perdante complète est recréée comme une
-     nouvelle setlist « <titre> (version de <nom de l'appareil, ou « web »>) » : même ensemble, même date,
-     nouvel uuid. Rien n'est perdu et les deux tablettes la voient. Quand c'est la version du serveur
-     qui perd, la source est l'auteur de cette version (son appareil, « web » ou « Claude », d'après
-     la dernière ligne « creer » ou « modifier » de l'historique, lue avant toute trace du changement
-     en cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
-     l'auteur d'une version ; `setlists.auteur_version`). La formation d'une setlist est une référence souple : purgée, elle devient `null`
+     nouvelle setlist « <titre> (version de <source>) » : même ensemble, même date, nouvel uuid. Rien
+     n'est perdu et les deux tablettes la voient. La source (`setlists.nom_source`, une seule règle) est
+     le nom de l'appareil ; « Claude » pour un changement de Claude ; pour le site et le lecteur web, le
+     nom affiché du compte suivi de « site web » (« Concert (version de Sacha, site web) » ; « site
+     web » seul si aucun compte n'est connu), jamais « web » tout court. Quand c'est la version du
+     serveur qui perd, la source est l'auteur de cette version, d'après la dernière ligne « creer » ou
+     « modifier » de l'historique (appareil, via et compte), lue avant toute trace du changement en
+     cours : une restauration, une mise à la corbeille, un rejet ou un conflit ne font de personne
+     l'auteur d'une version (`setlists.auteur_version`). Le serveur simulé du noyau
+     (`ServeurSimule.nomSource`, `auteurVersion`) applique la même règle ; les scénarios
+     `copies_venues_du_site_au_nom_du_compte` et `la_version_du_nas_perd_sa_copie_porte_le_nom_de_son_auteur`
+     la vérifient des deux côtés. La formation d'une setlist est une référence souple : purgée, elle devient `null`
      au lieu de `parent_efface`.
 7. Toute écriture met `dernier_changement = id_changement` et `modifie_le_contenu` = date calculée
    (précision : jamais en arrière, `max(ancienne valeur, date calculée)`). Un changement qui a perdu
@@ -1257,6 +1289,17 @@ publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.
 vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
 d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
 en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
+
+**Les objets de l'autre compte ne sont jamais perdus par une restauration.** Une tablette reçoit aussi
+les annotations, favoris, choix et lectures de l'autre compte (le tirage n'est jamais filtré par
+utilisateur, §6.2). Après une restauration, ceux que le NAS n'a plus restent sur la tablette (en
+lecture seule, comme avant) et lui sont **rendus** (restitution, exception du §6.4.1) : ils reviennent
+au nom de leur auteur, tracés dans l'historique, et toutes les tablettes les retrouvent. Si le NAS a
+une panne passagère pendant la restitution (`erreur_serveur`), la tablette garde son ancienne époque :
+la synchro suivante refait la réconciliation et la restitution. Scénarios du contrat :
+`restauration_annotation_web_de_l_autre_compte` (et sa variante sans vérification écrite à la main,
+que seul le contrôle final « aucune annotation perdue » des bancs voit), le témoin
+`restauration_annotation_web_deja_tiree_par_son_auteur`, et `restitution_apres_une_panne_passagere_du_nas`.
 
 ### 6.6 Appairage et adresses
 
@@ -1321,6 +1364,22 @@ en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
   un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
   travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
   au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
+- **`/appairage` ne répond qu'au réseau de la maison** (même règle que `/identite`) : sinon 403
+  `appairage_hors_maison` (« Une tablette se relie au NAS seulement depuis la maison. »), vérifié avant
+  tout le reste : le code n'est pas consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
+  Le code est un secret court qui peut circuler en clair en http ; racheté à travers le proxy de DSM,
+  il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger reçoit le code en http, l'envoie
+  au vrai NAS par https et garde le jeton). Une preuve tirée du code (HMAC) n'y changerait rien : le
+  jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors ligne ; il faudrait un PAKE,
+  disproportionné ici. Appairer à distance n'est donc pas possible ; si un jour il le fallait : un
+  second secret long, présent seulement dans le QR et accepté seulement en https. Côté tablette
+  (`ServiceAppairage`) : les adresses `http://` (de la maison) sont essayées avant les `https://`, quel
+  que soit l'ordre du QR (il met https en premier) ; un NAS muet ou un refus `appairage_hors_maison`
+  fait passer à l'adresse suivante, et si rien ne marche ce refus l'emporte sur « le NAS ne répond
+  pas ». Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
+  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la
+  première synchro. La page `synchro:ajouter_tablette` le rappelle (« Pour relier une tablette, soyez à
+  la maison, sur le même Wi-Fi que le NAS. ») quand elle est ouverte à travers le proxy.
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -2333,15 +2392,25 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
      sur le site depuis la restauration est gardée si elle l'est, et rien ne disparaît sans trace ;
    - sinon (version tirée d'un autre appareil, sans date sûre) : version reçue prise ; c'est la tablette
      auteur qui la renverra.
+   Les objets d'un **autre compte** (annotations, favoris, choix, lectures reçus) absents du NAS restauré,
+   non supprimés, pas en attente et qu'aucun rejet ne retient, ne sont jamais retirés : après l'envoi de
+   la file, ils partent comme créations entières (`base_revision: null`, nouvel `id_changement`, sans
+   date), dans des envois à part marqués `"restitution": true` (§6.4.1, exception ; mêmes lots de 200 et
+   1 Mo, 413 coupé en deux). Réponse : `objet` présent (accepté, ou uuid déjà connu du NAS, même effacé)
+   → la ligne prend la version du NAS (ou disparaît si le NAS l'a effacée depuis) ; refus sans `objet`
+   (parent purgé…) → gardé dans `rejets`, la ligne reste ; `erreur_serveur` → la ligne reste et
+   l'époque n'est pas mise à jour, pour refaire la réconciliation à la synchro suivante.
    Une ligne **en attente** garde sa base si le NAS l'a encore à l'identique ou si b ≤ M ; sinon, base =
    version reçue si r ≤ M, ou `REVISION_INCONNUE` : les champs modifiés depuis `donnees_base` partent
    avec leur base, les autres sans base (tranchés par la date), nouvel `id_changement`. Compromis
    accepté : quand le NAS tranche par la date, une version rejouée qui gagne crée aussi, pour une
    setlist, une copie « (version de …) » de la version qu'elle remplace (bruit, rien de perdu) ; sans M
    (NAS qui ne le publie pas), cela arrive même pour un objet pas retouché depuis la restauration. Les
-   résultats de ces renvois comptent dans le bilan de la synchro. (c) seulement ensuite, retrait des objets
-   qu'elle ne peut pas créer (œuvres, parties…) absents de la liste, avec le garde-fou des 50 % (§6.3) ;
-   (d) nouvelle époque mémorisée.
+   résultats de ces renvois et des restitutions comptent dans le bilan de la synchro. (c) seulement
+   ensuite, retrait des seuls objets que personne ne peut recréer depuis une tablette (œuvres, parties,
+   ensembles…) absents de la liste, avec le garde-fou des 50 % (§6.3) : jamais une annotation, un favori,
+   un choix, une lecture ou une setlist, quel qu'en soit l'auteur (règle d'or n° 5) ; (d) nouvelle époque
+   mémorisée, sauf restitution à refaire (panne passagère du NAS).
 9. **Jeton refusé (401)** : la synchro est suspendue sans rien effacer, bandeau « Tablette déconnectée
    du NAS : la ré-appairer ». Ré-appairer garde la base locale, la file d'envoi et les fichiers. Même
    utilisateur et même époque : le curseur est gardé ; sinon tirage complet sans supprimer les lignes en
@@ -3255,7 +3324,7 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
 | `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
-| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
+| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
 

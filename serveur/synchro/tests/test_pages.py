@@ -140,6 +140,19 @@ class PagesTests(AvecTablette, TestCase):
         self.assertNotRegex(html, r"<img[^>]*" + re.escape(code.replace("-", "")))
         self.assertIn('hx-get="' + reverse("synchro:etat_code") + '"', html)
 
+    def test_ouverte_hors_de_la_maison_la_page_le_rappelle(self):
+        """
+        Constat SEC-01 (§6.6) : le NAS ne relie une tablette que depuis la maison. Ouverte à travers le
+        proxy de DSM (téléphone en 4G…), la page le rappelle, avant et après l'affichage du code.
+        """
+        rappel = "Pour relier une tablette, soyez à la maison, sur le même Wi-Fi que le NAS."
+        proxy = {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7", "HTTP_X_FORWARDED_PROTO": "https"}
+        self.assertContains(self.client.get(reverse("synchro:ajouter_tablette"), **proxy), rappel)
+        self.assertContains(self.client.post(reverse("synchro:ajouter_tablette"), **proxy), rappel)
+        a_la_maison = self.client.get(reverse("synchro:ajouter_tablette"), REMOTE_ADDR="192.168.1.30")
+        self.assertNotContains(a_la_maison, rappel)
+        self.assertContains(a_la_maison, "Faites-le à la maison")
+
     def test_aucune_adresse_configuree(self):
         with override_settings(PARTITIONS_ADRESSES=[]):
             reponse = self.client.post(reverse("synchro:ajouter_tablette"))

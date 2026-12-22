@@ -2683,7 +2683,7 @@
   },
   {
    "nom": "meme_champ_la_tablette_plus_recente_gagne",
-   "description": "Même champ modifié des deux côtés : la tablette l'a changé 10 minutes après le site, sa valeur gagne ; la version du site devient la setlist « (version de web) » et le conflit est tracé.",
+   "description": "Même champ modifié des deux côtés : la tablette l'a changé 10 minutes après le site, sa valeur gagne ; la version du site devient la setlist « (version de Sacha, site web) » (le compte qui l'a écrite sur le site) et le conflit est tracé.",
    "regles": [
     "§6.4.3 étape 6",
     "§6.4.4"
@@ -2912,8 +2912,13 @@
     "compter": [
      {
       "type": "setlist",
-      "titre_contient": "Concert de printemps (version de web)",
+      "titre_contient": "Concert de printemps (version de Sacha, site web)",
       "nombre": 1
+     },
+     {
+      "type": "setlist",
+      "titre_contient": "(version de web)",
+      "nombre": 0
      }
     ],
     "historique": [
@@ -7786,7 +7791,7 @@
   },
   {
    "nom": "lecteur_web",
-   "description": "Le lecteur web envoie le même corps que la tablette, sans appareil (via « web ») : mêmes règles, « version de web » dans les messages.",
+   "description": "Le lecteur web envoie le même corps que la tablette, sans appareil (via « web ») : mêmes règles, la copie de sa version perdante porte le nom du compte : « (version de Camille, site web) ».",
    "regles": [
     "§8.4",
     "§6.4"
@@ -8054,7 +8059,7 @@
        {
         "uuid": "5e000000-0000-4000-8000-000000000001",
         "statut": "conflit",
-        "message_contient": "(version de web)"
+        "message_contient": "(version de Camille, site web)"
        }
       ]
      }
@@ -8064,8 +8069,13 @@
     "compter": [
      {
       "type": "setlist",
-      "titre_contient": "(version de web)",
+      "titre_contient": "Concert de printemps (version de Camille, site web)",
       "nombre": 1
+     },
+     {
+      "type": "setlist",
+      "titre_contient": "(version de web)",
+      "nombre": 0
      }
     ],
     "historique": [

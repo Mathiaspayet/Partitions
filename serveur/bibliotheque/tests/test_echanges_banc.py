@@ -602,11 +602,67 @@ class TabletteSimulee:
                 # Absente du serveur : renvoyée comme création (base_revision null, nouvel id).
                 self._rejouer(ligne, None, None)
         resultats = self.envoyer()
-        self._retirer_absents(set(recus), peut_garder=lambda ligne: ligne.type in TYPES_CREES_PAR_TABLETTE and self._ecrivable(ligne))
+        restitues, a_refaire = self._restituer(set(recus))
+        resultats += restitues
+        # Une restauration ne retire de la tablette que ce que personne ne peut recréer depuis une tablette
+        # (œuvres, parties…) : jamais une annotation, un favori, un choix ou une lecture, quel qu'en soit l'auteur.
+        self._retirer_absents(set(recus), peut_garder=lambda ligne: ligne.type in TYPES_CREES_PAR_TABLETTE)
         self.curseur = revision
         self.seuil = seuil
-        self.epoque = epoque
+        if not a_refaire:  # panne passagère sur une restitution : l'époque reste, la synchro suivante la refait
+            self.epoque = epoque
         return resultats
+
+    def _restituer(self, presents):
+        """
+        Restitution (§6.4.1 exception, §6.5, §12.3 règle 8 c ; même règle que MoteurSynchro.restituer) : les
+        lignes d'un autre compte que le NAS restauré n'a plus, et qu'aucun rejet ne retient, repartent comme
+        créations entières, nouvel id_changement, dans un envoi à part marqué « restitution ». Renvoie
+        (résultats, à refaire).
+        """
+        retenues = {rejet["uuid"] for rejet in self.rejets}
+        lignes = [
+            ligne
+            for ligne in self.lignes.values()
+            if ligne.type in echanges.TYPES_RESTITUABLES
+            and not self._ecrivable(ligne)
+            and ligne.uuid not in presents
+            and not ligne.supprime
+            and not ligne.en_attente
+            and ligne.uuid not in retenues
+        ]
+        resultats, a_refaire = [], False
+        for debut in range(0, len(lignes), echanges.NOMBRE_MAX_CHANGEMENTS):
+            changements = [
+                {"type": ligne.type, "uuid": ligne.uuid, "id_changement": str(uuidlib.uuid4()), "supprime": False,
+                 "base_revision": None, "modifie_le": None, "age_ms": None, "donnees": copy.deepcopy(ligne.donnees)}
+                for ligne in lignes[debut : debut + echanges.NOMBRE_MAX_CHANGEMENTS]
+            ]
+            corps = aller_retour_json(
+                {"horloge_envoi": echanges.texte_date_heure(self.heure()), "changements": changements, "restitution": True}
+            )
+            with self.banc.horloge.active():
+                reponse = echanges.appliquer_changements(
+                    corps["changements"],
+                    utilisateur=self.compte,
+                    appareil=self.appareil,
+                    via="tablette",
+                    horloge_envoi=corps["horloge_envoi"],
+                    restitution=corps["restitution"] is True,
+                )
+            for resultat in aller_retour_json(reponse)["resultats"]:
+                ligne = self.lignes.get(resultat["uuid"])
+                if ligne is None:
+                    continue
+                if resultat.get("erreur") == "erreur_serveur":
+                    a_refaire = True
+                    self.journal.append(f"erreur : {ligne.type} {ligne.uuid} gardé, rendu à la prochaine synchro")
+                elif resultat.get("objet") is not None:
+                    self._prendre(resultat["objet"], forcer=True)  # acceptée, ou déjà connue du NAS (même effacée)
+                elif resultat["statut"] == echanges.STATUT_REFUSE:
+                    self.rejets.append(resultat)  # refus sans version (parent effacé…) : la ligne reste
+                resultats.append(resultat)
+        return resultats, a_refaire
 
     def _ecrivable(self, ligne):
         return ligne.type == "setlist" or ligne.auteur in (None, self.profil)
@@ -620,8 +676,9 @@ class TabletteSimulee:
             revision_serveur = revisions.valeur_actuelle()
         resultats = []
         if self.epoque is not None and (epoque != self.epoque or revision_serveur < self.curseur):
-            resultats = self.reconcilier(epoque)
-        self.epoque = epoque
+            resultats = self.reconcilier(epoque)  # écrit elle-même la nouvelle époque (sauf restitution à refaire)
+        else:
+            self.epoque = epoque
         return resultats
 
     def synchroniser(self):
@@ -664,6 +721,12 @@ class Banc:
         self.sauvegarde = None
         self.dernier_tirage = None
         self.pannes = 0  # changements que le NAS refusera encore en « erreur_serveur » (étape « panne »)
+        # Règle d'or n° 5, contrôle final (verifier_aucune_annotation_perdue) : les annotations suivies
+        # (uuid -> d'où elle vient), celles qu'une personne a effacées, et celles qui ne vivaient que sur
+        # le NAS quand une sauvegarde plus ancienne a été restaurée (aucune copie n'existait ailleurs).
+        self.annotations_suivies = {}
+        self.annotations_effacees = set()
+        self.annotations_perdues_avec_la_base = set()
 
     # --- état initial ---
 
@@ -687,6 +750,7 @@ class Banc:
                 )
             for description in etat.get("objets", []):
                 self.creer_objet(description)
+                self._suivre_objet_cree(description, "état initial du NAS")
             for serie in etat.get("series", []):
                 for n in range(1, serie["nombre"] + 1):
                     description = {"type": serie["type"], "donnees": _formater(serie["donnees"], n)}
@@ -828,20 +892,26 @@ class Banc:
         elif action == "tirer_tout":
             self.etape_tirer_tout(etape)
         elif action == "mettre_a_la_corbeille":
+            if etape.get("type") == "annotation":
+                self.annotations_effacees.add(etape["uuid"])
             with self.horloge.active():
                 corbeille.mettre_a_la_corbeille(self._objet(etape), par=compte, via="web")
         elif action == "restaurer":
             with self.horloge.active():
                 corbeille.restaurer(self._objet(etape), par=compte, via="web")
         elif action == "vider_corbeille":
+            a_la_corbeille = {str(u) for u in Annotation.objects.filter(supprime=True).values_list("uuid", flat=True)}
             with self.horloge.active():
                 bilan = corbeille.vider_corbeille(par=compte)
+            restantes = {str(u) for u in Annotation.objects.values_list("uuid", flat=True)}
+            self.annotations_effacees |= a_la_corbeille - restantes  # vidée par une personne
             if "attendu" in etape:
                 self.cas.assertTrue(sous_ensemble(etape["attendu"], bilan), (etape["attendu"], bilan))
         elif action == "ecrire":
             self.etape_ecrire(etape, compte)
         elif action == "creer":
             self.creer_objet(etape)
+            self._suivre_objet_cree(etape, "créée sur le NAS")
         elif action == "remplacer_partie":
             fichier = Fichier.objects.create(
                 sha256=etape["fichier"]["sha256"],
@@ -860,7 +930,12 @@ class Banc:
         elif action == "sauvegarder":
             self.sauvegarde = self._sauvegarder()
         elif action == "restaurer_sauvegarde":
+            sur_les_tablettes = self._annotations_sur_les_tablettes()
+            for identifiant, tablette in sur_les_tablettes.items():
+                self.annotations_suivies.setdefault(identifiant, f"sur {tablette} avant la restauration")
             self._restaurer_sauvegarde(ancien_nas=etape.get("ancien_nas", False))
+            sur_le_nas = {str(u) for u in Annotation.objects.values_list("uuid", flat=True)}
+            self.annotations_perdues_avec_la_base |= set(self.annotations_suivies) - set(sur_les_tablettes) - sur_le_nas
         elif action == "verifier":
             self.verifier_final(etape)
         else:  # pragma: no cover - faute de frappe dans un scénario
@@ -908,6 +983,13 @@ class Banc:
                     horloge_envoi=corps.get("horloge_envoi"),
                 )
             )
+        for changement in corps.get("changements", []):
+            if changement.get("type") != "annotation":
+                continue
+            if changement.get("supprime"):
+                self.annotations_effacees.add(changement["uuid"])
+            elif Annotation.objects.filter(uuid=changement["uuid"]).exists():
+                self.annotations_suivies.setdefault(changement["uuid"], f"envoyée par {etape.get('appareil') or 'le lecteur web'}")
         attendu = etape.get("attendu", {})
         resultats = reponse["resultats"]
         if "resultats" in attendu:
@@ -1019,10 +1101,13 @@ class Banc:
         action = etape["action"]
         if action == "creer":
             tablette.creer(etape["type"], etape["uuid"], etape["donnees"])
+            if etape["type"] == "annotation":
+                self.annotations_suivies.setdefault(etape["uuid"], f"créée sur {tablette.nom}")
         elif action == "modifier":
             tablette.modifier(etape["uuid"], etape["donnees"])
         elif action == "supprimer":
-            tablette.supprimer(etape["uuid"])
+            if tablette.supprimer(etape["uuid"]).type == "annotation":
+                self.annotations_effacees.add(etape["uuid"])
         elif action == "synchroniser":
             resultats = tablette.synchroniser()
             self._verifier_resultats_tablette(resultats, etape.get("attendu", {}))
@@ -1123,36 +1208,55 @@ class Banc:
         for nom, verification in attendu.get("tablettes", {}).items():
             self.verifier_tablette(self.tablettes[nom], verification)
 
+    def _suivre_objet_cree(self, description, origine):
+        if description.get("type") == "annotation" and description.get("uuid") and not description.get("supprime"):
+            self.annotations_suivies.setdefault(description["uuid"], origine)
+
+    def _annotations_sur_les_tablettes(self):
+        """uuid -> nom d'une tablette qui en a une copie (pas effacée), quel qu'en soit l'auteur."""
+        presentes = {}
+        for tablette in self.tablettes.values():
+            for ligne in tablette.lignes.values():
+                if ligne.type == "annotation" and not ligne.supprime:
+                    presentes.setdefault(ligne.uuid, tablette.nom)
+        return presentes
+
     def verifier_aucune_annotation_perdue(self):
         """
-        Règle d'or n° 5 : toute annotation créée sur une tablette et que la personne n'a pas effacée
-        est sur le serveur (active, ou dans le lot d'un parent à la corbeille), ou bien gardée dans les
-        rejets de la tablette avec ses données copiées dans l'historique.
+        Règle d'or n° 5, à la fin de chaque scénario. Toute annotation suivie (créée sur une tablette,
+        envoyée ou créée sur le NAS, ou présente sur une tablette, de n'importe quel auteur, juste avant
+        une restauration de la base) et qu'aucune personne n'a effacée doit être : sur le NAS (active,
+        ou dans le lot d'un parent à la corbeille dont la tête est encore là), ou en attente d'envoi sur
+        une tablette, ou gardée dans les rejets d'une tablette avec sa ligne « rejet » dans l'historique.
+        Seule exception : une annotation qui ne vivait que sur le NAS quand une sauvegarde plus ancienne
+        a été restaurée (aucune copie nulle part). Même contrôle dans le banc Kotlin (aucuneAnnotationPerdue).
         """
-        for tablette in self.tablettes.values():
-            for ligne in list(tablette.lignes.values()):
-                if ligne.type != "annotation" or ligne.auteur != tablette.profil:
-                    continue
-                if ligne.uuid in tablette.effacees_localement:
-                    continue
-                serveur = Annotation.objects.filter(uuid=ligne.uuid).first()
-                if serveur is not None and not serveur.supprime:
-                    continue
-                if serveur is not None and not serveur.suppression_directe:
-                    # Supprimée en cascade : sauve seulement si la tête de son lot est encore à la
-                    # corbeille (sinon le lot est orphelin et l'annotation introuvable).
-                    tete = corbeille.tete_du_lot(serveur.lot_suppression)
-                    self.cas.assertIsNotNone(
-                        tete, f"annotation {ligne.uuid} de {tablette.nom} dans un lot sans tête à la corbeille"
-                    )
-                    continue
-                rejete = any(r["uuid"] == ligne.uuid for r in tablette.rejets) and Historique.objects.filter(
-                    action="rejet", objet_uuid=ligne.uuid
-                ).exists()
-                self.cas.assertTrue(
-                    rejete or ligne.en_attente,
-                    f"annotation {ligne.uuid} de {tablette.nom} perdue (serveur : {serveur and serveur.supprime})",
+        for identifiant, origine in sorted(self.annotations_suivies.items()):
+            if identifiant in self.annotations_effacees or identifiant in self.annotations_perdues_avec_la_base:
+                continue
+            serveur = Annotation.objects.filter(uuid=identifiant).first()
+            if serveur is not None and not serveur.supprime:
+                continue
+            if serveur is not None and not serveur.suppression_directe:
+                # Supprimée en cascade : sauve seulement si la tête de son lot est encore à la
+                # corbeille (sinon le lot est orphelin et l'annotation introuvable).
+                self.cas.assertIsNotNone(
+                    corbeille.tete_du_lot(serveur.lot_suppression),
+                    f"annotation {identifiant} ({origine}) dans un lot sans tête à la corbeille",
                 )
+                continue
+            en_attente = any(
+                identifiant in tablette.lignes and tablette.lignes[identifiant].en_attente for tablette in self.tablettes.values()
+            )
+            rejetee = any(
+                any(r["uuid"] == identifiant for r in tablette.rejets) for tablette in self.tablettes.values()
+            ) and Historique.objects.filter(action="rejet", objet_uuid=identifiant).exists()
+            ailleurs = sorted(t.nom for t in self.tablettes.values() if identifiant in t.lignes)
+            self.cas.assertTrue(
+                en_attente or rejetee,
+                f"annotation {identifiant} ({origine}) perdue : sur le NAS {serveur and 'à la corbeille' or 'absente'}, "
+                f"sur les tablettes {ailleurs or 'nulle part'}, ni en attente ni dans les rejets",
+            )
 
     # --- sauvegarde et restauration de la base (§10.3) ---
 

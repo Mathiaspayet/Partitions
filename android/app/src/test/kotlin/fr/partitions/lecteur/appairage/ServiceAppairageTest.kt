@@ -106,6 +106,52 @@ class ServiceAppairageTest {
         assertEquals("Tablette de Camille", runBlocking { c.reglages.actuels().appareilNom })
     }
 
+    // --- Constat SEC-01 : le NAS ne relie une tablette que depuis la maison (§6.6) ---
+
+    @Test
+    fun `les adresses http de la maison sont essayees avant https, meme si le QR met https en premier`() {
+        nas.brancher(c)
+        // https d'abord, comme dans le QR : à la maison, l'adresse https passe par le proxy de DSM, qui refuse.
+        val r = runBlocking { service.appairer("https://127.0.0.1:1", "ABCD-2345", autresAdresses = listOf(nas.adresse())) }
+        assertTrue(r is ServiceAppairage.Resultat.Reussi)
+        assertEquals("Seule l'adresse locale a servi, essayée la première.", listOf(nas.adresse()), nas.essais)
+    }
+
+    @Test
+    fun `refus hors de la maison, l adresse suivante est essayee`() {
+        nas.brancher(c)
+        FauxNas(Instant.parse("2026-12-21T18:00:00Z")).use { parLeProxy ->
+            parLeProxy.horsMaison = true
+            val r = runBlocking { service.appairer(parLeProxy.adresse(), "ABCD-2345", autresAdresses = listOf(nas.adresse())) }
+            assertTrue("$r", r is ServiceAppairage.Resultat.Reussi)
+            assertEquals(nas.jeton, c.coffre.jeton())
+            assertEquals(listOf("/api/v1/appairage"), parLeProxy.requetes.map { it.url.encodedPath })
+        }
+    }
+
+    @Test
+    fun `seulement des refus hors de la maison ou des NAS muets, le message dit d aller a la maison`() {
+        nas.brancher(c)
+        nas.horsMaison = true
+        val attendu = "Une tablette se relie au NAS seulement depuis la maison. Mettez la tablette sur le Wi-Fi de la maison, " +
+            "puis tapez l'adresse locale du NAS (192.168…) affichée sur la page Tablettes."
+        assertEquals(ServiceAppairage.Resultat.Echec(attendu), runBlocking { service.appairer(nas.adresse(), "ABCD-2345") })
+        // Le refus « hors de la maison » l'emporte sur un NAS muet, avant ou après lui.
+        assertEquals(ServiceAppairage.Resultat.Echec(attendu), runBlocking { service.appairer(nas.adresse(), "ABCD-2345", listOf("127.0.0.1:1")) })
+        assertEquals(ServiceAppairage.Resultat.Echec(attendu), runBlocking { service.appairer("127.0.0.1:1", "ABCD-2345", listOf(nas.adresse())) })
+        assertNull(c.coffre.jeton())
+        assertNull(c.depot.etat().utilisateur)
+    }
+
+    @Test
+    fun `de la reponse, seules les adresses https et celle qui a servi sont gardees`() {
+        nas.brancher(c)
+        nas.adressesAppairage = listOf("http://192.168.1.99:8050", "https://partitions.exemple.fr", nas.adresse(), "http://nas-piege.local:8050")
+        val r = runBlocking { service.appairer(nas.adresse(), "ABCD-2345") }
+        assertTrue(r is ServiceAppairage.Resultat.Reussi)
+        assertEquals(listOf("https://partitions.exemple.fr", nas.adresse()), c.depot.etat().adresses)
+    }
+
     @Test
     fun `le formulaire pre-rempli par le lien relie la tablette`() {
         nas.brancher(c)

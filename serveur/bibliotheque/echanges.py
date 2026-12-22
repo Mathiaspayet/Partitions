@@ -47,6 +47,11 @@ NOMBRE_MAX_CHANGEMENTS = 200  # par envoi (au-delà : 413, la tablette coupe son
 TAILLE_MAX_ENVOI = 1024 * 1024  # 1 Mo par envoi (vérifié par la vue sur le corps reçu)
 TAILLE_MAX_JSON = 512 * 1024  # un champ JSON (dessin d'une annotation, minutage...)
 
+# Objets qu'une tablette rend au NAS pour un AUTRE compte après une restauration de la base (§6.4.1,
+# exception de la restitution ; §6.5 ; §12.3 règle 8 c) : jamais une setlist (sans propriétaire), une
+# œuvre ou une partie.
+TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture"})
+
 STATUT_APPLIQUE = "applique"
 STATUT_CONFLIT = "conflit"
 STATUT_REFUSE = "refuse"
@@ -776,11 +781,12 @@ class Contexte:
     via: str
     maintenant: datetime.datetime
     horloge_envoi: datetime.datetime
+    restitution: bool = False  # envoi marqué « restitution » par une tablette (§6.4.1, §6.5)
 
     @property
     def nom_source(self):
-        """Nom affiché de l'appareil (« version de … »), ou « web » pour le lecteur web."""
-        return self.appareil.nom if self.appareil is not None else "web"
+        """Nom de l'appareil (« version de … »), ou « <compte>, site web » pour le lecteur web (setlists.nom_source)."""
+        return setlists.nom_source(appareil=self.appareil, via=self.via, par=self.utilisateur)
 
     def date_du(self, changement):
         """Date d'un changement (§6.4.4), plafonnée à l'heure du serveur."""
@@ -826,11 +832,12 @@ def _resoudre_compte(profil_uuid):
     return profil.utilisateur if profil is not None else None
 
 
-def _resoudre(changement, spec, ctx):
+def _resoudre(changement, spec, ctx, *, restitution=False):
     """
     Remplace chaque référence reçue par l'objet désigné (dans la transaction). Lève Refus :
-    « proprietaire » si la personne n'est pas celle du jeton, « parent_efface » si un parent a été
-    effacé (purgé) ; une référence « souple » absente devient None.
+    « proprietaire » si la personne n'est pas celle du jeton (sauf restitution : un autre compte
+    existant est accepté), « parent_efface » si un parent a été effacé (purgé) ; une référence
+    « souple » absente devient None.
     """
     resolus = {}
     for nom, valeur in changement.donnees.items():
@@ -840,7 +847,7 @@ def _resoudre(changement, spec, ctx):
         if isinstance(sorte, Compte):
             compte = _resoudre_compte(valeur)
             if nom == spec.proprietaire:
-                if compte is None or compte.pk != ctx.utilisateur.pk:
+                if compte is None or (compte.pk != ctx.utilisateur.pk and not restitution):
                     raise Refus("proprietaire", "cet élément appartient à un autre compte")
             elif compte is None:
                 raise _invalide(f"« {nom} » : compte inconnu")
@@ -963,12 +970,32 @@ def _ranger_si_parent_a_la_corbeille(ligne, ctx):
 # --- Création (uuid inconnu, §6.4.3 étape 3) ---
 
 
+def _restitution(changement, ctx):
+    """
+    Restitution après une restauration de la base (§6.4.1, exception ; §6.5 ; §12.3 règle 8 c) : un
+    envoi d'une tablette marqué « restitution », d'un type restituable, et une création entière (ni
+    suppression ni modification). L'appelant ne l'utilise que pour un uuid inconnu du NAS (pas même
+    une pierre tombale) : tout uuid connu garde la règle du propriétaire.
+    """
+    return (
+        ctx.restitution
+        and ctx.appareil is not None
+        and changement.type in TYPES_RESTITUABLES
+        and not changement.supprime
+        and not changement.base_revision
+        and not changement.base
+    )
+
+
 def _creer(changement, spec, ctx, date):
     if changement.supprime:
         return Issue(STATUT_APPLIQUE)  # suppression d'un objet inconnu : rien n'est créé
     if not spec.creation:
         raise Refus("objet_efface")
+    restitution = _restitution(changement, ctx)
     if changement.base_revision or changement.base:
+        if ctx.restitution and changement.type in TYPES_RESTITUABLES:
+            raise Refus("proprietaire", "cet élément appartient à un autre compte")
         # Modification (champs changés seulement) d'un objet effacé définitivement, corbeille vidée :
         # le recréer avec ces seuls champs perdrait les autres. La tablette le renvoie en entier, comme
         # une création (§6.4.3 étape 3, §12.3 règle 4), et l'uuid fourni est alors repris.
@@ -976,7 +1003,7 @@ def _creer(changement, spec, ctx, date):
     manquants = [nom for nom in spec.obligatoires if nom not in changement.donnees]
     if manquants:
         raise _invalide(f"création incomplète : « {manquants[0]} » manque")
-    resolus = _resoudre(changement, spec, ctx)
+    resolus = _resoudre(changement, spec, ctx, restitution=restitution)
     if spec.uuid_deterministe is not None:
         attendu = spec.uuid_deterministe(changement.donnees)
         if str(attendu) != changement.uuid:
@@ -990,7 +1017,39 @@ def _creer(changement, spec, ctx, date):
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
     ligne.save(contenu=date)
+    if restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk:
+        _tracer_restitution(ligne, changement, ctx)
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
+
+
+NOMS_RESTITUES = {
+    "annotation": "Annotation de « {compte} » restituée",
+    "favori": "Favori de « {compte} » restitué",
+    "choix_partie": "Choix de partie de « {compte} » restitué",
+    "lecture": "Position de lecture de « {compte} » restituée",
+}
+
+
+def _tracer_restitution(ligne, changement, ctx):
+    """Chaque objet rendu au NAS pour un autre compte a sa ligne « creer » dans l'historique (§6.5)."""
+    proprietaire = getattr(ligne, SPECS[changement.type].proprietaire)
+    historique.tracer(
+        "creer",
+        ligne,
+        par=ctx.utilisateur,
+        via=ctx.via,
+        appareil=ctx.appareil,
+        resume=(
+            NOMS_RESTITUES[changement.type].format(compte=setlists.nom_du_compte(proprietaire))
+            + f" par « {ctx.appareil.nom} » après une restauration de la base."
+        ),
+        details={
+            "restitution": True,
+            "restituee_par": ctx.appareil.nom,
+            "proprietaire": str(proprietaire.profil.uuid),
+            "id_changement": changement.id_changement,
+        },
+    )
 
 
 # --- Modification d'une ligne connue (§6.4.3 étapes 4 à 7) ---
@@ -1162,7 +1221,7 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
             version[unite.champ] = _valeur_modele(unite.champ, unite.recu, resolus, spec.champs[unite.champ])
         source = ctx.nom_source
     else:
-        source = auteur_serveur or "web"
+        source = auteur_serveur or setlists.nom_source()
     deja = Historique.objects.filter(
         action="conflit", objet_uuid=ligne.uuid, details__id_changement=changement.id_changement
     ).first()
@@ -1250,8 +1309,13 @@ def _traiter(brut, ctx, bilan):
     try:
         with transaction.atomic():
             ligne = modele.objects.filter(uuid=changement.uuid).first()
-            # Le propriétaire se vérifie sur la ligne existante (§6.4.1), avant tout le reste.
-            if ligne is not None and spec.proprietaire:
+            # Le propriétaire se vérifie sur la ligne existante (§6.4.1), avant tout le reste. Seul le renvoi
+            # identique d'une restitution déjà appliquée (même id_changement, réponse perdue) y échappe.
+            renvoi_restitution = (
+                ligne is not None and _restitution(changement, ctx)
+                and str(ligne.dernier_changement) == changement.id_changement
+            )
+            if ligne is not None and spec.proprietaire and not renvoi_restitution:
                 if getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk:
                     raise Refus("proprietaire", "cet élément appartient à un autre compte")
             if ligne is None:
@@ -1365,11 +1429,17 @@ def _lire_horloge(horloge_envoi):
         return None
 
 
-def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi):
+def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi, restitution=False):
     """
     Applique les changements envoyés par une tablette (via="tablette", appareil = l'Appareil du
     jeton) ou par le lecteur web (via="web", appareil=None), dans l'ordre, une transaction par
     changement (§6.4.3), et renvoie {"resultats": [...]} au format de la réponse de POST /api/v1/synchro.
+
+    restitution : l'envoi porte la marque « restitution » (§6.4, corps de la requête) : une tablette
+    rend au NAS, après une restauration de la base, des objets d'un autre compte dont elle a gardé la
+    seule copie. Seule exception à la règle du propriétaire (§6.4.1) : création d'une annotation, d'un
+    favori, d'un choix de partie ou d'une lecture d'un autre compte existant, pour un uuid inconnu du
+    NAS, tracée « creer » dans l'historique. Ignorée sans appareil (lecteur web).
 
     horloge_envoi : l'heure de la tablette au moment de l'envoi (texte ISO ou datetime), qui sert à
     dater les changements sans « age_ms » et à mesurer le décalage d'horloge de l'appareil (§6.4.4).
@@ -1390,7 +1460,7 @@ def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_en
         if appareil.decalage_horloge_s != decalage:
             appareil.decalage_horloge_s = decalage
             appareil.save(update_fields=["decalage_horloge_s"])
-    contexte = Contexte(utilisateur, appareil, via, maintenant, horloge)
+    contexte = Contexte(utilisateur, appareil, via, maintenant, horloge, restitution=bool(restitution) and appareil is not None)
     bilan = {}
     resultats = [_traiter(brut, contexte, bilan) for brut in changements]
     _tracer_bilan(contexte, bilan)

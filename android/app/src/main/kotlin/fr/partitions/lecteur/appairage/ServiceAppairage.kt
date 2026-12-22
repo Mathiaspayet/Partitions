@@ -50,8 +50,12 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
     }
 
     /**
-     * Essaie l'appairage : d'abord `adresseSaisie`, puis les autres adresses du lien. S'arrête au premier
-     * NAS qui répond (réussite ou refus) ; un NAS qui ne répond pas fait passer à l'adresse suivante.
+     * Essaie l'appairage : les adresses http de la maison d'abord, puis les https (§6.6 : le NAS ne relie
+     * une tablette que depuis la maison, en direct ; par le proxy de DSM, il répond 403
+     * `appairage_hors_maison`). Dans chaque groupe, `adresseSaisie` puis les autres adresses du lien.
+     * S'arrête au premier NAS qui accepte ou refuse le code ; un NAS qui ne répond pas, ou qui refuse
+     * parce que la demande ne vient pas de la maison, fait passer à l'adresse suivante. Si rien ne
+     * marche, le refus « hors de la maison » l'emporte sur « le NAS ne répond pas ».
      */
     suspend fun appairer(adresseSaisie: String, codeSaisi: String, autresAdresses: List<String> = emptyList()): Resultat {
         val code = Appairage.normaliserCode(codeSaisi) ?: return Resultat.Echec(TEXTE_CODE_MAL_FORME)
@@ -61,7 +65,7 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
             .mapNotNull { PolitiqueAdresses.normaliser(it) }
             .distinct()
         if (candidates.isEmpty()) return Resultat.Echec(TEXTE_ADRESSE_MAL_FORMEE)
-        val permises = candidates.filter { c.choix.estPermise(it) }
+        val permises = ordreDesEssais(candidates.filter { c.choix.estPermise(it) })
         if (permises.isEmpty()) return Resultat.Echec(TEXTE_ADRESSE_REFUSEE)
 
         val requete = RequeteAppairage(
@@ -72,6 +76,7 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
         )
         return withContext(conteneur.io) {
             var injoignable = false
+            var horsMaison: ErreurApi? = null
             for (adresse in permises) {
                 val reponse = try {
                     c.appairer(adresse, requete)
@@ -80,23 +85,39 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
                     continue
                 } catch (e: ErreurApi) {
                     conteneur.journal("attention", "Appairage refusé par le NAS (${e.statut}, ${e.code}).")
+                    if (e.code == CODE_HORS_MAISON) {
+                        horsMaison = e
+                        continue
+                    }
                     return@withContext Resultat.Echec(texteErreur(e))
                 } catch (e: IllegalArgumentException) {
                     continue
                 }
                 return@withContext enregistrer(reponse, adresse)
             }
-            Resultat.Echec(if (injoignable) TEXTE_NAS_INJOIGNABLE else TEXTE_ADRESSE_REFUSEE)
+            Resultat.Echec(
+                when {
+                    horsMaison != null -> texteErreur(horsMaison)
+                    injoignable -> TEXTE_NAS_INJOIGNABLE
+                    else -> TEXTE_ADRESSE_REFUSEE
+                },
+            )
         }
     }
 
-    /** Garde le jeton (chiffré), l'identité de la tablette et les adresses ; rien d'autre ne change. */
+    /**
+     * Garde le jeton (chiffré), l'identité de la tablette et les adresses ; rien d'autre ne change.
+     *
+     * Des adresses de la réponse, seules les https et celle qui vient de servir sont gardées, dans
+     * l'ordre du NAS (défense en profondeur, §6.6) : une réponse venue en http ne peut pas glisser
+     * l'adresse d'un autre appareil du réseau. Les autres adresses locales du NAS reviennent avec
+     * `GET /moi` à la première synchro, une fois l'identité du NAS prouvée.
+     */
     private suspend fun enregistrer(reponse: ReponseAppairage, adresseUtilisee: String): Resultat {
         conteneur.coffre.enregistrer(reponse.jeton)
         conteneur.reglages.modifier { it.copy(appareilUuid = reponse.appareil.uuid, appareilNom = reponse.appareil.nom) }
         val depot = conteneur.depot
-        // Les adresses données par le NAS, dans son ordre, plus celle qui vient de marcher.
-        val adresses = (reponse.adresses.mapNotNull { PolitiqueAdresses.normaliser(it) } + adresseUtilisee).distinct()
+        val adresses = adressesAGarder(reponse.adresses, adresseUtilisee)
         depot.ecrireEtat(depot.etat().copy(adresses = adresses))
         // Le moteur décide : même compte et même époque → on continue ; sinon tirage complet, sans jamais
         // supprimer une ligne en attente. Il efface aussi la marque « jeton refusé ».
@@ -106,6 +127,20 @@ class ServiceAppairage(private val conteneur: Conteneur, private val client: () 
     }
 
     companion object {
+        /** Refus du NAS joint autrement qu'en direct depuis la maison (`contrats/erreurs.json`). */
+        const val CODE_HORS_MAISON = "appairage_hors_maison"
+
+        /** Les adresses http (de la maison) d'abord, puis les https ; l'ordre est gardé dans chaque groupe. */
+        fun ordreDesEssais(adresses: List<String>): List<String> {
+            val (http, autres) = adresses.partition { it.startsWith("http://") }
+            return http + autres
+        }
+
+        /** Des adresses rendues par l'appairage : les https, dans l'ordre du NAS, et celle qui vient de servir. */
+        fun adressesAGarder(rendues: List<String>, adresseUtilisee: String): List<String> =
+            (rendues.mapNotNull { PolitiqueAdresses.normaliser(it) }.filter { it.startsWith("https://") || it == adresseUtilisee } + adresseUtilisee)
+                .distinct()
+
         const val TEXTE_CODE_MAL_FORME =
             "Ce code n'est pas complet. Il a 8 caractères, comme ABCD-EFGH : recopiez celui affiché sur la page Tablettes du site."
         const val TEXTE_ADRESSE_MAL_FORMEE =
