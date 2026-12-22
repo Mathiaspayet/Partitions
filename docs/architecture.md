@@ -800,7 +800,8 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   l'écart est montré. Un conducteur indiqué, lui, retire l'instrument mal lu.
 - Un écart, ou **une seule valeur** (même le compositeur) venue d'une indication, et l'import n'est **jamais
   « sûr »** (`indications.a_confirmer`, lu par `services.est_sur` : ni « Valider les imports sûrs », ni
-  « sur » pour Claude). Une indication que la page confirme ne change rien. La page de vérification et
+  « sur » pour Claude). Une indication que la page confirme ne change rien, sauf l'écriture d'un titre ou d'un
+  nom imprimé tout en capitales : mêmes lettres, il prend la casse et les accents indiqués. La page de vérification et
   `voir_import` montrent les deux valeurs. Une indication ne valide rien.
 
 ### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage

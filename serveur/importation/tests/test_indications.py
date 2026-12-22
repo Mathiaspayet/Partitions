@@ -190,6 +190,20 @@ class IndicationsTests(EnvoisDeClaude, TestCase):
         self.assertEqual((imp.indications["ecarts"], imp.indications["completes"]), ([], []))
         self.assertTrue(services.est_sur(imp))
 
+    def test_des_capitales_sans_accents_prennent_l_ecriture_indiquee(self):
+        """Mêmes lettres : la page en capitales ne dit pas où sont les accents, l'indication si. Rien d'autre ne change."""
+        cas = [
+            ("LA FETE DU PRE", "La fête du pré", "La fête du pré"),
+            ("La fete du pre", "La fête du pré", "La fete du pre"),  # la page a choisi son écriture
+            ("LA FETE DU PRE", "La fête des prés", "LA FETE DU PRE"),  # d'autres lettres : la page l'emporte
+        ]
+        for graine, (lu, indique, attendu) in enumerate(cas, 60):
+            with self.subTest(lu=lu, indique=indique):
+                imp = self.recevoir_avec({"titre": indique}, graine=graine)
+                self.analyser(imp, [oeuvre_proposee(titre=lu)], [segment_propose(0, 0)], {0: etiquette("Clarinette", 0.97)})
+                self.assertEqual(imp.proposition["oeuvres"][0]["titre"], attendu)
+                self.assertNotIn("titre", imp.indications["completes"])
+
     def test_plusieurs_parties_dans_le_fichier(self):
         """Une indication vaut pour un fichier d'une partie : elle n'est jamais étalée sur plusieurs."""
         imp = self.recevoir_avec({"instrument": "Saxophone alto"}, pages=2)

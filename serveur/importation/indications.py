@@ -189,6 +189,8 @@ def _indiquer_oeuvre(oeuvre, lue, valeurs, bilan, *, seule):
         if lu and confiance > SEUIL_LECTURE:
             if not pareils(champ, lu, indique):
                 bilan.ecart(champ, lu, indique)
+            elif seule and lu.isupper() and normalisation.normaliser(lu) == normalisation.normaliser(indique):
+                oeuvre[champ] = indique  # mêmes lettres : des capitales d'imprimerie ne disent ni la casse ni les accents
         elif seule and oeuvre.get(champ) != indique:
             oeuvre[champ] = indique
             oeuvre["confiance"][champ] = CONFIANCE_INDICATION
