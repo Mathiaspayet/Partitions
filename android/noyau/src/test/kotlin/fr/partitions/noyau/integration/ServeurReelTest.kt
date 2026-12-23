@@ -8,6 +8,7 @@ import fr.partitions.noyau.modeles.Statuts
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.perimetre.Perimetre
+import fr.partitions.noyau.regles.Identifiants
 import fr.partitions.noyau.reseau.ChoixAdresse
 import fr.partitions.noyau.reseau.ClientApi
 import fr.partitions.noyau.reseau.Telechargeur
@@ -159,6 +160,17 @@ class ServeurReelTest {
         override fun envoyer(requete: fr.partitions.noyau.modeles.RequeteEnvoi) =
             client().envoyer(requete).also { pendant?.invoke(); pendant = null }
         override fun modifierMoi(requete: fr.partitions.noyau.modeles.RequeteMoi) = client().modifierMoi(requete)
+    }
+
+    /** Un code d'appairage de plus, pour ce compte de la démonstration. */
+    private fun nouveauCode(code: String, compte: String): String {
+        python(
+            "from datetime import timedelta; from django.contrib.auth import get_user_model; from django.utils import timezone; " +
+                "from bibliotheque import appairage; from synchro.models import CodeAppairage; " +
+                "CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')), " +
+                "utilisateur=get_user_model().objects.get(username='$compte'), expire_le=timezone.now() + timedelta(hours=1))",
+        )
+        return code
     }
 
     private fun trait(couleur: String) = Encre.donneesTrait(listOf(PointEncre(0.1, 0.1), PointEncre(0.3, 0.2), PointEncre(0.5, 0.4)), couleur, 0.003)
@@ -404,6 +416,44 @@ class ServeurReelTest {
         }
     }
 
+    /** Archiver est personnel, marche sans réseau, et le même uuid sert aux deux tablettes et au site (§4.1, §6.7). */
+    @Test
+    fun `un morceau archive hors ligne arrive au NAS et sur l'autre tablette, puis revient en cours`() {
+        val e = Tablette("E")
+        e.appairer(nouveauCode("QRST-VWXY", "camille"))
+        assertEquals(IssueSynchro.TERMINEE, e.synchroniser().issue)
+        val ligne = e.depot.lignes().first { it.type == TypesObjet.REPERTOIRE && !it.supprime }.donnees
+        val (ensemble, oeuvre) = listOf("ensemble", "oeuvre").map { ligne[it]!!.jsonPrimitive.content }
+        val uuid = Identifiants.morceauArchive(e.profil, ensemble, oeuvre)
+        val donnees = JsonObject(mapOf("utilisateur" to e.profil, "ensemble" to ensemble, "oeuvre" to oeuvre).mapValues { JsonPrimitive(it.value) })
+        fun surLeNas() = python(
+            "from bibliotheque.models import MorceauArchive; print([(m.utilisateur.username, m.supprime) for m in MorceauArchive.objects.filter(uuid='$uuid')])",
+        ).lines().last()
+
+        e.horsLigne = true
+        e.client = e.nouveauClient()
+        e.moteur.creer(TypesObjet.MORCEAU_ARCHIVE, uuid, donnees)
+        assertEquals(IssueSynchro.NAS_INJOIGNABLE, e.synchroniser().issue)
+        assertEquals("[]", surLeNas())
+        e.horsLigne = false
+        e.client = e.nouveauClient()
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), e.synchroniser().statuts)
+        assertEquals("[('camille', False)]", surLeNas())
+
+        val f = Tablette("F")
+        f.appairer(nouveauCode("RSTV-WXYZ", "camille"))
+        assertEquals(IssueSynchro.TERMINEE, f.synchroniser().issue)
+        assertEquals("l'autre tablette du compte le sait", donnees, f.donnees(uuid))
+        assertTrue("le répertoire de la formation n'a pas bougé", f.depot.lignes().any { it.type == TypesObjet.REPERTOIRE && !it.supprime && it.donnees["oeuvre"] == donnees["oeuvre"] })
+
+        f.moteur.supprimer(uuid)
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), f.synchroniser().statuts)
+        assertEquals("[('camille', True)]", surLeNas())
+        assertEquals(IssueSynchro.TERMINEE, e.synchroniser().issue)
+        assertTrue("de nouveau en cours sur la première", e.depot.ligne(uuid)?.supprime ?: true)
+        assertTrue(e.depot.rejets().isEmpty() && f.depot.rejets().isEmpty())
+    }
+
     /**
      * Constat SC-01 (règle d'or n° 5, §12.3 règle 8 c, §6.5) : Camille annote sur le lecteur web après la
      * sauvegarde ; seule la tablette de Sacha a tiré l'annotation ; le NAS est restauré. La tablette de Sacha
@@ -412,15 +462,8 @@ class ServeurReelTest {
      */
     @Test
     fun `restauration, la tablette de l'autre compte rend l'annotation dont elle a la seule copie`() {
-        val code = "MNPQ-RSTV"
-        python(
-            "from datetime import timedelta; from django.contrib.auth import get_user_model; from django.utils import timezone; " +
-                "from bibliotheque import appairage; from synchro.models import CodeAppairage; " +
-                "CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')), " +
-                "utilisateur=get_user_model().objects.get(username='sacha'), expire_le=timezone.now() + timedelta(hours=1))",
-        )
         val s = Tablette("S")
-        s.appairer(code)
+        s.appairer(nouveauCode("MNPQ-RSTV", "sacha"))
         assertEquals(IssueSynchro.TERMINEE, s.synchroniser().issue)
         val partie = s.depot.lignes().first { it.type == TypesObjet.PARTIE && !it.supprime }.uuid
         val sauvegarde = python("from exploitation import sauvegardes; print(sauvegardes.sauvegarder(raison='essai')['fichier'])").lines().last()
