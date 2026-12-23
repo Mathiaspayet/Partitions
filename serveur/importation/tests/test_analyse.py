@@ -210,11 +210,8 @@ class OutilsImageTests(SimpleTestCase):
                 dessin.line([(60, y + 10 * ligne), (820, y + 10 * ligne)], fill=0)
                 dessin.line([(940, y + 10 * ligne), (1700, y + 10 * ligne)], fill=0)
         binaire = analyse.binariser(image)
-        self.assertTrue(analyse.page_double(binaire, analyse.detecter_portees(binaire)))
-        milieu = analyse.milieu_page_double(binaire, analyse.detecter_portees(binaire))
-        self.assertAlmostEqual(milieu, 880 / 1754, delta=0.01)
-        simple = analyse.binariser(page_portees())
-        self.assertFalse(analyse.page_double(simple, analyse.detecter_portees(simple)))
+        self.assertAlmostEqual(analyse.detecter_portees(binaire).milieu, 880 / 1754, delta=0.01)
+        self.assertIsNone(analyse.detecter_portees(analyse.binariser(page_portees())).milieu)
 
     def test_hachage_perceptuel(self):
         image = page_portees()
@@ -303,8 +300,8 @@ class TexteTests(SimpleTestCase):
         self.assertEqual(analyse.est_numero("12"), 12)
         self.assertEqual(analyse.est_numero("- 3 -"), 3)
         self.assertIsNone(analyse.est_numero("Clarinette 2"))
-        self.assertTrue(analyse._est_tempo("Tempo di marcia"))
-        self.assertFalse(analyse._est_tempo("Marche des Volontaires"))
+        self.assertTrue(analyse.est_un_tempo("Tempo di marcia"))
+        self.assertFalse(analyse.est_un_tempo("Marche des Volontaires"))
         self.assertEqual(lire_credit("arr. Jean Martin")["roles"], [("arrangeur", "Jean Martin")])
         self.assertEqual(lire_credit("Bearb.: Hans Weber")["roles"], [("arrangeur", "Hans Weber")])
         self.assertEqual(lire_credit("arrangement : Marie Dubois")["roles"], [("arrangeur", "Marie Dubois")])
@@ -414,6 +411,27 @@ class SensTests(SimpleTestCase):
         # Aussi bien lu dans les deux sens : indécis.
         self.assertEqual(analyse.choisir_sens({0: lu, 180: lu}, self.etat(precedente=0)), (0, 0.5))
 
+    def test_des_debris_ne_contredisent_pas_les_cles(self):
+        def lecture(confiance, *mots):
+            ligne = bloc(" ".join(mots), 0.1, 0.1, 0.4, confiance=confiance, source="ocr")
+            ligne.mots = [(m, None) for m in mots]
+            return [ligne]
+
+        # Des notes et des nuances lues à l'envers : des mots, mais dont Tesseract n'est pas sûr.
+        debris, titre = lecture(0.7, "RAMOL", "PENTE", "OSER", "MIROUL"), lecture(0.95, "Marche", "lente")
+        etat = self.etat(precedente=180)
+        self.assertEqual(analyse.choisir_sens({0: debris, 180: []}, etat), (180, 0.5))  # la page précédente
+        etat = self.etat(precedente=0)
+        etat.sens_mesure = 180
+        self.assertEqual(analyse.choisir_sens({0: debris, 180: []}, etat), (180, 0.4))  # l'encre des clés
+        self.assertEqual(analyse.choisir_sens({0: titre, 180: debris}, etat), (0, 0.7))  # un en-tête net
+
+    def test_la_nettete_se_juge_mot_par_mot(self):
+        # Une ligne de débris où un seul mot est net : sa confiance moyenne n'en dit rien.
+        ligne = bloc("Bugle | TALVO MIREC", 0.1, 0.1, 0.4, confiance=0.6, source="ocr")
+        ligne.mots, ligne.surete = [(m, None) for m in ("Bugle", "TALVO", "MIREC")], [0.96, 0.5, 0.4]
+        self.assertAlmostEqual(analyse.note_lecture([ligne]), 0.96 * 5)
+
 
 class DebutsTests(SimpleTestCase):
     def pages(self, retraits_premier):
@@ -436,6 +454,75 @@ class DebutsTests(SimpleTestCase):
         pages = self.pages([0.07, 0.05])
         analyse.scores_de_debut(pages, [(0.07, 0.05), (0.05, 0.05)])
         self.assertLess(pages[0]["debut_probable"], 0.35)
+
+    def suite(self, retrait=0.05, y=0.1, entete="", **champs):
+        """Score de la seconde page d'une « Clarinette 1 », où un texte a été pris pour un titre."""
+        clarinette = {"nom": "Clarinette", "pupitre": "1", "transposition": "sib", "confiance": 1.0}
+        vide = {"numero_page": None, "instrument": None, "compositeur": None, "arrangeur": None, "parolier": None,
+                "entete": "", "portees": {"y_premiere": 0.1}}
+        pages = [dict(vide, index=0, titre="Danse du phare", instrument=clarinette, compositeur="Ada Fontaine",
+                      entete="Danse du phare | Suite de concert | Ada Fontaine"),
+                 {**vide, "index": 1, "titre": "Suite de concert", "portees": {"y_premiere": y}, "entete": entete, **champs}]
+        analyse.scores_de_debut(pages, [(0.05, 0.05), (retrait, 0.05)])
+        return pages[1]["debut_probable"]
+
+    def recueil(self, *pages):
+        """Scores des pages d'un recueil : (titre, champs) ; toutes ont la mise en page d'une première page."""
+        vide = {"numero_page": None, "instrument": None, "compositeur": None, "arrangeur": None, "parolier": None}
+        resultat = []
+        for index, (titre, champs) in enumerate(pages):
+            champs = {"hauteur": 0.0164, "y": 0.155, **champs}
+            hauteur, y = champs.pop("hauteur"), champs.pop("y")
+            entete = " | ".join(t for t in (titre, champs.get("compositeur")) if t)
+            blocs = [{"zone": "entete", "texte": titre, "hauteur": hauteur}] if titre else []
+            resultat.append({**vide, "index": index, "titre": titre, "entete": entete, "blocs": blocs,
+                             "portees": {"y_premiere": y}, **champs})
+        analyse.scores_de_debut(resultat, [(0.05, 0.05)] * len(resultat))
+        return [p["debut_probable"] for p in resultat]
+
+    def test_un_autre_compositeur_commence_un_morceau(self):
+        # Titres entre guillemets, qui commencent par « From » ou contenus dans celui d'avant : l'auteur change.
+        clarinette = {"nom": "Clarinette", "pupitre": "1", "transposition": "sib", "confiance": 1.0}
+        auteurs = ("Ada Fontaine", "Jean Duroc", "Rose Lenoir", "Paul Marchal", "Lise Garnier")
+        for titres in (("Le Moulin gris", "From a Distant Shore", "Aus der Ferne", "Version originale", "Dal Mare"),
+                       ("“Le Moulin gris”", "“Sur le quai”", "“Vent du large”", "“La Barque rouge”", "“Petit matin”"),
+                       ("Old Blue Harbour", "Blue Harbour", "Old Stone Bridge", "Bridge", "Petit matin")):
+            scores = self.recueil(*((t, {"compositeur": a, "instrument": clarinette, "hauteur": 0.0164 - 0.002 * r, "y": 0.155 - 0.03 * r})
+                                    for r, (t, a) in enumerate(zip(titres, auteurs, strict=True))))
+            self.assertTrue(all(s >= 0.5 for s in scores[1:]), (titres, scores))
+        # Le même auteur, à une lettre près, ne prouve rien.
+        scores = self.recueil(("Old Blue Harbour", {"compositeur": "Ada Fontaine", "instrument": clarinette}),
+                              ("Blue Harbour", {"compositeur": "Ada Fontalne", "instrument": clarinette}))
+        self.assertLess(scores[1], 0.5)
+
+    def test_la_mise_en_page_d_une_premiere_page(self):
+        # L'instrument n'est écrit qu'une fois : un titre aussi gros, au-dessus d'une musique aussi basse, suffit.
+        clarinette = {"nom": "Clarinette", "pupitre": "1", "transposition": "sib", "confiance": 1.0}
+        premiere = ("Le Moulin gris", {"instrument": clarinette})
+        scores = self.recueil(premiere, ("Sur le quai", {"y": 0.143}), (None, {"y": 0.05}), ("Vent du large", {"y": 0.143}))
+        self.assertGreaterEqual(min(scores[1], scores[3]), 0.5)
+        # Un petit titre au-dessus d'une musique qui commence en haut de la page : un épisode, même deux pages après.
+        for champs in ({"hauteur": 0.010, "y": 0.143}, {"y": 0.09}):
+            for milieu in ([], [(None, {"y": 0.05})]):
+                self.assertLess(self.recueil(premiere, *milieu, ("Sur le quai", champs))[-1], 0.5, (champs, len(milieu)))
+
+    def test_un_titre_douteux_ne_suffit_pas(self):
+        # Ni étiquette, ni crédit, ni retrait : la même partie continue.
+        self.assertLess(self.suite(), 0.5)
+
+    def test_titre_d_un_episode(self):
+        # « “The Rowers” », sous la même étiquette et sans crédit : un épisode du même pot-pourri.
+        clarinette = {"nom": "Clarinette", "pupitre": "1", "transposition": "sib", "confiance": 1.0}
+        self.assertLess(self.suite(titre="“The Rowers”", instrument=clarinette), 0.5)
+        self.assertGreaterEqual(self.suite(titre="The Rowers", instrument=clarinette), 0.5)
+        self.assertGreaterEqual(self.suite(titre="“The Rowers”", instrument=dict(clarinette, nom="Cor")), 0.5)
+
+    def test_un_titre_et_autre_chose(self):
+        clarinette = {"nom": "Clarinette", "pupitre": "1", "transposition": "sib", "confiance": 1.0}
+        self.assertGreaterEqual(self.suite(titre="Le vieux moulin", compositeur="Louis Marchal", instrument=clarinette), 0.5)
+        self.assertGreaterEqual(self.suite(titre="Le vieux moulin", arrangeur="Jean Duroc"), 0.5)
+        self.assertGreaterEqual(self.suite(titre="Le vieux moulin", retrait=0.13), 0.5)
+        self.assertGreaterEqual(self.suite(titre="Le vieux moulin", y=0.2), 0.5)
 
 
 class ZonesTests(SimpleTestCase):
