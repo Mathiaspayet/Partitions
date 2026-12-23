@@ -227,8 +227,18 @@ def formations_de_la_fiche(utilisateur, oeuvre):
 
 
 # ---------------------------------------------------------------------------
-# Archiver pour soi, remettre en cours
+# Statut dans la formation (pour tous), archivage (pour soi)
 # ---------------------------------------------------------------------------
+
+
+def verifier_statut(par, ensemble, oeuvre):
+    """Le statut d'un morceau vaut pour toute la formation : même règle que l'en retirer. En ajouter un est libre."""
+    ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=oeuvre).select_related("ensemble").first()
+    if ligne is not None and not droits.peut_supprimer(par, ligne):
+        raise droits.ActionInterdite(
+            "Ce morceau a été mis au répertoire par quelqu'un d'autre : seul l'administrateur peut changer son statut. "
+            "Vous pouvez l'archiver pour vous."
+        )
 
 
 def basculer_archive(utilisateur, ensemble, oeuvre, archive, *, annulation=False):

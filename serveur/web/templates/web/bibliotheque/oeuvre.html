@@ -177,16 +177,16 @@
         <span class="pastille-couleur" style="--couleur: {{ f.ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
         <div class="principal"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
           <span class="meta">{% if f.ligne %}{{ f.ligne.get_statut_display }}{% else %}Pas au répertoire{% endif %}</span></div>
-        <form method="post" class="en-ligne">{% csrf_token %}
+        {% if f.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
           <input type="hidden" name="action" value="repertoire"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}">
           <label class="visuellement-cache" for="statut-{{ f.ensemble.pk }}">Statut dans {{ f.ensemble.nom }}</label>
           <select id="statut-{{ f.ensemble.pk }}" name="statut" onchange="this.form.requestSubmit()">
             {% if not f.ligne %}<option value="" selected>—</option>{% endif %}
             {% for valeur, libelle in statuts %}<option value="{{ valeur }}"{% if f.ligne.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
-            {% if f.retirable %}<option value="retirer">Retirer du répertoire</option>{% endif %}
+            {% if f.ligne %}<option value="retirer">Retirer du répertoire</option>{% endif %}
           </select>
           <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-        </form>
+        </form>{% endif %}
       </li>
       {% endfor %}
     </ul>

@@ -258,6 +258,15 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .boutons-parties { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .morceau .boutons-parties { flex: 1 0 100%; }
 .boutons-parties .bouton { min-width: var(--cible); padding: 0 0.95rem; }
+@media (max-width: 600px) {
+  /* Téléphone : l'étoile et « Archiver » finissent la ligne de « Toutes », au lieu d'en prendre une. */
+  #repertoire .morceau { gap: 0.5rem; }
+  #repertoire .morceau .principal { flex-basis: calc(100% - 44px - 0.5rem); }
+  #repertoire .boutons-parties { display: contents; }
+  #repertoire .morceau .bouton { padding: 0 0.75rem; }
+  #repertoire .morceau .gestes { order: 1; gap: 0; }
+  #repertoire .morceau .gestes .bouton .icone { display: none; }
+}
 .autres-parties { margin-top: 1rem; }
 .autres-parties .boutons-parties { margin-top: 0.6rem; }
 

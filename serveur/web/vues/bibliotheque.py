@@ -156,7 +156,7 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble")
     }
     formations = [
-        {"ensemble": ensemble, "ligne": ligne, "retirable": ligne is not None and droits.peut_supprimer(request.user, ligne)}
+        {"ensemble": ensemble, "ligne": ligne, "modifiable": ligne is None or droits.peut_supprimer(request.user, ligne)}
         for ensemble in droits.visibles(request.user, Ensemble).filter(supprime=False).order_by("archive", "nom")
         for ligne in [lignes_repertoire.get(ensemble.pk)]
     ]
@@ -226,7 +226,7 @@ def oeuvre(request, uuid):
     if request.method == "POST":
         try:
             return _action_oeuvre(request, objet, adresse)
-        except (EcritureRefusee, versions.ModificationImpossible) as refus:
+        except (EcritureRefusee, droits.ActionInterdite, versions.ModificationImpossible) as refus:
             if est_htmx(request):
                 return JsonResponse({"message": str(refus)}, status=400)
             return erreur(request, adresse, str(refus))
@@ -373,6 +373,7 @@ def _action_oeuvre(request, objet, adresse):
             if ligne is not None:
                 ecritures.retirer_du_repertoire(ligne, par=par)
             return retour(request, adresse + "#repertoire", f"Retirée du répertoire de « {ensemble.nom} ».")
+        repertoire.verifier_statut(par, ensemble, objet)
         ecritures.mettre_au_repertoire(ensemble, objet, statut, par=par)
         return retour(request, adresse + "#repertoire", f"Répertoire de « {ensemble.nom} » mis à jour.")
 

@@ -111,7 +111,7 @@ def _contexte_gestion(request, ensemble, lignes, correspondances):
     oeuvres = [ligne.oeuvre for ligne in lignes]
     trouvees = [(c, correspondances.parties_de(c, oeuvres, ensemble)) for c in tous if c.pk in par_compte]
     for ligne in lignes:
-        ligne.retirable = droits.peut_supprimer(regard, ligne)
+        ligne.modifiable = droits.peut_supprimer(regard, ligne)  # la retirer, ou changer son statut pour tous
         ligne.parties = [
             {"compte": compte, "partie": None if partie in (None, TACET) else partie, "tacet": partie == TACET}
             for compte, partie in ((compte, parties[ligne.oeuvre_id]) for compte, parties in trouvees)
@@ -233,6 +233,7 @@ def _action(request, objet, adresse):
 
     if action == "ajouter_oeuvre":
         oeuvre = objet_ou_404(droits.visibles(par, Oeuvre).filter(supprime=False), request.POST.get("oeuvre"))
+        repertoire.verifier_statut(par, objet, oeuvre)  # déjà au répertoire : ce serait changer son statut
         ecritures.mettre_au_repertoire(objet, oeuvre, request.POST.get("statut") or Repertoire.Statut.ACTUEL, par=par)
         return retour(request, adresse + "#gestion-repertoire", f"« {oeuvre.titre} » ajoutée au répertoire.")
 
@@ -245,6 +246,7 @@ def _action(request, objet, adresse):
                 request, adresse + "#gestion-repertoire",
                 f"« {ligne.oeuvre.titre} » retirée du répertoire (elle reste dans la bibliothèque).",
             )
+        repertoire.verifier_statut(par, objet, ligne.oeuvre)
         ecritures.mettre_au_repertoire(objet, ligne.oeuvre, statut, par=par)
         return retour(request, adresse + "#gestion-repertoire", "Statut enregistré.")
 

@@ -274,6 +274,27 @@ class DroitsTests(Base):
         self.assertEqual(reponse.status_code, 400)
         self.assertFalse(Pupitre.objets_actifs.filter(instrument__nom="Tuba").exists())
 
+    def test_le_statut_d_un_morceau_ajoute_par_un_autre(self):
+        """Il vaut pour toute la formation : refusé, sur les deux pages ; le sien change librement."""
+        fiche = reverse("web:oeuvre", args=[self.bolero.uuid])
+        ligne = Repertoire.objets_actifs.get(ensemble=self.harmonie, oeuvre=self.bolero)
+        for adresse, donnees in (
+            (self.adresse, {"action": "statut", "ligne": str(ligne.uuid)}),
+            (self.adresse, {"action": "ajouter_oeuvre", "oeuvre": str(self.bolero.uuid)}),
+            (fiche, {"action": "repertoire", "ensemble": str(self.harmonie.uuid)}),
+        ):
+            self.client.post(adresse, {**donnees, "statut": "a_travailler"})
+            ligne.refresh_from_db()
+            self.assertEqual(ligne.statut, "actuel")
+            self.assertContains(self.client.get(self.adresse), "peut changer son statut")
+        self.assertNotContains(self.client.get(fiche), 'value="repertoire"')
+        self.assertNotContains(self.client.get(self.adresse), 'name="action" value="statut"')
+        ligne.cree_par = self.sacha
+        ligne.save()
+        self.client.post(self.adresse, {"action": "statut", "ligne": str(ligne.uuid), "statut": "a_travailler"})
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.statut, "a_travailler")
+
     def test_ce_qu_il_peut_faire(self):
         self.client.post(self.adresse, {"action": "pupitre", "utilisateur": self.sacha.pk, "instrument": instrument("Piccolo").pk})
         self.assertTrue(Pupitre.objets_actifs.filter(utilisateur=self.sacha, instrument__nom="Piccolo").exists())

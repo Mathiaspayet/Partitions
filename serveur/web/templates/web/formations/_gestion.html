@@ -53,15 +53,15 @@
             <a class="titre" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">{{ ligne.oeuvre.titre }}</a>
             <span class="meta">{% for p in ligne.parties %}{{ p.compte.profil.nom_affiche|default:p.compte.get_username }} : {% if p.partie %}{{ p.partie.libelle_affiche }}{% elif p.tacet %}tacet{% else %}<strong class="texte-attention">pas de partie</strong>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
           </div>
-          <form method="post" class="en-ligne">{% csrf_token %}
+          {% if ligne.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
             <input type="hidden" name="action" value="statut"><input type="hidden" name="ligne" value="{{ ligne.uuid }}">
             <label class="visuellement-cache" for="statut-{{ ligne.pk }}">Statut de {{ ligne.oeuvre.titre }}</label>
             <select id="statut-{{ ligne.pk }}" name="statut" onchange="this.form.requestSubmit()">
               {% for valeur, nom in statuts %}<option value="{{ valeur }}"{% if ligne.statut == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}
-              {% if ligne.retirable %}<option value="retirer">Retirer du répertoire</option>{% endif %}
+              <option value="retirer">Retirer du répertoire</option>
             </select>
             <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-          </form>
+          </form>{% else %}<span class="discret">{{ ligne.get_statut_display }}</span>{% endif %}
         </li>
         {% endfor %}
       </ul>
