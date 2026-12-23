@@ -35,6 +35,12 @@ test("à l'import, la case est cochée quand l'analyse a vu des pages doubles", 
   envoi = enregistrement(page);
   await page.locator('[data-focus="coupure-1"]').click();
   expect(JSON.parse((await envoi).postData()).proposition.segments.map((segment) => segment.couper)).toEqual([false, false]);
+  // La première feuille, dont la moitié gauche est blanche, n'est pas reconnue double : la case est proposée quand même.
+  await expect(couper).toHaveCount(2);
+  await expect(couper.first()).not.toBeChecked();
+  await expect(page.getByText("Aucune page double n'a été reconnue ici.", { exact: false })).toHaveCount(1);
+  await couper.first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: infos.outputPath("verification-non-reconnue.png") });
 
   envoi = enregistrement(page);
   await page.locator('[data-focus="jonction-1"]').click();

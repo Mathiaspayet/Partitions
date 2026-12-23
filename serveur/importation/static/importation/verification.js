@@ -214,16 +214,17 @@
     return !segment.ecarte && !verifiees.has(segment.debut) && (segment.confiance || 0) < SEUIL;
   }
 
-  /* Feuilles où l'analyse a vu deux pages côte à côte. */
-  function feuillesDoubles(segment) {
+  /* Nombre de feuilles du segment où l'analyse a vu deux pages côte à côte (quoi : « double »), ou plus larges que
+     hautes (« paysage »). */
+  function compterFeuilles(segment, quoi) {
     return D.pages.slice(segment.debut, segment.fin + 1).filter(function (page) {
-      return page.double;
+      return page[quoi];
     }).length;
   }
 
   /* Pages doubles coupées en deux ? Le choix de la personne, sinon ce que l'analyse a vu (services.faut_couper). */
   function estCoupee(segment) {
-    return typeof segment.couper === "boolean" ? segment.couper : feuillesDoubles(segment) > 0;
+    return typeof segment.couper === "boolean" ? segment.couper : compterFeuilles(segment, "double") > 0;
   }
 
   /* =========================================================================================
@@ -1016,10 +1017,18 @@
     return conteneur;
   }
 
-  /* Deux pages côte à côte sur une feuille A3 : rangées comme deux pages A4, ou laissées telles quelles. */
+  /* Deux pages côte à côte sur une feuille A3 : rangées comme deux pages A4, ou laissées telles quelles. Proposé pour
+     toute feuille en largeur : l'analyse ne reconnaît pas celle dont une moitié est blanche, ou la pliure mal nette. */
   function rendreCouperEnDeux(segment) {
     const coupee = estCoupee(segment);
     const nombre = segment.fin - segment.debut + 1;
+    const pages = nombre + (compterFeuilles(segment, "paysage") || nombre);
+    let explication = "Sans la découpe, une feuille reste une seule page.";
+    if (coupee) {
+      explication = nombre + (nombre > 1 ? " feuilles → " : " feuille → ") + pages + " pages au plus (une moitié blanche n'est pas gardée).";
+    } else if (!compterFeuilles(segment, "double")) {
+      explication = "Aucune page double n'a été reconnue ici. Cochez si chaque feuille montre deux pages côte à côte.";
+    }
     const focus = "segment-" + segment.debut + "-couper";
     return el("label", { classe: "couper-en-deux" }, [
       el("input", {
@@ -1034,12 +1043,7 @@
       }),
       el("span", {}, [
         el("strong", { texte: "Couper les pages doubles en deux" }),
-        el("span", {
-          classe: "discret",
-          texte: coupee
-            ? nombre + (nombre > 1 ? " feuilles → " : " feuille → ") + 2 * nombre + " pages au plus (une moitié blanche n'est pas gardée)."
-            : "Sans la découpe, une feuille reste une seule page.",
-        }),
+        el("span", { classe: "discret", texte: explication }),
       ]),
     ]);
   }
@@ -1100,7 +1104,10 @@
       el("div", { classe: "pages-segment" }, vignettes),
     ]);
 
-    if (!segment.ecarte && (feuillesDoubles(segment) || estCoupee(segment))) visuel.appendChild(rendreCouperEnDeux(segment));
+    const aCouper = compterFeuilles(segment, "paysage") || compterFeuilles(segment, "double") || estCoupee(segment);
+    if (!segment.ecarte && aCouper) {
+      visuel.appendChild(rendreCouperEnDeux(segment));
+    }
 
     const corps = [visuel];
     if (!segment.ecarte) {

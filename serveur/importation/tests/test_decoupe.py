@@ -13,7 +13,7 @@ from bibliotheque import fichiers, geometrie, parties
 from bibliotheque.models import Annotation, Historique, Partie, Tache
 from bibliotheque.tests.outils import creer_compte
 from exploitation import execution
-from importation import decoupe, services
+from importation import decoupe, pages_doubles, services, views
 
 from .outils_pages_doubles import A3_PAYSAGE, numeros_montres, pdf_feuilles, poser, scanner, tailles_montrees
 from .test_services_outils import ImportsDEssai, analyse_ecrite, proposition, segment_propose
@@ -252,6 +252,18 @@ class ImportAvecPagesDoublesTests(ImportsDEssai, TestCase):
         (partie,) = self.rangees(imp)
         self.assertEqual(self.montre(partie), [[1, 2], [3, 4]])
         self.assertNotIn("decoupe", partie.pages[0])
+
+    def test_la_page_de_verification_connait_les_feuilles_en_paysage(self):
+        """Même sans page double reconnue (la page 1 est à droite d'un blanc) : la case est proposée, décochée."""
+        imp = self.import_double(((None, 1), 7), doubles=())
+        pages = views.donnees_verification(imp)["pages"]
+        self.assertEqual([(page["double"], page["paysage"]) for page in pages], [(False, True), (False, False)])
+        # Dans le sens de la lecture : un scan posé de côté, que l'analyse a remis droit.
+        imp.analyse["pages"][0]["rotation"] = imp.analyse["pages"][1]["rotation"] = 90
+        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp)["pages"]], [False, True])
+        fichiers.chemin_absolu(imp.chemin_pdf).unlink()  # PDF absent : la page s'ouvre quand même
+        pages_doubles._tailles.cache_clear()
+        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp)["pages"]], [False, False])
 
     def test_ou_le_demander_quand_l_analyse_n_a_rien_vu(self):
         self.assertEqual(self.montre(self.rangees(self.import_double(doubles=()))[0]), [[1, 2], [3, 4]])

@@ -119,10 +119,25 @@ def tailles(fichier):
         return ()
 
 
-def _en_paysage(partie, index, taille):
-    rotation = partie.pages[index].get("rotation") or 0 if index < len(partie.pages or []) else 0
+def pages_en_paysage(imp):
+    """
+    Pour chaque page d'un import : est-elle plus large que haute, dans son sens de lecture ? La page de
+    vérification y propose la découpe, même quand l'analyse n'a pas reconnu de page double. [] si le PDF est illisible.
+    """
+    try:
+        mesures = _tailles("", imp.chemin_pdf)  # un fichier reçu ne change jamais : son chemin suffit
+    except Exception:  # noqa: BLE001 - la page dit déjà que le fichier n'a pas pu être lu
+        return []
+    return [_paysage(taille, services.rotation_page(imp, index)) for index, taille in enumerate(mesures)]
+
+
+def _paysage(taille, rotation):
     largeur, hauteur = taille if rotation in (0, 180) else (taille[1], taille[0])
     return largeur > hauteur
+
+
+def _en_paysage(partie, index, taille):
+    return _paysage(taille, partie.pages[index].get("rotation") or 0 if index < len(partie.pages or []) else 0)
 
 
 def _formats_doubles(parties, analyses):
