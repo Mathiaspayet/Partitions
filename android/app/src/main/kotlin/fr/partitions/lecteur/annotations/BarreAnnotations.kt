@@ -226,8 +226,12 @@ internal fun BarreAnnotationsInterne(
         )
     }
 
+    // Page agrandie : on peut l'amener au-dessus ou au-dessous de la barre.
+    val auPied = enBas == true && part != PartBarre.COMMANDES
+    DisposableEffect(service, cle) { onDispose { service.declarerBarre(cle, false, null) } }
     Surface(
-        modifier = modifier.then(exclusion).testTag(if (part == PartBarre.COMMANDES) "barre-commandes" else "barre-annotations"),
+        modifier = modifier.then(exclusion).onGloballyPositioned { service.declarerBarre(cle, auPied, it.size.height) }
+            .testTag(if (part == PartBarre.COMMANDES) "barre-commandes" else "barre-annotations"),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(nuancier.bordure, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 0.dp,

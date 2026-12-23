@@ -31,6 +31,12 @@ interface SaisieEncre {
 
         /** Un nouveau toucher commence, n'importe où dans l'écran : le « retour » d'un geste précédent ne viendra plus. */
         fun toucherPose() = Unit
+
+        /** Deux doigts agrandissent ou déplacent la page (pixels de la vue) : ils n'écrivent rien. */
+        fun pince(mouvement: MouvementPince) = Unit
+
+        /** Les doigts de la pince se lèvent. */
+        fun pinceFinie() = Unit
     }
 
     /** Attache la saisie à la vue qui affiche la page (appelé par le lecteur). */
