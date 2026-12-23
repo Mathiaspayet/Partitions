@@ -23,7 +23,9 @@ from importation.services import ImportRefuse
 from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche, visibles
+from .outils import (
+    EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -366,10 +368,11 @@ def _action_oeuvre(request, objet, adresse):
         )
         if not est_htmx(request):
             return retour(request, adresse, bandeau["texte"])
+        lu_a = maintenant_lu()
         contexte = {
             "oeuvre": objet, "au_repertoire": repertoire.formations_de_la_fiche(par, objet), "avec_bandeau": True, "bandeau": bandeau,
         }
-        return render(request, "web/bibliotheque/_au_repertoire.html", contexte)
+        return fragment(request, "web/bibliotheque/_au_repertoire.html", contexte, lu_a=lu_a)
 
     if action == "repertoire":
         ensemble = objet_ou_404(visibles(request, Ensemble), request.POST.get("ensemble"))

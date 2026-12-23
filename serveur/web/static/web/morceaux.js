@@ -2,6 +2,7 @@
  * Page d'une formation (web:ensemble) et haut de la fiche d'un morceau (web:oeuvre) :
  * - le bandeau « … archivé pour vous. [Annuler] » s'efface tout seul au bout de 12 secondes, sauf tant que
  *   le doigt, la souris ou le clavier est dessus ;
+ * - deux touchers rapprochés : la réponse la plus à jour reste affichée, dans quelque ordre qu'elles arrivent ;
  * - un lien ou un retour vers un endroit replié (#membres, dans « Gérer la formation ») le déplie d'abord.
  * L'archivage lui-même est fait par htmx (hx-post des formulaires) ; sans JavaScript, la page se recharge.
  */
@@ -21,6 +22,20 @@
     }, DUREE);
   }
   document.addEventListener("htmx:oobAfterSwap", effacerPlusTard);
+
+  // Deux demandes en route en même temps : une réponse lue par le NAS avant celle déjà affichée est ignorée. Son
+  // changement est enregistré, et déjà compris dans l'autre. Des demandes l'une après l'autre ne sont pas comparées.
+  let affichee = null;
+  document.addEventListener("htmx:beforeRequest", function (evenement) {
+    evenement.detail.xhr.partieA = performance.now();
+  });
+  document.addEventListener("htmx:beforeSwap", function (evenement) {
+    const xhr = evenement.detail.xhr;
+    const lueA = Number(xhr.getResponseHeader("Partitions-Lu-A"));
+    if (!lueA) return;
+    if (affichee && xhr.partieA < affichee.recueA && lueA < affichee.lueA) evenement.detail.shouldSwap = false;
+    else affichee = { lueA: lueA, recueA: performance.now() };
+  });
 
   function deplier(ancre) {
     const cible = ancre.length > 1 ? document.getElementById(decodeURIComponent(ancre.slice(1))) : null;

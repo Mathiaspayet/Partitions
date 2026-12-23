@@ -16,7 +16,9 @@ from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Reper
 from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche, visibles
+from .outils import (
+    EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
+)
 
 
 @login_required
@@ -161,9 +163,12 @@ def _reponse_morceaux(request, objet, adresse, oeuvre, *, bandeau=None, message)
     """Après un toucher sur « Archiver » ou l'étoile : la liste seule (htmx), sinon la page, au même morceau."""
     if not est_htmx(request):
         return retour(request, f"{adresse}#morceau-{oeuvre.uuid}", message)
+    lu_a = maintenant_lu()
     lignes = _lignes(objet)
     contexte = _contexte_morceaux(request, objet, lignes, Correspondances([ligne.oeuvre for ligne in lignes]))
-    return render(request, "web/formations/_morceaux.html", {**contexte, "avec_bandeau": True, "bandeau": bandeau})
+    return fragment(
+        request, "web/formations/_morceaux.html", {**contexte, "avec_bandeau": True, "bandeau": bandeau}, lu_a=lu_a
+    )
 
 
 def _action(request, objet, adresse):

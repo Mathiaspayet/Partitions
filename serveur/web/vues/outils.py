@@ -1,10 +1,11 @@
 """Petits outils partagés par les vues des pages web."""
+import time
 import uuid
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.http import Http404
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 
 from bibliotheque import droits
 from bibliotheque.models import Profil
@@ -14,6 +15,24 @@ from ..ecritures import EcritureRefusee, nom_compte  # noqa: F401 - réexportés
 
 def est_htmx(request):
     return request.headers.get("HX-Request") == "true"
+
+
+def maintenant_lu():
+    """L'heure (en microsecondes) à prendre JUSTE AVANT de lire ce qu'un fragment htmx affiche : voir fragment()."""
+    return time.time_ns() // 1000
+
+
+def fragment(request, gabarit, contexte, *, lu_a):
+    """
+    Le contenu d'une zone (hx-target) qui, elle, reste dans la page. Deux touchers rapprochés :
+    - HX-Reswap, et non hx-swap dans la page : quand la seconde réponse arrive, la première a déjà retiré le bouton
+      touché ; htmx ne trouverait plus la consigne et remplacerait la zone elle-même ;
+    - l'heure de lecture : si les réponses arrivent dans le désordre, morceaux.js garde la plus récente.
+    """
+    reponse = render(request, gabarit, contexte)
+    reponse["HX-Reswap"] = "innerHTML"
+    reponse["Partitions-Lu-A"] = str(lu_a)
+    return reponse
 
 
 def compte_du_profil(uuid_profil, *, pour):

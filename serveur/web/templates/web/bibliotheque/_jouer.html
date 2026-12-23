@@ -18,6 +18,8 @@
     {% endif %}
   </div>
   {% endif %}
-  {% if au_repertoire %}{% include "web/bibliotheque/_au_repertoire.html" %}{% endif %}
+  {% if au_repertoire %}<div id="au-repertoire" hx-target="#au-repertoire">
+{% include "web/bibliotheque/_au_repertoire.html" %}
+  </div>{% endif %}
 </div>
 <div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>

@@ -194,6 +194,27 @@ class ArchivageTests(Base):
         self.assertFalse(MorceauArchive.objets_actifs.exists())
         self.assertEqual(Historique.objects.filter(action="archiver_morceau", utilisateur=self.camille).count(), 2)
 
+    def test_la_zone_rechargee_reste_en_place(self):
+        """Une réponse ne remplace que le contenu : celle d'un second toucher, déjà parti, retrouve la zone. Et
+        chacune dit quand elle a été lue, pour que morceaux.js garde la plus récente."""
+        fiche = reverse("web:oeuvre", args=[self.bolero.uuid])
+        archiver = {"action": "archiver_morceau", "archive": "1"}
+        for adresse, zone, donnees in (
+            (self.adresse, "repertoire", archiver | {"oeuvre": str(self.bolero.uuid)}),
+            (self.adresse, "repertoire", {"action": "favori", "favori": "1", "oeuvre": str(self.bolero.uuid)}),
+            (fiche, "au-repertoire", archiver | {"ensemble": str(self.harmonie.uuid)}),
+        ):
+            with self.subTest(zone=zone, action=donnees["action"]):
+                self.assertRegex(
+                    self.client.get(adresse).content.decode(),
+                    rf'id="{zone}"[^>]* hx-target="#{zone}">',
+                )
+                avant = self.client.post(adresse, donnees, **HTMX)
+                apres = self.client.post(adresse, donnees, **HTMX)
+                self.assertNotContains(apres, f'id="{zone}"')
+                self.assertEqual(apres["HX-Reswap"], "innerHTML")
+                self.assertGreater(int(apres["Partitions-Lu-A"]), int(avant["Partitions-Lu-A"]))
+
     def test_les_archives_viennent_apres_un_separateur(self):
         self.archiver(self.bolero)
         contenu = self.client.get(self.adresse).content.decode()

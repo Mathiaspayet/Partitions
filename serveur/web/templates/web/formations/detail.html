@@ -14,7 +14,10 @@
   <div class="actions"><a class="bouton secondaire" href="#gestion">{% icone "reglages" %}Gérer la formation</a></div>
 </div>
 
+{# Cette zone reste en place, htmx n'en change que le contenu : la réponse à un second toucher, déjà parti, la retrouve. #}
+<section class="section" id="repertoire" aria-label="Morceaux de {{ ensemble.nom }}" hx-target="#repertoire">
 {% include "web/formations/_morceaux.html" %}
+</section>
 {% include "web/formations/_gestion.html" %}
 <div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>
 

@@ -2252,8 +2252,12 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Toutes (n) » mène à la fiche), l'étoile et « Archiver ». D'abord « En cours », puis, sous un trait épais,
   « Archivés » (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais contrasté à plus de
   4,5, jamais une opacité). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
-  htmx le seul fragment `#repertoire`, donc sans bouger la page ; le bandeau `#bandeau-annuler` (hors bande, effacé au
-  bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  htmx le seul contenu de `#repertoire`, sans bouger la page (`overflow-anchor: none`) ; le bandeau `#bandeau-annuler`
+  (hors bande, effacé au bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  Deux touchers rapprochés : la zone elle-même n'est jamais remplacée (sinon la seconde réponse n'aurait plus de
+  cible ; en-tête `HX-Reswap: innerHTML`), et l'en-tête `Partitions-Lu-A` (`vues/outils.fragment`, heure de lecture de la base) fait garder par
+  `morceaux.js` la réponse la plus récente, dans quelque ordre qu'elles arrivent. De même sur la fiche d'un morceau
+  (`#au-repertoire`).
   Le sélecteur « Parties affichées » (`?instruments=` mes, une famille ou tous) est retenu **par formation, sur
   l'appareil**, dans le cookie `partitions_instruments` limité à l'adresse de cette formation (un an) ; une valeur
   inconnue vaut « Mes instruments ». Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié

@@ -136,3 +136,88 @@ test("le bandeau s'efface tout seul, et « Ajouter un pupitre » se trouve même
   await page.locator(".entete-formation").getByRole("link", { name: "Gérer la formation" }).click();
   await expect(page.getByRole("button", { name: "Ajouter un pupitre" })).toBeInViewport();
 });
+
+/*
+ * Une formation de 40 morceaux (formation_donnees.py), rangée à la suite et plus vite que le NAS ne répond.
+ */
+const defilement = (page) => page.evaluate(() => Math.round(window.scrollY));
+const envoi = (page) => page.waitForResponse((reponse) => reponse.request().method() === "POST" && reponse.ok());
+
+for (const [ecran, options] of Object.entries({ "iPad debout": ECRANS["iPad debout"], ordinateur: ECRANS.ordinateur })) {
+  test.describe(`longue formation, ${ecran}`, () => {
+    test.use(options);
+
+    test("archiver, annuler et l'étoile ne font pas bouger la page", async ({ page }) => {
+      await connecter(page);
+      await ouvrirFormation(page, "Orchestre d'essai");
+      const ligne = morceau(page, "Étude n° 12");
+      const place = () => page.evaluate(() => document.querySelector("#gestion").getBoundingClientRect().top > window.innerHeight);
+      await ligne.evaluate((element) => element.scrollIntoView({ block: "center" }));
+      const avant = await defilement(page);
+      expect(avant).toBeGreaterThan(500);
+      const gestes = [
+        ["étoile", ligne.locator(".favori")],
+        ["étoile enlevée", ligne.locator(".favori")],
+        ["archiver", ligne.getByRole("button", { name: /^Archiver/ })],
+        ["annuler", page.locator(".bandeau").getByRole("button", { name: "Annuler" })],
+      ];
+      for (const [geste, bouton] of gestes) {
+        await Promise.all([envoi(page), bouton.click()]);
+        if (geste === "archiver") await expect(page.locator(ARCHIVES)).toContainText("Étude n° 12");
+        if (geste === "annuler") await expect(page.locator("#archives")).toHaveCount(0);
+        await page.waitForTimeout(300);
+        // « Archiver » ajoute le titre « Archivés », loin en dessous : rien au-dessus ne doit changer de place.
+        expect(await defilement(page), geste).toBe(avant);
+        expect(await place(), `${geste} : la fin de la page ne doit pas être à l'écran`).toBe(true);
+        if (geste === "archiver") await capture(page, `${ecran}-longue-archive`);
+      }
+    });
+  });
+}
+
+test("deux morceaux archivés coup sur coup : l'écran dit la même chose que le NAS", async ({ page }) => {
+  await connecter(page);
+  await ouvrirFormation(page, "Orchestre d'essai");
+  const archiver = (titre) => morceau(page, titre).getByRole("button", { name: /^Archiver/ });
+  // Chaque réponse tarde ; la première arrive avant l'autre, puis (deux morceaux suivants) après elle.
+  for (const [titres_, attentes] of [[["Étude n° 02", "Étude n° 03"], [600, 1200]], [["Étude n° 04", "Étude n° 05"], [1500, 100]]]) {
+    let rang = 0;
+    await page.route("**/formations/*/", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      const attente = attentes[rang++];
+      const reponse = await route.fetch();
+      await new Promise((suite) => setTimeout(suite, attente));
+      return route.fulfill({ response: reponse });
+    });
+    await archiver(titres_[0]).click();
+    await page.waitForTimeout(150);
+    await archiver(titres_[1]).click();
+    await page.waitForTimeout(3000); // les deux réponses sont arrivées
+    await page.unroute("**/formations/*/");
+    for (const titre of titres_) await expect(page.locator(ARCHIVES)).toContainText(titre);
+    await expect(page.locator(".bandeau")).toContainText(`« ${titres_[1]} » est archivé pour vous.`);
+  }
+  const affiches = await titres(page, ARCHIVES);
+  await page.reload();
+  expect(await titres(page, ARCHIVES)).toEqual(affiches);
+  for (const titre of affiches) {
+    await Promise.all([envoi(page), morceau(page, titre).getByRole("button", { name: /^Remettre en cours/ }).click()]);
+    await expect(page.locator(ARCHIVES).getByText(titre)).toHaveCount(0);
+  }
+});
+
+test("depuis la fiche, archiver tout de suite dans les deux formations", async ({ page }) => {
+  await connecter(page);
+  await ouvrirFormation(page, "Orchestre d'essai");
+  await morceau(page, "Étude n° 01").getByRole("link", { name: /^(Toutes|Fiche)/ }).click();
+  const zone = page.locator("#au-repertoire");
+  await expect(zone.getByRole("button")).toHaveText([/^Archiver/, /^Archiver/]);
+  await zone.evaluate((element) => element.querySelectorAll("form").forEach((formulaire) => formulaire.requestSubmit()));
+  await expect(zone.getByRole("button")).toHaveText([/^Remettre en cours/, /^Remettre en cours/]);
+  await page.reload();
+  await expect(zone.getByRole("button")).toHaveText([/^Remettre en cours/, /^Remettre en cours/]);
+  for (const nom of ["Orchestre d'essai", "Quintette d'essai"]) {
+    await zone.getByRole("button", { name: new RegExp(`Remettre en cours.*${nom}`) }).click();
+    await expect(zone.getByRole("button", { name: new RegExp(`Archiver.*${nom}`) })).toBeVisible();
+  }
+});

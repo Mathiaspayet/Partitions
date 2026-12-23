@@ -218,6 +218,9 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 
 /* Morceaux d'une formation, boutons des parties (page d'une formation et fiche d'un morceau) --- */
 
+/* Sans cela, Chrome « suit » un morceau remplacé par htmx et la page saute tout en bas de la liste. */
+#repertoire { overflow-anchor: none; }
+
 .barre-morceaux {
   display: flex;
   flex-wrap: wrap;
