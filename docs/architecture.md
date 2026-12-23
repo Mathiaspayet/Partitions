@@ -2068,7 +2068,7 @@ Noms réservés (chaque module implémente les siens) :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
   (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:mode`
-  (`mode/`, POST) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
+  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :

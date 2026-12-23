@@ -3,6 +3,7 @@ Les droits et le mode jeu sur le site (architecture §4.7 et §8.2) : ce qu'un s
 est refusé et comment, la setlist d'un autre, les exports annotés, « Mon compte », le bouton « Mode jeu ».
 """
 import json
+import re
 import uuid
 
 from django.contrib.messages import get_messages
@@ -14,6 +15,7 @@ from bibliotheque import corbeille, droits
 from bibliotheque.models import Annotation, Ensemble, Favori, Oeuvre, Partie, Pupitre, Reglage, Repertoire, Setlist, Tache
 from bibliotheque.setlists import enregistrer_setlist
 from bibliotheque.tests.outils import (
+    MOT_DE_PASSE,
     DossiersTemporaires,
     creer_compte,
     creer_ensemble,
@@ -84,7 +86,7 @@ ADRESSES = {
     "web:feuille_setlist": 200,
     "web:manquants": 200,
     "web:mon_compte": 200,
-    "web:mode": RESERVEE,
+    "web:mode": 302,  # l'accueil ; le bouton lui-même (POST) reste à l'administrateur
     "web:manifeste": 200,
     "web:reglages": 302,  # vers « Mon compte »
     "web:corbeille": 200,
@@ -365,6 +367,39 @@ class PersonnelTests(Base):
         # Demander l'historique d'un autre compte ne le montre pas.
         self.assertNotContains(self.client.get(reverse("web:historique"), {"compte": self.camille.pk}), "« Concert »")
 
+    def test_les_changements_d_un_morceau_sont_les_siens(self):
+        """Corrigé par quelqu'un d'autre : la page ne prétend pas que rien n'a changé."""
+        fiche, historique = reverse("web:oeuvre", args=[self.marche.uuid]), {"objet": str(self.marche.uuid)}
+        self.assertContains(self.client.get(fiche), "Vos changements</a>")
+        self.client.force_login(self.camille)
+        self.assertContains(self.client.get(fiche), "Voir les changements</a>")
+        self.envoyer("web:oeuvre", self.marche.uuid, action="modifier", titre="Marche lente")
+        self.assertContains(self.client.get(reverse("web:historique"), historique), "Fiche de « Marche » modifiée")
+        self.client.force_login(self.sacha)
+        page = self.client.get(reverse("web:historique"), historique)
+        self.assertNotContains(page, "<h3>Aucun changement</h3>")
+        self.assertContains(page, "Vous n'avez rien changé sur ce morceau.")
+        self.assertContains(page, "L'administrateur voit aussi les changements des autres.")
+
+    def test_changer_son_mot_de_passe_ramene_d_ou_l_on_vient(self):
+        """Fil d'Ariane et « Annuler » : « Mon compte », sauf pour l'administrateur, qui vient des réglages."""
+        adresse = reverse("comptes:changer_mot_de_passe")
+        compte, comptes = reverse("web:mon_compte"), reverse("comptes:comptes")
+
+        def liens():
+            contenu = self.client.get(adresse).content.decode()
+            debut = contenu.index('class="fil"')
+            trouves = re.findall(r'<a [^>]*href="(/[^"]*)"', contenu[debut:contenu.index("</form>", debut)])
+            for lien in trouves:
+                self.assertEqual(self.client.get(lien).status_code, 200, lien)
+            return trouves
+
+        self.assertEqual(liens(), [compte, compte])
+        self.client.force_login(self.camille)
+        self.assertEqual(liens(), [reverse("web:reglages"), comptes, comptes])
+        self.client.cookies["mode"] = "jeu"
+        self.assertEqual(liens(), [compte, compte])
+
     def test_le_livret_d_un_autre_compte(self):
         """Choisir un compte dont on ne partage pas les annotations n'existe pas pour un simple utilisateur…"""
         for nom, objet in (("web:livret", self.setlist), ("web:livret_oeuvre", self.marche)):
@@ -424,6 +459,7 @@ class ModeJeuTests(Base):
         for nom in self.NAVIGATION:
             self.assertIn(f'href="{reverse(nom)}"', navigation)
         self.assertNotContains(page, reverse("web:mode"))
+        self.assertEqual(self.client.post(reverse("web:mode"), {"mode": "administration"}).status_code, RESERVEE)
         self.assertEqual(self.client.get(reverse("exploitation:etat")).status_code, 403)
 
     def test_l_administrateur_bascule_et_revient(self):
@@ -443,6 +479,19 @@ class ModeJeuTests(Base):
         self.client.post(reverse("web:mode"), {"mode": "administration"})
         self.assertTemplateUsed(self.client.get(reverse("web:accueil")), "web/accueil.html")
         self.assertEqual(self.client.post(reverse("web:mode"), {"mode": "autre"}).status_code, 400)
+
+    def test_bouton_touche_apres_la_fin_de_la_session(self):
+        """La connexion ramène à /mode/ (GET) : l'accueil, sans rien changer, au lieu d'une page blanche."""
+        for compte, gabarit in ((self.camille, "web/accueil.html"), (self.sacha, "web/accueil_jeu.html")):
+            with self.subTest(compte=compte.username):
+                self.client.logout()
+                reponse = self.client.post(reverse("web:mode"), {"mode": "jeu"})
+                self.assertRedirects(reponse, f"{reverse('comptes:connexion')}?next={reverse('web:mode')}")
+                connexion = {"username": compte.username, "password": MOT_DE_PASSE, "next": reverse("web:mode")}
+                reponse = self.client.post(reverse("comptes:connexion"), connexion, follow=True)
+                self.assertEqual((reponse.status_code, reponse.request["PATH_INFO"]), (200, reverse("web:accueil")))
+                self.assertTemplateUsed(reponse, gabarit)
+                self.assertNotIn("mode", self.client.cookies)
 
     def test_accueil_court(self):
         page = self.client.get(reverse("web:accueil"))

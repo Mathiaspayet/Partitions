@@ -203,7 +203,7 @@
       {% if oeuvre.niveau %}<dt>Niveau</dt><dd>{{ oeuvre.niveau }}</dd>{% endif %}
       {% if oeuvre.etiquettes %}<dt>Étiquettes</dt><dd>{% for e in oeuvre.etiquettes %}<span class="badge">{{ e }}</span> {% endfor %}</dd>{% endif %}
       {% if oeuvre.notes %}<dt>Notes</dt><dd>{{ oeuvre.notes|linebreaksbr }}</dd>{% endif %}
-      <dt>Historique</dt><dd><a href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">Voir les changements</a></dd>
+      <dt>Historique</dt><dd><a href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">{% if est_administrateur %}Voir les changements{% else %}Vos changements{% endif %}</a></dd>
     </dl>
     {% if peut_supprimer %}<form method="post" class="marge-haut" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="corbeille">
