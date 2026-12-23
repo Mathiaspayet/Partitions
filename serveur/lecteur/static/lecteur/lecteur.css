@@ -43,6 +43,9 @@ body.lecteur {
   color: var(--encre);
   background: #ffffff;
   -webkit-text-size-adjust: 100%;
+  /* Jamais de zoom de la page web, même en pinçant le menu ou la palette, ni par deux touchers rapprochés
+     (« + » du menu) : les listes défilent, c'est tout. C'est la partition qui s'agrandit. */
+  touch-action: pan-x pan-y;
 }
 
 .icone {
@@ -73,6 +76,16 @@ body.lecteur {
 .couche-pages {
   position: absolute;
   inset: 0;
+}
+
+/* Page agrandie : les pages sont étirées sur place ; .nettete porte la partie visible, redessinée nette. */
+.couche-pages,
+.nettete {
+  transform-origin: 0 0;
+}
+
+.nettete {
+  pointer-events: none;
 }
 
 .cadre-page {
@@ -128,6 +141,10 @@ body[data-theme="noir"] .page-echec {
 /* Thèmes inversés (anthracite, noir) : l'encre des annotations s'éclaircit avec la partition. */
 .calque.inverse {
   filter: invert(1) hue-rotate(180deg);
+}
+
+body.agrandie .scene {
+  cursor: grab;
 }
 
 body[data-outil="stylo"] .scene,
@@ -326,6 +343,11 @@ body[data-theme="noir"] .repere {
   height: 3px;
 }
 
+/* Page agrandie : la ligne reste, mais un doigt posé dessus déplace la page. */
+body.agrandie .coupure {
+  pointer-events: none;
+}
+
 /* Rendu en cours (affiché seulement si une page n'est pas prête). */
 .attente {
   position: fixed;
@@ -384,6 +406,57 @@ body[data-theme="noir"] .bouton-menu {
 .bouton-menu[aria-expanded="true"] {
   background: rgba(255, 255, 255, 0.9);
   color: var(--accent);
+}
+
+/* « 150 % · Page entière », à gauche du bouton du menu, dans la bande du menu : elle ne prend rien aux
+   zones qui tournent la page. La zone tactile fait 44 px, la pastille dessinée 30. Comme le bouton du
+   menu, elle laisse voir la musique au travers. */
+.pastille-zoom {
+  position: fixed;
+  touch-action: none;
+  right: calc(max(6px, env(safe-area-inset-right)) + var(--cible) + 4px);
+  top: calc(max(4px, env(safe-area-inset-top)) + var(--reserve-palette-haut, 0px));
+  display: grid;
+  place-items: center;
+  height: var(--cible);
+  padding: 0;
+  border: 0;
+  font: 500 0.85rem var(--police-texte);
+  color: var(--accent);
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pastille-zoom > span {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.6);
+  text-shadow: 0 0 3px #ffffff, 0 0 3px #ffffff;
+}
+
+body[data-theme="anthracite"] .pastille-zoom,
+body[data-theme="noir"] .pastille-zoom {
+  color: rgba(230, 230, 230, 0.95);
+}
+
+body[data-theme="anthracite"] .pastille-zoom > span,
+body[data-theme="noir"] .pastille-zoom > span {
+  border-color: rgba(230, 230, 230, 0.4);
+  background: rgba(0, 0, 0, 0.5);
+  text-shadow: 0 0 3px #000000, 0 0 3px #000000;
+}
+
+/* Le titre du morceau s'arrête avant la pastille. */
+body.agrandie .repere {
+  max-width: calc(100vw - 260px);
+}
+
+.valeur-zoom {
+  min-width: 3.4rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Menu */
@@ -496,6 +569,7 @@ body[data-theme="noir"] .bouton-menu {
 /* Palette des outils d'annotation */
 .palette {
   position: fixed;
+  touch-action: none; /* un doigt posé ici peut pincer la partition avec un autre */
   /* Centrée sur toute la largeur (avec left: 50 %, elle n'avait que la moitié de l'écran et passait
      sur trois ou quatre lignes, cachant d'autant la partition). */
   left: 0;

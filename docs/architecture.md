@@ -2241,8 +2241,8 @@ Précisions (module lecteur) :
 - **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
   `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
   `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
-  `annotations.mjs`, `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre partie, partitions reçues :
-  fonctions pures testées), `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  `annotations.mjs`, `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre
+  partie, partitions reçues) : fonctions pures testées ; `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
   (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
   Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
   `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
@@ -2257,6 +2257,24 @@ Précisions (module lecteur) :
   `online` ou sonde) réaffiche la page, le cache ayant oublié l'échec. Le cache reste de 4 documents :
   garder toute une setlist en mémoire ferait fermer l'onglet par Safari sur iPad ; la lecture sans
   réseau reste celle du livret.
+- **Agrandir** : de 1 à 4 fois, en pinçant, avec Ctrl + molette, ou par les boutons « Agrandissement » du
+  menu ; la page web, elle, n'est jamais agrandie par le navigateur. C'est une transformation de
+  l'**écran** `z × p + (x, y)` appliquée après la mise en page : à 1, rien ne change (`contrats/`
+  intacts) ; agrandi, le toucher, les traits et la gomme se servent des mêmes morceaux d'écran,
+  agrandis (`zoom.agrandirMorceau`), et l'épaisseur enregistrée ne dépend pas du zoom (§5.5). Jamais
+  hors du papier ; sous 1,05, retour exact à la page entière. En lecture, un doigt qui glisse déplace la
+  page ; toucher, pédale et boutons tournent, en gardant l'agrandissement et la place en largeur, et
+  arrivent en **haut** de la page (un lien, sur l'endroit visé). En défilement, on glisse d'une page
+  à l'autre et une pression avance de 90 % de ce qu'on voit. La pastille « 150 % · Page entière » n'est là
+  qu'agrandi. Rien n'est enregistré : autre morceau, autre affichage, iPad tourné, page tournée d'un
+  quart de tour → page entière ; la palette ouverte ou fermée garde la place et la taille de ce qu'on
+  regarde. Rendu : pendant le geste, le canevas de la page entière est étiré par CSS ; ensuite, seule la
+  partie visible est redessinée, à la densité de l'écran (canevas « détail », jamais plus grand que lui,
+  4 au plus, mémoire rendue aussitôt), par-dessus l'image étirée : jamais de page blanche. Écran lent
+  (`update: slow`, liseuse) : aucune image pendant le geste, puis une seule, déjà nette ; l'image étirée
+  ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
+  bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
+  un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -2274,9 +2292,15 @@ Précisions (module lecteur) :
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
   stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
-  l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
-  qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
-  sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
+  l'écriture). Jamais deux traits à la fois. **Deux doigts** (sans stylet posé) agrandissent et déplacent,
+  sans rien écrire ni effacer, même si l'un d'eux touche la palette, la pastille ou la ligne de coupure
+  (les doigts se comptent sur tout l'écran) : un doigt n'écrit qu'après 10 px de chemin (un petit rond sur
+  place compte) ou au relâcher (point) ; un trait né depuis moins de 150 ms et de moins de 40 px quand le
+  second doigt se pose est abandonné au profit du pincement ; un doigt immobile depuis 700 ms est une
+  main posée (il n'écrit pas, et ne pince pas avec le doigt qui écrit). Le stylet levé, quel que soit
+  l'outil, les doigts sont ignorés 400 ms, ainsi qu'un second doigt posé dans la foulée. Outil texte :
+  la saisie s'ouvre au relâcher du pointeur qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre,
+  Échap l'abandonne (un seul point de sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
   bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
   `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
