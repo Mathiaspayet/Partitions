@@ -13,7 +13,7 @@ Quelques conventions :
   les verrez à l'écran. Les textes entre « guillemets » sont des messages affichés par Partitions.
 - « Le site » désigne Partitions ouvert dans un navigateur (ordinateur, iPad, téléphone). « L'appli »
   désigne l'appli Android installée sur les tablettes.
-- Dans les exemples, les deux comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
+- Dans les exemples, les comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
 - L'aide est aussi dans l'appli et sur le site : sur le site, l'icône **?** en haut de chaque page
   ouvre l'aide de cette page ; dans l'appli, touchez **Aide** dans la colonne de gauche de la
   bibliothèque. Les mêmes
@@ -106,7 +106,7 @@ Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablett
 
 | | Administrateur | Utilisateur |
 | --- | --- | --- |
-| Voit | tout | les groupes cochés pour lui, et ce qu'il ajoute |
+| Voit | tout, sauf les annotations de qui ne partage pas avec lui | les groupes cochés pour lui, et ce qu'il ajoute |
 | Ajoute partitions, formations, setlists | oui | oui |
 | Supprime, remplace un PDF | tout | ce qu'il a ajouté |
 | Comptes, réglages, sauvegardes, Claude, vider la corbeille | oui | non |
@@ -120,7 +120,8 @@ Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablett
 
 Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
 aussi partir d'une formation, avec **Qui voit cette formation ?**. Si la personne ne verrait plus une setlist à venir,
-la page le dit et demande confirmation. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
+la page le dit et demande confirmation. Le groupe retiré quitte le site et ses tablettes à la synchronisation
+suivante ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
 d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 
 **Partage des annotations** : un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
@@ -814,8 +815,8 @@ marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précéde
 1. Touchez le haut de l'écran, puis **Annoter**.
 2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
    la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
-   que les vôtres.
+3. La case **Annotations de l'autre compte** affiche celles de la personne qui partage avec vous, plus pâles ;
+   la gomme n'efface que les vôtres.
 4. Touchez **Terminer**.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
@@ -937,7 +938,7 @@ Le NAS s'éteint de 20 h à 8 h. Pendant ce temps :
 | Un import reste « En cours » longtemps | [En cas de problème](../aide/probleme.md), puis **Réglages**, **État du serveur** |
 | Le tableau de bord signale une alerte | [En cas de problème](../aide/probleme.md), partie « Le tableau de bord signale une alerte » |
 | Qui a changé quoi ? | **Réglages**, **Historique** |
-| Mot de passe oublié | L'autre compte : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
+| Mot de passe oublié | Un administrateur : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
 | Le disque du NAS a lâché | [Sauvegardes](../aide/sauvegardes.md), partie « Après une panne de disque » |
 
 La page **Réglages**, **État du serveur** résume la santé de l'ensemble : le worker (le programme qui

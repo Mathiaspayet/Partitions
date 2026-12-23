@@ -26,9 +26,9 @@ livret (plus bas).
 ### Lire et annoter
 
 Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
-(clavier). Il affiche vos annotations et, plus pâles, celles de l'autre compte (case **Annotations de
-l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
-que les vôtres.
+(clavier). Il affiche vos annotations et, plus pâles, celles de la personne qui partage avec vous (case
+**Annotations de l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La
+gomme n'efface que les vôtres.
 
 Dans le menu :
 

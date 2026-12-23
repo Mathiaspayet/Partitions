@@ -12,6 +12,10 @@ partie, sur l'ordinateur comme sur la tablette.
 La formation que vous créez est à vous : vous pouvez la modifier et la supprimer. L'administrateur la voit
 aussi, et choisit qui d'autre la voit avec **Qui voit cette formation ?**, sur sa page.
 
+Un utilisateur ne voit que ses groupes, avec leurs morceaux et leurs setlists, et ce qu'il a ajouté : sur le
+site comme sur ses tablettes. S'il vous manque un groupe, demandez à l'administrateur. Quand un groupe vous
+est retiré, vos annotations sont gardées : elles reviennent avec lui.
+
 ## Ajouter votre pupitre
 
 1. Ouvrez la formation, cliquez sur **Gérer la formation**, puis sur **Ajouter un pupitre**.

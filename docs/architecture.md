@@ -767,7 +767,17 @@ masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour tou
 
 Le cercle : soi et les comptes de `partage_avec`. Ses propres setlists n'ouvrent rien : une copie garderait
 ouverte une formation que l'administrateur vient de fermer. `tablette=True` : ce qui part sur une tablette
-(profils et pupitres du cercle seulement, attendus par les applis déjà installées).
+(profils et pupitres du cercle seulement, attendus par les applis déjà installées). Ses propres annotations,
+favoris, choix, lectures et archivages lui restent toujours, même sur un morceau qu'il ne voit plus ; ceux de son
+cercle, sur ce qu'il voit seulement.
+
+**Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
+miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
+qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes ». Un document fabriqué
+(`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
+doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
+titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
+ne la voit pas ; une adresse qui n'est pas dans sa table fait échouer le test.
 
 **Supprimer** (`refus_de_suppression` → phrase ou `None` ; `verifier_suppression` lève `ActionInterdite`).
 L'administrateur supprime tout sauf les annotations, favoris, lectures et archivages des autres. Un utilisateur :
@@ -1472,7 +1482,8 @@ majuscules acceptée (le lecteur web), empreinte mal formée → 404 `fichier_in
 `servir_fichier(request, sha256)`, `servir_miniature(request, sha256, page)`, et le cœur
 `servir(request, flux, taille, etag, type_contenu)` (aussi pour l'APK) ; `ouvrir_fichier(sha256)` lève
 `FichierIntrouvable`, `FichierIndisponible` ou `FichierAltere`, que `reponse_probleme_fichier(erreur)`
-traduit. Le serveur lit
+traduit. Un PDF qu'aucune partie visible du compte ne porte (§4.7) → 404 `fichier_introuvable`, comme une
+empreinte inconnue. Le serveur lit
 `Fichier.chemin` puis ouvre ; sur `FileNotFoundError`, il relit la ligne et réessaie une fois ; si le
 fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponible` avec
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
@@ -1494,7 +1505,7 @@ fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
   "epoque": "<uuid>",            // §6.5
   "revision_restauration": 1180, // §6.5 (0 : jamais de restauration)
   "encore": true,
-  "reinitialiser": false,
+  "reinitialiser": false,        // avec "motif": "droits" si ce que le compte peut voir a changé (§6.3)
   "objets": [
     {"type": "oeuvre", "uuid": "…", "revision": 1201, "supprime": false,
      "modifie_le_contenu": "2026-12-21T19:15:03Z", "donnees": { … }}
@@ -1523,11 +1534,20 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 
 Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
 
-**Algorithme imposé** (`bibliotheque/echanges.py`, `tirer(depuis, limite, complet)`) :
+**Seulement ce que voit le compte du jeton** (`droits.Regard(compte, tablette=True)`, §4.7). Un objet à la corbeille
+qu'il ne voit pas, ou plus, part en **pierre tombale nue** (`"supprime": true`, `"donnees": {}`, sans date) : la
+tablette retire sa copie si elle en a une, sinon elle n'en fait rien. Jamais les annotations, favoris, choix,
+lectures et archivages hors du cercle, même ainsi. `seuil` est le plus grand du seuil de la corbeille et de
+`EtatCompte.revision_droits` : ouvrir ou fermer une formation, changer le partage ou le rôle le relève, et les
+tablettes du compte refont un tirage complet, qui retire ce qui n'est plus à elles et apporte le reste.
+
+**Algorithme imposé** (`bibliotheque/echanges.py`, `tirer(depuis, limite, complet, *, compte, deja_vu)`) :
 1. Si `complet` est faux et (`0 < depuis < seuil` ou `depuis > Compteur.valeur`) : répondre
-   `reinitialiser: true`, `objets: []`.
+   `reinitialiser: true`, `objets: []`, avec `"motif": "droits"` si `depuis < revision_droits`. Le même motif
+   accompagne la première page d'un tirage complet demandé pour une autre raison, si la dernière révision donnée à
+   cette tablette (`deja_vu` : `Appareil.revision_vue`) est d'avant ce changement.
 2. Lire d'abord `plafond = Compteur.valeur`.
-3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
+3. Pour chaque type, parmi ce que voit le compte : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
    (en mode `complet`, la **première page** (`depuis=0`) ne prend que les objets non supprimés ; les
    pages suivantes prennent aussi les pierres tombales, car une réinitialisation interrompue (entrée en
    scène, NAS éteint) reprend parfois des heures après : un objet livré par une page déjà tirée puis mis
@@ -1548,7 +1568,7 @@ Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
 
 Pourquoi c'est sûr : la révision et la ligne sont écrites dans la même transaction (§4.0.1), donc toute
 révision ≤ compteur lu est déjà visible ; un objet modifié pendant le tirage reviendra plus loin avec sa
-nouvelle révision. Le tirage n'est **jamais** filtré par périmètre ni par utilisateur : le périmètre
+nouvelle révision. Le tirage n'est **jamais** filtré par périmètre : le périmètre
 (§7.3) choisit seulement les PDF à télécharger. La tablette prend toujours `revision` comme prochain
 `depuis`, jamais `revision_serveur`. Cas de test dans `contrats/synchro/` : 600 annotations puis
 100 œuvres, `limite=500` : les 700 objets arrivent.
@@ -1616,7 +1636,10 @@ administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `or
 `rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton) ;
 il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
-`refuse` `proprietaire`.
+`refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
+favori, réglage d'une page…) est **accepté comme avant** : rien ne se perd, tout revient avec l'accès (essai
+`ServeurReelTest`, « accès retiré puis rendu »). Dans une réponse `conflit` ou `refuse`, l'`objet` que le compte ne voit
+pas est une pierre tombale nue.
 
 **Seule exception : la restitution après une restauration de la base** (règle d'or n° 5 ; §6.5 ; §12.3
 règle 8 c). Une tablette garde les annotations, favoris, choix, lectures et archivages d'un autre compte qu'elle a
@@ -1690,6 +1713,8 @@ envoi a une ligne de bilan (`action = "synchro"`).
 4 bis. Setlist d'un **autre**, changée par un simple utilisateur (§4.7) : elle reste comme elle est et la réponse est
    `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
    « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`.
+   Setlist qu'il ne voit plus : `objet` est une pierre tombale nue et l'historique ne la nomme pas ; si elle a changé
+   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé.
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -2495,8 +2520,8 @@ tete_du_lot(lot) -> objet ou None   # la ligne mise directement à la corbeille 
 # bibliotheque/revisions.py
 prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
-tirer(depuis, limite, complet=False) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
-serialiser(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
+tirer(depuis, limite, complet=False, *, compte, deja_vu=0) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
+serialiser(objet) ; nue(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
 # bibliotheque/fichiers.py
 ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
 deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
@@ -2566,6 +2591,7 @@ traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_v
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
 remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
+message_pour(imp, compte) ; proposition_pour(proposition, compte)         # sans les titres que ce compte ne voit pas (§4.7)
 # importation/indications.py   (§5.2.1)
 verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
 appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp, proposition=None)

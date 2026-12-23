@@ -27,7 +27,7 @@
 <div class="vide section">
   <span class="medaillon">{% icone "formations" %}</span>
   <h3>Aucune formation pour l'instant</h3>
-  <p>Créez l'harmonie, le big band ou le groupe où vous jouez, puis indiquez votre pupitre : la tablette saura ouvrir votre partie.</p>
+  <p>Créez l'harmonie, le big band ou le groupe où vous jouez, puis indiquez votre pupitre : la tablette saura ouvrir votre partie.{% if not est_administrateur %} Si votre groupe existe déjà, demandez à l'administrateur de vous l'ouvrir.{% endif %}</p>
   <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}Nouvelle formation</button></div>
 </div>
 {% endif %}

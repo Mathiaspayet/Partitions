@@ -1285,7 +1285,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     if not issue.message and appliquees and ligne.supprime and not changement.supprime:
         # Modification gardée sur une ligne à la corbeille (partie, ou dépendant d'un parent supprimé).
         issue.message = (
-            f"{corbeille.nom_objet(ligne, majuscule=True)} est à la corbeille : la modification est gardée "
+            f"{_nom_pour(ligne, ctx, majuscule=True)} est à la corbeille : la modification est gardée "
             "avec elle et reviendra si on la restaure."
         )
     return issue
@@ -1323,6 +1323,7 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
         version,
         source=source,
         origine=ligne,
+        nom_origine=_nom_pour(ligne, ctx),
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
@@ -1342,7 +1343,10 @@ def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, ser
     perdues = [] if changement.supprime else [unite for unite in unites if unite.recu != unite.serveur]
     copie = None
     if perdues:
-        version = _instantane_setlist(ligne) | {"proprietaire": ctx.utilisateur}
+        modele = ligne
+        if ligne.revision > changement.base_revision and not ctx.regard.est_visible(ligne):
+            modele = Setlist()  # changée depuis qu'il ne la voit plus : sa version n'a que ce qu'il a écrit
+        version = _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur}
         copie = _copier_setlist_perdante(ligne, version, unites, resolus, spec, perdues, changement, ctx, None)
         message = (
             "Cette setlist est celle d'une autre personne : elle n'a pas changé. Votre version est gardée dans la "
@@ -1358,8 +1362,16 @@ def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, ser
     return Issue(STATUT_CONFLIT, ligne, message=message, ecrit=True)
 
 
+def _nom_pour(ligne, ctx, *, majuscule=False):
+    """L'objet, nommé dans un message ou une trace que cette personne lira : sans titre si elle ne le voit pas (plus)."""
+    if ctx.regard.est_visible(ligne):
+        return corbeille.nom_objet(ligne, majuscule=majuscule)
+    singulier, _pluriel, genre = corbeille.NOMS[ligne.TYPE_SYNCHRO]
+    return f"{'U' if majuscule else 'u'}n{'e' if genre == 'f' else ''} {singulier} d'un groupe que ce compte ne voit pas"
+
+
 def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie):
-    nom = corbeille.nom_objet(ligne)
+    nom = _nom_pour(ligne, ctx)
     if perdues or suppression_refusee or perte_totale:
         gagnant = "serveur"
         phrase = f"la version du NAS a été gardée ; celle de « {ctx.nom_source} » est notée dans le détail"

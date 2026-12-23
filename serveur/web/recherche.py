@@ -8,6 +8,7 @@ d'œuvres se filtre en mémoire ; seule la page affichée (48 œuvres) reçoit s
 sauf pour le filtre « Où j'ai une partie », qui la calcule pour toutes les œuvres filtrées, sans objet
 Django (web.correspondances). Moins d'une seconde pour 2000 œuvres de 25 parties.
 """
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -28,6 +29,14 @@ TRIS = {
 PAR_PAGE = 48
 
 
+def _uuid_lu(valeur):
+    """L'uuid écrit dans l'adresse, ou « » (aucun filtre) s'il est illisible : jamais une page d'erreur."""
+    try:
+        return str(uuid.UUID((valeur or "").strip()))
+    except ValueError:
+        return ""
+
+
 @dataclass
 class Criteres:
     texte: str = ""
@@ -44,10 +53,10 @@ class Criteres:
         tri = donnees.get("tri") or "titre"
         return cls(
             texte=(donnees.get("q") or "").strip()[:200],
-            formation=(donnees.get("formation") or "").strip(),
+            formation=_uuid_lu(donnees.get("formation")),
             statut=(donnees.get("statut") or "").strip(),
             genre=(donnees.get("genre") or "").strip(),
-            instrument=(donnees.get("instrument") or "").strip(),
+            instrument=_uuid_lu(donnees.get("instrument")),
             mes_parties=donnees.get("mes_parties") in ("1", "on", "oui", "true"),
             favoris=donnees.get("favoris") in ("1", "on", "oui", "true"),
             tri=tri if tri in TRIS else "titre",

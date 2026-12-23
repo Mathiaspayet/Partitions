@@ -23,7 +23,8 @@ Un PDF protégé contre la copie ou l'impression s'importe aussi ; seul un PDF q
 de passe pour s'ouvrir est refusé, avec ce qu'il faut faire.
 
 L'analyse prend de quelques secondes à une minute et demie selon le nombre de pages. Quand elle est
-finie, l'import passe dans **À vérifier**.
+finie, l'import passe dans **À vérifier**. Vous voyez vos imports ; l'administrateur voit et vérifie aussi ceux
+des autres.
 
 ## Depuis le dossier « À importer » du NAS
 

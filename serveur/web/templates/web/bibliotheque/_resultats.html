@@ -34,7 +34,7 @@
   <div class="vide">
     <span class="medaillon">{% icone "bibliotheque" %}</span>
     <h3>Votre bibliothèque est vide</h3>
-    <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.</p>
+    <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.{% if not est_administrateur %} Les morceaux d'un groupe arrivent dès que l'administrateur vous l'ouvre.{% endif %}</p>
     <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
   </div>
   {% endif %}
