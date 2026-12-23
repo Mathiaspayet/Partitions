@@ -3125,8 +3125,13 @@ des contrats font foi pour les cas limites résumés ici).
   « Page », par crans (125, 150, 200, 250, 300, 400 %). Pas de double toucher : il retarderait chaque page
   tournée. En défilement, on se déplace dans l'écran courant ; la pression suivante avance comme d'habitude.
 - **Pince ou main posée** (`SuiviPince`, le même tri en lisant et en annotant) : deux doigts font une pince dès
-  que le second se pose, sauf si l'un d'eux tient seulement l'appareil, c'est-à-dire s'il est posé à moins de
-  32 dp d'un bord gauche ou droit, ou plus de 700 ms avant l'autre, et tant qu'il n'a pas bougé de 4 dp.
+  que le second se pose, sauf si l'un d'eux tient seulement l'appareil. C'est le cas s'il est posé à moins de
+  32 dp d'un bord gauche ou droit, ou immobile depuis plus de 700 ms, tant qu'il ne s'est pas éloigné de 10 dp
+  **depuis que le dernier doigt s'est posé** : un pouce qui roule en se posant ne prend jamais un trait. Un
+  contact d'au moins 18 mm est une main et ne compte jamais (sauf si les autres sont aussi larges : l'appareil
+  mesure mal), ni ce qui s'est posé avec elle. Deux contacts immobiles, puis un doigt plus de 700 ms après :
+  c'était une main, le doigt écrit. La page ne bouge qu'après 6 dp, en rattrapant alors les doigts. Pendant une
+  pince, un autre doigt ne fait rien. Page agrandie, un doigt la déplace même si un pouce tient l'appareil.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
   compte si le réglage les montre) ; un toucher sans glissement dans le rectangle d'un lien passe avant
   les zones (aussi en scène).
@@ -3313,8 +3318,13 @@ des contrats font foi pour les cas limites résumés ici).
 - **Deux doigts agrandissent la page, même en écrivant** (§12.5, `Rappel.pince` / `pinceFinie`) : si aucun doigt
   ne trace encore (10 dp), la pince abandonne ce que les doigts avaient posé : ni trait, ni point, jusqu'à ce
   qu'ils se lèvent tous. Un trait commencé n'est jamais interrompu par un second doigt, et le stylet passe avant
-  une pince. Un premier doigt posé dans le blanc autour de la page est donné à l'écran du dessous jusqu'à ce
-  qu'un second se pose. La gomme, la sélection, le texte, les symboles et les liens abandonnent de même leur
+  une pince. Tout doigt compte, où qu'il se pose : ceux du blanc, de la pastille ou de la barre d'outils sont
+  aussi donnés à l'écran du dessous (`rendus`, doigt par doigt), et repris si une pince ou un trait commence ;
+  la barre répond donc pendant que l'autre main tient l'appareil. Quand un stylet sert, un pouce large (11 à
+  18 mm) n'écrit pas mais pince ; deux contacts larges ne pincent que s'ils bougent tous les deux ; un doigt posé
+  juste après le stylet ne compte pas. En « stylet seulement », un contact large ne tourne pas la page. Sur une
+  liseuse, la saisie est coupée avant chaque écran agrandi ou déplacé (`pageRedessinee`, comme une page
+  tournée), et le stylet qui se pose abandonne l'agrandissement en cours. La gomme, la sélection, le texte, les symboles et les liens abandonnent de même leur
   geste (`suivrePinces`, première passe de Compose). Les points sont ramenés à la page par `PageAffichee` : même
   endroit et même épaisseur enregistrée à toutes les échelles (§5.5) ; le trait en cours est à celle de l'écran.
 - **Bords de l'écran** : avec la navigation par gestes, un trait parti du bord serait pris pour « retour ».
