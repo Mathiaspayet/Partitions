@@ -75,14 +75,18 @@ function taille(objet) {
   return new TextEncoder().encode(JSON.stringify(objet)).length + 1;
 }
 
-/** Découpe des changements en lots d'au plus 200 changements et MAX_OCTETS octets (au moins un par lot). */
+/**
+ * Découpe des changements en lots d'au plus 200 changements et MAX_OCTETS octets (au moins un par lot).
+ * Supprimer ce qu'on vient d'écrire attend le lot suivant : voir aJour().
+ */
 export function lots(changements, maxChangements = MAX_CHANGEMENTS, maxOctets = MAX_OCTETS) {
   const resultat = [];
   let courant = [];
   let octets = 0;
   for (const changement of changements) {
     const t = taille(changement);
-    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets)) {
+    const suite = changement.supprime && courant.some(({ uuid }) => uuid === changement.uuid);
+    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets || suite)) {
       resultat.push(courant);
       courant = [];
       octets = 0;
@@ -130,6 +134,18 @@ export function resumerResultats(resultats, ignorer = new Set()) {
   return { acquittees, refus: [...refus].map(([message, nombre]) => ({ nombre, message })) };
 }
 
+const acquittees = new Map(); // uuid -> révision donnée par le serveur à ma dernière écriture
+
+/**
+ * Une suppression faite avant l'accusé de ma propre écriture (annuler un trait à peine tracé) part de la
+ * révision que le serveur lui a donnée depuis : sinon il y verrait la modification de quelqu'un d'autre et
+ * noterait un conflit dans l'historique.
+ */
+function aJour(changement) {
+  const revision = changement.supprime ? acquittees.get(changement.uuid) : null;
+  return revision > (changement.base_revision || 0) ? { ...changement, base_revision: revision } : changement;
+}
+
 /**
  * Envoie un lot de changements (POST /lecteur/api/synchro) et range la file selon les résultats :
  * un changement acquitté (« applique », « conflit ») ou refusé pour de bon quitte la file ; les autres
@@ -145,7 +161,7 @@ export function resumerResultats(resultats, ignorer = new Set()) {
  * Un lot trop gros (413) est coupé en deux.
  */
 export async function envoyerLot(paquet, { requete, file }) {
-  const reponse = await requete({ horloge_envoi: new Date().toISOString(), changements: paquet });
+  const reponse = await requete({ horloge_envoi: new Date().toISOString(), changements: paquet.map(aJour) });
   if (reponse.reseau) return { suite: "reessayer", statut: 0, attente: null, message: null, resultats: [] };
   if (reponse.statut === 413 && paquet.length > 1) {
     const moitie = Math.ceil(paquet.length / 2);
@@ -174,6 +190,7 @@ export async function envoyerLot(paquet, { requete, file }) {
   for (const resultat of resultats) {
     if (issue(resultat) === "reessayer") reessayer = true;
     else if (resultat.id_changement) aRetirer.push(resultat.id_changement);
+    if (issue(resultat) === "acquitte" && resultat.objet) acquittees.set(resultat.uuid, resultat.objet.revision);
   }
   await file.retirer(aRetirer);
   return { suite: reessayer ? "reessayer" : "continuer", statut: 200, attente: reessayer ? 30000 : null, message: null, resultats };

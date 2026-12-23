@@ -560,6 +560,9 @@ test.describe("iPad", () => {
     const surLeServeur = await miennes(page);
     expect(surLeServeur.map(({ uuid, type, donnees: d }) => ({ uuid, type, donnees: d }))).toEqual(reste);
     await expect.poll(() => aLEcran(page)).toEqual(reste);
+    // Personne d'autre n'y a touché : l'historique du site ne parle d'aucun conflit.
+    await page.goto("/historique/");
+    await expect(page.locator("main")).not.toContainText("Conflit de synchronisation");
   });
 
   for (const [nom, ecran] of Object.entries({ debout: DEBOUT, couche: COUCHE, mini: { width: 744, height: 1133 }, telephone: { width: 390, height: 844 } })) {

@@ -548,9 +548,12 @@ async function envoyerLot(paquet) {
   return true;
 }
 
+/** Modification refusée pour de bon : l'écran revient à ce que dit le serveur. */
 function retirerAnnotationLocale(uuid) {
   for (const info of etat.parties.values()) {
-    if (info.annotations.delete(uuid)) annotationsRecues();
+    if (!info.annotations.delete(uuid)) continue;
+    annotationsRecues();
+    chargerAnnotations(info, true);
   }
 }
 

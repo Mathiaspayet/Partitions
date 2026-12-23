@@ -2341,7 +2341,9 @@ Précisions (module lecteur) :
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
   index `compte`), lots d'au plus 200 changements et 900 Kio ; `age_ms` n'est envoyé que s'il a été
   mesuré dans la même page (`performance.now()`), sinon le serveur prend l'heure de réception ;
-  réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
+  réessai de 5 s à 60 s, et `Retry-After` respecté. Supprimer ce qu'on vient d'écrire part dans le lot
+  suivant, avec la révision que le serveur vient de donner : annuler un trait à peine tracé n'est pas un
+  conflit (`aJour`). Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
   (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; le bandeau dit d'abord « Hors ligne : les

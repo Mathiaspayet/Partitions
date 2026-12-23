@@ -134,6 +134,28 @@ describe("envoyerLot", () => {
     assert.equal(bilan.resultats.length, 4);
   });
 
+  test("annuler ce qu'on vient d'écrire : la suppression part après l'accusé, de la révision reçue", async () => {
+    const [creation, suppression] = [
+      { uuid: "trait-a-peine-trace", id_changement: "1", supprime: false, base_revision: null },
+      { uuid: "trait-a-peine-trace", id_changement: "2", supprime: true, base_revision: null },
+    ];
+    const autre = { uuid: "autre", id_changement: "3", supprime: true, base_revision: 4 };
+    const decoupe = file.lots([creation, suppression, autre]);
+    assert.deepEqual(decoupe, [[creation], [suppression, autre]]);
+    const envoyes = [];
+    for (const paquet of decoupe) {
+      await file.envoyerLot(paquet, {
+        file: { retirer: async () => {} },
+        requete: async ({ changements }) => {
+          envoyes.push(...changements);
+          const resultats = changements.map(({ uuid, id_changement }) => ({ uuid, id_changement, statut: "applique", objet: { revision: 12 } }));
+          return { statut: 200, corps: { resultats } };
+        },
+      });
+    }
+    assert.deepEqual(envoyes, [creation, { ...suppression, base_revision: 12 }, autre]);
+  });
+
   test("réseau coupé ou 502 du proxy : rien ne quitte la file", async () => {
     for (const reponse of [{ reseau: true }, { statut: 502, corps: null, entetes: new Map() }]) {
       const f = fileSimulee(["c1"]);
