@@ -75,9 +75,12 @@ private sealed interface LigneListe {
 /**
  * La liste des setlists (L10) : aujourd'hui, à venir avec leur état hors ligne (« Prête hors
  * ligne » ou « N problèmes »), sans date, passées. « Nouvelle setlist » est absent en mode scène.
+ *
+ * `dansCoquille` : une page de la bibliothèque, avec sa barre ou sa colonne ; la coquille porte alors le repère
+ * « Mode scène », et il n'y a pas d'écran précédent où revenir.
  */
 @Composable
-fun EcranSetlists(navigateur: Navigateur) {
+fun EcranSetlists(navigateur: Navigateur, dansCoquille: Boolean = false) {
     val conteneur = LocalConteneur.current
     val source = remember(conteneur) { SourceBibliotheque(conteneur) }
     val setlists by remember(source) { conteneur.bibliotheque.setlists() }.collectAsState(initial = null)
@@ -95,7 +98,7 @@ fun EcranSetlists(navigateur: Navigateur) {
     }
     EcranAvecBarre(
         titre = stringResource(R.string.setlists_titre),
-        retour = navigateur::retour,
+        retour = if (dansCoquille) null else navigateur::retour,
         modifier = Modifier.testTag("ecran:Setlists"),
         actions = {
             if (!enScene) BoutonTexte(stringResource(R.string.setlists_nouvelle), { navigateur.aller(RouteEditionSetlist()) }, Modifier.testTag("nouvelle-setlist"))
@@ -103,7 +106,7 @@ fun EcranSetlists(navigateur: Navigateur) {
     ) {
         Column(Modifier.fillMaxSize()) {
             // En scène : le repère « Mode scène » et sa sortie (§12.10).
-            RepereScene(navigateur)
+            if (!dansCoquille) RepereScene(navigateur)
             TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul

@@ -127,6 +127,9 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
     /** 503 nas_occupe sur POST /imports (NAS en plein import). */
     @Volatile var importsOccupes = false
 
+    /** 503 fichier_indisponible sur chaque miniature. */
+    @Volatile var sansMiniatures = false
+
     /** Les PDF du NAS : empreinte → contenu. */
     val fichiers = ConcurrentHashMap<String, ByteArray>()
 
@@ -275,6 +278,7 @@ class FauxNas(maintenant: Instant) : AutoCloseable {
             chemin.startsWith("/fichiers/") && chemin.contains("/pages/") -> {
                 val sha = chemin.removePrefix("/fichiers/").substringBefore('/')
                 if (!fichiers.containsKey(sha)) erreur(404, "fichier_introuvable")
+                else if (sansMiniatures) erreur(503, "fichier_indisponible")
                 else MockResponse.Builder().code(200).addHeader("Content-Type", "image/jpeg").body(Buffer().write(VIGNETTE)).build()
             }
             chemin.startsWith("/fichiers/") -> {

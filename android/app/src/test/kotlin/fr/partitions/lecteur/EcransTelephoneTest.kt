@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -13,7 +15,6 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.annotations.LocalFabriqueSaisie
 import fr.partitions.lecteur.annotations.SaisieFactice
 import fr.partitions.lecteur.appairage.EcranAppairage
@@ -42,6 +44,7 @@ import fr.partitions.lecteur.essai.ProfilsCapture.TELEPHONE_COUCHE
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.defautsDeToucher
 import fr.partitions.lecteur.essai.motsCoupes
+import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.imports.EcranRecues
 import fr.partitions.lecteur.lecture.EcranLecture
 import fr.partitions.lecteur.maj.ContenuMiseAJour
@@ -55,12 +58,15 @@ import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.partieSax
 import fr.partitions.lecteur.ui.bibliotheque.MontageEssai
+import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.etat.ActionsEtat
 import fr.partitions.lecteur.ui.etat.ContenuEtatSynchro
 import fr.partitions.lecteur.ui.etat.DonneesEtatSynchro
+import fr.partitions.lecteur.ui.etat.LocalPlaceDesMessages
 import fr.partitions.lecteur.ui.etat.MessagesPassagers
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
@@ -74,6 +80,7 @@ import fr.partitions.lecteur.ui.setlists.EcranSetlist
 import fr.partitions.noyau.appairage.Appairage
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.MoteurSynchro
+import java.util.TimeZone
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -88,7 +95,6 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /**
  * Les écrans principaux sur un téléphone (§12.1), tenu droit puis couché, avec la taille de texte d'Android
@@ -112,9 +118,9 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
             Triple("lecture-barre", TELEPHONE_COUCHE, 1f),
             Triple("annotations-outils", TELEPHONE, 1f),
             Triple("bibliotheque-accueil", TELEPHONE, 1f),
-            Triple("formation-saxophones", TELEPHONE, 1f),
-            Triple("formation-saxophones-police", TELEPHONE, 1.3f),
-            Triple("formation-archives", TELEPHONE, 1f),
+            Triple("coquille-formation", TELEPHONE, 1f),
+            Triple("coquille-formation-police", TELEPHONE, 1.3f),
+            Triple("coquille-formation-archives", TELEPHONE, 1f),
             Triple("oeuvre-archivee", TELEPHONE, 1f),
             Triple("setlist-probleme", TELEPHONE, 1f),
             Triple("edition-setlist", TELEPHONE, 1.3f),
@@ -239,46 +245,55 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendre(hasTestTag("carte-du-jour"))
         attendre(hasText("Prête hors ligne", substring = true))
-        attendre(hasTestTag("rubrique:accueil"))
         controler("bibliotheque-accueil")
     }
 
     @Test
-    fun `formation - tous les saxophones se lisent, archiver s'annule d'un toucher`() {
+    fun `formation - les pastilles se lisent en entier, le reste derriere le plus, archiver s'annule d'un toucher`() {
         EssaiBibliotheque.saxophones(essai.conteneur)
         afficher {
-            Box(Modifier.fillMaxSize()) {
-                EcranBibliotheque(NavigateurInerte)
-                MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+            // Comme la racine de l'appli : le message s'affiche au-dessus de la barre du bas.
+            CompositionLocalProvider(LocalPlaceDesMessages provides remember { mutableStateOf(0.dp) }) {
+                Box(Modifier.fillMaxSize()) {
+                    EcranBibliotheque(NavigateurInerte)
+                    MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+                }
             }
         }
-        attendre(hasTestTag("rubrique:formation:$HARMONIE_SAX"))
-        compose.onNodeWithTag("rubrique:formation:$HARMONIE_SAX").performScrollTo().performClick()
-        attendre(hasTestTag("morceau:${oeuvreSax("bolero")}"))
-        // Le nom de chaque partie est entier, même avec un texte agrandi.
-        for (nom in listOf("Alto 1", "Soprano", "Alto 2", "Ténor 1", "Ténor 2", "Baryton")) {
-            val bouton = hasText(nom) and hasAnyAncestor(hasTestTag("morceau:${oeuvreSax("bolero")}"))
-            val texte = compose.onNode(bouton and hasNoClickAction(), useUnmergedTree = true).fetchSemanticsNode()
+        compose.ouvrirRubrique(Rubriques.formation(HARMONIE_SAX))
+        val bolero = oeuvreSax("bolero")
+        attendre(hasTestTag("morceau:$bolero"))
+        // Le nom de chaque partie montrée est entier, même avec un texte agrandi ; « +n » dit combien il en manque.
+        val autres = listOf("soprano" to "Soprano", "alto-2" to "Alto 2", "tenor-1" to "Ténor 1", "tenor-2" to "Ténor 2", "baryton" to "Baryton")
+        val montrees = autres.filter { (cle, _) -> compose.onAllNodes(hasTestTag("bouton-partie:${partieSax("bolero", cle)}")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue("au moins une pastille", montrees.isNotEmpty())
+        for ((cle, nom) in montrees) {
+            val texte = compose.onNode(hasText(nom) and hasAnyAncestor(hasTestTag("bouton-partie:${partieSax("bolero", cle)}")), useUnmergedTree = true).fetchSemanticsNode()
             val mesure = mutableListOf<TextLayoutResult>().also { texte.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
-            assertFalse("$nom abrégé", mesure.isLineEllipsized(0))
+            assertFalse("$nom abrégé", mesure.isLineEllipsized(0) || mesure.lineCount > 1)
         }
-        controler(if (police == 1f) "formation-saxophones" else "formation-saxophones-police")
-        compose.onNodeWithTag("archiver:${oeuvreSax("bolero")}").performClick()
+        val cachees = autres.size - montrees.size
+        if (cachees > 0) compose.onNode(hasText("+$cachees") and hasAnyAncestor(hasTestTag("plus:$bolero")), useUnmergedTree = true).assertExists()
+        controler(if (police == 1f) "coquille-formation" else "coquille-formation-police")
+        compose.onNodeWithTag("actions:$bolero").performClick()
+        attendre(hasTestTag("feuille-morceau"))
+        compose.onNodeWithTag("archiver:$bolero").performScrollTo().performClick()
         attendre(hasTestTag("message-action"))
         compose.onNodeWithTag("repertoire").performScrollToNode(hasTestTag("morceau:${oeuvreSax("ode")}"))
-        controler("formation-archives")
+        controler("coquille-formation-archives")
         compose.onNodeWithTag("message-action").performClick()
+        // De nouveau en cours : devant le bandeau des archivés.
         compose.waitUntil(20_000) {
             compose.waitForIdle()
-            runCatching { compose.onNodeWithTag("repertoire").performScrollToNode(hasTestTag("archiver:${oeuvreSax("bolero")}")) }.isSuccess
+            compose.onNodeWithTag("repertoire").performScrollToNode(hasTestTag("morceau:${oeuvreSax("carmen")}"))
+            compose.onAllNodes(hasTestTag("morceau:$bolero")).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     @Test
     fun `rubrique des recues - l'explication garde sa place a cote du bouton`() {
         afficher { EcranBibliotheque(NavigateurInerte) }
-        attendre(hasTestTag("rubrique:recues"))
-        compose.onNodeWithTag("rubrique:recues").performScrollTo().performClick()
+        compose.ouvrirRubrique(Rubriques.RECUES)
         attendre(hasText("Gérer les partitions reçues"))
         controler("bibliotheque-recues")
     }

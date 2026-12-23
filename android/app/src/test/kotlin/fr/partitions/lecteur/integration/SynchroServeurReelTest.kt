@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
+import javax.imageio.ImageIO
 
 /**
  * Essai d'intégration de l'APPLI contre un VRAI serveur Django (architecture §12.2), lancé par
@@ -104,11 +105,16 @@ class SynchroServeurReelTest {
             assertEquals("SHA-256 de ${pdf.name}", f.sha256, Telechargeur.sha256(pdf))
             assertEquals(f.taille, pdf.length())
         }
-        if (presents.none { c.dossiers.miniature(it.sha256).isFile }) {
-            // Pour comprendre l'échec : ce que le NAS répond pour la première vignette.
-            val sha = presents.first().sha256
-            val detail = client().let { cl -> cl.ouvrir(cl.cheminMiniature(sha, 0, 400), 0, null).use { "${it.code} ${it.body.string().take(500)}" } }
-            throw AssertionError("aucune vignette téléchargée ; le NAS répond : $detail")
+        // Le haut de la première page de chacun, cadré par le NAS (560 × 728).
+        for (f in presents) {
+            val miniature = c.dossiers.miniatureTitre(f.sha256)
+            if (!miniature.isFile) {
+                // Pour comprendre l'échec : ce que le NAS répond pour elle.
+                val detail = client().let { cl -> cl.ouvrir(cl.cheminMiniatureTitre(f.sha256, 0, 0), 0, null).use { "${it.code} ${it.body.string().take(500)}" } }
+                throw AssertionError("miniature de ${f.sha256} non téléchargée ; le NAS répond : $detail")
+            }
+            val image = ImageIO.read(miniature)
+            assertEquals("560 x 728", "${image.width} x ${image.height}")
         }
         // L'état de la tablette et son journal sont arrivés au NAS.
         val appareil = runBlocking { c.reglages.actuels().appareilUuid }

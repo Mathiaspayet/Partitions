@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deux musiciens : « Formations » (navigation de l'appli). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M5.8,8a3.2,3.2 0 1,0 6.4,0a3.2,3.2 0 1,0 -6.4,0zM14.2,9a2.6,2.6 0 1,0 5.2,0a2.6,2.6 0 1,0 -5.2,0zM3.5,19.5c0.6,-3.3 2.8,-5.2 5.5,-5.2s4.9,1.9 5.5,5.2M16.4,14.3c2.3,-0.2 4,1.4 4.6,4.4" />
+</vector>

@@ -2,39 +2,47 @@ package fr.partitions.lecteur.ui.bibliotheque
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.ListeFormation
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.perimetre.Familles
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -51,6 +59,19 @@ object ReglageInstruments {
     }
 }
 
+/** Vignettes (par défaut) ou liste : le même choix pour toutes les formations, gardé sur cet appareil. */
+object ReglageAffichage {
+    private const val CLE = "formation.affichage"
+    private const val LISTE = "liste"
+    private const val VIGNETTES = "vignettes"
+
+    fun vignettes(conteneur: Conteneur): Flow<Boolean> = conteneur.reglages.fluxModule(CLE, VIGNETTES).map { it != LISTE }
+
+    fun choisir(conteneur: Conteneur, vignettes: Boolean) {
+        conteneur.portee.launch { conteneur.reglages.ecrireModule(CLE, LISTE.takeIf { !vignettes }) }
+    }
+}
+
 /** Le nom d'un choix : « Mes instruments », « Tous les instruments » ou le nom de la famille. */
 @Composable
 fun libelleChoix(choix: String): String = when (choix) {
@@ -59,56 +80,89 @@ fun libelleChoix(choix: String): String = when (choix) {
     else -> choix
 }
 
-/** Le petit sélecteur : ce qui est montré maintenant ; le toucher ouvre [PanneauInstruments] dessous. */
+/** Ce qui est montré, en un mot : « Saxophones » plutôt que « Mes instruments » quand je n'en joue qu'une famille. */
 @Composable
-fun BoutonInstruments(choix: String, ouvert: Boolean, surClic: () -> Unit, modifier: Modifier = Modifier) {
-    val etat = stringResource(if (ouvert) R.string.bibliotheque_choix_ouvert else R.string.bibliotheque_choix_ferme)
-    OutlinedButton(
-        onClick = surClic,
-        modifier = modifier.heightIn(min = 48.dp).testTag("instruments").semantics { stateDescription = etat },
-        contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
-    ) {
-        Text(libelleChoix(choix), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-        // Le chevron « › » tourné : vers le bas quand le choix est replié.
-        Icon(painterResource(R.drawable.bibliotheque_suite), contentDescription = null, modifier = Modifier.padding(start = 4.dp).rotate(if (ouvert) -90f else 90f))
-    }
+internal fun libelleCourt(liste: ListeFormation): String = when (liste.choix) {
+    Familles.MES_INSTRUMENTS -> liste.miennes.singleOrNull() ?: stringResource(R.string.bibliotheque_mes_instruments)
+    Familles.TOUS -> stringResource(R.string.bibliotheque_tous)
+    else -> liste.choix
 }
 
 /**
- * Les choix du sélecteur, dans la page (ni fenêtre ni animation : lisible aussi sur liseuse). Mes instruments,
- * les familles présentes dans la formation, puis tous. Ma famille, quand je n'en joue qu'une, est déjà le
- * premier choix : elle n'est pas répétée.
+ * Le sélecteur d'instruments : ce qui est montré maintenant, et le choix au toucher. L'appelant ne le montre que s'il y a
+ * un choix à faire (une formation où chaque morceau n'a qu'une partie n'en a pas).
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PanneauInstruments(liste: ListeFormation, surChoix: (String) -> Unit, modifier: Modifier = Modifier) {
-    val choix = listOfNotNull(Familles.MES_INSTRUMENTS.takeIf { liste.miennes.isNotEmpty() }) +
-        liste.familles.filter { liste.miennes != listOf(it) || it == liste.choix } + Familles.TOUS
-    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag("choix-instruments"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.bibliotheque_instruments_explication), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (c in choix) {
-                val texte = if (c == Familles.MES_INSTRUMENTS) stringResource(R.string.bibliotheque_mes_instruments_detail, liste.miennes.joinToString(", ")) else libelleChoix(c)
-                Pastille(texte, choisie = c == liste.choix, surClic = { surChoix(c) }, modifier = Modifier.testTag("instruments:$c"))
+internal fun SelecteurInstruments(liste: ListeFormation, surChoix: (String) -> Unit, modifier: Modifier = Modifier) {
+    var ouvert by rememberSaveable { mutableStateOf(false) }
+    val schema = MaterialTheme.colorScheme
+    val texte = libelleCourt(liste)
+    val description = stringResource(R.string.bibliotheque_instruments_montres, texte)
+    Box(modifier) {
+        Surface(
+            onClick = { ouvert = true },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("instruments").semantics { contentDescription = description },
+            shape = LocalFormes.current.champ,
+            color = LocalNuancier.current.accentFond,
+            contentColor = schema.primary,
+            border = if (estEink) BorderStroke(LocalNuancier.current.bordure, schema.outline) else null,
+        ) {
+            Row(Modifier.heightIn(min = 48.dp).padding(start = 14.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    texte, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, lineHeight = 20.sp), fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                )
+                Icon(painterResource(R.drawable.bibliotheque_chevron_bas), contentDescription = null, modifier = Modifier.padding(start = 6.dp).size(18.dp))
+            }
+        }
+        if (ouvert) {
+            Feuille({ ouvert = false }, Modifier.testTag("choix-instruments"), largeur = 260.dp) {
+                MenuInstruments(liste) {
+                    ouvert = false
+                    surChoix(it)
+                }
             }
         }
     }
 }
 
-/** Un choix : plein quand c'est celui d'aujourd'hui. */
+/**
+ * Mes instruments, les familles présentes dans la formation, puis tous. Ma famille, quand je n'en joue qu'une, est déjà
+ * le premier choix : elle n'est pas répétée.
+ */
 @Composable
-private fun Pastille(texte: String, choisie: Boolean, surClic: () -> Unit, modifier: Modifier = Modifier) {
+private fun MenuInstruments(liste: ListeFormation, surChoix: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).selectableGroup()) {
+        if (liste.miennes.isNotEmpty()) {
+            Choix(Familles.MES_INSTRUMENTS, liste.miennes.joinToString(", "), liste, surChoix)
+            Trait()
+        }
+        for (famille in liste.familles.filter { liste.miennes != listOf(it) || it == liste.choix }) Choix(famille, null, liste, surChoix)
+        Trait()
+        Choix(Familles.TOUS, null, liste, surChoix)
+    }
+}
+
+@Composable
+private fun Trait() = HorizontalDivider(Modifier.padding(vertical = 4.dp), thickness = LocalNuancier.current.bordure, color = LocalNuancier.current.ligne)
+
+@Composable
+private fun Choix(choix: String, detail: String?, liste: ListeFormation, surChoix: (String) -> Unit) {
     val schema = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (choisie) schema.primary else schema.surface,
-        contentColor = if (choisie) schema.onPrimary else schema.primary,
-        border = BorderStroke(LocalNuancier.current.bordure, if (choisie) schema.primary else schema.outline),
-        modifier = modifier.widthIn(min = 56.dp).selectable(selected = choisie, role = Role.RadioButton, onClick = surClic),
+    val choisi = choix == liste.choix
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = hauteurChoix).selectable(choisi, role = Role.RadioButton) { surChoix(choix) }
+            .padding(horizontal = 16.dp, vertical = 6.dp).testTag("instruments:$choix"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(texte, style = MaterialTheme.typography.labelLarge, modifier = Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 13.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                libelleChoix(choix), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 21.sp, letterSpacing = 0.sp),
+                fontWeight = if (choisi) FontWeight.SemiBold else null, color = if (choisi) schema.primary else schema.onSurface,
+            )
+            if (detail != null) Text(detail, style = styleDetail(false), color = schema.onSurfaceVariant)
+        }
+        if (choisi) Icon(painterResource(R.drawable.accueil_coche), contentDescription = null, tint = schema.primary, modifier = Modifier.width(22.dp))
     }
 }

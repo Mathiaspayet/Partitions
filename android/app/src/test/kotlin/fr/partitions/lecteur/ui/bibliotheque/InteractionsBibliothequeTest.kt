@@ -5,9 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -140,7 +137,9 @@ class InteractionsBibliothequeTest {
         tag("rubrique:favoris").performSemanticsAction(SemanticsActions.OnClick) // par l'action : la colonne bouge encore
         val maple = uuid("oeuvre:maple-leaf")
         attendreTag("oeuvre:$maple")
-        compose.onNode(hasContentDescription("Retirer des favoris") and hasAnyAncestor(hasTestTag("oeuvre:$maple")), useUnmergedTree = true).performClick()
+        tag("actions:$maple").performClick()
+        attendreTag("favori:$maple")
+        tag("favori:$maple").performClick()
         attendre { runBlocking { conteneur.bibliotheque.favoris().first() } == setOf(RADETZKY) }
         attendre { compose.onAllNodesWithTag("oeuvre:$maple", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
     }

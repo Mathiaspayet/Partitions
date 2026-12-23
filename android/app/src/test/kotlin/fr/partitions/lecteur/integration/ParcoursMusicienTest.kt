@@ -410,9 +410,17 @@ class ParcoursMusicienTest {
 
     private fun texte(o: JsonObject, cle: String) = (o[cle] as? JsonPrimitive)?.contentOrNull
 
+    /** « Plus » (barre du bas de la liseuse) : la synchronisation, les réglages, l'aide. La tablette les a dans sa colonne. */
+    private fun ouvrirPlus() {
+        if (existe("rubrique:plus")) toucherTag("rubrique:plus")
+    }
+
     /** Écran d'état de la synchro, « Synchroniser maintenant », puis attente de la fin. */
     private fun synchroniserMaintenant(t: Tablette, quoi: String) {
-        if (!existe(ECRAN_ETAT)) toucherTexte("Synchronisation")
+        if (!existe(ECRAN_ETAT)) {
+            ouvrirPlus()
+            toucherTexte("Synchronisation")
+        }
         attendre("écran d'état de la synchro") { existe(ECRAN_ETAT) }
         attendre("pas de synchro en cours") { !t.orchestrateur.occupee }
         val avant = t.orchestrateur.dernier.value
@@ -527,9 +535,9 @@ class ParcoursMusicienTest {
         // Témoin du film image par image (étape 8) : sur la tablette classique, le changement d'écran
         // est un fondu de 150 ms. Pendant ce temps les deux écrans sont là ensemble, et l'image change
         // à presque chaque trame. Le film sait donc voir une animation.
-        val filmTablette = filmer("film-tablette", "Bibliothèque", "Setlists") { toucher(compose.onAllNodesWithText("Setlists")[0]) }
+        val filmTablette = filmer("film-tablette", "Bibliothèque", "Aide") { toucher(compose.onAllNodesWithText("Aide")[0]) }
         assertTrue("tablette classique : le fondu se voit image par image $filmTablette", filmTablette.deuxEcrans.size >= 3 && filmTablette.changements.size >= 5)
-        attendre("setlists") { existe("ecran:Setlists") }
+        attendre("aide") { existe("ecran:Aide") }
         retour()
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
 
@@ -629,10 +637,12 @@ class ParcoursMusicienTest {
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
 
         // Archivé hors ligne : il descend sous le séparateur, et part au NAS plus tard, pour Camille seulement.
-        allerDansLeRepertoire("archiver:$sousa")
+        allerDansLeRepertoire("actions:$sousa")
+        toucherTag("actions:$sousa")
+        attendre("feuille du morceau") { existe("archiver:$sousa") }
         toucherTag("archiver:$sousa")
         attendre("archivage annoncé, avec « Annuler »") { existe("message-action") }
-        allerDansLeRepertoire("remettre:$sousa")
+        allerDansLeRepertoire("morceau:$sousa")
         photo("13b-morceau-archive-hors-ligne")
 
         // Une setlist créée hors ligne, pour un concert dans trois semaines.
@@ -821,9 +831,10 @@ class ParcoursMusicienTest {
         // nouvel écran, puis ses données complètes), là où le fondu de la tablette en donne une par trame.
         // (L'ancien écran peut rester composé une trame ou deux, sans être dessiné : seules les images
         // comptent ici, et on les regarde.)
-        val filmLiseuse = filmer("film-liseuse", "Bibliothèque", "Setlists") { toucher(compose.onAllNodesWithText("Setlists")[0]) }
+        ouvrirPlus()
+        val filmLiseuse = filmer("film-liseuse", "Bibliothèque", "Aide") { toucher(compose.onAllNodesWithText("Aide")[0]) }
         assertTrue("liseuse : changement d'écran sans fondu ni affichage par morceaux $filmLiseuse", filmLiseuse.changements.size in 1..2)
-        attendre("setlists") { existe("ecran:Setlists") }
+        attendre("aide") { existe("ecran:Aide") }
         retour()
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
 
@@ -849,7 +860,8 @@ class ParcoursMusicienTest {
         attendre("bandeau du garde-fou en tête de l'écran d'état") { existe("garde-fou:bandeau") }
         assertEquals("le texte du garde-fou une seule fois", 1, compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).fetchSemanticsNodes().size)
         photo("19-liseuse-garde-fou")
-        retour()
+        retour() // « Plus »
+        retour() // l'accueil
         attendre("bibliothèque avec le bandeau") { existe("bandeau:etat") && texteVisible(MoteurSynchro.TEXTE_GARDE_FOU) }
         assertEquals("aucune fenêtre", fenetresLiseuse, fenetres())
 

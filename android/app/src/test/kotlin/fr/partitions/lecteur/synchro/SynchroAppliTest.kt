@@ -95,7 +95,7 @@ class SynchroAppliTest {
         // Mes parties + celles de l'autre compte (réglage par défaut) : les 10 PDF, vérifiés.
         for (n in 1..5) for (instrument in listOf("clarinette", "trompette")) {
             assertTrue("partie $n $instrument", present(FauxNas.partie(n, instrument)))
-            assertTrue(c.dossiers.miniature(shaDe(FauxNas.partie(n, instrument))).isFile)
+            assertTrue(c.dossiers.miniatureTitre(shaDe(FauxNas.partie(n, instrument))).isFile)
         }
         // L'état de la tablette est parti au NAS (PATCH /moi), le journal aussi.
         val moi = nas.modificationsMoi.last()
@@ -114,6 +114,38 @@ class SynchroAppliTest {
         assertTrue(annotation.uuid in nas.serveur.objets)
         assertFalse(c.depot.ligne(annotation.uuid)!!.enAttente)
         assertEquals(0, runBlocking { orchestrateur.enAttente() }.file)
+    }
+
+    @Test
+    fun `miniatures - le haut de la premiere page montree, redemande seulement si ce reglage change`() {
+        nas.remplir(aujourdHui)
+        appairer()
+        fun demandees(synchro: () -> Unit): List<String> {
+            val avant = nas.requetes.size
+            synchro()
+            return nas.requetes.drop(avant).map { it.url }.filter { "/pages/" in it.encodedPath }.map { it.encodedPath.substringAfter("/fichiers/") + "?" + it.query }
+        }
+        val partie = FauxNas.partie(1, "clarinette")
+        val premiere = demandees { synchroniser() }
+        val sha = shaDe(partie)
+        assertEquals("une par PDF, jamais la page entière", 10, premiere.size)
+        assertTrue(premiere.toString(), "$sha/pages/0.jpg?cadre=titre" in premiere && premiere.all { it.endsWith("?cadre=titre") })
+        assertEquals("les écrans ouverts se redessinent", 1, c.dossiers.miniaturesPosees.value)
+        assertEquals(emptyList<String>(), demandees { synchroniser() })
+
+        // Tournée d'un quart de tour, puis une autre page en premier : l'image de cette partie seule est refaite.
+        runBlocking { c.ecritures.modifierPages(partie, mapOf(0 to buildJsonObject { put("rotation", 90) })) }
+        assertEquals(listOf("$sha/pages/0.jpg?cadre=titre&rotation=90"), demandees { synchroniser() })
+        assertEquals(emptyList<String>(), demandees { synchroniser() })
+
+        // Le NAS n'arrive pas à la faire : l'ancienne reste à l'écran, et on redemande la fois suivante.
+        nas.sansMiniatures = true
+        runBlocking { c.ecritures.modifierPages(partie, mapOf(0 to buildJsonObject { put("rotation", 0) })) }
+        assertEquals(1, demandees { assertEquals(IssueSynchro.TERMINEE, synchroniser().issue) }.size)
+        assertTrue(c.dossiers.miniatureTitre(sha).isFile)
+        nas.sansMiniatures = false
+        assertEquals(listOf("$sha/pages/0.jpg?cadre=titre"), demandees { synchroniser() })
+        assertEquals("ni reste ni fichier à moitié écrit", emptyList<String>(), c.dossiers.miniatures.list().orEmpty().filter { it.endsWith(".partiel") })
     }
 
     @Test

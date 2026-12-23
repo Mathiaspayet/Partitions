@@ -357,6 +357,10 @@ class ClientApiTest {
         c.ouvrir(c.cheminMiniature("ab12", 0, 400)).close()
         assertEquals("/api/v1/fichiers/ab12/pages/0.jpg", recues.last().url.encodedPath)
         assertEquals("400", recues.last().url.queryParameter("largeur"))
+        c.ouvrir(c.cheminMiniatureTitre("ab12", 0, 0)).close()
+        assertEquals("/api/v1/fichiers/ab12/pages/0.jpg?cadre=titre", recues.last().url.let { "${it.encodedPath}?${it.encodedQuery}" })
+        c.ouvrir(c.cheminMiniatureTitre("ab12", 3, 270)).close()
+        assertEquals("/api/v1/fichiers/ab12/pages/3.jpg?cadre=titre&rotation=270", recues.last().url.let { "${it.encodedPath}?${it.encodedQuery}" })
     }
 
     @Test

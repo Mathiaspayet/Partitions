@@ -25,12 +25,17 @@ import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.FANFARE
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteFormation
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.oeuvre.EcranOeuvre
+import fr.partitions.noyau.perimetre.Familles
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -120,21 +125,53 @@ class PagesLiseuseTest(largeur: Int, police: Float) {
         }
     }
 
-    @Test
-    fun `formation - aucun morceau ni bouton de partie n'est ecrase en bas d'une page`() {
-        EssaiBibliotheque.longRepertoire(essai.conteneur)
-        afficher { EcranFormation(RouteFormation(HARMONIE_SAX), NavigateurInerte) }
-        // La hauteur entière d'un morceau, en cours et archivé : celle du premier rencontré, tout en haut d'une page.
-        val entiere = mutableMapOf<Boolean, Float>()
+    /**
+     * À chaque hauteur d'écran : aucun morceau ne descend sous le bas de la page, aucun ne manque. Tous ont la même
+     * hauteur, archivés ou non : celle du premier rencontré, tout en haut d'une page.
+     */
+    private fun formationSansEcrasement(ensemble: String) {
+        afficher { EcranFormation(RouteFormation(ensemble), NavigateurInerte) }
+        val hauteurs = mutableMapOf<Int, Float>()
+        val vus = mutableSetOf<String>()
         pourChaquePage("morceau:") { ou ->
-            val enCours = noeuds("archiver:").map { it.config[SemanticsProperties.TestTag].substringAfter(':') }.toSet()
+            val bas = compose.onAllNodesWithText("Suivante").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: noeuds("ecran-essai").single().boundsInRoot.bottom
             for (m in noeuds("morceau:")) {
-                val attendue = entiere.getOrPut(m.config[SemanticsProperties.TestTag].substringAfter(':') in enCours) { m.hauteurDp }
-                assertEquals("$ou : hauteur d'un morceau", attendue, m.hauteurDp, 0.6f)
+                // La hauteur d'une vignette suit celle de l'écran : ses pages sont faites de rangs entiers.
+                assertEquals("$ou : hauteur d'un morceau", hauteurs.getOrPut(hauteur) { m.hauteurDp }, m.hauteurDp, 0.6f)
+                assertTrue("$ou : un morceau sort de la page", m.boundsInRoot.height > 0 && m.positionInRoot.y + m.size.height <= bas + 1)
+                vus += m.config[SemanticsProperties.TestTag]
             }
-            for (b in noeuds("bouton-partie:", "toutes:")) assertTrue("$ou : un bouton de partie de ${b.hauteurDp} dp", b.hauteurDp >= 48f)
+            for (b in noeuds("bouton-partie:", "plus:", "actions:")) assertTrue("$ou : un bouton de ${b.hauteurDp} dp", b.touchBoundsInRoot.height / b.layoutInfo.density.density >= 47.5f)
         }
-        assertEquals("en cours et archivés", 2, entiere.size)
+        assertEquals("aucun morceau perdu entre deux pages", runBlocking { essai.conteneur.bibliotheque.repertoire(ensemble, flowOf(Familles.MES_INSTRUMENTS)).first() }.morceaux.size, vus.size)
+    }
+
+    private fun enListe() = runBlocking { essai.conteneur.reglages.ecrireModule("formation.affichage", "liste") }
+
+    @Test
+    fun `formation - aucune vignette ni barre de parties n'est ecrasee en bas d'une page`() {
+        EssaiBibliotheque.longRepertoire(essai.conteneur)
+        formationSansEcrasement(HARMONIE_SAX)
+    }
+
+    @Test
+    fun `formation d'une seule partie, en vignettes - rien n'est ecrase`() {
+        EssaiBibliotheque.fanfare(essai.conteneur)
+        formationSansEcrasement(FANFARE)
+    }
+
+    @Test
+    fun `formation en liste - aucun morceau ni pastille n'est ecrase en bas d'une page`() {
+        enListe()
+        EssaiBibliotheque.longRepertoire(essai.conteneur)
+        formationSansEcrasement(HARMONIE_SAX)
+    }
+
+    @Test
+    fun `formation d'une seule partie, en liste, sur deux colonnes si la place le permet - rien n'est ecrase`() {
+        enListe()
+        EssaiBibliotheque.fanfare(essai.conteneur)
+        formationSansEcrasement(FANFARE)
     }
 
     private fun ficheSansEcrasement(cle: String) {

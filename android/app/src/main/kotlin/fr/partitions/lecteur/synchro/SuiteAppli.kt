@@ -6,7 +6,9 @@ import fr.partitions.lecteur.donnees.EtatsEnvoi
 import fr.partitions.lecteur.donnees.EtatsFichier
 import fr.partitions.lecteur.donnees.FichierLocal
 import fr.partitions.lecteur.imports.SuiviRecues
+import fr.partitions.noyau.modeles.DonneesPartie
 import fr.partitions.noyau.modeles.EtatTablette
+import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.perimetre.Correspondance
 import fr.partitions.noyau.perimetre.Perimetre
 import fr.partitions.noyau.reseau.ClientApi
@@ -28,7 +30,8 @@ import java.io.IOException
  * 3. recalcul du périmètre et passe de retrait (jamais en scène) ;
  * 4. téléchargement des PDF manquants, dans l'ordre du noyau, avec reprise et contrôle de la place ; en
  *    données mobiles, seulement ce que la personne a demandé, le reste attend le Wi-Fi ([attenteWifi]) ;
- * 5. vignettes de la bibliothèque (`/fichiers/<sha>/pages/0.jpg?largeur=400`) ;
+ * 5. miniatures de la bibliothèque : le haut de la première page que montre chaque partie
+ *    (`/fichiers/<sha>/pages/<n>.jpg?cadre=titre`) ;
  * 6. calcul de l'état de la tablette, envoyé au NAS par le `PATCH /moi` du moteur.
  *
  * `continuer()` (donné par le moteur : faux en scène) est consulté avant chaque fichier ; `arreter()`
@@ -88,7 +91,7 @@ internal class SuiteAppli(
 
         if (telecharger && peut()) {
             telechargerManquants(calcul, peut)
-            vignettes(peut)
+            miniatures(peut)
         }
         rangerRecues()
 
@@ -229,32 +232,69 @@ internal class SuiteAppli(
         if (nouveau != actuel || dao.parSha(f.sha256) == null) dao.ecrire(nouveau)
     }
 
-    /** Vignettes des PDF présents (petites images de la bibliothèque), jamais calculées pendant la lecture. */
-    private fun vignettes(peut: () -> Boolean) {
+    /**
+     * Miniatures « titre » des PDF présents (§12.4), jamais calculées pendant la lecture. Refaites si la première page
+     * montrée ou sa rotation a changé ; l'ancienne reste à l'écran tant que la nouvelle n'est pas entière.
+     */
+    private fun miniatures(peut: () -> Boolean) {
+        val reglages = premieresPages()
         val aFaire = base.fichiers().tous()
-            .filter { it.etat == EtatsFichier.PRESENT && !dossiers.miniature(it.sha256).isFile }
-            .map { it.sha256 }
+            .filter { it.etat == EtatsFichier.PRESENT }
+            .map { it.sha256 to client.cheminMiniatureTitre(it.sha256, reglages[it.sha256]?.first ?: 0, reglages[it.sha256]?.second ?: 0) }
+            .filter { (sha, chemin) -> !dossiers.miniatureTitre(sha).isFile || reglageMemorise(sha) != chemin }
+            // D'abord celles qui manquent : une page mal tournée se reconnaît déjà.
+            .sortedBy { (sha, _) -> dossiers.miniatureTitre(sha).isFile }
+        if (aFaire.isEmpty()) return
         dossiers.miniatures.mkdirs()
-        for ((i, sha) in aFaire.withIndex()) {
-            if (!peut() || (!memeFacture && reseauFacture())) return
-            avancer(EtapeSynchro.MINIATURES, i.toLong(), aFaire.size.toLong())
-            try {
-                client.ouvrir(client.cheminMiniature(sha, 0, LARGEUR_VIGNETTE), 0, null).use { reponse ->
-                    if (reponse.code == 200) {
-                        val partiel = File(dossiers.miniatures, "$sha.jpg.partiel")
-                        partiel.outputStream().use { reponse.body.byteStream().copyTo(it) }
-                        // Une vignette est un cache : on la pose d'un coup (jamais à moitié écrite).
-                        if (!partiel.renameTo(dossiers.miniature(sha))) partiel.delete()
-                    }
-                }
-            } catch (e: IOException) {
-                return // NAS parti : les vignettes attendront la prochaine synchro
+        var posees = 0
+        try {
+            for ((i, demande) in aFaire.withIndex()) {
+                if (!peut() || (!memeFacture && reseauFacture())) return
+                avancer(EtapeSynchro.MINIATURES, i.toLong(), aFaire.size.toLong())
+                if (telechargerMiniature(demande.first, demande.second)) posees++
             }
+        } catch (e: IOException) {
+            return // NAS parti : les miniatures attendront la prochaine synchro
+        } finally {
+            if (posees > 0) dossiers.signalerMiniatures()
         }
     }
 
+    private fun telechargerMiniature(sha: String, chemin: String): Boolean = client.ouvrir(chemin, 0, null).use { reponse ->
+        if (reponse.code != 200) return false
+        val partiel = File(dossiers.miniatures, "$sha-titre.jpg.partiel")
+        partiel.outputStream().use { reponse.body.byteStream().copyTo(it) }
+        // Une miniature est un cache : on la pose d'un coup (jamais à moitié écrite). Le réglage après elle : une coupure
+        // entre les deux la fait seulement redemander.
+        if (!partiel.renameTo(dossiers.miniatureTitre(sha))) {
+            partiel.delete()
+            return false
+        }
+        dossiers.reglageMiniature(sha).writeText(chemin)
+        true
+    }
+
+    private fun reglageMemorise(sha: String): String? = dossiers.reglageMiniature(sha).takeIf { it.isFile }?.readText()
+
+    /**
+     * Pour chaque PDF, la première page que montre sa partie et sa rotation (même règle que `premiere_page` du serveur) :
+     * le début de l'ordre de lecture s'il y en a un, sinon la page 0. Deux parties sur le même PDF : toujours la même des
+     * deux, pour ne pas redemander l'image à chaque synchro. Une feuille double coupée par le NAS n'a rien de particulier :
+     * chaque page du nouveau PDF ne montre déjà que sa moitié (§5.6.8).
+     */
+    private fun premieresPages(): Map<String, Pair<Int, Int>> = base.parties().toutes()
+        .filter { !it.sync.supprime && it.sha256.isNotEmpty() }
+        .sortedByDescending { it.uuid }
+        .associate { ligne ->
+            val d = runCatching { JsonApi.decodeFromString(DonneesPartie.serializer(), ligne.sync.donnees) }.getOrNull() ?: DonneesPartie()
+            val derniere = if (d.fichier.nbPages > 0) d.fichier.nbPages - 1 else Int.MAX_VALUE
+            val page = d.ordreLecture?.firstOrNull()?.takeIf { it in 0..derniere } ?: 0
+            val rotation = d.pages.getOrNull(page)?.rotation?.takeIf { it in ROTATIONS } ?: 0
+            ligne.sha256 to (page to rotation)
+        }
+
     companion object {
-        const val LARGEUR_VIGNETTE = 400
+        private val ROTATIONS = setOf(0, 90, 180, 270)
         const val TEXTE_ABIME = "Fichier abîmé sur le NAS : il sera retéléchargé à la prochaine synchronisation."
         const val TEXTE_ALTERE = "Ce fichier a changé sur le NAS depuis son import : vérifiez la page État du site."
         const val TEXTE_INTROUVABLE = "Ce fichier est introuvable sur le NAS : vérifiez qu'il n'est pas à la corbeille du site."

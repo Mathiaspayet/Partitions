@@ -7,13 +7,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.reglages.ReglagesAppareil
+import fr.partitions.lecteur.ui.etat.LocalPlaceDesMessages
 import fr.partitions.lecteur.ui.etat.MessagesPassagers
 import fr.partitions.lecteur.ui.navigation.NavigationPartitions
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
@@ -36,9 +39,12 @@ fun RacinePartitions(conteneur: Conteneur) {
             // Le point de départ est choisi une fois (il ne change pas quand les réglages changent).
             val depart = remember { if (r.premierLancementTermine) RouteBibliotheque else RoutePremierLancement }
             ThemePartitions(r.profilEcran) {
-                Box(Modifier.fillMaxSize()) {
-                    NavigationPartitions(depart = depart)
-                    MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+                val place = remember { mutableStateOf(0.dp) }
+                CompositionLocalProvider(LocalPlaceDesMessages provides place) {
+                    Box(Modifier.fillMaxSize()) {
+                        NavigationPartitions(depart = depart)
+                        MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+                    }
                 }
             }
         }

@@ -1,0 +1,144 @@
+package fr.partitions.lecteur.ui.bibliotheque
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.R
+import fr.partitions.lecteur.donnees.Dossiers
+import fr.partitions.lecteur.ui.theme.LocalFormes
+import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.estEink
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * Les miniatures déjà lues : rien n'est relu du disque à chaque affichage. Une image de 560 × 728 montrée sur 80 dp
+ * est lue deux ou quatre fois plus petite, et sur deux octets par point (une page est noire et blanche) : une longue liste
+ * défile sans à-coup, et une tablette garde en mémoire plusieurs écrans de vignettes.
+ */
+private object CacheMiniatures {
+    private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).coerceIn(8L shl 20, 32L shl 20).toInt()) {
+        override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
+    }
+
+    private val REDUCTIONS = listOf(1, 2, 4)
+
+    /** La nouvelle miniature, sinon l'ancienne vignette ; null si aucune n'est encore arrivée. */
+    fun charger(dossiers: Dossiers, sha256: String, largeur: Int): ImageBitmap? =
+        lire(dossiers.miniatureTitre(sha256), largeur) ?: lire(dossiers.miniature(sha256), largeur)
+
+    /** La même, seulement si elle est déjà en mémoire. */
+    fun dejaLue(dossiers: Dossiers, sha256: String, largeur: Int): ImageBitmap? =
+        dossiers.miniatureTitre(sha256).takeIf { it.isFile }?.let { enMemoire(cle(it), largeur) }
+
+    private fun cle(fichier: File) = "${fichier.absolutePath}:${fichier.lastModified()}"
+
+    /** La plus grande déjà lue convient à toutes les tailles : la liste et la feuille du morceau la partagent. */
+    private fun enMemoire(cle: String, largeur: Int): ImageBitmap? =
+        REDUCTIONS.firstNotNullOfOrNull { reduction -> cache.get("$cle:$reduction")?.takeIf { it.width >= largeur || reduction == 1 } }
+
+    private fun lire(fichier: File, largeur: Int): ImageBitmap? {
+        if (!fichier.isFile) return null
+        val cle = cle(fichier)
+        enMemoire(cle, largeur)?.let { return it }
+        return runCatching {
+            val chemin = fichier.absolutePath
+            val mesure = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(chemin, mesure)
+            val reduction = REDUCTIONS.lastOrNull { mesure.outWidth / it >= largeur } ?: 1
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = reduction
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeFile(chemin, options)?.asImageBitmap()?.also { cache.put("$cle:$reduction", it) }
+        }.getOrNull()
+    }
+}
+
+/**
+ * L'image, lue à côté de l'écran pour qu'une longue grille défile sans à-coup. Sur liseuse au contraire, avant de rien
+ * montrer : la page arrive entière, en un seul rafraîchissement (§12.9).
+ */
+@Composable
+private fun imageMiniature(sha256: String?, largeur: Dp): ImageBitmap? {
+    if (sha256.isNullOrEmpty()) return null
+    val conteneur = LocalConteneur.current
+    val dossiers = conteneur.dossiers
+    // Une synchro vient d'en poser de nouvelles : elles apparaissent sans quitter l'écran.
+    val arrivage by dossiers.miniaturesPosees.collectAsState()
+    val points = with(LocalDensity.current) { largeur.roundToPx() }
+    if (estEink) return remember(sha256, arrivage, points) { CacheMiniatures.charger(dossiers, sha256, points) }
+    var image by remember(sha256, points) { mutableStateOf(CacheMiniatures.dejaLue(dossiers, sha256, points)) }
+    LaunchedEffect(sha256, arrivage, points) { image = withContext(conteneur.io) { CacheMiniatures.charger(dossiers, sha256, points) } }
+    return image
+}
+
+/** L'opacité de la page d'un morceau archivé : présente, mais en retrait. Son titre, lui, garde une encre lisible. */
+private const val OPACITE_ARCHIVE = 0.42f
+
+/**
+ * L'image seule, sans cadre : « couvrir, aligné en haut », la même sert à toutes les proportions. `largeur` : celle de la
+ * case. `pale` : un morceau en retrait ; jamais sur liseuse, où un gris pâle ne se lit pas.
+ */
+@Composable
+internal fun ImageTitre(sha256: String?, largeur: Dp, modifier: Modifier = Modifier, pale: Boolean = false) {
+    val image = imageMiniature(sha256, largeur) ?: return
+    Image(
+        image, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+        alpha = if (pale && !estEink) OPACITE_ARCHIVE else 1f, modifier = modifier,
+    )
+}
+
+/**
+ * Le HAUT de la première page (titre et premières portées), téléchargé par la synchro (§12.4), jamais calculé ici. À défaut
+ * l'ancienne vignette de la page entière ; sans aucune des deux, une feuille blanche. `absente` : le PDF n'est pas encore
+ * sur l'appareil.
+ */
+@Composable
+fun MiniatureTitre(sha256: String?, taille: DpSize, modifier: Modifier = Modifier, absente: Boolean = false, pale: Boolean = false) {
+    val n = LocalNuancier.current
+    val forme = LocalFormes.current.page
+    if (absente) {
+        Box(modifier.size(taille).pointilles(n.bordFort, n.bordure, forme), contentAlignment = Alignment.Center) { Nuage(22.dp) }
+        return
+    }
+    Box(modifier.size(taille).clip(forme).background(n.page).border(n.bordure, n.bordPage, forme)) {
+        ImageTitre(sha256, taille.width, Modifier.matchParentSize(), pale)
+    }
+}
+
+/** Pas encore sur l'appareil. Le texte à côté le dit aussi. */
+@Composable
+internal fun Nuage(taille: Dp) =
+    Icon(painterResource(R.drawable.bibliotheque_nuage), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(taille))
+
+/** Une petite page, haute comme une feuille (fiche d'un morceau, partitions reçues). */
+@Composable
+fun Miniature(sha256: String?, modifier: Modifier = Modifier, largeur: Dp = 44.dp) = MiniatureTitre(sha256, DpSize(largeur, largeur * 1.35f), modifier)

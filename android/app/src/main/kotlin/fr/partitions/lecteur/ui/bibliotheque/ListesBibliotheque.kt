@@ -11,13 +11,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
@@ -32,9 +38,11 @@ import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.estEink
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 /**
  * Ajoute ou retire un favori par l'API d'écriture locale (hors ligne ; la synchro l'enverra).
@@ -82,14 +90,15 @@ fun ListeOeuvres(
         return
     }
     BoxWithConstraints(modifier) {
-        val parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)
-        ListeAdaptee(oeuvres, cle = { it.uuid }, parPage = parPage) { o ->
+        val parPage = lignesParPage(maxHeight, hauteurFixe(2) + LocalNuancier.current.bordure)
+        ListeAdaptee(oeuvres, cle = { it.uuid }, parPage = parPage, separateurs = estEink) { o ->
             LigneOeuvre(
                 oeuvre = o,
                 partie = partieVitrine(o, parOeuvre, parties),
                 surOuvrir = { ouvrirOeuvre(navigateur, o, ensemble) },
                 surFiche = { navigateur.aller(RouteOeuvre(o.uuid, ensemble)) },
                 surFavori = { basculerFavori(conteneur, portee, o.uuid, !o.favori) },
+                nbParties = parOeuvre[o.uuid].orEmpty().size,
             )
         }
     }
@@ -119,24 +128,45 @@ fun LigneRecue(recue: EnvoiImport, maintenant: Instant, navigateur: Navigateur, 
     )
 }
 
-/** Une partie ouverte récemment : titre de l'œuvre, partie, quand. */
+/** Une partie ouverte récemment : la même ligne, avec la partie et quand. */
 @Composable
 fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, modifier: Modifier = Modifier) {
-    val absente = !recente.partie.presente
-    val detail = listOfNotNull(
-        recente.partie.libelle,
-        if (absente) stringResource(R.string.bibliotheque_pas_sur_tablette) else null,
+    val partie = recente.partie
+    val absente = !partie.presente
+    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+    val suite = listOfNotNull(
+        if (absente) stringResource(R.string.bibliotheque_a_copier) else null,
         stringResource(R.string.bibliotheque_ouverte, Formats.moment(recente.derniere, maintenant)),
     ).joinToString(" · ")
-    LigneSimple(
+    val fiche = { navigateur.aller(RouteOeuvre(partie.oeuvre ?: "", null)) }
+    LignePartition(
         titre = recente.titreOeuvre,
-        detail = detail,
-        estompee = absente,
-        surClic = {
-            if (absente) navigateur.aller(RouteOeuvre(recente.partie.oeuvre ?: "", null)) else navigateur.aller(RouteLecture(partie = recente.partie.uuid))
+        detail = buildAnnotatedString {
+            withStyle(fort) { append(partie.libelle) }
+            append(" · $suite")
         },
-        modifier = modifier.testTag("recente:${recente.partie.uuid}"),
-        debut = { Miniature(recente.partie.sha256, Modifier.padding(0.dp)) },
+        mesures = mesuresLigneRubrique(),
+        sha256 = partie.sha256,
+        absente = absente,
+        surOuvrir = { if (absente) fiche() else navigateur.aller(RouteLecture(partie = partie.uuid)) },
+        feuille = { fermer -> FeuilleRecente(recente, fiche, fermer) },
+        modifier = modifier,
+        etiquette = "recente:${partie.uuid}",
+    )
+}
+
+/** La feuille d'une partie ouverte récemment : le favori et le nombre de parties se lisent quand on l'ouvre. */
+@Composable
+private fun FeuilleRecente(recente: Recente, surFiche: () -> Unit, surFermer: () -> Unit) {
+    val conteneur = LocalConteneur.current
+    val oeuvre = recente.partie.oeuvre.orEmpty()
+    val lue by remember(oeuvre) { conteneur.bibliotheque.ficheOeuvre(oeuvre) }.collectAsState(initial = null)
+    val resume = lue?.resume
+    FeuilleMorceau(
+        MorceauDeFeuille(oeuvre, recente.titreOeuvre, resume?.compositeur.orEmpty(), recente.partie.sha256, resume?.favori == true, nbParties = lue?.parties?.size ?: 0),
+        // Pas `rememberCoroutineScope` : la feuille se ferme avant que l'écriture soit finie.
+        ActionsMorceau(surPartie = {}, surFiche = surFiche, surFavori = resume?.let { r -> { basculerFavori(conteneur, conteneur.portee, oeuvre, !r.favori) } }),
+        surFermer,
     )
 }
 

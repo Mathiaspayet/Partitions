@@ -121,6 +121,7 @@ class LecteurTelephoneTest {
         ouvrir()
         val barre = cadre("barre-lecture")
         annoter()
+        attendre(hasTestTag("barre-commandes"))
         val page = cadre("calque-entree")
         assertTrue("page $page sous la barre $barre", page.top >= barre.bottom)
         // Les outils se partagent le blanc du haut et celui du bas : aucune page n'est cachée, même la plus haute.
@@ -128,7 +129,9 @@ class LecteurTelephoneTest {
         for (bouton in listOf("page-precedente", "page-suivante", "page-suivante")) {
             compose.onNodeWithTag(bouton).performClick()
             compose.waitForIdle()
+            // Chaque moitié de la barre lit la base de son côté : l'une peut arriver un instant avant l'autre.
             attendre(hasTestTag("barre-commandes"))
+            attendre(hasTestTag("barre-annotations"))
             val p = cadre("calque-entree")
             hauts.add(p.top)
             assertTrue("commandes au-dessus de $p", cadre("barre-commandes").bottom <= p.top)

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textes de la navigation de l'appli : barre du bas ou colonne, choix d'une formation, « Morceaux », « Plus ». -->
+<resources>
+    <!-- Barre du bas (moins de 840 dp de large) et colonne de gauche -->
+    <string name="accueil_onglet_accueil">Accueil</string>
+    <string name="accueil_onglet_formations">Formations</string>
+    <string name="accueil_onglet_setlists">Setlists</string>
+    <string name="accueil_onglet_morceaux">Morceaux</string>
+    <string name="accueil_onglet_plus">Plus</string>
+    <string name="accueil_recherche">Chercher un morceau</string>
+
+    <!-- Choix d'une formation -->
+    <string name="accueil_choisir_formation">Choisir une formation</string>
+    <string name="accueil_fermer_choix">Fermer sans changer de formation</string>
+    <plurals name="accueil_nb_morceaux">
+        <item quantity="one">%1$d morceau</item>
+        <item quantity="many">%1$d morceaux</item>
+        <item quantity="other">%1$d morceaux</item>
+    </plurals>
+    <string name="accueil_aucune_formation_titre">Aucune formation sur la tablette pour l\'instant</string>
+    <string name="accueil_aucune_formation_message">Vos formations arriveront à la prochaine synchronisation avec le NAS. Vérifiez dans les réglages celles qui sont copiées ici.</string>
+
+    <!-- « Morceaux » -->
+    <string name="accueil_filtre_tous">Tous</string>
+    <string name="accueil_filtre_recents">Récents</string>
+    <string name="accueil_filtre_recues">Reçues</string>
+    <string name="accueil_filtre_nombre">%1$s %2$d</string>
+
+    <!-- « Plus » -->
+    <string name="accueil_plus_recues">Partitions reçues</string>
+    <string name="accueil_plus_recues_aucune">Importer, scanner, ou recevoir d\'une autre appli</string>
+    <string name="accueil_plus_reglages_detail">Affichage, tourne-page, partitions gardées ici</string>
+    <string name="accueil_plus_aide_detail">Le mode d\'emploi, sujet par sujet</string>
+
+    <!-- L'état de la synchronisation, en une ligne (« Plus » et colonne de gauche) -->
+    <string name="accueil_synchro_scene">En pause pendant le mode scène</string>
+    <string name="accueil_synchro_relier">À relier de nouveau au NAS</string>
+    <string name="accueil_synchro_maj">Attend la mise à jour de l\'appli</string>
+    <string name="accueil_synchro_place">Plus assez de place sur la tablette</string>
+    <plurals name="accueil_synchro_refusees">
+        <item quantity="one">%1$d modification refusée par le NAS</item>
+        <item quantity="many">%1$d modifications refusées par le NAS</item>
+        <item quantity="other">%1$d modifications refusées par le NAS</item>
+    </plurals>
+    <string name="accueil_synchro_question">Attend votre réponse</string>
+    <string name="accueil_synchro_jamais">Pas encore synchronisée</string>
+    <string name="accueil_synchro_nas">NAS éteint ou hors de portée</string>
+    <string name="accueil_synchro_wifi">Des partitions attendent le Wi-Fi</string>
+    <plurals name="accueil_synchro_annotations">
+        <item quantity="one">%1$d annotation pas encore envoyée</item>
+        <item quantity="many">%1$d annotations pas encore envoyées</item>
+        <item quantity="other">%1$d annotations pas encore envoyées</item>
+    </plurals>
+    <string name="accueil_synchro_a_jour">À jour, %1$s</string>
+    <string name="accueil_synchro_ancienne">Synchronisée %1$s</string>
+    <string name="accueil_synchro_derniere">Dernière synchronisation réussie : %1$s</string>
+</resources>

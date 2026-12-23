@@ -48,9 +48,66 @@ data class Nuancier(
     val discret: Color,
     /** Épaisseur des bordures (2 dp en e-ink : un trait de 1 dp disparaît). */
     val bordure: Dp,
+    /** La feuille de papier à musique, sous une miniature. */
+    val page: Color,
+    /** Le bord d'une page : un peu plus soutenu qu'un filet, pour que la feuille blanche se détache du papier. */
+    val bordPage: Color,
+    /** Le trait d'un bouton au repos, d'un menu, d'une poignée. */
+    val bordFort: Color,
+    /** Le contour d'un champ où l'on écrit : 3:1 au moins sur le papier. */
+    val bordChamp: Color,
+    /** Ce qui sépare deux boutons posés sur [accentFond]. */
+    val accentTrait: Color,
+    /** Un ton sous le papier : la zone des archivés, « +2 ». */
+    val fondDiscret: Color,
+    val etoile: Color,
+    /** Ce qui assombrit la page derrière une feuille. */
+    val voile: Color,
 )
 
 val LocalNuancier = staticCompositionLocalOf { NUANCIER_CLASSIQUE }
+
+/**
+ * Les arrondis de l'appli, au même endroit que ses couleurs : un écran ne choisit jamais un rayon lui-même. Presque droits
+ * sur liseuse, où une courbe se lit en escalier.
+ */
+@Immutable
+data class Formes(
+    /** Une petite page, dans une liste. */
+    val page: RoundedCornerShape,
+    /** La page d'une vignette. */
+    val vignette: RoundedCornerShape,
+    /** L'onglet posé dans un coin de la vignette (l'étoile d'un favori). */
+    val onglet: RoundedCornerShape,
+    val pastille: RoundedCornerShape,
+    /** Un bouton d'une feuille, la ligne choisie de la colonne. */
+    val bouton: RoundedCornerShape,
+    /** Le champ de recherche et ce qui est sur le même rang. */
+    val champ: RoundedCornerShape,
+    val menu: RoundedCornerShape,
+    /** Une feuille qui monte du bas de l'écran. */
+    val feuille: RoundedCornerShape,
+    /** Le repère de l'entrée choisie, dans la barre du bas. */
+    val repere: RoundedCornerShape,
+    /** Une puce de filtre, une poignée : des bouts ronds. */
+    val puce: RoundedCornerShape,
+    /** Le carré d'une formation, à toutes ses tailles. */
+    val carre: RoundedCornerShape,
+)
+
+val LocalFormes = staticCompositionLocalOf { FORMES_CLASSIQUES }
+
+private val FORMES_CLASSIQUES = Formes(
+    page = RoundedCornerShape(6.dp), vignette = RoundedCornerShape(8.dp), onglet = RoundedCornerShape(bottomStart = 8.dp),
+    pastille = RoundedCornerShape(8.dp), bouton = RoundedCornerShape(12.dp), champ = RoundedCornerShape(14.dp), menu = RoundedCornerShape(14.dp),
+    feuille = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp), repere = RoundedCornerShape(14.dp), puce = RoundedCornerShape(20.dp), carre = RoundedCornerShape(30),
+)
+
+private val FORMES_EINK = Formes(
+    page = RoundedCornerShape(2.dp), vignette = RoundedCornerShape(4.dp), onglet = RoundedCornerShape(bottomStart = 4.dp),
+    pastille = RoundedCornerShape(4.dp), bouton = RoundedCornerShape(4.dp), champ = RoundedCornerShape(4.dp), menu = RoundedCornerShape(6.dp),
+    feuille = RoundedCornerShape(6.dp), repere = RoundedCornerShape(9.dp), puce = RoundedCornerShape(20.dp), carre = RoundedCornerShape(15),
+)
 
 // --- Charte « papier » (identique au site du NAS) ---
 private val PAPIER = Color(0xFFF7F3EA)
@@ -137,12 +194,17 @@ private val SCHEMA_EINK: ColorScheme = lightColorScheme(
 private val NUANCIER_CLASSIQUE = Nuancier(
     succes = SUCCES, attention = ATTENTION, attentionFond = ATTENTION_DOUX, accentFond = ACCENT_DOUX,
     ligne = LIGNE, discret = DISCRET, bordure = 1.dp,
+    page = Color.White, bordPage = Color(0xFFD9CFBC), bordFort = Color(0xFFCFC4AE), bordChamp = Color(0xFF8D8270), accentTrait = Color(0xFFC6D0DE),
+    fondDiscret = Color(0xFFF0EADD), etoile = Color(0xFFA56A00), voile = Color(0x751D1810),
 )
 
 private val NUANCIER_EINK = Nuancier(
     // Les tons se distinguent par le fond : blanc (info, succès), gris clair (attention), noir (erreur).
     succes = NOIR, attention = NOIR, attentionFond = GRIS_CLAIR, accentFond = BLANC,
     ligne = GRIS_CLAIR, discret = GRIS_FONCE, bordure = 2.dp,
+    // Ce qui se touche est cerné de noir ; une page, qui n'est qu'une image, de gris.
+    page = BLANC, bordPage = GRIS_CLAIR, bordFort = NOIR, bordChamp = NOIR, accentTrait = NOIR,
+    fondDiscret = BLANC, etoile = NOIR, voile = Color.Transparent,
 )
 
 /** Typographie : un peu plus grande que celle de Material (tablette posée sur un pupitre). */
@@ -191,6 +253,7 @@ fun ThemePartitions(profil: ProfilEcran = ProfilEcran.CLASSIQUE, contenu: @Compo
             CompositionLocalProvider(
                 LocalProfilEcran provides profil,
                 LocalNuancier provides NUANCIER_EINK,
+                LocalFormes provides FORMES_EINK,
                 LocalRippleConfiguration provides null,
                 LocalIndication provides SansIndication,
                 LocalOverscrollFactory provides null,
@@ -201,6 +264,7 @@ fun ThemePartitions(profil: ProfilEcran = ProfilEcran.CLASSIQUE, contenu: @Compo
             CompositionLocalProvider(
                 LocalProfilEcran provides profil,
                 LocalNuancier provides NUANCIER_CLASSIQUE,
+                LocalFormes provides FORMES_CLASSIQUES,
                 content = contenu,
             )
         }

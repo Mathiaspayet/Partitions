@@ -33,6 +33,8 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.essai.ouvrirRubrique
+import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.premierlancement.EcranPremierLancement
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.ui.composants.BandeauInfo
@@ -170,6 +172,8 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
         // La base répond sur un autre fil : on attend l'écran chargé (tablette pas encore reliée).
         capture.compose.waitUntil(10_000) { capture.compose.onAllNodesWithText("Relier la tablette").fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("socle-bibliotheque")
+        // Sur la liseuse, les réglages sont derrière « Plus » (barre du bas).
+        if (profil == ProfilsCapture.LISEUSE) capture.compose.ouvrirRubrique(Rubriques.PLUS)
         capture.compose.onNodeWithText("Réglages").performClick()
         capture.photographier("socle-reglages")
     }

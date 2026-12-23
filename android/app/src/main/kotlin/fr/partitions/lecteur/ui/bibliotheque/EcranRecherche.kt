@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.EnvoiImport
@@ -31,6 +32,7 @@ import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Instant
 
 /** Un résultat de recherche : une œuvre de la bibliothèque, ou une partition reçue pas encore rangée. */
@@ -77,8 +79,9 @@ fun ResultatsRecherche(
         }
         LigneCompte(pluralStringResource(R.plurals.bibliotheque_resultats, resultats.size, resultats.size))
         BoxWithConstraints(Modifier.weight(1f)) {
-            val parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)
-            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage) { r ->
+            // Une partition reçue garde sa ligne ordinaire, plus haute que celle d'un morceau : la page compte la plus haute.
+            val parPage = lignesParPage(maxHeight, max(hauteurFixe(2), hauteurLigne) + 4.dp)
+            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage, separateurs = estEink) { r ->
                 when (r) {
                     is Resultat.Oeuvre -> LigneOeuvre(
                         oeuvre = r.oeuvre,
@@ -86,6 +89,7 @@ fun ResultatsRecherche(
                         surOuvrir = { ouvrirOeuvre(navigateur, r.oeuvre, null) },
                         surFiche = { navigateur.aller(RouteOeuvre(r.oeuvre.uuid, null)) },
                         surFavori = { basculerFavori(conteneur, portee, r.oeuvre.uuid, !r.oeuvre.favori) },
+                        nbParties = parOeuvre[r.oeuvre.uuid].orEmpty().size,
                     )
                     is Resultat.Recue -> LigneRecue(r.recue, maintenant, navigateur)
                 }
