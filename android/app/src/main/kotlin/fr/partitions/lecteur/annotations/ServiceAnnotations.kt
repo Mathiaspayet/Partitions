@@ -13,6 +13,7 @@ import fr.partitions.lecteur.commun.PointEcran
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.AnnotationLocale
+import fr.partitions.lecteur.donnees.LignePartie
 import fr.partitions.lecteur.donnees.TabletteNonAppairee
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.noyau.annotations.AnnotationPlacee
@@ -40,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -631,14 +633,27 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             AnnotationLocale(l.uuid, l.utilisateur, l.partie, l.page, l.type, d?.get("donnees") as? JsonObject ?: JsonObject(emptyMap()), false)
         }
 
-    /** L'ancienne version la plus proche qui porte de mes annotations (null : aucune). */
+    /**
+     * Le NAS a coupé les feuilles doubles de cette version (§5.3, « decoupe ») : ses pages ne sont plus celles
+     * de la précédente, les coordonnées non plus. Il transpose lui-même les annotations.
+     */
+    private fun coupee(p: LignePartie): Boolean = runCatching {
+        val donnees = kotlinx.serialization.json.Json.parseToJsonElement(p.sync.donnees).jsonObject
+        (donnees["pages"] as? JsonArray).orEmpty().any { it is JsonObject && it["decoupe"] is JsonObject }
+    }.getOrDefault(false)
+
+    /**
+     * L'ancienne version la plus proche qui porte de mes annotations (null : aucune). On ne remonte pas
+     * au-delà d'une version aux feuilles coupées ([coupee]).
+     */
     private suspend fun ancienneAnnotee(partie: String, moi: String): Pair<String, List<AnnotationLocale>>? = withContext(conteneur.io) {
         val parties = conteneur.base.parties().toutes()
         val vues = HashSet<String>()
         var niveau = listOf(partie)
         while (niveau.isNotEmpty()) {
             vues.addAll(niveau)
-            val precedentes = parties.filter { it.remplaceePar in niveau && it.uuid !in vues }.map { it.uuid }
+            val memesPages = niveau.filter { u -> parties.none { it.uuid == u && coupee(it) } }
+            val precedentes = parties.filter { it.remplaceePar in memesPages && it.uuid !in vues }.map { it.uuid }
             val annotees = precedentes.map { p -> p to miennes(p, moi) }.filter { it.second.isNotEmpty() }
             if (annotees.isNotEmpty()) return@withContext annotees.maxBy { it.second.size }
             niveau = precedentes

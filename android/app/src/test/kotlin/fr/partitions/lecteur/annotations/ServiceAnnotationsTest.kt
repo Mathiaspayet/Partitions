@@ -372,6 +372,33 @@ class ServiceAnnotationsTest {
         return nouvelle
     }
 
+    /**
+     * Feuilles doubles coupées par le NAS : la nouvelle version n'a pas les mêmes pages, les coordonnées de
+     * l'ancienne n'y correspondent pas. Le NAS les transpose lui-même (§5.3) : la tablette ne propose rien.
+     */
+    @Test
+    fun `nouvelle version aux pages coupees par le NAS - la tablette ne propose pas la reprise`() = runBlocking {
+        val nouvelle = nouvelleVersion()
+        assertNotNull("sans « decoupe », la reprise est proposée", service.aReprendre(nouvelle))
+        val pages = kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"rotation":0,"decoupe":{"page":0,"boite":[0,0,0.5,1]}},{"rotation":0,"decoupe":{"page":0,"boite":[0.5,0,1,1]}}]""",
+        )
+        val l = ligne(nouvelle)
+        conteneur.depot.ecrire(l.copy(donnees = JsonObject(l.donnees + ("pages" to pages))))
+        assertNull(service.aReprendre(nouvelle))
+        assertNull("bandeau affiché avant l'arrivée de la fiche : rien n'est copié", service.reprendre(nouvelle))
+        assertTrue(miennesSur(nouvelle).isEmpty())
+
+        // Une version suivante, qui remplace la partie coupée : on ne remonte pas au-delà de la coupe.
+        val suivante = uuid("partie:radetzky:clarinette-1:v3")
+        val coupee = ligne(nouvelle)
+        conteneur.depot.ecrire(coupee.copy(uuid = suivante, donnees = JsonObject(coupee.donnees + ("pages" to kotlinx.serialization.json.JsonArray(emptyList())))))
+        conteneur.depot.ecrire(coupee.copy(donnees = JsonObject(coupee.donnees + ("remplacee_par" to JsonPrimitive(suivante)))))
+        assertNull(service.aReprendre(suivante))
+        unTrait(nouvelle)
+        assertEquals("ce qui est écrit sur la version coupée se reprend", 1, service.aReprendre(suivante)!!.nombre)
+    }
+
     private suspend fun miennesSur(partie: String) = conteneur.bibliotheque.annotations(partie).first().filter { it.utilisateur == CAMILLE }
 
     @Test

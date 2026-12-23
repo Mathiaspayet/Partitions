@@ -350,6 +350,9 @@ class ServeurSimule(var maintenant: Instant) {
             if (spec == null || uuid == null || id == null || ch["donnees"] !is JsonObject) throw Refus("changement_invalide", "forme")
             val donnees = ch["donnees"] as JsonObject
             if (!spec.champs.containsAll(donnees.keys)) throw Refus("changement_invalide", "champ")
+            // echanges._normaliser_page : une tablette n'écrit que ces réglages (jamais « decoupe », §5.3).
+            val reglages = (donnees["pages"] as? JsonObject)?.values.orEmpty()
+            if (reglages.any { r -> r !is JsonObject || r.isEmpty() || !CLES_PAGE.containsAll(r.keys) }) throw Refus("changement_invalide", "pages")
             val ligne = objets[uuid]?.takeIf { it.type == type }
             // Seul le renvoi identique d'une restitution déjà appliquée échappe à la règle du propriétaire.
             val renvoiRestitution = ligne != null && restitution(ch, type!!, ctx) && ligne.dernierChangement == id
