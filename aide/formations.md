@@ -25,8 +25,8 @@ vous jouez le plus souvent.
 Le répertoire, ce sont les morceaux que joue la formation.
 
 1. Ouvrez la fiche d'un morceau dans **Bibliothèque**.
-2. Dans **Répertoire des formations**, choisissez un statut pour la formation : **Actuel**,
-   **À travailler** ou **Archivé**.
+2. Dans **Répertoire des formations**, choisissez un statut pour la formation : **Actuel** ou
+   **À travailler**.
 
 Les morceaux actuels et à travailler comptent dans « Il me manque », et sont copiés sur la tablette.
 

@@ -153,8 +153,7 @@ encore de partie.
 - Depuis la formation : dans **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
-  choisissez **Actuel**, **À travailler** ou **Archivé** en face de la formation, ou **Retirer du
-  répertoire**.
+  choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
 
