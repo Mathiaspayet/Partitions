@@ -115,6 +115,22 @@ async function premiere(page, liste, texte = "") {
   return page.locator(`main a[href^="${liste === "/bibliotheque/" ? "/oeuvres/" : liste}"]`).filter({ hasText: texte }).first().getAttribute("href");
 }
 
+/** Le lecteur sur cette setlist, un élément après l'autre : ce que chacun dit quand il n'a pas de partition à montrer. */
+async function pagesDuLecteur(page, setlist) {
+  await page.goto(`/lecteur${new URL(setlist, "http://x").pathname}`);
+  await page.waitForFunction(() => window.lecteurPartitions && window.lecteurPartitions.etat.morceaux.length);
+  const elements = await page.evaluate(() => window.lecteurPartitions.etat.morceaux.map((morceau) => morceau.cle));
+  const textes = [];
+  for (const element of elements) {
+    await page.evaluate((cle) => window.lecteurPartitions.commande({ type: "aller_a", element: cle }), element);
+    const special = await page.locator("#special").isVisible();
+    if (special) await expect(page.locator("#special-titre")).not.toBeEmpty();
+    else await expect(page.locator("#scene canvas").first()).toBeVisible();
+    textes.push(special ? await page.locator("#special").innerText() : "partition");
+  }
+  return textes;
+}
+
 /** « Choisir mon instrument » : le premier geste demandé. Le bouton se voit, sur une fenêtre coupée en bas comme sur une grande. */
 async function ajouterSeVoit(page, qui, formation) {
   for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
@@ -538,12 +554,33 @@ test.describe.serial("administrateur et utilisateur", () => {
     await sansDebordement(iPad);
     await capture(iPad, "groupe_retire_setlist_telephone");
     await iPad.setViewportSize(IPAD.viewport);
+    // Tous ses morceaux sont cachés : « Lire » les passe un par un, et chaque page le dit (jamais une page blanche).
+    await expect(iPad.locator("#lire-setlist a")).toBeVisible();
+    const caches = await pagesDuLecteur(iPad, setlist);
+    expect(caches.filter((texte) => texte.includes("Pas dans vos groupes")).length).toBeGreaterThan(2);
+    expect(caches).not.toContain("partition");
+    expect(caches.join()).not.toContain("Radetzky");
+    await iPad.evaluate(() => window.lecteurPartitions.commande({ type: "aller_a", element: window.lecteurPartitions.etat.morceaux[0].cle }));
+    await capture(iPad, "groupe_retire_lecteur_ipad", {});
 
     await donner(true);
     await iPad.goto(setlist);
     await expect(iPad.locator("#elements")).toContainText("Marche de Radetzky");
     await expect(iPad.locator("#elements")).not.toContainText("Pas dans vos groupes");
     expect((await iPad.goto(morceau)).status()).toBe(200);
+
+    // Le morceau part à la corbeille : la setlist le dit à sa place, et l'ancienne adresse de la partie explique.
+    const partie = await iPad.locator('a[href^="/lecteur/parties/"]').first().getAttribute("href");
+    await page.goto(morceau);
+    await page.getByRole("button", { name: "Mettre l'œuvre à la corbeille" }).click();
+    await page.click("#dialogue-confirmation [data-bouton-oui]");
+    await expect(page.locator(".messages")).toContainText("est à la corbeille");
+    expect((await pagesDuLecteur(iPad, setlist)).join()).toContain("À la corbeille");
+    expect((await iPad.goto(partie)).status()).toBe(404);
+    await expect(iPad.locator("main")).toContainText("L'élément a peut-être été mis à la corbeille");
+    await page.goto("/corbeille/");
+    await page.locator("button", { hasText: "Restaurer" }).first().click();
+    await expect(page.locator(".messages")).toContainText("est de retour");
     await contexte.close();
   });
 });
