@@ -667,6 +667,57 @@ class ZoomLecteurTest {
         repere("p. 2/3")
     }
 
+    @Test
+    fun `liseuse - la saisie au stylet est coupee le temps de redessiner la page, puis reprend`() {
+        val activites = ArrayList<String>()
+        espion = { vraie ->
+            object : SaisieEncre by vraie {
+                override fun activer(zone: RectF, exclusions: List<RectF>, outil: OutilEncre) {
+                    activites.add("activer")
+                    vraie.activer(zone, exclusions, outil)
+                }
+
+                override fun desactiver() {
+                    if (vraie.estActive) activites.add("couper")
+                    vraie.desactiver()
+                }
+            }
+        }
+        ouvrir(profil = ProfilEcran.EINK)
+        annoter()
+        fun attendreReprise() {
+            compose.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ServiceAnnotations.DELAI_REPRISE_MS + 50))
+            compose.waitUntil(10_000) { activites.lastOrNull() == "activer" && service.saisieActuelle!!.estActive }
+            compose.waitForIdle()
+        }
+        attendreReprise()
+        activites.clear()
+        pincer(Offset(270f, 585f), 2f)
+        pastille("200")
+        attendreReprise()
+        assertEquals("coupée avant l'affichage, rendue après", "couper", activites.first())
+        // Un simple déplacement : même zone, même échelle, mais toute la page change.
+        activites.clear()
+        val pages = temoin.pages
+        pincer(Offset(270f, 585f), 1f, glisse = Offset(-60f, -80f))
+        compose.waitUntil(10_000) { temoin.pages > pages }
+        attendreReprise()
+        assertEquals("couper", activites.first())
+        // La pastille aussi.
+        activites.clear()
+        toucher(cadre("pastille-zoom").center)
+        attendreAbsent(hasTestTag("pastille-zoom"))
+        attendreReprise()
+        assertEquals("couper", activites.first())
+        // Deux doigts posés sans rien changer : la saisie n'est pas coupée pour rien.
+        activites.clear()
+        pincer(Offset(270f, 585f), 1f)
+        compose.waitForIdle()
+        assertTrue("$activites", activites.isEmpty())
+        assertEquals("trois écrans, la saisie coupée à chaque fois", listOf<Boolean?>(false, false, false), temoin.saisies)
+    }
+
     private fun bords(): android.graphics.Rect {
         fun chercher(v: View): List<android.graphics.Rect> =
             v.systemGestureExclusionRects + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { chercher(g.getChildAt(it)) } } ?: emptyList())

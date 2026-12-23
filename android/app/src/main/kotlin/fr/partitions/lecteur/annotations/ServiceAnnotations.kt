@@ -972,6 +972,15 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         }, dureeMs)
     }
 
+    /**
+     * La même page va être redessinée, agrandie ou déplacée (§12.5). Sur une liseuse, le « raw drawing » empêche
+     * l'écran de se rafraîchir : comme pour une page tournée, la saisie est coupée avant et reprend après.
+     * Ailleurs rien ne l'impose, et une coupure ferait perdre le trait commencé aussitôt.
+     */
+    fun pageRedessinee() {
+        if (eink) couper()
+    }
+
     /** Barre d'outils placée par le lecteur lui-même (la barre intégrée au calque se cache). */
     fun barreExterne(presente: Boolean) {
         _barresExternes.update { max(0, it + if (presente) 1 else -1) }

@@ -165,6 +165,8 @@ class RappelsLecture(
     val annotationsLues: (partie: String) -> Boolean = { true },
     /** Attend que les annotations de cette partie soient lues (borné : une base lente ne bloque pas la page). */
     val lireAnnotations: suspend (partie: String) -> Unit = {},
+    /** L'écran va changer sans qu'on tourne la page (agrandie, déplacée) : la saisie au stylet doit le savoir avant. */
+    val avantRedessin: () -> Unit = {},
 )
 
 /**
@@ -415,6 +417,7 @@ class SessionLecture(
         voulu = null
         if (debutTournage != null || (zoom == zoomRendu && zoom == affichageFlux.value?.zoom)) return
         zoomFini = true
+        rappels.avantRedessin()
         afficher(tournage = false)
     }
 
@@ -882,6 +885,7 @@ class SessionLecture(
         if (pages.isEmpty()) oublierZoom()
         val p = Publie(nouveau, cible.pages.map { it.detail?.dessinee() }, cible.zoom)
         publie = p
+        if (nouveau.redessinee) rappels.avantRedessin() // le rendu a pu durer plus que la première coupure
         affichageFlux.value = composer(p)
         debutTournage?.let { debut ->
             dernierTournageMs = (horloge() - debut) / 1_000_000.0

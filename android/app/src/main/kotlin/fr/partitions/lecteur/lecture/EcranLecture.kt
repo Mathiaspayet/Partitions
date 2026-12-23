@@ -143,6 +143,7 @@ fun EcranLecture(
                 // Une page arrive avec ses annotations, dans la même image (§12.9).
                 annotationsLues = annotations::annotationsLues,
                 lireAnnotations = annotations::lireAnnotations,
+                avantRedessin = annotations::pageRedessinee,
             ),
         )
     }
