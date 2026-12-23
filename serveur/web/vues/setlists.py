@@ -41,7 +41,7 @@ def setlists(request):
         else:
             return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
     aujourd_hui = timezone.localdate()
-    toutes = list(visibles(request, Setlist).select_related("ensemble").order_by("date", "heure", "titre"))
+    toutes = list(visibles(request, Setlist).select_related("ensemble", "proprietaire__profil").order_by("date", "heure", "titre"))
     formations = set(visibles(request, Ensemble).values_list("pk", flat=True))
     for setlist in toutes:
         setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None

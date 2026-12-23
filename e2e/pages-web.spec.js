@@ -299,7 +299,7 @@ test.describe("pages web", () => {
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     await expect(page.locator(".messages")).toContainText("est à la corbeille");
     await page.goto("/corbeille/");
-    await expect(page.locator("table.tableau")).toContainText("Greensleeves");
+    await expect(page.locator(".liste")).toContainText("Greensleeves");
     await page.locator("button", { hasText: "Restaurer" }).first().click();
     await expect(page.locator(".messages")).toContainText("est de retour");
     await page.goto("/bibliotheque/?q=greensleeves");

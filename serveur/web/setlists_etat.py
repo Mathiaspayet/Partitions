@@ -164,8 +164,9 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     Tout ce que la page d'une setlist affiche à « pour » (compte ou Regard ; None : sans rien cacher) : les
     comptes concernés qu'il voit, ou lui-même s'il n'y en a aucun. Renvoie un dictionnaire :
     - elements : un dictionnaire par élément (cle, type, numero, titre, oeuvre, note, enchainer,
-      duree, cumul, comptes = [{compte, etat, motif, partie, libelle, classe}]) ;
-    - comptes : [{compte, manques (titres), nb_manques, tacets}] ;
+      duree, cumul, comptes = [{compte, etat, motif, partie, libelle, classe, sans_pupitre}]) ;
+    - comptes : [{compte, manques (titres), nb_manques, tacets, sans_pupitre}] ; sans_pupitre : aucun pupitre dans
+      cette formation (nulle part, sans formation) : c'est son instrument qui manque, pas ses parties ;
     - duree_totale, nb_sans_duree, tablettes.
     """
     regard = None if pour is None else droits.regard_de(pour)
@@ -185,6 +186,10 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
         morceaux_pour(compte, elements, oeuvres=oeuvres, correspondances=correspondances, ensemble=ensemble)
         for compte in liste_comptes
     ]
+    pupitres = Pupitre.objets_actifs.filter(utilisateur__in=liste_comptes)
+    if ensemble is not None:
+        pupitres = pupitres.filter(ensemble=ensemble)
+    avec_pupitre = set(pupitres.values_list("utilisateur_id", flat=True))
     connus = [element for element in elements if element.get("type") in ("oeuvre", "fichier", "pause", "texte")]
 
     lignes, cumul, sans_duree = [], 0, 0
@@ -226,6 +231,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
                         "partie": morceau["objet_partie"],
                         "libelle": morceau["libelle"],
                         "classe": CLASSES_ETAT.get(morceau["etat"], ""),
+                        "sans_pupitre": compte.pk not in avec_pupitre,
                     }
                 )
         lignes.append(ligne)
@@ -242,6 +248,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
                 "manques": manques,
                 "nb_manques": len(manques),
                 "tacets": sum(1 for m in morceaux if m["etat"] == "tacet"),
+                "sans_pupitre": compte.pk not in avec_pupitre,
                 "morceaux": morceaux,
             }
         )

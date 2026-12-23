@@ -3,7 +3,7 @@
 {% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
+  <li><a href="{% url 'web:bibliotheque' %}">{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</a></li>
   <li><a href="{% url 'web:oeuvre' partie.oeuvre.uuid %}">{{ partie.oeuvre.titre }}</a></li>
   <li><span aria-current="page">Remplacer le PDF</span></li>
 </ol></nav>

@@ -23,6 +23,7 @@ from importation.services import ImportRefuse
 from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
+from ..mode import est_en_mode_jeu
 from .outils import (
     EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
 )
@@ -188,6 +189,8 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         "demandes": remplacements.demandes_en_cours(oeuvre),
         "decoupe": decoupe,
         "doubles": doubles,
+        # Mode jeu : « Modifier ce morceau » est ouvert s'il manque la partie à lire, ou s'il reste une chose à y faire.
+        "gestion_ouverte": not parties or bool(formulaires_parties) or any(partie.a_reprendre for partie in parties),
         "profil_uuid": getattr(getattr(request.user, "profil", None), "uuid", None),
         "rubrique": "formations" if origine else "bibliotheque",
         "sujet_aide": "verifier",
@@ -267,7 +270,8 @@ def _action_oeuvre(request, objet, adresse):
         )
         if ecritures.CHAMPS_NOM_OEUVRE.intersection(changes):
             ecritures.planifier_rangement(f"fiche de « {objet.titre} » modifiée")
-        return retour_fiche(request, adresse, formulaire, changes, enregistree="Fiche enregistrée.")
+        suite = "#titre-fiche" if est_en_mode_jeu(request) else ""  # là où est son bouton « Modifier »
+        return retour_fiche(request, adresse + suite, formulaire, changes, enregistree="Fiche enregistrée.")
 
     if action == "partie":
         partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
@@ -389,7 +393,7 @@ def _action_oeuvre(request, objet, adresse):
     if action == "corbeille_partie":
         partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
         corbeille.mettre_a_la_corbeille(partie, par=par, via="web")
-        return retour(request, adresse, f"Partie « {partie.libelle_affiche} » mise à la corbeille. Elle reste restaurable depuis la corbeille.")
+        return retour(request, adresse + "#titre-parties", f"Partie « {partie.libelle_affiche} » mise à la corbeille. Elle reste restaurable depuis la corbeille.")
 
     if action == "corbeille":
         corbeille.mettre_a_la_corbeille(objet, par=par, via="web")

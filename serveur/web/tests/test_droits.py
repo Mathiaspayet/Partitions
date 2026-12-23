@@ -2,6 +2,7 @@
 Les droits et le mode jeu sur le site (architecture §4.7 et §8.2) : ce qu'un simple utilisateur voit, ce qui lui
 est refusé et comment, la setlist d'un autre, les exports annotés, « Mon compte », le bouton « Mode jeu ».
 """
+import datetime
 import json
 import re
 import uuid
@@ -498,6 +499,52 @@ class ModeJeuTests(Base):
         self.assertContains(page, "Concert")
         self.assertContains(page, "Harmonie de démonstration")
         self.assertNotContains(page, "sauvegarde")
+
+    def test_accueil_d_un_administrateur_en_mode_jeu(self):
+        """Ce qu'il joue, pas ce que font les autres : il gère leurs groupes et leurs setlists en administration."""
+        self.client.force_login(self.camille)
+        trio = creer_ensemble("Trio de Sacha", cree_par=self.sacha)
+        creer_pupitre(self.harmonie, self.camille, "Trompette")
+        for proprietaire, titre in ((self.sacha, "Bœuf de Sacha"), (self.camille, "Révisions")):
+            Setlist(titre=titre, proprietaire=proprietaire, date=datetime.date(2099, 1, 1)).save()
+        page = self.client.get(reverse("web:accueil"))
+        self.assertContains(page, "Bœuf de Sacha")
+        self.assertContains(page, "setlist de sacha")
+        self.assertNotContains(page, "setlist de Camille")
+        self.assertContains(self.client.get(reverse("web:setlists")), "setlist de sacha", count=1)
+        self.client.cookies["mode"] = "jeu"
+        page = self.client.get(reverse("web:accueil"))
+        self.assertContains(page, "Révisions")
+        self.assertContains(page, "Concert")
+        self.assertContains(page, "Harmonie de démonstration")
+        self.assertNotContains(page, "Bœuf de Sacha")
+        self.assertNotContains(page, "Trio de Sacha")
+        self.assertContains(page, "Toutes les formations")
+        # Sans pupitre nulle part, il n'aurait plus rien : toutes, comme pour un simple utilisateur.
+        for pupitre in Pupitre.objets_actifs.filter(utilisateur=self.camille):
+            corbeille.mettre_a_la_corbeille(pupitre, par=self.camille, via="web")
+        self.harmonie.cree_par = None
+        self.harmonie.save()
+        self.assertContains(self.client.get(reverse("web:accueil")), trio.nom)
+
+    def test_les_pages_ont_le_nom_du_menu(self):
+        for compte in (self.sacha, self.camille):
+            self.client.force_login(compte)
+            self.client.cookies["mode"] = "jeu"
+            self.assertContains(self.client.get(reverse("web:bibliotheque")), "<h1>Morceaux</h1>")
+            self.assertContains(self.client.get(reverse("importation:liste")), "<h1>Ajouter</h1>")
+            self.assertContains(self.client.get(reverse("importation:deposer")), ">Ajouter</a>")
+            self.assertContains(self.client.get(reverse("web:oeuvre", args=[self.marche.uuid])), ">Morceaux</a>")
+            for nom in ("importation:liste", "importation:deposer"):
+                self.assertNotContains(self.client.get(reverse(nom)), reverse("importation:explorer"))
+                self.assertNotContains(self.client.get(reverse(nom)), "Le dossier « À importer »")
+        self.client.cookies["mode"] = "administration"
+        self.assertContains(self.client.get(reverse("web:bibliotheque")), "<h1>Bibliothèque</h1>")
+        self.assertContains(self.client.get(reverse("importation:liste")), "<h1>Import</h1>")
+        self.assertContains(self.client.get(reverse("importation:deposer")), reverse("importation:explorer"))
+
+    def test_aide_sans_les_coulisses(self):
+        self.assertNotContains(self.client.get(reverse("web:aide")), reverse("web:styles"))
 
     def test_icone_de_l_ecran_d_accueil(self):
         self.client.logout()  # le navigateur demande le manifeste sans cookie

@@ -28,7 +28,7 @@ async function sansDebordement(page) {
 
 /** De part et d'autre de chaque seuil de la feuille de style : l'en-tête tient toujours. */
 async function toutesLargeurs(page) {
-  for (const largeur of [360, 375, 560, 561, 768, 960, 961, 1080, 1081, 1180, 1181, 1260, 1261, 1400, 1600, 1280]) {
+  for (const largeur of [360, 375, 560, 561, 768, 960, 961, 1140, 1141, 1180, 1181, 1260, 1261, 1400, 1600, 1280]) {
     await page.setViewportSize({ width: largeur, height: 860 });
     await sansDebordement(page);
   }
@@ -60,14 +60,48 @@ test.describe.serial("administrateur et utilisateur", () => {
     await formulaire.getByLabel("Nom affiché").fill("Dominique");
     await formulaire.getByLabel("Mot de passe provisoire").fill(PROVISOIRE);
     await formulaire.locator("label.case").filter({ hasText: "Harmonie" }).first().click();
+    await expect(formulaire.getByLabel("Utilisateur", { exact: true })).toBeChecked();
+    await expect(formulaire.getByLabel("Camille (vous)")).not.toBeChecked();
     await capture(page, "comptes_ajouter_ordinateur");
     await page.getByRole("button", { name: "Créer le compte" }).click();
-    await expect(page.locator(".messages, .message").first()).toContainText("Le compte « dominique » est créé");
+    await expect(page.locator("#messages")).toContainText("Le compte « dominique » est créé. Dominique ne partage ses annotations avec personne.");
+    await capture(page, "comptes_cree_ordinateur", {});
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
     await expect(carte).toContainText("Utilisateur");
     await expect(carte).toContainText("Harmonie");
     await carte.locator("summary").click();
     await capture(page, "comptes_carte_ordinateur");
+  });
+
+  test("la réponse d'une carte de la page Comptes se voit sans défiler, sur ordinateur, iPad et téléphone", async ({ page }) => {
+    await connecter(page);
+    for (const [nom, viewport] of Object.entries({ ordinateur: { width: 1280, height: 720 }, ipad: IPAD.viewport, telephone: { width: 375, height: 667 } })) {
+      await page.setViewportSize(viewport);
+      await page.goto("/comptes/");
+      const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
+      const partage = carte.getByLabel("Camille", { exact: true });
+      for (const oui of [true, false]) {
+        await carte.locator("summary").click();
+        await partage.setChecked(oui);
+        await carte.getByRole("button", { name: "Enregistrer" }).click();
+        await page.waitForURL(/#compte-/);
+        await expect(page.locator("#messages")).toContainText(oui ? "partage ses annotations avec Camille" : "ne partage plus");
+        await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
+        const bas = await page.locator("#messages").evaluate((zone) => zone.getBoundingClientRect().bottom);
+        const titre = await carte.locator(".tete-compte").evaluate((tete) => tete.getBoundingClientRect().top);
+        expect(titre, `${nom} : le message cache la carte`).toBeGreaterThanOrEqual(bas);
+      }
+      await capture(page, `comptes_message_${nom}`, {});
+    }
+    // Désactiver, puis réactiver : le message aussi se lit tout de suite.
+    const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
+    await carte.getByRole("button", { name: "Désactiver le compte" }).click();
+    await page.locator("#dialogue-confirmation [data-bouton-oui]").click();
+    await expect(page.locator("#messages .message").first()).toContainText("est désactivé");
+    await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
+    await carte.getByRole("button", { name: "Réactiver le compte" }).click();
+    await expect(page.locator("#messages .message").first()).toContainText("est réactivé");
+    await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
   });
 
   test("première connexion sur un iPad : mot de passe, accueil court, rien de réservé", async ({ browser, erreursJavascript }) => {
@@ -100,6 +134,64 @@ test.describe.serial("administrateur et utilisateur", () => {
     await capture(page, "refus_ipad");
     await contexte.close();
     expect(erreursJavascript).toEqual([]);
+  });
+
+  test("sans pupitre, la page demande l'instrument une seule fois, puis ouvre la bonne partie", async ({ browser }) => {
+    const contexte = await browser.newContext(IPAD);
+    const page = await contexte.newPage();
+    await connecterDominique(page);
+    await expect(page.locator(".formations-jeu")).toContainText("Choisir mon instrument");
+    // La setlist aussi : c'est l'instrument qui manque, pas les parties.
+    await page.goto("/setlists/");
+    await page.locator("a.titre").filter({ hasText: "Concert de printemps" }).first().click();
+    await expect(page.locator("#elements")).toContainText("Dites ce que vous jouez dans « Harmonie");
+    await expect(page.locator("#elements")).not.toContainText("importez-la");
+    await capture(page, "sans_pupitre_setlist_ipad");
+    await page.goto("/");
+    await page.locator(".formations-jeu a").filter({ hasText: "Harmonie" }).click();
+    await expect(page.locator("main")).not.toContainText("Pas de partie pour vous");
+    await sansDebordement(page);
+    await capture(page, "sans_pupitre_ipad", {});
+    await page.setViewportSize({ width: 375, height: 812 });
+    await sansDebordement(page);
+    await capture(page, "sans_pupitre_telephone", {});
+    await page.setViewportSize(IPAD.viewport);
+    await page.getByRole("button", { name: "Choisir mon instrument" }).click();
+    const dialogue = page.locator("#dialogue-pupitre");
+    await dialogue.locator("select[name=instrument]").selectOption({ label: "Trompette" });
+    await capture(page, "sans_pupitre_dialogue_ipad", {});
+    await dialogue.getByRole("button", { name: "Ajouter" }).click();
+    await expect(page.locator("#messages .message").first()).toContainText("Partitions ouvre maintenant votre partie");
+    await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".boutons-parties .mienne").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Choisir mon instrument" })).toHaveCount(0);
+    await capture(page, "apres_pupitre_ipad", {});
+    await contexte.close();
+  });
+
+  test("mode jeu : la fiche d'un morceau s'arrête à ce qu'on joue, le reste est replié", async ({ browser }) => {
+    const contexte = await browser.newContext(IPAD);
+    const page = await contexte.newPage();
+    await connecterDominique(page);
+    await page.goto("/bibliotheque/");
+    await expect(page.locator("h1")).toHaveText("Morceaux");
+    await page.locator('main a[href^="/oeuvres/"]').filter({ hasText: "Marche de Radetzky" }).first().click();
+    const bloc = page.locator("details#gestion");
+    await expect(page.getByRole("link", { name: "Lire ma partie" })).toBeVisible();
+    await expect(page.locator(".carte-partie").first()).toBeHidden();
+    await expect(page.locator("#choix")).toBeHidden();
+    await sansDebordement(page);
+    await capture(page, "fiche_mode_jeu_ipad");
+    await bloc.locator("> summary").click();
+    await expect(page.locator("#choix")).toBeVisible();
+    await capture(page, "fiche_mode_jeu_ouverte_ipad");
+    // Un enregistrement ramène au même endroit : le bloc se rouvre, et le message se voit.
+    await page.locator("#choix").getByRole("button", { name: "Enregistrer" }).first().click();
+    await page.waitForURL(/#choix$/);
+    await expect(page.locator("#titre-choix")).toBeInViewport();
+    await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
+    await capture(page, "fiche_mode_jeu_apres_ipad", {});
+    await contexte.close();
   });
 
   test("la setlist d'un autre se lit et se duplique, sans se changer", async ({ browser }) => {
@@ -144,6 +236,11 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.goto("/corbeille/");
     await expect(page.locator("main")).toContainText("Trio de Dominique");
     await capture(page, "corbeille_ipad");
+    await page.setViewportSize({ width: 375, height: 667 });
+    await sansDebordement(page);
+    await expect(page.getByRole("button", { name: /^Restaurer/ }).first()).toBeInViewport({ ratio: 1 });
+    await capture(page, "corbeille_telephone");
+    await page.setViewportSize(IPAD.viewport);
 
     await page.goto("/formations/");
     await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
@@ -175,6 +272,28 @@ test.describe.serial("administrateur et utilisateur", () => {
       await expect.poll(() => navigation(page)).toContain("Réglages");
       await contexte.close();
     }
+  });
+
+  test("iPad couché : le bouton du mode garde un texte et se touche du doigt", async ({ browser }) => {
+    const contexte = await browser.newContext({ ...IPAD, viewport: { width: 1180, height: 820 } });
+    const page = await contexte.newPage();
+    await connecter(page);
+    for (const [libelle, court] of [["Mode jeu", "Jeu"], ["Administration", "Admin"]]) {
+      const bouton = page.locator(".outils-entete > .bascule-mode button");
+      for (const largeur of [961, 1024, 1080, 1133, 1140, 1141, 1180, 1181, 1194, 1260, 1261, 1366]) {
+        await page.setViewportSize({ width: largeur, height: 820 });
+        await sansDebordement(page);
+        const texte = bouton.getByText(largeur > 1260 ? libelle : court, { exact: true });
+        expect((await texte.boundingBox()).width, `${libelle} à ${largeur} px`).toBeGreaterThan(20);
+        expect((await bouton.boundingBox()).height).toBeGreaterThanOrEqual(44);
+        await expect(page.getByRole("button", { name: libelle, exact: true })).toHaveCount(1); // le nom lu reste entier
+      }
+      await page.setViewportSize({ width: 1180, height: 820 });
+      await capture(page, `ipad_couche_${court}`, {});
+      await bouton.click();
+      await page.waitForLoadState();
+    }
+    await contexte.close();
   });
 
   test("« Qui voit cette formation ? » : retirer un accès avant un concert demande confirmation", async ({ page }) => {

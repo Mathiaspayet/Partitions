@@ -9,11 +9,16 @@
 <div class="entete-page entete-formation">
   <div>
     <h1><span class="pastille-couleur grande" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>{{ ensemble.nom }}{% if ensemble.archive %} <span class="badge">Archivée</span>{% endif %}</h1>
-    <p class="sous-titre">{% if mes_pupitres %}Vous jouez : {{ mes_pupitres|join:", " }}{% else %}{{ ensemble.get_type_display }} · vous n'avez pas encore de pupitre ici{% endif %}{% if ensemble.description %} · {{ ensemble.description }}{% endif %}</p>
+    <p class="sous-titre">{% if mes_pupitres %}Vous jouez : {{ mes_pupitres|join:", " }}{% else %}{{ ensemble.get_type_display }}{% if not inviter_pupitre %} · vous n'avez pas encore de pupitre ici{% endif %}{% endif %}{% if ensemble.description %} · {{ ensemble.description }}{% endif %}</p>
   </div>
   <div class="actions"><a class="bouton secondaire" href="#gestion">{% icone "reglages" %}Gérer la formation</a></div>
 </div>
 
+{% if inviter_pupitre %}
+<div class="alerte info section">{% icone "info" %}
+  <div class="invitation"><p class="sans-marge"><strong>Dites ce que vous jouez ici, et Partitions ouvrira votre partie.</strong></p>
+    <button type="button" class="bouton" data-ouvrir-dialogue="dialogue-pupitre">Choisir mon instrument</button></div></div>
+{% endif %}
 {# Cette zone reste en place, htmx n'en change que le contenu : la réponse à un second toucher, déjà parti, la retrouve. #}
 <section class="section" id="repertoire" aria-label="Morceaux de {{ ensemble.nom }}" hx-target="#repertoire">
 {% include "web/formations/_morceaux.html" %}
@@ -36,7 +41,7 @@
     <div class="dialogue-entete"><h2 id="dialogue-pupitre-titre">Ajouter un pupitre</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
     <div class="dialogue-corps formulaire">
-      <p class="discret sans-marge">Ce que cette personne joue dans « {{ ensemble.nom }} ». La tablette s'en sert pour ouvrir la bonne partie.</p>
+      <p class="discret sans-marge">Ce que {% if est_administrateur %}cette personne joue{% else %}vous jouez{% endif %} dans « {{ ensemble.nom }} ». La tablette s'en sert pour ouvrir la bonne partie.</p>
       {% include "web/_formulaire.html" with formulaire=formulaire_pupitre %}
     </div>
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Ajouter</button></div>

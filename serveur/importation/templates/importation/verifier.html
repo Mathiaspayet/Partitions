@@ -7,7 +7,7 @@
 {% block classe_contenu %}conteneur contenu verification{% if editable %} avec-barre{% endif %}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><a href="{% url 'importation:liste' %}">{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</a></li>
   <li><span aria-current="page">Vérifier</span></li>
 </ol></nav>
 

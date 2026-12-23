@@ -478,14 +478,28 @@ kbd {
 }
 
 /* « Mode jeu » / « Administration » : le bouton prend la place du prénom, déjà dans la pastille et le menu du
-   compte ; plus étroit, l'icône seule (son nom reste lu et dans l'info-bulle) ; sur un téléphone, le bouton
-   entier est dans le menu. */
+   compte ; plus étroit (iPad couché), « Jeu » ou « Admin », jamais l'icône seule : un doigt n'a pas d'info-bulle ;
+   sur un téléphone, le bouton entier est dans le menu. */
 .bascule-mode ~ .menu-compte .compte-resume .nom {
   display: none;
 }
 
+.bascule-mode .court {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .bascule-mode .bouton.petit {
+    min-height: var(--cible);
+  }
+}
+
 @media (min-width: 961px) and (max-width: 1260px) {
-  .bascule-mode .bouton span {
+  .bascule-mode .court {
+    display: inline;
+  }
+
+  .bascule-mode .entier {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -527,7 +541,7 @@ kbd {
   }
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
   .navigation-principale .navigation .icone {
     display: none;
   }
@@ -1333,6 +1347,22 @@ a.chiffre:hover {
 
 .messages:empty {
   display: none;
+}
+
+/* Retour à un endroit précis de la page (« #compte-3 ») : le message suit, sinon il resterait hors de l'écran
+   (montrerMessages, partitions.js). Sa place en haut de la page ne change pas : rien ne saute. */
+.messages.suivent {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 30;
+}
+
+.messages.suivent .message {
+  box-shadow: var(--ombre-2);
+}
+
+html:has(.messages.suivent) {
+  scroll-padding-top: 6rem;
 }
 
 .message {

@@ -314,8 +314,25 @@
     true
   );
 
+  /*
+   * Une page rouverte à un endroit précis (« /comptes/#compte-3 ») a son message tout en haut, hors de l'écran : il
+   * suit la page (classe « suivent ») une dizaine de secondes. Une erreur suit jusqu'à ce qu'on la ferme.
+   */
+  function montrerMessages() {
+    const zone = document.getElementById("messages");
+    if (!zone || location.hash.length < 2 || !zone.querySelector(".message")) return;
+    zone.classList.add("suivent");
+    const cible = document.getElementById(location.hash.slice(1));
+    if (cible) cible.scrollIntoView(); // le navigateur l'avait amenée en haut, là où est maintenant le message
+    if (zone.querySelector(".message.error, .message.warning")) return;
+    window.setTimeout(function () {
+      zone.classList.remove("suivent");
+    }, 12000);
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     preparer(document);
+    montrerMessages();
     // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
     document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {
       if (!dialogue.open && typeof dialogue.showModal === "function") dialogue.showModal();

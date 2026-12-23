@@ -25,22 +25,16 @@
   <p class="sans-marge">{% if vidage.etat == 'erreur' %}Le dernier vidage a échoué : {{ vidage.message }}{% else %}La corbeille est en train d'être vidée. Rechargez la page dans un instant.{% endif %}</p></div>
 {% endif %}
 {% if elements %}
-<div class="tableau-defilant section">
-  <table class="tableau">
-    <thead><tr><th>Élément</th><th>Mis à la corbeille</th><th><span class="visuellement-cache">Actions</span></th></tr></thead>
-    <tbody>
-      {% for e in elements %}
-      <tr>
-        <td>{{ e.nom }}</td>
-        <td>{{ e.quand|date:"j F Y à H:i" }}</td>
-        <td><form method="post" class="en-ligne">{% csrf_token %}
-          <input type="hidden" name="action" value="restaurer"><input type="hidden" name="type" value="{{ e.type }}"><input type="hidden" name="uuid" value="{{ e.objet.uuid }}">
-          <button type="submit" class="bouton secondaire petit">{% icone "rafraichir" 18 %}Restaurer</button></form></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+<ul class="liste section">
+  {% for e in elements %}
+  <li>
+    <div class="principal"><span class="titre">{{ e.nom }}</span><span class="meta">Mis à la corbeille le {{ e.quand|date:"j F Y à H:i" }}</span></div>
+    <form method="post" class="en-ligne">{% csrf_token %}
+      <input type="hidden" name="action" value="restaurer"><input type="hidden" name="type" value="{{ e.type }}"><input type="hidden" name="uuid" value="{{ e.objet.uuid }}">
+      <button type="submit" class="bouton secondaire petit">{% icone "rafraichir" 18 %}Restaurer<span class="visuellement-cache"> : {{ e.nom }}</span></button></form>
+  </li>
+  {% endfor %}
+</ul>
 {% else %}
 <div class="vide section"><span class="medaillon">{% icone "corbeille" %}</span><h3>La corbeille est vide</h3><p>Ce que vous supprimez (œuvre, partie, formation, setlist) arrive ici d'abord.</p></div>
 {% endif %}

@@ -5,7 +5,7 @@
   <a class="page-morceau" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}" tabindex="-1" aria-hidden="true">{% if m.vignette %}<img src="{% vignette m.vignette 0 200 %}" alt="" loading="lazy" width="44" height="60">{% else %}{% icone "note" 20 %}{% endif %}</a>
   <div class="principal">
     <a class="titre" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}">{{ m.oeuvre.titre }}</a>
-    <span class="meta">{{ m.oeuvre.compositeur }}{% if m.archive %} <span class="badge cadre">Archivé</span>{% endif %}{% if m.ligne.statut == 'a_travailler' %} <span class="badge accent">À travailler</span>{% endif %}{% if m.tacet %} <span class="badge">Vous ne jouez pas ce morceau</span>{% elif not m.ma_partie %} <span class="badge attention">Pas de partie pour vous</span>{% endif %}</span>
+    <span class="meta">{{ m.oeuvre.compositeur }}{% if m.archive %} <span class="badge cadre">Archivé</span>{% endif %}{% if m.ligne.statut == 'a_travailler' %} <span class="badge accent">À travailler</span>{% endif %}{% if m.tacet %} <span class="badge">Vous ne jouez pas ce morceau</span>{% elif not m.ma_partie and morceaux.avec_pupitre %} <span class="badge attention">Pas de partie pour vous</span>{% endif %}</span>
   </div>
   <div class="gestes">
     <form method="post" action="{{ adresse_formation }}" hx-post="{{ adresse_formation }}">{% csrf_token %}

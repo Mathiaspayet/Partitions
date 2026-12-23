@@ -4,7 +4,11 @@
     <span class="discret">{% if etat.duree_totale %}Durée : {{ etat.duree_totale|duree }}{% if etat.nb_sans_duree %} (+ {{ etat.nb_sans_duree }} sans durée){% endif %}{% elif etat.nb_morceaux %}Durées inconnues{% endif %}</span>
   </div>
   {% for bilan in etat.comptes %}
-  {% if bilan.nb_manques %}
+  {% if bilan.nb_manques and bilan.sans_pupitre and bilan.compte == user %}
+  <div class="alerte info">{% icone "info" %}
+    <div class="invitation"><p class="sans-marge"><strong>Dites ce que vous jouez dans {% if formation %}« {{ formation.nom }} »{% else %}une de vos formations{% endif %}, et Partitions ouvrira votre partie.</strong></p>
+      {% if formation %}<a class="bouton" href="{% url 'web:ensemble' formation.uuid %}?pupitre=1">Choisir mon instrument</a>{% else %}<a class="bouton" href="{% url 'web:ensembles' %}">Voir mes formations</a>{% endif %}</div></div>
+  {% elif bilan.nb_manques %}
   <div class="alerte attention">{% icone "attention" %}
     <p class="sans-marge"><strong>Pas de partie pour {{ bilan.compte.profil.nom_affiche|default:bilan.compte.get_username }} sur {{ bilan.nb_manques }} morceau{{ bilan.nb_manques|pluralize:"x" }} :</strong>
       {% for m in bilan.manques %}{{ m.titre }}{% if not forloop.last %}, {% endif %}{% endfor %}.
@@ -34,7 +38,7 @@
         </span>
         {% if el.comptes %}
         <span class="parties-comptes">
-          {% for c in el.comptes %}<span class="badge {{ c.classe }}" title="{{ c.compte.profil.nom_affiche|default:c.compte.get_username }}">{{ c.compte.profil.nom_affiche|default:c.compte.get_username|slice:":1"|upper }} · {% if c.etat == "partie" %}{{ c.libelle }}{% else %}{{ c.motif|default:c.libelle }}{% endif %}</span> {% endfor %}
+          {% for c in el.comptes %}{% if not c.sans_pupitre or c.etat != "sans_partie" %}<span class="badge {{ c.classe }}" title="{{ c.compte.profil.nom_affiche|default:c.compte.get_username }}">{{ c.compte.profil.nom_affiche|default:c.compte.get_username|slice:":1"|upper }} · {% if c.etat == "partie" %}{{ c.libelle }}{% else %}{{ c.motif|default:c.libelle }}{% endif %}</span> {% endif %}{% endfor %}
         </span>
         {% endif %}
         {% if peut_modifier %}<details class="aide-repliable">

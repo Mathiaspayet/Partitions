@@ -5,7 +5,7 @@
 {% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><a href="{% url 'importation:liste' %}">{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</a></li>
   <li><span aria-current="page">Déposer</span></li>
 </ol></nav>
 <div class="entete-page">
@@ -68,7 +68,7 @@
 <section class="section marge-haut" aria-labelledby="titre-autres">
   <h2 id="titre-autres">Autres façons d'importer</h2>
   <div class="grille">
-    {% if est_administrateur %}
+    {% if est_administrateur and not mode_jeu %}
     <div class="carte">
       <h3>{% icone "dossier" %} Le dossier « À importer »</h3>
       <p class="discret">Copiez vos fichiers (ou réglez votre scanner) vers ce dossier du NAS : ils sont importés tout seuls, sous-dossiers compris. Le nom d'un sous-dossier sert de titre si l'en-tête n'en donne pas.</p>

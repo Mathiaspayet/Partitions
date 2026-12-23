@@ -5,7 +5,7 @@
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   {% if origine %}<li><a href="{% url 'web:ensembles' %}">Formations</a></li>
   <li><a href="{{ adresse_origine }}">{{ origine.nom }}</a></li>
-  {% else %}<li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
+  {% else %}<li><a href="{% url 'web:bibliotheque' %}">{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</a></li>
   {% endif %}  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
 </ol></nav>
 
@@ -21,18 +21,18 @@
       <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
       <button type="submit" class="bouton secondaire">{% icone "etoile" %}{% if favori %}Retirer des favoris{% else %}Ajouter aux favoris{% endif %}</button>
     </form>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier la fiche</button>
+    {% if not mode_jeu %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier la fiche</button>{% endif %}
   </div>
 </div>
 
-{% if tacet %}<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Vous avez indiqué ne pas jouer ce morceau (tacet). Changez-le dans « Ma partie » plus bas.</p></div>{% endif %}
+{% if tacet %}<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Vous avez indiqué ne pas jouer ce morceau (tacet). Changez-le dans <a href="#choix">« Ma partie »</a>, plus bas.</p></div>{% endif %}
 
 {% for demande in demandes %}
 <div class="alerte {% if demande.etat == 'echec' %}danger{% else %}info{% endif %} section">
   {% if demande.etat == 'echec' %}{% icone "erreur" %}{% else %}{% icone "rafraichir" %}{% endif %}
   <p class="sans-marge"><strong>Nouvelle version de « {% if demande.partie %}{{ demande.partie.libelle_affiche }}{% else %}la partie{% endif %} » : {{ demande.get_etat_display|lower }}.</strong>
     {% if demande.message %}{{ demande.message }}{% endif %}
-    {% if demande.etat == 'echec' %}<a href="{% url 'importation:liste' %}">Reprendre dans Import</a>{% endif %}</p>
+    {% if demande.etat == 'echec' %}<a href="{% url 'importation:liste' %}">Reprendre{% if not mode_jeu %} dans Import{% endif %}</a>{% endif %}</p>
 </div>
 {% endfor %}
 
@@ -53,6 +53,9 @@
 
 {% include "web/bibliotheque/_jouer.html" %}
 
+{# Mode jeu : ce qui sert à jouer est au-dessus ; le reste, replié. Rien n'est retiré, les droits sont les mêmes (§8.2). #}
+{% if mode_jeu %}<details class="section gestion" id="gestion"{% if gestion_ouverte %} open{% endif %}>
+<summary><h2>Modifier ce morceau</h2></summary>{% endif %}
 <section class="section" aria-labelledby="titre-parties">
   <div class="carte-entete"><h2 id="titre-parties">Parties ({{ parties|length }})</h2>
     <a class="bouton secondaire petit" href="{% url 'importation:deposer' %}">{% icone "import" 18 %}Ajouter des parties</a></div>
@@ -211,6 +214,7 @@
     </form>{% endif %}
   </section>
 </div>
+{% if mode_jeu %}</details>{% endif %}
 
 <dialog class="dialogue large" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}

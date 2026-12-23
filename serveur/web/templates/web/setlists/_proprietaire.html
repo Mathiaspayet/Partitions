@@ -1,0 +1,1 @@
+{# Une setlist sans formation est personnelle : celle de quelqu'un d'autre dit de qui. #}{% if not setlist.ensemble_id and setlist.proprietaire_id and setlist.proprietaire_id != user.pk %} · setlist de {{ setlist.proprietaire.profil.nom_affiche|default:setlist.proprietaire.get_username }}{% endif %}
