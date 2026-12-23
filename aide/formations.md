@@ -9,11 +9,15 @@ partie, sur l'ordinateur comme sur la tablette.
 1. Cliquez sur **Formations**, puis sur **Nouvelle formation**.
 2. Donnez-lui un nom, un type et une couleur, puis cliquez sur **Créer la formation**.
 
+La formation que vous créez est à vous : vous pouvez la modifier et la supprimer. L'administrateur la voit
+aussi, et choisit qui d'autre la voit avec **Qui voit cette formation ?**, sur sa page.
+
 ## Ajouter votre pupitre
 
 1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
-2. Dans **Qui**, choisissez la personne, puis l'instrument, la transposition (Si♭, Mi♭, Ut…) et, dans
-   **Pupitre**, le numéro (« 2 » pour la deuxième trompette).
+2. Dans **Qui**, gardez votre nom (l'administrateur peut choisir une autre personne). Choisissez ensuite
+   l'instrument, la transposition (Si♭, Mi♭, Ut…) et, dans **Pupitre**, le numéro (« 2 » pour la deuxième
+   trompette).
 3. Cliquez sur **Ajouter**.
 
 Vous jouez de plusieurs instruments dans la même formation (flûte et piccolo, par exemple) ?

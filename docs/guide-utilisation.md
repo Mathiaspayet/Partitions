@@ -100,17 +100,36 @@ elle retrouve le Wi-Fi et que le NAS est allumé.
 Le premier compte a été créé pendant l'installation (étape 6). Il reste cinq étapes ; l'aide du site
 (**Bien démarrer**) les résume aussi.
 
-### 2.1 Le second compte
+### 2.1 Les comptes
 
-Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Les deux comptes
-ont les mêmes droits. Il ne peut y en avoir que deux.
+Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Il y a deux rôles :
 
-1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**.
-2. Dans **Ajouter le second compte**, remplissez **Identifiant**, **Nom affiché** (le prénom montré
-   sur les tablettes), **Couleur** (celle de ses annotations) et **Mot de passe provisoire**.
+| | Administrateur | Utilisateur |
+| --- | --- | --- |
+| Voit | tout | les groupes cochés pour lui, et ce qu'il ajoute |
+| Ajoute partitions, formations, setlists | oui | oui |
+| Supprime, remplace un PDF | tout | ce qu'il a ajouté |
+| Comptes, réglages, sauvegardes, Claude, vider la corbeille | oui | non |
+
+1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**, puis sur **Ajouter un utilisateur**.
+2. Remplissez **Identifiant**, **Nom affiché** (le prénom montré sur les tablettes), **Couleur** (celle de ses
+   annotations) et **Mot de passe provisoire**, et cochez ses **Groupes visibles**.
 3. Cliquez sur **Créer le compte**.
-4. Donnez l'identifiant et le mot de passe provisoire à l'autre personne : elle en choisira un nouveau
-   à sa première connexion.
+4. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un nouveau à sa première
+   connexion.
+
+Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
+aussi partir d'une formation, avec **Qui voit cette formation ?**. Si la personne ne verrait plus une setlist à venir,
+la page le dit et demande confirmation. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
+d'abord synchroniser sa tablette. 12 comptes actifs au plus.
+
+**Partage des annotations** : un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
+voient les annotations, les favoris et les choix de partie l'un de l'autre.
+
+**Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page, et revient avec **Administration** ; chaque
+appareil garde son choix. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
+[Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
 Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc ou dans le menu qui
@@ -134,14 +153,14 @@ Le **pupitre**, c'est ce que vous jouez dans une formation : « Trompette en Si�
 lui que Partitions ouvre directement **votre** partie, sur la tablette comme sur le site.
 
 1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
-2. Choisissez **Qui** (votre compte ou l'autre), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
+2. Choisissez **Qui** (un utilisateur n'ajoute que lui-même), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
    Ut…), éventuellement la **Clé**, et le **Pupitre** (« 2 » pour la deuxième trompette, « solo »…).
 3. Vous jouez de plusieurs instruments dans cette formation (flûte et piccolo) ? Ajoutez un pupitre
    pour chacun, et cochez **Instrument principal dans cette formation** pour celui que vous jouez le
    plus souvent.
 4. Cliquez sur **Ajouter**.
 
-Faites-le pour vous deux, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
+Faites-le pour chacun, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
 vous ouvrir. Voir aussi [Formations et pupitres](../aide/formations.md).
 
 ### 2.4 Le répertoire

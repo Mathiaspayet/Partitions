@@ -1,7 +1,8 @@
 # Brancher Claude sur Partitions
 
 Ce guide se suit **une seule fois par personne** (chacun branche Claude avec son propre compte
-Partitions). Ensuite, depuis n'importe quelle conversation Claude (site, téléphone, ordinateur), vous
+Partitions). Il est **réservé aux administrateurs** : Claude peut lire et changer toute la bibliothèque. Un compte
+qui n'est plus administrateur, ou désactivé, perd aussitôt son accès. Ensuite, depuis n'importe quelle conversation Claude (site, téléphone, ordinateur), vous
 pouvez demander par exemple :
 
 - « Qu'est-ce qui attend dans Partitions ? »

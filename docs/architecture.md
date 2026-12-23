@@ -698,8 +698,12 @@ partage. Secours : `manage.py reinitialiser_mot_de_passe <identifiant> --adminis
 `revision_droits` : révision du dernier changement qui oblige les tablettes du compte à refaire un tirage
 complet (rôle, formations visibles d'un simple utilisateur, partage : les deux comptes).
 
-`mot_de_passe_a_changer` : vrai après la création du second compte ou une
-réinitialisation (par l'autre compte, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
+`changer_avec_confirmation(demandes, *, par, confirme)` (page Comptes, « Qui voit cette formation ? ») essaie les
+changements et, si quelqu'un ne verrait plus une setlist **à venir**, n'écrit rien et rend ces setlists : la page
+demande confirmation (retirer un accès la veille d'un concert viderait sa tablette).
+
+`mot_de_passe_a_changer` : vrai après la création d'un compte par l'administrateur ou une
+réinitialisation (par un administrateur, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
 vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page vers
 `comptes:changer_mot_de_passe` (sauf la déconnexion, `/api/`, `/lecteur/api/`, `/fichiers/`,
 `/static/`, `/sante/`, `/mcp`, `/oauth/`, `/.well-known/`).
@@ -713,6 +717,10 @@ code utilisé est **rendu expiré** (jamais effacé à l'échange ; la tâche de
 §3.6 e) ; les enregistrements de clients ne sont jamais effacés automatiquement (seul le retrait d'un
 accès par la personne, page `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son
 client). Seules des empreintes SHA-256 des codes et des jetons sont gardées.
+
+**Réservé aux administrateurs** (Claude lit et change toute la bibliothèque) : le rôle est vérifié à
+l'autorisation (page d'erreur 403), à l'échange et au renouvellement des jetons (`invalid_grant`), et **relu à
+chaque appel** de `/mcp` (401). Les pages `connecteur:*` du site sont à l'administrateur.
 
 **Enregistrement borné.** `POST /oauth/enregistrer/` est ouvert sur Internet sans authentification
 (RFC 7591) : un robot ne doit pas pouvoir remplir la base et ses sauvegardes. Le nom est tronqué à
@@ -775,6 +783,16 @@ fiche** d'un morceau visible reste permis à tous.
 page Comptes) et relèvent `revision_droits`. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
 ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
 Une œuvre qui en sort reste sur les tablettes jusqu'au prochain tirage complet.
+
+**Dire non, à un seul endroit** : les fonctions partagées lèvent `droits.ActionInterdite` (phrase en français), les
+pages réservées `AccesReserve` (`@droits.administrateur_requis`), et `web.middleware.RefusMiddleware` les traduit :
+page `403.html` pour une page ouverte ou réservée ; retour à la page du formulaire avec le message ; 403 JSON
+`{"message": …}` pour htmx, le JavaScript et les API du site. Aucune vue ne les attrape. Les pages ne proposent pas
+ce qui serait refusé. **Réservé à l'administrateur** : Comptes, « Qui voit cette formation ? », Réglages (seuil),
+État, Sauvegardes, dossiers du NAS, vider la corbeille, connexions de Claude. **Limité à soi** pour un
+utilisateur : imports à traiter, tablettes, exports annotés, corbeille (ce qu'il peut restaurer), historique.
+`web/tests/test_droits.py` (`ADRESSES`) dit, pour chaque adresse du site, ce qu'un simple utilisateur obtient : une
+adresse ajoutée sans l'y dire fait échouer le test.
 
 ## 5. Formats JSON
 
@@ -1593,8 +1611,10 @@ appareil (lecteur web), il est ignoré.
 
 **6.4.1 Ce qu'une tablette peut écrire** (seulement avec le jeton de l'utilisateur concerné) :
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
-`morceau_archive` (les siens), `setlist` (toutes : création, modification, suppression), `partie` (seulement `pages`, `ordre_lecture`,
-`rognage_independant`). Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
+`morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
+administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
+`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton) ;
+il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`.
 
@@ -1667,6 +1687,9 @@ envoi a une ligne de bilan (`action = "synchro"`).
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
    révision ni historique. Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
    sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
+4 bis. Setlist d'un **autre**, changée par un simple utilisateur (§4.7) : elle reste comme elle est et la réponse est
+   `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
+   « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`.
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -1888,10 +1911,9 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   https absentes du QR n'y changerait rien : ce faux serveur les rendrait par `GET /moi` à la première
   synchro. Pour fermer ce cas, il faudrait que le NAS prouve dans sa réponse qu'il connaît le code à
   distance (HMAC avec son empreinte), donc une évolution du protocole.
-- **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
-  tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
-  n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
-  être coupée par l'autre personne). Chaque action est tracée dans l'historique (`revoquer`,
+- **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : chacun voit, renomme et révoque **ses**
+  tablettes ; un administrateur, toutes (une tablette perdue doit pouvoir être coupée par quelqu'un
+  d'autre). Chaque action est tracée dans l'historique (`revoquer`,
   `modifier`) au nom de qui l'a faite ; quand ce n'est pas le compte de la tablette, le résumé le dit
   (« Tablette « X » de A déconnectée du NAS par B ») et `details.proprietaire` nomme le compte de la
   tablette. Une révocation n'efface rien sur la tablette (§12.3).
@@ -2011,7 +2033,9 @@ Noms réservés (chaque module implémente les siens) :
   `web:feuille_setlist` (uuid), `web:manquants`, `web:reglages`, `web:corbeille`,
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
-  `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`) ;
+  `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
+  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:mode`
+  (`mode/`, POST) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -2053,6 +2077,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 ### 8.2 Règles communes
 
+- **Administration et mode jeu** (`web/mode.py`) : mêmes adresses, deux présentations. L'administration montre tout ;
+  le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
+  court (prochaine setlist, formations). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
+  par le bouton « Mode jeu » / « Administration » de l'en-tête, retenu un an, appareil par appareil, par le cookie
+  `mode`. **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
+  corbeille et historique ; `web:reglages` y renvoie un simple utilisateur. Icône d'écran d'accueil :
+  `apple-touch-icon` et `web:manifeste` (`display: standalone`), sans service worker : hors réseau, le site ne
+  s'ouvre pas.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
@@ -2065,16 +2097,19 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
   sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
   clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
-  n'existe). `comptes:comptes` ajoute le second compte (identifiant, nom affiché, couleur, mot de passe
-  provisoire à changer à la première connexion) ; deux comptes au maximum, mêmes droits. Mot de passe
-  oublié : l'autre compte le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
+  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, groupes
+  visibles, mot de passe provisoire à changer à la première connexion ; ses annotations ne sont partagées avec
+  personne), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
+  annotations, l'activité. La page envoie ce qu'elle montrait (`vu_…`) : seul ce qui a été coché ou décoché
+  s'écrit. `web:acces_formation` est le même réglage vu d'une formation. Mot de passe
+  oublié : un administrateur le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
   <identifiant>` lancé par le Planificateur de tâches (documenté).
 - **Dépôt web** : la page envoie un fichier par requête (au plus 3 à la fois, en JavaScript), avec la
   case « Ces photos forment une seule partition » (import groupé : `POST import/groupe/` → uuid, puis
   chaque fichier avec `groupe=<uuid>`, puis `POST import/groupe/<uuid>/terminer`). Les adresses de
   l'import appelées en JavaScript (`Accept: application/json`) répondent `{"import": {...}}` (201 à la
   création, 200 pour un envoi rejoué ou ajouté à un groupe) ou `{"message": "…"}` avec le statut (415
-  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
+  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe d'un autre compte, 409 groupe fermé,
   422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
   JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
 - **Aide intégrée** : source unique `aide/*.md` (18 sujets, dans cet ordre : demarrer, importer,
@@ -2166,11 +2201,11 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
   (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
   la page, puis recommencez. ») ;
-  pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
+  pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`).
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
-  « Dupliquer » (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
+  « Dupliquer », proposé aussi sur la setlist d'un autre, qui se lit sans se changer (§4.7) (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
   saisie) : nouvelle setlist avec les mêmes éléments, mêmes type, heure, lieu et notes, même formation si elle
   n'est pas à la corbeille, par `setlists.enregistrer_setlist`.
   « Ajouter l'œuvre » propose chaque œuvre sous un libellé **unique** (`libelles_distincts`) :
@@ -2196,7 +2231,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Pas de partie : Titre » ou « Entracte » pour chaque élément sans partie. Rangé dans
   `Exports/Livrets/<date> <titre> - <compte>.pdf` et téléchargeable. Le livret est aussi la solution
   hors ligne de l'iPad et de l'iPhone (ouvert dans Fichiers ou Livres) et la liasse papier de secours.
-  Même bouton sur une œuvre (ma partie de l'œuvre).
+  Même bouton sur une œuvre (ma partie de l'œuvre). Pour un compte hors de son cercle (administrateur seulement), le
+  livret se fabrique sans les annotations ; un export annoté ne se télécharge que dans le cercle de son compte.
   Les pages `web:livret`, `web:livret_oeuvre` et `web:exporter_annote` montrent les dernières
   fabrications (rechargées par htmx tant qu'une tâche avance ; chaque fragment rechargé renvoie aussi
   « hors bande » le bouton `#bouton-fabriquer`, qui se réactive quand le PDF est prêt, sans recharger
@@ -2223,7 +2259,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   au navigateur (rien n'est écrit sur le NAS) ; en `POST` (bouton « Feuille A4 » de la page de la
   setlist, ouvert dans un nouvel onglet), elle est montrée de même et la tâche `feuille_setlist`
   (priorité 3, pas de doublon en attente) en range une copie dans `Exports/Feuilles/<date> <titre>.pdf`
-  (date de la setlist, sinon du jour ; la même pour les deux comptes) ; la page de la setlist donne le
+  (date de la setlist, sinon du jour ; la même pour tous les comptes) ; la page de la setlist donne le
   lien de la dernière (`web:telecharger`). Une
   longue setlist passe sur deux colonnes, puis une ligne par morceau, sans descendre sous 24 pt
   (au-delà : « … et N de plus »).
@@ -2473,6 +2509,7 @@ ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
 changer_compte(compte, *, par, administrateur=None, actif=None, formations=None, partage_avec=None, via="web") -> [phrases]
+changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [(compte, [setlists à venir perdues])])
 fermer_les_acces(compte) -> nombre de connexions de Claude retirées
 # web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
 archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état

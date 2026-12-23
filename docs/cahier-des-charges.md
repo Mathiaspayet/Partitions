@@ -34,7 +34,7 @@ des PDF dispersés, et veulent passer au numérique.
 d'édition des notes de musique (ce n'est pas un logiciel de gravure). Pas d'application iPhone/iPad
 native : l'iPad passe par le lecteur web (en ligne) et le livret PDF (hors ligne). Pas de mode hors
 ligne du lecteur web (il exigerait HTTPS en permanence et Safari efface ces données). Pas d'accès pour
-d'autres musiciens (deux comptes seulement, mais le modèle permettra de l'ouvrir plus tard).
+des inconnus : douze comptes actifs au plus, créés par l'administrateur.
 
 ## 2. Principes non négociables
 
@@ -149,8 +149,8 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 | W3 | Import | Dépôt, suivi, vérification (I1 à I8), import d'un dossier du NAS. |
 | W4 | Formations et setlists | Répertoires, pupitres, choix de partie par morceau, programmes (glisser-déposer pour l'ordre), durée totale et cumulée ; pour chaque compte, la partie trouvée de chaque morceau et les manques, et l'état de chaque tablette (« prête » ou « N fichiers manquants ») ; **livret PDF** d'un programme pour un compte (sommaire, ma partie de chaque morceau dans l'ordre avec mes annotations, pages « Tacet » et « Entracte », en-tête « 3/14 · Titre · Partie · p. 1/2 ») ; **feuille de setlist** A4 en gros caractères. |
 | W5 | Lecteur web | Sur iPad ou ordinateur, en ligne : mêmes thèmes, même rognage, ordre de lecture, demi-page, pédale (clavier), affichage des annotations et annotation simple au stylet ou à la souris. Hors ligne, l'iPad (ou un iPhone) utilise le livret PDF téléchargé dans la journée. |
-| W6 | Tablettes | Appairer, renommer, révoquer, voir la dernière synchro réussie, les annotations reçues, l'état des setlists, l'écart d'horloge ; télécharger l'appli. |
-| W7 | Réglages | Comptes (deux au maximum, mêmes droits ; mot de passe réinitialisable par l'autre compte), connexions Claude, sauvegardes, corbeille, historique. |
+| W6 | Tablettes | Les siennes (toutes pour l'administrateur) : appairer, renommer, révoquer, voir la dernière synchro réussie, les annotations reçues, l'état des setlists, l'écart d'horloge ; télécharger l'appli. |
+| W7 | Réglages | Comptes, pour l'administrateur : rôle (administrateur ou utilisateur), groupes visibles, partage des annotations, mot de passe, désactivation (jamais d'effacement), douze actifs au plus ; un utilisateur ajoute ce qu'il veut et ne supprime que ce qu'il a ajouté ; mode jeu, présentation courte pour jouer, connexions Claude, sauvegardes, corbeille, historique. |
 | W8 | Il me manque | Œuvres du répertoire actuel et des setlists à venir sans partie qui me corresponde : la liste de numérisation. |
 | W9 | Aide intégrée | Aide en français consultable depuis chaque page web (« ? ») et dans l'appli, hors ligne (démarrer, importer, setlists, tablettes, lecture sur la tablette, pédale, scène, tablette pleine, tablette cassée, iPad, sauvegardes, problème). |
 
@@ -264,7 +264,7 @@ gestes de la tête…).
 6. Lancer la tâche d'installation à blanc, puis pour de vrai, puis créer le projet `partitions` dans
    Container Manager.
 7. Régler le proxy inversé de DSM et le certificat pour `partitions.<domaine>`.
-8. Créer les deux comptes, les formations et les pupitres (aide « Bien démarrer »).
+8. Créer les comptes, les formations et les pupitres (aide « Bien démarrer »).
 9. Ajouter la bibliothèque et `docker/partitions` (sans `donnees/`) à Hyper Backup, entre 9 h et 19 h.
 10. Donner au scanner réseau le droit d'écrire dans `À importer/`.
 11. Installer l'appli sur les tablettes et régler la batterie (« non restreinte ») selon le guide.

@@ -72,8 +72,8 @@ reçues, l'état des setlists à venir, et si son horloge est fausse.
 - **Déconnecter** : la tablette ne peut plus parler au NAS, mais elle garde ses partitions et ses
   annotations. Voir [Tablette perdue ou cassée](tablette-cassee.md).
 
-Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes, y compris celles de
-l'autre. C'est noté dans l'**Historique**, au nom de la personne qui l'a fait.
+Vous voyez vos tablettes ; l'administrateur voit celles de tout le monde et peut en déconnecter une qui est
+perdue. C'est noté dans l'**Historique**, au nom de la personne qui l'a fait.
 
 ## Les annotations
 
