@@ -8,11 +8,13 @@ import android.os.SystemClock
 import android.view.View
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.commun.MouvementPince
 import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.commun.PointEcran
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.commun.Signalement
+import fr.partitions.lecteur.commun.ZoomPage
 import fr.partitions.lecteur.donnees.AnnotationLocale
 import fr.partitions.lecteur.donnees.LignePartie
 import fr.partitions.lecteur.donnees.TabletteNonAppairee
@@ -91,6 +93,9 @@ data class SelectionAnnotations(val partie: String, val page: Int, val uuids: Se
 
 /** Ce que les boutons « Annuler » et « Rétablir » peuvent faire. */
 data class EtatAnnulation(val peutAnnuler: Boolean = false, val peutRefaire: Boolean = false)
+
+/** Hauteurs cachées par la barre d'outils, en haut et en bas de la vue de lecture (pixels). */
+data class MargesBarres(val haut: Int, val bas: Int)
 
 /** Ce que dessinent les calques d'une partie : le compte de la tablette (null : pas appairée) et les annotations. */
 data class LectureCalque(val moi: String?, val annotations: List<AnnotationLocale>)
@@ -780,7 +785,14 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         fun zone(): RectF = RectF(page.rectangleEcran).apply { offset(origine.x, origine.y) }
     }
 
-    private data class Activation(val zone: RectF, val exclusions: List<RectF>, val outil: OutilEncre, val styletSeulement: Boolean)
+    /** `echelle` : page agrandie, le trait en cours est plus épais à l'écran (sur Onyx, le SDK doit le savoir). */
+    private data class Activation(
+        val zone: RectF,
+        val exclusions: List<RectF>,
+        val outil: OutilEncre,
+        val styletSeulement: Boolean,
+        val echelle: Double,
+    )
 
     private val inscriptions = LinkedHashMap<Any, Inscription>()
     private val exclusions = LinkedHashMap<Any, RectF>()
@@ -849,6 +861,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             saisie = null
             vueSaisie = null
             derniere = null
+            contactLarge = false
             surveillance?.cancel()
             surveillance = null
             _selection.value = null
@@ -869,6 +882,24 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
             override fun toucherPose() {
                 dernierVol = null
+                contactLarge = false
+            }
+
+            override fun contactLargeRendu() {
+                contactLarge = true
+            }
+
+            override fun pince(mouvement: MouvementPince) {
+                val o = inscriptions.values.firstOrNull()?.origine ?: return
+                zoomLecteur?.bouger(mouvement.copy(x = mouvement.x - o.x, y = mouvement.y - o.y))
+            }
+
+            override fun pinceFinie() {
+                zoomLecteur?.finir()
+            }
+
+            override fun pinceAnnulee() {
+                zoomLecteur?.annuler()
             }
         }
         runCatching { nouvelle.attacher(vue, rappel) }
@@ -894,6 +925,32 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         reevaluer()
     }
 
+    private val barres = LinkedHashMap<Any, MargesBarres>()
+    private val _margesBarres = MutableStateFlow(MargesBarres(0, 0))
+
+    /** Ce que la barre d'outils cache en haut et en bas de la vue de lecture, en pixels. */
+    val margesBarres: StateFlow<MargesBarres> = _margesBarres.asStateFlow()
+
+    /** Une barre d'outils est affichée, en haut ou en bas (`hauteur` null : elle ne l'est plus). */
+    fun declarerBarre(cle: Any, enBas: Boolean, hauteur: Int?) {
+        if (hauteur == null) barres.remove(cle) else barres[cle] = if (enBas) MargesBarres(0, hauteur) else MargesBarres(hauteur, 0)
+        _margesBarres.value = MargesBarres(barres.values.maxOfOrNull { it.haut } ?: 0, barres.values.maxOfOrNull { it.bas } ?: 0)
+    }
+
+    /**
+     * Le doigt qui vient de se poser est large, en « stylet seulement » : un pouce, ou la paume. Le lecteur le
+     * compte dans une pince, mais il ne tourne pas la page et n'ouvre rien.
+     */
+    var contactLarge = false
+        private set
+
+    private var zoomLecteur: ZoomPage? = null
+
+    /** Le lecteur agrandit la page sous deux doigts, même quand c'est la saisie qui les reçoit (null : pas maintenant). */
+    fun brancherZoom(zoom: ZoomPage?) {
+        zoomLecteur = zoom
+    }
+
     /** Un menu ou un dialogue s'ouvre (ou se ferme) par-dessus la page : la saisie est coupée pendant ce temps. */
     fun menu(cle: Any, ouvert: Boolean) {
         val change = if (ouvert) menus.add(cle) else menus.remove(cle)
@@ -913,6 +970,15 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             coupures = max(0, coupures - 1)
             reevaluer()
         }, dureeMs)
+    }
+
+    /**
+     * La même page va être redessinée, agrandie ou déplacée (§12.5). Sur une liseuse, le « raw drawing » empêche
+     * l'écran de se rafraîchir : comme pour une page tournée, la saisie est coupée avant et reprend après.
+     * Ailleurs rien ne l'impose, et une coupure ferait perdre le trait commencé aussitôt.
+     */
+    fun pageRedessinee() {
+        if (eink) couper()
     }
 
     /** Barre d'outils placée par le lecteur lui-même (la barre intégrée au calque se cache). */
@@ -943,11 +1009,12 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     private fun recalculerHotes() {
         // Entre deux pages (plus aucun calque), la dernière valeur reste : la barre ne change pas de forme.
-        inscriptions.values.minOfOrNull { it.page.rectangleEcran.top }?.let { _blancEnHaut.value = max(0f, it) }
+        // Ni quand on agrandit la page : tout se règle sur la page entière.
+        inscriptions.values.minOfOrNull { it.page.entiere.decoupe.y0.toFloat() }?.let { _blancEnHaut.value = max(0f, it) }
         val libres = inscriptions.entries.filter { !it.value.verrouille }
-        _hote.value = libres.minWithOrNull(compareBy({ it.value.zone().left }, { it.value.zone().top }))?.key
+        _hote.value = libres.minWithOrNull(compareBy({ it.value.page.entiere.decoupe.x0 }, { it.value.page.entiere.decoupe.y0 }))?.key
         _hotesReprise.value = inscriptions.entries.groupBy { it.value.page.partie }
-            .mapValues { (_, liste) -> liste.minWith(compareBy({ it.value.page.position }, { it.value.zone().left })).key }
+            .mapValues { (_, liste) -> liste.minWith(compareBy({ it.value.page.position }, { it.value.page.entiere.decoupe.x0 })).key }
     }
 
     /** Le style du trait en cours (couleur, largeur à l'échelle de la page affichée). */
@@ -978,7 +1045,10 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         }
         val zone = RectF(zones[0])
         for (z in zones.drop(1)) zone.union(z)
-        val activation = Activation(zone, exclusions.values.map { RectF(it) }, outil, conteneur.reglagesActuels.value.styletSeulement)
+        val activation = Activation(
+            zone, exclusions.values.map { RectF(it) }, outil, conteneur.reglagesActuels.value.styletSeulement,
+            inscriptions.values.first().page.echelle,
+        )
         if (activation == derniere && s.estActive) return@surPrincipal
         runCatching { s.activer(activation.zone, activation.exclusions, activation.outil) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet non activée : ${it.message}") }

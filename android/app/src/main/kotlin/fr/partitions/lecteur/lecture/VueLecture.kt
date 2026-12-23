@@ -2,6 +2,7 @@ package fr.partitions.lecteur.lecture
 
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.RectF
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -25,11 +26,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -40,12 +45,18 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,9 +66,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.annotations.CalqueAnnotations
+import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.annotations.TournePages
 import fr.partitions.lecteur.commun.ActionLecture
+import fr.partitions.lecteur.commun.MouvementPince
 import fr.partitions.lecteur.commun.SourceCommande
+import fr.partitions.lecteur.commun.SuiviPince
+import fr.partitions.lecteur.commun.ZoomPage
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.lecteur.tournepage.pedaleDeconnectee
@@ -65,6 +80,7 @@ import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
@@ -78,6 +94,9 @@ import kotlin.math.roundToInt
  * dessus), un trait fin montre où s'arrête la page (on n'écrit que dessus), et les boutons « ‹ » « › » de
  * la barre d'outils tournent la page. `bandeauVisible` : faux quand autre chose prend la place du bandeau
  * « Ensuite » (la proposition de scène, sur un téléphone).
+ *
+ * `zoomPossible` : deux doigts agrandissent et déplacent la page (§12.5) ; faux en scène et sous un panneau.
+ * `hautCache` : hauteur (pixels) de la barre du lecteur quand elle est affichée.
  */
 @Composable
 fun VueLecture(
@@ -90,8 +109,11 @@ fun VueLecture(
     surBarre: () -> Unit,
     annote: Boolean = false,
     bandeauVisible: Boolean = true,
+    zoomPossible: Boolean = false,
+    hautCache: Int = 0,
 ) {
     val session = controleur.session
+    val zoom = remember(session) { ZoomEcran(session) }.apply { continu = !estEink }
     val encre = Color(ThemesLecture.encre(affichage.theme))
     // « En scène, pédale seulement » : si la pédale apprise se déconnecte, le toucher reprend le relais.
     val deconnectee = pedaleDeconnectee()
@@ -101,30 +123,58 @@ fun VueLecture(
         controleur.conteneur.reglages.fluxModule(GestesLecture.CLE_SENS_ZONES, "HORIZONTAL")
     }.collectAsState("HORIZONTAL")
     val etatGestes by rememberUpdatedState(
-        EtatGestes(affichage, liens, reglages, zonesActives, GestesLecture.vertical(sens), gestesActifs, surBarre),
+        EtatGestes(affichage, liens, reglages, zonesActives, GestesLecture.vertical(sens), gestesActifs, surBarre, zoomPossible, annote),
     )
     val pente = LocalViewConfiguration.current.touchSlop
+
+    // Page agrandie : ce que les barres cachent, pour pouvoir amener la page hors d'elles.
+    val annotations = remember(controleur) { ServiceAnnotations.de(controleur.conteneur) }
+    val barres by annotations.margesBarres.collectAsState()
+    var hauteurBandeau by remember { mutableIntStateOf(0) }
+    val marges = MargesZoom(max(hautCache, barres.haut), max(hauteurBandeau, barres.bas), hautGarde = barres.haut)
+    SideEffect { session.marges = marges }
+    // Quand le doigt écrit, c'est la saisie qui reçoit les touchers et reconnaît la pince.
+    if (zoomPossible) {
+        DisposableEffect(annotations, zoom) {
+            annotations.brancherZoom(zoom)
+            onDispose { annotations.brancherZoom(null) }
+        }
+    }
 
     Box(
         Modifier
             .fillMaxSize()
+            .pointerInput(controleur) { suivrePinces(zoom, { annotations.contactLarge }) { etatGestes } }
             .pointerInput(controleur, pente) {
                 awaitEachGesture {
                     val appui = awaitFirstDown(requireUnconsumed = false)
                     val g = etatGestes
                     // Stylet seulement (A2) : le stylet écrit, il ne tourne jamais la page.
                     val stylet = appui.type == PointerType.Stylus || appui.type == PointerType.Eraser
-                    var pris = appui.isConsumed || !g.actifs || (stylet && g.reglages.styletSeulement)
+                    var pris = appui.isConsumed || !g.actifs || (stylet && g.reglages.styletSeulement) || annotations.contactLarge
                     val depart = appui.position
                     var fin = depart
+                    var glisse = false // la page agrandie suit le doigt…
+                    var pince = false // … jusqu'à ce qu'un second en fasse une pince, qui s'en charge
                     while (true) {
                         val evenement = awaitPointerEvent(PointerEventPass.Main)
                         val doigt = evenement.changes.firstOrNull { it.id == appui.id } ?: break
                         if (doigt.isConsumed || evenement.changes.size > 1) pris = true
+                        if (doigt.isConsumed) pince = true
+                        val pas = doigt.position - fin
+                        if (!pris && g.zoomPossible && !g.affichage.zoom.entier) {
+                            if (glisse) {
+                                zoom.bouger(MouvementPince(doigt.position.x, doigt.position.y, pas.x, pas.y, 1f))
+                                doigt.consume()
+                            } else {
+                                glisse = (doigt.position - depart).getDistance() >= pente
+                            }
+                        }
                         fin = doigt.position
                         if (!doigt.pressed) break
                     }
-                    if (pris) return@awaitEachGesture
+                    if (glisse && !pince) zoom.finir()
+                    if (pris || glisse) return@awaitEachGesture
                     val dx = fin.x - depart.x
                     val dy = fin.y - depart.y
                     val largeur = size.width.toFloat()
@@ -168,21 +218,33 @@ fun VueLecture(
         if (!annote) Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            if (!affichage.zoom.entier) {
+                // Au-dessus des outils d'annotation quand ils sont en bas.
+                val sousElle = with(LocalDensity.current) { max(0, barres.bas - hauteurBandeau).toDp() }
+                PastilleZoom(affichage.zoom, session::pageEntiere, annotations, Modifier.align(Alignment.CenterHorizontally).padding(bottom = sousElle + 8.dp))
+            }
             if (affichage.retourLien) {
                 BoutonRetourLien(
                     surClic = { controleur.commande(ActionLecture.RETOUR, SourceCommande.INTERFACE) },
                     modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
                 )
             }
-            if (bandeauVisible) {
-                affichage.bandeau?.let { BandeauEnsuite(it.texte, it.note, it.enchainer, affichage.theme, reduit = affichage.bandeauReduit) }
+            Box(Modifier.onSizeChanged { hauteurBandeau = it.height }) {
+                if (bandeauVisible) {
+                    affichage.bandeau?.let { BandeauEnsuite(it.texte, it.note, it.enchainer, affichage.theme, reduit = affichage.bandeauReduit) }
+                }
             }
         }
 
         val ligne = affichage.ligneCoupure
-        if (ligne != null && ligne.modifiable && !enScene) PoigneeCoupure(ligne, session)
+        // Page agrandie, la ligne n'est à l'écran que si l'on voit un peu des deux pages qu'elle sépare.
+        val ligneVisible = affichage.pages.all { it.affichee.morceau.decoupe.hauteur > 0.0 }
+        if (ligne != null && ligne.modifiable && !enScene && ligneVisible) PoigneeCoupure(ligne, session)
     }
 }
+
+/** Faux pendant qu'une image étirée attend d'être remplacée par la page redessinée (pour les tests). */
+internal val PagesNettes = SemanticsPropertyKey<Boolean>("PagesNettes")
 
 /** Ce que lit le geste en cours (toujours la dernière valeur, sans relancer la détection). */
 private class EtatGestes(
@@ -193,7 +255,61 @@ private class EtatGestes(
     val vertical: Boolean,
     val actifs: Boolean,
     val surBarre: () -> Unit,
+    val zoomPossible: Boolean,
+    val annote: Boolean,
 )
+
+/** Une pince ou un glissement → la session. `continu` faux (liseuse) : rien ne bouge avant que les doigts se lèvent. */
+private class ZoomEcran(private val session: SessionLecture) : ZoomPage {
+    var continu = true
+
+    override fun bouger(mouvement: MouvementPince) = with(mouvement) {
+        session.zoomer(facteur.toDouble(), x.toDouble(), y.toDouble(), dx.toDouble(), dy.toDouble(), montrer = continu)
+    }
+
+    override fun finir() = session.finirZoom()
+
+    override fun annuler() = if (continu) session.finirZoom() else session.abandonnerZoom()
+}
+
+/**
+ * Deux doigts sur la page l'agrandissent et la déplacent. Lus avant tout ce qui est posé dessus (gomme,
+ * texte, symboles, liens) et avant les gestes du lecteur : une pince leur prend tous les touchers, rien n'est
+ * posé ni tourné. Elle n'interrompt pas un tracé déjà commencé avec un outil. Le stylet n'en fait jamais.
+ */
+private suspend fun PointerInputScope.suivrePinces(zoom: ZoomPage, large: () -> Boolean, etat: () -> EtatGestes) = awaitEachGesture {
+    val suivi = SuiviPince(density)
+    var stylet = false
+    do {
+        val evenement = awaitPointerEvent(PointerEventPass.Initial)
+        val g = etat()
+        var prise = suivi.enCours
+        if (evenement.changes.any { it.type == PointerType.Stylus || it.type == PointerType.Eraser }) stylet = true
+        val (nouveaux, connus) = evenement.changes.partition { it.changedToDownIgnoreConsumed() }
+        for (c in connus) {
+            if (c.pressed) suivi.suivre(c.id.value, c.position.x, c.position.y, c.uptimeMillis) else suivi.lever(c.id.value)
+        }
+        for (c in nouveaux) suivi.poser(c.id.value, c.position.x, c.position.y, c.uptimeMillis, size.width.toFloat(), large = large())
+        if (stylet || !g.zoomPossible) {
+            when {
+                !prise -> Unit
+                stylet -> zoom.annuler() // c'était la main
+                else -> zoom.finir()
+            }
+            suivi.oublier()
+        } else {
+            when {
+                suivi.reconnaitre() -> prise = true
+                // Avec un outil, le doigt trace ; sinon, page agrandie, il la déplace, même si un pouce tient l'appareil.
+                g.annote && !g.reglages.styletSeulement -> if (suivi.trace()) suivi.tiennent()
+                !g.affichage.zoom.entier && suivi.reconnaitreGlissement() -> prise = true
+            }
+            suivi.mouvement()?.let(zoom::bouger)
+            if (prise && !suivi.enCours) zoom.finir()
+        }
+        if (prise) evenement.changes.forEach { it.consume() }
+    } while (evenement.changes.any { it.pressed })
+}
 
 /**
  * Les images des pages, chacune coupée à sa partie visible (rognage, demi-page) et passée par la
@@ -213,7 +329,9 @@ private fun PagesDessinees(affichage: Affichage, encre: Color, limites: Boolean)
             }
         }
     }
-    Canvas(Modifier.fillMaxSize().testTag("pages")) {
+    val place = remember { RectF() }
+    val nette = affichage.pages.all { page -> page.tuiles.all { it.echelle == 1f } }
+    Canvas(Modifier.fillMaxSize().testTag("pages").semantics { set(PagesNettes, nette) }) {
         drawIntoCanvas { c ->
             val natif = c.nativeCanvas
             affichage.pages.forEachIndexed { i, page ->
@@ -221,7 +339,16 @@ private fun PagesDessinees(affichage: Affichage, encre: Color, limites: Boolean)
                 natif.save()
                 natif.clipRect(d.x0.toFloat(), d.y0.toFloat(), d.x1.toFloat(), d.y1.toFloat())
                 for (t in page.tuiles) {
-                    if (!t.image.isRecycled) natif.drawBitmap(t.image, t.gauche.toFloat(), t.haut.toFloat(), peintures.getOrNull(i))
+                    if (t.image.isRecycled) continue
+                    val peinture = peintures.getOrNull(i)
+                    if (t.echelle == 1f) {
+                        natif.drawBitmap(t.image, t.gauche, t.haut, peinture)
+                    } else {
+                        // Étirée le temps du geste ; l'image nette arrive quand les doigts se lèvent.
+                        peinture?.isFilterBitmap = true
+                        place.set(t.gauche, t.haut, t.gauche + t.image.width * t.echelle, t.haut + t.image.height * t.echelle)
+                        natif.drawBitmap(t.image, null, place, peinture)
+                    }
                 }
                 natif.restore()
             }
@@ -357,6 +484,31 @@ internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, th
         }
         if (!note.isNullOrBlank()) {
             Text(note, style = MaterialTheme.typography.bodyMedium, color = encre.copy(alpha = 0.8f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/**
+ * « 150 % · Page entière » : visible seulement quand la page est agrandie, un toucher la remet entière. Elle
+ * est déclarée à la saisie au stylet : on peut la toucher pendant qu'on écrit.
+ */
+@Composable
+private fun PastilleZoom(zoom: Zoom, surClic: () -> Unit, annotations: ServiceAnnotations, modifier: Modifier) {
+    val cle = remember { Any() }
+    DisposableEffect(annotations, cle) { onDispose { annotations.declarerExclusion(cle, null) } }
+    Surface(
+        onClick = surClic,
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.primary,
+        border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
+        modifier = modifier
+            .onGloballyPositioned { c -> c.boundsInRoot().let { annotations.declarerExclusion(cle, RectF(it.left, it.top, it.right, it.bottom)) } }
+            .heightIn(min = 48.dp)
+            .testTag("pastille-zoom"),
+    ) {
+        Box(Modifier.padding(horizontal = 18.dp), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.lecture_zoom_pastille, zoom.pourcent), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

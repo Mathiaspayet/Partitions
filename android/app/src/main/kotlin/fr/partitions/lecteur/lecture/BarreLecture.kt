@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -48,9 +49,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -512,6 +515,7 @@ private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, sur
     val page = affichage.pages.firstOrNull() ?: return
     Column(defilementVertical().padding(bottom = 8.dp)) {
         TitrePanneau(stringResource(R.string.lecture_page_titre, page.affichee.page + 1))
+        LigneZoom(affichage.zoom, controleur.session::cranZoom)
         if (!partie.modifiable) {
             Text(
                 stringResource(R.string.lecture_page_recue),
@@ -527,6 +531,34 @@ private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, sur
         ActionPanneau(stringResource(R.string.lecture_ordre_lecture)) {
             surEdition(EditionPage.Ordre(partie, affichage.nbPages ?: partie.nbPagesFiche))
         }
+    }
+}
+
+/** Agrandir sans pincer (liseuse, un seul doigt, lecteur d'écran) : « − », l'agrandissement, « + ». */
+@Composable
+private fun LigneZoom(zoom: Zoom, surCran: (plus: Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.lecture_zoom_titre), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        BoutonCran("−", R.string.lecture_zoom_moins, actif = zoom.cran(plus = false) != null, Modifier.testTag("zoom-moins")) { surCran(false) }
+        Text(
+            stringResource(R.string.lecture_zoom_pourcent, zoom.pourcent),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 64.dp).testTag("zoom-pourcent"),
+        )
+        BoutonCran("+", R.string.lecture_zoom_plus, actif = zoom.cran(plus = true) != null, Modifier.testTag("zoom-plus")) { surCran(true) }
+    }
+}
+
+@Composable
+private fun BoutonCran(signe: String, description: Int, actif: Boolean, modifier: Modifier, surClic: () -> Unit) {
+    val dit = stringResource(description)
+    TextButton(onClick = surClic, enabled = actif, modifier = modifier.size(56.dp, 48.dp).semantics { contentDescription = dit }) {
+        Text(signe, style = MaterialTheme.typography.headlineSmall)
     }
 }
 

@@ -3128,6 +3128,22 @@ quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais e
   annotations ensemble, `ServiceAnnotations.lecture(partie)`), gardée 5 s après le dernier calque puis
   oubliée : le calque d'une page nouvelle dessine ses annotations dès sa première image.
 - `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.
+- **Page agrandie** (`Zoom`, `SessionLecture.zoomer` / `finirZoom`) : une translation et un facteur de 1 à 4,
+  propres à l'écran, appliqués **après** la mise en page aux `Morceau` publiés. Images, annotations, liens,
+  coupure, formulaires et saisie les lisent dans `PageAffichee` : tout suit d'un coup, et la géométrie partagée
+  (`contrats/`) ne change pas. `PageAffichee.entiere` garde le placement d'avant, pour ce qui s'arrange autour
+  de la page (forme de la barre d'annotation). Page entière, `Affichage` est exactement celui d'avant.
+  - Pendant le geste, l'image déjà prête est étirée, sans rien demander au rendu ni changer de `numero`. Les
+    doigts levés, un seul rendu **net** de la partie visible de chaque page (jamais plus d'un écran d'images
+    en tout : le cache de 6 écrans suffit), posé par-dessus dès qu'il est prêt. Un échec (mémoire) ramène à la
+    page entière au lieu de déclarer la partie illisible. La page suivante est préparée agrandie elle aussi.
+  - Bornes : au moins la page entière (moins de 1,05 : exactement elle), jamais hors du papier ; si la page
+    est plus petite que l'écran dans un sens, elle y reste entière. « L'écran » est ce que les barres laissent
+    voir (`MargesZoom` : barre du lecteur, outils d'annotation, bandeau) : tout peut être amené hors d'elles.
+  - Jamais enregistrée : autre morceau, autre mode de page, appareil tourné, page spéciale ou entrée en scène
+    remettent la page entière. Le clavier qui s'ouvre la garde agrandie, et la remet à sa place en se fermant.
+  - Profil e-ink : rien ne bouge pendant le geste ; au lever des doigts, un seul écran, compté comme une page
+    tournée par `Rafraichisseur`.
 - Thèmes par `ColorMatrix` ; contraste élevé = seuil global par page : histogramme de luminance sur une
   copie de 256 px de large, seuil `t` par la méthode d'Otsu, gardé en cache par (sha256, page), appliqué
   par `ColorMatrix` (luminance 0,299 R + 0,587 G + 0,114 B, gain 16, décalage −16·t, même valeur sur R,
@@ -3208,6 +3224,22 @@ des contrats font foi pour les cas limites résumés ici).
   même règle dans `ZonesTourneePage.actives`). Un
   stylet ne tourne jamais la page en mode « stylet seulement ». Le calque d'annotations reçoit le
   toucher en premier : ce qu'il prend n'est pas compté deux fois.
+- **Agrandir** (§12.5), hors scène et sans panneau ouvert : deux doigts agrandissent et déplacent la page. Page
+  agrandie, un doigt qui glisse la déplace au lieu de la tourner ; toucher les bords, la pédale et les boutons
+  tournent la page comme d'habitude : même agrandissement, même place en largeur, et en haut de la page (aussi
+  en revenant ; un lien amène sa cible en haut). Une pastille « 150 % · Page entière », visible seulement alors,
+  remet la page entière d'un toucher. Sans pincer (liseuse, un seul doigt, TalkBack) : « − » et « + » du panneau
+  « Page », par crans (125, 150, 200, 250, 300, 400 %). Pas de double toucher : il retarderait chaque page
+  tournée. En défilement, on se déplace dans l'écran courant ; la pression suivante avance comme d'habitude.
+- **Pince ou main posée** (`SuiviPince`, le même tri en lisant et en annotant) : deux doigts font une pince dès
+  que le second se pose, sauf si l'un d'eux tient seulement l'appareil. C'est le cas s'il est posé à moins de
+  32 dp d'un bord gauche ou droit, ou immobile depuis plus de 700 ms, tant qu'il ne s'est pas éloigné de 10 dp
+  **depuis que le dernier doigt s'est posé** : un pouce qui roule en se posant ne prend jamais un trait. Un
+  contact d'au moins 18 mm est une main et ne compte jamais (sauf si les autres sont aussi larges : l'appareil
+  mesure mal). Ce qui s'est posé en même temps (150 ms) qu'elle ou que le pouce du bord est de la même main.
+  Deux contacts immobiles, puis un doigt plus de 700 ms après : c'était une main, le doigt écrit. La page ne
+  bouge qu'après 6 dp, en rattrapant alors les doigts. Pendant une pince, un autre doigt ne fait rien. Page
+  agrandie, un doigt la déplace même si un pouce tient l'appareil.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
   compte si le réglage les montre) ; un toucher sans glissement dans le rectangle d'un lien passe avant
   les zones (aussi en scène).
@@ -3391,6 +3423,18 @@ des contrats font foi pour les cas limites résumés ici).
   par une page tournée, un menu ou la disparition du calque garde ce qui est écrit, sur sa page ; un geste
   annulé par Android (`ACTION_CANCEL`, `FLAG_CANCELED`) le garde aussi quand aucun stylet ne sert (sinon
   c'est une paume). Un geste du système à plusieurs doigts n'écrit rien.
+- **Deux doigts agrandissent la page, même en écrivant** (§12.5, `Rappel.pince` / `pinceFinie`) : si aucun doigt
+  ne trace encore (10 dp), la pince abandonne ce que les doigts avaient posé : ni trait, ni point, jusqu'à ce
+  qu'ils se lèvent tous. Un trait commencé n'est jamais interrompu par un second doigt, et le stylet passe avant
+  une pince. Tout doigt compte, où qu'il se pose : ceux du blanc, de la pastille ou de la barre d'outils sont
+  aussi donnés à l'écran du dessous (`rendus`, doigt par doigt), et repris si une pince ou un trait commence ;
+  la barre répond donc pendant que l'autre main tient l'appareil. Quand un stylet sert, un pouce large (11 à
+  18 mm) n'écrit pas mais pince ; deux contacts larges ne pincent que s'ils bougent tous les deux ; un doigt posé
+  juste après le stylet ne compte pas. En « stylet seulement », un contact large ne tourne pas la page. Sur une
+  liseuse, la saisie est coupée avant chaque écran agrandi ou déplacé (`pageRedessinee`, comme une page
+  tournée), et le stylet qui se pose abandonne l'agrandissement en cours. La gomme, la sélection, le texte, les symboles et les liens abandonnent de même leur
+  geste (`suivrePinces`, première passe de Compose). Les points sont ramenés à la page par `PageAffichee` : même
+  endroit et même épaisseur enregistrée à toutes les échelles (§5.5) ; le trait en cours est à celle de l'écran.
 - **Bords de l'écran** : avec la navigation par gestes, un trait parti du bord serait pris pour « retour ».
   Pendant l'annotation, une bande de 200 dp (la limite d'Android par bord) est réservée à l'appli
   (`systemGestureExclusion`) et suit la hauteur du dernier geste. Un trait repris quand même est perdu, mais
@@ -3475,7 +3519,7 @@ des contrats font foi pour les cas limites résumés ici).
   par un appui long de 2 s sur une icône discrète « Quitter la scène » ; épinglage d'écran
   (`startLockTask`) proposé en option ; `modeScene = true` dans DataStore.
 - Restent actifs : tourner les pages, les liens de saut et le retour, la liste de la setlist (« aller
-  à »). Annotations verrouillées. Heure (une fois par minute) et batterie discrètes.
+  à »). Annotations verrouillées. Page toujours entière : deux doigts, ou une main posée, n'agrandissent rien. Heure (une fois par minute) et batterie discrètes.
 - « Ne pas déranger » : optionnel ; l'accès (`ACCESS_NOTIFICATION_POLICY`) est demandé au premier
   lancement ou dans les réglages (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`), **jamais** à
   l'entrée en scène. S'il est accordé : on mémorise le filtre courant dans DataStore, puis

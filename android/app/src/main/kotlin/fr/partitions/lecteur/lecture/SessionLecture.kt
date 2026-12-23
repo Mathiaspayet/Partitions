@@ -4,8 +4,10 @@ import android.graphics.Bitmap
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.pdf.PdfIllisible
 import fr.partitions.lecteur.reglages.ThemeLecture
+import fr.partitions.noyau.geometrie.Boite
 import fr.partitions.noyau.geometrie.ElementEcran
 import fr.partitions.noyau.geometrie.PageDefilement
+import fr.partitions.noyau.geometrie.Point
 import fr.partitions.noyau.geometrie.Taille
 import fr.partitions.noyau.modeles.ElementSetlist
 import fr.partitions.noyau.navigation.Bandeau
@@ -76,8 +78,11 @@ sealed interface EtatSession {
     data object Pret : EtatSession
 }
 
-/** Une image prête et sa place à l'écran (pixels de la vue de lecture). */
-data class TuileDessinee(val image: Bitmap, val gauche: Int, val haut: Int)
+/**
+ * Une image prête et sa place à l'écran (pixels de la vue de lecture). `echelle` : 1 quand elle a été rendue
+ * pour cette taille ; autre chose le temps d'un agrandissement, avant l'image nette.
+ */
+data class TuileDessinee(val image: Bitmap, val gauche: Float, val haut: Float, val echelle: Float = 1f)
 
 /** Une page à l'écran : le contrat avec le calque d'annotations, ses images, et son seuil de contraste. */
 data class PageDessinee(val affichee: PageAffichee, val tuiles: List<TuileDessinee>, val seuil: Int?)
@@ -138,6 +143,10 @@ data class Affichage(
     val aSuivante: Boolean = false,
     /** Le bandeau « Ensuite » cacherait le bas de la page : l'afficher en petit (téléphone). */
     val bandeauReduit: Boolean = false,
+    /** L'agrandissement (déjà appliqué aux pages et à la ligne de coupure). */
+    val zoom: Zoom = Zoom.ENTIER,
+    /** Cet écran vient d'un agrandissement ou d'un déplacement terminé (à compter comme une page en e-ink). */
+    val redessinee: Boolean = false,
 )
 
 /** Ce que la session signale au reste de l'appli (écritures locales, journal). */
@@ -156,6 +165,8 @@ class RappelsLecture(
     val annotationsLues: (partie: String) -> Boolean = { true },
     /** Attend que les annotations de cette partie soient lues (borné : une base lente ne bloque pas la page). */
     val lireAnnotations: suspend (partie: String) -> Unit = {},
+    /** L'écran va changer sans qu'on tourne la page (agrandie, déplacée) : la saisie au stylet doit le savoir avant. */
+    val avantRedessin: () -> Unit = {},
 )
 
 /**
@@ -237,6 +248,42 @@ class SessionLecture(
     private var hautReserve = 0
     private var basReserve = 0
 
+    // --- Agrandissement (§12.5) : seulement à l'écran, jamais enregistré ---
+
+    /** Celui de l'écran voulu (en avance sur l'affichage tant que ses images se préparent). */
+    private var zoom = Zoom.ENTIER
+
+    /** L'écran et l'endroit des pages (page entière) pour lesquels [zoom] vaut. */
+    private data class PlaceZoom(val ecran: Boite, val contenu: Boite)
+
+    private var placeZoom: PlaceZoom? = null
+
+    /** Le zoom d'avant un changement de place, à retrouver si tout revient ([recadrer]). */
+    private class RetourZoom(val place: PlaceZoom, val avant: Zoom, val apres: Zoom)
+
+    private var retourZoom: RetourZoom? = null
+
+    /**
+     * Pendant une pince : ce que veulent les doigts, avant que le bord du papier ne retienne la page. Dès que
+     * celui-ci le permet, le point de la musique qu'ils ont pris revient dessous.
+     */
+    private var voulu: Zoom? = null
+
+    /** Celui des dernières images demandées. */
+    private var zoomRendu = Zoom.ENTIER
+    private var zoomFini = false
+
+    /** Un lien suivi page agrandie : la page et la hauteur (0 à 1) à amener sous les yeux. */
+    private var cibleLien: Pair<Int, Double>? = null
+
+    /** Ce qui est affiché, page entière, avec les images nettes de l'agrandissement `zoom`. */
+    private class Publie(val entier: Affichage, val details: List<TuileDessinee?>, val zoom: Zoom)
+
+    private var publie: Publie? = null
+
+    /** Ce que les barres cachent (donné par l'écran) : la page agrandie peut être amenée hors d'elles. */
+    var marges = MargesZoom()
+
     /**
      * Le mode réellement utilisé. « Deux pages » seulement sur un écran plus large que haut. Sur un écran
      * couché et bas (téléphone), une page entière serait haute comme la main : quel que soit le mode
@@ -264,6 +311,7 @@ class SessionLecture(
         chargerTailles(fichiersDe(nouveau))
         contenu = nouveau
         positionSignalee = null
+        oublierZoom()
         choixSeance.clear()
         coupuresProvisoires.clear()
         construire(garderPosition = false)
@@ -293,6 +341,8 @@ class SessionLecture(
         if (largeur <= 0 || hauteur <= 0) return
         val nouvelle = Taille(largeur.toDouble(), hauteur.toDouble())
         if (nouvelle == ecran && ecranBas == this.ecranBas && hautReserve == this.hautReserve && basReserve == this.basReserve) return
+        // Appareil tourné : page entière. En hauteur seulement, c'est le clavier : l'agrandissement reste.
+        if (nouvelle.largeur != ecran?.largeur || ecranBas != this.ecranBas) oublierZoom()
         this.ecranBas = ecranBas
         this.hautReserve = hautReserve
         this.basReserve = basReserve
@@ -303,6 +353,7 @@ class SessionLecture(
     fun definirMode(mode: ModePage) {
         if (mode == modeVoulu) return
         modeVoulu = mode
+        oublierZoom()
         construire(garderPosition = true)
     }
 
@@ -328,6 +379,7 @@ class SessionLecture(
                 val etat = etatSetlist ?: return
                 val nouveau = f.appliquer(etat, commande).etat ?: return
                 if (nouveau == etat) return
+                if (nouveau.element != etat.element) oublierZoom() // un autre morceau s'ouvre page entière
                 etatSetlist = nouveau
             }
             else -> return
@@ -336,8 +388,92 @@ class SessionLecture(
     }
 
     /** Un toucher sur un lien posé sur `page` (§12.6). */
-    fun suivreLien(page: PageAffichee, ciblePage: Int, cibleY: Double?) =
+    fun suivreLien(page: PageAffichee, ciblePage: Int, cibleY: Double?) {
+        cibleLien = cibleY?.takeUnless { zoom.entier }?.let { ciblePage to it }
         appliquer(Commande.Lien(page.position, ciblePage, cibleY))
+        cibleLien = null
+    }
+
+    /**
+     * Agrandit et déplace la page sous les doigts (§12.5), sans rien redemander au rendu : l'image déjà prête
+     * est étirée. `montrer` faux (liseuse) : rien ne change à l'écran avant [finirZoom]. Sans effet pendant
+     * qu'une page tournée se prépare.
+     */
+    fun zoomer(facteur: Double, x: Double, y: Double, dx: Double = 0.0, dy: Double = 0.0, montrer: Boolean = true) {
+        val p = publie ?: return
+        val contenu = placeZoom?.contenu ?: return
+        if (debutTournage != null || p.entier.pages.isEmpty()) return
+        val libre = (voulu ?: zoom).deplacer(facteur, x, y, dx, dy)
+        if (facteur != 1.0 || voulu != null) voulu = libre
+        val nouveau = libre.borner(contenu, fenetre(marges.haut))
+        if (nouveau == zoom) return
+        zoom = nouveau
+        if (montrer) affichageFlux.value = composer(p)
+    }
+
+    /** Les doigts se lèvent : la page est redessinée, nette, une seule fois. */
+    fun finirZoom() {
+        zoom = zoom.fini()
+        voulu = null
+        if (debutTournage != null || (zoom == zoomRendu && zoom == affichageFlux.value?.zoom)) return
+        zoomFini = true
+        rappels.avantRedessin()
+        afficher(tournage = false)
+    }
+
+    /** Rien n'avait encore bougé à l'écran (liseuse) : l'agrandissement reste ce qu'il était. */
+    fun abandonnerZoom() {
+        zoom = zoomRendu
+        voulu = null
+    }
+
+    /** Les boutons « + » et « − » : un cran, autour du milieu de l'écran (page entière : le début reste en haut). */
+    fun cranZoom(plus: Boolean) {
+        val contenu = placeZoom?.contenu ?: return
+        val cran = zoom.cran(plus) ?: return
+        val f = fenetre(marges.haut)
+        val y = if (zoom.entier) contenu.y0 else (f.y0 + f.y1) / 2
+        zoomer(cran / zoom.facteur, (f.x0 + f.x1) / 2, y, montrer = false)
+        finirZoom()
+    }
+
+    /** Revient à la page entière (pastille, entrée en scène). */
+    fun pageEntiere() {
+        if (zoom.entier && affichageFlux.value?.zoom?.entier != false) return
+        zoom = Zoom.ENTIER
+        finirZoom()
+    }
+
+    private fun oublierZoom() {
+        zoom = Zoom.ENTIER
+        retourZoom = null
+    }
+
+    /**
+     * Les pages ont changé de place sans qu'on tourne : le clavier s'ouvre, un rognage arrive. La page reste
+     * agrandie, le même endroit au milieu ; et si tout revient comme avant (clavier fermé), elle aussi.
+     */
+    private fun recadrer(place: PlaceZoom): Zoom {
+        val avant = placeZoom ?: return zoom.borner(place.contenu, fenetre(marges.haut))
+        val retour = retourZoom?.takeIf { it.apres == zoom }
+        if (retour?.place == place) return retour.avant.also { retourZoom = null }
+        val nouveau = zoom.recadrer(avant.contenu, avant.ecran, place.contenu, place.ecran).borner(place.contenu, fenetre(marges.haut))
+        retourZoom = RetourZoom(retour?.place ?: avant, retour?.avant ?: zoom, nouveau)
+        return nouveau
+    }
+
+    /** L'agrandissement après une page tournée, pour un écran dont les pages occupent `contenu`. */
+    private fun zoomTourne(contenu: Boite): Zoom = zoom.enHaut(contenu, fenetre(marges.hautGarde))
+
+    /** Ce que les barres laissent voir de l'écran. */
+    private fun fenetre(haut: Int): Boite {
+        val e = boiteEcran()
+        val bas = e.y1 - marges.bas
+        // Des barres qui prennent presque tout (petit écran couché, clavier) : on ne compte plus dessus.
+        return if (bas - haut < e.hauteur / 4) e else e.copy(y0 = haut.toDouble(), y1 = bas)
+    }
+
+    private fun boiteEcran(): Boite = ecran?.let { Boite(0.0, 0.0, it.largeur, it.hauteur) } ?: Boite.PAGE_ENTIERE
 
     /** Va au début d'un élément de la setlist (liste « aller à »). */
     fun allerAElement(cle: String) = appliquer(Commande.AllerAElement(cle))
@@ -382,9 +518,9 @@ class SessionLecture(
         if (etatFlux.value !is EtatSession.Pret) return
         val vue = vueCourante() ?: return
         val plan = ArrayList<Pair<Tuile, Priorite>>()
-        cibler(vue).tuiles.forEach { plan.add(it to Priorite.VISIBLE) }
+        cibler(vue) { _, _ -> zoom }.tuiles.forEach { plan.add(it to Priorite.VISIBLE) }
         tuilesDe(vueApres(Commande.Suivante)).forEach { plan.add(it to Priorite.SUIVANTE) }
-        tuilesDe(vueApres(Commande.Precedente)).forEach { plan.add(it to Priorite.PRECEDENTE) }
+        tuilesDe(vueApres(Commande.Precedente), detail = false).forEach { plan.add(it to Priorite.PRECEDENTE) }
         rendu.planifier(plan)
     }
 
@@ -575,21 +711,31 @@ class SessionLecture(
         return null
     }
 
-    private class Cible(
-        val vue: Vue,
-        val mise: MiseEnPage?,
-        val pages: List<Pair<PageAffichee, List<TuilePlacee>>>,
-        val ligne: LigneCoupure?,
-    ) {
-        val tuiles: Set<Tuile> = pages.flatMap { p -> p.second.map { it.tuile } }.toSet()
+    private class PageCiblee(
+        val affichee: PageAffichee,
+        /** Les images de la page entière (étirées pendant qu'on agrandit ou qu'on déplace). */
+        val tuiles: List<TuilePlacee>,
+        /** L'image nette de ce qui se voit de la page agrandie. */
+        val detail: TuilePlacee?,
+    )
+
+    private class Cible(val vue: Vue, val mise: MiseEnPage?, val pages: List<PageCiblee>, val ligne: LigneCoupure?, val zoom: Zoom) {
+        val tuiles: Set<Tuile> = pages.flatMap { p -> (p.tuiles + listOfNotNull(p.detail)).map { it.tuile } }.toSet()
     }
 
-    private fun cibler(vue: Vue): Cible {
+    /** `zoomDe` : l'agrandissement voulu, d'après la place des pages entières à l'écran. */
+    private fun cibler(vue: Vue, zoomDe: (Boite, List<PageAffichee>) -> Zoom): Cible {
         val mise = mises[vue.cle]
-        if (mise == null || vue.speciale != null) return Cible(vue, null, emptyList(), null)
+        if (mise == null || vue.speciale != null) return Cible(vue, null, emptyList(), null, Zoom.ENTIER)
         val provisoires = coupuresProvisoires.filterKeys { it.first == vue.cle }.mapKeys { it.key.second }
         val dessin = mise.dessin(vue.elements, provisoires)
-        val pages = dessin.morceaux.map { m -> mise.pageAffichee(m) to mise.tuiles(m) }
+        val affichees = dessin.morceaux.map { mise.pageAffichee(it) }
+        val boites = dessin.morceaux.map { it.decoupe }
+        val contenu = if (boites.isEmpty()) boiteEcran() else Boite(boites.minOf { it.x0 }, boites.minOf { it.y0 }, boites.maxOf { it.x1 }, boites.maxOf { it.y1 })
+        val z = zoomDe(contenu, affichees)
+        val pages = affichees.map { a ->
+            PageCiblee(a, mise.tuiles(a.morceau), if (z.entier) null else mise.detail(a.morceau.agrandi(z, boiteEcran())))
+        }
         val ligne = dessin.separation?.let { y ->
             val bas = dessin.morceaux.first { it.place == "bas" }
             val p = mise.placements[bas.page]
@@ -598,10 +744,18 @@ class SessionLecture(
                 min = p.boiteLecture.y0, max = p.boiteLecture.y1, modifiable = mise.partie.modifiable,
             )
         }
-        return Cible(vue, mise, pages, ligne)
+        return Cible(vue, mise, pages, ligne, z)
     }
 
-    private fun tuilesDe(vue: Vue?): List<Tuile> = vue?.let { v -> cibler(v).tuiles.toList() } ?: emptyList()
+    /**
+     * Les images d'un écran voisin, à préparer. Page agrandie : tel qu'on y arrivera, en haut de la page. Pour
+     * l'écran précédent (`detail` faux), l'image nette ne sera rendue qu'en y revenant : la mémoire reste bornée.
+     */
+    private fun tuilesDe(vue: Vue?, detail: Boolean = true): List<Tuile> {
+        if (vue == null) return emptyList()
+        val garde = detail && vue.cle == cleCourante()
+        return cibler(vue) { contenu, _ -> if (garde) zoomTourne(contenu) else Zoom.ENTIER }.tuiles.toList()
+    }
 
     /** Fichier du premier morceau jouable après l'élément courant (le 2e document gardé ouvert). */
     private fun fichierSuivant(): File? {
@@ -617,14 +771,26 @@ class SessionLecture(
     /** Prépare l'écran courant : publié tout de suite si tout est prêt, sinon dès que les images le sont. */
     private fun afficher(tournage: Boolean) {
         val vue = vueCourante() ?: return
-        val cible = cibler(vue)
+        voulu = null
+        val cible = cibler(vue) { contenu, pages ->
+            val place = PlaceZoom(boiteEcran(), contenu)
+            zoom = when {
+                zoom.entier -> Zoom.ENTIER
+                tournage -> cibleLien?.let { zoom.surLien(it, pages, contenu) } ?: zoomTourne(contenu)
+                place != placeZoom -> recadrer(place)
+                else -> zoom
+            }
+            placeZoom = place
+            zoom
+        }
+        zoomRendu = cible.zoom
         if (tournage) debutTournage = horloge()
         val numero = ++numeroCible
 
         val plan = ArrayList<Pair<Tuile, Priorite>>()
         cible.tuiles.forEach { plan.add(it to Priorite.VISIBLE) }
         tuilesDe(vueApres(Commande.Suivante)).forEach { plan.add(it to Priorite.SUIVANTE) }
-        tuilesDe(vueApres(Commande.Precedente)).forEach { plan.add(it to Priorite.PRECEDENTE) }
+        tuilesDe(vueApres(Commande.Precedente), detail = false).forEach { plan.add(it to Priorite.PRECEDENTE) }
         rendu.garder(listOfNotNull(cible.mise?.partie?.fichier, fichierSuivant()))
         // Ce qui est à l'écran et ce qu'on prépare ne doit jamais être réutilisé pendant l'attente.
         rendu.epingler(tuilesAffichees + tuilesAvant + cible.tuiles)
@@ -632,7 +798,7 @@ class SessionLecture(
 
         val visibles = cible.tuiles.map { attentes.getValue(it) }
         val seuilsManquants = seuilsAPreparer(cible)
-        val annotationsManquantes = cible.pages.map { it.first.partie }.distinct().filterNot(rappels.annotationsLues)
+        val annotationsManquantes = cible.pages.map { it.affichee.partie }.distinct().filterNot(rappels.annotationsLues)
         preparation?.cancel()
         if (seuilsManquants.isEmpty() && annotationsManquantes.isEmpty() &&
             visibles.all { it.isCompleted && it.getCompletionExceptionOrNull() == null }
@@ -654,7 +820,12 @@ class SessionLecture(
                 if (isActive && numero == numeroCible && relances++ < 3) afficher(tournage = false) else throw e
             } catch (e: Throwable) {
                 // Même une Error (mémoire insuffisante) : un message sur cette partie, jamais l'appli fermée en scène.
-                if (numero == numeroCible) renduImpossible(cible, e)
+                if (numero != numeroCible) return@launch
+                if (cible.zoom.entier) return@launch renduImpossible(cible, e)
+                // C'est peut-être l'agrandissement (mémoire) : la page entière, elle, se lit encore.
+                rappels.journal("erreur", "Page agrandie impossible à rendre : ${e.message}")
+                zoom = Zoom.ENTIER
+                afficher(tournage = false)
             }
         }
     }
@@ -662,18 +833,19 @@ class SessionLecture(
     private fun seuilsAPreparer(cible: Cible): List<Pair<File, Int>> {
         if (!ThemesLecture.demandeSeuil(theme)) return emptyList()
         val f = cible.mise?.partie?.fichier ?: return emptyList()
-        return cible.pages.map { it.first.page }.distinct().filter { rendu.seuilConnu(f, it) == null }.map { f to it }
+        return cible.pages.map { it.affichee.page }.distinct().filter { rendu.seuilConnu(f, it) == null }.map { f to it }
     }
 
     private fun publier(cible: Cible, attentes: Map<Tuile, Deferred<Bitmap>>, numero: Long) {
         val vue = cible.vue
         val mise = cible.mise
         val f = mise?.partie?.fichier
-        val pages = cible.pages.map { (affichee, tuiles) ->
+        fun TuilePlacee.dessinee() = TuileDessinee(attentes.getValue(tuile).getCompleted(), gauche.toFloat(), haut.toFloat())
+        val pages = cible.pages.map { p ->
             PageDessinee(
-                affichee,
-                tuiles.map { t -> TuileDessinee(attentes.getValue(t.tuile).getCompleted(), t.gauche, t.haut) },
-                if (ThemesLecture.demandeSeuil(theme) && f != null) rendu.seuilConnu(f, affichee.page) else null,
+                p.affichee,
+                p.tuiles.map { it.dessinee() },
+                if (ThemesLecture.demandeSeuil(theme) && f != null) rendu.seuilConnu(f, p.affichee.page) else null,
             )
         }
         tuilesAvant = tuilesAffichees
@@ -707,14 +879,47 @@ class SessionLecture(
             aPrecedente = vueApres(Commande.Precedente) != null,
             aSuivante = vueApres(Commande.Suivante) != null,
             bandeauReduit = mise != null && pages.any { mise.ecran.hauteur - it.affichee.rectangleEcran.bottom < basReserve },
+            redessinee = zoomFini,
         )
-        affichageFlux.value = nouveau
+        zoomFini = false
+        if (pages.isEmpty()) oublierZoom()
+        val p = Publie(nouveau, cible.pages.map { it.detail?.dessinee() }, cible.zoom)
+        publie = p
+        if (nouveau.redessinee) rappels.avantRedessin() // le rendu a pu durer plus que la première coupure
+        affichageFlux.value = composer(p)
         debutTournage?.let { debut ->
             dernierTournageMs = (horloge() - debut) / 1_000_000.0
             debutTournage = null
         }
         signaler(nouveau)
         prechargerSeuils()
+    }
+
+    /** L'écran publié, avec l'agrandissement du moment : tout en part, pages, annotations, liens et coupure. */
+    private fun composer(p: Publie): Affichage {
+        val z = zoom
+        if (z.entier) return p.entier
+        val e = boiteEcran()
+        return p.entier.copy(
+            zoom = z,
+            ligneCoupure = p.entier.ligneCoupure?.agrandie(z),
+            pages = p.entier.pages.mapIndexed { i, page ->
+                val detail = p.details.getOrNull(i)
+                val images = when {
+                    detail == null -> page.tuiles.map { it.agrandie(z) }
+                    p.zoom == z -> listOf(detail) // il couvre tout ce qui se voit
+                    else -> page.tuiles.map { it.agrandie(z) } + detail.deplacee(p.zoom, z)
+                }
+                page.copy(affichee = page.affichee.copy(morceau = page.affichee.morceau.agrandi(z, e)), tuiles = images)
+            },
+        )
+    }
+
+    /** Un lien suivi page agrandie : sa cible vient en haut de l'écran, au lieu du haut de la page. */
+    private fun Zoom.surLien(cible: Pair<Int, Double>, pages: List<PageAffichee>, contenu: Boite): Zoom {
+        // Page tournée d'un quart de tour : la hauteur du repère n'est plus celle de l'écran, on va en haut.
+        val page = pages.firstOrNull { it.page == cible.first && it.rotation % 180 == 0 }
+        return enHaut(contenu, fenetre(marges.hautGarde), page?.versEcran(Point(0.5, cible.second))?.y)
     }
 
     /** Positions et ouvertures : écrites par l'appli (Lecture, parties récentes). */

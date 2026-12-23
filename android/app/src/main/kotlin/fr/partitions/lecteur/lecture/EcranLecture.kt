@@ -143,6 +143,7 @@ fun EcranLecture(
                 // Une page arrive avec ses annotations, dans la même image (§12.9).
                 annotationsLues = annotations::annotationsLues,
                 lireAnnotations = annotations::lireAnnotations,
+                avantRedessin = annotations::pageRedessinee,
             ),
         )
     }
@@ -277,7 +278,14 @@ fun EcranLecture(
     // Une page tournée : la barre s'efface, puis le nettoyage e-ink est compté (une fois par page).
     LaunchedEffect(affichage?.numero) {
         val a = affichage ?: return@LaunchedEffect
-        if (!a.tournee) return@LaunchedEffect
+        if (!a.tournee) {
+            // Une page agrandie ou déplacée change tout l'écran : elle compte comme une page tournée.
+            if (a.redessinee) {
+                withFrameNanos { }
+                rafraichisseur.pageTournee(vue)
+            }
+            return@LaunchedEffect
+        }
         if (barreVisible || panneau != null) masqueParTournage[0] = true
         barreVisible = false
         panneau = null
@@ -304,6 +312,7 @@ fun EcranLecture(
             barreVisible = false
             panneau = null
             edition = null
+            session.pageEntiere() // pas de page agrandie sur scène (§12.10)
         }
     }
 
@@ -367,6 +376,8 @@ fun EcranLecture(
                         // Sur un téléphone, la proposition de scène prend la place du bandeau « Ensuite », le temps
                         // d'y répondre : l'un sur l'autre, ils cacheraient la dernière portée.
                         bandeauVisible = !(proposer && telephoneDroit && barreVisible && !annote),
+                        zoomPossible = !enScene && panneau == null && edition == null && a.pages.isNotEmpty(),
+                        hautCache = if (barreVisible && !annote) hauteurBarre else 0,
                     )
                 }
             }

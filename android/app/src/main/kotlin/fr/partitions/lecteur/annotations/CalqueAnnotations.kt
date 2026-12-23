@@ -451,18 +451,19 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
 
 /**
  * Suit un doigt (ou un stylet) jusqu'à ce qu'il se lève, en consommant ses mouvements. Renvoie sa
- * dernière position, ou null si le geste a été interrompu (autre geste, annulation).
+ * dernière position, ou null si le geste a été interrompu (annulation, ou second doigt : la pince du lecteur,
+ * qui lit les touchers avant le calque et les consomme).
  */
 private suspend fun AwaitPointerEventScope.suivre(id: PointerId, mouvement: (Offset) -> Unit): Offset? {
     while (true) {
         val evenement = awaitPointerEvent()
         val change = evenement.changes.firstOrNull { it.id == id } ?: return null
+        if (change.isConsumed) return null
         if (change.changedToUpIgnoreConsumed()) {
             change.consume()
             return change.position
         }
         if (!change.pressed) return null
-        if (change.isConsumed && change.positionChange() != Offset.Zero) return null
         if (change.positionChange() != Offset.Zero) mouvement(change.position)
         change.consume()
     }

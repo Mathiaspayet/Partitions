@@ -19,6 +19,7 @@
     <string name="lecture_enchainer">→ enchaîner</string>
     <string name="lecture_enchainer_reduit">→ enchaîner : %1$s</string>
     <string name="lecture_retour_lien">← retour</string>
+    <string name="lecture_zoom_pastille">%1$d %% · Page entière</string>
     <string name="lecture_poignee_coupure">Déplacer la coupure de la demi-page</string>
 
     <!-- Barre d'outils -->
@@ -57,6 +58,10 @@
 
     <!-- Panneau « Page » -->
     <string name="lecture_page_titre">Page %1$d</string>
+    <string name="lecture_zoom_titre">Agrandir</string>
+    <string name="lecture_zoom_moins">Réduire la page</string>
+    <string name="lecture_zoom_plus">Agrandir la page</string>
+    <string name="lecture_zoom_pourcent">%1$d %%</string>
     <string name="lecture_tourner_page">Tourner cette page d\'un quart de tour</string>
     <string name="lecture_rogner_page">Rogner cette page…</string>
     <string name="lecture_ordre_lecture">Ordre de lecture…</string>

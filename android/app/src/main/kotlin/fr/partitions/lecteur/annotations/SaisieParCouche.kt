@@ -13,9 +13,11 @@ import android.widget.FrameLayout
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import fr.partitions.lecteur.commun.DroitEcrire
 import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PointEcran
 import fr.partitions.lecteur.commun.SaisieEncre
+import fr.partitions.lecteur.commun.SuiviPince
 import kotlin.math.hypot
 
 /** L'aspect du trait pendant qu'on écrit (avant qu'il soit enregistré puis redessiné par le calque). */
@@ -29,7 +31,9 @@ data class StyleEncre(val couleur: Int, val largeurPx: Float, val opacite: Float
  * [attacher], la vue Compose de l'écran) : c'est le repère de [activer] et de [SaisieEncre.Rappel].
  *
  * Un trait n'est jamais perdu parce qu'un second doigt touche la page : tous ceux qui se posent sont suivis,
- * et c'est le premier qui trace (ou le stylet) qui écrit, avec ses points depuis sa pose.
+ * et c'est le premier qui trace (ou le stylet) qui écrit, avec ses points depuis sa pose. Deux doigts posés
+ * ensemble avant qu'aucun ne trace font une pince ([SuiviPince]) : ils agrandissent et déplacent la page
+ * ([SaisieEncre.Rappel.pince]) sans jamais laisser de trait ni de point.
  *
  * Les sous-classes n'ont qu'à afficher le trait en cours (Jetpack Ink, ou rien sur Onyx dont le SDK
  * dessine lui-même sur l'écran e-ink).
@@ -59,6 +63,9 @@ abstract class SaisieParCouche(
         val points = ArrayList<PointEcran>()
         /** Il a quitté son point de départ : il trace. */
         var bouge = false
+
+        /** Deux contacts immobiles étaient déjà là : s'il trace, c'était une main ; un point ne prouverait rien. */
+        var sansPoint = false
         val doigt: Boolean get() = pointeur == Pointeur.DOIGT || pointeur == Pointeur.INCONNU
     }
 
@@ -73,6 +80,15 @@ abstract class SaisieParCouche(
 
     /** Touchers brefs déjà levés, tant qu'un doigt posé juste avant eux peut encore être le bon ([trancherPoints]). */
     private val pointsEnAttente = ArrayList<Contact>()
+
+    /** Les doigts posés, où que ce soit dans l'écran : deux d'entre eux font-ils une pince ? */
+    private var suivi = SuiviPince(1f)
+
+    /**
+     * Les doigts posés hors de l'encre (blanc, bouton, barre d'outils) et rendus à l'écran du dessous, jusqu'à ce
+     * qu'ils se lèvent, ou que l'un d'eux fasse une pince ou qu'un autre écrive (identifiants Android).
+     */
+    private val rendus = LinkedHashSet<Int>()
 
     /** Plusieurs doigts se sont posés pendant ce geste. */
     private var plusieurs = false
@@ -92,6 +108,7 @@ abstract class SaisieParCouche(
         val parent = vue.rootView?.findViewById<ViewGroup>(android.R.id.content) ?: vue.parent as? ViewGroup ?: return
         hote = vue
         this.rappel = rappel
+        suivi = SuiviPince(vue.resources.displayMetrics.density)
         val c = CoucheSaisie(vue.context, this)
         parent.addView(c, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         couche = c
@@ -100,6 +117,7 @@ abstract class SaisieParCouche(
 
     override fun detacher() {
         desactiver()
+        rendus.clear()
         couche?.let { c ->
             avantDetache(c)
             (c.parent as? ViewGroup)?.removeView(c)
@@ -121,7 +139,10 @@ abstract class SaisieParCouche(
         // Page tournée, menu ouvert… au milieu d'un trait : ce qui est déjà écrit est gardé.
         trancherPoints(0, fin = true)
         ecrivain?.let { if (it.bouge && it.rapporter) garder(it, null) }
+        // Le doigt posé sur un bouton (qui vient peut-être d'ouvrir ce menu) reste à l'écran du dessous.
+        val aGarder = rendus.toList()
         reinitialiser()
+        rendus.addAll(aGarder)
         val etaitActive = routage.active
         routage.zone = null
         routage.outil = null
@@ -166,6 +187,16 @@ abstract class SaisieParCouche(
         }
     }
 
+    /** Où en sont tous les doigts (sauf celui qui se pose, `sauf`). */
+    private fun suivreDoigts(ev: MotionEvent, sauf: Int = -1) {
+        val d = decalage()
+        for (i in 0 until ev.pointerCount) {
+            if (i == sauf) continue
+            val mm = contactMm(ev, i)
+            suivi.suivre(ev.getPointerId(i).toLong(), ev.getX(i) + d[0], ev.getY(i) + d[1], ev.eventTime, mm, routage.large(mm))
+        }
+    }
+
     /** Une main qui s'écrase après s'être posée, ou le stylet vu entre-temps au-dessus de l'écran. */
     private fun paume(c: Contact, ev: MotionEvent, index: Int) = c.doigt && routage.paume(ev.eventTime, contactMm(ev, index))
 
@@ -181,14 +212,39 @@ abstract class SaisieParCouche(
             MotionEvent.ACTION_DOWN -> {
                 reinitialiser()
                 rappel?.toucherPose()
-                return routage.active && poser(ev, 0)
+                if (!routage.active) return false
+                if (poser(ev, 0)) return true
+                // Dans le blanc autour de la page, sur la pastille ou la barre d'outils : l'écran du dessous garde
+                // ses touchers, mais ce doigt est peut-être le premier d'une pince. Android nous donnera alors les deux.
+                if (suivi.vide) return false
+                rendus.add(ev.getPointerId(0))
+                transmettre(ev)
+                return true
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 plusieurs = true
-                if (routage.active) poser(ev, ev.actionIndex)
+                suivreDoigts(ev, sauf = ev.actionIndex)
+                val id = ev.getPointerId(ev.actionIndex)
+                val pris = routage.active && poser(ev, ev.actionIndex)
+                if (ecrivain != null) suivi.tiennent() else reconnaitrePince(ev)
+                // Un bouton touché d'une main pendant que l'autre tient l'appareil ; ou la saisie s'est coupée entre-temps.
+                val aRendre = if (routage.active) !pris && ecrivain == null && suivi.seul(id.toLong()) else rendus.isNotEmpty()
+                if (pris) annulerRendus(ev)
+                if (aRendre) {
+                    rendus.add(id)
+                    transmettre(ev)
+                }
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                suivreDoigts(ev)
+                if (ecrivain == null) reconnaitrePince(ev)
+                transmettre(ev)
+                suivi.mouvement()?.let { rappel?.pince(it) }
+                if (suivi.enMarche) {
+                    poses.toList().forEach { abandonner(it, ev) }
+                    return true
+                }
                 for (c in poses.toList()) {
                     val index = ev.findPointerIndex(c.id)
                     if (index < 0) continue
@@ -199,7 +255,7 @@ abstract class SaisieParCouche(
                         continue
                     }
                     val dejaAffiche = c === affiche
-                    if (c.bouge) donnerLaMain(c, ev, index)
+                    if (c.bouge && suivi.peutTracer(c.id.toLong())) donnerLaMain(c, ev, index)
                     if (dejaAffiche) suiteTrait(ev, index)
                     if (ecrivain != null) break
                 }
@@ -208,6 +264,11 @@ abstract class SaisieParCouche(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val index = ev.actionIndex
+                if (ev.getPointerId(index) in rendus) {
+                    transmettre(ev)
+                    rendus.remove(ev.getPointerId(index))
+                }
+                if (suivi.lever(ev.getPointerId(index).toLong())) rappel?.pinceFinie()
                 poses.firstOrNull { it.id == ev.getPointerId(index) }?.let { c ->
                     if (ev.flags and MotionEvent.FLAG_CANCELED != 0) interrompre(c, ev) else lever(c, ev, index)
                 }
@@ -218,6 +279,7 @@ abstract class SaisieParCouche(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                transmettre(ev)
                 (ecrivain ?: poses.firstOrNull { auBord(it.points.first().x) } ?: poses.firstOrNull())?.let { interrompre(it, ev) }
                 reinitialiser()
                 return true
@@ -231,11 +293,31 @@ abstract class SaisieParCouche(
         val type = Pointeur.de(ev.getToolType(index))
         if (type == Pointeur.STYLET || type == Pointeur.GOMME_STYLET) routage.styletVu(ev.eventTime)
         val d = decalage()
-        return when (val decision = routage.decider(type, ev.getX(index) + d[0], ev.getY(index) + d[1], ev.eventTime, contactMm(ev, index))) {
+        val x = ev.getX(index) + d[0]
+        val y = ev.getY(index) + d[1]
+        val mm = contactMm(ev, index)
+        val decision = routage.decider(type, x, y, ev.eventTime, mm)
+        val doigt = type == Pointeur.DOIGT || type == Pointeur.INCONNU
+        // Tout doigt peut être d'une pince, où qu'il se pose, même trop large pour écrire. Sauf la main qui tient
+        // le stylet ; et en « stylet seulement », c'est l'écran du dessous qui les voit tous les deux.
+        val pinceAvant = suivi.enCours
+        val droit = if (doigt && !routage.styletSeulement && !routage.styletVientDePasser(ev.eventTime)) {
+            suivi.poser(ev.getPointerId(index).toLong(), x, y, ev.eventTime, (couche?.width ?: 0).toFloat(), mm, routage.large(mm))
+        } else {
+            DroitEcrire.TOUT
+        }
+        if (pinceAvant && !suivi.enCours) rappel?.pinceFinie()
+        return when (decision) {
             DecisionSaisie.LaisserPasser -> false
-            DecisionSaisie.Ignorer -> true
+            DecisionSaisie.Ignorer -> {
+                val pouce = routage.styletSeulement && mm < SuiviPince.MAIN_MM && !routage.styletVientDePasser(ev.eventTime)
+                if (pouce) rappel?.contactLargeRendu()
+                !pouce
+            }
             is DecisionSaisie.Tracer -> {
+                if (doigt && droit == DroitEcrire.RIEN) return true
                 val c = Contact(rangSuivant++, ev.getPointerId(index), type, decision.outil, ev.eventTime, rapporteParCouche(decision.outil, type))
+                c.sansPoint = droit == DroitEcrire.TRAIT
                 suivre(c, ev, index)
                 when {
                     // Le stylet écrit, quoi qu'aient déjà fait les doigts posés : c'était la main.
@@ -249,6 +331,59 @@ abstract class SaisieParCouche(
                 true
             }
         }
+    }
+
+    /** Deux doigts sont là pour agrandir la page, et aucun ne traçait : plus rien ne s'écrit avant qu'ils se lèvent. */
+    private fun reconnaitrePince(ev: MotionEvent) {
+        if (!suivi.reconnaitre()) return
+        suivi.mouvement() // le départ de la pince
+        annulerRendus(ev)
+        trancherPoints(ev.eventTime, fin = true) // un vrai point, mis juste avant, reste
+        poses.toList().forEach { abandonner(it, ev) }
+    }
+
+    /** L'écran du dessous n'aura plus ces doigts : ce qu'il croyait touché ne l'est pas. */
+    private fun annulerRendus(ev: MotionEvent) {
+        transmettre(ev, annuler = true)
+        rendus.clear()
+    }
+
+    /**
+     * Donne à l'écran du dessous ce qui arrive aux doigts qu'on lui a [rendus], comme si les autres n'étaient pas
+     * là (Android partage de même un geste entre deux vues voisines).
+     */
+    private fun transmettre(ev: MotionEvent, annuler: Boolean = false) {
+        val h = hote ?: return
+        val siens = (0 until ev.pointerCount).filter { ev.getPointerId(it) in rendus }
+        if (siens.isEmpty()) return
+        val place = siens.indexOf(ev.actionIndex)
+        fun action(seul: Int, parmi: Int) = if (siens.size == 1) seul else parmi or (place shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        val action = when {
+            annuler || ev.actionMasked == MotionEvent.ACTION_CANCEL -> MotionEvent.ACTION_CANCEL
+            ev.actionMasked == MotionEvent.ACTION_MOVE || place < 0 -> MotionEvent.ACTION_MOVE
+            ev.actionMasked == MotionEvent.ACTION_DOWN || ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN ->
+                action(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN)
+            else -> action(MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP)
+        }
+        // Compose place les doigts d'après leur position dans l'écran : on la garde, et on ne décale que la vue.
+        val ecranX = ev.rawX - ev.x
+        val ecranY = ev.rawY - ev.y
+        val copie = MotionEvent.obtain(
+            ev.downTime, ev.eventTime, action, siens.size,
+            siens.map { i -> MotionEvent.PointerProperties().also { ev.getPointerProperties(i, it) } }.toTypedArray(),
+            siens.map { i ->
+                MotionEvent.PointerCoords().also {
+                    ev.getPointerCoords(i, it)
+                    it.x = ev.getX(i) + ecranX
+                    it.y = ev.getY(i) + ecranY
+                }
+            }.toTypedArray(),
+            ev.metaState, ev.buttonState, ev.xPrecision, ev.yPrecision, ev.deviceId, ev.edgeFlags, ev.source, ev.flags,
+        )
+        val d = decalage()
+        copie.offsetLocation(d[0] - ecranX, d[1] - ecranY)
+        h.dispatchTouchEvent(copie)
+        copie.recycle()
     }
 
     private fun afficher(c: Contact, ev: MotionEvent, index: Int) {
@@ -265,6 +400,10 @@ abstract class SaisieParCouche(
     private fun donnerLaMain(c: Contact, ev: MotionEvent, index: Int) {
         val actuel = ecrivain
         if (actuel === c || (actuel != null && (c.doigt || !actuel.doigt))) return
+        // Les autres doigts ne font plus que tenir l'appareil ; et une pince n'en était pas une (c'était la main).
+        if (suivi.enCours) rappel?.pinceAnnulee()
+        suivi.tiennent()
+        annulerRendus(ev)
         val avant = if (c.doigt) pointsEnAttente.filter { it.rang < c.rang } else emptyList()
         pointsEnAttente.clear()
         poses.clear()
@@ -289,7 +428,7 @@ abstract class SaisieParCouche(
         // Sans avoir bougé. Seul sur l'écran, sans stylet, c'est toujours un point. Sinon un point est bref ; une
         // main reste. Et de deux touchers brefs, c'est le premier posé : l'autre main ne fait que frôler l'écran.
         poses.remove(c)
-        val point = ev.eventTime - c.pose <= DELAI_POINT_MS || (!plusieurs && !routage.stylet.connu)
+        val point = !c.sansPoint && (ev.eventTime - c.pose <= DELAI_POINT_MS || (!plusieurs && !routage.stylet.connu))
         if (etaitAffiche) {
             affiche = null
             if (point) finTrait(ev, index) else annulationTrait(ev)
@@ -389,6 +528,10 @@ abstract class SaisieParCouche(
         if (affiche != null) annulationTrait(null)
         pointsEnAttente.clear()
         plusieurs = false
+        rendus.clear()
+        val pinceCoupee = suivi.enCours
+        suivi.oublier()
+        if (pinceCoupee) rappel?.pinceFinie()
         liberer()
     }
 
@@ -410,7 +553,7 @@ abstract class SaisieParCouche(
 
     companion object {
         /** Un doigt qui s'éloigne moins que cela de son point de départ ne trace pas : il est posé. */
-        const val IMMOBILE_DP = 10f
+        const val IMMOBILE_DP = SuiviPince.BOUGE_DP
 
         /** Quand plusieurs doigts sont posés (ou qu'un stylet sert), un point ne dure pas plus que cela. */
         const val DELAI_POINT_MS = 700L

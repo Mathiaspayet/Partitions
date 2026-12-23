@@ -172,6 +172,21 @@ class MiseEnPage(
         return resultat
     }
 
+    /**
+     * L'image nette d'une page agrandie (§12.5) : seulement ce qui s'en voit, à la résolution de l'écran.
+     * Toutes ensemble, elles ne dépassent donc jamais un écran de mémoire, quel que soit l'agrandissement.
+     * `agrandi` : le rectangle dessiné, déjà agrandi ; null s'il est sorti de l'écran.
+     */
+    fun detail(agrandi: Morceau): TuilePlacee? {
+        val d = agrandi.decoupe
+        if (d.largeur <= 0.0 || d.hauteur <= 0.0) return null
+        val gauche = floor(d.x0).toInt()
+        val haut = floor(d.y0).toInt()
+        val m = agrandi.matrice
+        val matrice = listOf(m[0], m[1], m[2], m[3], m[4] - gauche, m[5] - haut)
+        return TuilePlacee(Tuile.de(fichier, agrandi.page, matrice, ceil(d.x1).toInt() - gauche, ceil(d.y1).toInt() - haut), gauche, haut)
+    }
+
     companion object {
         /** La disposition de la géométrie pour un mode de page (la demi-page se place comme une page). */
         fun disposition(mode: ModePage): String = when (mode.type) {
