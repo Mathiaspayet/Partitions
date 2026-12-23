@@ -1004,6 +1004,10 @@ legend {
   border-color: var(--danger);
 }
 
+.cases-choix.en-erreur legend {
+  color: var(--danger);
+}
+
 .erreurs-formulaire {
   margin: 0;
   padding: 0.85rem 1rem;
@@ -1394,7 +1398,7 @@ a.chiffre:hover {
 }
 
 html:has(.messages.suivent) {
-  scroll-padding-top: 6rem;
+  scroll-padding-top: var(--haut-messages, 6rem); /* leur hauteur, mesurée (partitions.js) */
 }
 
 .message {

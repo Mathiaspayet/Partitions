@@ -216,8 +216,8 @@ class NouveauCompteTests(TestCase):
 
     def test_creation_avec_mot_de_passe_provisoire(self):
         reponse = self.client.post(self.url, self.donnees())
-        self.assertRedirects(reponse, self.url)
         sacha = get_user_model().objects.get(username="sacha")
+        self.assertRedirects(reponse, f"{self.url}#compte-{sacha.pk}")
         self.assertEqual(sacha.profil.nom_affiche, "Sacha")
         self.assertEqual(sacha.profil.couleur, "#2A6F97")
         etat = EtatCompte.de(sacha)
@@ -240,7 +240,8 @@ class NouveauCompteTests(TestCase):
         # Un compte désactivé libère une place... et ne revient pas quand il n'y en a plus.
         ancien = modele.objects.get(username="compte0")
         self.client.post(self.url, {"action": "desactiver", "compte": ancien.pk})
-        self.assertRedirects(self.client.post(self.url, self.donnees()), self.url)
+        self.client.post(self.url, self.donnees())
+        self.assertTrue(modele.objects.filter(username="sacha", is_active=True).exists())
         reponse = self.client.post(self.url, {"action": "reactiver", "compte": ancien.pk}, follow=True)
         self.assertContains(reponse, "12 comptes actifs au plus")
         self.assertFalse(modele.objects.get(username="compte0").is_active)
@@ -299,7 +300,7 @@ class MotDePasseTests(TestCase):
         url = reverse("comptes:reinitialiser", args=[self.sacha.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
         reponse = self.client.post(url, {"mot_de_passe": AUTRE_MOT_DE_PASSE})
-        self.assertRedirects(reponse, reverse("comptes:comptes"))
+        self.assertRedirects(reponse, f"{reverse('comptes:comptes')}#compte-{self.sacha.pk}", fetch_redirect_response=False)
         self.sacha.refresh_from_db()
         self.assertTrue(self.sacha.check_password(AUTRE_MOT_DE_PASSE))
         self.assertTrue(EtatCompte.de(self.sacha).mot_de_passe_a_changer)
@@ -317,7 +318,10 @@ class MotDePasseTests(TestCase):
         self.client.force_login(self.camille)
         url = reverse("comptes:reinitialiser", args=[self.sacha.pk])
         reponse = self.client.post(url, {"mot_de_passe": "123"}, follow=True)
-        self.assertContains(reponse, "Mot de passe refusé")
+        # Sur sa carte, avec son nom : on sait que c'est l'ancien mot de passe qui marche encore, et pourquoi.
+        self.assertEqual(reponse.redirect_chain[-1][0], f"{reverse('comptes:comptes')}#compte-{self.sacha.pk}")
+        self.assertContains(reponse, "Le mot de passe de « sacha » n&#x27;est pas changé.")
+        self.assertContains(reponse, "trop court")
         self.sacha.refresh_from_db()
         self.assertTrue(self.sacha.check_password(MOT_DE_PASSE))
 

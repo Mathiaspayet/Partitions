@@ -54,7 +54,45 @@ async function connecterDominique(page) {
   await page.waitForURL((adresse) => adresse.pathname === "/");
 }
 
+/** Tout l'élément est à l'écran, sous les messages qui suivent la page. */
+async function seVoit(page, element, quoi) {
+  await expect(element, quoi).toBeInViewport({ ratio: 1 });
+  const bas = await page.locator("#messages").evaluate((zone) => zone.getBoundingClientRect().bottom);
+  const haut = await element.evaluate((e) => e.getBoundingClientRect().top);
+  expect(haut, `${quoi} : caché par le message`).toBeGreaterThanOrEqual(bas);
+}
+
 test.describe.serial("administrateur et utilisateur", () => {
+  test("un compte refusé : le message, le champ en rouge et sa raison sont à l'écran", async ({ page }) => {
+    await connecter(page);
+    for (const [nom, viewport] of Object.entries({ ordinateur: { width: 1280, height: 720 }, ipad: IPAD.viewport, telephone: { width: 390, height: 664 } })) {
+      await page.setViewportSize(viewport);
+      await page.goto("/comptes/"); // sans passer par le bouton « Ajouter un utilisateur » : l'adresse n'a pas d'ancre
+      const formulaire = page.locator("#ajouter form").last();
+      await formulaire.getByLabel("Identifiant").fill("dominique");
+      await formulaire.getByLabel("Mot de passe provisoire").fill("court");
+      await formulaire.locator("label.case").filter({ hasText: "Harmonie" }).first().click();
+      await page.getByRole("button", { name: "Créer le compte" }).click();
+      const message = page.locator("#messages .message.error");
+      await expect(message).toContainText("Le compte n'est pas créé");
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await seVoit(page, formulaire.locator(".champ.en-erreur"), nom);
+      await expect(formulaire.locator(".erreurs-champ")).toContainText("trop court");
+      await expect(formulaire.getByLabel("Mot de passe provisoire")).toBeFocused();
+      await expect(formulaire.getByLabel("Identifiant")).toHaveValue("dominique");
+      await capture(page, `comptes_refus_${nom}`, {});
+    }
+    // Le mot de passe d'un autre, refusé : la réponse le nomme, et sa carte est là pour recommencer.
+    const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Sacha" }) });
+    await carte.getByRole("button", { name: "Réinitialiser le mot de passe" }).click();
+    await carte.getByLabel("Mot de passe provisoire").fill("court");
+    await carte.getByRole("button", { name: "Réinitialiser", exact: true }).click();
+    await expect(page.locator("#messages .message.error")).toContainText("Le mot de passe de « sacha » n'est pas changé.");
+    await expect(page.locator("#messages .message.error")).toBeInViewport({ ratio: 1 });
+    await seVoit(page, carte.locator(".tete-compte"), "carte de Sacha");
+    await capture(page, "comptes_mot_de_passe_refus_telephone", {});
+  });
+
   test("l'administrateur ajoute un utilisateur et choisit ses groupes visibles", async ({ page }) => {
     await connecter(page);
     await page.goto("/comptes/");
@@ -68,6 +106,8 @@ test.describe.serial("administrateur et utilisateur", () => {
     await capture(page, "comptes_ajouter_ordinateur");
     await page.getByRole("button", { name: "Créer le compte" }).click();
     await expect(page.locator("#messages")).toContainText("Le compte « dominique » est créé. Dominique ne partage ses annotations avec personne.");
+    await expect(page).toHaveURL(/#compte-\d+$/);
+    await seVoit(page, page.locator(".carte-compte .tete-compte").filter({ hasText: "Dominique" }), "le nouveau compte");
     await capture(page, "comptes_cree_ordinateur", {});
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
     await expect(carte).toContainText("Utilisateur");

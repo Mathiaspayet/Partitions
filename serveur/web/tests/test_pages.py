@@ -566,8 +566,12 @@ class DiversTests(Base):
         self.assertEqual(self.camille.profil.nom_affiche, "Camille D.")
         self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "85"})
         self.assertEqual(Reglage.lire("seuil_validation_masse"), 0.85)
-        self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "20"})
+        page = self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "20"}, follow=True)
         self.assertEqual(Reglage.lire("seuil_validation_masse"), 0.85)
+        self.assertEqual(page.redirect_chain[-1][0], reverse("web:reglages") + "#titre-import")  # le bas de la page, sur un téléphone
+        self.assertContains(page, "Le seuil n&#x27;a pas changé : écrivez un pourcentage entre 50 et 100.")
+        page = self.client.post(reverse("web:reglages"), {"action": "profil", "nom_affiche": "", "couleur": "bleu"})
+        self.assertContains(page, "Rien n'est enregistré : corrigez ce qui est en rouge, puis recommencez.", count=1, status_code=400)
 
     def test_historique_filtre_par_objet(self):
         self.client.post(reverse("web:oeuvre", args=[self.oeuvre.uuid]), {"action": "favori", "favori": "1"})

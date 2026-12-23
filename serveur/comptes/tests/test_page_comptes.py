@@ -16,6 +16,7 @@ from bibliotheque.models import Annotation, Historique, Reglage, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, creer_pupitre,
 )
+from comptes.forms import NOMBRE_MAX_COMPTES, TROP_DE_COMPTES
 from comptes.models import EtatCompte
 
 
@@ -135,6 +136,32 @@ class AjouterTests(Page):
         self.assertTrue(EtatCompte.de(dominique).administrateur)
         self.assertContains(page, "Dominique est administrateur")
 
+    def test_un_refus_se_voit(self):
+        """L'erreur est à 2 000 px du haut de la page : le message dit que rien n'est créé, l'adresse y ramène."""
+        page = self.client.get(self.url).content.decode()
+        self.assertIn(f'<form method="post" action="{self.url}#ajouter"', page[page.index('id="ajouter"'):])
+        donnees = {"action": "ajouter", "identifiant": "sacha", "couleur": "#2E7D32", "mot_de_passe": "provisoire-2026-ok"}
+        page = self.client.post(self.url, donnees)
+        self.assertEqual([str(m) for m in page.context["messages"]],
+                         ["Le compte n'est pas créé : corrigez ce qui est en rouge, puis recommencez."])
+        self.assertContains(page, "Cet identifiant est déjà pris.")
+        # Un groupe supprimé pendant que la page était ouverte : le refus s'explique, lui aussi, près des cases.
+        page = self.client.post(self.url, donnees | {"identifiant": "dominique", "formations": ["99999"]})
+        ajout = page.content.decode()
+        ajout = ajout[ajout.index('id="ajouter"'):]
+        self.assertRegex(ajout, r'(?s)<fieldset class="[^"]*groupes-visibles en-erreur">.*class="erreurs-champ"')
+        self.assertFalse(get_user_model().objects.filter(username="dominique").exists())
+
+    def test_trop_de_comptes(self):
+        for numero in range(NOMBRE_MAX_COMPTES - 2):
+            creer_compte(f"compte-{numero}", administrateur=False)
+        page = self.client.post(self.url, {"identifiant": "dominique", "couleur": "#2E7D32", "mot_de_passe": "provisoire-2026-ok"})
+        self.assertEqual([str(m) for m in page.context["messages"]], [f"Le compte n'est pas créé. {TROP_DE_COMPTES}"])
+
+    def test_la_reponse_mene_au_nouveau_compte(self):
+        dominique, page = self.ajouter()
+        self.assertEqual(page.redirect_chain, [(f"{self.url}#compte-{dominique.pk}", 302)])
+
     def test_un_formulaire_refuse_garde_les_choix(self):
         page = self.client.post(self.url, {
             "action": "ajouter", "identifiant": "dominique", "couleur": "#2E7D32", "mot_de_passe": "court",
@@ -221,7 +248,7 @@ class DroitsTests(Page):
             with self.subTest(donnees=donnees):
                 self.assertEqual(self.client.post(self.url, donnees).status_code, statut)
         reponse = self.client.post(self.url, {"action": "droits", "compte": self.sacha.pk, "formations": "99999"}, follow=True)
-        self.assertContains(reponse, "n&#x27;existe plus")
+        self.assertContains(reponse, "Rien n&#x27;est enregistré : un groupe ou un compte de la liste n&#x27;existe plus.")
         self.assertEqual(self.formations(self.sacha), {self.harmonie})
 
 

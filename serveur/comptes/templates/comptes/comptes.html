@@ -133,26 +133,27 @@
   </div>
   {% endif %}
   <div class="carte">
-    <form method="post" class="formulaire droits-compte">
+    <form method="post" action="{% url 'comptes:comptes' %}#ajouter" class="formulaire droits-compte">
       {% csrf_token %}<input type="hidden" name="action" value="ajouter">
       {% if formulaire.non_field_errors %}<ul class="erreurs-formulaire" role="alert">{% for erreur in formulaire.non_field_errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
       {% include "web/_champ.html" with champ=formulaire.identifiant %}
       {% include "web/_champ.html" with champ=formulaire.nom_affiche %}
       {% include "web/_champ.html" with champ=formulaire.couleur %}
       {% include "web/_champ.html" with champ=formulaire.mot_de_passe %}
-      <fieldset class="cases-choix"><legend>Rôle</legend>
+      <fieldset class="cases-choix{% if formulaire.role.errors %} en-erreur{% endif %}"><legend>Rôle</legend>
         {% for case in formulaire.role %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
-        {% endfor %}
+        {% endfor %}{% if formulaire.role.errors %}<ul class="erreurs-champ">{% for erreur in formulaire.role.errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
       </fieldset>
-      <fieldset class="cases-choix groupes-visibles"><legend>Groupes visibles</legend>
+      <fieldset class="cases-choix groupes-visibles{% if formulaire.formations.errors %} en-erreur{% endif %}"><legend>Groupes visibles</legend>
         <p class="aide-champ">Les groupes dont cette personne verra les morceaux et les setlists. Vous pourrez les changer plus tard.</p>
         {% for case in formulaire.formations %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
         {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}
+        {% if formulaire.formations.errors %}<ul class="erreurs-champ"><li>Un des groupes cochés n'existe plus : vérifiez les cases.</li></ul>{% endif %}
       </fieldset>
-      <fieldset class="cases-choix"><legend>Partage ses annotations avec</legend>
+      <fieldset class="cases-choix{% if formulaire.partage_avec.errors %} en-erreur{% endif %}"><legend>Partage ses annotations avec</legend>
         <p class="aide-champ">Dans les deux sens : chacun voit les annotations de l'autre. Laissez vide pour un proche qui garde les siennes.</p>
         {% for case in formulaire.partage_avec %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
-        {% endfor %}
+        {% endfor %}{% if formulaire.partage_avec.errors %}<ul class="erreurs-champ"><li>Un des comptes cochés n'existe plus ou est désactivé : vérifiez les cases.</li></ul>{% endif %}
       </fieldset>
       <div class="actions-formulaire">
         <button type="submit" class="bouton">{% icone "plus" %}Créer le compte</button>

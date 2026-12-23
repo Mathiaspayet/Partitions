@@ -2144,6 +2144,10 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
   suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
   avertissement reste jusqu'à ce qu'on le ferme.
+- **Formulaire refusé** : il revient avec la saisie, dit que rien n'est enregistré (ou que le compte n'est pas créé…)
+  et montre l'erreur sans qu'on la cherche : `montrerErreur` (`partitions.js`) amène le premier champ en rouge à
+  l'écran, sous le message, et y place le curseur, même au bas d'une longue page, sous un volet replié ou dans un
+  dialogue rouvert (`data-ouvrir`). Un formulaire au bas d'une page a une ancre dans son `action`.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones

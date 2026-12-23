@@ -165,7 +165,7 @@ class FormulaireNouveauCompte(forms.Form):
         if existant is not None and not existant.is_active:
             self.compte_desactive = existant
             raise ValidationError(
-                "Un compte désactivé porte déjà cet identifiant. Réactivez-le (bouton ci-dessous), ou choisissez-en un autre."
+                "Un compte désactivé porte déjà cet identifiant. Réactivez-le (bouton juste au-dessus), ou choisissez-en un autre."
             )
         if existant is not None:
             raise ValidationError("Cet identifiant est déjà pris. Choisissez-en un autre.")
