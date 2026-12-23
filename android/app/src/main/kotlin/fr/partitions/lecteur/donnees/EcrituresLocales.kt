@@ -35,7 +35,7 @@ class TabletteNonAppairee : IllegalStateException("La tablette n'est pas encore 
 
 /**
  * L'API d'écriture locale de l'appli : TOUTE modification d'un objet synchronisable passe par ici
- * (annotations, favoris, setlists, choix de partie, position de lecture, réglages de pages).
+ * (annotations, favoris, morceaux archivés, setlists, choix de partie, position de lecture, réglages de pages).
  *
  * Elle s'appuie sur les règles du noyau ([MoteurSynchro.creer], [MoteurSynchro.modifier],
  * [MoteurSynchro.supprimer]) : chaque écriture fait monter `version_locale` dans la même transaction,
@@ -108,7 +108,7 @@ class EcrituresLocales(
         modifier(uuid, buildJsonObject { put("donnees", dessin) })
 
     // ------------------------------------------------------------------------------------------
-    // Objets à uuid déterministe (§6.4.1) : favori, choix de partie, position de lecture
+    // Objets à uuid déterministe (§6.4.1) : favori, morceau archivé, choix de partie, position de lecture
     // ------------------------------------------------------------------------------------------
 
     /**
@@ -131,15 +131,28 @@ class EcrituresLocales(
     /** Ajoute ou retire une œuvre des favoris de la personne de la tablette. */
     suspend fun definirFavori(oeuvre: String, favori: Boolean): LigneLocale? = withContext(io) {
         val utilisateur = moi()
-        val uuid = Identifiants.favori(utilisateur, oeuvre)
-        if (favori) {
-            val complet = buildJsonObject { put("utilisateur", utilisateur); put("oeuvre", oeuvre) }
-            creerOuModifier(TypesObjet.FAVORI, uuid, complet, JsonObject(emptyMap()))
-        } else {
-            depot.transaction {
-                val existante = depot.ligne(uuid)
-                if (existante == null || existante.supprime) existante else regles.supprimer(uuid)
-            }
+        val complet = buildJsonObject { put("utilisateur", utilisateur); put("oeuvre", oeuvre) }
+        mettreOuRetirer(TypesObjet.FAVORI, Identifiants.favori(utilisateur, oeuvre), complet, favori)
+    }
+
+    /**
+     * Archive un morceau pour la personne de la tablette, dans une formation (§4.1), ou le remet en cours.
+     * Personnel : la liste des autres ne change pas ; aucun PDF ne quitte la tablette.
+     */
+    suspend fun definirArchive(ensemble: String, oeuvre: String, archive: Boolean): LigneLocale? = withContext(io) {
+        val utilisateur = moi()
+        val complet = buildJsonObject { put("utilisateur", utilisateur); put("ensemble", ensemble); put("oeuvre", oeuvre) }
+        mettreOuRetirer(TypesObjet.MORCEAU_ARCHIVE, Identifiants.morceauArchive(utilisateur, ensemble, oeuvre), complet, archive)
+    }
+
+    /** Un objet qui est là ou non (favori, morceau archivé) : créé, ressuscité ou supprimé, en une transaction. */
+    private fun mettreOuRetirer(type: String, uuid: String, complet: JsonObject, present: Boolean): LigneLocale? = depot.transaction {
+        val existante = depot.ligne(uuid)
+        when {
+            present && existante?.supprime == false -> existante // déjà fait : rien à renvoyer au NAS
+            present -> creerOuModifier(type, uuid, complet, JsonObject(emptyMap()))
+            existante == null || existante.supprime -> existante
+            else -> regles.supprimer(uuid)
         }
     }
 

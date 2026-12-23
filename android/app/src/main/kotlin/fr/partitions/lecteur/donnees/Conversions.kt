@@ -157,6 +157,9 @@ internal fun tablesSynchro(base: BaseLecteur): Map<String, TableSynchro<*>> = li
     TableSynchro(TypesObjet.FAVORI, base.favoris(), { ligneLocale(TypesObjet.FAVORI, it.uuid, it.sync) }) { l ->
         LigneFavori(l.uuid, colonnes(l), l.donnees.texte("utilisateur"), l.donnees.texte("oeuvre"))
     },
+    TableSynchro(TypesObjet.MORCEAU_ARCHIVE, base.morceauxArchives(), { ligneLocale(TypesObjet.MORCEAU_ARCHIVE, it.uuid, it.sync) }) { l ->
+        LigneMorceauArchive(l.uuid, colonnes(l), l.donnees.texte("utilisateur"), l.donnees.texte("ensemble"), l.donnees.texte("oeuvre"))
+    },
 ).associateBy { it.type }
 
 internal fun ligneEtat(etat: EtatSynchro) = LigneEtatSynchro(

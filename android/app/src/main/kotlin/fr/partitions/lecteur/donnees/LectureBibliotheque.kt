@@ -7,6 +7,7 @@ import fr.partitions.noyau.modeles.DonneesSetlist
 import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.perimetre.Correspondance
+import fr.partitions.noyau.perimetre.Familles
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.regles.Libelles
 import fr.partitions.noyau.synchro.EtatSynchro
@@ -97,10 +98,21 @@ class LectureBibliotheque(
         }
     }
 
+    /** Ce que la personne a rangé pour elle : ses favoris, et ses morceaux archivés (œuvre -> formations). */
+    private class Rangement(val favoris: Set<String>, val archives: Map<String, Set<String>>)
+
+    private fun rangement(): Flow<Rangement> = combine(moi(), base.favoris().fluxActives(), base.morceauxArchives().fluxActives()) { moi, favoris, archives ->
+        Rangement(
+            favoris = favoris.filter { it.utilisateur == moi }.mapNotNull { it.oeuvre }.toSet(),
+            archives = archives.filter { it.utilisateur == moi && it.oeuvre != null && it.ensemble != null }
+                .groupBy({ it.oeuvre!! }, { it.ensemble!! }).mapValues { it.value.toSet() },
+        )
+    }
+
     private class Contexte(
         val moi: String?,
         val correspondance: Correspondance.Donnees,
-        val favoris: Set<String>,
+        val rangement: Rangement,
         val parties: Map<String, PartieResume>,
         val repertoires: Map<String, Set<String>>,
     )
@@ -108,14 +120,14 @@ class LectureBibliotheque(
     private fun contexte(): Flow<Contexte> = combine(
         moi(),
         correspondance(),
-        base.favoris().fluxActives(),
+        rangement(),
         partiesResumees(),
         base.repertoires().fluxActives(),
-    ) { moi, correspondance, favoris, parties, repertoires ->
+    ) { moi, correspondance, rangement, parties, repertoires ->
         Contexte(
             moi = moi,
             correspondance = correspondance,
-            favoris = favoris.filter { it.utilisateur == moi }.mapNotNull { it.oeuvre }.toSet(),
+            rangement = rangement,
             parties = parties.associateBy { it.uuid },
             repertoires = repertoires.filter { it.oeuvre != null && it.ensemble != null }
                 .groupBy({ it.oeuvre!! }, { it.ensemble!! }).mapValues { it.value.toSet() },
@@ -134,10 +146,13 @@ class LectureBibliotheque(
             MaPartie.Tacet -> true
             MaPartie.Aucune -> false
         }
+        val formations = ctx.repertoires[o.uuid].orEmpty()
         return OeuvreResume(
             uuid = o.uuid, titre = o.titre, titreTri = o.titreTri, compositeur = o.compositeur, arrangeur = o.arrangeur,
-            maPartie = maPartie, favori = o.uuid in ctx.favoris, disponible = disponible,
-            formations = ctx.repertoires[o.uuid].orEmpty(),
+            maPartie = maPartie, favori = o.uuid in ctx.rangement.favoris, disponible = disponible,
+            formations = formations,
+            // Retiré du répertoire puis remis : l'archivage est toujours là. Entre-temps, il n'a pas de sens.
+            archiveeDans = ctx.rangement.archives[o.uuid].orEmpty().intersect(formations),
         )
     }
 
@@ -150,14 +165,62 @@ class LectureBibliotheque(
             oeuvres.filter { ensemble == null || ensemble in ctx.repertoires[it.uuid].orEmpty() }.map { resumer(it, ctx, ensemble) }
         }.flowOn(calcul)
 
+    /**
+     * La liste d'une formation (§7.4, §12.9) : ses morceaux, en cours ou archivés pour moi, chacun avec ma
+     * partie puis celles de la famille d'instruments choisie. `choix` : ce que le sélecteur a retenu sur
+     * l'appareil (« mes instruments » s'il n'a jamais servi, ou si sa famille n'est plus dans la formation).
+     */
+    fun repertoire(ensemble: String, choix: Flow<String>): Flow<ListeFormation> =
+        combine(base.oeuvres().fluxActives(), contexte(), choix) { oeuvres, ctx, choisi ->
+            val c = ctx.correspondance
+            val siennes = oeuvres.filter { ensemble in ctx.repertoires[it.uuid].orEmpty() }
+            val parOeuvre = c.parties.groupBy { it.oeuvre }
+            val familles = Familles.groupesPresents(siennes.flatMap { parOeuvre[it.uuid].orEmpty() }, c.instrumentsParUuid)
+            val miennes = ctx.moi?.let { Familles.mesGroupes(c.pupitres, c.instrumentsParUuid, it, ensemble) }.orEmpty()
+            val groupes = Familles.groupesChoisis(choisi, miennes, familles)
+            ListeFormation(
+                morceaux = siennes.map { o ->
+                    val resume = resumer(o, ctx, ensemble)
+                    val ma = resume.maPartie
+                    val parties = parOeuvre[o.uuid].orEmpty()
+                    val mienne = (ma as? MaPartie.Partie)?.let { c.partiesParUuid[it.uuid] }
+                    val montrees = Familles.partiesMontrees(
+                        if (mienne != null && mienne.oeuvre != o.uuid) parties + mienne else parties, // choisie dans une autre œuvre
+                        c.instrumentsParUuid, groupes, if (ma == MaPartie.Tacet) Correspondance.TACET else mienne?.uuid,
+                    )
+                    val resumees = parties.mapNotNull { ctx.parties[it.uuid] }.sortedBy { it.ordre }
+                    MorceauFormation(
+                        oeuvre = resume,
+                        archive = ensemble in resume.archiveeDans,
+                        parties = montrees.parties.map { PartieBouton(it.uuid, it.libelle, it.mienne, ctx.parties[it.uuid]?.presente == true) },
+                        nbParties = montrees.total,
+                        vitrine = (mienne?.let { ctx.parties[it.uuid] } ?: resumees.firstOrNull { it.presente } ?: resumees.firstOrNull())?.sha256,
+                    )
+                },
+                familles = familles,
+                miennes = miennes,
+                choix = when {
+                    choisi == Familles.TOUS || choisi in familles -> choisi
+                    miennes.isEmpty() -> Familles.TOUS
+                    else -> Familles.MES_INSTRUMENTS
+                },
+            )
+        }.flowOn(calcul)
+
     /** La fiche d'une œuvre (null : inconnue ou supprimée). */
     fun ficheOeuvre(oeuvre: String, ensemble: String? = null): Flow<FicheOeuvre?> =
         combine(base.oeuvres().fluxParUuid(oeuvre), contexte()) { ligne, ctx ->
             if (ligne == null || ligne.sync.supprime) return@combine null
+            val c = ctx.correspondance
+            val miennes = ctx.moi?.let { Familles.mesGroupes(c.pupitres, c.instrumentsParUuid, it, ensemble) }.orEmpty()
             FicheOeuvre(
                 resume = resumer(ligne, ctx, ensemble),
                 donnees = lire(ligne.sync.donnees, DonneesOeuvre.serializer(), DonneesOeuvre()),
                 parties = ctx.parties.values.filter { it.oeuvre == oeuvre }.sortedWith(compareBy({ it.ordre }, { it.libelle }, { it.uuid })),
+                mesFamilles = miennes,
+                partiesDeMaFamille = c.parties.filter { p ->
+                    p.oeuvre == oeuvre && c.instrumentsParUuid[p.instrument]?.let { Familles.groupeDe(it) in miennes } == true
+                }.map { it.uuid }.toSet(),
             )
         }.flowOn(calcul)
 

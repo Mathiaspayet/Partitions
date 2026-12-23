@@ -172,6 +172,16 @@ data class LigneFavori(
     val oeuvre: String?,
 )
 
+/** Un morceau archivé pour une personne dans une formation (§4.1) ; remis en cours : ligne supprimée. */
+@Entity(tableName = "morceau_archive", indices = [Index("utilisateur")])
+data class LigneMorceauArchive(
+    @PrimaryKey val uuid: String,
+    @Embedded val sync: ColonnesSynchro,
+    val utilisateur: String?,
+    val ensemble: String?,
+    val oeuvre: String?,
+)
+
 // --- Tables propres à la tablette (jamais synchronisées) ---
 
 /** Type de chaque objet synchronisable présent, pour retrouver sa table à partir de son seul uuid. */
