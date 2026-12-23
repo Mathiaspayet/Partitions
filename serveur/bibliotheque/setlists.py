@@ -19,7 +19,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from . import historique
+from . import droits, historique
 from .models import Ensemble, Historique, Profil, Setlist
 
 CHAMPS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
@@ -266,7 +266,8 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision
 
     donnees : les champs de §6.2 à écrire, seulement ceux qui changent pour une modification.
     « ensemble » accepte une formation ou son uuid ; « proprietaire » un compte, son Profil ou l'uuid
-    du Profil (à la création, défaut : le compte « par ») ; « date » un jour ou « AAAA-MM-JJ » ;
+    du Profil (à la création, défaut : le compte « par » ; ignoré si « par » n'est pas administrateur : ses
+    setlists sont les siennes, §4.7) ; « date » un jour ou « AAAA-MM-JJ » ;
     « heure » une heure ou « HH:MM ». Lève SetlistInvalide (message en français) si quelque chose ne
     va pas, Setlist.DoesNotExist si l'uuid est inconnu.
 
@@ -286,6 +287,8 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision
     """
     donnees = dict(donnees)
     identifiant = donnees.pop("uuid", None)
+    if par is not None and not droits.est_administrateur(par):
+        donnees.pop("proprietaire", None)
     copie = None
     with transaction.atomic():
         if identifiant:

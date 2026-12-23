@@ -1108,11 +1108,10 @@ def _creer(changement, spec, ctx, date):
 
 def _donner_un_proprietaire(setlist, ctx):
     """
-    Par défaut le compte du jeton. Un simple utilisateur n'en crée pas au nom d'un administrateur : elle ouvrirait
-    aux autres tout ce qu'elle cite, même ce qu'il ne voit pas (§4.7). Elle devient la sienne.
+    Par défaut le compte du jeton. Un simple utilisateur n'écrit qu'en son nom, quel que soit le compte envoyé : au
+    nom d'un autre, qui voit plus de groupes que lui, elle ouvrirait à tous ce qu'elle cite (§4.7).
     """
-    proprietaire = setlist.proprietaire
-    if proprietaire is None or droits.est_administrateur(proprietaire) and not droits.est_administrateur(ctx.utilisateur):
+    if setlist.proprietaire is None or not droits.est_administrateur(ctx.utilisateur):
         setlist.proprietaire = ctx.utilisateur
 
 

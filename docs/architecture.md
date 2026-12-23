@@ -1652,7 +1652,8 @@ appareil (lecteur web), il est ignoré.
 `morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
 administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
 `rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
-celle qu'un simple utilisateur crée au nom d'un administrateur devient la sienne, elle ouvrirait sinon tout) ;
+celle que crée un simple utilisateur est toujours la sienne, quel que soit le compte envoyé : au nom de quelqu'un qui
+voit plus de groupes que lui, elle les rouvrirait ; `enregistrer_setlist` suit la même règle) ;
 il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,

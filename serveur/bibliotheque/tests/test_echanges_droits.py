@@ -12,7 +12,7 @@ from bibliotheque import corbeille, droits, echanges, revisions
 from bibliotheque.models import Annotation, ChoixPartie, Favori, MorceauArchive, Partie, Repertoire, Setlist
 from synchro.models import Appareil
 
-from .outils import creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from .outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 from .test_droits import Droits
 
 
@@ -456,11 +456,17 @@ class EnvoiTests(Base):
         self.assertNotIn(str(self.marche.uuid), recus)
 
     def test_setlist_creee_avec_un_morceau_cache(self):
-        """Son uuid s'apprend par une pierre tombale : le citer n'ouvre rien, même au nom d'un administrateur."""
+        """
+        Son uuid s'apprend par une pierre tombale : le citer n'ouvre rien, même au nom d'un administrateur, ou d'un
+        autre utilisateur qui, lui, voit le big band (Lou, qui n'en sait rien).
+        """
         self.partager(self.camille, self.admin)
         droits.ouvrir_formation(self.sacha, self.harmonie)
         droits.fermer_formation(self.sacha, self.big_band)
-        for proprietaire in (self.camille, self.admin):
+        lou = creer_compte("lou", administrateur=False)
+        for ensemble in (self.harmonie, self.big_band):
+            droits.ouvrir_formation(lou, ensemble)
+        for proprietaire in (self.camille, self.admin, lou):
             element = {"cle": "a", "type": "oeuvre", "oeuvre": str(self.swing.uuid)}
             reponse = self.envoyer(
                 {
@@ -476,6 +482,18 @@ class EnvoiTests(Base):
             for compte in (self.camille, self.sacha):
                 self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(compte, complet=True)))
                 self.assertFalse(droits.est_visible(compte, self.swing))
+
+    def test_setlist_que_l_administrateur_cree_pour_un_autre(self):
+        """Lui seul le peut : sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue."""
+        reponse = self.envoyer(
+            {
+                "type": "setlist", "uuid": str(uuid.uuid4()),
+                "donnees": {"titre": "Bal", "ensemble": str(self.harmonie.uuid), "proprietaire": str(self.camille.profil.uuid)},
+            },
+            self.admin,
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertEqual(Setlist.objects.get().proprietaire, self.camille)
 
     def test_setlist_visible_d_un_autre(self):
         """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""
