@@ -783,7 +783,7 @@ class Contexte:
     maintenant: datetime.datetime
     horloge_envoi: datetime.datetime
     restitution: bool = False  # envoi marqué « restitution » par une tablette (§6.4.1, §6.5)
-    parties_annotees: set = field(default_factory=set)  # anciennes versions où une tablette vient d'écrire
+    reportees: int = 0  # corrections faites sur une feuille double coupée depuis, reportées sur ses pages
 
     @property
     def nom_source(self):
@@ -1031,8 +1031,6 @@ def _creer(changement, spec, ctx, date):
         ligne.save(contenu=date)
     if rendue:
         _tracer_restitution(ligne, changement, ctx)
-    if changement.type == "annotation" and ctx.appareil is not None and ligne.partie.remplacee_par_id:
-        ctx.parties_annotees.add(ligne.partie_id)
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
 
 
@@ -1342,6 +1340,8 @@ def _traiter(brut, ctx, bilan):
                 issue = _modifier(ligne, changement, spec, ctx, date)
             if issue.contenu and changement.type == "setlist" and issue.ligne is not None:
                 _tracer_setlist(issue, changement, ctx)
+            if issue.contenu and changement.type == "annotation" and ctx.appareil is not None:
+                _reporter_sur_les_pages_coupees(issue.ligne, changement, ctx)
     except Refus as refus:
         return _refuser(refus, changement.uuid, changement.id_changement, modele, brut, ctx, bilan)
     except Exception:  # une erreur sur un changement ne bloque jamais les autres (§6.4.3)
@@ -1478,24 +1478,75 @@ def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_en
     bilan = {}
     resultats = [_traiter(brut, contexte, bilan) for brut in changements]
     _tracer_bilan(contexte, bilan)
-    _recopier_sur_les_pages_coupees(contexte)
     return {"resultats": resultats}
 
 
-def _recopier_sur_les_pages_coupees(ctx):
+def _reporter_sur_les_pages_coupees(ligne, changement, ctx):
     """
-    Une tablette restée hors ligne envoie des annotations faites sur une feuille double, coupée en deux
-    depuis (§5.6.8) : le worker les recopie sur les pages coupées, sinon le musicien ne les verrait plus.
+    Une tablette restée hors ligne écrit, corrige ou efface une annotation sur une feuille double, coupée en deux
+    depuis (§4.1, §5.6.8). Le musicien ne voit plus que les pages coupées :
+    - pas encore recopiée : le worker la recopie (tâche « couper_pages_doubles ») ;
+    - déjà recopiée, et personne n'a touché à la copie : la copie suit (corrigée, effacée, rendue) ;
+    - copie corrigée ou effacée par quelqu'un entre-temps : elle reste comme elle est, et l'historique garde
+      l'autre. Rien ne se perd : l'ancienne version a la correction.
+    Dans la transaction du changement : les deux sont écrits, ou aucun. Une correction faite sur le site, où l'on ouvre
+    une ancienne version exprès, ne concerne qu'elle.
     """
-    parties = Partie.objets_actifs.filter(pk__in=ctx.parties_annotees).select_related("oeuvre", "remplacee_par")
-    for partie in parties:
-        if not transposition.est_coupee(partie.remplacee_par.pages) or transposition.est_coupee(partie.pages):
-            continue
-        parametres = {
-            "oeuvre": str(partie.oeuvre.uuid), "parties": [str(partie.uuid)], "par": ctx.utilisateur.pk, "via": "systeme",
-        }  # fmt: skip
-        if not Tache.objects.filter(type="couper_pages_doubles", etat=Tache.Etat.ATTENTE, parametres=parametres).exists():
-            taches.planifier("couper_pages_doubles", parametres)
+    partie = ligne.partie
+    nouvelle = partie.remplacee_par
+    if nouvelle is None or not transposition.est_coupee(nouvelle.pages) or transposition.est_coupee(partie.pages):
+        return
+    placee = transposition.transposer_annotation(ligne.type, ligne.page, ligne.donnees, nouvelle.pages)
+    # Effacée (pas seulement partie à la corbeille avec l'ancienne version), ou déplacée sur une moitié non montrée.
+    efface = ligne.suppression_directe or placee is None
+    copie = Annotation.objects.filter(uuid=identifiants.uuid_annotation_coupee(nouvelle.uuid, ligne.uuid)).first()
+    if copie is None:
+        if not efface and not ligne.supprime:
+            _planifier_la_recopie(partie, ctx)
+        return
+    voulu = {} if efface else {"page": placee[0], "type": ligne.type, "donnees": placee[1]}
+    if efface == copie.suppression_directe and all(getattr(copie, nom) == valeur for nom, valeur in voulu.items()):
+        return
+    if not identifiants.copie_intacte(copie):
+        _tracer_correction_gardee_a_part(copie, partie, voulu, changement, ctx)
+        return
+    date = texte_date_heure(ligne.modifie_le_contenu or ctx.maintenant)
+    suivi = {
+        "type": "annotation", "uuid": str(copie.uuid), "id_changement": str(identifiants.changement_du_nas(efface)),
+        "supprime": efface, "base_revision": copie.revision, "modifie_le": date, "donnees": voulu,
+    }  # fmt: skip
+    fait = appliquer_changements([suivi], utilisateur=copie.utilisateur, appareil=None, via="systeme", horloge_envoi=None)
+    if fait["resultats"][0]["statut"] == STATUT_APPLIQUE:
+        ctx.reportees += 1
+
+
+def _planifier_la_recopie(partie, ctx):
+    parametres = {
+        "oeuvre": str(partie.oeuvre.uuid), "parties": [str(partie.uuid)], "par": ctx.utilisateur.pk, "via": "systeme",
+    }  # fmt: skip
+    if not Tache.objects.filter(type="couper_pages_doubles", etat=Tache.Etat.ATTENTE, parametres=parametres).exists():
+        taches.planifier("couper_pages_doubles", parametres)
+
+
+def _tracer_correction_gardee_a_part(copie, partie, voulu, changement, ctx):
+    historique.tracer(
+        "conflit",
+        copie,
+        par=ctx.utilisateur,
+        via=ctx.via,
+        appareil=ctx.appareil,
+        resume=(
+            f"Annotation de « {partie} » changée à deux endroits : celle des pages coupées en deux a été gardée ; "
+            f"celle de « {ctx.nom_source} », faite sur la feuille entière, reste dans « Anciennes versions »."
+        ),
+        details={
+            "id_changement": changement.id_changement,
+            "gagnant": "serveur",
+            "annotation_de_la_feuille": changement.uuid,
+            "serveur": {"supprime": copie.supprime, "donnees": donnees(copie)},
+            "recu": {"supprime": not voulu, "donnees": voulu},
+        },
+    )
 
 
 def _tracer_bilan(ctx, bilan):
@@ -1514,6 +1565,8 @@ def _tracer_bilan(ctx, bilan):
         remarques.append(f"{bilan['_conflits']} conflit{'s' if bilan['_conflits'] > 1 else ''}")
     if bilan.get("_refus"):
         remarques.append(f"{bilan['_refus']} refus")
+    if ctx.reportees:
+        remarques.append(f"{ctx.reportees} reportée{'s' if ctx.reportees > 1 else ''} sur les pages coupées en deux")
     if remarques:
         resume += f" ({', '.join(remarques)})"
     historique.tracer(

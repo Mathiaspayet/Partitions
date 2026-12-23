@@ -260,19 +260,28 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
     """
     a_reprendre = _anciennes_annotations(partie, par)
     if a_reprendre and coupee_depuis(partie, version_precedente(partie)):
-        copies, hors_pages = _transposees(partie, a_reprendre)
-        if not copies:
-            hors_pages = 0  # déjà dit la première fois
-    elif _deja_reprises(partie, par, a_reprendre):
+        # Lues et recopiées dans la même transaction : la correction d'une tablette arrive avant ou après, jamais entre.
+        with transaction.atomic():
+            copies, hors_pages = _transposees(partie, _anciennes_annotations(partie, par))
+            if not copies:
+                return {"reprises": 0, "hors_pages": 0}  # déjà dit la première fois
+            return _recopier(partie, copies, hors_pages, par=par, via=via, appareil=appareil, du_nas=True)
+    if _deja_reprises(partie, par, a_reprendre):
         return {"reprises": 0, "hors_pages": 0}
-    else:
-        nb_pages = partie.fichier.nb_pages or 0
-        copies = [
-            (annotation, uuidlib.uuid4(), annotation.page, copy.deepcopy(annotation.donnees))
-            for annotation in a_reprendre
-            if annotation.page < nb_pages
-        ]
-        hors_pages = len(a_reprendre) - len(copies)
+    nb_pages = partie.fichier.nb_pages or 0
+    copies = [
+        (annotation, uuidlib.uuid4(), annotation.page, copy.deepcopy(annotation.donnees))
+        for annotation in a_reprendre
+        if annotation.page < nb_pages
+    ]
+    return _recopier(partie, copies, len(a_reprendre) - len(copies), par=par, via=via, appareil=appareil)
+
+
+def _recopier(partie, copies, hors_pages, *, par, via, appareil, du_nas=False):
+    """
+    Écrit ces copies [(annotation, uuid, page, donnees)] sur « partie » et le note dans l'historique. « du_nas » :
+    copies d'une version coupée, qui suivront encore les corrections venues d'une tablette hors ligne (echanges).
+    """
     maintenant = timezone.now()
     horodatage = maintenant.isoformat().replace("+00:00", "Z")
     profil = str(par.profil.uuid)
@@ -283,7 +292,7 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
             {
                 "type": "annotation",
                 "uuid": str(uuid_copie),
-                "id_changement": str(uuidlib.uuid4()),
+                "id_changement": str(identifiants.changement_du_nas() if du_nas else uuidlib.uuid4()),
                 "supprime": False,
                 "base_revision": None,
                 "modifie_le": horodatage,

@@ -42,3 +42,20 @@ def uuid_annotation_coupee(partie, annotation):
     uuid, donc jamais deux copies, même si le worker est arrêté au milieu puis recommence.
     """
     return uuid.uuid5(ESPACE_ANNOTATION_COUPEE, f"{_texte(partie)}:{_texte(annotation)}")
+
+
+# Début des « id_changement » écrits par le NAS sur ces copies (version 8 : contenu libre, RFC 9562).
+_MARQUES_DU_NAS = {False: "5d1c0a5e-6f0b-8a00", True: "5d1c0a5e-6f0b-8a01"}
+
+
+def changement_du_nas(supprime=False):
+    """Un « id_changement » pour une copie que le NAS écrit ou efface lui-même : copie_intacte() le reconnaît."""
+    return uuid.UUID(_MARQUES_DU_NAS[bool(supprime)] + str(uuid.uuid4())[18:])
+
+
+def copie_intacte(copie):
+    """
+    Vrai si personne n'a touché à cette copie d'annotation : la dernière écriture vient du NAS, et si elle est
+    effacée, c'est lui qui l'a fait. Une copie corrigée ou effacée par quelqu'un n'est plus réécrite.
+    """
+    return _texte(copie.dernier_changement or "").startswith(_MARQUES_DU_NAS[copie.suppression_directe])

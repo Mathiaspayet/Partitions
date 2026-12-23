@@ -4,7 +4,8 @@ import uuid
 
 from django.test import SimpleTestCase, TestCase
 
-from bibliotheque import echanges, parties, transposition
+from bibliotheque import corbeille, echanges, parties, transposition
+from bibliotheque.identifiants import uuid_annotation_coupee
 from bibliotheque.models import Annotation, Historique, Partie, Tache
 
 from .outils import creer_compte, creer_fichier, creer_oeuvre, creer_partie
@@ -230,3 +231,91 @@ class VersionCoupeeTests(TestCase):
         self.envoyer("annotation", uuid.uuid4(), {**donnees, "partie": str(nouvelle.uuid)}, appareil=appareil)
         self.assertFalse(Tache.objects.exists())
         self.assertEqual(Partie.objets_actifs.count(), 2)
+
+    # -- corrections d'une tablette restée hors ligne, après la découpe ---------------------------
+
+    def corriger(self, annotation, donnees=None, *, supprime=False, page=None, tablette=True):
+        """La tablette, qui n'a pas encore la version coupée, envoie une correction faite sur la feuille."""
+        from synchro.models import Appareil
+
+        appareil, _cree = Appareil.objects.get_or_create(utilisateur=self.camille, nom="Tablette", jeton_empreinte="x" * 64)
+        annotation.refresh_from_db()
+        contenu = {**({"donnees": donnees} if donnees else {}), **({"page": page} if page is not None else {})}
+        resultat = echanges.appliquer_changements(
+            [{"type": "annotation", "uuid": str(annotation.uuid), "id_changement": str(uuid.uuid4()), "supprime": supprime,
+              "base_revision": annotation.revision, "donnees": contenu}],
+            utilisateur=self.camille, appareil=appareil if tablette else None, via="tablette" if tablette else "web", horloge_envoi=None,
+        )["resultats"][0]  # fmt: skip
+        self.assertEqual(resultat["statut"], "applique", resultat)
+
+    def coupee_et_copiee(self, genre="trait"):
+        """(annotation de Camille sur la feuille, sa copie sur la version coupée, version coupée)."""
+        nouvelle = self.couper()
+        parties.reprendre_annotations(nouvelle, par=self.camille, via="systeme")
+        annotation = Annotation.objects.get(partie=self.ancienne, utilisateur=self.camille, type=genre)
+        return annotation, Annotation.objects.get(uuid=uuid_annotation_coupee(nouvelle.uuid, annotation.uuid)), nouvelle
+
+    def test_une_correction_tardive_suit_sur_les_pages_coupees(self):
+        annotation, copie, _nouvelle = self.coupee_et_copiee()
+        revision = copie.revision
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        copie.refresh_from_db()
+        self.assertEqual((copie.page, copie.donnees["points"][0][1], copie.supprime), (1, 0.6, False))
+        self.assertGreater(copie.revision, revision)  # elle part vers les tablettes
+        # Déplacée sur l'autre moitié : l'autre page.
+        self.corriger(annotation, trait((0.6, 0.6), (0.7, 0.6)))
+        copie.refresh_from_db()
+        self.assertEqual(copie.page, 2)
+        self.assertIn("1 reportée sur les pages coupées en deux", Historique.objects.filter(action="synchro").latest("id").resume)
+        self.assertFalse(Tache.objects.exists())
+
+    def test_une_annotation_effacee_apres_coup_l_est_sur_les_pages_coupees(self):
+        annotation, copie, nouvelle = self.coupee_et_copiee("texte")
+        self.corriger(annotation, supprime=True)
+        copie.refresh_from_db()
+        self.assertTrue(copie.supprime and copie.suppression_directe)
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [])
+        # Rendue (« Annuler ») : la copie revient aussi.
+        self.corriger(annotation, {**annotation.donnees, "texte": "a tempo"})
+        copie.refresh_from_db()
+        self.assertEqual((copie.supprime, copie.donnees["texte"]), (False, "a tempo"))
+
+    def test_une_copie_retouchee_reste_comme_elle_est_et_c_est_trace(self):
+        annotation, copie, _nouvelle = self.coupee_et_copiee()
+        self.envoyer("annotation", copie.uuid, {"donnees": trait((0.5, 0.5), (0.6, 0.5))}, base=copie.revision)
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        self.corriger(annotation, supprime=True)
+        copie.refresh_from_db()
+        self.assertEqual((copie.supprime, copie.donnees["points"][0]), (False, [0.5, 0.5, 1.0]))
+        conflits = Historique.objects.filter(action="conflit", objet_uuid=copie.uuid).order_by("id")
+        self.assertEqual([c.details["recu"]["supprime"] for c in conflits], [False, True])
+        self.assertIn("changée à deux endroits : celle des pages coupées en deux a été gardée", conflits[0].resume)
+        self.assertIn("celle de « Tablette »", conflits[0].resume)
+
+    def test_une_copie_effacee_par_quelqu_un_ne_revient_pas(self):
+        annotation, copie, _nouvelle = self.coupee_et_copiee()
+        echanges.appliquer_changements(
+            [{"type": "annotation", "uuid": str(copie.uuid), "id_changement": str(uuid.uuid4()), "supprime": True, "base_revision": copie.revision}],
+            utilisateur=self.camille, appareil=None, via="web", horloge_envoi=None,
+        )  # fmt: skip
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        copie.refresh_from_db()
+        self.assertTrue(copie.supprime)
+        self.assertEqual(Historique.objects.filter(action="conflit", objet_uuid=copie.uuid).count(), 1)
+        self.corriger(annotation, supprime=True)  # effacée des deux côtés : d'accord
+        self.assertEqual(Historique.objects.filter(action="conflit", objet_uuid=copie.uuid).count(), 1)
+
+    def test_une_correction_faite_expres_sur_l_ancienne_version(self):
+        """Sur le site, on ouvre une ancienne version exprès : la version actuelle ne bouge pas."""
+        annotation, copie, _nouvelle = self.coupee_et_copiee()
+        self.corriger(annotation, supprime=True, tablette=False)
+        copie.refresh_from_db()
+        self.assertFalse(copie.supprime)
+
+    def test_ancienne_version_a_la_corbeille(self):
+        """Ses annotations y sont avec elle : cela n'efface pas leurs copies."""
+        annotation, copie, _nouvelle = self.coupee_et_copiee()
+        corbeille.mettre_a_la_corbeille(self.ancienne, par=self.camille, via="web")
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        copie.refresh_from_db()
+        self.assertEqual((copie.supprime, copie.donnees["points"][0][1]), (False, 0.6))
