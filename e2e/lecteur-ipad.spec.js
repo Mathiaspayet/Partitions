@@ -97,6 +97,13 @@ async function annotationsCreees(page, action) {
   return (await annotationsServeur(page)).filter((a) => !avant.has(a.uuid));
 }
 
+/** « Palette en haut » (ou en bas) est dans les options de la palette. */
+async function deplacerPalette(page) {
+  await page.click("#bouton-options");
+  await page.click("#bouton-palette");
+  await page.click("#bouton-options");
+}
+
 async function ouvrirPalette(page) {
   await page.touchscreen.tap(page.viewportSize().width / 2, 20);
   await page.click("#bouton-annoter");
@@ -254,8 +261,8 @@ test("iPad en portrait : la palette laisse libre le haut de la page, et se dépl
   expect(creees).toHaveLength(1);
   expect(creees[0].donnees.donnees.points[0][1]).toBeLessThan(0.2);
 
-  // « Déplacer la palette » : elle passe en haut, le bas de la page devient libre ; l'appareil s'en souvient.
-  await page.click("#bouton-palette");
+  // « Palette en haut » : elle passe en haut, le bas de la page devient libre ; l'appareil s'en souvient.
+  await deplacerPalette(page);
   await expect(page.locator("#palette")).toHaveAttribute("data-position", "haut");
   const boite = await page.locator("#palette").boundingBox();
   expect(boite.y).toBeLessThan(20);
@@ -318,7 +325,7 @@ test("iPad en paysage (1024 × 768) : la palette ne cache jamais la musique, où
 
   // Déplacée en bas : toujours rien de caché ; le choix est retenu au retour dans le lecteur.
   let precedent = await rendu(page);
-  await page.click("#bouton-palette");
+  await deplacerPalette(page);
   await attendreRendu(page, precedent);
   await expect(page.locator("#palette")).toHaveAttribute("data-position", "bas");
   expect(await paletteSurLaMusique(page)).toBe(false);
@@ -366,7 +373,7 @@ test("défilement : ouvrir, déplacer et fermer la palette garde l'endroit de la
   await avecNouvelAffichage(page, () => ouvrirPalette(page));
   expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);
   await capture(page, testInfo, "ipad-defilement-palette");
-  await avecNouvelAffichage(page, () => page.click("#bouton-palette"));
+  await avecNouvelAffichage(page, () => deplacerPalette(page));
   expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);
   await avecNouvelAffichage(page, () => page.click("#bouton-terminer"));
   expect((await vue(page)).decalage).toBeCloseTo(avant.decalage, 0);

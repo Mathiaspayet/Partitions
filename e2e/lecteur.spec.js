@@ -277,7 +277,7 @@ test.describe("annotations", () => {
     await page.click("#bouton-menu");
     await page.click("#bouton-annoter");
     await expect(page.locator("#palette")).toBeVisible();
-    await page.click('[data-couleur="vert"]');
+    await page.click('.couleur[title="Vert"]');
     const reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
     await dessinerTrait(page, [450, 560], [700, 560]);
     const corps = await (await reponse).json();
@@ -286,7 +286,7 @@ test.describe("annotations", () => {
     await expect(page.locator("body")).toHaveAttribute("data-en-attente", "0");
     const objet = corps.resultats[0].objet;
     expect(objet.donnees.type).toBe("trait");
-    expect(objet.donnees.donnees.couleur).toBe("#2E7D32");
+    expect(objet.donnees.donnees.couleur).toBe("#2F6B3F");
     expect(objet.donnees.page).toBe(0);
     // Points dans le repère de la page (0..1), simplifiés.
     for (const [x, y, p] of objet.donnees.donnees.points) {
@@ -297,7 +297,7 @@ test.describe("annotations", () => {
       expect(p).toBe(1);
     }
     await rechargerPartie(page);
-    await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2e, 0x7d, 0x32])).toBeGreaterThan(100);
+    await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2f, 0x6b, 0x3f])).toBeGreaterThan(100);
   });
 
   test("texte : saisi au clavier, enregistré avec la police des annotations", async ({ page }) => {

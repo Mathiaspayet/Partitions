@@ -2205,8 +2205,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 ### 8.4 Lecteur web
 
 - Lecture en ligne seulement (iPad, ordinateur) : mêmes thèmes, mêmes règles d'affichage (§5.3), ordre
-  de lecture, demi-page, pédale/clavier, annotations des deux comptes affichées, annotation simple au
-  stylet ou à la souris. Le mode hors ligne est assuré par le **livret** (§8.3), pas par un service
+  de lecture, demi-page, pédale/clavier, annotations des deux comptes affichées, et les mêmes outils
+  d'annotation que l'appli, au stylet, au doigt ou à la souris. Le mode hors ligne est assuré par le **livret** (§8.3), pas par un service
   worker (qui exigerait HTTPS et que Safari efface).
 - Lecture des annotations : `GET /lecteur/api/annotations?partie=<uuid>` (objets au format §6.2,
   révision comprise). Écriture : `POST /lecteur/api/synchro` accepte **exactement** le corps et renvoie
@@ -2241,8 +2241,11 @@ Précisions (module lecteur) :
 - **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
   `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
   `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
-  `annotations.mjs`, `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre
-  partie, partitions reçues) : fonctions pures testées ; `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  `annotations.mjs`, `outils.mjs` (outils, couleurs, tailles et symboles de l'appli : un test les compare à
+  `Outils.kt`, `Symboles.kt` et `contrats/symboles/`), `selection.mjs` (lasso, déplacement),
+  `historique.mjs` (annuler, rétablir), `modifications.mjs` (changements envoyés, relus et rejoués),
+  `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre partie, partitions
+  reçues) : fonctions pures testées ; `palette.mjs` (contenu de la palette), `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
   (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
   Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
   `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
@@ -2283,11 +2286,25 @@ Précisions (module lecteur) :
   (`invert(1) hue-rotate(180deg)`), pour garder l'encre claire sur fond sombre et les teintes.
 - **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
   point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
-  (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
-  gomme (ses propres annotations seulement : sur une annotation de l'autre compte, une annonce
-  brève, sans fenêtre, une fois par geste : « Cette annotation est celle de <nom> : vous ne pouvez
-  gommer que les vôtres. »), texte ; au stylet (Pointer Events, Apple Pencil,
-  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »).
+  (ligne de base à 1,069 corps sous le haut, métriques de la police). **Outils**, ceux de l'appli :
+  stylo, surligneur, gomme, sélection, texte, symboles, lien ; mêmes couleurs, épaisseurs et tailles
+  (`outils.mjs`), retenues outil par outil (préférence `outils`) ; au stylet (Pointer Events, Apple
+  Pencil, pression ; un surligneur garde la même largeur partout) ou à la souris ; au doigt tant
+  qu'aucun stylet n'a été vu (case « Dessiner au doigt »). **Mes annotations seulement** : toute
+  écriture passe par `ecrivain`, qui refuse celles d'un autre compte ; les toucher avec la gomme, le
+  lasso, le texte ou le lien donne une annonce brève, sans fenêtre (« Cette annotation est celle de
+  <nom> : vous ne pouvez gommer que les vôtres. »). **Annuler et rétablir** : règles de l'appli — un
+  geste est une action (tout un passage de gomme, toute une sélection), 100 au plus, pour la partie
+  affichée et les gestes faits ici ; une suppression défaite recrée l'annotation sous un nouvel uuid
+  (§6.4.3) ; un geste défait hors de vue est annoncé (« Annulé sur la page 1. »). **Sélection** : un
+  lasso prend un trait dont la moitié des points y sont, le reste par son milieu ; glisser le cadre (au
+  moins 44 px) déplace le tout, sans sortir de la page, et n'écrit qu'au relâcher. **Symbole** : posé au
+  toucher (pas par une main posée plus de 700 ms). **Lien** : un rectangle de plus de 24 × 16 px, puis un
+  formulaire **dans la palette** (page, hauteur d'arrivée, libellé) ; toucher un de ses liens ou de ses
+  textes avec le même outil le modifie, en gardant les champs inconnus. Clavier : Ctrl+Z, Maj+Ctrl+Z ou
+  Ctrl+Y, Suppr (sélection), Échap (formulaire, puis sélection, puis outil). **Ce qui attend** dans la file
+  est rejoué par-dessus toute lecture du serveur (`modifications.fusionnerLecture`) : une réponse
+  partie avant un geste ne le fait pas disparaître de l'écran.
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
@@ -2296,12 +2313,19 @@ Précisions (module lecteur) :
   sans rien écrire ni effacer, même si l'un d'eux touche la palette, la pastille ou la ligne de coupure
   (les doigts se comptent sur tout l'écran) : un doigt n'écrit qu'après 10 px de chemin (un petit rond sur
   place compte) ou au relâcher (point) ; un trait né depuis moins de 150 ms et de moins de 40 px quand le
-  second doigt se pose est abandonné au profit du pincement ; un doigt immobile depuis 700 ms est une
+  second doigt se pose est abandonné au profit du pincement, comme tout lasso, déplacement ou rectangle
+  commencé au doigt (rien n'est encore écrit) ; un doigt immobile depuis 700 ms est une
   main posée (il n'écrit pas, et ne pince pas avec le doigt qui écrit). Le stylet levé, quel que soit
   l'outil, les doigts sont ignorés 400 ms, ainsi qu'un second doigt posé dans la foulée. Outil texte :
   la saisie s'ouvre au relâcher du pointeur qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre,
-  Échap l'abandonne (un seul point de sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
-  bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
+  Échap l'abandonne (un seul point de sortie). **Palette** : deux rangées — les sept outils, annuler et
+  rétablir ; puis les réglages de l'outil choisi, ou la sélection, ou le lien en cours, avec les pages
+  (seulement quand le doigt écrit : il ne les tourne plus), les options et « Terminer ». Sa hauteur ne
+  change pas d'un outil à l'autre, sauf pour les 25 symboles (une rangée de plus couché, deux debout) et
+  le formulaire d'un lien ; cibles de 44 px ; sur un téléphone, les rangées glissent de côté. Les options
+  (« Dessiner au doigt », « Annotations de l'autre compte », « Palette en haut » ou « en bas ») se
+  déplient d'un toucher. Elle est en haut en paysage, en bas en portrait ; le choix de la personne est
+  retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
   `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
   l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;

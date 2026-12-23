@@ -1,7 +1,7 @@
 // Agrandir la partition dans le lecteur web (architecture §8.4) : vrais gestes à deux doigts (événements
 // tactiles envoyés par le protocole de Chromium) sur un iPad émulé, puis Ctrl + molette sur ordinateur.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, boiteAnnotation, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, pixelsDeCouleur, rendu, touche } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, boiteAnnotation, capture, choisirDansMenu, connecter, donnees, etat, main, ouvrirPartie, ouvrirSetlist, pixelsDeCouleur, rendu, surLaPage, touche, vue } = require("./lecteur-outils");
 
 const { viewport, userAgent } = devices["iPad Pro 11"]; // 834 × 1194, tenu droit
 const [LARGEUR, HAUTEUR] = [viewport.width, viewport.height];
@@ -10,44 +10,6 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.clear());
   await connecter(page);
 });
-
-/** Des doigts sur l'écran : poser, glisser et lever, chacun à son tour, comme une main. */
-async function main(page) {
-  const cdp = await page.context().newCDPSession(page);
-  const poses = new Map();
-  const envoyer = (type, points = poses) =>
-    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: Array.from(points, ([id, [x, y]]) => ({ id, x, y, radiusX: 6, radiusY: 6, force: 1 })) });
-  return {
-    async poser(id, point) {
-      poses.set(id, point);
-      await envoyer("touchStart");
-    },
-    /** Fait glisser des doigts ensemble, en n pas : {id: [x, y], …}. */
-    async glisser(cibles, n = 8) {
-      const departs = new Map(poses);
-      for (let i = 1; i <= n; i += 1) {
-        for (const [cle, [x, y]] of Object.entries(cibles)) {
-          const [x0, y0] = departs.get(Number(cle));
-          poses.set(Number(cle), [x0 + ((x - x0) * i) / n, y0 + ((y - y0) * i) / n]);
-        }
-        await envoyer("touchMove");
-        await page.waitForTimeout(12);
-      }
-    },
-    async lever(id) {
-      await envoyer("touchEnd", [[id, poses.get(id)]]); // celui-là seulement
-      poses.delete(id);
-    },
-    async pincer([a, b], [c, d]) {
-      await this.poser(1, a);
-      await page.waitForTimeout(40);
-      await this.poser(2, b);
-      await this.glisser({ 1: c, 2: d });
-      await this.lever(1);
-      await this.lever(2);
-    },
-  };
-}
 
 /** Un trait de l'Apple Pencil : posé, glissé puis levé. */
 function stylet(page, points) {
@@ -59,26 +21,6 @@ function stylet(page, points) {
     for (const place of places) envoyer("pointermove", place);
     envoyer("pointerup", places[places.length - 1]);
   }, points);
-}
-
-/** Attend l'image nette (ou la page entière), puis donne le zoom et ce qui est affiché. */
-async function vue(page) {
-  await page.waitForFunction(() => document.body.dataset.net === "1");
-  return page.evaluate(() => {
-    const { zoom, affiches, e } = window.lecteurPartitions.etat;
-    const { morceau } = affiches[0];
-    const details = Array.from(document.querySelectorAll("#nettete canvas"));
-    return {
-      z: zoom.z,
-      x: zoom.x + 0, // « + 0 » : pas de -0
-      y: zoom.y + 0,
-      gauche: morceau.decoupe[0],
-      position: e.position,
-      page: [morceau.page_x, morceau.page_y, morceau.page_largeur, morceau.page_hauteur],
-      details: details.map((c) => [c.width, c.height]),
-      pageWeb: window.visualViewport.scale,
-    };
-  });
 }
 
 /** Le zoom à l'instant même, sans attendre l'image nette (des doigts sont encore posés). */
@@ -119,9 +61,6 @@ function flous(page) {
     };
   });
 }
-
-/** Point de l'écran -> (x, y) de la page vue à l'instant (page d'essai, sans rotation). */
-const surLaPage = (v, [x, y]) => [(x - v.page[0]) / v.page[2], (y - v.page[1]) / v.page[3]];
 
 test.describe("iPad", () => {
   test.use({ viewport, userAgent, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -344,7 +283,7 @@ test.describe("iPad", () => {
       await doigts.glisser({ 1: [404.5 - 4.5 * Math.cos(angle), 500 + 4.5 * Math.sin(angle)] }, 1);
       await page.waitForTimeout(60);
     }
-    expect(await pixelsDeCouleur(page, "#calque-encre", [198, 40, 40])).toBeGreaterThan(20);
+    expect(await pixelsDeCouleur(page, "#calque-encre", [0, 0, 0])).toBeGreaterThan(20);
     await doigts.lever(1);
     const nouvelles = (await surLeServeur(page)).slice(deja);
     expect(nouvelles).toHaveLength(1);
@@ -499,7 +438,7 @@ test.describe("iPad", () => {
     await capture(page, testInfo, "zoom-texte");
     await page.keyboard.press("Enter");
     const texte = (await surLeServeur(page)).find((a) => a.donnees.type === "texte" && a.donnees.donnees.texte === "dolce");
-    const [x, y] = surLaPage(v, [300, 480]);
+    const [x, y] = surLaPage(v, [300, 480 - (0.025 * v.page[2]) / 2]); // sa ligne est centrée sur le doigt
     expect(texte.donnees.donnees.x).toBeCloseTo(x, 4);
     expect(texte.donnees.donnees.y).toBeCloseTo(y, 4);
     expect(texte.donnees.donnees.taille).toBe(0.025);
@@ -682,7 +621,9 @@ test.describe("iPad", () => {
     // Un doigt posé juste avant la fin du délai qui suit le stylet, l'autre juste après : le second ne se
     // croit pas seul (il tournerait la page, ou il écrirait).
     for (const doigt of [false, true]) {
+      await page.click("#bouton-options");
       await page.locator("#case-doigt").setChecked(doigt);
+      await page.click("#bouton-options");
       await page.click('[data-outil="stylo"]');
       const deja = (await surLeServeur(page)).length;
       await stylet(page, [[300, 900], [350, 920], [400, 900]]);
