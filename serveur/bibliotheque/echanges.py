@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import corbeille, historique, identifiants, revisions, setlists, taches, transposition
+from . import corbeille, droits, historique, identifiants, revisions, setlists, taches, transposition
 from .models import (
     MODELES_PAR_TYPE,
     MODELES_SYNCHRONISABLES,
@@ -688,7 +688,7 @@ SPECS = {
             "lieu": Texte(200),
             "notes": Texte(10_000),
             "elements": Elements(),
-            "proprietaire": Compte(nullable=True),
+            "proprietaire": Compte(nullable=True),  # à la création seulement (_creer, _modifier)
         },
         obligatoires=("titre",),
     ),
@@ -1038,6 +1038,8 @@ def _creer(changement, spec, ctx, date):
         setattr(ligne, nom, _valeur_modele(nom, valeur, resolus, spec.champs[nom]))
     if changement.type == "choix_partie":
         _verifier_choix(ligne, resolus)
+    if changement.type == "setlist" and ligne.proprietaire is None:
+        ligne.proprietaire = ctx.utilisateur  # sans propriétaire, seul l'administrateur pourrait la changer
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
     rendue = restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk
@@ -1100,6 +1102,9 @@ def _plus_recent(date, ligne):
 
 def _modifier(ligne, changement, spec, ctx, date):
     serveur = donnees(ligne)
+    if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
+        changement.donnees.pop("proprietaire", None)
+        changement.base.pop("proprietaire", None)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
     # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
     auteur_serveur = setlists.auteur_version(ligne) if changement.type == "setlist" else None
@@ -1116,6 +1121,9 @@ def _modifier(ligne, changement, spec, ctx, date):
     meme_etat = changement.supprime == ligne.supprime and (not changement.supprime or etat == "directe")
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
         return Issue(STATUT_APPLIQUE, ligne)
+
+    if changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne):
+        return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
 
     # Étape 5 : personne n'a modifié l'objet depuis la version de base de la tablette.
     conflit = ligne.revision > changement.base_revision
@@ -1270,6 +1278,34 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
         appareil=ctx.appareil,
         details={"id_changement": changement.id_changement},
     )
+
+
+def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
+    """
+    Un simple utilisateur a changé ou supprimé, sur sa tablette, la setlist de quelqu'un d'autre (§4.7) : elle
+    reste comme elle est (« conflit », jamais « refuse » : la tablette reprend la version du NAS), et ce qu'il
+    a écrit n'est pas perdu : sa version devient une setlist à lui, « <titre> (version de <source>) ».
+    """
+    if changement.supprime and ligne.supprime:
+        return Issue(STATUT_APPLIQUE, ligne)  # déjà à la corbeille : ce qu'il demandait
+    avant = {"donnees": serveur, "supprime": ligne.supprime}
+    perdues = [] if changement.supprime else [unite for unite in unites if unite.recu != unite.serveur]
+    copie = None
+    if perdues:
+        version = _instantane_setlist(ligne) | {"proprietaire": ctx.utilisateur}
+        copie = _copier_setlist_perdante(ligne, version, unites, resolus, spec, perdues, changement, ctx, None)
+        message = (
+            "Cette setlist est celle d'une autre personne : elle n'a pas changé. Votre version est gardée dans la "
+            f"setlist « {copie.titre} », qui est à vous."
+        )
+    elif changement.supprime:
+        message = "Cette setlist est celle d'une autre personne : elle n'a pas été supprimée."
+    else:
+        message = "Cette setlist est celle d'une autre personne, qui l'a mise à la corbeille."
+    ligne.dernier_changement = changement.id_changement
+    ligne.save(contenu=False)
+    _tracer_conflit(ligne, changement, ctx, date, avant, perdues, [], changement.supprime, False, copie)
+    return Issue(STATUT_CONFLIT, ligne, message=message, ecrit=True)
 
 
 def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie):
