@@ -33,6 +33,21 @@
 </div>
 {% endfor %}
 
+{% include "web/bibliotheque/_decoupe.html" %}
+{% if doubles %}
+<div class="alerte info section" id="couper-pages-doubles">
+  {% icone "couper" %}
+  <div>
+    <p class="sans-marge"><strong>{% if doubles|length == 1 %}Une partie a{% else %}{{ doubles|length }} parties ont{% endif %} deux pages côte à côte sur chaque feuille.</strong>
+      Coupées en deux, elles se lisent page par page, en plus grand.</p>
+    <form method="post" class="marge-haut-petite" data-confirmer="Chaque feuille double devient deux pages, dans {% if doubles|length == 1 %}une partie{% else %}{{ doubles|length }} parties{% endif %} ; vos annotations suivent et les feuilles entières restent dans «&nbsp;Versions précédentes&nbsp;»." data-confirmer-titre="Couper les pages doubles ?" data-confirmer-bouton="Couper en deux">{% csrf_token %}
+      <input type="hidden" name="action" value="couper_pages_doubles">
+      <button type="submit" class="bouton">Couper les pages doubles en deux</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
 <section class="section" aria-labelledby="titre-parties">
   <div class="carte-entete"><h2 id="titre-parties">Parties ({{ parties|length }})</h2>
     <a class="bouton secondaire petit" href="{% url 'importation:deposer' %}">{% icone "import" 18 %}Ajouter des parties</a></div>
@@ -66,6 +81,12 @@
             <div class="grille-champs">{% include "web/_formulaire.html" with formulaire=partie.formulaire %}</div>
             <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer la partie</button></div>
           </form>
+          {% if partie.a_couper %}
+          <form method="post" class="marge-haut-petite" data-confirmer="Chaque feuille double de « {{ partie.libelle_affiche }} » devient deux pages ; vos annotations suivent et les feuilles entières restent dans «&nbsp;Versions précédentes&nbsp;»." data-confirmer-titre="Couper les pages doubles ?" data-confirmer-bouton="Couper en deux">{% csrf_token %}
+            <input type="hidden" name="action" value="couper_pages_doubles"><input type="hidden" name="partie" value="{{ partie.uuid }}">
+            <button type="submit" class="bouton discret petit">{% icone "couper" 18 %}Couper ses pages doubles en deux</button>
+          </form>
+          {% endif %}
           <form method="post" class="marge-haut-petite" data-confirmer="La partie « {{ partie.libelle_affiche }} » ira à la corbeille, avec ses annotations. Vous pourrez la restaurer." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
             <input type="hidden" name="action" value="corbeille_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}">
             <button type="submit" class="bouton discret petit texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
@@ -86,6 +107,12 @@
             <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">Version du {{ ancienne.fichier.cree_le|date:"j F Y" }}</a><span class="meta">{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }} · ses annotations restent attachées à cette version</span></div></li>
             {% endfor %}
           </ul>
+          {% if partie.feuille_entiere %}
+          <form method="post" class="marge-haut-petite" data-confirmer="La partie montrera de nouveau ses feuilles entières. Les pages coupées iront à la corbeille, avec les annotations écrites dessus depuis la découpe." data-confirmer-titre="Revenir aux feuilles entières ?" data-confirmer-bouton="Revenir aux feuilles entières">{% csrf_token %}
+            <input type="hidden" name="action" value="feuille_entiere"><input type="hidden" name="partie" value="{{ partie.uuid }}">
+            <button type="submit" class="bouton discret petit">Revenir aux feuilles entières (avant la découpe)</button>
+          </form>
+          {% endif %}
         </details>
         {% endif %}
       </div>
