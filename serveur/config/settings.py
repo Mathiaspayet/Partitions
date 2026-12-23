@@ -92,6 +92,8 @@ PARTITIONS_WORKER_URL = _texte("PARTITIONS_WORKER_URL", "http://worker:8001")
 PARTITIONS_TAILLE_MAX_FICHIER = _entier("PARTITIONS_TAILLE_MAX_FICHIER", 524288000)
 # Version installée (numéro du commit, donné par GitHub au moment de construire l'image).
 BUILD_VERSION = _texte("BUILD_VERSION", "dev")
+# Date et heure de ce commit (ISO 8601), affichées en bas des pages ; vide en développement.
+BUILD_DATE = _texte("BUILD_DATE")
 
 # Ressources partagées (§15) et aide intégrée : à côté de serveur/ dans le dépôt,
 # dans /app/ dans l'image Docker.

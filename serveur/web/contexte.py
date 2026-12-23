@@ -4,9 +4,11 @@ Informations disponibles dans toutes les pages (processeur de contexte « web.co
 - rubrique : l'entrée du menu à mettre en valeur (bibliotheque, import, formations, setlists,
   tablettes, reglages, aide) ;
 - sujet_aide : le sujet d'aide du bouton « ? » (une vue peut le fixer elle-même dans son contexte) ;
-- version : la version installée ; profil : le Profil de la personne connectée ;
+- version, version_date : la version installée, sa date et son heure ; profil : le Profil de la personne connectée ;
 - nb_a_verifier : imports qui attendent une vérification (pastille du menu Import).
 """
+from datetime import datetime
+
 from django.conf import settings
 
 # (espace de noms, nom de vue ou None pour « tous ») -> rubrique du menu
@@ -54,12 +56,21 @@ def _chercher(table, espace, nom):
     return table.get((espace, nom), table.get((espace, None)))
 
 
+def date_version():
+    """La date et l'heure de la version installée, ou None (développement, valeur illisible)."""
+    try:
+        return datetime.fromisoformat(settings.BUILD_DATE)
+    except ValueError:
+        return None
+
+
 def partitions(request):
     correspondance = getattr(request, "resolver_match", None)
     espace = correspondance.namespace if correspondance else ""
     nom = correspondance.url_name if correspondance else ""
     contexte = {
         "version": settings.BUILD_VERSION[:7] if len(settings.BUILD_VERSION) == 40 else settings.BUILD_VERSION,
+        "version_date": date_version(),
         "rubrique": _chercher(RUBRIQUES, espace, nom) or "",
         "sujet_aide": _chercher(SUJETS_AIDE, espace, nom) or "",
     }

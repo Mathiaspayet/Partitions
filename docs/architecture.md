@@ -2722,7 +2722,9 @@ et aucune sauvegarde vide n'est créée).
   (§12.12). Elle ajoute `x86_64` aux architectures de la variante release, et rien d'autre : le code, les
   ressources, le manifeste et `mapping.txt` sont ceux de l'APK publié, qui reste ARM seulement. Cet APK
   est signé par une clé créée dans le job et jetée avec lui, jamais par la clé de publication.
-- `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
+- `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` =
+  `JJ/MM/AAAA à HH:MM · <sha7>`, date et heure de Paris du commit. Le bas des pages du site affiche la même
+  chose (`BUILD_DATE` et `BUILD_VERSION` de l'image) : même date, même version. La CI
   produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
   dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.
 - Versions figées dans `android/gradle/libs.versions.toml` (validées par un projet d'essai complet :

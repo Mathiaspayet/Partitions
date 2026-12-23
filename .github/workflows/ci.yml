@@ -201,9 +201,12 @@ jobs:
             echo "::error::fallbackToDestructiveMigration est interdit (architecture §12.4)."
             exit 1
           fi
-      - name: Nom de version (AAAA.MM.JJ-sha7)
+      # Date et heure de Paris du commit, comme le bas des pages du site : même date = même version.
+      - name: Nom de version (JJ/MM/AAAA à HH:MM · sha7)
         if: steps.presence.outputs.present == 'oui'
-        run: echo "PARTITIONS_VERSION_NOM=$(date -u +%Y.%m.%d)-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+        run: |
+          quand="$(TZ=Europe/Paris git show -s --format=%cd --date=format-local:'%d/%m/%Y à %H:%M' HEAD)"
+          echo "PARTITIONS_VERSION_NOM=$quand · ${GITHUB_SHA::7}" >> "$GITHUB_ENV"
       - name: Clé de signature (secrets GitHub)
         if: steps.presence.outputs.present == 'oui'
         env:
@@ -526,6 +529,7 @@ jobs:
         run: |
           docker build \
             --build-arg BUILD_VERSION=${{ github.sha }} \
+            --build-arg BUILD_DATE="$(git show -s --format=%cI HEAD)" \
             --label org.opencontainers.image.source=https://github.com/${{ github.repository }} \
             --label "org.opencontainers.image.description=Partitions : bibliothèque de partitions sur le NAS" \
             -t partitions:essai .
