@@ -205,12 +205,15 @@ internal fun BarreAnnotationsInterne(
             )
         }
     }
-    val terminer: @Composable () -> Unit = {
-        // Le doigt écrit : il ne tourne plus les pages, ces deux boutons le font (toujours visibles).
-        if (pages != null && !reglages.styletSeulement && (pages.precedente || pages.suivante)) {
+    // Le doigt écrit : il ne tourne plus les pages, ces deux boutons le font (toujours visibles).
+    val avecPages = pages != null && !reglages.styletSeulement && (pages.precedente || pages.suivante)
+    val boutonsPage: @Composable () -> Unit = {
+        if (pages != null && avecPages) {
             BoutonPage("‹", R.string.annotations_page_precedente, pages.precedente, Modifier.testTag("page-precedente")) { pages.tourner(ActionLecture.PRECEDENTE) }
             BoutonPage("›", R.string.annotations_page_suivante, pages.suivante, Modifier.testTag("page-suivante")) { pages.tourner(ActionLecture.SUIVANTE) }
         }
+    }
+    val terminer: @Composable () -> Unit = {
         BoutonOutil(
             stringResource(R.string.annotations_terminer),
             choisi = false,
@@ -253,6 +256,7 @@ internal fun BarreAnnotationsInterne(
                             }
                             commandes()
                         }
+                        boutonsPage()
                         terminer()
                     }
                 }
@@ -261,12 +265,24 @@ internal fun BarreAnnotationsInterne(
             if (part == PartBarre.COMMANDES) return@Column
             val d = demande
             val s = selection
-            when {
-                lu.uuid == null -> Aide(stringResource(R.string.annotations_pas_appairee))
-                d is Demande.Texte -> FormulaireTexte(d, service)
-                d is Demande.Lien -> FormulaireLien(d, service)
-                choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
-                else -> PanneauOutil(choix, service, reglages.styletSeulement, courte = ecranBas || part == PartBarre.OUTILS)
+            val reglagesOutil: @Composable () -> Unit = {
+                when {
+                    lu.uuid == null -> Aide(stringResource(R.string.annotations_pas_appairee))
+                    d is Demande.Texte -> FormulaireTexte(d, service)
+                    d is Demande.Lien -> FormulaireLien(d, service)
+                    choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
+                    else -> PanneauOutil(choix, service, reglages.styletSeulement, courte = ecranBas || part == PartBarre.OUTILS)
+                }
+            }
+            if (compacte || !avecPages || d != null) {
+                reglagesOutil()
+            } else {
+                // Tablette et liseuse : « ‹ » « › » sous « Terminer », à droite des couleurs. À côté de
+                // « Terminer », ils feraient passer des boutons à la ligne et la barre cacherait une portée de plus.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { reglagesOutil() }
+                    boutonsPage()
+                }
             }
         }
     }
