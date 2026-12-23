@@ -1548,7 +1548,14 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
    retiré, sauf changement en attente d'envoi, qui part ensuite comme modification).
 3. Seulement quand `encore = false` : elle supprime les objets locaux absents de `vus`, **sauf** ceux qui
    ont un changement en attente d'envoi, puis met `reinit_en_cours = false`.
+   Un objet absent qui attend d'être envoyé perd sa base (il partira comme création) seulement si la
+   tablette sait créer son type (annotation, favori, choix, lecture, morceau archivé, setlist) ; une fiche
+   (partie, œuvre…) garde la sienne et part comme modification, que le NAS accepte ou refuse.
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
+   **Droits changés** : une réponse `reinitialiser` marquée `"motif": "droits"` (ce que la personne peut voir
+   a changé) suit le même chemin, sans le garde-fou du point 5 : le retrait est voulu par
+   l'administrateur. Les PDF, eux, gardent leur délai de 7 jours (§12.4), et ce qui attend d'être envoyé
+   n'est jamais retiré. Un NAS qui n'envoie pas `motif` : garde-fou, comme avant.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
    été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`, le seul texte du garde-fou : `MessagesEtat` le reprend
@@ -1971,8 +1978,9 @@ des PDF dépend du périmètre.
 - `tout` : toutes les parties non supprimées.
 - `mes_ensembles` : toutes les parties des œuvres retenues.
 - `mes_parties` : dans les œuvres retenues, les parties résolues (§7.2) dans chaque contexte utile
-  (chaque ensemble concerné, chaque setlist retenue, contexte null) ; toutes les autres parties des
-  mêmes instruments que ses pupitres (tous pupitres, toutes transpositions) ; les grilles, lead sheets et
+  (chaque ensemble concerné, chaque setlist retenue, contexte null) ; toutes les autres parties
+  de la même **famille** que les instruments de ses pupitres (§7.4 : tous les saxophones ; tous pupitres,
+  toutes transpositions), pour que les boutons de l'écran d'une formation s'ouvrent sans réseau ; les grilles, lead sheets et
   paroles ; les parties de ses `ChoixPartie` ; les anciennes versions où il a des annotations ; si
   `inclure_autre_compte` (défaut vrai), la même chose pour l'autre compte. Si rien ne résulte pour une
   œuvre : toutes ses parties.
@@ -2983,7 +2991,7 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 - `synchro` : `MoteurSynchro`, `Depot` et `DepotMemoire` ; `MoteurSynchro` est le portage de
   `TabletteSimulee` (banc Python). Les modifications de `Partie.pages` ne portent que sur `rotation`,
   `rognage` et `coupure` (les valeurs `*_auto` sont calculées par le NAS).
-- `perimetre` : `Correspondance`, `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
+- `perimetre` : `Correspondance`, `Familles` (§7.4), `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
   pour les protections du retrait, une setlist ou un favori de **n'importe quel** compte présent sur la
   tablette protège le fichier) et `LignesPerimetre` (lignes de la synchro → données du périmètre). Avec
   `inclure_autre_compte`, tout le calcul « mes parties » (œuvres retenues comprises) est refait pour
@@ -3130,7 +3138,8 @@ l'arrête pas). Le repère s'efface quand les fiches sont là ; s'il reste des p
 synchro a échoué, un message passager le dit. Sur liseuse, le repère est un texte fixe, sans animation.
 
 **Messages passagers** (`MessagesPassagers`, posé par `RacinePartitions`) : ils affichent en bas de l'écran,
-quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène.
+quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène. Un `Signalement` peut
+porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un toucher à côté du bouton le retire.
 
 ### 12.4 Stockage local et fichiers
 
@@ -3963,24 +3972,26 @@ module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce q
 modules.
 
 **Données** (`donnees/`) :
-- `BaseLecteur` (Room 3, version 1, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
+- `BaseLecteur` (Room 3, version 2, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
   table par type synchronisable (`utilisateur`, `instrument`, `ensemble`, `pupitre`, `oeuvre`,
-  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`), chacune avec
+  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`, `morceau_archive`), chacune avec
   les colonnes de synchro de §12.3 (`ColonnesSynchro`) et quelques colonnes recopiées des données pour
   les requêtes ; plus `objet_local` (index uuid → type), `etat_synchro`, `vu`, `rejet`, `envoi_import`,
-  `fichier_local`, `ouverture_partie`, `journal`.
+  `fichier_local`, `ouverture_partie`, `journal`. **Migration 1 → 2** : crée `morceau_archive` et demande un
+  tirage complet (les archivages que la version 1 ignorait en passant sont ainsi reçus) ; rien n'est retiré,
+  ni les annotations en attente ni les PDF.
 - `DepotRoom` : implémentation complète de `Depot` (noyau) ; `transaction {}` est une vraie transaction
   Room (une page tirée et le curseur sont écrits ensemble). Les scénarios du noyau
   (`ScenariosTablettesTest`) sont rejoués dessus.
 - **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
   `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
   `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
-  `modifierOrdreLecture`, `modifierRognageIndependant`), qui applique les règles du `MoteurSynchro` du
-  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix et
-  lectures). Jamais un DAO directement.
+  `modifierOrdreLecture`, `modifierRognageIndependant`, `definirArchive`), qui applique les règles du `MoteurSynchro` du
+  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix,
+  lectures et morceaux archivés). Jamais un DAO directement.
 - **Lire** pour l'interface : `conteneur.bibliotheque` (`LectureBibliotheque`, des `Flow` : profils,
-  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, partie prête à lire,
-  setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
+  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, liste d'une formation
+  (`repertoire(ensemble, choix)` : en cours, archivés, boutons des parties), partie prête à lire, setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
 - Fichiers : `Dossiers` (`filesDir/fichiers/<sha256>.pdf`, `envois/`, `miniatures/`, `maj/`).
 
 **Réglages** (`reglages/`) : `ReglagesAppareil` (classe typée de tous les réglages de l'appareil, dans
@@ -3998,9 +4009,21 @@ est illisible, rien n'est effacé, la tablette demande un ré-appairage.
 `LocalNuancier` (couleurs de succès, d'attention, de ligne, épaisseur de bordure). Composants :
 `BarreHaut`, `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `BandeauInfo`
 (quatre tons ; en e-ink, fond blanc, gris ou noir), `ListeAdaptee` (défilement en classique, pages avec
-« Précédente / Suivante » en e-ink), `EcranVide` (titre, explication, action), `Chargement` (texte seul
+« Précédente / Suivante » en e-ink), `ListeInegale` (pareil, lignes de hauteurs différentes : une page ne coupe
+jamais une ligne et ne finit jamais sur un titre), `EcranVide` (titre, explication, action), `Chargement` (texte seul
 en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
 e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+
+**Écran d'une formation** (`EcranFormation`, et la rubrique d'une formation de l'accueil) : les morceaux en
+cours, puis un trait épais et « Archivés (n) ». Un morceau archivé est écrit en gris lisible, jamais à demi
+transparent : l'opacité réduite veut dire « pas sur la tablette ». Sous chaque titre, les boutons des parties
+(§7.4) : la mienne pleine et en premier, les autres ouvrables, « pas ici » si le PDF manque, puis « Toutes n › »
+vers la fiche. Sur téléphone ils passent à la ligne sans jamais couper un mot, même en police agrandie ; sur
+liseuse, une seule rangée, le reste sous « +n › ». Toucher le titre ouvre ma partie. Le sélecteur
+(« Mes instruments », chaque famille, « Tous ») est retenu par formation, sur l'appareil.
+**Archiver** et **Remettre en cours** (`changerArchive`), depuis la liste ou la fiche : écrits dans la base tout
+de suite, réseau ou non, annulables d'un toucher, absents en scène. La fiche dit, formation par formation, si le
+morceau est en cours ou archivé, et range ses parties en deux groupes : ma famille, puis les autres.
 
 **Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
 monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et le test
@@ -4024,7 +4047,7 @@ LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEP
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
 de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
-agrandie (1,3) ; dix captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+agrandie (1,3) ; une quinzaine de captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
@@ -4100,7 +4123,8 @@ suppression qu'on ne peut pas envoyer resterait coincée dans la file).
 **Réglages** (`ui/reglages/EcranReglages`) : un seul écran à rubriques (liste à gauche et rubrique à
 droite à partir de 900 dp de large ; sinon la liste, puis la rubrique en plein écran, « retour » revenant
 à la liste) : Affichage (profil d'écran, thème par défaut, mode de page et avance, nettoyage e-ink),
-Tourne-page, Annotations (stylet seulement, annotations de l'autre compte), Mode scène (ouvre
+Tourne-page, Annotations (stylet seulement, annotations de l'autre compte : au pluriel s'il y en a plusieurs,
+ligne absente si personne ne partage avec ce compte ; `nombreAutresComptes`), Mode scène (ouvre
 `RouteReglagesScene`, module scène), Synchronisation (dernière synchro, état, re-appairage, périmètre,
 exemption de batterie), Tablette, À propos (version, aide, mise à jour). Chaque étape du premier
 lancement (sauf l'appairage) s'y retrouve. `RouteReglagesAffichage` affiche la rubrique Affichage seule.

@@ -488,7 +488,8 @@ la synchronisation » montre la dernière synchronisation réussie et ce qui att
 Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les partitions gardées**) :
 
 - **Mes parties** (conseillé) : pour les morceaux de vos formations, de vos setlists et de vos
-  favoris, vos parties, celles de votre instrument, les grilles et les paroles ;
+  favoris, vos parties, celles de votre famille d'instruments (tous les saxophones, par exemple), les grilles et
+  les paroles ;
 - **Toutes les parties de mes formations** : tous les instruments des mêmes morceaux ;
 - **Toute la bibliothèque** : il faut de la place ;
 - **Aucune partition** : pour un téléphone qui sert seulement à scanner.
@@ -526,6 +527,12 @@ est disponible hors ligne. » C'est normal.
   majuscules ne comptent pas.
 - L'**Accueil** montre la setlist du jour (**Jouer la setlist**, **Voir la setlist**), les setlists à
   venir et les partitions ouvertes récemment.
+- Une ligne de **Mes formations** montre d'abord les morceaux en cours. Sous chaque titre, un bouton par partie de
+  votre famille d'instruments : le vôtre est plein, un toucher l'ouvre ; « Toutes 13 › » mène à la fiche. En haut,
+  **Mes instruments** permet de montrer une autre famille, ou **Tous les instruments**.
+- **Archiver** range un morceau en bas de la liste, sous un trait, en gris. C'est **pour vous seulement**, cela marche
+  sans réseau, et rien n'est retiré de la tablette. Une erreur ? **Annuler** dans le message, ou **Remettre en
+  cours** quand vous voulez. La fiche du morceau a les mêmes boutons, formation par formation.
 - Touchez une œuvre pour ouvrir sa fiche : **Lire ma partie**, la liste des autres parties,
   **Ajouter à mes favoris**. Un favori n'est jamais retiré de la tablette pour faire de la place.
 

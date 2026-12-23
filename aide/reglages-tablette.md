@@ -44,8 +44,9 @@ Dans **Synchronisation**, puis **Choisir les partitions gardées** : ce que la t
 jouer sans réseau.
 
 - **Mes parties** (conseillé) : pour les morceaux de vos formations, de vos setlists et de vos
-  favoris, vos parties, celles de votre instrument, les grilles et les paroles. Cochez aussi
-  **Garder aussi les parties de l'autre compte**, pour dépanner si l'autre tablette tombe en panne.
+  favoris, vos parties, celles de votre famille d'instruments (tous les saxophones, par exemple), les
+  grilles et les paroles. Si quelqu'un partage avec vous, cochez aussi **Garder aussi les parties de l'autre
+  compte**, pour dépanner si l'autre tablette tombe en panne.
 - **Toutes les parties de mes formations** : tous les instruments des mêmes morceaux.
 - **Toute la bibliothèque** : il faut de la place.
 - **Aucune partition** : pour un téléphone qui sert seulement à scanner.

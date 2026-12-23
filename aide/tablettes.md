@@ -63,6 +63,18 @@ relâchez. Cela marche aussi dans une formation, une setlist ou la fiche d'un mo
 Un morceau n'est jamais retiré de la tablette juste après une synchronisation (il faut 7 jours), et
 jamais s'il est dans une setlist à venir.
 
+## Les morceaux d'une formation
+
+Dans la bibliothèque de l'appli, touchez une formation. Sous chaque morceau, un bouton par partie de votre
+famille d'instruments : la vôtre est pleine, un toucher l'ouvre. Un bouton pâle « pas ici » : cette partie n'est
+pas copiée sur la tablette.
+
+- **Mes instruments**, en haut : pour montrer une autre famille, ou **Tous les instruments**. Le choix est
+  retenu pour cette formation, sur cet appareil.
+- **Archiver** : le morceau descend sous le trait, avec les anciens. C'est pour vous seulement, cela marche
+  sans réseau, et rien n'est retiré de la tablette. Touchez **Annuler** si c'était une erreur, ou
+  **Remettre en cours** plus tard.
+
 ## Suivre ses tablettes
 
 La page **Tablettes** montre, pour chacune : la dernière synchronisation réussie, les annotations
