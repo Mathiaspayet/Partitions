@@ -151,7 +151,7 @@ for (const [ecran, options] of Object.entries({ "iPad debout": ECRANS["iPad debo
       await connecter(page);
       await ouvrirFormation(page, "Orchestre d'essai");
       const ligne = morceau(page, "Étude n° 12");
-      const place = () => page.evaluate(() => document.querySelector("#gestion").getBoundingClientRect().top > window.innerHeight);
+      const finCachee = () => page.evaluate(() => document.querySelector("#gestion").getBoundingClientRect().top > window.innerHeight);
       await ligne.evaluate((element) => element.scrollIntoView({ block: "center" }));
       const avant = await defilement(page);
       expect(avant).toBeGreaterThan(500);
@@ -168,7 +168,7 @@ for (const [ecran, options] of Object.entries({ "iPad debout": ECRANS["iPad debo
         await page.waitForTimeout(300);
         // « Archiver » ajoute le titre « Archivés », loin en dessous : rien au-dessus ne doit changer de place.
         expect(await defilement(page), geste).toBe(avant);
-        expect(await place(), `${geste} : la fin de la page ne doit pas être à l'écran`).toBe(true);
+        expect(await finCachee(), `${geste} : la fin de la page ne doit pas être à l'écran`).toBe(true);
         if (geste === "archiver") await capture(page, `${ecran}-longue-archive`);
       }
     });
@@ -180,7 +180,7 @@ test("deux morceaux archivés coup sur coup : l'écran dit la même chose que le
   await ouvrirFormation(page, "Orchestre d'essai");
   const archiver = (titre) => morceau(page, titre).getByRole("button", { name: /^Archiver/ });
   // Chaque réponse tarde ; la première arrive avant l'autre, puis (deux morceaux suivants) après elle.
-  for (const [titres_, attentes] of [[["Étude n° 02", "Étude n° 03"], [600, 1200]], [["Étude n° 04", "Étude n° 05"], [1500, 100]]]) {
+  for (const [paire, attentes] of [[["Étude n° 02", "Étude n° 03"], [600, 1200]], [["Étude n° 04", "Étude n° 05"], [1500, 100]]]) {
     let rang = 0;
     await page.route("**/formations/*/", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
@@ -189,13 +189,13 @@ test("deux morceaux archivés coup sur coup : l'écran dit la même chose que le
       await new Promise((suite) => setTimeout(suite, attente));
       return route.fulfill({ response: reponse });
     });
-    await archiver(titres_[0]).click();
+    await archiver(paire[0]).click();
     await page.waitForTimeout(150);
-    await archiver(titres_[1]).click();
+    await archiver(paire[1]).click();
     await page.waitForTimeout(3000); // les deux réponses sont arrivées
     await page.unroute("**/formations/*/");
-    for (const titre of titres_) await expect(page.locator(ARCHIVES)).toContainText(titre);
-    await expect(page.locator(".bandeau")).toContainText(`« ${titres_[1]} » est archivé pour vous.`);
+    for (const titre of paire) await expect(page.locator(ARCHIVES)).toContainText(titre);
+    await expect(page.locator(".bandeau")).toContainText(`« ${paire[1]} » est archivé pour vous.`);
   }
   const affiches = await titres(page, ARCHIVES);
   await page.reload();
