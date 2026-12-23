@@ -187,7 +187,11 @@ fun EcranLecture(
     // qu'on annote ; sinon on entre dans les outils par le bouton « Annoter » de la barre du lecteur.
     val serviceAnnotations = remember(conteneur) { ServiceAnnotations.de(conteneur) }
     val choixAnnotations by serviceAnnotations.choix.collectAsState()
-    val annote = choixAnnotations.outil != Outil.AUCUN && !enScene
+    // Une page spéciale de setlist (pause, tacet, partition manquante) n'a rien à annoter, donc ni calque ni
+    // barre d'outils : les outils se ferment, sinon les gestes resteraient coupés sans rien pour les rendre.
+    val pageSpeciale = affichage?.speciale != null
+    val annote = choixAnnotations.outil != Outil.AUCUN && !enScene && !pageSpeciale
+    LaunchedEffect(serviceAnnotations, pageSpeciale) { if (pageSpeciale) serviceAnnotations.terminer() }
 
     // Les parties ouvertes ici ne quittent jamais la tablette tant que l'écran est affiché (§12.4).
     val synchro = conteneur.declencheursSynchro
@@ -330,6 +334,8 @@ fun EcranLecture(
     val pret = etat is EtatSession.Pret && affichage != null
     val titreEcran = stringResource(R.string.lecture_titre)
     val telephoneDroit = ecranEtroit && !ecranBas
+    val setlist = contenu as? ContenuLecture.Setlist
+    val proposer = setlist != null && setlist.concertDuJour && !enScene && propositionScene && panneau == null
     Box(
         Modifier
             .fillMaxSize()
@@ -358,6 +364,9 @@ fun EcranLecture(
                         gestesActifs = panneau == null && edition == null && (!annote || reglages.styletSeulement),
                         surBarre = { if (!annote) barreVisible = !barreVisible },
                         annote = annote,
+                        // Sur un téléphone, la proposition de scène prend la place du bandeau « Ensuite », le temps
+                        // d'y répondre : l'un sur l'autre, ils cacheraient la dernière portée.
+                        bandeauVisible = !(proposer && telephoneDroit && barreVisible && !annote),
                     )
                 }
             }
@@ -367,8 +376,6 @@ fun EcranLecture(
         // d'aujourd'hui, la proposition d'entrer en scène (sur un téléphone tenu droit : dans le blanc du
         // bas, pour ne pas cacher le début du morceau). Elles s'effacent ensemble à la page tournée.
         val a = affichage
-        val setlist = contenu as? ContenuLecture.Setlist
-        val proposer = setlist != null && setlist.concertDuJour && !enScene && propositionScene && panneau == null
         val proposition: @Composable (Modifier) -> Unit = { m ->
             PropositionScene(
                 surEntrer = {
@@ -377,6 +384,7 @@ fun EcranLecture(
                 },
                 surRefuser = { propositionScene = false },
                 modifier = m,
+                reduit = a?.bandeauReduit == true,
             )
         }
         if (pret && a != null && edition == null && barreVisible && !annote) {

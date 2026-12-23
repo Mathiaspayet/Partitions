@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -26,6 +27,7 @@ import fr.partitions.lecteur.annotations.SaisieFactice
 import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.ui.navigation.Navigateur
@@ -33,6 +35,8 @@ import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.theme.ThemePartitions
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,14 +89,26 @@ class LecteurTelephoneTest {
 
     private fun cadre(repere: String): Rect = compose.onNodeWithTag(repere).fetchSemanticsNode().boundsInRoot
 
-    private fun ouvrir() {
+    private fun ouvrir(route: RouteLecture = RouteLecture(partie = RADETZKY_CLARINETTE), place: String = "p. 2/3") {
         compose.setContent {
             CompositionLocalProvider(LocalConteneur provides essai.conteneur, LocalFabriqueSaisie provides { SaisieFactice().also { saisie = it } }) {
-                ThemePartitions(ProfilEcran.CLASSIQUE) { EcranLecture(RouteLecture(partie = RADETZKY_CLARINETTE), navigateur) }
+                ThemePartitions(ProfilEcran.CLASSIQUE) { EcranLecture(route, navigateur) }
             }
         }
         attendre(hasTestTag("pages"))
-        repere("p. 2/3")
+        repere(place)
+    }
+
+    /** Une clarinette qui finit sur une page pleine : la page 2 du PDF d'essai, lue en dernier. */
+    private fun finirSurUnePagePleine() {
+        val ligne = essai.conteneur.depot.ligne(RADETZKY_CLARINETTE)!!
+        val ordre = JsonArray(listOf(0, 2, 1).map { JsonPrimitive(it) })
+        essai.conteneur.depot.ecrire(ligne.copy(donnees = JsonObject(ligne.donnees + ("ordre_lecture" to ordre))))
+    }
+
+    private fun toucherEcran(fractionX: Float) {
+        compose.onNodeWithTag("ecran:Lecture").performTouchInput { click(Offset(width * fractionX, height * 0.5f)) }
+        compose.waitForIdle()
     }
 
     private fun annoter() {
@@ -148,6 +164,65 @@ class LecteurTelephoneTest {
         repere("p. 2/3")
     }
 
+    /** Rien à annoter sur une pause : les outils se ferment, et l'écran répond comme à la lecture. */
+    @Test
+    fun `en annotant une setlist, la pause ne bloque pas l'ecran`() {
+        ouvrir(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e2"), "2/5 · p. 1/3")
+        annoter()
+        repeat(3) {
+            attendre(hasTestTag("page-suivante"))
+            compose.onNodeWithTag("page-suivante").performClick()
+            compose.waitForIdle()
+        }
+        attendre(hasTestTag("page-speciale"))
+        compose.waitForIdle()
+        compose.onNodeWithTag("barre-annotations").assertDoesNotExist()
+        assertEquals("plus d'outil choisi sans barre pour le quitter", Outil.AUCUN, service.choix.value.outil)
+        // Un toucher au milieu montre la barre du lecteur, un toucher à droite tourne la page.
+        toucherEcran(0.5f)
+        attendre(hasTestTag("barre-lecture"))
+        toucherEcran(0.95f)
+        attendre(hasTestTag("calque-annotations"))
+        compose.onNodeWithTag("page-speciale").assertDoesNotExist()
+        compose.onNodeWithTag("barre-annotations").assertDoesNotExist()
+    }
+
+    /** Ce que la barre, le bandeau « Ensuite » et la proposition de scène laissent voir d'une page pleine. */
+    private fun controlerSetlist(bandeauVoulu: String, margeDuHaut: Float = 0f) {
+        finirSurUnePagePleine()
+        ouvrir(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e1", position = 2), "1/5 · p. 2/3")
+        val barre = cadre("barre-lecture")
+        assertTrue("tous les boutons sur une ligne : $barre", barre.height <= 110 * 1.5f)
+        val proposition = cadre("proposition-scene")
+        compose.onNodeWithText("Pas maintenant").performClick()
+        attendre(hasTestTag("bandeau-ensuite"))
+        val bandeau = cadre("bandeau-ensuite")
+        compose.onNodeWithText(bandeauVoulu, substring = true).assertIsDisplayed()
+        annoter()
+        val page = cadre("calque-entree")
+        assertTrue("page $page sous la barre $barre", page.top >= barre.bottom - margeDuHaut)
+        // Les 12 derniers dp d'une page A4 à cette taille sont sa marge du bas (1 cm sur le papier) : rien d'écrit.
+        val marge = 12 * 1.5f
+        assertTrue("page $page au-dessus du bandeau $bandeau", page.bottom <= bandeau.top + marge)
+        assertTrue("page $page au-dessus de la proposition $proposition", page.bottom <= proposition.top + marge)
+    }
+
+    @Test
+    fun `setlist - la barre tient sur une ligne, rien ne cache le bas de la page`() = controlerSetlist("Ensuite : 2/5 Le Beau")
+
+    /** Le même téléphone, moins les barres d'Android (en répétition). */
+    @Test
+    @Config(qualifiers = "w360dp-h704dp-port-hdpi")
+    fun `setlist, ecran un peu moins haut - rien ne cache le bas de la page`() = controlerSetlist("Ensuite : 2/5 Le Beau")
+
+    /**
+     * Un petit téléphone : le bandeau et la proposition se font plus petits pour laisser voir la fin du morceau.
+     * La plus haute page de la partie touche le bas de l'écran : la barre mord un peu sur la marge du haut.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-port-hdpi")
+    fun `setlist, petit telephone - rien ne cache la fin du morceau`() = controlerSetlist("→ enchaîner : 2/5 Le Beau", margeDuHaut = 5 * 1.5f)
+
     @Test
     fun `retour pendant l'ecriture - on revient a la lecture sans quitter la partition`() {
         ouvrir()
@@ -173,7 +248,12 @@ class LecteurTelephoneTest {
         compose.waitForIdle()
         assertEquals("toujours les outils", Outil.STYLO, service.choix.value.outil)
         assertEquals("la bande réservée est venue là où l'on écrit", 300, bords().centerY())
-        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        // Un autre toucher depuis : le « retour » suivant ne vient plus de ce trait-là.
+        compose.runOnUiThread {
+            saisie!!.rappel!!.traitReprisParAndroid(300f)
+            saisie!!.rappel!!.toucherPose()
+            compose.activity.onBackPressedDispatcher.onBackPressed()
+        }
         compose.waitForIdle()
         assertEquals("un vrai retour termine", Outil.AUCUN, service.choix.value.outil)
         assertNull("à la lecture, les gestes d'Android marchent partout", bordsOuNull())

@@ -79,6 +79,8 @@ class MiseEnPage(
     val disposition: String,
     /** Hauteur de la barre du lecteur (pixels) : la page se place dessous s'il y a la place. */
     hautReserve: Int = 0,
+    /** Hauteur du bandeau « Ensuite » d'une setlist (pixels) : la page s'arrête au-dessus s'il y a la place. */
+    basReserve: Int = 0,
 ) {
     private val fichier: File = requireNotNull(partie.fichier) { "Partie sans fichier" }
 
@@ -103,14 +105,15 @@ class MiseEnPage(
 
     /**
      * De combien les pages sont descendues, en pixels entiers : au milieu de l'écran, et jamais sous la barre
-     * du lecteur tant qu'il y a la place. Calculé sur la plus haute page de la partie : le même pour toutes,
+     * du lecteur tant qu'il y a la place (ni sous le bandeau « Ensuite » d'une setlist, s'il en reste). Calculé sur la plus haute page de la partie : le même pour toutes,
      * et que la barre soit affichée ou non (tourner une page ou toucher l'écran ne la fait jamais sauter).
      * En défilement, seulement si toute la partie tient sur un écran (sinon la musique le remplit).
      */
     val decalage: Int = run {
         val occupee = if (disposition == "defilement") positions.sumOf { placements[it].hauteur } else placements.maxOf { it.hauteur }
         val libre = max(0, floor(ecran.hauteur - occupee).toInt())
-        min(libre, max(libre / 2, hautReserve))
+        val milieu = if (libre >= hautReserve + basReserve) min(libre / 2, libre - basReserve) else libre / 2
+        min(libre, max(milieu, hautReserve))
     }
 
     /** Hauteurs et bornes des pages pour la navigation en défilement. */

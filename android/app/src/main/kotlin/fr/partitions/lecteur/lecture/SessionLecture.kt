@@ -136,6 +136,8 @@ data class Affichage(
     /** Reste-t-il un écran avant celui-ci, et après (boutons « ‹ » et « › » des outils d'annotation) ? */
     val aPrecedente: Boolean = false,
     val aSuivante: Boolean = false,
+    /** Le bandeau « Ensuite » cacherait le bas de la page : l'afficher en petit (téléphone). */
+    val bandeauReduit: Boolean = false,
 )
 
 /** Ce que la session signale au reste de l'appli (écritures locales, journal). */
@@ -231,8 +233,9 @@ class SessionLecture(
     /** Écran trop bas pour une page entière (téléphone couché), voir [dimensionner]. */
     private var ecranBas = false
 
-    /** Hauteur de la barre du lecteur, en pixels, voir [dimensionner]. */
+    /** Hauteurs de la barre du lecteur et du bandeau « Ensuite », en pixels, voir [dimensionner]. */
     private var hautReserve = 0
+    private var basReserve = 0
 
     /**
      * Le mode réellement utilisé. « Deux pages » seulement sur un écran plus large que haut. Sur un écran
@@ -282,15 +285,17 @@ class SessionLecture(
     /**
      * Taille de la zone de lecture, en pixels. `ecranBas` : la fenêtre est trop basse pour une page
      * entière (`TailleEcran.HAUTEUR_BASSE_DP`), voir [modeEffectif]. `hautReserve` : la hauteur de la barre
-     * du lecteur, qu'elle soit affichée ou non ; la page se place dessous s'il y a la place
-     * ([MiseEnPage.decalage]). Les trois arrivent ensemble : la première page est tout de suite à sa place.
+     * du lecteur, qu'elle soit affichée ou non ; `basReserve` : en setlist, celle du bandeau « Ensuite ». La page
+     * se place entre les deux s'il y a la place ([MiseEnPage.decalage]). Tout arrive ensemble : la première
+     * page est tout de suite à sa place.
      */
-    fun dimensionner(largeur: Int, hauteur: Int, ecranBas: Boolean = false, hautReserve: Int = 0) {
+    fun dimensionner(largeur: Int, hauteur: Int, ecranBas: Boolean = false, hautReserve: Int = 0, basReserve: Int = 0) {
         if (largeur <= 0 || hauteur <= 0) return
         val nouvelle = Taille(largeur.toDouble(), hauteur.toDouble())
-        if (nouvelle == ecran && ecranBas == this.ecranBas && hautReserve == this.hautReserve) return
+        if (nouvelle == ecran && ecranBas == this.ecranBas && hautReserve == this.hautReserve && basReserve == this.basReserve) return
         this.ecranBas = ecranBas
         this.hautReserve = hautReserve
+        this.basReserve = basReserve
         ecran = nouvelle
         construire(garderPosition = true)
     }
@@ -444,7 +449,7 @@ class SessionLecture(
                 illisibles[f]?.let { return probleme(ProblemeLecture.ILLISIBLE, it) }
                 val t = tailles[f] ?: return
                 if (t.isEmpty()) return probleme(ProblemeLecture.ILLISIBLE, PdfIllisible.TEXTE)
-                val mise = MiseEnPage(c.partie, t, e, disposition, hautReserve)
+                val mise = MiseEnPage(c.partie, t, e, disposition, hautReserve, basReserve)
                 nettoyerCoupures(CLE_PARTIE, mise)
                 mises = mapOf(CLE_PARTIE to mise)
                 val ancien = contexte
@@ -482,7 +487,7 @@ class SessionLecture(
                 }
                 val nouvellesMises = morceaux.filter { it.etat in PreparationSetlist.JOUABLES }.associate { m ->
                     val partie = if (m.etat == "partie") s.parties.getValue(m.partie!!) else s.recues.getValue(imports.getValue(m.cle)!!)
-                    m.cle to MiseEnPage(partie, tailles.getValue(partie.fichier!!), e, disposition, hautReserve)
+                    m.cle to MiseEnPage(partie, tailles.getValue(partie.fichier!!), e, disposition, hautReserve, basReserve)
                 }
                 nouvellesMises.forEach { (cle, mise) -> nettoyerCoupures(cle, mise) }
                 val ancienFlux = flux
@@ -701,6 +706,7 @@ class SessionLecture(
             etatLecture = etatPartie ?: etatSetlist?.takeIf { it.position != null }?.let { EtatLecture(it.position!!, it.demi, it.decalage, it.retour) },
             aPrecedente = vueApres(Commande.Precedente) != null,
             aSuivante = vueApres(Commande.Suivante) != null,
+            bandeauReduit = mise != null && pages.any { mise.ecran.hauteur - it.affichee.rectangleEcran.bottom < basReserve },
         )
         affichageFlux.value = nouveau
         debutTournage?.let { debut ->

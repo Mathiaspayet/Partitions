@@ -238,6 +238,22 @@ class SessionLectureTest {
     }
 
     @Test
+    fun `setlist - le bandeau se fait petit quand le blanc sous la page est plus petit que lui`() = runBlocking {
+        val session = SessionLecture(rendu, this, rappels)
+        session.dimensionner(400, 820, hautReserve = 105, basReserve = 78)
+        session.ouvrir(chargement.contenu(RouteLecture(setlist = CONCERT_DU_JOUR)).first() as ContenuLecture.Setlist)
+        val a = session.attendre { it.element == "e1" }
+        val sousLaPage = 820 - a.pages.single().affichee.rectangleEcran.bottom
+        assertTrue("$sousLaPage px sous la page", sousLaPage >= 78 && !a.bandeauReduit)
+        val haut = a.pages.single().affichee.rectangleEcran.top
+        // Un écran moins haut : la page reste sous la barre, le bandeau n'a plus toute sa place.
+        session.dimensionner(400, 715, hautReserve = 105, basReserve = 78)
+        val b = session.attendre { it.bandeauReduit }
+        assertTrue("haut $haut, puis ${b.pages.single().affichee.rectangleEcran.top}", b.pages.single().affichee.rectangleEcran.top >= 105f)
+        session.fermer()
+    }
+
+    @Test
     fun `setlist - un seul flux, pages pleines pour la pause et le texte, bandeau Ensuite et repere`() = runBlocking {
         val session = SessionLecture(rendu, this, rappels)
         val c = chargement.contenu(RouteLecture(setlist = CONCERT_DU_JOUR)).first() as ContenuLecture.Setlist

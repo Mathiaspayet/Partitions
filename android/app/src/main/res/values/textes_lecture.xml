@@ -17,6 +17,7 @@
     <!-- Repères et bandeaux -->
     <string name="lecture_page_sur">p. %1$d/%2$d</string>
     <string name="lecture_enchainer">→ enchaîner</string>
+    <string name="lecture_enchainer_reduit">→ enchaîner : %1$s</string>
     <string name="lecture_retour_lien">← retour</string>
     <string name="lecture_poignee_coupure">Déplacer la coupure de la demi-page</string>
 
@@ -74,6 +75,8 @@
     <string name="lecture_ordre_pages">Cette partie a %1$d pages.</string>
 
     <!-- Mode scène -->
+    <string name="lecture_proposition_scene_reduite">Concert aujourd\'hui</string>
+    <string name="lecture_proposition_scene_courte">Concert aujourd\'hui : passer en mode scène ?</string>
     <string name="lecture_proposition_scene">Concert aujourd\'hui : passer en mode scène ? Rien ne viendra interrompre la lecture.</string>
     <string name="lecture_entrer_scene">Entrer en scène</string>
     <string name="lecture_pas_maintenant">Pas maintenant</string>

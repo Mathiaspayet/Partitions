@@ -76,7 +76,8 @@ import kotlin.math.roundToInt
  *
  * `annote` : on est en train d'annoter. Le repère s'efface (la barre d'outils du calque se poserait
  * dessus), un trait fin montre où s'arrête la page (on n'écrit que dessus), et les boutons « ‹ » « › » de
- * la barre d'outils tournent la page.
+ * la barre d'outils tournent la page. `bandeauVisible` : faux quand autre chose prend la place du bandeau
+ * « Ensuite » (la proposition de scène, sur un téléphone).
  */
 @Composable
 fun VueLecture(
@@ -88,6 +89,7 @@ fun VueLecture(
     gestesActifs: Boolean,
     surBarre: () -> Unit,
     annote: Boolean = false,
+    bandeauVisible: Boolean = true,
 ) {
     val session = controleur.session
     val encre = Color(ThemesLecture.encre(affichage.theme))
@@ -172,7 +174,9 @@ fun VueLecture(
                     modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
                 )
             }
-            affichage.bandeau?.let { BandeauEnsuite(it.texte, it.note, it.enchainer, affichage.theme) }
+            if (bandeauVisible) {
+                affichage.bandeau?.let { BandeauEnsuite(it.texte, it.note, it.enchainer, affichage.theme, reduit = affichage.bandeauReduit) }
+            }
         }
 
         val ligne = affichage.ligneCoupure
@@ -295,9 +299,13 @@ private fun Repere(affichage: Affichage, encre: Color, modifier: Modifier) {
     )
 }
 
-/** « Ensuite : 5/14 Africa – Trompette en Sib 2 », la note, et « → enchaîner » en gros (§12.6). */
+/**
+ * « Ensuite : 5/14 Africa – Trompette en Sib 2 », la note, et « → enchaîner » en gros (§12.6). `reduit` :
+ * sur un petit téléphone, « → enchaîner » et le morceau tiennent sur une seule ligne basse, pour laisser voir
+ * la fin de la page ([Affichage.bandeauReduit]).
+ */
 @Composable
-private fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, theme: ThemeLecture) {
+internal fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, theme: ThemeLecture, reduit: Boolean = false) {
     val fond = Color(ThemesLecture.fond(theme))
     val encre = Color(ThemesLecture.encre(theme))
     Column(
@@ -305,8 +313,8 @@ private fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, the
             .fillMaxWidth()
             .background(fond)
             .border(BorderStroke(LocalNuancier.current.bordure, encre.copy(alpha = 0.35f)))
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("bandeau-ensuite"),
+            .testTag("bandeau-ensuite")
+            .padding(horizontal = 16.dp, vertical = if (reduit && ecranEtroit) 2.dp else 8.dp),
     ) {
         val suivant: @Composable (Modifier) -> Unit = { m ->
             Text(
@@ -328,7 +336,16 @@ private fun BandeauEnsuite(texte: String, note: String?, enchainer: Boolean, the
                 )
             }
         }
-        if (ecranEtroit) {
+        if (reduit && ecranEtroit) {
+            Text(
+                if (enchainer) stringResource(R.string.lecture_enchainer_reduit, texte.removePrefix("Ensuite : ")) else texte,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (enchainer) FontWeight.Bold else null,
+                color = encre,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else if (ecranEtroit) {
             // Téléphone tenu droit : côte à côte, « enchaîner » ne laisserait voir que deux lettres du titre.
             suivant(Modifier)
             suite()

@@ -106,6 +106,19 @@ class MiseEnPageTest {
     }
 
     @Test
+    fun `en setlist, la page laisse aussi la place du bandeau Ensuite, quand il y en a`() {
+        val telephone = Taille(400.0, 780.0)
+        val libre = mise(telephone).let { m -> (780 - m.placements.maxOf { it.hauteur }).toInt() }
+        fun decalage(barre: Int, bandeau: Int) = MiseEnPage(partie, tailles, telephone, "une_page", barre, bandeau).decalage
+        assertEquals("de la place partout : au milieu", libre / 2, decalage(barre = 40, bandeau = 40))
+        assertEquals("juste au-dessus du bandeau", libre - (libre / 2 + 30), decalage(barre = 40, bandeau = libre / 2 + 30))
+        assertEquals("juste entre les deux", libre / 2 + 10, decalage(barre = libre / 2 + 10, bandeau = libre / 2 - 10))
+        // Pas assez de place pour les deux : le début de la page, sous la barre, passe avant.
+        assertEquals(libre / 2 + 20, decalage(barre = libre / 2 + 20, bandeau = libre / 2))
+        assertEquals("tablette pleine hauteur : rien ne change", 0, MiseEnPage(partie, tailles, Taille(1280.0, 800.0), "une_page", 57, 60).decalage)
+    }
+
+    @Test
     fun `toute la partie descend d'autant - pages, images, coupure, liens et annotations`() {
         val telephone = Taille(400.0, 780.0)
         val avant = mise(telephone)
