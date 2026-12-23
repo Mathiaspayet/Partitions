@@ -556,6 +556,8 @@ def ce_que_ferait(imp, proposition=None):
                 "pages": pages_texte(segment["debut"], segment["fin"]),
                 "confiance": segment.get("confiance"),
             }
+            if services.faut_couper(imp.analyse, segment):
+                partie["pages_doubles"] = "coupées en deux"
             if segment.get("remplace"):
                 ancienne = Partie.objects.filter(uuid=segment["remplace"]).select_related("oeuvre", "instrument").first()
                 partie["nouvelle_version_de"] = str(ancienne) if ancienne else segment["remplace"]
