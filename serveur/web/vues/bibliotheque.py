@@ -9,18 +9,18 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
-from django.http import HttpResponseBadRequest
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille, parties as versions
+from bibliotheque import corbeille, droits, parties as versions
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire, Tache
 from importation import pages_doubles
 from importation.services import ImportRefuse
 
-from .. import ecritures, recherche, remplacements
+from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
 from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche
@@ -139,7 +139,8 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         .order_by("ordre", "id")
     )
     correspondances = Correspondances([oeuvre])
-    ma_partie = correspondances.partie(request.user, oeuvre)
+    origine = repertoire.formation_d_origine(request)
+    ma_partie = correspondances.partie(request.user, oeuvre, origine)
     formulaires_parties = formulaires_parties or {}
     decoupe = _suivi_decoupe(oeuvre)
     doubles = [] if decoupe and decoupe["active"] else pages_doubles.a_couper(oeuvre, parties)
@@ -150,19 +151,27 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         partie.a_reprendre = len(versions.annotations_a_reprendre(partie, request.user)) if partie.anciennes else 0
         partie.feuille_entiere = pages_doubles.feuille_entiere_de(partie) if partie.anciennes else None
         partie.est_la_mienne = ma_partie not in (None, TACET) and ma_partie.pk == partie.pk
-    repertoire = {
+    lignes_repertoire = {
         ligne.ensemble_id: ligne
         for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble")
     }
     formations = [
-        {"ensemble": ensemble, "ligne": repertoire.get(ensemble.pk)}
-        for ensemble in Ensemble.objets_actifs.order_by("archive", "nom")
+        {"ensemble": ensemble, "ligne": ligne, "retirable": ligne is not None and droits.peut_supprimer(request.user, ligne)}
+        for ensemble in droits.visibles(request.user, Ensemble).filter(supprime=False).order_by("archive", "nom")
+        for ligne in [lignes_repertoire.get(ensemble.pk)]
     ]
     return {
         "oeuvre": oeuvre,
         "parties": parties,
         "ma_partie": None if ma_partie in (None, TACET) else ma_partie,
         "tacet": ma_partie == TACET,
+        "origine": origine,
+        "suite_origine": repertoire.suite_d_origine(origine),
+        "adresse_origine": repertoire.adresse_du_morceau(origine, oeuvre) if origine else "",
+        "boutons": repertoire.parties_de_la_fiche(
+            request.user, oeuvre, correspondances.uuid_partie(request.user, oeuvre, origine), origine
+        ),
+        "au_repertoire": repertoire.formations_de_la_fiche(request.user, oeuvre),
         "choix": _choix_par_formation(oeuvre, parties, correspondances),
         "formations": formations,
         "statuts": Repertoire.Statut.choices,
@@ -172,7 +181,7 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         "decoupe": decoupe,
         "doubles": doubles,
         "profil_uuid": getattr(getattr(request.user, "profil", None), "uuid", None),
-        "rubrique": "bibliotheque",
+        "rubrique": "formations" if origine else "bibliotheque",
         "sujet_aide": "verifier",
     }
 
@@ -213,11 +222,13 @@ def _favori(utilisateur, oeuvre):
 @require_http_methods(["GET", "POST"])
 def oeuvre(request, uuid):
     objet = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
-    adresse = reverse("web:oeuvre", args=[objet.uuid])
+    adresse = reverse("web:oeuvre", args=[objet.uuid]) + repertoire.suite_d_origine(repertoire.formation_d_origine(request))
     if request.method == "POST":
         try:
             return _action_oeuvre(request, objet, adresse)
         except (EcritureRefusee, versions.ModificationImpossible) as refus:
+            if est_htmx(request):
+                return JsonResponse({"message": str(refus)}, status=400)
             return erreur(request, adresse, str(refus))
     return render(request, "web/bibliotheque/oeuvre.html", _contexte_oeuvre(request, objet))
 
@@ -342,8 +353,20 @@ def _action_oeuvre(request, objet, adresse):
         etat = ecritures.changer_favori(request.user, objet, request.POST.get("favori") == "1", par=par)
         return retour(request, adresse, "Ajoutée à vos favoris." if etat else "Retirée de vos favoris.")
 
+    if action == "archiver_morceau":  # pour cette personne seulement, dans cette formation
+        ensemble = objet_ou_404(droits.visibles(par, Ensemble).filter(supprime=False), request.POST.get("ensemble"))
+        bandeau = repertoire.basculer_archive(
+            par, ensemble, objet, request.POST.get("archive") == "1", annulation=request.POST.get("annulation") == "1"
+        )
+        if not est_htmx(request):
+            return retour(request, adresse, bandeau["texte"])
+        contexte = {
+            "oeuvre": objet, "au_repertoire": repertoire.formations_de_la_fiche(par, objet), "avec_bandeau": True, "bandeau": bandeau,
+        }
+        return render(request, "web/bibliotheque/_au_repertoire.html", contexte)
+
     if action == "repertoire":
-        ensemble = objet_ou_404(Ensemble.objets_actifs, request.POST.get("ensemble"))
+        ensemble = objet_ou_404(droits.visibles(par, Ensemble).filter(supprime=False), request.POST.get("ensemble"))
         statut = request.POST.get("statut", "")
         if statut == "retirer":
             ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=objet).first()

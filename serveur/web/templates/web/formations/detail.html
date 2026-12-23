@@ -1,100 +1,24 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}{{ ensemble.nom }}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'web:ensembles' %}">Formations</a></li>
   <li><span aria-current="page">{{ ensemble.nom }}</span></li>
 </ol></nav>
-<div class="entete-page">
+<div class="entete-page entete-formation">
   <div>
     <h1><span class="pastille-couleur grande" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>{{ ensemble.nom }}{% if ensemble.archive %} <span class="badge">Archivée</span>{% endif %}</h1>
-    <p class="sous-titre">{{ ensemble.get_type_display }}{% if ensemble.description %} · {{ ensemble.description }}{% endif %}</p>
+    <p class="sous-titre">{% if mes_pupitres %}Vous jouez : {{ mes_pupitres|join:", " }}{% else %}{{ ensemble.get_type_display }} · vous n'avez pas encore de pupitre ici{% endif %}{% if ensemble.description %} · {{ ensemble.description }}{% endif %}</p>
   </div>
-  <div class="actions">
-    <a class="bouton secondaire" href="{% url 'web:bibliotheque' %}?formation={{ ensemble.uuid }}">{% icone "bibliotheque" %}Voir dans la bibliothèque</a>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
-  </div>
+  <div class="actions"><a class="bouton secondaire" href="#gestion">{% icone "reglages" %}Gérer la formation</a></div>
 </div>
 
-<section class="section carte" id="membres" aria-labelledby="titre-membres">
-  <div class="carte-entete"><h2 id="titre-membres">Membres et pupitres</h2>
-    <button type="button" class="bouton secondaire petit" data-ouvrir-dialogue="dialogue-pupitre">{% icone "plus" 18 %}Ajouter un pupitre</button></div>
-  <ul class="liste sans-cadre">
-    {% for membre in membres %}
-    <li>
-      <span class="avatar-petit" style="--couleur: {{ membre.compte.profil.couleur|default:'#1f3a5f' }}" aria-hidden="true">{{ membre.compte.profil.nom_affiche|default:membre.compte.get_username|slice:":1"|upper }}</span>
-      <div class="principal">
-        <span class="titre">{{ membre.compte.profil.nom_affiche|default:membre.compte.get_username }}</span>
-        {% if membre.pupitres %}
-        <span class="meta pupitres-membre">
-          {% for pupitre in membre.pupitres %}
-          <span class="pupitre">{{ pupitre }}{% if pupitre.principal %} <span class="badge accent">principal</span>{% endif %}
-            <form method="post" class="en-ligne" data-confirmer="Retirer le pupitre « {{ pupitre }} » ? La tablette ne saura plus trouver cette partie dans cette formation." data-confirmer-bouton="Retirer">{% csrf_token %}
-              <input type="hidden" name="action" value="retirer_pupitre"><input type="hidden" name="pupitre" value="{{ pupitre.uuid }}">
-              <button type="submit" class="bouton-icone petit" title="Retirer ce pupitre">{% icone "fermer" 16 titre="Retirer ce pupitre" %}</button>
-            </form></span>
-          {% endfor %}
-        </span>
-        {% else %}<span class="meta">Ne joue pas dans cette formation (aucun pupitre).</span>{% endif %}
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
-</section>
+{% include "web/formations/_morceaux.html" %}
+{% include "web/formations/_gestion.html" %}
+<div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>
 
-<section class="section" id="repertoire" aria-labelledby="titre-repertoire">
-  <div class="carte-entete"><h2 id="titre-repertoire">Répertoire ({{ nb_repertoire }})</h2></div>
-  <form method="post" class="carte rangee ajout-repertoire">{% csrf_token %}
-    <input type="hidden" name="action" value="ajouter_oeuvre">
-    <label class="filtre large"><span>Ajouter une œuvre</span>
-      <select name="oeuvre" required>
-        <option value="">Choisir une œuvre de la bibliothèque…</option>
-        {% for oeuvre in oeuvres_a_ajouter %}<option value="{{ oeuvre.uuid }}">{{ oeuvre.titre }}{% if oeuvre.compositeur %} ({{ oeuvre.compositeur }}){% endif %}</option>{% endfor %}
-      </select></label>
-    <label class="filtre"><span>Statut</span>
-      <select name="statut">{% for valeur, libelle in statuts %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}</select></label>
-    <button type="submit" class="bouton">{% icone "plus" %}Ajouter</button>
-  </form>
-  {% for statut, libelle, lignes in groupes %}
-  {% if lignes %}
-  <h3 class="petit-titre">{{ libelle }} ({{ lignes|length }})</h3>
-  <ul class="liste">
-    {% for ligne in lignes %}
-    <li>
-      <div class="principal">
-        <a class="titre" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">{{ ligne.oeuvre.titre }}</a>
-        <span class="meta">{% if ligne.oeuvre.compositeur %}{{ ligne.oeuvre.compositeur }} · {% endif %}{% for p in ligne.parties %}{{ p.compte.profil.nom_affiche|default:p.compte.get_username }} : {% if p.partie %}{{ p.partie.libelle_affiche }}{% elif p.tacet %}tacet{% else %}<strong class="texte-attention">pas de partie</strong>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
-      </div>
-      <form method="post" class="en-ligne">{% csrf_token %}
-        <input type="hidden" name="action" value="statut"><input type="hidden" name="ligne" value="{{ ligne.uuid }}">
-        <label class="visuellement-cache" for="statut-{{ ligne.pk }}">Statut de {{ ligne.oeuvre.titre }}</label>
-        <select id="statut-{{ ligne.pk }}" name="statut" onchange="this.form.requestSubmit()">
-          {% for valeur, nom in statuts %}<option value="{{ valeur }}"{% if ligne.statut == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}
-          <option value="retirer">Retirer du répertoire</option>
-        </select>
-        <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-      </form>
-    </li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% empty %}{% endfor %}
-  {% if not nb_repertoire %}<div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3><p>Ajoutez les morceaux joués par « {{ ensemble.nom }} » : ils comptent dans « Il me manque ».</p></div>{% endif %}
-</section>
-
-<section class="section carte">
-  <div class="rangee espace-entre">
-    <form method="post" class="en-ligne">{% csrf_token %}
-      <input type="hidden" name="action" value="archiver"><input type="hidden" name="archive" value="{% if ensemble.archive %}0{% else %}1{% endif %}">
-      <button type="submit" class="bouton secondaire">{% icone "dossier" %}{% if ensemble.archive %}Sortir des archives{% else %}Archiver la formation{% endif %}</button>
-    </form>
-    <form method="post" class="en-ligne" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
-      <input type="hidden" name="action" value="corbeille">
-      <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre à la corbeille</button>
-    </form>
-  </div>
-</section>
-
+{% if peut_modifier %}
 <dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="modifier">
     <div class="dialogue-entete"><h2 id="dialogue-fiche-titre">Modifier la formation</h2>
@@ -103,6 +27,7 @@
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Enregistrer</button></div>
   </form>
 </dialog>
+{% endif %}
 <dialog class="dialogue" id="dialogue-pupitre" aria-labelledby="dialogue-pupitre-titre"{% if ouvrir_pupitre %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="pupitre">
     <div class="dialogue-entete"><h2 id="dialogue-pupitre-titre">Ajouter un pupitre</h2>
@@ -115,3 +40,4 @@
   </form>
 </dialog>
 {% endblock %}
+{% block scripts %}<script src="{% static 'web/morceaux.js' %}" defer></script>{% endblock %}

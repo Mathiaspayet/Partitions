@@ -15,7 +15,7 @@
   <li>
     <a class="carte lien carte-formation" href="{% url 'web:ensemble' ensemble.uuid %}" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}">
       <span class="titre-formation">{{ ensemble.nom }}</span>
-      <span class="discret petit">{{ ensemble.get_type_display }} · {{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }} au répertoire</span>
+      <span class="discret petit">{{ ensemble.get_type_display }} · {% if ensemble.nb_archives %}{{ ensemble.nb_en_cours }} en cours, {{ ensemble.nb_archives }} archivé{{ ensemble.nb_archives|pluralize }}{% else %}{{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }} au répertoire{% endif %}</span>
       <span class="pupitres-formation">
         {% for pupitre in ensemble.liste_pupitres %}<span class="badge">{{ pupitre.utilisateur.profil.nom_affiche|default:pupitre.utilisateur.get_username }} : {{ pupitre }}</span> {% empty %}<span class="badge attention">Aucun pupitre</span>{% endfor %}
       </span>
