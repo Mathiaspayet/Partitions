@@ -57,7 +57,7 @@ l'ouverture de l'appli, puis toutes les 15 minutes. Jamais en mode scène. Hors 
 le NAS ait une adresse en `https://`. Le soir, quand le NAS est éteint, c'est normal : la
 tablette continue de marcher et rattrape le lendemain.
 
-Pour synchroniser tout de suite : dans la bibliothèque, posez le doigt sur l'écran, **tirez vers le bas**, puis
+Pour synchroniser tout de suite : dans la bibliothèque, posez le doigt sur l'écran, tirez vers le bas, puis
 relâchez. Cela marche aussi dans une formation, une setlist ou la fiche d'un morceau.
 
 Un morceau n'est jamais retiré de la tablette juste après une synchronisation (il faut 7 jours), et
