@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.MorceauFormation
+import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 

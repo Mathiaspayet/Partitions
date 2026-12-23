@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,7 +21,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.donnees.PartieBouton
+import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 
@@ -37,13 +38,9 @@ private val MARGE_COTES = 12.dp
 private val MARGE_BOUTON = PaddingValues(horizontal = MARGE_COTES, vertical = 10.dp)
 private val ECART = 8.dp
 
-/** La hauteur d'une ligne de ce style, à la taille de texte choisie dans Android. */
-@Composable
-fun hauteurTexte(style: TextStyle): Dp = with(LocalDensity.current) { style.lineHeight.toDp() }
-
-/** La hauteur d'un bouton de partie (les pages de la liseuse sont remplies d'avance). */
+/** La place que prend un bouton de partie, sa zone tactile comprise (les pages de la liseuse sont remplies d'avance). */
 val hauteurBoutonPartie: Dp
-    @Composable get() = max(48.dp, hauteurTexte(MaterialTheme.typography.labelLarge) + 20.dp)
+    @Composable get() = max(LocalMinimumInteractiveComponentSize.current, hauteurTexte(MaterialTheme.typography.labelLarge) + 20.dp)
 
 /** L'aspect d'un bouton : ma partie se voit au premier coup d'œil, sauf sur un morceau archivé (plus discret). */
 private enum class Aspect { PLEIN, DOUX, ENCADRE }

@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.Conteneur
@@ -55,7 +56,6 @@ import fr.partitions.lecteur.ui.bibliotheque.basculerFavori
 import fr.partitions.lecteur.ui.bibliotheque.changerArchive
 import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
-import fr.partitions.lecteur.ui.bibliotheque.hauteurTexte
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
@@ -63,6 +63,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeInegale
+import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
@@ -418,7 +419,12 @@ private fun ListeParties(
                         }
                     },
                     titre = { it is LigneFiche.Titre },
-                    hauteur = { if (it is LigneFiche.Titre) 58.dp else max(hauteurLigne, hauteurTexte(MaterialTheme.typography.titleMedium) + hauteurTexte(MaterialTheme.typography.bodyMedium) + 12.dp) },
+                    hauteur = {
+                        when (it) {
+                            is LigneFiche.Titre -> 58.dp
+                            is LigneFiche.Partie -> hauteurPartie(it.partie)
+                        }
+                    },
                     modifier = Modifier.weight(1f).testTag("parties"),
                 ) {
                     when (it) {
@@ -431,11 +437,27 @@ private fun ListeParties(
     }
 }
 
+/** La place manque en largeur ou en hauteur : les textes et le bouton d'une partie passent sur plusieurs lignes. */
+private val petitEcran: Boolean
+    @Composable get() = ecranEtroit || ecranBas
+
+/** La hauteur d'une partie sur liseuse, imposée à sa ligne : les pages sont remplies d'avance. */
+@Composable
+private fun hauteurPartie(partie: PartieResume): Dp {
+    val lignes = if (petitEcran) 2 else 1
+    // « 3 pages » tient toujours sur une ligne ; « 3 pages · pas sur la tablette », non.
+    val lignesDetail = if (partie.presente && !partie.remplacee) 1 else lignes
+    val typo = MaterialTheme.typography
+    val textes = hauteurTexte(typo.titleMedium) * lignes + hauteurTexte(typo.bodyMedium) * lignesDetail
+    val bouton = hauteurTexte(typo.labelLarge) * lignes + 24.dp
+    return max(hauteurLigne, max(textes, bouton) + 12.dp)
+}
+
 /** Une partie : miniature, libellé, pages ; grisée si pas sur la tablette ; « Toujours celle-ci ». */
 @Composable
 private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Unit, surChoisir: () -> Unit) {
     val absente = !partie.presente
-    val petit = ecranEtroit || ecranBas
+    val petit = petitEcran
     val detail = listOfNotNull(
         pluralStringResource(R.plurals.oeuvre_pages, partie.nbPages, partie.nbPages).takeIf { partie.nbPages > 0 },
         stringResource(R.string.oeuvre_pas_sur_tablette).takeIf { absente },
@@ -444,7 +466,7 @@ private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Un
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = hauteurLigne)
+            .heightIn(min = if (estEink) hauteurPartie(partie) else hauteurLigne)
             .clickable(enabled = !absente, onClick = surLire)
             .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
             .testTag("partie:${partie.uuid}"),
@@ -454,7 +476,7 @@ private fun LignePartie(partie: PartieResume, mienne: Boolean, surLire: () -> Un
         Miniature(partie.sha256, Modifier.alpha(if (absente) OPACITE_ABSENTE else 1f))
         Column(Modifier.weight(1f).alpha(if (absente) OPACITE_ABSENTE else 1f)) {
             // Sur un téléphone, le numéro du pupitre (« Trompette en Si♭ 2 ») ne doit pas disparaître.
-            Text(partie.libelle, style = MaterialTheme.typography.titleMedium, maxLines = if (petit) 3 else 1, overflow = TextOverflow.Ellipsis)
+            Text(partie.libelle, style = MaterialTheme.typography.titleMedium, maxLines = if (!petit) 1 else if (estEink) 2 else 3, overflow = TextOverflow.Ellipsis)
             if (detail.isNotBlank()) {
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (petit) 2 else 1, overflow = TextOverflow.Ellipsis)
             }

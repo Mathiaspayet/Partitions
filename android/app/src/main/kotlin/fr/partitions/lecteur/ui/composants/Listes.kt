@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,11 +22,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import kotlin.math.ceil
 
 /**
  * Une liste adaptée à l'écran : défilement ordinaire sur tablette classique, PAGES avec des boutons
@@ -93,16 +98,26 @@ fun <T> ListeInegale(
         return
     }
     val hauteurs = elements.map { e -> (hauteur(e) + if (titre(e)) 0.dp else n.bordure).value }
+    val reserve = reservePages
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val pages = remember(elements, hauteurs, maxHeight) {
-            decouperEnPages(hauteurs, (maxHeight - RESERVE_PAGES).value) { titre(elements[it]) }.map { elements.slice(it) }
+        val pages = remember(elements, hauteurs, maxHeight, reserve) {
+            decouperEnPages(hauteurs, (maxHeight - reserve).value) { titre(elements[it]) }.map { elements.slice(it) }
         }
         PagesPreparees(pages, Modifier, PaddingValues(vertical = 4.dp), { !titre(it) }, element)
     }
 }
 
-/** Ce que prennent les boutons « Précédente » et « Suivante », et les marges de la liste. */
-private val RESERVE_PAGES = 76.dp
+/** Ce que prennent les boutons « Précédente » et « Suivante » (zone tactile ou texte agrandi), leurs marges et celles de la liste. */
+private val reservePages: Dp
+    @Composable get() = max(LocalMinimumInteractiveComponentSize.current, hauteurTexte(MaterialTheme.typography.labelLarge) + 24.dp) + 16.dp + 8.dp
+
+/**
+ * La hauteur d'une ligne de ce style, à la taille de texte choisie dans Android. Un texte agrandi grandit moins s'il est
+ * déjà gros (Android 14) ; l'interligne suit alors la lettre, et non sa propre valeur : on part donc de la lettre.
+ * Arrondie au pixel supérieur, comme à l'affichage.
+ */
+@Composable
+fun hauteurTexte(style: TextStyle): Dp = with(LocalDensity.current) { ceil(style.fontSize.toPx() * (style.lineHeight.value / style.fontSize.value)).toDp() }
 
 /**
  * Range des lignes de hauteurs différentes dans des pages de hauteur `disponible`, dans l'ordre. Un titre passe

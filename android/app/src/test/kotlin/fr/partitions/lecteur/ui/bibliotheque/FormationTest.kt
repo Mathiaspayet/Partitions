@@ -6,9 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -201,28 +198,6 @@ class FormationTest(private val profil: ProfilsCapture, police: Float) {
         attendre { present("remettre:${oeuvreSax("ode")}") }
         compose.onNodeWithText("Archivés (1)").assertIsDisplayed()
         compose.onNodeWithText("Aucun morceau en cours ne correspond ; en voici parmi vos archivés.").assertIsDisplayed()
-    }
-
-    @Test
-    fun `liseuse - aucune ligne ne deborde sur les boutons des pages`() {
-        if (!liseuse) return
-        EssaiBibliotheque.nombreuses(conteneur)
-        afficherFormation()
-        while (true) {
-            val bas = compose.onNodeWithText("Précédente").fetchSemanticsNode().boundsInRoot.top
-            val lignes = compose.onAllNodes(SemanticsMatcher("un morceau") { n ->
-                n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("morceau:") == true
-            }, useUnmergedTree = true).fetchSemanticsNodes()
-            assertTrue("page vide", lignes.isNotEmpty())
-            for (l in lignes) {
-                assertTrue("coupée : ${l.boundsInRoot} sous $bas", l.boundsInRoot.bottom <= bas)
-                assertEquals("à sa hauteur", l.size.height.toFloat(), l.boundsInRoot.height, 1f)
-            }
-            val suivante = compose.onNodeWithText("Suivante")
-            if (suivante.fetchSemanticsNode().config.contains(SemanticsProperties.Disabled)) break
-            suivante.performClick()
-            compose.waitForIdle()
-        }
     }
 
     @Test

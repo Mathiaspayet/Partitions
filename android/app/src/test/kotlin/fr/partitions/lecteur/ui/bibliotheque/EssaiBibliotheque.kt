@@ -181,6 +181,23 @@ object EssaiBibliotheque {
         }
     }
 
+    /** Dix-huit morceaux de plus dans la formation de [saxophones], dont les six derniers archivés : plusieurs pages de chaque. */
+    fun longRepertoire(conteneur: Conteneur) {
+        nombreuses(conteneur)
+        conteneur.depot.transaction {
+            for (i in 0 until 18) {
+                val o = uuid("oeuvre:nombreuses:$i")
+                val rep = buildJsonObject { put("ensemble", HARMONIE_SAX); put("oeuvre", o); put("statut", "actuel") }
+                conteneur.depot.ecrire(LigneLocale(TypesObjet.REPERTOIRE, uuid("repertoire:sax-long:$i"), rep, revisionBase = 7000L + i, donneesBase = rep))
+                if (i < 12) continue
+                val archive = buildJsonObject { put("utilisateur", CAMILLE); put("ensemble", HARMONIE_SAX); put("oeuvre", o) }
+                conteneur.depot.ecrire(
+                    LigneLocale(TypesObjet.MORCEAU_ARCHIVE, Identifiants.morceauArchive(CAMILLE, HARMONIE_SAX, o), archive, revisionBase = 7100L + i, donneesBase = archive, auteur = CAMILLE),
+                )
+            }
+        }
+    }
+
     /** Met aussi un morceau de [saxophones] au répertoire du big band, où il est en cours. */
     fun auBigBand(conteneur: Conteneur, cle: String) {
         val rep = buildJsonObject { put("ensemble", DonneesEssai.BIG_BAND); put("oeuvre", oeuvreSax(cle)); put("statut", "actuel") }
