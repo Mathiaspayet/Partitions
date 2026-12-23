@@ -777,14 +777,21 @@ Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont 
 **Sommaire** (dans une setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
 marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent.
 
+**Pour agrandir la partition**, pincez avec deux doigts (jusqu'à 4 fois). Un doigt qui glisse déplace alors
+la page ; toucher à droite ou à gauche, ou appuyer sur la pédale, la tourne toujours, sans perdre
+l'agrandissement. La pastille **Page entière**, en haut à droite, remet la page en entier. Sans pincer :
+les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette sur un ordinateur.
+
 ### 6.2 Annoter à l'Apple Pencil
 
 1. Touchez le haut de l'écran, puis **Annoter**.
 2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
    la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
+3. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
+   exactement le stylet ou le doigt.
+4. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
    que les vôtres.
-4. Touchez **Terminer**.
+5. Touchez **Terminer**.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
 
