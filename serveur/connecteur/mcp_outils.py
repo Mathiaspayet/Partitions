@@ -572,6 +572,7 @@ def _remarque_sans_partie(oeuvre, courantes, a_la_corbeille):
     "Voir une œuvre",
     "Fiche complète d'une œuvre : champs, parties (uuid, libellé, instrument, transposition, clé, pupitre, "
     "pages, ordre de lecture), anciennes versions, formations et statut au répertoire, setlists où elle figure, "
+    "« pages_doubles » (parties dont chaque feuille montre deux pages, à couper avec couper_pages_doubles), "
     "et « ma partie » de chaque compte (sans contexte et dans chaque formation où il a un pupitre).",
     {"uuid": UUID},
     requis=["uuid"],
@@ -602,6 +603,9 @@ def voir_oeuvre(utilisateur, uuid):
     remarque = _remarque_sans_partie(oeuvre, courantes, a_la_corbeille)
     if remarque:
         fiche["remarque"] = remarque
+    doubles = outils_pages_doubles.etat_pour_fiche(oeuvre, courantes) if not oeuvre.supprime else None
+    if doubles:
+        fiche["pages_doubles"] = doubles
     return fiche
 
 
@@ -1391,7 +1395,7 @@ def _lecture_page(page):
         "portees": (page.get("portees") or {}).get("nb", 0),
     }
     if page.get("page_double"):
-        lecture["page_double"] = "page double : à couper ?"
+        lecture["page_double"] = "deux pages côte à côte (« couper » du segment dit si elles seront coupées en deux)"
     seconde = page.get("seconde_partie")
     if seconde:
         lecture["seconde_partie"] = (
@@ -1400,6 +1404,22 @@ def _lecture_page(page):
             "et demander à la personne laquelle garder"
         )
     return {cle: valeur for cle, valeur in lecture.items() if valeur not in (None, "")}
+
+
+def _avec_couper(imp, proposition):
+    """
+    La proposition avec, dans chaque segment qui a des pages doubles, ce que la validation fera (« couper » :
+    true ou false) au lieu du choix automatique laissé vide.
+    """
+    from importation import services
+
+    segments = []
+    for segment in proposition.get("segments") or []:
+        copie = {cle: valeur for cle, valeur in segment.items() if cle != "couper" or valeur is not None}
+        if services.doubles_du_segment(imp.analyse, segment):
+            copie["couper"] = services.faut_couper(imp.analyse, segment)
+        segments.append(copie)
+    return {**proposition, "segments": segments}
 
 
 @outil(
@@ -1423,9 +1443,9 @@ def voir_import(utilisateur, uuid):
     imp = _import(uuid)
     donnees = lectures.resume_import(imp)
     if imp.proposition:
-        donnees["proposition"] = imp.proposition
+        donnees["proposition"] = _avec_couper(imp, imp.proposition)
     if imp.etat in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR) and imp.proposition:
-        donnees["proposition"] = actualisation.actualiser(imp, imp.proposition)
+        donnees["proposition"] = _avec_couper(imp, actualisation.actualiser(imp, imp.proposition))
         donnees["ce_que_ferait_la_validation"] = lectures.ce_que_ferait(imp)
     pages = (imp.analyse or {}).get("pages") or []
     if pages:
@@ -1602,7 +1622,10 @@ def voir_page(utilisateur, uuid, page, largeur=800):
 
 
 def _texte_pdf(chemin, page):
-    """Texte d'une page tiré du PDF lui-même (pypdfium2), et s'il paraît fiable."""
+    """
+    Texte d'une page tiré du PDF lui-même (pypdfium2), et s'il paraît fiable. Seulement ce que la page montre : une
+    page coupée (§5.6.8) garde dans son contenu le texte de toute la feuille, donc celui de la page voisine.
+    """
     import pypdfium2 as pdfium
 
     with miniatures._verrou_pdfium:  # PDFium n'aime pas les appels simultanés
@@ -1610,7 +1633,12 @@ def _texte_pdf(chemin, page):
         try:
             objet_page = document[page]
             textpage = objet_page.get_textpage()
-            texte = textpage.get_text_range() or ""
+            visible = objet_page.get_cropbox()
+            if visible == objet_page.get_mediabox():
+                texte = textpage.get_text_range() or ""
+            else:
+                gauche, bas, droite, haut = visible
+                texte = textpage.get_text_bounded(left=gauche, bottom=bas, right=droite, top=haut) or ""
             textpage.close()
             objet_page.close()
         finally:
@@ -1678,7 +1706,9 @@ def lire_texte_page(utilisateur, uuid, page, forcer_ocr=False):
     "Enregistre la proposition corrigée d'un import à vérifier (même format que dans voir_import : « oeuvres » "
     "avec cle, titre, compositeur..., ou « existante » = uuid d'une œuvre de la bibliothèque à compléter ; "
     "« segments » avec debut, fin (index à partir de 0, inclus), oeuvre (cle), type, instrument, transposition, "
-    "cle, pupitre, tonalite, libelle, ecarte, remplace (uuid d'une partie dont c'est la nouvelle version) ; "
+    "cle, pupitre, tonalite, libelle, ecarte, remplace (uuid d'une partie dont c'est la nouvelle version), couper "
+    "(true : chaque feuille où deux pages sont côte à côte est rangée comme deux pages ; déjà true quand l'appli en a "
+    "reconnu ; false : feuilles entières) ; "
     "« ensembles » = uuid des formations où ajouter les œuvres au répertoire). Garder existante_proposee et "
     "remplace_propose comme lus : à côté, existante ou remplace mis à null veut dire « non, une nouvelle œuvre » ou "
     "« non, une partie de plus ». Une page hors de tout segment est ignorée. Rien n'est encore rangé : renvoie ce que "
@@ -2217,4 +2247,4 @@ def historique_outil(utilisateur, depuis=None, limite=HISTORIQUE_DEFAUT, objet=N
 
 
 # Outils écrits dans leurs propres modules : les charger les ajoute à OUTILS.
-from . import outils_envois, outils_instruments  # noqa: E402,F401
+from . import outils_envois, outils_instruments, outils_pages_doubles  # noqa: E402,F401

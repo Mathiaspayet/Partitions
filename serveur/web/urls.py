@@ -15,6 +15,7 @@ urlpatterns = [
     path("", accueil.accueil, name="accueil"),
     path("bibliotheque/", bibliotheque.bibliotheque, name="bibliotheque"),
     path("oeuvres/<uuid:uuid>/", bibliotheque.oeuvre, name="oeuvre"),
+    path("oeuvres/<uuid:uuid>/pages-doubles/", bibliotheque.oeuvre_decoupe, name="oeuvre_decoupe"),
     path("oeuvres/<uuid:uuid>/livret/<uuid:utilisateur>/", exports.livret_oeuvre, name="livret_oeuvre"),
     path("parties/<uuid:uuid>/remplacer/", bibliotheque.partie_remplacer, name="partie_remplacer"),
     path("parties/<uuid:uuid>/exporter-annote/", exports.exporter_annote, name="exporter_annote"),

@@ -140,6 +140,7 @@
         <span class="titre">{% if ligne.imp.etat == "valide" %}{{ ligne.titre }}{% else %}{{ ligne.nom }}{% endif %}</span>
         {% if ligne.imp.etat == "valide" %}
         <span class="meta">Validé le {{ ligne.imp.valide_le|date:"j F à H:i" }} · {{ ligne.imp.parties|length }} partie{{ ligne.imp.parties|length|pluralize }}{% if ligne.oeuvres %} dans{% for oeuvre in ligne.oeuvres %} <a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}</span>
+        {% if ligne.imp.message %}<span class="meta">{{ ligne.imp.message }}</span>{% endif %}
         {% else %}
         <span class="meta">Écarté{% if ligne.imp.message %} : {{ ligne.imp.message }}{% endif %}</span>
         {% endif %}

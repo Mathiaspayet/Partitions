@@ -30,7 +30,7 @@ from bibliotheque import fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
 from connecteur import liens
 
-from . import actualisation, dossier, indications, services
+from . import actualisation, dossier, indications, pages_doubles, services
 from .forms import DepotFormulaire
 from .models import Import
 
@@ -367,6 +367,7 @@ def etats(request):
 
 def _pages_pour_verification(imp):
     pages_analyse = (imp.analyse or {}).get("pages") or []
+    paysages = pages_doubles.pages_en_paysage(imp) if imp.chemin_pdf else []
     pages = []
     for index in range(imp.nb_pages or 0):
         page = pages_analyse[index] if index < len(pages_analyse) and isinstance(pages_analyse[index], dict) else {}
@@ -377,6 +378,7 @@ def _pages_pour_verification(imp):
                 "type": page.get("type") or "",
                 "rotation": services.rotation_page(imp, index),
                 "double": bool(page.get("page_double")),
+                "paysage": index < len(paysages) and paysages[index],
                 "deux_parties": bool(page.get("seconde_partie")),
                 "sans_portee": bool(page) and not page.get("portees"),
                 "entete": " ".join(str(page.get("entete") or "").split())[:300],

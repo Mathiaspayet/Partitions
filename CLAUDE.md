@@ -34,7 +34,9 @@ travailler en parallèle sans se marcher dessus.
 1. **Un fichier reçu n'est jamais modifié ni perdu.** Chaque fichier importé est gardé tel quel dans
    `Originaux/`. Les PDF de la bibliothèque sont des extraits sans perte (pages copiées, jamais
    ré-encodées ; seule exception : une photo HEIC convertie en JPEG). Annotations, rotations,
-   rognages et ordres de lecture sont stockés à part, jamais écrits dans le PDF. Aucune écriture
+   rognages et ordres de lecture sont stockés à part, jamais écrits dans le PDF (seule exception : une
+   feuille double coupée en deux y est montrée moitié par moitié, elle y reste entière ;
+   architecture §5.6.8). Aucune écriture
    n'écrase un fichier existant (`os.link`, jamais `os.replace`, architecture §3.2).
 2. **Aucune suppression automatique.** Supprimer met à la corbeille ; seule une action humaine
    explicite la vide, et l'original reste dans `Originaux/`. Seules exceptions : la liste fermée de

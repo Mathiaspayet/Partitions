@@ -492,6 +492,29 @@ input[aria-invalid="true"] {
   min-width: 0;
 }
 
+/* Deux pages côte à côte sur une feuille : les ranger comme deux pages */
+.couper-en-deux {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  max-width: 40rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-petit);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.couper-en-deux input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+}
+.couper-en-deux span {
+  display: block;
+  font-size: 0.9rem;
+}
+
 /* Bande d'en-tête : ce qu'on lit pour reconnaître la partie */
 .bande-entete {
   display: block;
