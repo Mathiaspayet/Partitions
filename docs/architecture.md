@@ -3085,7 +3085,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
   -Ppython=<python du serveur> [-Pserveur=<dossier serveur/>]` lance `ci/serveur_de_test.sh` (base neuve
   dans un dossier temporaire, migrations, `donnees_demo --forcer`, codes d'appairage connus, `runserver`
   sur un port libre) puis enchaîne appairage, synchro complète, périmètre et téléchargements, annotation
-  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage. Sans
+  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage, puis un groupe retiré et
+  rendu à un simple utilisateur qui annotait hors ligne (§4.7). Sans
   `-Pintegration`, cet essai est exclu ; avec, il échoue (jamais sauté) si le serveur ne démarre pas.
 
 ### 12.3 Règles du moteur de synchro
