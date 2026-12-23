@@ -28,7 +28,7 @@ def creer_profil(sender, instance, created, raw=False, **kwargs):
 
 # Ce qui peut faire entrer une œuvre : les autres écritures (statut, titre, pages, simple révision) sont sautées.
 RANGEMENT = {"ensemble", "ensemble_id", "proprietaire", "proprietaire_id"}
-CHAMPS_D_ENTREE = {"supprime", "elements", "oeuvre", "oeuvre_id"} | RANGEMENT
+CHAMPS_D_ENTREE = {"supprime", "elements", "oeuvre", "oeuvre_id", "deposee_par", "deposee_par_id"} | RANGEMENT
 
 
 def _noter_les_entrantes(sender, instance, raw=False, update_fields=None, **kwargs):

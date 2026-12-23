@@ -197,7 +197,7 @@ def _donnees_lecture(objet):
 
 
 def _donnees_setlist(objet):
-    return {
+    donnees = {
         "titre": objet.titre,
         "ensemble": _ref(objet.ensemble),
         "type": objet.type,
@@ -208,6 +208,11 @@ def _donnees_setlist(objet):
         "elements": objet.elements,
         "proprietaire": _compte(objet.proprietaire),
     }
+    if objet.deposee_par_id is not None:
+        # Rendue par un autre (§6.4.1) : ce champ en plus la distingue de celle qu'a son auteur, dont la tablette la
+        # rend alors à son tour (§12.3 règle 8 b). Elle le garde sans le montrer : une copie jamais confirmée le reste.
+        donnees["deposee_par"] = _compte(objet.deposee_par)
+    return donnees
 
 
 def _donnees_annotation(objet):
@@ -260,7 +265,7 @@ LIENS = {
     "partie": ("oeuvre", "instrument", "remplacee_par", "fichier"),
     "choix_partie": ("utilisateur__profil", "oeuvre", "ensemble", "partie"),
     "lecture": ("utilisateur__profil", "partie"),
-    "setlist": ("ensemble", "proprietaire__profil"),
+    "setlist": ("ensemble", "proprietaire__profil", "deposee_par__profil"),
     "annotation": ("utilisateur__profil", "partie"),
     "favori": ("utilisateur__profil", "oeuvre"),
     "morceau_archive": ("utilisateur__profil", "ensemble", "oeuvre"),
@@ -289,6 +294,10 @@ def serialiser_pour(regard, objet):
     serialise = serialiser(objet)
     if isinstance(objet, Setlist):
         serialise["donnees"]["elements"] = droits.elements_a_garder(regard, objet)
+        if objet.deposee_par_id is not None and objet.modifie_le_contenu and droits.peut_modifier_setlist(regard, objet):
+            # Rendue par un autre avec la date qu'elle avait : un rien plus ancienne pour qui peut la confirmer, sa
+            # tablette, qui l'a à la même date, la rend alors aussi (§12.3 règle 8 b), et cela suffit.
+            serialise["modifie_le_contenu"] = texte_date_heure(objet.modifie_le_contenu - datetime.timedelta(milliseconds=1))
     return serialise
 
 
@@ -496,6 +505,7 @@ class Compte(Sorte):
     """Une personne, désignée par l'uuid de son Profil."""
 
     nullable: bool = False
+    souple: bool = False  # compte inconnu du NAS -> null au lieu d'un refus
 
     def _normaliser(self, valeur, nom):
         return _uuid(valeur, f"« {nom} »")
@@ -742,6 +752,7 @@ SPECS = {
             "notes": Texte(10_000),
             "elements": Elements(),
             "proprietaire": Compte(nullable=True),  # à la création seulement (_creer, _modifier)
+            "deposee_par": Compte(nullable=True, souple=True),  # reçu tel quel du NAS (_donnees_setlist), jamais choisi
         },
         obligatoires=("titre",),
     ),
@@ -932,7 +943,7 @@ def _resoudre(changement, spec, ctx, *, restitution=False):
                 permis = compte is not None and (compte.pk == ctx.utilisateur.pk or restitution and compte.pk in ctx.regard.cercle)
                 if not permis:
                     raise Refus("proprietaire", "cet élément appartient à un autre compte")
-            elif compte is None:
+            elif compte is None and not sorte.souple:
                 raise _invalide(f"« {nom} » : compte inconnu")
             resolus[nom] = compte
         else:
@@ -1116,11 +1127,21 @@ def _creer(changement, spec, ctx, date):
 
 def _donner_un_proprietaire(setlist, ctx):
     """
-    Par défaut le compte du jeton. Un simple utilisateur n'écrit qu'en son nom, quel que soit le compte envoyé : au
-    nom d'un autre, qui voit plus de groupes que lui, elle ouvrirait à tous ce qu'elle cite (§4.7).
+    Par défaut le compte du jeton. Après une restauration du NAS, la tablette d'un simple utilisateur rend aussi la
+    setlist d'un autre, qu'elle avait reçue : elle reste à son auteur, mais ce compte a pu l'écrire lui-même. Notée
+    déposée par lui, elle n'ouvre que ce qu'il voit, jusqu'à ce que l'auteur ou un administrateur la rende ou
+    l'enregistre (§4.7). Celle qu'il ne pouvait pas avoir est à lui.
     """
-    if setlist.proprietaire is None or not droits.est_administrateur(ctx.utilisateur):
-        setlist.proprietaire = ctx.utilisateur
+    moi = ctx.utilisateur
+    if setlist.proprietaire is None:
+        setlist.proprietaire = moi
+    if setlist.proprietaire != moi and not droits.est_administrateur(moi):
+        if droits.recoit_une_setlist(moi, setlist.ensemble, setlist.proprietaire):
+            setlist.deposee_par = moi
+        else:
+            setlist.proprietaire, setlist.deposee_par = moi, None
+    elif setlist.deposee_par == setlist.proprietaire:
+        setlist.deposee_par = None
 
 
 NOMS_RESTITUES = {
@@ -1170,10 +1191,16 @@ def _plus_recent(date, ligne):
 
 def _modifier(ligne, changement, spec, ctx, date):
     serveur = donnees(ligne)
-    if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
-        changement.donnees.pop("proprietaire", None)
-        changement.base.pop("proprietaire", None)
     a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne)
+    confirmee = False
+    if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
+        # Rendue ou modifiée par son auteur ou un administrateur : confirmée, sauf si sa copie dit elle-même qu'un
+        # autre l'a déposée (jamais confirmée avant une seconde restauration).
+        jamais_confirmee = changement.donnees.get("deposee_par") is not None
+        confirmee = ligne.deposee_par_id is not None and not (a_un_autre or jamais_confirmee or changement.supprime)
+        for valeurs in (changement.donnees, changement.base):
+            valeurs.pop("proprietaire", None)
+            valeurs.pop("deposee_par", None)
     if a_un_autre and "elements" in changement.donnees:
         _reprendre_les_titres(changement.donnees["elements"], ligne, ctx)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
@@ -1191,7 +1218,13 @@ def _modifier(ligne, changement, spec, ctx, date):
     # Étape 4 : rien de neuf (une suppression reçue n'égale qu'une suppression directe).
     meme_etat = changement.supprime == ligne.supprime and (not changement.supprime or etat == "directe")
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
-        return Issue(STATUT_APPLIQUE, ligne)
+        if not confirmee:
+            return Issue(STATUT_APPLIQUE, ligne)
+        # Révision neuve : elle-même, et ce qu'elle ouvre de nouveau (signaux.py), repartent vers les tablettes.
+        ligne.deposee_par, ligne.dernier_changement = None, changement.id_changement
+        ligne.save(contenu=False)
+        _tracer_la_confirmation(ligne, ctx)
+        return Issue(STATUT_APPLIQUE, ligne, ecrit=True)
 
     if a_un_autre:
         return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
@@ -1274,6 +1307,9 @@ def _modifier(ligne, changement, spec, ctx, date):
             ligne.suppression_directe = False
             _ranger_si_parent_a_la_corbeille(ligne, ctx)
 
+    confirmee = confirmee and not est_conflit  # sa version a perdu : personne n'a relu celle qui reste
+    if confirmee:
+        ligne.deposee_par = None
     contenu_change = bool(appliquees) or nouvel_etat != etat
     ligne.dernier_changement = changement.id_changement
     if contenu_change:
@@ -1286,6 +1322,8 @@ def _modifier(ligne, changement, spec, ctx, date):
 
     issue = Issue(STATUT_CONFLIT if est_conflit else STATUT_APPLIQUE, ligne, ecrit=True, contenu=contenu_change)
 
+    if confirmee:
+        _tracer_la_confirmation(ligne, ctx)
     # Traces : le perdant est toujours noté (§6.4.3, étape 6).
     if restauree and type_objet == "setlist":
         historique.tracer(
@@ -1378,7 +1416,7 @@ def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, ser
         modele = ligne
         if ligne.revision > changement.base_revision and not ctx.regard.est_visible(ligne):
             modele = Setlist()  # changée depuis qu'il ne la voit plus : sa version n'a que ce qu'il a écrit
-        regard, version = ctx.regard, _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur}
+        regard, version = ctx.regard, _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur, "deposee_par": None}
         version["elements"] = regard.elements_lisibles(version["elements"])
         for unite in unites:
             if unite.champ == "elements":
@@ -1539,8 +1577,11 @@ def _deja_trace(ligne, changement):
 
 def _tracer_setlist(issue, changement, ctx):
     """Chaque écriture d'une setlist par une tablette a sa ligne d'historique (avec son id)."""
-    ligne = issue.ligne
-    if issue.cree:
+    ligne, suite = issue.ligne, ""
+    if issue.cree and ligne.deposee_par_id is not None:
+        action, quoi = "creer", f"de {setlists.nom_du_compte(ligne.proprietaire)} rendue au NAS"
+        suite = setlists.CE_QU_OUVRE_UNE_DEPOSEE.format(deposant=setlists.nom_du_compte(ligne.deposee_par))
+    elif issue.cree:
         action, quoi = "creer", "créée"
     elif ligne.supprime:
         action, quoi = "corbeille", "mise à la corbeille"
@@ -1552,9 +1593,13 @@ def _tracer_setlist(issue, changement, ctx):
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
-        resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».",
+        resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».{suite}",
         details={"id_changement": changement.id_changement, "champs": sorted(changement.donnees)},
     )
+
+
+def _tracer_la_confirmation(ligne, ctx):
+    setlists.tracer_la_confirmation(ligne, par=ctx.utilisateur, via=ctx.via, appareil=ctx.appareil)
 
 
 def _refuser(refus, uuid_recu, id_recu, modele, brut, ctx, bilan, tracer=True):

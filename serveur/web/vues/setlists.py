@@ -42,8 +42,9 @@ def setlists(request):
             return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
     aujourd_hui = timezone.localdate()
     toutes = list(visibles(request, Setlist).select_related("ensemble", "proprietaire__profil").order_by("date", "heure", "titre"))
-    formations = set(visibles(request, Ensemble).values_list("pk", flat=True))
+    formations, regard = set(visibles(request, Ensemble).values_list("pk", flat=True)), droits.Regard(request.user)
     for setlist in toutes:
+        setlist.a_confirmer = setlist.deposee_par_id is not None and droits.peut_modifier_setlist(regard, setlist)
         setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
     a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
@@ -319,6 +320,10 @@ def _action(request, objet, adresse):
             request, reverse("web:setlist", args=[copie.uuid]),
             f"Setlist « {copie.titre} » créée à partir de « {objet.titre} ». Changez ce qui doit l'être.",
         )
+
+    if action == "confirmer":  # rendue par la tablette d'un autre après une restauration (§4.7)
+        enregistrer_setlist({"uuid": str(objet.uuid)}, par=request.user, via="web")
+        return retour(request, adresse, "Setlist confirmée : ceux qui la voient y retrouvent tous ses morceaux.")
 
     if action == "corbeille":
         corbeille.mettre_a_la_corbeille(objet, par=request.user, via="web")

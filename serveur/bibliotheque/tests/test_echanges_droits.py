@@ -482,13 +482,14 @@ class EnvoiTests(Base):
                 }
             )  # fmt: skip
             self.assertEqual(reponse["statut"], "applique", reponse)
-            self.assertEqual(reponse["objet"]["donnees"]["proprietaire"], str(self.camille.profil.uuid))
+            # Elle aurait pu recevoir une telle setlist, donc la rendre après une restauration (test_setlist_deposee).
+            self.assertEqual(reponse["objet"]["donnees"]["proprietaire"], str(proprietaire.profil.uuid))
             for compte in (self.camille, self.sacha):
                 self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(compte, complet=True)))
                 self.assertFalse(droits.est_visible(compte, self.swing))
 
     def test_setlist_que_l_administrateur_cree_pour_un_autre(self):
-        """Lui seul le peut : sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue."""
+        """Sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue : rien à confirmer."""
         reponse = self.envoyer(
             {
                 "type": "setlist", "uuid": str(uuid.uuid4()),
@@ -497,7 +498,8 @@ class EnvoiTests(Base):
             self.admin,
         )  # fmt: skip
         self.assertEqual(reponse["statut"], "applique", reponse)
-        self.assertEqual(Setlist.objects.get().proprietaire, self.camille)
+        setlist = Setlist.objects.get()
+        self.assertEqual((setlist.proprietaire, setlist.deposee_par), (self.camille, None))
 
     def test_setlist_visible_d_un_autre(self):
         """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""
