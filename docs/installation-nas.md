@@ -609,8 +609,9 @@ suffit pour les points 13 à 15).
 7. **Boutons de page de la liseuse** (s'il y en a) : ils s'apprennent comme une pédale et tournent les
    pages.
 8. **Stylet** : ouvrez une partie, **Annoter**, écrivez. Le trait suit la pointe sans retard visible
-   (sur la liseuse Boox aussi) ; la paume posée sur l'écran ne laisse aucune trace. Avec
-   **Stylet seulement** activé, le doigt tourne les pages et le stylet écrit.
+   (sur la liseuse Boox aussi). Activez ensuite **Stylet seulement** (**Réglages**, **Annotations**), conseillé
+   dès qu'on a un stylet : le stylet écrit, le doigt tourne les pages, et la paume posée sur l'écran ne laisse
+   aucune trace.
    **Sur un téléphone**, au doigt : écrivez dix petits signes, dont deux ou trois en partant du bord de
    l'écran. Tous s'affichent (un trait pris par le geste « retour » s'écrit au second essai).
 9. **Gomme du stylet** (si le stylet en a une) : retourner le stylet efface.
