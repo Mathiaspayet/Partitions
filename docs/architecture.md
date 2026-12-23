@@ -2174,7 +2174,10 @@ Précisions (module lecteur) :
   regarde. Rendu : pendant le geste, le canevas de la page entière est étiré par CSS ; ensuite, seule la
   partie visible est redessinée, à la densité de l'écran (canevas « détail », jamais plus grand que lui,
   4 au plus, mémoire rendue aussitôt), par-dessus l'image étirée : jamais de page blanche. Écran lent
-  (`update: slow`, liseuse) : aucune image pendant le geste, une seule à la fin.
+  (`update: slow`, liseuse) : aucune image pendant le geste, puis une seule, déjà nette ; l'image étirée
+  ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
+  bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
+  un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -2193,12 +2196,14 @@ Précisions (module lecteur) :
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
   stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
   l'écriture). Jamais deux traits à la fois. **Deux doigts** (sans stylet posé) agrandissent et déplacent,
-  sans rien écrire ni effacer : un doigt n'écrit qu'après 10 px de glisser ou au relâcher (point) ; un trait
-  né depuis moins de 150 ms et de moins de 40 px quand le second doigt se pose est abandonné au profit
-  du pincement ; un doigt immobile depuis 700 ms est une main posée (il n'écrit pas, et ne pince pas
-  avec le doigt qui écrit). Outil texte : la saisie s'ouvre au relâcher du pointeur
-  qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
-  sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
+  sans rien écrire ni effacer, même si l'un d'eux touche la palette, la pastille ou la ligne de coupure
+  (les doigts se comptent sur tout l'écran) : un doigt n'écrit qu'après 10 px de chemin (un petit rond sur
+  place compte) ou au relâcher (point) ; un trait né depuis moins de 150 ms et de moins de 40 px quand le
+  second doigt se pose est abandonné au profit du pincement ; un doigt immobile depuis 700 ms est une
+  main posée (il n'écrit pas, et ne pince pas avec le doigt qui écrit). Le stylet levé, quel que soit
+  l'outil, les doigts sont ignorés 400 ms, ainsi qu'un second doigt posé dans la foulée. Outil texte :
+  la saisie s'ouvre au relâcher du pointeur qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre,
+  Échap l'abandonne (un seul point de sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
   bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
   `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
