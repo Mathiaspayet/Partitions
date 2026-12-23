@@ -1639,6 +1639,7 @@ dialog.dialogue::backdrop {
   }
 
   .dialogue-actions {
+    flex-wrap: nowrap;
     padding-block: 0.5rem;
   }
 }

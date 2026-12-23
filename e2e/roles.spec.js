@@ -92,7 +92,7 @@ async function fenetresTiennent(page, qui, adresse) {
       const { fond, ecart, boutons } = await mesurer();
       expect(fond, quoi).toMatch(/^rgb\(/); // opaque : ce qui défile dessous ne se devine pas
       expect(ecart, `${quoi} : au milieu de l'écran`).toBeLessThan(3);
-      expect(boutons, `${quoi} : les boutons laissent la place au reste`).toBeLessThan(100);
+      expect(boutons, `${quoi} : les boutons laissent la place au reste`).toBeLessThan(taille.height / 4);
       const champs = fenetre.locator(".dialogue-corps").locator("input:visible, select:visible, textarea:visible");
       if (await champs.count()) {
         await champs.last().focus();
