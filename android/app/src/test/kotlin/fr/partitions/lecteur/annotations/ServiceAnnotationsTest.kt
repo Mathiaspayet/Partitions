@@ -619,6 +619,14 @@ class ServiceAnnotationsTest {
         service.gesteVu(300f, auBord = true)
         assertFalse("on continue", service.retour())
         assertEquals(Outil.GOMME, service.choix.value.outil)
+        // Android annule le trait dès le début du geste, mais n'envoie son « retour » qu'au lever du doigt :
+        // une liaison lente partie du bord dure plus d'une seconde.
+        for (duree in listOf(1_300L, 3_000L)) {
+            service.gesteVu(300f, auBord = true)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(duree))
+            assertFalse("trait de $duree ms", service.retour())
+            assertEquals(Outil.GOMME, service.choix.value.outil)
+        }
         // Le même geste, longtemps avant : un vrai « retour ».
         service.gesteVu(300f, auBord = true)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ServiceAnnotations.DELAI_RETOUR_VOLE_MS + 100))

@@ -63,8 +63,9 @@ class MemoireStylet(connu: Boolean = false, private val surDecouverte: () -> Uni
  * - le doigt : en « stylet seulement », il tourne les pages (il passe au lecteur) ; sinon il écrit ;
  * - la paume est ignorée, **si un stylet sert sur l'appareil** ([MemoireStylet]) : un doigt posé moins de
  *   [DELAI_PAUME_MS] après un passage du stylet (qui survole l'écran avant de le toucher), ou un contact
- *   d'au moins [PAUME_MM], n'écrit pas et ne tourne pas la page. Sans stylet, on n'écarte rien : un bout
- *   de doigt fait couramment 6 à 10 mm, un pouce 15 mm ou plus, et chaque trait compte.
+ *   d'au moins [PAUME_MM], n'écrit pas et ne tourne pas la page. [paume] est redemandé tant que le contact
+ *   dure : une main s'écrase après s'être posée. Sans stylet, on n'écarte rien : un bout de doigt fait
+ *   couramment 6 à 10 mm, un pouce 15 mm ou plus, et chaque trait compte.
  *
  * Classe pure (sans vue) : testée seule ; les saisies Onyx et Jetpack Ink s'en servent.
  */
@@ -72,8 +73,11 @@ class RoutageSaisie(val stylet: MemoireStylet = MemoireStylet()) {
     companion object {
         const val DELAI_PAUME_MS = 600L
 
-        /** Diamètre de contact à partir duquel ce n'est plus un doigt (quand un stylet sert). */
-        const val PAUME_MM = 18f
+        /**
+         * Diamètre de contact à partir duquel ce n'est plus un bout de doigt (6 à 10 mm), quand un stylet sert :
+         * mieux vaut alors un pouce à refaire qu'une main qui laisse des traces.
+         */
+        const val PAUME_MM = 11f
 
         /** Au-delà, l'appareil mesure mal : aucune main ne fait cette taille, on ne s'y fie pas. */
         const val CONTACT_IMPOSSIBLE_MM = 100f
@@ -95,8 +99,11 @@ class RoutageSaisie(val stylet: MemoireStylet = MemoireStylet()) {
         return exclusions.none { it.contains(x, y) }
     }
 
-    /** `contactMm` : diamètre du contact d'un doigt (0 ou absurde : l'appareil ne le mesure pas). */
-    private fun paume(tempsMs: Long, contactMm: Float): Boolean {
+    /**
+     * Ce contact est-il une paume, à cet instant ? `contactMm` : son diamètre (0 ou absurde : l'appareil ne le
+     * mesure pas). Toujours faux tant qu'aucun stylet ne sert.
+     */
+    fun paume(tempsMs: Long, contactMm: Float): Boolean {
         if (!stylet.connu && !styletSeulement) return false
         if (stylet.dernier?.let { tempsMs - it in 0..DELAI_PAUME_MS } == true) return true
         return contactMm >= PAUME_MM && contactMm < CONTACT_IMPOSSIBLE_MM

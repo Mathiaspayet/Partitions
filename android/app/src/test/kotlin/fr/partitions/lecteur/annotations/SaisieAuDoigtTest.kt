@@ -38,6 +38,9 @@ class SaisieAuDoigtTest {
     /** Traits repris par le geste « retour » d'Android (leur hauteur). */
     private val repris = ArrayList<Float>()
 
+    /** Gestes commencés, où que ce soit dans l'écran. */
+    private var poses = 0
+
     /** Un doigt (ou un stylet) posé, à un instant. */
     private class Contact(val id: Int, val x: Float, val y: Float, val mm: Float = 8f, val outil: Int = MotionEvent.TOOL_TYPE_FINGER)
 
@@ -57,6 +60,10 @@ class SaisieAuDoigtTest {
 
                 override fun traitReprisParAndroid(y: Float) {
                     repris.add(y)
+                }
+
+                override fun toucherPose() {
+                    poses++
                 }
             },
         )
@@ -99,6 +106,14 @@ class SaisieAuDoigtTest {
         tailles.forEachIndexed { i, mm -> trait(1_000L * (i + 1), mm) }
         assertEquals("un trait gardé par trait écrit", tailles.size, traits.size)
         assertTrue(traits.all { it.size == 7 })
+    }
+
+    @Test
+    fun `chaque geste qui commence est signale, meme a cote de la page`() {
+        trait(1_000, 8f)
+        trait(2_000, 8f, y = 100f) // au-dessus de la zone d'écriture : la barre d'outils
+        assertEquals(2, poses)
+        assertEquals(1, traits.size)
     }
 
     @Test
@@ -208,6 +223,133 @@ class SaisieAuDoigtTest {
         envoyer(MotionEvent.ACTION_UP, 20_160, main)
         assertEquals(2, traits.size)
         assertEquals(700f, traits.last().first().y)
+    }
+
+    @Test
+    fun `un pouce qui se pose juste apres le doigt ne vole pas le trait`() {
+        // Le doigt se pose, l'autre main touche la page 30 ms plus tard (avant que le doigt ait bougé), puis le doigt trace.
+        val pouce = Contact(1, 10f, 700f, 13f)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, Contact(0, 200f, 500f))
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_030, Contact(0, 200f, 500f), pouce, index = 1)
+        for (i in 1..7) envoyer(MotionEvent.ACTION_MOVE, 1_030L + 10 * i, Contact(0, 200f + 30 * i, 500f), pouce)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_110, Contact(0, 410f, 500f), pouce, index = 0)
+        envoyer(MotionEvent.ACTION_UP, 1_400, pouce)
+        val trait = traits.single()
+        assertEquals("tous les points depuis la pose", 200f, trait.first().x)
+        assertEquals(410f, trait.last().x)
+        assertTrue("aucune tache sous le pouce", trait.all { it.y == 500f })
+    }
+
+    @Test
+    fun `un point de staccato pendant que l'autre main touche la page reste ou le doigt l'a mis`() {
+        val doigt = Contact(0, 300f, 500f)
+        val main = Contact(1, 10f, 700f, 13f)
+        // Le doigt se lève le premier…
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, doigt)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_030, doigt, main, index = 1)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_120, doigt, main, index = 0)
+        envoyer(MotionEvent.ACTION_UP, 1_200, main)
+        assertEquals(listOf(300f to 500f), traits.map { it.first().x to it.first().y })
+        // … ou le second.
+        envoyer(MotionEvent.ACTION_DOWN, 3_000, doigt)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 3_030, doigt, main, index = 1)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 3_080, doigt, main, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 3_150, doigt)
+        assertEquals(listOf(300f to 500f, 300f to 500f), traits.map { it.first().x to it.first().y })
+    }
+
+    @Test
+    fun `la main posee avant le point - le point s'ecrit tout de suite, la main ne laisse rien`() {
+        val main = Contact(0, 10f, 700f, 13f)
+        val doigt = Contact(1, 300f, 500f)
+        // La main est là depuis longtemps : chaque point s'écrit dès que le doigt se lève.
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, main)
+        for (n in 0 until 3) {
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, 3_000L + 300 * n, main, doigt, index = 1)
+            envoyer(MotionEvent.ACTION_POINTER_UP, 3_080L + 300 * n, main, doigt, index = 1)
+            assertEquals(n + 1, traits.size)
+        }
+        envoyer(MotionEvent.ACTION_UP, 8_000, main)
+        assertEquals("la main n'a rien écrit", 3, traits.size)
+        assertTrue(traits.all { it.first().y == 500f })
+        // La main vient de se poser : on attend de savoir si c'est elle, le point ne se perd pas.
+        envoyer(MotionEvent.ACTION_DOWN, 10_000, main)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 10_100, main, doigt, index = 1)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 10_180, main, doigt, index = 1)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertEquals("sans attendre que la main se lève", 4, traits.size)
+        envoyer(MotionEvent.ACTION_UP, 15_000, main)
+        assertEquals(4, traits.size)
+        assertEquals(500f, traits.last().first().y)
+        // Deux mains posées longtemps, sans bouger : rien.
+        envoyer(MotionEvent.ACTION_DOWN, 20_000, main)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 20_100, main, doigt, index = 1)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 23_000, main, doigt, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 24_000, main)
+        assertEquals(4, traits.size)
+    }
+
+    /** Un trait au stylet : l'appareil sait désormais qu'un stylet sert. */
+    private fun unTraitAuStylet(depart: Long = 1_000) {
+        fun pointe(x: Float) = Contact(0, x, 400f, 1f, MotionEvent.TOOL_TYPE_STYLUS)
+        envoyer(MotionEvent.ACTION_DOWN, depart, pointe(100f))
+        envoyer(MotionEvent.ACTION_MOVE, depart + 20, pointe(200f))
+        envoyer(MotionEvent.ACTION_UP, depart + 40, pointe(200f))
+        assertEquals(1, traits.size)
+        traits.clear()
+    }
+
+    @Test
+    fun `avec un stylet, la main posee longtemps apres ne laisse pas de trace`() {
+        unTraitAuStylet()
+        // Une main fait 11 mm ou plus ; elle glisse un peu en se posant.
+        listOf(11.5f, 12f, 15f, 17f, 20f, 40f).forEachIndexed { i, mm -> trait(10_000L * (i + 1), mm) }
+        assertTrue("main de 11,5 mm et plus : $traits", traits.isEmpty())
+        // Une main qui s'écrase : 8 mm à la pose, 30 mm ensuite.
+        envoyer(MotionEvent.ACTION_DOWN, 80_000, Contact(0, 100f, 500f, 8f))
+        envoyer(MotionEvent.ACTION_MOVE, 80_020, Contact(0, 130f, 500f, 9f))
+        envoyer(MotionEvent.ACTION_MOVE, 80_040, Contact(0, 160f, 500f, 30f))
+        envoyer(MotionEvent.ACTION_MOVE, 80_060, Contact(0, 200f, 500f, 9f))
+        envoyer(MotionEvent.ACTION_UP, 80_080, Contact(0, 200f, 500f, 9f))
+        assertTrue("main qui s'écrase : $traits", traits.isEmpty())
+        // Le côté de la main, étroit mais posé sans bouger.
+        envoyer(MotionEvent.ACTION_DOWN, 90_000, Contact(0, 300f, 800f, 9f))
+        envoyer(MotionEvent.ACTION_MOVE, 91_000, Contact(0, 303f, 801f, 9f))
+        envoyer(MotionEvent.ACTION_UP, 93_000, Contact(0, 303f, 801f, 9f))
+        assertTrue("main posée sans bouger : $traits", traits.isEmpty())
+        // Un vrai doigt écrit toujours, et met un point.
+        trait(100_000, 8f)
+        envoyer(MotionEvent.ACTION_DOWN, 101_000, Contact(0, 300f, 800f, 8f))
+        envoyer(MotionEvent.ACTION_UP, 101_080, Contact(0, 300f, 800f, 8f))
+        assertEquals(2, traits.size)
+    }
+
+    @Test
+    fun `le stylet prend la main sur un doigt deja en train d'ecrire, et sa trace s'efface`() {
+        // Premier usage du stylet : la main s'est posée et a glissé avant lui.
+        val main = Contact(0, 330f, 900f, 9f)
+        fun pointe(x: Float) = Contact(1, x, 600f, 1f, MotionEvent.TOOL_TYPE_STYLUS)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, Contact(0, 300f, 900f, 9f))
+        envoyer(MotionEvent.ACTION_MOVE, 1_050, main)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_200, main, pointe(100f), index = 1)
+        for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, 1_200L + 10 * i, Contact(0, 330f + 10 * i, 900f, 9f), pointe(100f + 20 * i))
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_260, Contact(0, 370f, 900f, 9f), pointe(180f), index = 1)
+        envoyer(MotionEvent.ACTION_UP, 3_000, Contact(0, 370f, 900f, 9f))
+        val trait = traits.single()
+        assertEquals(100f to 600f, trait.first().x to trait.first().y)
+        assertEquals(180f, trait.last().x)
+        assertTrue("rien de la main", trait.all { it.y == 600f })
+    }
+
+    @Test
+    fun `le stylet arrive au-dessus de l'ecran pendant qu'une main glisse - la main n'ecrit pas`() {
+        unTraitAuStylet()
+        envoyer(MotionEvent.ACTION_DOWN, 10_000, Contact(0, 300f, 900f, 9f))
+        envoyer(MotionEvent.ACTION_MOVE, 10_050, Contact(0, 330f, 900f, 9f))
+        saisie.routage.styletVu(10_100) // survol
+        envoyer(MotionEvent.ACTION_MOVE, 10_150, Contact(0, 350f, 900f, 9f))
+        envoyer(MotionEvent.ACTION_UP, 11_500, Contact(0, 350f, 900f, 9f))
+        assertTrue("$traits", traits.isEmpty())
     }
 
     @Test

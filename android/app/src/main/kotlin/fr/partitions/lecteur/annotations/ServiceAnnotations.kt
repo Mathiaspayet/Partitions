@@ -152,8 +152,12 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         /** Réglage du module : « oui » dès qu'un stylet a servi sur cet appareil (la paume est alors écartée). */
         const val CLE_STYLET = "annotations.stylet_vu"
 
-        /** Un « retour » arrivé si peu de temps après un trait repris au bord par Android venait de ce trait. */
-        const val DELAI_RETOUR_VOLE_MS = 1_000L
+        /**
+         * Un « retour » arrivé après un trait repris au bord par Android vient de ce trait, tant que rien d'autre
+         * n'a touché l'écran. Android annule le trait dès son début, mais n'envoie le « retour » qu'au lever du
+         * doigt : cette limite laisse finir une longue liaison.
+         */
+        const val DELAI_RETOUR_VOLE_MS = 10_000L
 
         /** Combien de temps la lecture des annotations d'une partie survit à son dernier calque (page tournée). */
         const val GARDE_LECTURE_MS = 5_000L
@@ -862,6 +866,10 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             override fun traitTermine(points: List<PointEcran>, outil: OutilEncre) = traitSaisi(points, outil)
 
             override fun traitReprisParAndroid(y: Float) = gesteVu(y, auBord = true)
+
+            override fun toucherPose() {
+                dernierVol = null
+            }
         }
         runCatching { nouvelle.attacher(vue, rappel) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet impossible à démarrer : ${it.message}") }
