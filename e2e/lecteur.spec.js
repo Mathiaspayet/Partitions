@@ -381,17 +381,19 @@ test.describe("annotations", () => {
     await page.unroute("**/lecteur/api/synchro");
     await page.goto("/bibliotheque/");
     await expect.poll(async () => (await annotationsServeur(page)).map((a) => a.uuid), { timeout: 20_000 }).toContain(uuid);
-    const restants = await page.evaluate(
-      () =>
-        new Promise((resoudre) => {
-          const requete = indexedDB.open("partitions-lecteur");
-          requete.onsuccess = () => {
-            const compte = requete.result.transaction("changements").objectStore("changements").count();
-            compte.onsuccess = () => resoudre(compte.result);
-          };
-        }),
-    );
-    expect(restants).toBe(0);
+    // Le serveur l'a déjà quand la page reçoit sa réponse : la file se vide juste après.
+    const restants = () =>
+      page.evaluate(
+        () =>
+          new Promise((resoudre) => {
+            const requete = indexedDB.open("partitions-lecteur");
+            requete.onsuccess = () => {
+              const compte = requete.result.transaction("changements").objectStore("changements").count();
+              compte.onsuccess = () => resoudre(compte.result);
+            };
+          }),
+      );
+    await expect.poll(restants).toBe(0);
   });
 
   test("une modification refusée pour de bon pendant l'envoi depuis une autre page : on le dit, la file se vide", async ({ page }) => {
