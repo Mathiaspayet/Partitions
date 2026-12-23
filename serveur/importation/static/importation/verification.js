@@ -180,7 +180,8 @@
   function segmentVide(debut, fin, oeuvre) {
     return {
       debut: debut, fin: fin, oeuvre: oeuvre, type: "partie", instrument: null, transposition: "", cle: "",
-      pupitre: "", tonalite: "", libelle: "", copie_de: null, ecarte: false, remplace: null, confiance: 0,
+      pupitre: "", tonalite: "", libelle: "", copie_de: null, ecarte: false, remplace: null, couper: null,
+      confiance: 0,
     };
   }
 
@@ -213,6 +214,18 @@
     return !segment.ecarte && !verifiees.has(segment.debut) && (segment.confiance || 0) < SEUIL;
   }
 
+  /* Feuilles où l'analyse a vu deux pages côte à côte. */
+  function feuillesDoubles(segment) {
+    return D.pages.slice(segment.debut, segment.fin + 1).filter(function (page) {
+      return page.double;
+    }).length;
+  }
+
+  /* Pages doubles coupées en deux ? Le choix de la personne, sinon ce que l'analyse a vu (services.faut_couper). */
+  function estCoupee(segment) {
+    return typeof segment.couper === "boolean" ? segment.couper : feuillesDoubles(segment) > 0;
+  }
+
   /* =========================================================================================
    * Modifications du modèle
    * ========================================================================================= */
@@ -236,6 +249,7 @@
     if (page <= segment.debut) return;
     const suite = preremplir(segmentVide(page, segment.fin, segment.oeuvre), page);
     suite.type = segment.type === "conducteur" ? "conducteur" : "partie";
+    suite.couper = segment.couper;
     segment.fin = page - 1;
     verifiees.add(segment.debut);
     verifiees.add(page);
@@ -250,6 +264,9 @@
     const avant = P.segments[index - 1];
     const apres = P.segments[index];
     if (avant.fin + 1 !== apres.debut) return;
+    if (typeof avant.couper === "boolean" || typeof apres.couper === "boolean") {
+      avant.couper = estCoupee(avant) || estCoupee(apres);
+    }
     avant.fin = apres.fin;
     P.segments.splice(index, 1);
     verifiees.delete(apres.debut);
@@ -484,7 +501,13 @@
     const infos = D.pages[page] || {};
     const badges = [];
     if (infos.rotation) badges.push(el("span", { classe: "badge", texte: "Tournée " + infos.rotation + "°" }));
-    if (infos.double) badges.push(el("span", { classe: "badge attention", texte: "Page double ?" }));
+    if (infos.double) {
+      badges.push(
+        options.coupee
+          ? el("span", { classe: "badge accent", texte: "En 2 pages" })
+          : el("span", { classe: "badge attention", texte: "Page double ?" })
+      );
+    }
     if (infos.deux_parties) badges.push(el("span", { classe: "badge attention", texte: "Deux parties ?" }));
     const bouton = el(
       "button",
@@ -993,6 +1016,34 @@
     return conteneur;
   }
 
+  /* Deux pages côte à côte sur une feuille A3 : rangées comme deux pages A4, ou laissées telles quelles. */
+  function rendreCouperEnDeux(segment) {
+    const coupee = estCoupee(segment);
+    const nombre = segment.fin - segment.debut + 1;
+    const focus = "segment-" + segment.debut + "-couper";
+    return el("label", { classe: "couper-en-deux" }, [
+      el("input", {
+        type: "checkbox",
+        checked: coupee,
+        "data-focus": focus,
+        onchange: function (evenement) {
+          segment.couper = evenement.target.checked;
+          changer({ rendre: true, focus: focus });
+          annoncer(segment.couper ? "Les pages doubles seront coupées en deux." : "Les feuilles resteront entières.");
+        },
+      }),
+      el("span", {}, [
+        el("strong", { texte: "Couper les pages doubles en deux" }),
+        el("span", {
+          classe: "discret",
+          texte: coupee
+            ? nombre + (nombre > 1 ? " feuilles → " : " feuille → ") + 2 * nombre + " pages au plus (une moitié blanche n'est pas gardée)."
+            : "Sans la découpe, une feuille reste une seule page.",
+        }),
+      ]),
+    ]);
+  }
+
   function rendreSegment(segment, index) {
     const confiance = segment.confiance || 0;
     const titre = libelleSegment(segment);
@@ -1029,7 +1080,10 @@
     for (let page = segment.debut; page <= segment.fin; page += 1) {
       if (page > segment.debut) vignettes.push(rendreCoupure(page));
       vignettes.push(
-        rendreVignette(page, { ignorable: !segment.ecarte && (page === segment.debut || page === segment.fin) })
+        rendreVignette(page, {
+          ignorable: !segment.ecarte && (page === segment.debut || page === segment.fin),
+          coupee: !segment.ecarte && estCoupee(segment),
+        })
       );
     }
     const infosDebut = D.pages[segment.debut] || {};
@@ -1045,6 +1099,8 @@
       }, [el("img", { src: imagePage(segment.debut, 800, true), alt: "", loading: "lazy" })]),
       el("div", { classe: "pages-segment" }, vignettes),
     ]);
+
+    if (!segment.ecarte && (feuillesDoubles(segment) || estCoupee(segment))) visuel.appendChild(rendreCouperEnDeux(segment));
 
     const corps = [visuel];
     if (!segment.ecarte) {
