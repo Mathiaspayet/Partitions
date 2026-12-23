@@ -2244,6 +2244,8 @@ function oublierAilleurs() {
     majOutils();
   }
   const visible = ({ info, page }) => etat.affiches.some((a) => a.info === info && a.morceau.page === page);
+  // Page tournée à la pédale au milieu d'un lasso ou d'un rectangle : il s'oublie, l'encre se termine.
+  if (trait && trait.sorte !== "encre" && !visible({ info: trait.info, page: trait.morceau.page })) abandonnerTrait();
   if (selection && !visible(selection)) effacerSelection();
   if (formulaire && !visible(formulaire)) fermerFormulaire();
 }

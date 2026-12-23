@@ -199,6 +199,18 @@ test.describe("iPad", () => {
     await expect(page.locator("#bouton-retablir")).toBeEnabled();
     await tracer(doigts, [[250, 440], [400, 460]]);
     await expect(page.locator("#bouton-annuler")).toBeEnabled();
+    // Pédale au milieu d'un lasso, puis avec une sélection : rien ne reste pris sur une page qu'on ne voit plus.
+    await page.click('button[data-outil="selection"]');
+    await doigts.poser(1, [230, 420]);
+    for (const point of [[420, 420], [420, 480], [230, 480]]) await doigts.glisser({ 1: point }, 4);
+    await touche(page, "PageUp");
+    await doigts.lever(1);
+    await expect(page.locator("#reglages")).toContainText("Entourez");
+    await touche(page, "PageDown");
+    await tour(doigts, [230, 420, 420, 480]);
+    await expect(page.locator("#reglages")).toContainText("1 annotation sélectionnée");
+    await touche(page, "PageUp");
+    await expect(page.locator("#reglages")).toContainText("Entourez");
     await touche(page, "n"); // morceau suivant (la pièce en tacet n'a pas de partition)
     await expect(page.locator("#bouton-annuler")).toBeDisabled();
     await touche(page, "p");
