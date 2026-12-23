@@ -19,7 +19,7 @@
   {% if etat.elements %}
   <ol class="liste liste-setlist"{% if peut_modifier %} data-triable aria-label="Éléments de la setlist (faites glisser la poignée pour changer l'ordre)"{% else %} aria-label="Éléments de la setlist"{% endif %}>
     {% for el in etat.elements %}
-    <li data-uuid="{{ el.cle }}" class="element-{{ el.type }}">
+    <li data-uuid="{{ el.cle }}" id="element-{{ el.cle }}" class="element-{{ el.type }}">
       {% if peut_modifier %}<span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span>{% endif %}
       {% if el.numero %}<span class="numero">{{ el.numero }}</span>{% elif el.type == "pause" %}<span class="numero sans-numero">{% icone "pause" 18 titre="Pause" %}</span>{% else %}<span class="numero sans-numero">{% icone "texte" 18 titre="Texte" %}</span>{% endif %}
       <div class="principal">

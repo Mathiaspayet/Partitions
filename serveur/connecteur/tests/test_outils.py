@@ -1027,6 +1027,71 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         self.assertNotIn("Marche", resultat["fait"])
 
 
+class SetlistQuiEnTroueUneAutreTests(BibliothequeDEssai, TestCase):
+    """
+    « Valse lente » n'est à aucun répertoire : la vieille setlist de Camille, administratrice, la montre à l'harmonie, et
+    Dominique l'a reprise dans la sienne, à venir (architecture §4.7).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(self.dominique, self.harmonie)
+        elements = [{"cle": "m", "type": "oeuvre", "oeuvre": str(self.marche.uuid)}, {"cle": "v", "type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        self.vieille = self.setlist("Concert d'hiver", jours=-60, elements=elements)
+        self.demain = self.setlist("Répétition", jours=1, elements=elements)
+        self.demain.proprietaire = self.dominique
+        self.demain.save()
+
+    def enregistrer(self, **valeurs):
+        vue = self.outil("voir_setlist", uuid=str(self.vieille.uuid))
+        return self.outil("enregistrer_setlist", uuid=str(self.vieille.uuid), revision=vue["revision"], **valeurs)
+
+    def test_demande_l_accord(self):
+        autre = creer_ensemble("Quintette")
+        for cas, valeurs in (
+            ("éléments", {"elements": self.vieille.elements[:1]}),
+            ("œuvres", {"oeuvres": [str(self.marche.uuid)]}),
+            ("formation", {"ensemble": autre.nom}),
+        ):
+            with self.subTest(cas):
+                reponse = self.enregistrer(**valeurs)
+                self.assertTrue(reponse["a_confirmer"])
+                self.assertEqual(reponse["fait"], "Rien n'a été fait.")
+                self.assertIn("rappeler enregistrer_setlist avec les mêmes valeurs et confirmer=true", reponse["consigne"])
+                self.assertEqual(
+                    reponse["setlists_a_venir"],
+                    [{
+                        "titre": "Répétition", "date": self.demain.date.isoformat(), "formation": "Harmonie municipale",
+                        "consequence": "« Valse lente » ne sera plus visible pour dominique.",
+                    }],
+                )  # fmt: skip
+                self.assertEqual(Setlist.objects.get(pk=self.vieille.pk).revision, self.vieille.revision)
+        reponse = self.enregistrer(elements=self.vieille.elements[:1], confirmer=True)
+        self.assertIn("Retirés de la liste : morceau « Valse lente »", reponse["fait"])
+        self.assertEqual(len(Setlist.objects.get(pk=self.vieille.pk).elements), 1)
+
+    def test_sans_perte_aucune_question(self):
+        self.assertIn("modifiée", self.enregistrer(elements=self.vieille.elements[1:])["fait"])  # au répertoire
+        self.assertIn("modifiée", self.enregistrer(lieu="Kiosque")["fait"])
+        # La setlist à venir elle-même : retirer un morceau est le geste demandé.
+        reponse = self.outil(
+            "enregistrer_setlist", uuid=str(self.demain.uuid), revision=self.demain.revision, elements=self.demain.elements[:1]
+        )
+        self.assertIn("modifiée", reponse["fait"])
+
+    def test_setlist_a_confirmer_annoncee(self):
+        """Rendue par la tablette de Dominique au nom de Camille : l'enregistrer la confirme, Claude le dit avant (§4.7)."""
+        self.assertNotIn("remarque", self.outil("voir_setlist", uuid=str(self.vieille.uuid)))
+        self.vieille.deposee_par = self.dominique
+        self.vieille.save()
+        remarque = self.outil("voir_setlist", uuid=str(self.vieille.uuid))["remarque"]
+        self.assertIn("à confirmer : rendue au NAS par une tablette de dominique", remarque)
+        self.assertNotIn("remarque", self.enregistrer(titre=self.vieille.titre)["setlist"])
+        self.vieille.refresh_from_db()
+        self.assertIsNone(self.vieille.deposee_par)
+
+
 # ---------------------------------------------------------------------------
 # Il me manque, historique
 # ---------------------------------------------------------------------------

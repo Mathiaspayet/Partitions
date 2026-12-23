@@ -612,6 +612,26 @@ def recoit_une_setlist(compte, ensemble, proprietaire):
     return regard.etat is not None and regard.etat in receveurs
 
 
+def visibles_sans_autre_setlist(setlists, uuids):
+    """
+    {pk d'une de ces setlists: ceux de ces morceaux (uuid) que voient à coup sûr tous ceux qui la voient, même si toutes
+    les autres setlists disparaissaient} : tous si elle est à un administrateur, sinon les œuvres au répertoire de sa
+    formation. Trois requêtes, pour ne pas relire ce que voit chaque compte quand personne ne peut rien perdre.
+    """
+    commun, repertoires = LectureCommune(), {}
+    lignes = Repertoire.objets_actifs.filter(ensemble__in={s.ensemble_id for s in setlists}, oeuvre__uuid__in=uuids)
+    for ensemble_id, uuid in lignes.values_list("ensemble", "oeuvre__uuid"):
+        repertoires.setdefault(ensemble_id, set()).add(str(uuid))
+    surs = {}
+    for setlist in setlists:
+        auteur = commun.etats.get(setlist.proprietaire_id)
+        if commun.ouvre_tout((setlist.proprietaire_id, setlist.deposee_par_id)):
+            surs[setlist.pk] = set(uuids)
+        elif auteur is not None and setlist.ensemble_id in commun.formations.get(auteur.pk, ()):
+            surs[setlist.pk] = repertoires.get(setlist.ensemble_id, set())
+    return surs
+
+
 def verifier_setlist(compte, setlist):
     if not peut_modifier_setlist(compte, setlist):
         raise ActionInterdite(

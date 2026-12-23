@@ -576,6 +576,8 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.goto(morceau);
     await page.getByRole("button", { name: "Mettre l'œuvre à la corbeille" }).click();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
+    await expect(page.locator("main")).toContainText("Concert de printemps"); // à venir : la page le dit d'abord
+    await page.getByRole("button", { name: "Mettre à la corbeille", exact: true }).click();
     await expect(page.locator(".messages")).toContainText("est à la corbeille");
     expect((await pagesDuLecteur(iPad, setlist)).join()).toContain("À la corbeille");
     expect((await iPad.goto(partie)).status()).toBe(404);
@@ -630,6 +632,80 @@ test.describe.serial("administrateur et utilisateur", () => {
     await expect(page.locator(".messages, .message").first()).toContainText("retirée du répertoire");
     await iPad.reload();
     await expect(iPad.locator("#elements")).not.toContainText(TITRE);
+    await contexte.close();
+  });
+
+  test("retirer un morceau d'une setlist, ou la jeter : la question seulement s'il en troue une autre à venir", async ({ page, browser }) => {
+    // The Liberty Bell n'est plus à aucun répertoire : « Répétition de Dominique », à venir, l'a perdu.
+    const TITRE = "The Liberty Bell";
+    await connecter(page);
+    await page.goto("/setlists/");
+    await page.locator("a.titre").filter({ hasText: "Concert de printemps" }).first().click();
+    await page.getByRole("button", { name: "Dupliquer" }).first().click();
+    const dialogue = page.locator("#dialogue-dupliquer");
+    await dialogue.locator("input[name=titre]").fill("Vieux concert");
+    await dialogue.locator("input[name=date]").fill(new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10));
+    await dialogue.locator("button[type=submit]").click();
+    await expect(page.locator("h1")).toContainText("Vieux concert");
+    const vieux = page.url();
+    const lignes = page.locator("#elements li[data-uuid]");
+    const nombre = await lignes.count();
+    const propose = page.locator(`#liste-oeuvres option[value^="${TITRE}"]`).first();
+    await page.locator("#choix-oeuvre").fill(await propose.getAttribute("value"));
+    await page.getByRole("button", { name: "Ajouter l'œuvre" }).click();
+    await expect(lignes).toHaveCount(nombre + 1);
+    const contexte = await browser.newContext(IPAD);
+    const iPad = await contexte.newPage();
+    await connecterDominique(iPad);
+    await iPad.goto("/setlists/");
+    await iPad.locator("a.titre").filter({ hasText: "Répétition de Dominique" }).first().click();
+    await expect(iPad.locator("#elements")).toContainText(TITRE); // la setlist de Camille le lui rouvre
+
+    // Un morceau que rien d'autre ne perd : retiré tout de suite, sans quitter la page.
+    await page.evaluate(() => (window.memePage = true));
+    await lignes.first().getByTitle("Retirer de la setlist").click();
+    await expect(lignes).toHaveCount(nombre);
+    expect(await page.evaluate(() => window.memePage)).toBe(true);
+
+    for (const [ecran, taille] of [["telephone", { width: 375, height: 812 }], ["ordinateur", { width: 1280, height: 860 }]]) {
+      await page.setViewportSize(taille);
+      const ligne = lignes.filter({ hasText: TITRE });
+      await ligne.scrollIntoViewIfNeeded();
+      await ligne.getByTitle("Retirer de la setlist").click();
+      await expect(page.locator("h1")).toHaveText("Retirer ce morceau avant un autre concert ?");
+      await expect(page.locator("h1")).toBeInViewport(); // le haut de la question, d'où que l'on vienne
+      await expect(page.locator("main")).toHaveCount(1);
+      await expect(page.locator("main")).toContainText("Répétition de Dominique");
+      await expect(page.locator("main")).toContainText(`« ${TITRE} » ne sera plus visible pour Dominique.`);
+      await expect(page.locator("main")).not.toContainText("Concert de printemps");
+      await sansDebordement(page);
+      await capture(page, `retirer_de_la_setlist_${ecran}`);
+      await page.getByRole("link", { name: "Annuler" }).click();
+      await expect(lignes).toHaveCount(nombre);
+      await expect(ligne).toBeInViewport({ ratio: 0.99 }); // au même endroit
+      await capture(page, `retirer_de_la_setlist_annule_${ecran}`, {});
+    }
+
+    // Jeter la setlist pose la même question ; puis le morceau est retiré pour de bon.
+    await page.getByRole("button", { name: "Mettre la setlist à la corbeille" }).click();
+    await page.click("#dialogue-confirmation [data-bouton-oui]");
+    await expect(page.locator("h1")).toHaveText("Mettre cette setlist à la corbeille avant un autre concert ?");
+    await capture(page, "jeter_la_setlist_ordinateur");
+    await page.getByRole("link", { name: "Annuler" }).click();
+    await expect(page.locator("h1")).toContainText("Vieux concert");
+    await lignes.filter({ hasText: TITRE }).getByTitle("Retirer de la setlist").click();
+    await expect(page.locator("h1")).toHaveText("Retirer ce morceau avant un autre concert ?");
+    await page.getByRole("button", { name: "Retirer de la setlist" }).click();
+    await expect(page.locator(".messages, .message").first()).toContainText("retiré de la setlist");
+    expect(new URL(page.url()).pathname).toBe(new URL(vieux).pathname);
+    await expect(lignes).toHaveCount(nombre - 1);
+    await iPad.reload();
+    await expect(iPad.locator("#elements")).not.toContainText(TITRE);
+
+    // Plus rien à perdre : elle part à la corbeille sans question.
+    await page.getByRole("button", { name: "Mettre la setlist à la corbeille" }).click();
+    await page.click("#dialogue-confirmation [data-bouton-oui]");
+    await expect(page.locator(".messages")).toContainText("« Vieux concert » mise à la corbeille");
     await contexte.close();
   });
 });

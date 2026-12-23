@@ -25,7 +25,7 @@ from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
 from ..mode import est_en_mode_jeu
-from .confirmer import RETIRER_DU_REPERTOIRE, confirmer_les_pertes
+from .confirmer import JETER_LE_MORCEAU, RETIRER_DU_REPERTOIRE, confirmer_les_pertes
 from .outils import (
     EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
 )
@@ -401,7 +401,10 @@ def _action_oeuvre(request, objet, adresse):
         return retour(request, adresse + "#titre-parties", f"Partie « {partie.libelle_affiche} » mise à la corbeille. Elle reste restaurable depuis la corbeille.")
 
     if action == "corbeille":
-        corbeille.mettre_a_la_corbeille(objet, par=par, via="web")
+        jeter = partial(corbeille.mettre_a_la_corbeille, objet, par=par, via="web")
+        a_confirmer = confirmer_les_pertes(request, jeter, adresse, JETER_LE_MORCEAU, morceaux={str(objet.uuid)})
+        if a_confirmer is not None:
+            return a_confirmer
         return retour(
             request, reverse("web:bibliotheque"),
             f"« {objet.titre} » est à la corbeille, avec ses parties et leurs annotations. Vous pouvez la restaurer depuis la corbeille.",

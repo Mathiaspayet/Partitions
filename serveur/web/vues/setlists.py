@@ -7,6 +7,8 @@ crée une nouvelle setlist avec les mêmes éléments (titre et date à choisir)
 """
 import json
 from collections import Counter
+from functools import partial
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -18,11 +20,19 @@ from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits, taches
 from bibliotheque.models import Ensemble, Oeuvre, Repertoire, Setlist, Tache
+from bibliotheque.pertes import qui_quittent
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
 from .. import setlists_etat
 from ..formulaires import FormulaireSetlist
 from ..pdf import feuille
+from .confirmer import (
+    CHANGER_LA_FORMATION,
+    JETER_LA_SETLIST,
+    RETIRER_DE_LA_SETLIST,
+    confirmer_les_pertes,
+    essayer_ou_demander,
+)
 from .exports import peut_ouvrir
 from .outils import comptes, erreur, est_htmx, objet_ou_404, retour, visibles
 
@@ -215,10 +225,18 @@ def _action(request, objet, adresse):
             return render(request, "web/setlists/detail.html", contexte, status=400)
         # La base (valeurs affichées à l'ouverture de la page) : seuls les champs changés ici s'écrivent,
         # ce qu'une tablette ou Claude a changé entre-temps reste (§8.2).
-        revision = objet.revision
-        resultat = enregistrer_setlist(
-            {"uuid": str(objet.uuid)} | formulaire.donnees(), par=request.user, via="web", base=formulaire.base()
+        revision, donnees = objet.revision, {"uuid": str(objet.uuid)} | formulaire.donnees()
+        meme_formation = donnees.get("ensemble", objet.ensemble) == objet.ensemble
+        resultat, a_confirmer = essayer_ou_demander(
+            request,
+            partial(enregistrer_setlist, donnees, par=request.user, via="web", base=formulaire.base()),
+            adresse,
+            CHANGER_LA_FORMATION,
+            morceaux=set() if meme_formation else qui_quittent(objet.elements),
+            setlist=objet,
         )
+        if a_confirmer is not None:
+            return a_confirmer
         if resultat.version_gardee is not None:
             return retour(
                 request,
@@ -278,8 +296,15 @@ def _action(request, objet, adresse):
             raise SetlistInvalide("Cet élément n'existe plus : rechargez la page.")
         element = par_cle[cle]
         if action == "retirer":
-            elements = [e for e in elements if e["cle"] != cle]
-        elif action in ("monter", "descendre"):
+            restants = [e for e in elements if e["cle"] != cle]
+            retirer, au_meme_endroit = partial(_ecrire_elements, request, objet, restants), f"{adresse}#element-{quote(cle)}"
+            a_confirmer = confirmer_les_pertes(
+                request, retirer, au_meme_endroit, RETIRER_DE_LA_SETLIST, morceaux=qui_quittent(elements, restants), setlist=objet
+            )
+            if a_confirmer is not None or est_htmx(request):
+                return a_confirmer  # rien à confirmer : la liste seule est réaffichée
+            return retour(request, adresse + "#elements", "Élément retiré de la setlist.")
+        if action in ("monter", "descendre"):
             i = elements.index(element)
             j = i - 1 if action == "monter" else i + 1
             if 0 <= j < len(elements):
@@ -326,7 +351,12 @@ def _action(request, objet, adresse):
         return retour(request, adresse, "Setlist confirmée : ceux qui la voient y retrouvent tous ses morceaux.")
 
     if action == "corbeille":
-        corbeille.mettre_a_la_corbeille(objet, par=request.user, via="web")
+        jeter = partial(corbeille.mettre_a_la_corbeille, objet, par=request.user, via="web")
+        a_confirmer = confirmer_les_pertes(
+            request, jeter, adresse, JETER_LA_SETLIST, morceaux=qui_quittent(objet.elements), setlist=objet
+        )
+        if a_confirmer is not None:
+            return a_confirmer
         return retour(request, reverse("web:setlists"), f"Setlist « {objet.titre} » mise à la corbeille. Vous pouvez la restaurer depuis la corbeille.")
     return HttpResponseBadRequest("Action inconnue.")
 

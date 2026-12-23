@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import corbeille, droits, historique, identifiants, revisions, setlists, taches, transposition
+from . import corbeille, droits, historique, identifiants, pertes, revisions, setlists, taches, transposition
 from .models import (
     MODELES_PAR_TYPE,
     MODELES_SYNCHRONISABLES,
@@ -904,6 +904,7 @@ class Issue:
     ecrit: bool = False  # une écriture a eu lieu (nouvelle révision)
     contenu: bool = False  # le contenu ou l'état « supprimé » a changé
     cree: bool = False
+    pertes: list = field(default_factory=list)  # ce que des comptes ne voient plus dans d'autres setlists à venir
 
 
 def _message_contrat(code):
@@ -1313,6 +1314,7 @@ def _modifier(ligne, changement, spec, ctx, date):
         ligne.deposee_par = None
     contenu_change = bool(appliquees) or nouvel_etat != etat
     ligne.dernier_changement = changement.id_changement
+    avant_pertes = _avant_les_pertes(ligne, instantane) if type_objet == "setlist" and etat == "actif" else None
     if contenu_change:
         ancienne = ligne.modifie_le_contenu
         ligne.save(contenu=max(ancienne, date) if ancienne else date)
@@ -1322,6 +1324,8 @@ def _modifier(ligne, changement, spec, ctx, date):
         ligne.save(contenu=False)
 
     issue = Issue(STATUT_CONFLIT if est_conflit else STATUT_APPLIQUE, ligne, ecrit=True, contenu=contenu_change)
+    if avant_pertes is not None:
+        issue.pertes = avant_pertes.pertes()
 
     if confirmee:
         _tracer_la_confirmation(ligne, ctx)
@@ -1614,6 +1618,36 @@ def _tracer_setlist(issue, changement, ctx):
         appareil=ctx.appareil,
         resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».{suite}",
         details={"id_changement": changement.id_changement, "champs": sorted(changement.donnees)},
+    )
+    if issue.pertes:
+        _tracer_les_pertes(issue, ctx)
+
+
+def _avant_les_pertes(ligne, instantane):
+    """
+    À lire avant d'enregistrer une setlist changée (« instantane » : ce qu'elle était) : elle montrait peut-être un
+    morceau d'une AUTRE setlist à venir (§4.7). Une tablette ne peut rien demander, l'historique le dira.
+    """
+    meme_formation = not ligne.supprime and ligne.ensemble == instantane["ensemble"]
+    quittent = pertes.qui_quittent(instantane["elements"], ligne.elements if meme_formation else ())
+    return pertes.Avant(None, quittent, ligne)
+
+
+def _tracer_les_pertes(issue, ctx):
+    """Une ligne à part, sans compte : elle nomme des morceaux et des personnes, seul un administrateur la lit (§4.7)."""
+    ligne = issue.ligne
+    quoi = "mise à la corbeille" if ligne.supprime else "modifiée"
+    ailleurs = "d'une autre setlist" if len(issue.pertes) == 1 else f"de {len(issue.pertes)} autres setlists"
+    historique.tracer(
+        "perte",
+        ligne,
+        par=None,
+        via=ctx.via,
+        appareil=ctx.appareil,
+        resume=f"La setlist « {ligne.titre} », {quoi} depuis « {ctx.nom_source} », montrait des morceaux {ailleurs} à "
+        f"venir. {pertes.pour_l_historique(issue.pertes)} Pour rendre ce qui manque, mettez-le au répertoire de la "
+        "formation concernée.",
+        details={"setlists_a_venir": [pertes.en_clair(perte) for perte in issue.pertes]},
     )
 
 

@@ -4,11 +4,13 @@ utilisateur, ce qui revient d'un envoi, et ce qui arrive quand une formation s'o
 
 Camille joue dans l'harmonie, Sacha dans le big band ; tout ce qui est au big band est caché à Camille.
 """
+import datetime
 import json
 import uuid
 from types import SimpleNamespace
 from unittest import mock
 
+from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, droits, echanges, revisions
@@ -509,6 +511,65 @@ class EnvoiTests(Base):
         )  # fmt: skip
         self.assertEqual(reponse["statut"], "conflit")
         self.assertEqual(len(reponse["objet"]["donnees"]["elements"]), 1)
+
+
+class PerteDepuisUneTabletteTests(Base):
+    """
+    La vieille setlist de l'administrateur montre « Swing » à l'harmonie ; Camille l'a reprise dans la sienne, demain. Une
+    tablette ne peut rien demander : ce qu'elle a changé est écrit, et l'historique du NAS dit ce qui s'est perdu (§4.7).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.appareil = Appareil.objects.create(utilisateur=self.admin, nom="Liseuse", jeton_empreinte="cd" * 32)
+        self.vieille = self.setlist(self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.admin)
+        self.demain = self.setlist(
+            self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.camille,
+            date=timezone.localdate() + datetime.timedelta(days=1),
+        )  # fmt: skip
+
+    def changer(self, setlist, donnees=None, **champs):
+        """Renvoie les lignes d'historique que ce changement a écrites."""
+        deja = set(Historique.objects.values_list("pk", flat=True))
+        setlist.refresh_from_db()
+        actuelles = {"titre": setlist.titre, "elements": setlist.elements, "ensemble": str(self.harmonie.uuid)}
+        base = {cle: actuelles[cle] for cle in donnees or {}}
+        changement = {"type": "setlist", "uuid": str(setlist.uuid), "base_revision": setlist.revision, "donnees": donnees or {}, "base": base}
+        reponse = self.envoyer(changement | champs, self.admin)
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        return list(Historique.objects.exclude(pk__in=deja).order_by("pk"))
+
+    def test_note_en_clair(self):
+        sans_swing = self.vieille.elements[:1]
+        for cas, quoi, donnees, champs in (
+            ("morceau retiré", "modifiée", {"elements": sans_swing}, {}),
+            ("autre formation", "modifiée", {"ensemble": str(self.big_band.uuid)}, {}),
+            ("jetée", "mise à la corbeille", None, {"supprime": True}),
+        ):
+            with self.subTest(cas), transaction.atomic():
+                geste, perte, _synchro = self.changer(self.vieille, donnees, **champs)
+                self.assertEqual(geste.utilisateur, self.admin)
+                self.assertEqual((perte.action, perte.appareil, perte.objet_uuid), ("perte", self.appareil, self.vieille.uuid))
+                self.assertIn(f"La setlist « Concert », {quoi} depuis « Liseuse », montrait des morceaux d'une autre setlist à venir.", perte.resume)
+                self.assertIn(
+                    f"« Concert » ({self.demain.date:%d/%m/%Y}) : « Swing » n'est plus visible pour camille.", perte.resume
+                )
+                self.assertIn("au répertoire de la formation concernée", perte.resume)
+                # Elle nomme des morceaux et des personnes : un simple utilisateur ne la lit pas.
+                self.assertFalse(droits.est_visible(self.camille, perte))
+                self.assertTrue(droits.est_visible(self.admin, perte))
+                transaction.set_rollback(True)
+
+    def test_rien_a_noter(self):
+        for cas, setlist, donnees, champs in (
+            ("le morceau est au répertoire", self.vieille, {"elements": self.vieille.elements[1:]}, {}),
+            ("seulement l'ordre", self.vieille, {"elements": self.vieille.elements[::-1]}, {}),
+            ("un autre champ", self.vieille, {"titre": "Vieux concert"}, {}),
+            ("la setlist à venir elle-même", self.demain, None, {"supprime": True}),
+        ):
+            with self.subTest(cas), transaction.atomic():
+                self.assertEqual([ligne.action for ligne in self.changer(setlist, donnees, **champs) if ligne.action == "perte"], [])
+                transaction.set_rollback(True)
 
 
 class TitreDUneRecueTests(Base):

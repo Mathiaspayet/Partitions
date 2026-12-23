@@ -1,12 +1,13 @@
 """Pages des comptes : connexion, premier compte, page Comptes, mots de passe (architecture §8.2)."""
 import logging
+from urllib.parse import urlsplit
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model, login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.db import transaction
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.dateparse import parse_date
@@ -298,9 +299,12 @@ def demander_confirmation(request, pertes, adresse, *, question, bouton, remede,
         for valeur in valeurs
     ]
     chemin, _diese, ancre = adresse.partition("#")
+    # Cette page répond à l'adresse où l'on revient : sans rien de plus, un lien vers une ancre ne la quitterait pas. Et si
+    # l'on a déjà annulé une fois, cette adresse finit par « annuler=1 » : il en faut une autre.
+    affichee = request.headers.get("HX-Current-URL") or request.get_full_path()
+    fois = 2 if QueryDict(urlsplit(affichee).query).get("annuler") == "1" else 1
     contexte = {
-        # Cette page répond à l'adresse où l'on revient : sans rien de plus, un lien vers une ancre ne la quitterait pas.
-        "pertes": pertes, "champs": champs, "annuler": f"{chemin}{'&' if '?' in chemin else '?'}annuler=1#{ancre}",
+        "pertes": pertes, "champs": champs, "annuler": f"{chemin}{'&' if '?' in chemin else '?'}annuler={fois}#{ancre}",
         "question": question, "bouton": bouton, "remede": remede,
         "suite": suite, "sujet_aide": sujet_aide,
     }  # fmt: skip
