@@ -4,6 +4,7 @@ Bibliothèque (web:bibliotheque), fiche d'une œuvre (web:oeuvre) et remplacemen
 web.remplacements (§9).
 """
 from datetime import timedelta
+from functools import partial
 
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
@@ -24,6 +25,7 @@ from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
 from ..mode import est_en_mode_jeu
+from .confirmer import RETIRER_DU_REPERTOIRE, confirmer_les_pertes
 from .outils import (
     EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
 )
@@ -384,7 +386,10 @@ def _action_oeuvre(request, objet, adresse):
         if statut == "retirer":
             ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=objet).first()
             if ligne is not None:
-                ecritures.retirer_du_repertoire(ligne, par=par)
+                retirer = partial(ecritures.retirer_du_repertoire, ligne, par=par)
+                a_confirmer = confirmer_les_pertes(request, retirer, adresse + "#repertoire", RETIRER_DU_REPERTOIRE)
+                if a_confirmer is not None:
+                    return a_confirmer
             return retour(request, adresse + "#repertoire", f"Retirée du répertoire de « {ensemble.nom} ».")
         repertoire.verifier_statut(par, ensemble, objet)
         ecritures.mettre_au_repertoire(ensemble, objet, statut, par=par)

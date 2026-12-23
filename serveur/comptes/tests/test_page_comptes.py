@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bibliotheque import droits, echanges
-from bibliotheque.models import Annotation, Historique, Reglage, Setlist
+from bibliotheque.models import Annotation, Historique, Reglage, Repertoire, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, creer_pupitre,
 )
@@ -197,6 +197,27 @@ class DroitsTests(Page):
         champs = self.formulaire(self.sacha) | {"role": ["utilisateur"]}
         self.assertRedirects(self.client.post(self.url, champs), f"{self.url}#compte-{self.sacha.pk}", fetch_redirect_response=False)
         self.assertFalse(EtatCompte.de(self.sacha).administrateur)
+
+    def test_ce_qu_un_autre_perdrait_est_dit_aussi(self):
+        """Le quatuor fermé à Sacha, sa setlist n'ouvre plus la Valse à Dominique : elle est dans la même page (§4.7)."""
+        dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(self.sacha, self.quatuor)
+        droits.ouvrir_formation(dominique, self.harmonie)
+        valse = creer_oeuvre("Valse", cree_par=self.camille)
+        Repertoire(ensemble=self.quatuor, oeuvre=valse).save()
+        concert = self.concert()
+        concert.proprietaire = self.sacha
+        concert.elements = [{"cle": "a" * 32, "type": "oeuvre", "oeuvre": str(valse.uuid)}]
+        concert.save()
+        champs = self.formulaire(self.sacha) | {"formations": [self.harmonie.pk]}
+        reponse = self.client.post(self.url, champs)
+        self.assertContains(reponse, "« Valse » ne sera plus visible pour Sacha et dominique.")
+        self.assertContains(reponse, "au répertoire d&#x27;une formation")
+        self.assertEqual(self.formations(self.sacha), {self.harmonie, self.quatuor})
+        # Le remède que dit la page : au répertoire de l'harmonie, le même geste ne demande plus rien.
+        Repertoire(ensemble=self.harmonie, oeuvre=valse).save()
+        self.client.post(self.url, champs)
+        self.assertEqual(self.formations(self.sacha), {self.harmonie})
 
     def test_pas_de_question_pour_un_concert_passe(self):
         self.concert(dans=-1)

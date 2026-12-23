@@ -120,8 +120,10 @@ Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablett
    connexion, puis choisira son instrument en ouvrant le groupe.
 
 Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
-aussi partir d'une formation, avec **Qui voit cette formation ?**. Si la personne ne verrait plus une setlist à venir,
-la page le dit et demande confirmation. Le groupe retiré quitte le site et ses tablettes à la synchronisation
+aussi partir d'une formation, avec **Qui voit cette formation ?**. Si ce changement enlève un morceau d'une setlist à
+venir, à cette personne ou à une autre, la page dit d'abord laquelle, quel morceau et pour qui (« Marche du soir » ne sera
+plus visible pour Dominique et Sacha) ; rien ne change avant votre accord. Pour que tout le monde garde ce morceau,
+annulez, puis mettez-le au répertoire d'une formation que ces personnes voient. Le groupe retiré quitte le site et ses tablettes à la synchronisation
 suivante, sauf les morceaux qui sont aussi au répertoire d'un autre groupe qu'elle voit ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
 d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 
@@ -175,7 +177,9 @@ encore de partie.
 - Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
-  choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**.
+  choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**. Si quelqu'un ne
+  pouvait alors plus voir ce morceau dans une setlist à venir, la page vous le dit avant de le faire ; même chose
+  quand vous mettez une formation à la corbeille.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
 

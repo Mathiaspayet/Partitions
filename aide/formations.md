@@ -60,6 +60,10 @@ formation, descendez à **Gérer la formation**. Ou bien :
 Les morceaux du répertoire sont copiés sur la tablette, et comptent dans « Il me manque » tant que vous
 ne les avez pas archivés.
 
+Pour en sortir un, choisissez **Retirer du répertoire** au même endroit : il reste dans la bibliothèque. Si quelqu'un
+ne pouvait plus le voir dans une setlist à venir, Partitions vous dit d'abord dans laquelle et pour qui, et rien ne
+change avant votre accord. Le garder au répertoire jusqu'au concert suffit à l'éviter.
+
 ## Une partie différente pour un morceau
 
 Partitions trouve votre partie tout seul d'après votre pupitre. Si ce n'est pas la bonne :

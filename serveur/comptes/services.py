@@ -8,10 +8,9 @@ partitions et ses annotations restent.
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
 
-from bibliotheque import droits, historique
-from bibliotheque.models import Ensemble, Setlist
+from bibliotheque import droits, historique, pertes
+from bibliotheque.models import Ensemble
 from connecteur.acces import fermer_les_acces
 
 from .models import EtatCompte
@@ -107,32 +106,18 @@ def changer_compte(compte, *, par, administrateur=None, actif=None, formations=N
 
 def changer_avec_confirmation(demandes, *, par, confirme):
     """
-    Retirer un accès la veille d'un concert viderait la tablette de ses morceaux : on montre d'abord les
-    setlists à venir que chacun ne verrait plus. demandes : [(compte, {réglages de changer_compte})].
+    changer_compte() pour chaque demande [(compte, {réglages})], tout ou rien. Retirer un accès la veille d'un concert
+    viderait une tablette de ses morceaux, celle de ce compte ou celle d'un autre (bibliotheque.pertes) : on le montre
+    d'abord.
 
-    Renvoie (changements, pertes) : [(compte, [phrases])] et [(compte, [setlists])]. S'il y a des pertes et que
-    « confirme » est faux, rien n'est écrit : à redemander avec confirme=True après l'accord de la personne.
+    Renvoie (changements, pertes) : [(compte, [phrases])] et [Perte]. S'il y a des pertes, rien n'est écrit : à
+    redemander avec confirme=True après l'accord de la personne.
     """
-    changements, pertes = [], []
-    with transaction.atomic():
-        for compte, reglages in demandes:
-            avant = _setlists_a_venir(compte)
-            phrases = changer_compte(compte, par=par, **reglages)
-            if phrases:
-                changements.append((compte, phrases))
-            apres = {setlist.pk for setlist in _setlists_a_venir(compte)}
-            perdues = [setlist for setlist in avant if setlist.pk not in apres]
-            if perdues:
-                pertes.append((compte, perdues))
-        if pertes and not confirme:
-            transaction.set_rollback(True)
-    return changements, pertes
+    def changer():
+        changements = [(compte, changer_compte(compte, par=par, **reglages)) for compte, reglages in demandes]
+        return [(compte, phrases) for compte, phrases in changements if phrases]
 
-
-def _setlists_a_venir(compte):
-    """Celles de ses tablettes : un administrateur ne perd rien quand il ne voit plus la setlist personnelle d'un autre."""
-    visibles = droits.visibles(compte, Setlist, tablette=True).filter(supprime=False, date__gte=timezone.localdate())
-    return list(visibles.select_related("ensemble").order_by("date", "heure", "titre"))
+    return pertes.essayer(changer, par=par, confirme=confirme)
 
 
 def _formations_a_garder(compte, etat):

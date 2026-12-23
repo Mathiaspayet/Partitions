@@ -699,8 +699,9 @@ partage. Secours : `manage.py reinitialiser_mot_de_passe <identifiant> --adminis
 complet (rôle, formations visibles d'un simple utilisateur, partage : les deux comptes).
 
 `changer_avec_confirmation(demandes, *, par, confirme)` (page Comptes, « Qui voit cette formation ? ») essaie les
-changements et, si quelqu'un ne verrait plus une setlist **à venir**, n'écrit rien et rend ces setlists : la page
-demande confirmation (retirer un accès la veille d'un concert viderait sa tablette).
+changements et, si quelqu'un, ce compte ou un autre, y perd un morceau d'une setlist **à venir**, n'écrit rien et rend
+ces pertes (`bibliotheque.pertes`, §4.7) : la page demande confirmation (retirer un accès la veille d'un concert viderait
+une tablette).
 
 `mot_de_passe_a_changer` : vrai après la création d'un compte par l'administrateur ou une
 réinitialisation (par un administrateur, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
@@ -790,6 +791,19 @@ setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un docum
 doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
 titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
 ne la voit pas ; une adresse qui n'est pas dans sa table fait échouer le test.
+
+**Rien ne quitte une setlist à venir sans avertissement.** La règle ci-dessus peut enlever un morceau d'une setlist chez
+quelqu'un qui n'a rien demandé. `bibliotheque.pertes.essayer(geste, *, par, confirme)` fait le geste dans une transaction,
+compare avant et après les couples (setlist datée d'aujourd'hui ou plus tard, morceau visible) de **chaque** compte actif,
+et annule tout s'il y a une perte et que `confirme` est faux. Elle rend des `Perte` (titre, date, formation, phrases :
+« « Marche du soir » ne sera plus visible pour Dominique et Sacha. »). S'en servent : `changer_avec_confirmation` (rôle,
+formations, partage), le retrait d'un morceau du répertoire et la mise à la corbeille d'une formation
+(`web.vues.confirmer.confirmer_les_pertes`, page `comptes/confirmer.html`, qui renvoie le même formulaire avec
+`confirme=1` et dit comment faire autrement), et `modifier_repertoire` de Claude (`a_confirmer`, puis `confirmer=true`).
+Sans perte, aucune question. Un administrateur n'y perd que la setlist personnelle de quelqu'un avec qui il ne partage
+plus, sur ses tablettes : le site lui montre tout. Un simple utilisateur qui retire un morceau lit « Une setlist que vous
+ne voyez pas » et « une autre personne », sans titre, date ni nom, pour ce qui lui est caché. La désactivation d'un compte
+a sa propre question.
 
 **Supprimer** (`refus_de_suppression` → phrase ou `None` ; `verifier_suppression` lève `ActionInterdite`).
 L'administrateur supprime tout sauf les annotations, favoris, lectures et archivages des autres. Un utilisateur :
@@ -2653,11 +2667,13 @@ verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_
 Regard.elements_lisibles(elements) ; elements_a_garder(regard, setlist)   # « Pas dans vos groupes » (TITRE_CACHEE)
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
 suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
+# bibliotheque/pertes.py   (§4.7)
+essayer(geste, *, par, confirme) -> (résultat du geste, [Perte(titre, date, formation, phrases)])   # pertes : rien n'est écrit
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
 changer_compte(compte, *, par, administrateur=None, actif=None, formations=None, partage_avec=None, via="web") -> [phrases]
-changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [(compte, [setlists à venir perdues])])
+changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [Perte])
 fermer_les_acces(compte) -> nombre de connexions de Claude retirées
 # web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
 archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état
@@ -4513,7 +4529,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?, confirmer?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. « retirer » répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une setlist à venir (`bibliotheque.pertes`) ; `confirmer=true` après l'accord de la personne. |
 | `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |

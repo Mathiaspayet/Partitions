@@ -236,8 +236,8 @@ def _changer(request, action):
     except ChangementRefuse as refus:
         messages.error(request, str(refus))
         return redirect(adresse)
-    if pertes and not confirme:
-        return demander_confirmation(request, pertes, adresse)
+    if pertes:
+        return demander_confirmation(request, pertes, adresse, **RETIRER_L_ACCES)
     annoncer(request, changements)
     if action == "reactiver" and changements:
         messages.info(
@@ -254,15 +254,42 @@ def annoncer(request, changements):
         messages.info(request, "Rien n'a changé.")
 
 
-def demander_confirmation(request, pertes, adresse):
-    """Le même formulaire, renvoyé avec « confirme », après la liste des setlists à venir qui disparaîtraient."""
+RETIRER_L_ACCES = {
+    "question": "Retirer l'accès avant un concert ?",
+    "bouton": "Retirer l'accès",
+    "remede": (
+        "Pour que tout le monde garde un morceau, annulez, puis mettez-le au répertoire d'une formation que ces personnes "
+        "continueront de voir : ouvrez la page de cette formation, puis « Gérer la formation »."
+    ),
+    "suite": (
+        "Si vous continuez, les morceaux quittent leurs tablettes à la prochaine synchronisation. Les annotations sont "
+        "gardées : tout revient si vous redonnez l'accès. Une tablette qui a une ancienne version de l'appli, et doit "
+        "retirer plus de la moitié de ses partitions, demande d'abord : il faut y toucher « Retirer quand même »."
+    ),
+    "sujet_aide": "demarrer",
+}
+
+
+def demander_confirmation(request, pertes, adresse, *, question, bouton, remede, suite, sujet_aide):
+    """
+    Le même formulaire, renvoyé avec « confirme », après ce que chacun ne verrait plus dans une setlist à venir
+    (bibliotheque.pertes). remede : comment faire autrement ; suite : ce qui arrive si l'on continue ; adresse : où
+    revenir en annulant.
+    """
     champs = [
         (nom, valeur)
         for nom, valeurs in request.POST.lists()
         if nom not in ("csrfmiddlewaretoken", "confirme")
         for valeur in valeurs
     ]
-    return render(request, "comptes/confirmer.html", {"pertes": pertes, "champs": champs, "annuler": adresse, "sujet_aide": "demarrer"})
+    chemin, _diese, ancre = adresse.partition("#")
+    contexte = {
+        # Cette page répond à l'adresse où l'on revient : sans rien de plus, un lien vers une ancre ne la quitterait pas.
+        "pertes": pertes, "champs": champs, "annuler": f"{chemin}{'&' if '?' in chemin else '?'}annuler=1#{ancre}",
+        "question": question, "bouton": bouton, "remede": remede,
+        "suite": suite, "sujet_aide": sujet_aide,
+    }  # fmt: skip
+    return render(request, "comptes/confirmer.html", contexte)
 
 
 @droits.administrateur_requis

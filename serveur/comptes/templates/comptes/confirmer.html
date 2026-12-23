@@ -1,32 +1,33 @@
 {% extends "web/page.html" %}
 {% comment %}
-Confirmer le retrait d'un accès (page Comptes et « Qui voit cette formation ? ») : les setlists à venir que
-chacun ne verrait plus. Le formulaire renvoie les mêmes champs, avec « confirme ».
+Confirmer un geste qui enlève un morceau d'une setlist à venir à quelqu'un (accès retiré, morceau sorti d'un
+répertoire, formation à la corbeille) : ce que chacun n'y verrait plus. Le formulaire renvoie les mêmes champs,
+avec « confirme ».
 {% endcomment %}
 {% block titre %}Confirmer{% endblock %}
 {% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <div class="entete-page"><div>
-  <h1>Retirer l'accès avant un concert ?</h1>
+  <h1>{{ question }}</h1>
   <p class="sous-titre">Rien n'est encore changé.</p>
 </div></div>
-{% for compte, setlists in pertes %}
-<section class="carte section" aria-label="{{ compte.profil.nom_affiche }}">
-  <h2 class="petit-titre sans-marge">{{ compte.profil.nom_affiche }} ne verra plus {{ setlists|length|pluralize:"cette setlist,ces setlists" }} à venir</h2>
+<section class="carte section" aria-labelledby="titre-pertes">
+  <h2 class="petit-titre sans-marge" id="titre-pertes">Dans {{ pertes|length|pluralize:"une setlist,des setlists" }} à venir</h2>
   <ul class="liste sans-cadre">
-    {% for setlist in setlists %}<li>{% icone "calendrier" 20 classe="discret" %}<div class="principal"><span class="titre">{{ setlist.titre }}</span><span class="meta">{{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.ensemble %} · {{ setlist.ensemble.nom }}{% endif %}</span></div></li>{% endfor %}
+    {% for perte in pertes %}<li>{% icone "calendrier" 20 classe="discret" %}<div class="principal"><span class="titre">{{ perte.titre }}</span>
+      {% if perte.date %}<span class="meta">{{ perte.date|date:"l j F Y"|capfirst }}{% if perte.formation %} · {{ perte.formation }}{% endif %}</span>{% endif %}
+      {% for phrase in perte.phrases %}<p class="sans-marge">{{ phrase }}</p>{% endfor %}</div></li>
+    {% endfor %}
   </ul>
 </section>
-{% endfor %}
 <div class="alerte attention section">{% icone "attention" %}
-  <p class="sans-marge">Ces morceaux quitteront sa tablette à la prochaine synchronisation. Ses annotations sont gardées : tout revient si vous
-    redonnez l'accès. Si sa tablette a une ancienne version de l'appli et doit retirer plus de la moitié de ses partitions, elle demande d'abord : il faut y toucher « Retirer quand même ».</p></div>
+  <div><p class="sans-marge">{{ remede }}</p><p class="sans-marge marge-haut-petite">{{ suite }}</p></div></div>
 <form method="post" class="section">{% csrf_token %}
   {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
   <input type="hidden" name="confirme" value="1">
   <div class="actions-formulaire">
     <a class="bouton secondaire" href="{{ annuler }}">Annuler</a>
-    <button type="submit" class="bouton danger">Retirer l'accès</button>
+    <button type="submit" class="bouton danger">{{ bouton }}</button>
   </div>
 </form>
 {% endblock %}
