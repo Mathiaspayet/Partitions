@@ -26,7 +26,8 @@ class SaisieJetpackInk(
     style: (OutilEncre) -> StyleEncre,
     /** Faux : jamais Jetpack Ink (tests Robolectric, où son rendu natif n'existe pas). */
     private val utiliserInk: Boolean = true,
-) : SaisieSimple(styletSeulement, style) {
+    stylet: MemoireStylet = MemoireStylet(),
+) : SaisieSimple(styletSeulement, style, stylet) {
     private var encre: InProgressStrokesView? = null
     private var traitEnCours: InProgressStrokeId? = null
     private val fini = object : InProgressStrokesFinishedListener {

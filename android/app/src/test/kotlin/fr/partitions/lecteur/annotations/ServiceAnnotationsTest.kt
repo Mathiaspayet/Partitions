@@ -12,6 +12,7 @@ import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.commun.Signalement
+import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.donnees.AnnotationLocale
 import fr.partitions.lecteur.essai.ConteneurEssai
@@ -560,5 +561,71 @@ class ServiceAnnotationsTest {
         service.desinscrire(cle)
         assertTrue(fausse.detachee)
         assertNull(service.saisieActuelle)
+    }
+
+    @Test
+    fun `saisie coupee sans prevenir - elle repart au premier changement, meme si rien d'autre n'a change`() {
+        val fausse = SaisieFactice()
+        service.inscrire(Any(), View(ApplicationProvider.getApplicationContext()), page, PointF(0f, 0f), verrouille = false) { fausse }
+        service.choisirOutil(Outil.STYLO)
+        assertTrue(fausse.estActive)
+        fausse.desactiver() // le SDK du stylet s'est arrêté de lui-même
+        service.reevaluer()
+        assertTrue("sinon plus aucun trait ne serait pris jusqu'au prochain changement d'outil", fausse.estActive)
+    }
+
+    @Test
+    fun `calque retire au milieu d'un trait - la saisie est coupee tant que sa page est connue`() {
+        val fausse = object : SaisieEncre by SaisieFactice() {
+            lateinit var rappel: SaisieEncre.Rappel
+            override var estActive = false
+            override fun attacher(vue: View, rappel: SaisieEncre.Rappel) {
+                this.rappel = rappel
+            }
+            override fun activer(zone: RectF, exclusions: List<RectF>, outil: OutilEncre) {
+                estActive = true
+            }
+            override fun desactiver() {
+                if (!estActive) return
+                estActive = false
+                val a = page.versEcran(Point(0.3, 0.8))
+                val b = page.versEcran(Point(0.6, 0.8))
+                rappel.traitTermine(EssaiAnnotations.trait(a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat()), OutilEncre.STYLO)
+            }
+        }
+        val cle = Any()
+        service.inscrire(cle, View(ApplicationProvider.getApplicationContext()), page, PointF(0f, 0f), verrouille = false) { fausse }
+        service.choisirOutil(Outil.STYLO)
+        service.desinscrire(cle)
+        attendre { runBlocking { annotations().any { it.type == "trait" && it.page == 0 } } }
+    }
+
+    @Test
+    fun `un stylet vu une fois est retenu pour l'appareil - la paume est ecartee des l'ouverture suivante`() = runBlocking {
+        val vue = View(ApplicationProvider.getApplicationContext())
+        service.inscrire(Any(), vue, page, PointF(0f, 0f), verrouille = false) { SaisieFactice() }
+        assertFalse(service.stylet.connu)
+        service.stylet.vu(1_000)
+        attendre { runBlocking { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_STYLET, "").first() } == "oui" }
+        val suivant = ServiceAnnotations(conteneur) // l'appli relancée
+        assertFalse(suivant.stylet.connu)
+        suivant.inscrire(Any(), vue, page, PointF(0f, 0f), verrouille = false) { SaisieFactice() }
+        attendre { suivant.stylet.connu }
+    }
+
+    @Test
+    fun `retour pendant l'ecriture - termine, sauf s'il vient d'un trait parti du bord`() {
+        service.choisirOutil(Outil.GOMME)
+        service.gesteVu(300f, auBord = true)
+        assertFalse("on continue", service.retour())
+        assertEquals(Outil.GOMME, service.choix.value.outil)
+        // Le même geste, longtemps avant : un vrai « retour ».
+        service.gesteVu(300f, auBord = true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ServiceAnnotations.DELAI_RETOUR_VOLE_MS + 100))
+        assertTrue(service.retour())
+        assertEquals(Outil.AUCUN, service.choix.value.outil)
+        service.choisirOutil(Outil.GOMME)
+        service.gesteVu(300f)
+        assertTrue("un geste au milieu de la page ne compte pas", service.retour())
     }
 }

@@ -33,8 +33,8 @@ object Fabriques {
         val service = ServiceAnnotations.de(conteneur)
         val styletSeulement = { conteneur.reglagesActuels.value.styletSeulement }
         return when (type) {
-            TypeSaisie.ONYX -> SaisieOnyx(styletSeulement, service::styleEncre)
-            TypeSaisie.JETPACK_INK -> SaisieJetpackInk(styletSeulement, service::styleEncre)
+            TypeSaisie.ONYX -> SaisieOnyx(styletSeulement, service::styleEncre, service.stylet)
+            TypeSaisie.JETPACK_INK -> SaisieJetpackInk(styletSeulement, service::styleEncre, stylet = service.stylet)
         }
     }
 

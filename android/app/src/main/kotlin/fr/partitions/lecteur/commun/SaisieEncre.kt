@@ -22,6 +22,12 @@ enum class OutilEncre { STYLO, SURLIGNEUR, GOMME }
 interface SaisieEncre {
     fun interface Rappel {
         fun traitTermine(points: List<PointEcran>, outil: OutilEncre)
+
+        /**
+         * Android a repris un trait commencé tout au bord de l'écran (hauteur `y`, pixels de la vue) : il y
+         * a vu le geste « retour ». Le trait est perdu ; le suivant, au même endroit, ne doit pas l'être.
+         */
+        fun traitReprisParAndroid(y: Float) = Unit
     }
 
     /** Attache la saisie à la vue qui affiche la page (appelé par le lecteur). */

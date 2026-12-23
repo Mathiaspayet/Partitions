@@ -10,9 +10,13 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PointEcran
 import fr.partitions.lecteur.commun.SaisieEncre
+import kotlin.math.hypot
 
 /** L'aspect du trait pendant qu'on écrit (avant qu'il soit enregistré puis redessiné par le calque). */
 data class StyleEncre(val couleur: Int, val largeurPx: Float, val opacite: Float)
@@ -32,19 +36,24 @@ abstract class SaisieParCouche(
     private val styletSeulement: () -> Boolean,
     /** L'aspect du trait d'un outil (couleur, largeur à l'échelle de la page affichée). */
     protected val style: (OutilEncre) -> StyleEncre,
+    /** Un stylet sert-il sur cet appareil ? Sans lui, aucun doigt n'est pris pour une paume. */
+    stylet: MemoireStylet = MemoireStylet(),
 ) : SaisieEncre {
     protected var hote: View? = null
         private set
     protected var couche: CoucheSaisie? = null
         private set
     private var rappel: SaisieEncre.Rappel? = null
-    val routage = RoutageSaisie()
+    val routage = RoutageSaisie(stylet)
 
     // --- Le trait en cours ---
     private var pointeurId = -1
     private var outilEnCours: OutilEncre? = null
     private var ignorer = false
     private var rapporter = true
+    /** Le trait en cours a quitté son point de départ (sinon : un point, ou une main posée). */
+    private var bouge = false
+    private var pointeur = Pointeur.INCONNU
     private val points = ArrayList<PointEcran>()
 
     /** Le trait en cours, en pixels de la vue hôte (pour un éventuel dessin de secours). */
@@ -87,7 +96,8 @@ abstract class SaisieParCouche(
     }
 
     override fun desactiver() {
-        if (outilEnCours != null) annulerTrait(null)
+        // Page tournée, menu ouvert… au milieu d'un trait : ce qui est déjà écrit est gardé.
+        if (outilEnCours != null) if (bouge && rapporter) garderTrait(null) else annulerTrait(null)
         val etaitActive = routage.active
         routage.zone = null
         routage.outil = null
@@ -112,12 +122,23 @@ abstract class SaisieParCouche(
         return if (p.isNaN()) 1f else p.coerceIn(0f, 1f)
     }
 
+    /** Diamètre de contact d'un doigt, en millimètres (0 si l'appareil ne le mesure pas). */
+    private fun contactMm(ev: MotionEvent, index: Int): Float {
+        val densite = couche?.resources?.displayMetrics?.density ?: 1f
+        return ev.getTouchMajor(index) * 25.4f / (160f * densite)
+    }
+
     private fun ajouterPoints(ev: MotionEvent, index: Int) {
         val d = decalage()
         for (h in 0 until ev.historySize) {
             points.add(PointEcran(ev.getHistoricalX(index, h) + d[0], ev.getHistoricalY(index, h) + d[1], pression(ev, index, h), ev.getHistoricalEventTime(h)))
         }
         points.add(PointEcran(ev.getX(index) + d[0], ev.getY(index) + d[1], pression(ev, index), ev.eventTime))
+        if (!bouge) {
+            val seuil = IMMOBILE_DP * (couche?.resources?.displayMetrics?.density ?: 1f)
+            val depart = points.first()
+            bouge = points.any { hypot(it.x - depart.x, it.y - depart.y) > seuil }
+        }
     }
 
     /** Un passage du stylet au-dessus de l'écran (survol) : sert au rejet de la paume. */
@@ -131,26 +152,13 @@ abstract class SaisieParCouche(
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 reinitialiser()
-                if (!routage.active) return false
-                val type = Pointeur.de(ev.getToolType(0))
-                if (type == Pointeur.STYLET || type == Pointeur.GOMME_STYLET) routage.styletVu(ev.eventTime)
-                val d = decalage()
-                val grande = type == Pointeur.DOIGT && ev.getTouchMajor(0) > GRANDE_SURFACE_PX * (couche?.resources?.displayMetrics?.density ?: 1f)
-                return when (val decision = routage.decider(type, ev.x + d[0], ev.y + d[1], ev.eventTime, grande)) {
-                    DecisionSaisie.LaisserPasser -> false
-                    DecisionSaisie.Ignorer -> {
-                        ignorer = true
-                        true
-                    }
-                    is DecisionSaisie.Tracer -> {
-                        pointeurId = ev.getPointerId(0)
-                        outilEnCours = decision.outil
-                        rapporter = rapporteParCouche(decision.outil, type)
-                        ajouterPoints(ev, 0)
-                        debutTrait(ev, 0, decision.outil)
-                        true
-                    }
-                }
+                return routage.active && poser(ev, 0)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Un autre doigt est déjà posé. S'il écrit, on le laisse finir ; s'il ne bouge pas (le pouce
+                // qui tient le téléphone, une main posée), c'est le nouveau venu qui écrit.
+                if (routage.active && (outilEnCours == null || !bouge)) poser(ev, ev.actionIndex)
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
                 if (ignorer) return true
@@ -170,8 +178,7 @@ abstract class SaisieParCouche(
                 val index = ev.actionIndex
                 if (outilEnCours == null || ev.getPointerId(index) != pointeurId) return true
                 if (ev.flags and MotionEvent.FLAG_CANCELED != 0) {
-                    // Android a reconnu une paume : le trait est abandonné.
-                    annulerTrait(ev)
+                    interrompre(ev)
                     return true
                 }
                 ajouterPoints(ev, index)
@@ -184,12 +191,77 @@ abstract class SaisieParCouche(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
-                if (outilEnCours != null) annulerTrait(ev)
+                if (outilEnCours != null) interrompre(ev)
                 reinitialiser()
                 return true
             }
             else -> return outilEnCours != null || ignorer
         }
+    }
+
+    /** Un doigt ou un stylet se pose : commence un trait s'il est pour l'encre. Vrai = pris (ou avalé). */
+    private fun poser(ev: MotionEvent, index: Int): Boolean {
+        val type = Pointeur.de(ev.getToolType(index))
+        if (type == Pointeur.STYLET || type == Pointeur.GOMME_STYLET) routage.styletVu(ev.eventTime)
+        val d = decalage()
+        return when (val decision = routage.decider(type, ev.getX(index) + d[0], ev.getY(index) + d[1], ev.eventTime, contactMm(ev, index))) {
+            DecisionSaisie.LaisserPasser -> false
+            DecisionSaisie.Ignorer -> {
+                if (outilEnCours == null) ignorer = true
+                true
+            }
+            is DecisionSaisie.Tracer -> {
+                if (outilEnCours != null) annulerTrait(null) // le doigt immobile laisse la place, sans tache
+                ignorer = false
+                pointeurId = ev.getPointerId(index)
+                pointeur = type
+                outilEnCours = decision.outil
+                rapporter = rapporteParCouche(decision.outil, type)
+                ajouterPoints(ev, index)
+                debutTrait(ev, index, decision.outil)
+                true
+            }
+        }
+    }
+
+    /**
+     * Android reprend le geste avant la fin (`ACTION_CANCEL`, `FLAG_CANCELED`) :
+     * - au bord de l'écran, c'était pour lui un « retour » : trait perdu, mais signalé ;
+     * - si un stylet sert, il a reconnu une paume : trait abandonné ;
+     * - sinon c'est un doigt un peu large pris pour une paume : ce qui est écrit reste (« Annuler » l'enlève
+     *   au besoin). Un geste à plusieurs doigts du système n'écrit rien.
+     */
+    private fun interrompre(ev: MotionEvent) {
+        val depart = points.firstOrNull()
+        val doigt = pointeur == Pointeur.DOIGT || pointeur == Pointeur.INCONNU
+        val seul = ev.actionMasked != MotionEvent.ACTION_CANCEL || ev.pointerCount == 1
+        when {
+            depart != null && auBord(depart.x) -> {
+                annulerTrait(ev)
+                rappel?.traitReprisParAndroid(depart.y)
+            }
+            doigt && !routage.stylet.connu && seul && bouge && rapporter -> garderTrait(ev)
+            else -> annulerTrait(ev)
+        }
+    }
+
+    /** Les bandes de gauche et de droite où Android lit le geste « retour » (vides avec les trois boutons). */
+    internal var bordsSysteme: (View) -> Insets? = ::bordsDuRetour
+
+    /** `x` (pixels de la vue hôte) est-il dans une de ces bandes ? */
+    private fun auBord(x: Float): Boolean {
+        val c = couche ?: return false
+        val bords = bordsSysteme(c) ?: return false
+        val xCouche = x - decalage()[0]
+        return xCouche < bords.left || xCouche > c.width - bords.right
+    }
+
+    /** Le trait s'arrête là : ses points sont rendus au calque, qui les enregistre. */
+    private fun garderTrait(ev: MotionEvent?) {
+        val outil = outilEnCours ?: return
+        val trait = points.toList()
+        annulerTrait(ev)
+        livrer(trait, outil)
     }
 
     private fun annulerTrait(ev: MotionEvent?) {
@@ -207,6 +279,8 @@ abstract class SaisieParCouche(
         outilEnCours = null
         ignorer = false
         rapporter = true
+        bouge = false
+        pointeur = Pointeur.INCONNU
         points.clear()
         couche?.invalidate()
     }
@@ -228,8 +302,8 @@ abstract class SaisieParCouche(
     protected open fun annulationTrait(ev: MotionEvent?) = Unit
 
     companion object {
-        /** Au-delà (en dp de diamètre de contact), un doigt est sans doute une paume. */
-        const val GRANDE_SURFACE_PX = 40f
+        /** Un doigt qui s'éloigne moins que cela de son point de départ ne trace pas : il est posé. */
+        const val IMMOBILE_DP = 10f
     }
 }
 
@@ -269,7 +343,11 @@ class CoucheSaisie(contexte: Context, private val saisie: SaisieParCouche) : Fra
  * Saisie simple, sans bibliothèque : la couche dessine elle-même le trait en cours (assez rapide sur
  * une tablette classique). Sert de secours si Jetpack Ink ne peut pas démarrer, et aux tests.
  */
-open class SaisieSimple(styletSeulement: () -> Boolean, style: (OutilEncre) -> StyleEncre) : SaisieParCouche(styletSeulement, style) {
+open class SaisieSimple(
+    styletSeulement: () -> Boolean,
+    style: (OutilEncre) -> StyleEncre,
+    stylet: MemoireStylet = MemoireStylet(),
+) : SaisieParCouche(styletSeulement, style, stylet) {
     private val crayon = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         this.style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -303,3 +381,6 @@ open class SaisieSimple(styletSeulement: () -> Boolean, style: (OutilEncre) -> S
         canvas.drawPath(chemin, crayon)
     }
 }
+
+/** Les bandes de gauche et de droite de la fenêtre où Android lit le geste « retour ». */
+internal fun bordsDuRetour(vue: View): Insets? = ViewCompat.getRootWindowInsets(vue)?.getInsets(WindowInsetsCompat.Type.systemGestures())

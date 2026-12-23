@@ -4,6 +4,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.R
@@ -148,6 +149,12 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         /** Réglage du module : la barre intégrée au calque est « haut » (par défaut) ou « bas ». */
         const val CLE_BARRE = "annotations.barre"
 
+        /** Réglage du module : « oui » dès qu'un stylet a servi sur cet appareil (la paume est alors écartée). */
+        const val CLE_STYLET = "annotations.stylet_vu"
+
+        /** Un « retour » arrivé si peu de temps après un trait repris au bord par Android venait de ce trait. */
+        const val DELAI_RETOUR_VOLE_MS = 1_000L
+
         /** Combien de temps la lecture des annotations d'une partie survit à son dernier calque (page tournée). */
         const val GARDE_LECTURE_MS = 5_000L
 
@@ -191,6 +198,18 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     private val _hotesReprise = MutableStateFlow<Map<String, Any>>(emptyMap())
     val hotesReprise: StateFlow<Map<String, Any>> = _hotesReprise.asStateFlow()
 
+    /** Un stylet sert-il sur cet appareil ? Partagé par les saisies, retenu d'un lancement à l'autre. */
+    val stylet = MemoireStylet { conteneur.portee.launch { conteneur.reglages.ecrireModule(CLE_STYLET, "oui") } }
+
+    /** Hauteur (pixels de la vue de l'écran) du dernier geste d'annotation ; null : aucun encore. */
+    private val _dernierGeste = MutableStateFlow<Float?>(null)
+    val dernierGeste: StateFlow<Float?> = _dernierGeste.asStateFlow()
+    private var dernierVol: Long? = null
+
+    /** Blanc laissé au-dessus des pages affichées (pixels) : la barre peut s'y mettre sans rien cacher. */
+    private val _blancEnHaut = MutableStateFlow(0f)
+    val blancEnHaut: StateFlow<Float> = _blancEnHaut.asStateFlow()
+
     private val historique = Historique()
     private var partieHistorique: String? = null
     private val verrou = Mutex()
@@ -217,6 +236,29 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** « Terminer » : retour à la lecture. */
     fun terminer() = choisirOutil(Outil.AUCUN)
+
+    /**
+     * Le geste (ou le bouton) « retour » d'Android pendant qu'on annote : comme « Terminer », on revient à
+     * la lecture sans quitter la partition. Vrai si c'est fait. Faux si ce « retour » est en fait un trait
+     * commencé au bord de l'écran ([dernierVol]) : on continue d'écrire, sinon le trait suivant tournerait
+     * la page.
+     */
+    fun retour(): Boolean {
+        val vol = dernierVol
+        dernierVol = null
+        if (vol != null && SystemClock.uptimeMillis() - vol in 0..DELAI_RETOUR_VOLE_MS) return false
+        terminer()
+        return true
+    }
+
+    /**
+     * Un geste d'annotation à cette hauteur (pixels de la vue de l'écran) : les bords y sont réservés.
+     * `auBord` : il est parti (ou a été repris) là où Android lit le geste « retour », voir [retour].
+     */
+    fun gesteVu(y: Float, auBord: Boolean = false) {
+        _dernierGeste.value = y
+        if (auBord) dernierVol = SystemClock.uptimeMillis()
+    }
 
     /** La couleur réellement écrite pour un outil (noir ou gris seulement en e-ink, §12.9). */
     fun couleurPour(outil: Outil, choix: ChoixOutils = _choix.value): String = when (outil) {
@@ -792,7 +834,10 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** Un calque disparaît (page tournée, écran fermé). Au dernier, la saisie est détachée. */
     fun desinscrire(cle: Any) {
-        if (inscriptions.remove(cle) == null) return
+        if (cle !in inscriptions) return
+        // Le dernier calque s'en va au milieu d'un trait : ce qui est écrit est rendu tant que sa page est connue.
+        if (inscriptions.size == 1) saisie?.let { s -> if (s.estActive) sansErreur { s.desactiver() } }
+        inscriptions.remove(cle)
         exclusions.remove(cle)
         menus.remove(cle)
         if (inscriptions.isEmpty()) {
@@ -813,7 +858,12 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         saisie?.let { s -> sansErreur { s.desactiver(); s.detacher() } }
         derniere = null
         val nouvelle = runCatching { (fabrique ?: { conteneur.nouvelleSaisie() })() }.getOrNull() ?: return
-        runCatching { nouvelle.attacher(vue) { points, outil -> traitSaisi(points, outil) } }
+        val rappel = object : SaisieEncre.Rappel {
+            override fun traitTermine(points: List<PointEcran>, outil: OutilEncre) = traitSaisi(points, outil)
+
+            override fun traitReprisParAndroid(y: Float) = gesteVu(y, auBord = true)
+        }
+        runCatching { nouvelle.attacher(vue, rappel) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet impossible à démarrer : ${it.message}") }
         saisie = nouvelle
         vueSaisie = vue
@@ -822,6 +872,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /** Un trait fini, en pixels de la vue de l'écran : il va à la page où il a commencé. */
     private fun traitSaisi(points: List<PointEcran>, outil: OutilEncre) {
         val premier = points.firstOrNull() ?: return
+        gesteVu(points.last().y)
         val inscription = inscriptions.values.lastOrNull { !it.verrouille && it.zone().contains(premier.x, premier.y) } ?: return
         val o = inscription.origine
         val page = inscription.page
@@ -843,10 +894,11 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /**
      * À appeler par le lecteur juste AVANT de tourner une page (§12.8) : coupe la saisie (sur Onyx, le
-     * « raw drawing »), qui reprend d'elle-même un peu après, sur les nouvelles pages.
+     * « raw drawing »), qui reprend d'elle-même un peu après, sur les nouvelles pages. Un trait en cours est
+     * gardé, sur la page où il a été écrit.
      */
     fun couper(dureeMs: Long = DELAI_REPRISE_MS) = surPrincipal {
-        saisie?.let { s -> if (s.estActive) s.desactiver() }
+        saisie?.let { s -> if (s.estActive) sansErreur { s.desactiver() } }
         derniere = null
         coupures++
         principal.postDelayed({
@@ -862,6 +914,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     private fun surveiller() {
         surveillance = conteneur.portee.launch {
+            launch { if (conteneur.reglages.fluxModule(CLE_STYLET, "").first().isNotEmpty()) stylet.retenir() }
             launch { conteneur.bus.commandes.collect { couper() } }
             launch {
                 conteneur.etatScene.modeScene.collect { enScene ->
@@ -881,6 +934,8 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     }
 
     private fun recalculerHotes() {
+        // Entre deux pages (plus aucun calque), la dernière valeur reste : la barre ne change pas de forme.
+        inscriptions.values.minOfOrNull { it.page.rectangleEcran.top }?.let { _blancEnHaut.value = max(0f, it) }
         val libres = inscriptions.entries.filter { !it.value.verrouille }
         _hote.value = libres.minWithOrNull(compareBy({ it.value.zone().left }, { it.value.zone().top }))?.key
         _hotesReprise.value = inscriptions.entries.groupBy { it.value.page.partie }
@@ -916,7 +971,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         val zone = RectF(zones[0])
         for (z in zones.drop(1)) zone.union(z)
         val activation = Activation(zone, exclusions.values.map { RectF(it) }, outil, conteneur.reglagesActuels.value.styletSeulement)
-        if (activation == derniere) return@surPrincipal
+        if (activation == derniere && s.estActive) return@surPrincipal
         runCatching { s.activer(activation.zone, activation.exclusions, activation.outil) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet non activée : ${it.message}") }
         derniere = activation
