@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -41,14 +42,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -70,7 +77,6 @@ import kotlinx.coroutines.launch
  * montre ou la cache, une page tournée la cache (la musique d'abord). En scène, il ne reste que
  * « Aller à » (liste de la setlist) : ni fermeture, ni réglages.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BarreLecture(
     affichage: Affichage,
@@ -84,9 +90,13 @@ fun BarreLecture(
     surAnnoter: (() -> Unit)? = null,
 ) {
     val setlist = contenu as? ContenuLecture.Setlist
-    val n = LocalNuancier.current
-    val etroit = ecranEtroit
-    val boutons: @Composable () -> Unit = {
+    CorpsBarre(
+        titre = affichage.titre,
+        sousTitre = listOfNotNull(setlist?.titre, affichage.libelle.ifEmpty { null }).joinToString(" · "),
+        surFermer = if (enScene) null else surFermer,
+        surScene = if (enScene) null else surScene,
+        modifier = Modifier.testTag("barre-lecture"),
+    ) {
         if (setlist != null) BoutonBarre(R.string.lecture_aller_a, panneau == Panneau.ALLER_A) { surPanneau(Panneau.ALLER_A) }
         if (!enScene) {
             if (oeuvreAffichee(affichage, contenu) != null) {
@@ -97,20 +107,65 @@ fun BarreLecture(
                 BoutonBarre(R.string.lecture_page, panneau == Panneau.PAGE) { surPanneau(Panneau.PAGE) }
             }
             if (surAnnoter != null) BoutonBarre(R.string.lecture_annoter, false, surAnnoter)
-            BoutonBarre(R.string.lecture_scene, false, surScene)
         }
     }
+}
+
+/**
+ * Mesure la zone de lecture, la hauteur de la barre (complète, celle de la répétition) et, en setlist, celle du
+ * bandeau « Ensuite », dans la même passe de mise en page, et les donne ensemble à la session : la première
+ * page est tout de suite à sa place, entre les deux, et n'en bouge plus quand la barre se cache, ni en scène.
+ * Ce qui est mesuré ici n'est ni dessiné, ni touchable, ni lu par l'accessibilité.
+ */
+@Composable
+fun MesureZoneLecture(session: SessionLecture, enSetlist: Boolean) {
+    // « Bas » se lit sur la fenêtre : le clavier ouvert pour une annotation ne change pas de mode.
+    val bas = ecranBas
+    Layout(
+        modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
+        content = {
+            CorpsBarre(titre = "Si♭", sousTitre = "Si♭", surFermer = {}, surScene = {}) {
+                if (enSetlist) BoutonBarre(R.string.lecture_aller_a, false) {}
+                for (b in listOf(R.string.lecture_parties, R.string.lecture_affichage, R.string.lecture_page, R.string.lecture_annoter)) {
+                    BoutonBarre(b, false) {}
+                }
+            }
+            if (enSetlist) BandeauEnsuite("Si♭", note = null, enchainer = true, theme = ThemeLecture.ORIGINAL)
+        },
+    ) { mesures, contraintes ->
+        val hauteurs = mesures.map { it.measure(Constraints(maxWidth = contraintes.maxWidth)).height }
+        session.dimensionner(
+            contraintes.maxWidth, contraintes.maxHeight, ecranBas = bas,
+            hautReserve = hauteurs.first(), basReserve = if (enSetlist) hauteurs.last() else 0,
+        )
+        layout(contraintes.maxWidth, contraintes.maxHeight) { }
+    }
+}
+
+/** La barre elle-même : fermer et « Scène » (absents en scène), titre sur une ligne, sous-titre, boutons. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CorpsBarre(
+    titre: String,
+    sousTitre: String,
+    surFermer: (() -> Unit)?,
+    surScene: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    boutons: @Composable () -> Unit,
+) {
+    val n = LocalNuancier.current
+    val etroit = ecranEtroit
     Surface(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().testTag("barre-lecture"),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!enScene) {
+                if (surFermer != null) {
                     IconButton(onClick = surFermer) {
                         Icon(painterResource(R.drawable.ic_retour), contentDescription = stringResource(R.string.lecture_fermer))
                     }
@@ -121,13 +176,12 @@ fun BarreLecture(
                     // Le morceau d'abord (la barre est étroite sur une liseuse en portrait) ; la setlist
                     // passe dans la ligne du dessous, devant la partie.
                     Text(
-                        affichage.titre,
+                        titre,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
-                    val sousTitre = listOfNotNull(setlist?.titre, affichage.libelle.ifEmpty { null }).joinToString(" · ")
                     if (sousTitre.isNotEmpty()) {
                         Text(
                             sousTitre,
@@ -139,9 +193,11 @@ fun BarreLecture(
                     }
                 }
                 if (!etroit) boutons()
+                if (surScene != null) BoutonBarre(R.string.lecture_scene, false, surScene)
             }
-            // Téléphone tenu droit : le titre garde sa ligne, les boutons passent dessous (sur une seconde
-            // ligne si le texte est agrandi). Aucun n'est jamais hors de l'écran.
+            // Téléphone tenu droit : le titre garde sa ligne, avec « Scène » ; les autres boutons passent dessous,
+            // sur une seule ligne même en setlist (une seconde si le texte est agrandi) : la page n'a pas à
+            // descendre davantage. Aucun n'est jamais hors de l'écran.
             if (etroit) {
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) { boutons() }
             }
@@ -459,6 +515,7 @@ private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, sur
     val page = affichage.pages.firstOrNull() ?: return
     Column(defilementVertical().padding(bottom = 8.dp)) {
         TitrePanneau(stringResource(R.string.lecture_page_titre, page.affichee.page + 1))
+        LigneZoom(affichage.zoom, controleur.session::cranZoom)
         if (!partie.modifiable) {
             Text(
                 stringResource(R.string.lecture_page_recue),
@@ -477,6 +534,34 @@ private fun PanneauPage(affichage: Affichage, controleur: ControleurLecture, sur
     }
 }
 
+/** Agrandir sans pincer (liseuse, un seul doigt, lecteur d'écran) : « − », l'agrandissement, « + ». */
+@Composable
+private fun LigneZoom(zoom: Zoom, surCran: (plus: Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(stringResource(R.string.lecture_zoom_titre), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        BoutonCran("−", R.string.lecture_zoom_moins, actif = zoom.cran(plus = false) != null, Modifier.testTag("zoom-moins")) { surCran(false) }
+        Text(
+            stringResource(R.string.lecture_zoom_pourcent, zoom.pourcent),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(min = 64.dp).testTag("zoom-pourcent"),
+        )
+        BoutonCran("+", R.string.lecture_zoom_plus, actif = zoom.cran(plus = true) != null, Modifier.testTag("zoom-plus")) { surCran(true) }
+    }
+}
+
+@Composable
+private fun BoutonCran(signe: String, description: Int, actif: Boolean, modifier: Modifier, surClic: () -> Unit) {
+    val dit = stringResource(description)
+    TextButton(onClick = surClic, enabled = actif, modifier = modifier.size(56.dp, 48.dp).semantics { contentDescription = dit }) {
+        Text(signe, style = MaterialTheme.typography.headlineSmall)
+    }
+}
+
 @Composable
 private fun ActionPanneau(texte: String, surClic: () -> Unit) {
     Text(
@@ -491,11 +576,16 @@ private fun ActionPanneau(texte: String, surClic: () -> Unit) {
     )
 }
 
-/** « Concert aujourd'hui : passer en mode scène ? » : un bandeau, jamais une fenêtre. */
+/**
+ * « Concert aujourd'hui : passer en mode scène ? » : un bandeau, jamais une fenêtre. `reduit` : sur un petit
+ * téléphone, une seule ligne basse (« Concert aujourd'hui » et les deux réponses), pour laisser voir la
+ * dernière portée ; pas quand le texte est agrandi, il n'y tiendrait pas.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Modifier = Modifier) {
+fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Modifier = Modifier, reduit: Boolean = false) {
     val n = LocalNuancier.current
+    val uneLigne = reduit && ecranEtroit && LocalDensity.current.fontScale <= 1.1f
     Surface(
         color = n.accentFond,
         contentColor = MaterialTheme.colorScheme.primary,
@@ -503,17 +593,25 @@ fun PropositionScene(surEntrer: () -> Unit, surRefuser: () -> Unit, modifier: Mo
         modifier = modifier.fillMaxWidth().testTag("proposition-scene"),
     ) {
         val question: @Composable (Modifier) -> Unit = { m ->
-            Text(stringResource(R.string.lecture_proposition_scene), style = MaterialTheme.typography.bodyMedium, modifier = m.padding(vertical = 6.dp))
+            // Téléphone : la question seule, sur une ligne, pour tenir dans le blanc sous la page.
+            val texte = if (ecranEtroit) R.string.lecture_proposition_scene_courte else R.string.lecture_proposition_scene
+            Text(stringResource(texte), style = MaterialTheme.typography.bodyMedium, modifier = m.padding(vertical = 6.dp))
         }
+        val marges = if (uneLigne) PaddingValues(horizontal = 6.dp) else ButtonDefaults.TextButtonContentPadding
         val reponses: @Composable () -> Unit = {
-            TextButton(onClick = surRefuser, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = surRefuser, contentPadding = marges, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.lecture_pas_maintenant), style = MaterialTheme.typography.labelLarge)
             }
-            TextButton(onClick = surEntrer, modifier = Modifier.heightIn(min = 48.dp)) {
+            TextButton(onClick = surEntrer, contentPadding = marges, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.lecture_entrer_scene), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
             }
         }
-        if (ecranEtroit) {
+        if (uneLigne) {
+            Row(Modifier.padding(start = 12.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.lecture_proposition_scene_reduite), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                reponses()
+            }
+        } else if (ecranEtroit) {
             Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp)) {
                 question(Modifier)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { reponses() }

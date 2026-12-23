@@ -4,15 +4,19 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.commun.MouvementPince
 import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.commun.PointEcran
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.commun.Signalement
+import fr.partitions.lecteur.commun.ZoomPage
 import fr.partitions.lecteur.donnees.AnnotationLocale
+import fr.partitions.lecteur.donnees.LignePartie
 import fr.partitions.lecteur.donnees.TabletteNonAppairee
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.noyau.annotations.AnnotationPlacee
@@ -40,6 +44,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -88,6 +93,9 @@ data class SelectionAnnotations(val partie: String, val page: Int, val uuids: Se
 
 /** Ce que les boutons « Annuler » et « Rétablir » peuvent faire. */
 data class EtatAnnulation(val peutAnnuler: Boolean = false, val peutRefaire: Boolean = false)
+
+/** Hauteurs cachées par la barre d'outils, en haut et en bas de la vue de lecture (pixels). */
+data class MargesBarres(val haut: Int, val bas: Int)
 
 /** Ce que dessinent les calques d'une partie : le compte de la tablette (null : pas appairée) et les annotations. */
 data class LectureCalque(val moi: String?, val annotations: List<AnnotationLocale>)
@@ -146,6 +154,16 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         /** Réglage du module : la barre intégrée au calque est « haut » (par défaut) ou « bas ». */
         const val CLE_BARRE = "annotations.barre"
 
+        /** Réglage du module : « oui » dès qu'un stylet a servi sur cet appareil (la paume est alors écartée). */
+        const val CLE_STYLET = "annotations.stylet_vu"
+
+        /**
+         * Un « retour » arrivé après un trait repris au bord par Android vient de ce trait, tant que rien d'autre
+         * n'a touché l'écran. Android annule le trait dès son début, mais n'envoie le « retour » qu'au lever du
+         * doigt : cette limite laisse finir une longue liaison.
+         */
+        const val DELAI_RETOUR_VOLE_MS = 10_000L
+
         /** Combien de temps la lecture des annotations d'une partie survit à son dernier calque (page tournée). */
         const val GARDE_LECTURE_MS = 5_000L
 
@@ -189,6 +207,18 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     private val _hotesReprise = MutableStateFlow<Map<String, Any>>(emptyMap())
     val hotesReprise: StateFlow<Map<String, Any>> = _hotesReprise.asStateFlow()
 
+    /** Un stylet sert-il sur cet appareil ? Partagé par les saisies, retenu d'un lancement à l'autre. */
+    val stylet = MemoireStylet { conteneur.portee.launch { conteneur.reglages.ecrireModule(CLE_STYLET, "oui") } }
+
+    /** Hauteur (pixels de la vue de l'écran) du dernier geste d'annotation ; null : aucun encore. */
+    private val _dernierGeste = MutableStateFlow<Float?>(null)
+    val dernierGeste: StateFlow<Float?> = _dernierGeste.asStateFlow()
+    private var dernierVol: Long? = null
+
+    /** Blanc laissé au-dessus des pages affichées (pixels) : la barre peut s'y mettre sans rien cacher. */
+    private val _blancEnHaut = MutableStateFlow(0f)
+    val blancEnHaut: StateFlow<Float> = _blancEnHaut.asStateFlow()
+
     private val historique = Historique()
     private var partieHistorique: String? = null
     private val verrou = Mutex()
@@ -215,6 +245,29 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** « Terminer » : retour à la lecture. */
     fun terminer() = choisirOutil(Outil.AUCUN)
+
+    /**
+     * Le geste (ou le bouton) « retour » d'Android pendant qu'on annote : comme « Terminer », on revient à
+     * la lecture sans quitter la partition. Vrai si c'est fait. Faux si ce « retour » est en fait un trait
+     * commencé au bord de l'écran ([dernierVol]) : on continue d'écrire, sinon le trait suivant tournerait
+     * la page.
+     */
+    fun retour(): Boolean {
+        val vol = dernierVol
+        dernierVol = null
+        if (vol != null && SystemClock.uptimeMillis() - vol in 0..DELAI_RETOUR_VOLE_MS) return false
+        terminer()
+        return true
+    }
+
+    /**
+     * Un geste d'annotation à cette hauteur (pixels de la vue de l'écran) : les bords y sont réservés.
+     * `auBord` : il est parti (ou a été repris) là où Android lit le geste « retour », voir [retour].
+     */
+    fun gesteVu(y: Float, auBord: Boolean = false) {
+        _dernierGeste.value = y
+        if (auBord) dernierVol = SystemClock.uptimeMillis()
+    }
 
     /** La couleur réellement écrite pour un outil (noir ou gris seulement en e-ink, §12.9). */
     fun couleurPour(outil: Outil, choix: ChoixOutils = _choix.value): String = when (outil) {
@@ -631,14 +684,27 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             AnnotationLocale(l.uuid, l.utilisateur, l.partie, l.page, l.type, d?.get("donnees") as? JsonObject ?: JsonObject(emptyMap()), false)
         }
 
-    /** L'ancienne version la plus proche qui porte de mes annotations (null : aucune). */
+    /**
+     * Le NAS a coupé les feuilles doubles de cette version (§5.3, « decoupe ») : ses pages ne sont plus celles
+     * de la précédente, les coordonnées non plus. Il transpose lui-même les annotations.
+     */
+    private fun coupee(p: LignePartie): Boolean = runCatching {
+        val donnees = kotlinx.serialization.json.Json.parseToJsonElement(p.sync.donnees).jsonObject
+        (donnees["pages"] as? JsonArray).orEmpty().any { it is JsonObject && it["decoupe"] is JsonObject }
+    }.getOrDefault(false)
+
+    /**
+     * L'ancienne version la plus proche qui porte de mes annotations (null : aucune). On ne remonte pas
+     * au-delà d'une version aux feuilles coupées ([coupee]).
+     */
     private suspend fun ancienneAnnotee(partie: String, moi: String): Pair<String, List<AnnotationLocale>>? = withContext(conteneur.io) {
         val parties = conteneur.base.parties().toutes()
         val vues = HashSet<String>()
         var niveau = listOf(partie)
         while (niveau.isNotEmpty()) {
             vues.addAll(niveau)
-            val precedentes = parties.filter { it.remplaceePar in niveau && it.uuid !in vues }.map { it.uuid }
+            val memesPages = niveau.filter { u -> parties.none { it.uuid == u && coupee(it) } }
+            val precedentes = parties.filter { it.remplaceePar in memesPages && it.uuid !in vues }.map { it.uuid }
             val annotees = precedentes.map { p -> p to miennes(p, moi) }.filter { it.second.isNotEmpty() }
             if (annotees.isNotEmpty()) return@withContext annotees.maxBy { it.second.size }
             niveau = precedentes
@@ -719,7 +785,14 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         fun zone(): RectF = RectF(page.rectangleEcran).apply { offset(origine.x, origine.y) }
     }
 
-    private data class Activation(val zone: RectF, val exclusions: List<RectF>, val outil: OutilEncre, val styletSeulement: Boolean)
+    /** `echelle` : page agrandie, le trait en cours est plus épais à l'écran (sur Onyx, le SDK doit le savoir). */
+    private data class Activation(
+        val zone: RectF,
+        val exclusions: List<RectF>,
+        val outil: OutilEncre,
+        val styletSeulement: Boolean,
+        val echelle: Double,
+    )
 
     private val inscriptions = LinkedHashMap<Any, Inscription>()
     private val exclusions = LinkedHashMap<Any, RectF>()
@@ -777,7 +850,10 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** Un calque disparaît (page tournée, écran fermé). Au dernier, la saisie est détachée. */
     fun desinscrire(cle: Any) {
-        if (inscriptions.remove(cle) == null) return
+        if (cle !in inscriptions) return
+        // Le dernier calque s'en va au milieu d'un trait : ce qui est écrit est rendu tant que sa page est connue.
+        if (inscriptions.size == 1) saisie?.let { s -> if (s.estActive) sansErreur { s.desactiver() } }
+        inscriptions.remove(cle)
         exclusions.remove(cle)
         menus.remove(cle)
         if (inscriptions.isEmpty()) {
@@ -785,6 +861,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             saisie = null
             vueSaisie = null
             derniere = null
+            contactLarge = false
             surveillance?.cancel()
             surveillance = null
             _selection.value = null
@@ -798,7 +875,34 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         saisie?.let { s -> sansErreur { s.desactiver(); s.detacher() } }
         derniere = null
         val nouvelle = runCatching { (fabrique ?: { conteneur.nouvelleSaisie() })() }.getOrNull() ?: return
-        runCatching { nouvelle.attacher(vue) { points, outil -> traitSaisi(points, outil) } }
+        val rappel = object : SaisieEncre.Rappel {
+            override fun traitTermine(points: List<PointEcran>, outil: OutilEncre) = traitSaisi(points, outil)
+
+            override fun traitReprisParAndroid(y: Float) = gesteVu(y, auBord = true)
+
+            override fun toucherPose() {
+                dernierVol = null
+                contactLarge = false
+            }
+
+            override fun contactLargeRendu() {
+                contactLarge = true
+            }
+
+            override fun pince(mouvement: MouvementPince) {
+                val o = inscriptions.values.firstOrNull()?.origine ?: return
+                zoomLecteur?.bouger(mouvement.copy(x = mouvement.x - o.x, y = mouvement.y - o.y))
+            }
+
+            override fun pinceFinie() {
+                zoomLecteur?.finir()
+            }
+
+            override fun pinceAnnulee() {
+                zoomLecteur?.annuler()
+            }
+        }
+        runCatching { nouvelle.attacher(vue, rappel) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet impossible à démarrer : ${it.message}") }
         saisie = nouvelle
         vueSaisie = vue
@@ -807,6 +911,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     /** Un trait fini, en pixels de la vue de l'écran : il va à la page où il a commencé. */
     private fun traitSaisi(points: List<PointEcran>, outil: OutilEncre) {
         val premier = points.firstOrNull() ?: return
+        gesteVu(points.last().y)
         val inscription = inscriptions.values.lastOrNull { !it.verrouille && it.zone().contains(premier.x, premier.y) } ?: return
         val o = inscription.origine
         val page = inscription.page
@@ -820,6 +925,32 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         reevaluer()
     }
 
+    private val barres = LinkedHashMap<Any, MargesBarres>()
+    private val _margesBarres = MutableStateFlow(MargesBarres(0, 0))
+
+    /** Ce que la barre d'outils cache en haut et en bas de la vue de lecture, en pixels. */
+    val margesBarres: StateFlow<MargesBarres> = _margesBarres.asStateFlow()
+
+    /** Une barre d'outils est affichée, en haut ou en bas (`hauteur` null : elle ne l'est plus). */
+    fun declarerBarre(cle: Any, enBas: Boolean, hauteur: Int?) {
+        if (hauteur == null) barres.remove(cle) else barres[cle] = if (enBas) MargesBarres(0, hauteur) else MargesBarres(hauteur, 0)
+        _margesBarres.value = MargesBarres(barres.values.maxOfOrNull { it.haut } ?: 0, barres.values.maxOfOrNull { it.bas } ?: 0)
+    }
+
+    /**
+     * Le doigt qui vient de se poser est large, en « stylet seulement » : un pouce, ou la paume. Le lecteur le
+     * compte dans une pince, mais il ne tourne pas la page et n'ouvre rien.
+     */
+    var contactLarge = false
+        private set
+
+    private var zoomLecteur: ZoomPage? = null
+
+    /** Le lecteur agrandit la page sous deux doigts, même quand c'est la saisie qui les reçoit (null : pas maintenant). */
+    fun brancherZoom(zoom: ZoomPage?) {
+        zoomLecteur = zoom
+    }
+
     /** Un menu ou un dialogue s'ouvre (ou se ferme) par-dessus la page : la saisie est coupée pendant ce temps. */
     fun menu(cle: Any, ouvert: Boolean) {
         val change = if (ouvert) menus.add(cle) else menus.remove(cle)
@@ -828,16 +959,26 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /**
      * À appeler par le lecteur juste AVANT de tourner une page (§12.8) : coupe la saisie (sur Onyx, le
-     * « raw drawing »), qui reprend d'elle-même un peu après, sur les nouvelles pages.
+     * « raw drawing »), qui reprend d'elle-même un peu après, sur les nouvelles pages. Un trait en cours est
+     * gardé, sur la page où il a été écrit.
      */
     fun couper(dureeMs: Long = DELAI_REPRISE_MS) = surPrincipal {
-        saisie?.let { s -> if (s.estActive) s.desactiver() }
+        saisie?.let { s -> if (s.estActive) sansErreur { s.desactiver() } }
         derniere = null
         coupures++
         principal.postDelayed({
             coupures = max(0, coupures - 1)
             reevaluer()
         }, dureeMs)
+    }
+
+    /**
+     * La même page va être redessinée, agrandie ou déplacée (§12.5). Sur une liseuse, le « raw drawing » empêche
+     * l'écran de se rafraîchir : comme pour une page tournée, la saisie est coupée avant et reprend après.
+     * Ailleurs rien ne l'impose, et une coupure ferait perdre le trait commencé aussitôt.
+     */
+    fun pageRedessinee() {
+        if (eink) couper()
     }
 
     /** Barre d'outils placée par le lecteur lui-même (la barre intégrée au calque se cache). */
@@ -847,6 +988,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     private fun surveiller() {
         surveillance = conteneur.portee.launch {
+            launch { if (conteneur.reglages.fluxModule(CLE_STYLET, "").first().isNotEmpty()) stylet.retenir() }
             launch { conteneur.bus.commandes.collect { couper() } }
             launch {
                 conteneur.etatScene.modeScene.collect { enScene ->
@@ -866,10 +1008,13 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
     }
 
     private fun recalculerHotes() {
+        // Entre deux pages (plus aucun calque), la dernière valeur reste : la barre ne change pas de forme.
+        // Ni quand on agrandit la page : tout se règle sur la page entière.
+        inscriptions.values.minOfOrNull { it.page.entiere.decoupe.y0.toFloat() }?.let { _blancEnHaut.value = max(0f, it) }
         val libres = inscriptions.entries.filter { !it.value.verrouille }
-        _hote.value = libres.minWithOrNull(compareBy({ it.value.zone().left }, { it.value.zone().top }))?.key
+        _hote.value = libres.minWithOrNull(compareBy({ it.value.page.entiere.decoupe.x0 }, { it.value.page.entiere.decoupe.y0 }))?.key
         _hotesReprise.value = inscriptions.entries.groupBy { it.value.page.partie }
-            .mapValues { (_, liste) -> liste.minWith(compareBy({ it.value.page.position }, { it.value.zone().left })).key }
+            .mapValues { (_, liste) -> liste.minWith(compareBy({ it.value.page.position }, { it.value.page.entiere.decoupe.x0 })).key }
     }
 
     /** Le style du trait en cours (couleur, largeur à l'échelle de la page affichée). */
@@ -900,8 +1045,11 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         }
         val zone = RectF(zones[0])
         for (z in zones.drop(1)) zone.union(z)
-        val activation = Activation(zone, exclusions.values.map { RectF(it) }, outil, conteneur.reglagesActuels.value.styletSeulement)
-        if (activation == derniere) return@surPrincipal
+        val activation = Activation(
+            zone, exclusions.values.map { RectF(it) }, outil, conteneur.reglagesActuels.value.styletSeulement,
+            inscriptions.values.first().page.echelle,
+        )
+        if (activation == derniere && s.estActive) return@surPrincipal
         runCatching { s.activer(activation.zone, activation.exclusions, activation.outil) }
             .onFailure { conteneur.journal("erreur", "Saisie au stylet non activée : ${it.message}") }
         derniere = activation

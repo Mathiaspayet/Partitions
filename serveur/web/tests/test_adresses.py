@@ -11,7 +11,7 @@ from django.template import Context, Template
 from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 
-from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from bibliotheque.tests.outils import creer_compte, creer_oeuvre, creer_partie
 
 U1 = uuid.UUID("11111111-1111-4111-8111-111111111111")
 U2 = uuid.UUID("22222222-2222-4222-8222-222222222222")
@@ -139,22 +139,14 @@ class PagesDuSocleTests(TestCase):
         self.assertIn("version", reponse.json())
         self.assertIn("no-cache", reponse.headers["Cache-Control"])
 
-    def test_accueil_pour_bien_demarrer(self):
+    def test_accueil_sans_carte_de_demarrage(self):
+        """Une bibliothèque vide propose d'importer ; l'accueil n'affiche plus de liste d'étapes à cocher."""
         page = self.client.get(reverse("web:accueil"))
-        self.assertContains(page, "Pour bien démarrer")
-        self.assertContains(page, "Ajouter le second compte")
+        self.assertNotContains(page, "Pour bien démarrer")
+        self.assertContains(page, "Votre bibliothèque est vide")
         self.assertContains(page, reverse("importation:deposer"))
-        self.assertContains(page, "Ajouter le dossier à Hyper Backup")
-        self.assertEqual(page.context["etapes_restantes"], 5)
-        sacha = creer_compte("sacha")
-        creer_pupitre(creer_ensemble("Harmonie"), sacha, "Trompette")
         creer_partie(creer_oeuvre("Africa"), "Trompette")
-        page = self.client.get(reverse("web:accueil"))
-        self.assertEqual(page.context["etapes_restantes"], 2)  # tablette et Hyper Backup
-        self.assertContains(page, "Africa")
-        # « C'est fait » coche l'étape Hyper Backup (rien ne permet de le vérifier depuis l'appli).
-        self.client.post(reverse("web:accueil"), {"action": "hyper_backup"})
-        self.assertEqual(self.client.get(reverse("web:accueil")).context["etapes_restantes"], 1)
+        self.assertContains(self.client.get(reverse("web:accueil")), "Africa")
 
     def test_gabarit_de_base(self):
         page = self.client.get(reverse("web:accueil"))

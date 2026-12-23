@@ -1,0 +1,19 @@
+{% if decoupe %}
+<div class="alerte {% if decoupe.active %}info{% elif decoupe.tache.etat == 'erreur' %}danger{% elif decoupe.attention %}attention{% else %}succes{% endif %} section" id="pages-doubles" role="status"{% if decoupe.active %} hx-get="{% url 'web:oeuvre_decoupe' oeuvre.uuid %}" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML"{% endif %}>
+  {% if decoupe.active %}<span class="indicateur actif" aria-hidden="true"></span>
+  {% elif decoupe.tache.etat == "erreur" %}{% icone "erreur" %}
+  {% elif decoupe.attention %}{% icone "attention" %}
+  {% else %}{% icone "succes" %}{% endif %}
+  <p class="sans-marge">
+    {% if decoupe.active %}
+    <strong>Découpe des pages doubles : {% if decoupe.tache.etat == "en_cours" %}{{ decoupe.fait }} partie{{ decoupe.fait|pluralize }} sur {{ decoupe.total }}{% else %}en attente{% endif %}.</strong>
+    {% if decoupe.tache.message %}{{ decoupe.tache.message }}{% else %}Le NAS s'en occupe ; vous pouvez quitter cette page.{% endif %}
+    {% elif decoupe.tache.etat == "erreur" %}
+    <strong>La découpe des pages doubles a échoué.</strong> {{ decoupe.tache.message }}
+    {% else %}
+    <strong>Découpe des pages doubles finie.</strong> {{ decoupe.tache.message }}
+    {% endif %}
+    {% if suivi and not decoupe.active %}<a href="{% url 'web:oeuvre' oeuvre.uuid %}">Voir le résultat</a>{% endif %}
+  </p>
+</div>
+{% endif %}

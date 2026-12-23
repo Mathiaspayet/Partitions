@@ -21,7 +21,30 @@ Les outils :
 - **Gomme**, qui n'efface que vos propres annotations.
 
 Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écrit, le doigt tourne
-les pages, et la main posée sur l'écran est ignorée.
+les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit aussi : la main posée
+est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
+
+## Agrandir pour écrire plus petit
+
+Écartez deux doigts sur la page, sans fermer les outils. Deux doigts agrandissent et déplacent la
+page, sans rien écrire ; un doigt ou le stylet écrit, exactement dessous. Sur la page, le
+trait a la même épaisseur que les autres. Touchez « Page entière », en bas, pour la retrouver.
+
+## Écrire au doigt, sur un téléphone
+
+Écrivez directement sur la page ; un trait fin montre où elle s'arrête. Tant que la barre d'outils est
+affichée, le doigt écrit et ne tourne plus les pages :
+
+- touchez **‹** ou **›**, près de **Terminer**, pour changer de page sans fermer les outils ;
+- touchez **Terminer** pour revenir à la lecture. Le bouton « retour » du téléphone (barre à trois boutons)
+  fait la même chose. Si votre téléphone n'a pas ce bouton, un glissé depuis le bord de la page est pris
+  pour un trait : passez par **Terminer**.
+
+Dans une setlist, les outils se ferment tout seuls sur une page de pause ou sans partition : il n'y a rien à
+annoter. Touchez **Annoter** à nouveau sur le morceau suivant.
+
+Un trait parti tout au bord de l'écran n'a rien écrit ? Le téléphone l'a pris pour son geste « retour ».
+Refaites-le au même endroit : cette fois, il s'écrit.
 
 ## Les liens de saut (reprises, D.S., coda)
 
@@ -38,7 +61,8 @@ ni les effacer. C'est pareil sur la tablette et dans le lecteur web.
 
 Le lecteur web (bouton **Lire** sur un morceau ou une setlist) affiche aussi les annotations. Le
 bouton **Annoter** y propose un stylo, un surligneur, une gomme et du texte, au stylet ou à la
-souris. Il faut être en ligne : hors ligne, les outils se grisent.
+souris. Pincez avec deux doigts pour agrandir la page et écrire plus finement : deux doigts n'écrivent
+jamais. Il faut être en ligne : hors ligne, les outils se grisent.
 
 Une partition reçue mais **pas encore rangée** se lit dans le lecteur web, sans pouvoir l'annoter :
 validez-la d'abord dans **Import**.

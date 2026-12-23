@@ -80,7 +80,16 @@ data class ReglagePage(
     @SerialName("rognage_auto") val rognageAuto: List<Double>? = null,
     val coupure: Double? = null,
     @SerialName("coupure_auto") val coupureAuto: Double? = null,
+    /** Page tirée d'une feuille double par le NAS ; null : page ordinaire. Lue, jamais écrite par la tablette. */
+    val decoupe: Decoupe? = null,
 )
+
+/**
+ * D'où vient une page d'une partie coupée par le NAS (§5.3) : la feuille d'origine (index dans la version
+ * précédente) et la région qu'elle en montre [x0, y0, x1, y1], dans le repère de cette feuille (§5.5).
+ */
+@Serializable
+data class Decoupe(val page: Int = 0, val boite: List<Double> = emptyList())
 
 @Serializable
 data class FichierPartie(

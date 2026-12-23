@@ -1227,17 +1227,6 @@ a.chiffre:hover {
   font-size: 0.95rem;
 }
 
-.etapes .faite .repere {
-  border-color: var(--succes);
-  background: var(--succes);
-  color: var(--surface);
-}
-
-.etapes .faite .titre {
-  color: var(--discret);
-  font-weight: 550;
-}
-
 .etapes .titre {
   display: inline-block;
   font-weight: 600;

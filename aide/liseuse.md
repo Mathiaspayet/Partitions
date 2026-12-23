@@ -16,6 +16,8 @@ les marques connues. Pour changer plus tard :
 - Pas d'animation ni d'effet : chaque tourne de page ne demande qu'un seul rafraîchissement.
 - Les listes avancent page par page, avec des boutons, au lieu de défiler.
 - Le stylo écrit en noir ou en gris.
+- Pour agrandir la page, écartez deux doigts : elle ne change qu'une fois les doigts levés. Ou
+  touchez **Page** dans la barre du lecteur, puis « + » et « − ».
 
 ## Les traces sur l'écran (rémanence)
 

@@ -108,10 +108,14 @@ class SymbolesEtSaisieTest {
         assertEquals("barre d'outils : au doigt", DecisionSaisie.LaisserPasser, r.decider(Pointeur.STYLET, 500f, 50f, 0))
         assertEquals("hors de la page", DecisionSaisie.LaisserPasser, r.decider(Pointeur.STYLET, 1500f, 500f, 0))
         assertEquals(DecisionSaisie.Tracer(OutilEncre.GOMME), r.decider(Pointeur.GOMME_STYLET, 500f, 500f, 0))
-        // Sans « stylet seulement », le doigt écrit aussi (s'il n'est pas une paume).
+        // Sans « stylet seulement », le doigt écrit aussi, même large : aucun stylet vu, donc pas de paume.
         assertEquals(DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 10_000))
-        assertEquals("grande surface = paume", DecisionSaisie.Ignorer, r.decider(Pointeur.DOIGT, 500f, 500f, 20_000, grandeSurface = true))
+        assertEquals(DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 20_000, contactMm = 30f))
         r.styletVu(30_000)
+        assertEquals("un doigt écrit encore", DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 35_000, contactMm = 10f))
+        assertEquals("une main posée", DecisionSaisie.Ignorer, r.decider(Pointeur.DOIGT, 500f, 500f, 35_000, contactMm = 12f))
+        assertEquals("grande surface = paume", DecisionSaisie.Ignorer, r.decider(Pointeur.DOIGT, 500f, 500f, 35_000, contactMm = 25f))
+        assertEquals("mesure absurde : on ne s'y fie pas", DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 35_000, contactMm = 900f))
         assertEquals("doigt juste après le stylet = paume", DecisionSaisie.Ignorer, r.decider(Pointeur.DOIGT, 500f, 500f, 30_400))
         assertEquals(DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 31_000))
         r.styletSeulement = true
@@ -120,5 +124,21 @@ class SymbolesEtSaisieTest {
         assertEquals(DecisionSaisie.Tracer(OutilEncre.GOMME), r.decider(Pointeur.GOMME_STYLET, 500f, 500f, 40_000))
         r.outil = null
         assertEquals(DecisionSaisie.LaisserPasser, r.decider(Pointeur.STYLET, 500f, 500f, 50_000))
+    }
+
+    @Test
+    fun `un stylet qui a deja servi est retenu - la paume est ecartee des le premier geste`() {
+        var decouvertes = 0
+        val memoire = MemoireStylet { decouvertes++ }
+        memoire.vu(1_000)
+        memoire.vu(2_000)
+        assertEquals("retenu une seule fois", 1, decouvertes)
+        assertEquals(2_000L, memoire.dernier)
+        // Au lancement suivant : connu, mais pas encore revu ; la main se pose avant la pointe.
+        val r = RoutageSaisie(MemoireStylet().apply { retenir() })
+        r.zone = RectF(0f, 0f, 1000f, 1000f)
+        r.outil = OutilEncre.STYLO
+        assertEquals(DecisionSaisie.Ignorer, r.decider(Pointeur.DOIGT, 500f, 500f, 100, contactMm = 25f))
+        assertEquals(DecisionSaisie.Tracer(OutilEncre.STYLO), r.decider(Pointeur.DOIGT, 500f, 500f, 100, contactMm = 8f))
     }
 }

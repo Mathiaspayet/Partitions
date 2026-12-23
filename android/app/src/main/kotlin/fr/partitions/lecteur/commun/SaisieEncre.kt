@@ -22,6 +22,30 @@ enum class OutilEncre { STYLO, SURLIGNEUR, GOMME }
 interface SaisieEncre {
     fun interface Rappel {
         fun traitTermine(points: List<PointEcran>, outil: OutilEncre)
+
+        /**
+         * Android a repris un trait commencé tout au bord de l'écran (hauteur `y`, pixels de la vue) : il y
+         * a vu le geste « retour ». Le trait est perdu ; le suivant, au même endroit, ne doit pas l'être.
+         */
+        fun traitReprisParAndroid(y: Float) = Unit
+
+        /** Un nouveau toucher commence, n'importe où dans l'écran : le « retour » d'un geste précédent ne viendra plus. */
+        fun toucherPose() = Unit
+
+        /** Deux doigts agrandissent ou déplacent la page (pixels de la vue) : ils n'écrivent rien. */
+        fun pince(mouvement: MouvementPince) = Unit
+
+        /** Les doigts de la pince se lèvent. */
+        fun pinceFinie() = Unit
+
+        /** Ce n'était pas une pince mais la main : le stylet se pose. */
+        fun pinceAnnulee() = pinceFinie()
+
+        /**
+         * Le toucher qui commence est large (un pouce, ou la paume ?) et il est rendu à l'écran du dessous, en
+         * « stylet seulement » : il peut agrandir la page avec un autre doigt, jamais la tourner.
+         */
+        fun contactLargeRendu() = Unit
     }
 
     /** Attache la saisie à la vue qui affiche la page (appelé par le lecteur). */

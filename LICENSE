@@ -1,0 +1,37 @@
+Partitions
+Copyright (c) 2026 Mathiaspayet (https://github.com/Mathiaspayet). Tous droits réservés.
+
+--- Français ---
+
+Ce dépôt est visible par tous, mais ce n'est pas un logiciel libre.
+
+Sans l'accord écrit préalable du titulaire des droits, il est interdit d'utiliser, de copier, de
+modifier, de distribuer, de publier, d'héberger pour d'autres, de vendre ou d'exploiter
+commercialement tout ou partie de ce projet : code, documentation, images, appli Android et image
+Docker qui en sont issues.
+
+Restent permis ce que la loi autorise sans accord, et ce que les conditions d'utilisation de GitHub
+accordent à ses utilisateurs pour un dépôt public (le consulter et en faire une copie, « fork »,
+sur GitHub). Une telle copie ne donne aucun autre droit.
+
+Pour demander une autorisation, ouvrez un ticket (« issue ») sur le dépôt.
+
+Le projet est fourni en l'état, sans aucune garantie. Dans les limites permises par la loi, le
+titulaire des droits n'est pas responsable des dommages liés à son utilisation.
+
+Les composants d'autres auteurs présents dans ce dépôt ou installés avec lui (bibliothèques,
+polices, symboles musicaux) gardent leur propre licence, donnée à côté d'eux. La présente licence
+ne les couvre pas et ne retire aucun des droits qu'ils accordent.
+
+--- English (for information; the French text prevails) ---
+
+This repository is publicly visible, but it is not open source software. All rights reserved.
+
+Without the prior written permission of the copyright holder, you may not use, copy, modify,
+distribute, publish, host for others, sell or commercially exploit all or part of this project,
+including its code, documentation, images, Android app and Docker image. Rights granted by law, and
+those granted to GitHub users by GitHub's Terms of Service for public repositories (viewing and
+forking on GitHub), are unaffected.
+
+To request permission, open an issue on the repository. The project is provided "as is", without
+warranty of any kind. Third-party components keep their own licenses.

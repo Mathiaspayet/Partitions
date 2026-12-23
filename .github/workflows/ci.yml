@@ -94,7 +94,8 @@ jobs:
       - name: Tests (les tests lents de l'import tournent dans l'image, plus bas)
         if: needs.tri.outputs.tests == 'oui'
         working-directory: serveur
-        run: python manage.py test --exclude-tag lent -v 2
+        # Un processus par cœur : chaque test a son dossier et chaque processus sa base (trois fois plus court).
+        run: python manage.py test --exclude-tag lent -v 2 --parallel auto
       # La même commande que documentation.yml (test_deja_controle.py).
       - name: Tests qui lisent la documentation
         if: needs.tri.outputs.tests != 'oui'
@@ -538,9 +539,9 @@ jobs:
         run: |
           if [ -d jeu-essai ]; then
             docker run --rm -e CI=true -v "$PWD/jeu-essai:/jeu-essai:ro" -e PARTITIONS_JEU_ESSAI=/jeu-essai \
-              partitions:essai python manage.py test importation -v 2
+              partitions:essai python manage.py test importation -v 2 --parallel auto
           else
-            docker run --rm -e CI=true partitions:essai python manage.py test importation -v 2
+            docker run --rm -e CI=true partitions:essai python manage.py test importation -v 2 --parallel auto
           fi
       - name: Essai d'installation et de fonctionnement sur un faux NAS
         run: IMAGE=partitions:essai APK_ATTENDU=${{ needs.android.outputs.apk == 'oui' && '1' || '0' }} ci/essai_integration.sh

@@ -3,17 +3,21 @@ Bibliothèque (web:bibliotheque), fiche d'une œuvre (web:oeuvre) et remplacemen
 (web:partie_remplacer). Toutes les écritures passent par web.ecritures, bibliotheque.corbeille ou
 web.remplacements (§9).
 """
+from datetime import timedelta
+
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count
 from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, parties as versions
-from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire, Tache
+from importation import pages_doubles
 from importation.services import ImportRefuse
 
 from .. import ecritures, recherche, remplacements
@@ -108,6 +112,26 @@ def _choix_par_formation(oeuvre, parties, correspondances):
     return resultat
 
 
+DUREE_RESULTAT_DECOUPE = timedelta(hours=1)  # le résultat d'une découpe reste affiché une heure sur la fiche
+
+
+def _suivi_decoupe(oeuvre):
+    """La découpe des pages doubles à montrer sur la fiche : en attente, en cours, ou finie il y a peu."""
+    tache = pages_doubles.en_cours(oeuvre) or pages_doubles.taches_de(oeuvre).first()
+    if tache is None:
+        return None
+    if tache.etat in (Tache.Etat.TERMINEE, Tache.Etat.ERREUR) and (tache.fin or tache.cree_le) < timezone.now() - DUREE_RESULTAT_DECOUPE:
+        return None
+    bilan = tache.resultat or {}
+    return {
+        "tache": tache,
+        "active": tache.etat in (Tache.Etat.ATTENTE, Tache.Etat.EN_COURS),
+        "fait": bilan.get("fait") or 0,
+        "total": bilan.get("total") or len((tache.parametres or {}).get("parties") or []),
+        "attention": tache.etat == Tache.Etat.ERREUR or bool(bilan.get("echecs") or bilan.get("laissees")),
+    }
+
+
 def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=None):
     parties = list(
         Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
@@ -117,10 +141,14 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
     correspondances = Correspondances([oeuvre])
     ma_partie = correspondances.partie(request.user, oeuvre)
     formulaires_parties = formulaires_parties or {}
+    decoupe = _suivi_decoupe(oeuvre)
+    doubles = [] if decoupe and decoupe["active"] else pages_doubles.a_couper(oeuvre, parties)
     for partie in parties:
+        partie.a_couper = partie in doubles
         partie.formulaire = formulaires_parties.get(partie.pk) or FormulairePartie(instance=partie, prefix=f"p{partie.pk}")
         partie.anciennes = _versions(partie)
         partie.a_reprendre = len(versions.annotations_a_reprendre(partie, request.user)) if partie.anciennes else 0
+        partie.feuille_entiere = pages_doubles.feuille_entiere_de(partie) if partie.anciennes else None
         partie.est_la_mienne = ma_partie not in (None, TACET) and ma_partie.pk == partie.pk
     repertoire = {
         ligne.ensemble_id: ligne
@@ -141,6 +169,8 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         "favori": _favori(request.user, oeuvre),
         "formulaire": formulaire or FormulaireOeuvre(instance=oeuvre),
         "demandes": remplacements.demandes_en_cours(oeuvre),
+        "decoupe": decoupe,
+        "doubles": doubles,
         "profil_uuid": getattr(getattr(request.user, "profil", None), "uuid", None),
         "rubrique": "bibliotheque",
         "sujet_aide": "verifier",
@@ -190,6 +220,16 @@ def oeuvre(request, uuid):
         except (EcritureRefusee, versions.ModificationImpossible) as refus:
             return erreur(request, adresse, str(refus))
     return render(request, "web/bibliotheque/oeuvre.html", _contexte_oeuvre(request, objet))
+
+
+@login_required
+@require_http_methods(["GET"])
+def oeuvre_decoupe(request, uuid):
+    """L'avancement de la découpe des pages doubles, redemandé toutes les 2 secondes par la fiche (htmx)."""
+    objet = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    if not est_htmx(request):
+        return redirect("web:oeuvre", uuid=objet.uuid)
+    return render(request, "web/bibliotheque/_decoupe.html", {"oeuvre": objet, "decoupe": _suivi_decoupe(objet), "suivi": True})
 
 
 def _action_oeuvre(request, objet, adresse):
@@ -261,6 +301,25 @@ def _action_oeuvre(request, objet, adresse):
         if bilan["hors_pages"]:
             message += f" {bilan['hors_pages']} restent sur l'ancienne version : leurs pages n'existent plus dans le nouveau PDF."
         return retour(request, adresse + f"#partie-{partie.uuid}", message)
+
+    if action == "couper_pages_doubles":
+        doubles = pages_doubles.a_couper(objet)
+        if request.POST.get("partie"):  # une seule partie
+            partie = objet_ou_404(Partie.objets_actifs, request.POST["partie"], oeuvre=objet, remplacee_par__isnull=True)
+            doubles = [double for double in doubles if double == partie]
+        if not doubles:  # double clic, ou page ouverte avant la découpe
+            return retour(request, adresse, "Rien à couper : les pages doubles sont déjà coupées en deux, ou vont l'être.")
+        pages_doubles.demander(objet, doubles, par=par, via="web")
+        return retour(request, adresse + "#pages-doubles", "Découpe demandée : le NAS s'en occupe, vous pouvez continuer.")
+
+    if action == "feuille_entiere":
+        partie = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
+        try:
+            entiere = pages_doubles.revenir(partie, par=par, via="web")
+        except pages_doubles.DecoupeImpossible as refus:
+            return erreur(request, adresse, str(refus))
+        return retour(request, adresse + f"#partie-{entiere.uuid}",
+                      f"« {entiere.libelle_affiche} » montre de nouveau ses feuilles entières. La version coupée est à la corbeille.")
 
     if action == "choix":
         compte = next((c for c in comptes() if str(c.pk) == request.POST.get("compte")), None)

@@ -1,8 +1,7 @@
 # Bien démarrer
 
 Partitions range vos partitions sur le NAS, les copie sur vos tablettes et vous suit jusque sur
-scène. Cinq étapes suffisent pour être prêt. Le tableau de bord (la page d'accueil) les coche au fur
-et à mesure, dans la carte « Pour bien démarrer ».
+scène. Cinq étapes suffisent pour être prêt.
 
 > Partitions ne modifie jamais un fichier que vous lui donnez : il en garde toujours une copie intacte
 > dans le dossier **Originaux** du NAS.
@@ -45,8 +44,7 @@ Voir [Relier une tablette](tablettes.md).
 
 ## 5. Ajouter le dossier à Hyper Backup
 
-Vos partitions méritent une copie ailleurs que sur le NAS. Suivez [Sauvegardes](sauvegardes.md), puis
-cliquez sur **C'est fait** dans le tableau de bord.
+Vos partitions méritent une copie ailleurs que sur le NAS. Suivez [Sauvegardes](sauvegardes.md).
 
 ## Et ensuite ?
 

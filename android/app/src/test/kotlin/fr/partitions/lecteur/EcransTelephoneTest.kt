@@ -64,6 +64,9 @@ import fr.partitions.lecteur.ui.setlists.EcranSetlist
 import fr.partitions.noyau.appairage.Appairage
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.MoteurSynchro
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -82,7 +85,7 @@ import java.util.TimeZone
  * normale puis agrandie (1,3) : rien hors de portée du doigt, rien de caché sans défilement. Les écrans
  * sont ceux de la tablette ; ce sont leurs dispositions qui changent (`TailleEcran`).
  *
- * Neuf captures seulement ([REFERENCES]) : les écrans qui changent le plus. Les autres cas sont contrôlés
+ * Dix captures seulement ([REFERENCES]) : les écrans qui changent le plus. Les autres cas sont contrôlés
  * sans image, pour ne pas alourdir la CI.
  */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -95,6 +98,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
 
         private val REFERENCES = setOf(
             Triple("lecture-proposition-scene", TELEPHONE, 1f),
+            Triple("lecture-setlist-bandeau", TELEPHONE, 1f),
             Triple("lecture-barre", TELEPHONE_COUCHE, 1f),
             Triple("annotations-outils", TELEPHONE, 1f),
             Triple("bibliotheque-accueil", TELEPHONE, 1f),
@@ -165,6 +169,22 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         val panneau = compose.onNodeWithTag("panneau-aller_a").fetchSemanticsNode().boundsInRoot
         assertTrue("panneau $panneau sous le bouton $barre", panneau.top >= barre.bottom - 1)
         compose.onNodeWithText("Valse en la mineur", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `lecteur - derniere page pleine d'un morceau, avec la barre et le bandeau Ensuite`() {
+        // La page 2 du PDF d'essai (pleine) lue en dernier ; dans le concert, « Radetzky » s'enchaîne.
+        val ligne = essai.conteneur.depot.ligne(RADETZKY_CLARINETTE)!!
+        val ordre = JsonArray(listOf(0, 2, 1).map { JsonPrimitive(it) })
+        essai.conteneur.depot.ecrire(ligne.copy(donnees = JsonObject(ligne.donnees + ("ordre_lecture" to ordre))))
+        afficher { EcranLecture(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e1", position = 2), NavigateurInerte) }
+        attendre(hasTestTag("proposition-scene"))
+        attendre(hasTestTag("pages"))
+        // Droit, la proposition d'entrer en scène prend la place du bandeau, le temps d'y répondre.
+        if (!couche) compose.onNodeWithTag("bandeau-ensuite").assertDoesNotExist()
+        compose.onNodeWithText("Pas maintenant").performClick()
+        if (!couche) attendre(hasTestTag("bandeau-ensuite"))
+        controler("lecture-setlist-bandeau")
     }
 
     @Test

@@ -313,6 +313,12 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   `add_page`, chaque page reçoit un dictionnaire `/Resources` réduit aux noms qu'utilise vraiment son
   flux de contenu (opérateurs `Do` et `Tf`, récursivement dans les Form XObjects). Test : dans un PDF
   de 6 pages à ressources partagées, une partie d'une page pèse au plus 1,3 × (taille d'origine / 6).
+- **Feuille double coupée en deux** (§5.6.8) : `extraire_pages(…, feuilles=…)` copie la feuille **deux fois**,
+  chaque copie avec une `/CropBox` qui ne montre que sa moitié. Rien n'est ré-encodé et rien n'est retiré :
+  contenu, images et polices sont partagés par les deux copies (le fichier ne grossit que de quelques
+  centaines d'octets) et la feuille entière reste dans le PDF. C'est la seule zone d'affichage écrite dans un
+  PDF de la bibliothèque ; le repère des pages étant la CropBox (§5.5), les lecteurs, le livret, l'export annoté
+  et les tablettes hors ligne la voient comme une page ordinaire. L'original reste tel que reçu.
 - **Images** : JPEG et PNG convertis par `img2pdf` (épinglé ; JPEG inséré tel quel, orientation EXIF →
   `/Rotate`) ; PNG avec transparence aplati sur fond blanc par Pillow d'abord. HEIC/HEIF décodé par
   `pillow-heif` puis enregistré en JPEG qualité 92 : **seule étape avec perte**, l'original reste
@@ -513,7 +519,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
-| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`. |
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
@@ -539,6 +545,34 @@ l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre`, §12.11). Une f
 affichée, sur la tablette comme sur le site, un trait écrit avant de toucher « Reprendre » ne l'annule
 pas : seules des copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`,
 `parties.reprendre_annotations`).
+
+**Exception : une version dont les feuilles doubles ont été coupées en deux** (`decoupe` dans ses `pages`,
+§5.3, §5.6.8). La mise en page est la même : l'ordre de lecture, les réglages des pages et les annotations de
+**chaque** compte sont transposés sur la bonne moitié (`bibliotheque/transposition.py`) sans rien demander, par
+le worker. Un trait à cheval sur la pliure va sur la moitié qui en contient la plus grande longueur (coupé au
+bord) ; un texte ou un symbole suit son point d'ancrage ; un lien suit son milieu et mène à la première page
+montrée de la feuille visée. Une annotation posée sur une moitié non montrée reste sur l'ancienne version.
+Rien n'est effacé sur celle-ci. L'uuid d'une copie est calculé
+(`identifiants.uuid_annotation_coupee(partie, annotation)`) : la reprise se relance sans doublon, et une copie
+effacée exprès ne revient pas. L'appli Android ne propose donc jamais la reprise quand la nouvelle version porte
+`decoupe`.
+
+Ce qu'une tablette restée hors ligne envoie après la découpe arrive sur l'ancienne version, puis
+`echanges._reporter_sur_les_pages_coupees` le reporte dans la même transaction :
+
+| Sur l'ancienne version | Copie sur la version coupée | Effet |
+|---|---|---|
+| annotation nouvelle ou corrigée | pas encore faite | tâche `couper_pages_doubles`, qui la recopie |
+| corrigée, déplacée, effacée ou rendue | jamais touchée par quelqu'un | la copie suit |
+| corrigée, déplacée ou effacée | corrigée ou effacée par quelqu'un | la copie reste ; « conflit » tracé (les deux états) |
+
+Une copie est « jamais touchée » quand son `dernier_changement` est un `id_changement` écrit par le NAS
+(`identifiants.changement_du_nas`, `copie_intacte`). Une correction faite sur le site, où l'on ouvre une ancienne
+version exprès, ne concerne qu'elle.
+
+**Une « nouvelle version de… » coupée à l'import** suit la même règle si ce sont les mêmes feuilles que l'ancienne
+partie (même nombre, mêmes formats : `parties.memes_feuilles`) : `valider` transpose l'ordre de lecture et les
+réglages, et planifie la tâche pour les annotations. D'autres feuilles : la reprise ordinaire est proposée.
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -753,7 +787,7 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   "segments": [
     {"debut": 0, "fin": 1, "oeuvre": "o1", "type": "partie", "instrument": "Clarinette",
      "transposition": "sib", "cle": "sol", "pupitre": "1", "tonalite": "", "libelle": "",
-     "copie_de": null, "ecarte": false, "remplace": null, "confiance": 0.92}
+     "copie_de": null, "ecarte": false, "remplace": null, "couper": null, "confiance": 0.92}
   ],
   "ensembles": []                             // uuids d'ensembles où ajouter les œuvres au répertoire
 }
@@ -765,6 +799,13 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
+- `couper` (facultatif) : ranger chaque feuille double comme deux pages (§5.6.8). `true` ou `false` : choix de la
+  personne ou de Claude ; `null` ou absent (import analysé avant cette version, ancienne proposition) :
+  automatique, oui si l'analyse a vu au moins une `page_double` dans le segment (`services.faut_couper`).
+  `voir_import` donne la valeur effective ; la page de vérification a la case « Couper les pages doubles en
+  deux » dès qu'une page du segment est en paysage dans son sens de lecture, décochée si l'analyse n'y a reconnu
+  aucune page double (`pages_doubles.pages_en_paysage`). Séparer un segment recopie le choix ; en réunir deux garde
+  « oui » si l'un des deux le disait.
 - `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
   partie de l'œuvre a les mêmes type, instrument, transposition et pupitre
   (`proposition.parties_pareilles`), et pas une autre clé : l'euphonium en clé de sol et celui en clé de fa sont
@@ -870,12 +911,28 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - `rognage` (choix manuel) prime sur `rognage_auto` ; tous deux dans le repère du §5.5.
 - À la validation d'un import, `rotation`, `rognage` et `coupure` de l'analyse (§5.1) deviennent
   `rotation`, `rognage_auto` et `coupure_auto`.
+- Une page tirée d'une feuille double coupée par le NAS porte en plus `decoupe` (`{"page", "boite"}`), que
+  seul le serveur écrit : l'appli la garde, ne l'envoie jamais, et ne reprend pas les annotations (§12.11).
 - `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5
   (une valeur hors de [0, 1] est ignorée) ; ordonnée dans le **repère de lecture** : le repère du §5.5
   tourné de `rotation`, page entière, avant rognage (la page « à l'endroit »). C'est le même nombre que
   dans le repère du §5.5 quand `rotation` vaut 0 ; avec 90 ou 270, une ordonnée du §5.5 serait une
   ligne verticale à l'écran, d'où ce choix. `cible_y` des liens (§5.5) est dans le même repère.
 - Ces réglages sont communs aux deux personnes (une partie a une seule mise en page).
+- `decoupe` (facultatif) : la partie vient de feuilles doubles coupées en deux (§5.6.8). **Chaque** page de cette
+  version le porte :
+
+  ```json
+  {"rotation": 0, "rognage": null, "rognage_auto": [0.05, 0.04, 0.96, 0.97], "coupure": null, "coupure_auto": 0.51,
+   "decoupe": {"page": 1, "boite": [0.4923, 0.0, 1.0, 1.0]}}
+  ```
+
+  `page` : index de la feuille dans la version précédente (ou dans le segment, à l'import) ; `boite` : la région
+  de cette feuille que la page montre, dans le repère du §5.5 de la feuille d'origine ; `[0, 0, 1, 1]` pour une
+  page restée entière. Clé absente ou `null` : page ordinaire. Elle décrit le PDF et **appartient au serveur** :
+  un appareil la garde telle quelle, n'en a pas besoin pour afficher, et ne peut pas la changer (envoyée :
+  `changement_invalide` ; `pages` envoyées sans elle, par une ancienne appli : elle reste). Une nouvelle version
+  de même longueur recopie les autres réglages, jamais `decoupe`.
 
 `ordre_lecture` : liste d'index de pages, répétitions permises (`[0, 1, 2, 0, 1, 3]`), ou null (ordre
 naturel). Saisi sous la forme « 1-3, 1-2, 4 » (numéros à partir de 1) ; la lecture et l'écriture de
@@ -1229,11 +1286,53 @@ largeur ou de la hauteur, ou plus de 97 % des deux.
 
 **5.6.8 Page double.** `page_double` vrai si la page est en paysage et si les lignes de portée sont
 coupées par une bande blanche verticale entre 40 % et 60 % de la largeur sur toute leur hauteur.
-Première version : signalée dans « À vérifier » (« Page double : à couper ? »), pas découpée ;
-les portées sont mesurées et l'en-tête est lu sur chaque moitié, chacune ayant sa hauteur d'en-tête (la moitié
+Les portées sont mesurées et l'en-tête est lu sur chaque moitié, chacune ayant sa hauteur d'en-tête (la moitié
 gauche donne la lecture, la droite complète ce qui manque). Si la moitié droite porte l'étiquette nette (0,6 au
 moins) d'une autre partie, un autre instrument ou un autre pupitre, elle devient `seconde_partie` (point 9 du
 §5.6.5) : la page est signalée, avec 0,5 de confiance au plus.
+
+**Couper les feuilles doubles en deux** (`importation/decoupe.py`, `importation/pages_doubles.py`) : une feuille
+A3 où deux pages sont côte à côte devient deux pages A4 (fabrication du PDF : §3.5 ; `decoupe` : §5.3).
+
+- *Où couper.* La feuille est rendue dans son sens de lecture (`/Rotate`, puis rotation d'affichage), sans son bruit
+  (taches de 5 px au plus). L'abscisse est le centre de la bande blanche verticale la plus large entre 40 % et
+  60 % de la largeur. Une bande qui atteint le bord de cette zone (une moitié blanche, une marge large) n'a pas de
+  vrai centre : le milieu de la feuille, à 1 % au moins de ce qui est imprimé. Aucune bande sur la feuille telle
+  quelle : elle est peut-être posée de travers ; la bande est cherchée sur l'image redressée (`analyse.inclinaison`),
+  puis la coupe se fait au plus blanc près de là, si elle passe sous 1 % d'encre au plus. Rien de tout cela, ou une
+  ligne qui passe d'un côté à l'autre de la coupe, même penchée : ce n'est pas une feuille double, elle reste entière.
+  Dans le doute, elle reste entière aussi.
+- *Quelles pages.* La moitié gauche puis la droite, dans l'ordre de lecture. Une moitié blanche n'est pas montrée,
+  sauf si quelqu'un a écrit dessus. Blanche : moins de 100 px d'encre à 150 ppp, sans compter les marges, où les
+  scans ont leurs traces jaunes, leur liseré noir et leur texte minuscule (2 % en tête, 3 % au pied et sur les
+  côtés). Un seul mot (« TACET », « Fine », « V.S. ») suffit donc à garder la page. Le nombre de moitiés non gardées
+  est dit : résultat de la tâche, message de l'import validé, historique. `rotation`,
+  `rognage_auto` et `coupure_auto` sont recalculés pour chaque moitié. La boîte passe en CropBox par
+  `bibliotheque/geometrie.py`.
+- *Quelles feuilles.* Seulement en paysage dans leur sens de lecture, et du même format (à 3 % près) qu'une feuille
+  reconnue double : la première feuille, dont la moitié gauche est blanche, n'est pas reconnue mais suit les
+  autres ; un petit format en paysage d'une seule page (carnet de défilé) n'est jamais coupé. Sans aucune feuille
+  reconnue, il faut que quelqu'un le demande pour cette partie : toutes ses feuilles en paysage sont alors étudiées.
+  Le connecteur note les parties nommées une à une (`nommees` dans les paramètres de la tâche) : chacune suit cette
+  règle, même si une autre a une feuille reconnue. Une partie laissée entière l'est avec sa raison dans le résultat.
+- *Sens relu.* Une feuille que l'analyse avait tournée est relue avec l'analyse d'aujourd'hui avant d'être coupée
+  (`services.sens_relu`) : à l'envers, la page 2 passerait devant la page 1. Une rotation choisie par quelqu'un
+  est gardée.
+- *À l'import* : `couper` dans le segment (§5.2), appliqué par `services.valider`. Une partition reçue sur une
+  tablette (`uuid_partie`) est d'abord rangée entière, car ses annotations en suspens visent les feuilles, puis
+  coupée par la tâche.
+- *Partie déjà rangée* : tâche `couper_pages_doubles` (`pages_doubles.demander(oeuvre, parties, *, par, via)`, une
+  seule à la fois pour les mêmes parties). Elle crée une nouvelle version par `parties.remplacer_partie(…,
+  coupee=True)`, avec l'ordre de lecture, les réglages et les annotations transposés (§4.1) ; l'ancienne va dans
+  « Anciennes versions ». Relancée après un arrêt : une partie déjà coupée n'est pas refaite, les annotations qui
+  manquent sont recopiées. Partie à la corbeille, remplacée ou PDF absent entre-temps : notée dans le résultat, sans
+  arrêter les autres ; disque plein : la tâche échoue avec un message clair et sera réessayée.
+- *Ce qui est proposé* (`pages_doubles.a_couper(oeuvre)`) : les parties actuelles où l'analyse gardée dans l'import
+  a vu une feuille double, et celles de la même œuvre qui ont une feuille en paysage de ce format. Une œuvre sans
+  feuille reconnue ne montre rien et ne coûte qu'une requête ; aucun PDF n'est ouvert.
+- *Revenir* (`pages_doubles.revenir(partie, *, par, via)`) : la version d'avant redevient l'actuelle, la version
+  coupée va à la corbeille avec les annotations écrites dessus depuis. Une partie coupée dès l'import n'a pas de
+  version d'avant : la réimporter depuis `Originaux/`, case décochée.
 
 **5.6.9 Exécution.** `tesseract` en sous-processus, `OMP_THREAD_LIMIT=1`, `nice 10`, au plus 30 s par
 appel (au-delà, `source_texte: "aucun"`), une seule analyse à la fois. Les bandes de plusieurs pages
@@ -1977,10 +2076,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 ### 8.3 Pages particulières
 
-- **Tableau de bord** (`web:accueil`) : carte « Pour bien démarrer », calculée et cachée quand tout est
-  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la
-  tablette ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette
-  ou un téléphone ; 5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines
+- **Tableau de bord** (`web:accueil`) : imports à vérifier, prochaines
   setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
   jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
   des sauvegardes.
@@ -2014,7 +2110,10 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   rang change sont réécrites, et seulement ce champ, par la fonction partagée `parties.modifier_partie`
   (historique « Ordre des parties de « … » changé. » ; jamais `ecritures.modifier`, qui réécrirait toute
   la ligne), et le rangement des fichiers est planifié si un fichier partagé change de « première
-  partie » (§10.1). `POST action=reprendre_annotations` (`partie`) : voir §4.1.
+  partie » (§10.1). `POST action=reprendre_annotations` (`partie`) : voir §4.1. Pages doubles (§5.6.8) :
+  `POST action=couper_pages_doubles` (toute l'œuvre, ou `partie`), `POST action=feuille_entiere` (`partie`), et
+  `web:oeuvre_decoupe` (`oeuvres/<uuid>/pages-doubles/`), l'avancement redemandé toutes les 2 s par htmx tant que
+  la découpe dure ; le résultat reste affiché une heure.
 - **Livret** (`web:livret`, tâche `livret_setlist`) : pour un compte, dans l'ordre de la setlist : une
   page sommaire (avec liens), puis la partie trouvée de chaque élément, avec la rotation appliquée mais
   pas le rognage, et ses annotations (case cochée par défaut ; liens de saut exclus). Dans la marge haute
@@ -2142,8 +2241,8 @@ Précisions (module lecteur) :
 - **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
   `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
   `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
-  `annotations.mjs`, `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre partie, partitions reçues :
-  fonctions pures testées), `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  `annotations.mjs`, `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre
+  partie, partitions reçues) : fonctions pures testées ; `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
   (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
   Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
   `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
@@ -2158,6 +2257,24 @@ Précisions (module lecteur) :
   `online` ou sonde) réaffiche la page, le cache ayant oublié l'échec. Le cache reste de 4 documents :
   garder toute une setlist en mémoire ferait fermer l'onglet par Safari sur iPad ; la lecture sans
   réseau reste celle du livret.
+- **Agrandir** : de 1 à 4 fois, en pinçant, avec Ctrl + molette, ou par les boutons « Agrandissement » du
+  menu ; la page web, elle, n'est jamais agrandie par le navigateur. C'est une transformation de
+  l'**écran** `z × p + (x, y)` appliquée après la mise en page : à 1, rien ne change (`contrats/`
+  intacts) ; agrandi, le toucher, les traits et la gomme se servent des mêmes morceaux d'écran,
+  agrandis (`zoom.agrandirMorceau`), et l'épaisseur enregistrée ne dépend pas du zoom (§5.5). Jamais
+  hors du papier ; sous 1,05, retour exact à la page entière. En lecture, un doigt qui glisse déplace la
+  page ; toucher, pédale et boutons tournent, en gardant l'agrandissement et la place en largeur, et
+  arrivent en **haut** de la page (un lien, sur l'endroit visé). En défilement, on glisse d'une page
+  à l'autre et une pression avance de 90 % de ce qu'on voit. La pastille « 150 % · Page entière » n'est là
+  qu'agrandi. Rien n'est enregistré : autre morceau, autre affichage, iPad tourné, page tournée d'un
+  quart de tour → page entière ; la palette ouverte ou fermée garde la place et la taille de ce qu'on
+  regarde. Rendu : pendant le geste, le canevas de la page entière est étiré par CSS ; ensuite, seule la
+  partie visible est redessinée, à la densité de l'écran (canevas « détail », jamais plus grand que lui,
+  4 au plus, mémoire rendue aussitôt), par-dessus l'image étirée : jamais de page blanche. Écran lent
+  (`update: slow`, liseuse) : aucune image pendant le geste, puis une seule, déjà nette ; l'image étirée
+  ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
+  bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
+  un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -2175,9 +2292,15 @@ Précisions (module lecteur) :
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
   stylet touche (case décochée : son geste est annulé, elle ne tourne pas la page en glissant pendant
-  l'écriture). Jamais deux traits à la fois. Outil texte : la saisie s'ouvre au relâcher du pointeur
-  qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre, Échap l'abandonne (un seul point de
-  sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
+  l'écriture). Jamais deux traits à la fois. **Deux doigts** (sans stylet posé) agrandissent et déplacent,
+  sans rien écrire ni effacer, même si l'un d'eux touche la palette, la pastille ou la ligne de coupure
+  (les doigts se comptent sur tout l'écran) : un doigt n'écrit qu'après 10 px de chemin (un petit rond sur
+  place compte) ou au relâcher (point) ; un trait né depuis moins de 150 ms et de moins de 40 px quand le
+  second doigt se pose est abandonné au profit du pincement ; un doigt immobile depuis 700 ms est une
+  main posée (il n'écrit pas, et ne pince pas avec le doigt qui écrit). Le stylet levé, quel que soit
+  l'outil, les doigts sont ignorés 400 ms, ainsi qu'un second doigt posé dans la foulée. Outil texte :
+  la saisie s'ouvre au relâcher du pointeur qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre,
+  Échap l'abandonne (un seul point de sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
   bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
   `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
@@ -2253,7 +2376,7 @@ Précisions (module lecteur) :
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
   identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
-  d'un import, `e2e/import-verification.spec.js`). `npx playwright test` dans `e2e/` (Chromium
+  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
@@ -2301,10 +2424,19 @@ enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_att
 instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
-remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None)
+remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None, coupee=False)
+    # coupee : pages doubles coupées en deux, « pages » porte « decoupe » (§5.3) ; ordre et réglages transposés
+memes_feuilles(pages, chemin, ancienne) -> bool   # ces pages coupées montrent-elles les feuilles de l'ancienne ?
 version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
+# bibliotheque/transposition.py   (d'une feuille double à ses deux pages, §4.1 ; calculs purs)
+est_coupee(pages) ; transposer_ordre(ordre, pages) ; transposer_reglages(anciennes, pages)
+transposer_annotation(type, feuille, donnees, pages) -> (page, donnees) | None
+# importation/pages_doubles.py   (§5.6.8)
+a_couper(oeuvre, parties=None) -> [Partie] ; demander(oeuvre, parties, *, par, via, nommees=False) -> Tache
+en_cours(oeuvre) ; pages_en_paysage(imp) -> [bool]
+revenir(partie, *, par, via) -> Partie   # lève DecoupeImpossible
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
@@ -2364,8 +2496,9 @@ connecteur et le worker n'écrivent que par elles.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,
   `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), `vider_corbeille` (gestionnaire
-  déclaré dans `bibliotheque/corbeille.py`, §4.0.5) et `importer_lien` (`connecteur/taches.py`, §14.1 : un
-  fichier de Google Drive ; ses échecs passagers replanifient une tâche datée au lieu d'échouer).
+  déclaré dans `bibliotheque/corbeille.py`, §4.0.5), `importer_lien` (`connecteur/taches.py`, §14.1 : un
+  fichier de Google Drive ; ses échecs passagers replanifient une tâche datée au lieu d'échouer) et
+  `couper_pages_doubles` (`importation/pages_doubles.py`, §5.6.8 ; avancement `fait`/`total` dans `resultat`).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
   œuvre active ; un fichier qui ne sert plus qu'à d'**anciennes versions** (parties remplacées, hors
@@ -3019,6 +3152,22 @@ quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais e
   annotations ensemble, `ServiceAnnotations.lecture(partie)`), gardée 5 s après le dernier calque puis
   oubliée : le calque d'une page nouvelle dessine ses annotations dès sa première image.
 - `IOException` ou `SecurityException` à l'ouverture : écran « Partie illisible », jamais de plantage.
+- **Page agrandie** (`Zoom`, `SessionLecture.zoomer` / `finirZoom`) : une translation et un facteur de 1 à 4,
+  propres à l'écran, appliqués **après** la mise en page aux `Morceau` publiés. Images, annotations, liens,
+  coupure, formulaires et saisie les lisent dans `PageAffichee` : tout suit d'un coup, et la géométrie partagée
+  (`contrats/`) ne change pas. `PageAffichee.entiere` garde le placement d'avant, pour ce qui s'arrange autour
+  de la page (forme de la barre d'annotation). Page entière, `Affichage` est exactement celui d'avant.
+  - Pendant le geste, l'image déjà prête est étirée, sans rien demander au rendu ni changer de `numero`. Les
+    doigts levés, un seul rendu **net** de la partie visible de chaque page (jamais plus d'un écran d'images
+    en tout : le cache de 6 écrans suffit), posé par-dessus dès qu'il est prêt. Un échec (mémoire) ramène à la
+    page entière au lieu de déclarer la partie illisible. La page suivante est préparée agrandie elle aussi.
+  - Bornes : au moins la page entière (moins de 1,05 : exactement elle), jamais hors du papier ; si la page
+    est plus petite que l'écran dans un sens, elle y reste entière. « L'écran » est ce que les barres laissent
+    voir (`MargesZoom` : barre du lecteur, outils d'annotation, bandeau) : tout peut être amené hors d'elles.
+  - Jamais enregistrée : autre morceau, autre mode de page, appareil tourné, page spéciale ou entrée en scène
+    remettent la page entière. Le clavier qui s'ouvre la garde agrandie, et la remet à sa place en se fermant.
+  - Profil e-ink : rien ne bouge pendant le geste ; au lever des doigts, un seul écran, compté comme une page
+    tournée par `Rafraichisseur`.
 - Thèmes par `ColorMatrix` ; contraste élevé = seuil global par page : histogramme de luminance sur une
   copie de 256 px de large, seuil `t` par la méthode d'Otsu, gardé en cache par (sha256, page), appliqué
   par `ColorMatrix` (luminance 0,299 R + 0,587 G + 0,114 B, gain 16, décalage −16·t, même valeur sur R,
@@ -3099,6 +3248,22 @@ des contrats font foi pour les cas limites résumés ici).
   même règle dans `ZonesTourneePage.actives`). Un
   stylet ne tourne jamais la page en mode « stylet seulement ». Le calque d'annotations reçoit le
   toucher en premier : ce qu'il prend n'est pas compté deux fois.
+- **Agrandir** (§12.5), hors scène et sans panneau ouvert : deux doigts agrandissent et déplacent la page. Page
+  agrandie, un doigt qui glisse la déplace au lieu de la tourner ; toucher les bords, la pédale et les boutons
+  tournent la page comme d'habitude : même agrandissement, même place en largeur, et en haut de la page (aussi
+  en revenant ; un lien amène sa cible en haut). Une pastille « 150 % · Page entière », visible seulement alors,
+  remet la page entière d'un toucher. Sans pincer (liseuse, un seul doigt, TalkBack) : « − » et « + » du panneau
+  « Page », par crans (125, 150, 200, 250, 300, 400 %). Pas de double toucher : il retarderait chaque page
+  tournée. En défilement, on se déplace dans l'écran courant ; la pression suivante avance comme d'habitude.
+- **Pince ou main posée** (`SuiviPince`, le même tri en lisant et en annotant) : deux doigts font une pince dès
+  que le second se pose, sauf si l'un d'eux tient seulement l'appareil. C'est le cas s'il est posé à moins de
+  32 dp d'un bord gauche ou droit, ou immobile depuis plus de 700 ms, tant qu'il ne s'est pas éloigné de 10 dp
+  **depuis que le dernier doigt s'est posé** : un pouce qui roule en se posant ne prend jamais un trait. Un
+  contact d'au moins 18 mm est une main et ne compte jamais (sauf si les autres sont aussi larges : l'appareil
+  mesure mal). Ce qui s'est posé en même temps (150 ms) qu'elle ou que le pouce du bord est de la même main.
+  Deux contacts immobiles, puis un doigt plus de 700 ms après : c'était une main, le doigt écrit. La page ne
+  bouge qu'après 6 dp, en rattrapant alors les doigts. Pendant une pince, un autre doigt ne fait rien. Page
+  agrandie, un doigt la déplace même si un pouce tient l'appareil.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
   compte si le réglage les montre) ; un toucher sans glissement dans le rectangle d'un lien passe avant
   les zones (aussi en scène).
@@ -3125,9 +3290,32 @@ des contrats font foi pour les cas limites résumés ici).
   illisible. Quel que soit le mode choisi, la partition prend toute la largeur et avance comme en
   défilement (`SessionLecture.dimensionner(…, ecranBas)`). Le choix n'est pas modifié : il revient en
   redressant l'appareil, à la page qu'on lisait ; le panneau « Affichage » le dit.
-- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne, les boutons de la barre dessous,
-  repliés si besoin ; les panneaux s'ouvrent sous la barre, à sa hauteur mesurée ; le bandeau « Ensuite »
-  met « → enchaîner » sous le titre du morceau.
+- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne avec « Scène », les autres boutons
+  dessous, sur une seule ligne même en setlist (repliés si le texte est agrandi) ; les panneaux s'ouvrent sous
+  la barre, à sa hauteur mesurée ; le bandeau « Ensuite » met « → enchaîner » sous le titre du morceau ; la
+  proposition d'entrer en scène est en bas de l'écran, à la **place** du bandeau, qui revient dès qu'on a
+  répondu. Quand le blanc sous la page est plus petit que le bandeau (`Affichage.bandeauReduit`), les deux se
+  font plus petits, sur une ligne, pour laisser voir la dernière portée.
+- **Place de la page dans l'écran** (`MiseEnPage.decalage`) : la géométrie partagée aligne la page en haut
+  (`geometrie_page.json`, règle 4) ; l'appli ajoute une translation, quand la page ne remplit pas l'écran.
+  `libre` = hauteur de l'écran − hauteur de la plus haute page de la partie à l'échelle affichée ; décalage =
+  `min(libre, max(libre / 2, hauteur de la barre du lecteur))`, en pixels entiers. La page est donc au
+  milieu, jamais sous la barre dès qu'il y a la place, et rien ne change sur une tablette où elle prend toute
+  la hauteur. Le décalage est le même pour toutes les pages de la partie, barre affichée ou non, en
+  répétition et en scène : tourner une page ou toucher l'écran ne fait jamais sauter la musique (liseuse).
+  En setlist, la page laisse aussi la place du bandeau « Ensuite » (`basReserve`) s'il y a assez de blanc pour
+  la barre et pour lui : elle est remontée juste ce qu'il faut ; sinon le haut de la page passe avant.
+  Les hauteurs de la barre (complète) et du bandeau sont mesurées sans rien dessiner (`MesureZoneLecture`)
+  dans la même passe que la taille de l'écran : la première page est tout de suite à sa place. Le décalage est
+  ajouté aux `Morceau` du noyau : images, annotations, liens, coupure et touchers en découlent tous. En
+  défilement, il ne joue que si toute la partie tient sur un écran ; sinon la musique part du haut, et la
+  barre, montrée à l'ouverture, en cache le début jusqu'au premier toucher (la décaler ferait sauter des
+  mesures à la première pression, dont le pas de 90 % est fixé par le contrat de navigation).
+- **Pendant qu'on annote** : quand le doigt écrit (pas de « stylet seulement »), les gestes du lecteur sont
+  coupés partout, aussi dans le blanc autour de la page ; la pédale marche toujours, et la barre d'outils
+  montre « ‹ » et « › » (§12.8). « Retour » d'Android termine l'annotation au lieu de fermer la partition.
+  Sur une page spéciale de setlist (pause, tacet, partition manquante), il n'y a rien à annoter, donc ni
+  calque ni barre d'outils : les outils se ferment, et l'écran répond comme à la lecture.
 
 ### 12.7 Tourne-page
 
@@ -3241,9 +3429,44 @@ des contrats font foi pour les cas limites résumés ici).
 - Choix de la saisie : `Fabriques.typeSaisie(Build.MANUFACTURER, Build.BRAND)` (`Appareil.estOnyx`)
   → `SaisieOnyx` ou `SaisieJetpackInk` ; les deux posent une couche transparente sur
   `android.R.id.content` (`SaisieParCouche`) qui ne garde que les touchers d'encre (`RoutageSaisie`) et
-  rend les autres à Compose. Paume ignorée : doigt posé moins de 600 ms après que le stylet a été vu
-  (survol ou contact), ou très grande surface de contact. Sans Jetpack Ink (échec au démarrage), la
-  couche dessine elle-même le trait (`SaisieSimple`).
+  rend les autres à Compose. Sans Jetpack Ink (échec au démarrage), la couche dessine elle-même le trait
+  (`SaisieSimple`).
+- **Paume et doigt** : une paume n'est écartée que si un stylet sert sur l'appareil, c'est-à-dire si l'un a
+  été vu (survol ou contact) depuis l'installation (`MemoireStylet`, réglage de module
+  `annotations.stylet_vu`) ou si « stylet seulement » est choisi. Elle se reconnaît alors à un doigt posé moins
+  de 600 ms après le stylet, ou à un contact d'au moins 11 mm (au-delà de 100 mm, la mesure est absurde : on
+  l'ignore). Les deux sont relus à chaque mouvement et au lever : une main s'écrase après s'être posée, et son
+  trait déjà commencé s'efface. Le stylet qui se pose prend toujours la main, même sur un trait de doigt en
+  cours, et un doigt presque immobile plus de 700 ms n'écrit pas de point. Sans stylet, le doigt écrit quelle que
+  soit sa taille : un bout de doigt fait 6 à 10 mm, un pouce 15 mm et plus.
+- **Aucun trait perdu sans raison** (`SaisieParCouche`) : tous les doigts posés sont suivis depuis leur pose, et
+  c'est le premier qui s'éloigne de plus de 10 dp qui écrit, avec tous ses points ; ceux qui ne bougent pas (le
+  pouce qui tient le téléphone, une main qui s'appuie) ne laissent rien et n'interrompent rien, qu'ils se
+  posent avant ou après lui. Un toucher bref sans bouger est un point (staccato) ; de deux touchers brefs,
+  c'est le premier posé, écrit dès que l'autre est levé ou posé depuis plus de 700 ms. Un trait interrompu
+  par une page tournée, un menu ou la disparition du calque garde ce qui est écrit, sur sa page ; un geste
+  annulé par Android (`ACTION_CANCEL`, `FLAG_CANCELED`) le garde aussi quand aucun stylet ne sert (sinon
+  c'est une paume). Un geste du système à plusieurs doigts n'écrit rien.
+- **Deux doigts agrandissent la page, même en écrivant** (§12.5, `Rappel.pince` / `pinceFinie`) : si aucun doigt
+  ne trace encore (10 dp), la pince abandonne ce que les doigts avaient posé : ni trait, ni point, jusqu'à ce
+  qu'ils se lèvent tous. Un trait commencé n'est jamais interrompu par un second doigt, et le stylet passe avant
+  une pince. Tout doigt compte, où qu'il se pose : ceux du blanc, de la pastille ou de la barre d'outils sont
+  aussi donnés à l'écran du dessous (`rendus`, doigt par doigt), et repris si une pince ou un trait commence ;
+  la barre répond donc pendant que l'autre main tient l'appareil. Quand un stylet sert, un pouce large (11 à
+  18 mm) n'écrit pas mais pince ; deux contacts larges ne pincent que s'ils bougent tous les deux ; un doigt posé
+  juste après le stylet ne compte pas. En « stylet seulement », un contact large ne tourne pas la page. Sur une
+  liseuse, la saisie est coupée avant chaque écran agrandi ou déplacé (`pageRedessinee`, comme une page
+  tournée), et le stylet qui se pose abandonne l'agrandissement en cours. La gomme, la sélection, le texte, les symboles et les liens abandonnent de même leur
+  geste (`suivrePinces`, première passe de Compose). Les points sont ramenés à la page par `PageAffichee` : même
+  endroit et même épaisseur enregistrée à toutes les échelles (§5.5) ; le trait en cours est à celle de l'écran.
+- **Bords de l'écran** : avec la navigation par gestes, un trait parti du bord serait pris pour « retour ».
+  Pendant l'annotation, une bande de 200 dp (la limite d'Android par bord) est réservée à l'appli
+  (`systemGestureExclusion`) et suit la hauteur du dernier geste. Un trait repris quand même est perdu, mais
+  la bande vient à cette hauteur, et le « retour » qui suit est ignoré (`ServiceAnnotations.retour`) : on reste
+  dans les outils. Android annule le trait dès son début mais n'envoie ce « retour » qu'au lever du doigt :
+  il est donc attendu jusqu'au toucher suivant (`Rappel.toucherPose`), 10 s au plus. Un geste « retour » fait
+  exprès sur la page est, lui aussi, pris pour un trait : on finit par « Terminer » (le bouton retour de la
+  barre à trois boutons, lui, termine toujours). Un « retour » dans le formulaire de texte pose ce qui est tapé.
 - **Contrat lecteur ↔ annotations** (`annotations/`) :
   - `CalqueAnnotations(page, modifier, verrouille)` (signature du socle inchangée) occupe **toute la vue
     de lecture** (même origine que `PageAffichee`) ; il dessine les annotations de sa page, rognées à
@@ -3264,10 +3487,14 @@ des contrats font foi pour les cas limites résumés ici).
   - Barre d'outils : affichée par le calque le plus à gauche (outil fermé : un bouton « Annoter »),
     sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
     bas », réglage de module `annotations.barre` ; sans choix : en haut, mais en bas sur un téléphone tenu
-    droit, où la page laisse libre le bas de l'écran), et à l'opposé d'un formulaire de texte ou de lien
-    ouvert. Sur un écran étroit ou bas, elle est compacte : les outils, puis les couleurs et tailles, sur
-    des lignes qui glissent du doigt, « Terminer » toujours visible. Ces formulaires vivent dans la barre :
-    aucune fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
+    droit), et à l'opposé d'un formulaire de texte ou de lien ouvert. Sur un écran étroit ou bas, elle est
+    compacte : les outils, puis les couleurs et tailles, sur des lignes qui glissent du doigt, « Terminer »
+    toujours visible. Sur un téléphone tenu droit, elle se partage entre le blanc du haut (Annuler,
+    Rétablir, « ‹ » « › », Terminer) et celui du bas (outils et réglages) dès que le blanc du haut fait 64 dp
+    (§12.6). « ‹ » et « › » (`TournePages`, donné par le lecteur) tournent la page sans fermer les outils, quand
+    le doigt écrit ; un trait fin montre où la page s'arrête. Sur une tablette et une liseuse, ils sont sous
+    « Terminer », à droite des couleurs : la barre garde la même hauteur avec et sans eux. Ces formulaires vivent dans la barre : aucune
+    fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
   - Annuler / Rétablir : 100 pas, pour la partie affichée (vidé quand elle ne l'est plus) ; annuler une
     suppression recrée l'annotation sous un **nouvel** uuid (une suppression peut déjà être partie au
     NAS, où l'uuid est à la corbeille). Toute écriture passe par
@@ -3316,7 +3543,7 @@ des contrats font foi pour les cas limites résumés ici).
   par un appui long de 2 s sur une icône discrète « Quitter la scène » ; épinglage d'écran
   (`startLockTask`) proposé en option ; `modeScene = true` dans DataStore.
 - Restent actifs : tourner les pages, les liens de saut et le retour, la liste de la setlist (« aller
-  à »). Annotations verrouillées. Heure (une fois par minute) et batterie discrètes.
+  à »). Annotations verrouillées. Page toujours entière : deux doigts, ou une main posée, n'agrandissent rien. Heure (une fois par minute) et batterie discrètes.
 - « Ne pas déranger » : optionnel ; l'accès (`ACCESS_NOTIFICATION_POLICY`) est demandé au premier
   lancement ou dans les réglages (`Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS`), **jamais** à
   l'entrée en scène. S'il est accordé : on mémorise le filtre courant dans DataStore, puis
@@ -3409,7 +3636,8 @@ des contrats font foi pour les cas limites résumés ici).
   avait des annotations sur l'ancienne, le lecteur propose « Reprendre mes N annotations de l'ancienne
   version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
   de pages sont signalées). L'ancienne version est la plus proche, en remontant les `remplacee_par`, qui
-  porte des annotations à moi. Le bandeau (`PropositionReprise`) est affiché par le calque de la première
+  porte des annotations à moi, sans remonter au-delà d'une version dont les pages portent `decoupe` (§5.3 :
+  les coordonnées n'y correspondent plus, le NAS transpose lui-même). Le bandeau (`PropositionReprise`) est affiché par le calque de la première
   page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
   `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ». Ce réglage est propre à
   l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est **proposé** dès que la nouvelle
@@ -3776,7 +4004,7 @@ LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEP
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
 de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
-agrandie (1,3) ; neuf captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+agrandie (1,3) ; dix captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
@@ -4021,8 +4249,9 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
-| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
+| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande ; d'une page coupée en deux, seulement ce qu'elle montre (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
+| `couper_pages_doubles(oeuvre, parties?, confirmer = false)` | Parties rangées dont chaque feuille montre deux pages (§5.6.8) : les coupe en deux. Sans `parties`, celles que `a_couper` propose (`voir_oeuvre` les annonce dans `pages_doubles`, avec l'état de la dernière découpe) ; `parties` : celles-là, même sans feuille reconnue. Au-delà d'une partie, répond d'abord ce qu'elle ferait. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |

@@ -4,7 +4,8 @@ Gestionnaires des tâches de l'application « importation » (exécutées par le
 - recevoir_arrivee : un envoi (web, tablette, Claude) passe de <DONNEES>/arrivees/ à Originaux/ ;
 - analyser_import : analyse des pages et proposition de découpage ;
 - valider_import : rangement dans la bibliothèque après la vérification ;
-- importer_dossier : copie d'un dossier du NAS.
+- importer_dossier : copie d'un dossier du NAS ;
+- couper_pages_doubles : les feuilles doubles de parties déjà rangées deviennent deux pages (pages_doubles.py).
 
 Chaque gestionnaire reçoit la Tache et renvoie un dictionnaire (rangé dans tache.resultat). Tous
 peuvent être relancés sans dégât (le worker réessaie une tâche en échec).
@@ -17,7 +18,7 @@ fichier reçu n'avance pas, et validation_plantee() écrit sur l'import pourquoi
 """
 from bibliotheque.taches import apres_plantage, gestionnaire
 
-from . import dossier, services
+from . import dossier, pages_doubles, services
 from .models import Import
 
 
@@ -130,3 +131,8 @@ def importer_dossier(tache):
     except dossier.CheminRefuse as erreur:
         # Pas de nouvel essai : le dossier a disparu ou n'est plus partagé.
         return {"erreur": str(erreur)}
+
+
+@gestionnaire("couper_pages_doubles")
+def couper_pages_doubles(tache):
+    return pages_doubles.executer(tache)

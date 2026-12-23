@@ -85,7 +85,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 | I4 bis | Lecture immédiate | Une partition reçue sur la tablette (partage, scan, import) est lisible, annotable et ajoutable à une setlist **tout de suite, hors ligne**, dans « Reçues (non rangées) ». L'envoi au NAS attend la prochaine synchro ; une fois rangée sur le NAS, elle rejoint la bibliothèque avec ses annotations. |
 | I5 | Lecture des pages | Texte du PDF quand il est fiable (les polices musicales sont écartées) ; sinon reconnaissance de texte (OCR) sur les en-têtes et pieds de page, sur le NAS. Détection des portées, de l'orientation (pages scannées à l'envers ou de côté), des marges blanches (rognage automatique à l'affichage) et de l'endroit où couper une page en deux (demi-page). |
 | I6 | Propositions | Titre, compositeur, arrangeur, genre, instrument, transposition, clé, pupitre et type de partie, avec un indice de confiance, à partir de l'en-tête des pages, du nom du fichier et des œuvres déjà connues. |
-| I7 | Découpage | Un gros PDF est découpé en parties **et en œuvres** : toutes les parties d'une harmonie, un classeur scanné (une partie de 30 morceaux), un recueil, un Real Book. L'appli propose les coupures (changement d'instrument ou de titre, début de partie, table des matières du PDF), écarte page de garde et liste d'instrumentation, regroupe le conducteur, repère les exemplaires en double ; on corrige d'un clic, et un segment peut être rattaché à une autre œuvre ou à une nouvelle. Une page double (A3 plié scanné) est signalée. |
+| I7 | Découpage | Un gros PDF est découpé en parties **et en œuvres** : toutes les parties d'une harmonie, un classeur scanné (une partie de 30 morceaux), un recueil, un Real Book. L'appli propose les coupures (changement d'instrument ou de titre, début de partie, table des matières du PDF), écarte page de garde et liste d'instrumentation, regroupe le conducteur, repère les exemplaires en double ; on corrige d'un clic, et un segment peut être rattaché à une autre œuvre ou à une nouvelle. Une feuille double (A3 avec deux pages côte à côte) est coupée en deux pages A4, sauf si on décoche la case ; pour un morceau déjà rangé, un bouton de sa fiche le fait pour toutes ses parties, en gardant les annotations et l'ancienne version. |
 | I8 | Vérification | Une file « À vérifier » : miniatures des pages, coupures, fiches proposées, correction rapide au clavier, validation une par une ou en masse quand la confiance est bonne (seuil réglable, 0,9 par défaut, calibré par test). Option « nouvelle version de… » pour remplacer une partie existante. |
 | I9 | Claude | Le connecteur permet à Claude de lire les imports en attente (texte, images réduites des en-têtes et des pages à la demande), de compléter les fiches et de les valider avec l'accord de la personne. |
 
@@ -144,7 +144,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| W1 | Tableau de bord | Carte « Pour bien démarrer » (second compte, formations et pupitres, premier import, première tablette, Hyper Backup) ; imports à vérifier, prochaines setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », 7 jours avant), derniers ajouts, état des tablettes et des sauvegardes. |
+| W1 | Tableau de bord | Imports à vérifier, prochaines setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », 7 jours avant), derniers ajouts, état des tablettes et des sauvegardes. |
 | W2 | Bibliothèque | Liste et fiches des œuvres, parties, miniatures, ouverture dans le lecteur web, remplacement du PDF d'une partie (nouvelle version). |
 | W3 | Import | Dépôt, suivi, vérification (I1 à I8), import d'un dossier du NAS. |
 | W4 | Formations et setlists | Répertoires, pupitres, choix de partie par morceau, programmes (glisser-déposer pour l'ordre), durée totale et cumulée ; pour chaque compte, la partie trouvée de chaque morceau et les manques, et l'état de chaque tablette (« prête » ou « N fichiers manquants ») ; **livret PDF** d'un programme pour un compte (sommaire, ma partie de chaque morceau dans l'ordre avec mes annotations, pages « Tacet » et « Entracte », en-tête « 3/14 · Titre · Partie · p. 1/2 ») ; **feuille de setlist** A4 en gros caractères. |
@@ -264,7 +264,7 @@ gestes de la tête…).
 6. Lancer la tâche d'installation à blanc, puis pour de vrai, puis créer le projet `partitions` dans
    Container Manager.
 7. Régler le proxy inversé de DSM et le certificat pour `partitions.<domaine>`.
-8. Créer les deux comptes, les formations et les pupitres (carte « Pour bien démarrer »).
+8. Créer les deux comptes, les formations et les pupitres (aide « Bien démarrer »).
 9. Ajouter la bibliothèque et `docker/partitions` (sans `donnees/`) à Hyper Backup, entre 9 h et 19 h.
 10. Donner au scanner réseau le droit d'écrire dans `À importer/`.
 11. Installer l'appli sur les tablettes et régler la batterie (« non restreinte ») selon le guide.
@@ -321,5 +321,5 @@ gestes de la tête…).
 - **Gestes de la tête (T4) et tourne-page minuté (T5)** : gardés en option, construits en dernier ;
   Mathias peut décider de les retirer de la première version.
 - Évolutions possibles : suivi audio, pédales MIDI, partage avec d'autres musiciens, nettoyage
-  avancé des scans (redressement), découpage automatique des pages doubles, mode hors ligne du lecteur
-  web.
+  avancé des scans (redressement), mode hors ligne du lecteur web. (Le découpage automatique des pages
+  doubles, d'abord noté ici, est fait : voir I7.)

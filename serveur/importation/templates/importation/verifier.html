@@ -35,6 +35,7 @@
     <div>
       <p><strong>Cet import est validé</strong>{% if imp.valide_le %} (le {{ imp.valide_le|date:"j F Y à H:i" }}){% endif %} : {{ imp.parties|length }} partie{{ imp.parties|length|pluralize }} rangée{{ imp.parties|length|pluralize }} dans la bibliothèque.</p>
       {% if oeuvres %}<p>Œuvre{{ oeuvres|length|pluralize }} :{% for oeuvre in oeuvres %} <a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %},{% endif %}{% endfor %}</p>{% endif %}
+      {% if imp.message %}<p>{{ imp.message }}</p>{% endif %}
     </div>
   </div>
   <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a></p>

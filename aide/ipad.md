@@ -13,8 +13,13 @@ Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la de
 l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
 que les vôtres.
 
+Pour agrandir la partition, pincez avec deux doigts. Un doigt qui glisse déplace la page ; toucher à droite
+ou à gauche et la pédale la tournent toujours. La pastille **Page entière**, en haut à droite, remet la page
+en entier. Sur un ordinateur : Ctrl et la molette de la souris.
+
 Dans le menu :
 
+- **Agrandissement** : les boutons − et +, pour agrandir sans pincer ;
 - **Autres parties** : un coup d'œil à la grille ou à une autre partie du même morceau ;
 - **Sommaire** (dans une setlist) : aller directement à un morceau ;
 - **Plein écran** et **Tourner la page**.
@@ -35,7 +40,8 @@ avant la coupure n'est pas perdue : elle attend dans le navigateur et part dès 
 Gardez la page ouverte jusqu'à ce que le bandeau qui les compte disparaisse.
 
 Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
-l'écran pendant que vous écrivez est ignorée. La palette des outils se met en haut en paysage et en
+l'écran pendant que vous écrivez est ignorée. Deux doigts agrandissent la page sans rien écrire : pratique
+pour une petite note entre deux portées. La palette des outils se met en haut en paysage et en
 bas en portrait ; la partition se range à côté d'elle, sans jamais passer dessous. La flèche de la
 palette la déplace en haut ou en bas, et l'iPad s'en souvient.
 

@@ -1,25 +1,21 @@
 """
 Tableau de bord (web:accueil, architecture §8.3 et W1) : ce qu'il faut savoir en arrivant.
 
-- carte « Pour bien démarrer » (cinq étapes, calculées ; cachée quand tout est fait) ;
 - imports à vérifier, prochaines setlists, alertes (« Concert de samedi : pas de partie pour
   Camille sur 2 morceaux », pendant les 7 jours qui précèdent la date) ;
 - tâches en erreur, fichiers altérés ou manquants, tablettes, dernière sauvegarde.
 """
 import datetime
 
-from django.contrib.auth import get_user_model
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from bibliotheque.models import Fichier, Oeuvre, Partie, Pupitre, Reglage, Setlist, Tache
+from bibliotheque.models import Fichier, Oeuvre, Partie, Setlist, Tache
 
 from .correspondances import Correspondances
 from .setlists_etat import etat_setlist, oeuvres_des_elements, setlists_a_venir
 
-# Réglage propre au tableau de bord : la personne a dit avoir ajouté la bibliothèque à Hyper Backup.
-REGLAGE_HYPER_BACKUP = "demarrage_hyper_backup"
 JOURS_ALERTE = 7
 AGE_MAX_SAUVEGARDE = datetime.timedelta(hours=36)  # le NAS est éteint la nuit : un jour et demi de marge
 
@@ -33,51 +29,6 @@ def jour_texte(date, aujourd_hui=None):
         return "demain"
     texte = date_format(date, "l j F" if date.year == aujourd_hui.year else "l j F Y")
     return texte
-
-
-def etapes_demarrage():
-    """Les cinq étapes de « Pour bien démarrer » (§8.3), chacune avec « fait »."""
-    from importation.models import Import
-    from synchro.models import Appareil
-
-    return [
-        {
-            "cle": "compte",
-            "titre": "Ajouter le second compte",
-            "texte": "Chacun garde ses parties, ses annotations et ses réglages.",
-            "fait": get_user_model().objects.count() >= 2,
-            "adresse": reverse("comptes:comptes"),
-        },
-        {
-            "cle": "pupitres",
-            "titre": "Créer vos formations et vos pupitres",
-            "texte": "Sans pupitre, la tablette ne sait pas quelle est votre partie.",
-            "fait": Pupitre.objets_actifs.exists(),
-            "adresse": reverse("web:ensembles"),
-        },
-        {
-            "cle": "import",
-            "titre": "Importer un premier PDF",
-            "texte": "Déposez des PDF ou des photos : Partitions repère les parties et les range.",
-            "fait": Partie.objets_actifs.exists() or Import.objects.exists(),
-            "adresse": reverse("importation:deposer"),
-        },
-        {
-            "cle": "tablette",
-            "titre": "Ajouter une tablette ou un téléphone",
-            "texte": "Vos partitions vous suivent, même sans réseau, jusque sur scène.",
-            "fait": Appareil.objects.exists(),
-            "adresse": reverse("synchro:ajouter_tablette"),
-        },
-        {
-            "cle": "hyper_backup",
-            "titre": "Ajouter le dossier à Hyper Backup",
-            "texte": "Sauvegardez le dossier des partitions et celui de l'appli (sans « donnees »), entre 9 h et 19 h.",
-            "fait": bool(Reglage.lire(REGLAGE_HYPER_BACKUP, False)),
-            "adresse": reverse("web:aide_sujet", args=["sauvegardes"]),
-            "confirmer": True,
-        },
-    ]
 
 
 def alertes_setlists(*, aujourd_hui=None):
@@ -158,15 +109,12 @@ def donnees_accueil(utilisateur):
     """Tout le contexte du tableau de bord."""
     from importation.models import Import
 
-    etapes = etapes_demarrage()
     aujourd_hui = timezone.localdate()
     prochaines = list(setlists_a_venir(aujourd_hui=aujourd_hui)[:4])
     for setlist in prochaines:
         setlist.jour = jour_texte(setlist.date, aujourd_hui)
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
     return {
-        "etapes": etapes,
-        "etapes_restantes": sum(1 for etape in etapes if not etape["fait"]),
         "compteurs": {
             "oeuvres": Oeuvre.objets_actifs.count(),
             "parties": Partie.objets_actifs.filter(remplacee_par__isnull=True).count(),

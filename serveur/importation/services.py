@@ -50,6 +50,7 @@ from django.utils import timezone
 from bibliotheque import fichiers, historique, normalisation, textes
 from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
+    Annotation,
     Cle,
     Ensemble,
     Fichier,
@@ -1131,7 +1132,7 @@ def _segment_vide(debut, fin, oeuvre):
     return {
         "debut": debut, "fin": fin, "oeuvre": oeuvre, "type": "partie", "instrument": None, "transposition": "",
         "cle": "", "pupitre": "", "tonalite": "", "libelle": "", "copie_de": None, "ecarte": False,
-        "remplace": None, "confiance": 0.0,
+        "remplace": None, "couper": None, "confiance": 0.0,
     }  # fmt: skip
 
 
@@ -1393,6 +1394,8 @@ def verifier_proposition(proposition, nb_pages):
                     "choisissez de nouveau « Nouvelle version d'une partie existante ? »."
                 )
             propre["remplace"] = remplace
+        # Vrai ou faux : choisi. Absent (proposition d'avant la découpe) ou null : comme l'analyse (faut_couper).
+        propre["couper"] = segment["couper"] if isinstance(segment.get("couper"), bool) else None
         actualisation.reporter_marque(segment, propre, actualisation.MARQUE_PARTIE)
         segments_propres.append(propre)
 
@@ -1667,11 +1670,14 @@ def _reduire_ressources(page, lecteur):
     page[NameObject("/Resources")] = reduites
 
 
-def extraire_pages(chemin_pdf, debut, fin):
+def extraire_pages(chemin_pdf, debut, fin, *, feuilles=None):
     """
     Les pages debut..fin (incluses, 0 = première) d'un PDF, copiées sans ré-encodage par pypdf (§3.5),
     chaque page ne gardant dans /Resources que les images et polices qu'elle utilise. Le PDF source
     n'est jamais ouvert en écriture (les réductions se font en mémoire). Renvoie les octets du PDF.
+
+    « feuilles » (facultatif, {index: Feuille} de decoupe.etudier) : une feuille double y est copiée une fois
+    par page à montrer, chaque copie avec sa CropBox (§5.6.8). Les copies partagent contenu, images et polices.
 
     Mémoire (SFI-01, le worker est limité à 1,5 Go) : pypdf reçoit un fichier OUVERT, qu'il lit à la
     demande, jamais un chemin (avec un chemin, il copie tout le fichier en mémoire, et cette copie ne part
@@ -1690,7 +1696,13 @@ def extraire_pages(chemin_pdf, debut, fin):
                 _reduire_ressources(page, lecteur)
             except Exception:  # noqa: BLE001 - flux de contenu illisible : la page garde toutes ses ressources
                 logger.warning("Ressources de la page %s de %s non réduites", index, chemin_pdf, exc_info=True)
-            ecrivain.add_page(page)
+            feuille = (feuilles or {}).get(index)
+            if feuille is None:
+                ecrivain.add_page(page)
+                continue
+            decoupe = importlib.import_module("importation.decoupe")
+            for moitie in feuille.moities:
+                decoupe.montrer(ecrivain.add_page(page), moitie.boite)
         tampon = io.BytesIO()
         ecrivain.write(tampon)
     return tampon.getvalue()
@@ -1741,6 +1753,82 @@ def pages_de_partie(imp, debut, fin):
             }
         )
     return pages
+
+
+def _pages_rangees(imp, segment, feuilles):
+    """Partie.pages de la partie rangée : celles de l'analyse, ou celles des feuilles coupées en deux."""
+    pages = pages_de_partie(imp, segment["debut"], segment["fin"])
+    if not feuilles:
+        return pages
+    return importlib.import_module("importation.decoupe").pages_coupees(pages, feuilles, debut=segment["debut"])
+
+
+def doubles_du_segment(analyse, segment):
+    """Les pages du segment (index dans le PDF) que l'analyse a reconnues doubles (§5.6.8)."""
+    pages = (analyse or {}).get("pages") or []
+    return [i for i in range(segment["debut"], min(segment["fin"] + 1, len(pages))) if pages[i].get("page_double")]
+
+
+def faut_couper(analyse, segment):
+    """
+    Vrai si les pages doubles du segment sont à couper en deux : le choix de la personne (« couper » vrai ou
+    faux), sinon oui dès que l'analyse en a reconnu une.
+    """
+    choix = segment.get("couper")
+    return choix if isinstance(choix, bool) else bool(doubles_du_segment(analyse, segment))
+
+
+def phrase_moities_blanches(nombre):
+    """Ce qu'il faut dire quand des moitiés de feuille n'ont pas été rangées (« » s'il n'y en a pas)."""
+    if not nombre:
+        return ""
+    if nombre == 1:
+        return "Une moitié de feuille était blanche : elle n'a pas été gardée."
+    return f"{nombre} moitiés de feuille étaient blanches : elles n'ont pas été gardées."
+
+
+def _montre_les_feuilles_de(preparee, chemin):
+    """Vrai si cette partie coupée, rangée à « chemin », montre les feuilles de la partie qu'elle remplace."""
+    if not preparee["segment"]["remplace"]:
+        return False
+    from bibliotheque import parties as module_parties
+
+    ancienne = Partie.objets_actifs.select_related("fichier").filter(uuid=preparee["segment"]["remplace"]).first()
+    return ancienne is not None and module_parties.memes_feuilles(preparee["pages"], chemin, ancienne)
+
+
+def sens_relu(chemin_pdf, index):
+    """
+    La rotation d'une feuille, relue par l'analyse d'aujourd'hui. Certaines feuilles doubles ont été
+    mises à l'envers par une version plus ancienne : la page 2 passerait devant la page 1.
+    """
+    module_analyse = importlib.import_module("importation.analyse")
+    dossier = _dossier_validation()
+    try:
+        chemin = dossier / "feuille.pdf"
+        chemin.write_bytes(extraire_pages(chemin_pdf, index, index))
+        return module_analyse.analyser(chemin)["pages"][0].get("rotation") or 0
+    finally:
+        _retirer_dossier_validation(dossier)
+
+
+def _feuilles_a_couper(imp, segment, source):
+    """{index: Feuille} des feuilles doubles d'un segment à ranger ({} : rien à couper)."""
+    if not faut_couper(imp.analyse, segment):
+        return {}
+    decoupe = importlib.import_module("importation.decoupe")  # numpy et scipy : seulement dans le worker
+    pages = pages_de_partie(imp, segment["debut"], segment["fin"])
+    try:
+        return decoupe.etudier(
+            source,
+            segment["debut"],
+            segment["fin"],
+            rotations={segment["debut"] + i: page["rotation"] for i, page in enumerate(pages)},
+            doubles=doubles_du_segment(imp.analyse, segment),
+            relire=lambda index: sens_relu(source, index),
+        )
+    except decoupe.FeuilleIllisible:
+        return {}  # verifier_rendu dira quelle page ne s'affiche pas
 
 
 def _libelle(segment, instrument):
@@ -1833,11 +1921,12 @@ def _ecrire_partie(chemin_rel, contenu):
         return fichiers.ecrire_nouveau(chemin_rel, flux)
 
 
-def _retablir_fichier(fichier, element, *, imp, par, via):
+def _retablir_fichier(fichier, element, *, avec, par, via):
     """
-    Dans la transaction de valider() : la ligne Fichier de même empreinte (à la corbeille, manquante
-    ou altérée) désigne désormais le PDF qui vient d'être rangé sous Bibliothèque/, à l'état
-    « présent ». L'ancien PDF (dans Corbeille/ par exemple) n'est jamais touché. Tracé.
+    Dans la transaction de valider() (ou de la découpe, pages_doubles.py) : la ligne Fichier de même
+    empreinte (à la corbeille, manquante ou altérée) désigne désormais le PDF qui vient d'être rangé sous
+    Bibliothèque/, à l'état « présent ». L'ancien PDF (dans Corbeille/ par exemple) n'est jamais touché.
+    « avec » : ce qui l'a fait revenir (« l'import « … » »). Tracé.
     """
     if fichier.chemin == element["chemin"] and fichier.etat == Fichier.Etat.OK:
         return fichier
@@ -1854,7 +1943,7 @@ def _retablir_fichier(fichier, element, *, imp, par, via):
         via=via,
         resume=(
             f"Le fichier « {avant['chemin']} » ({Fichier.Etat(avant['etat']).label.lower()}) revient dans la "
-            f"bibliothèque à « {fichier.chemin} » avec l'import « {nom_affiche(imp)} »."
+            f"bibliothèque à « {fichier.chemin} » avec {avec}."
         ),
         details={"avant": avant, "apres": fichier.chemin, "sha256": fichier.sha256},
     )
@@ -1915,6 +2004,14 @@ def valider(imp, proposition, *, par, via):
     instruments = _instruments_par_nom()
     source = chemin_pdf_absolu(imp)
 
+    une_seule = len(a_creer) == 1 and a_creer[0]["debut"] == 0 and a_creer[0]["fin"] == imp.nb_pages - 1
+    # Partition reçue sur une tablette (§12.11) : ses annotations, déjà écrites ou en route, sont sur la
+    # feuille entière. On la range donc telle quelle, puis la tâche de découpe en fait une version coupée et
+    # y transpose les annotations.
+    entiere_d_abord = bool(
+        une_seule and imp.uuid_partie and not a_creer[0]["remplace"] and faut_couper(imp.analyse, a_creer[0])
+    )
+
     # -- 1. Fichiers (aucune transaction ouverte pendant les entrées/sorties) ------------------
     plan = []
     temporaire = _dossier_validation()
@@ -1927,7 +2024,8 @@ def valider(imp, proposition, *, par, via):
             instrument = instruments.get(normalisation.normaliser(segment["instrument"] or "")) if segment["instrument"] else None
             libelle = _libelle(segment, instrument)
             description = f"la partie « {libelle} » (pages {segment['debut'] + 1} à {segment['fin'] + 1})"
-            contenu = extraire_pages(source, segment["debut"], segment["fin"])
+            feuilles = {} if entiere_d_abord else _feuilles_a_couper(imp, segment, source)
+            contenu = extraire_pages(source, segment["debut"], segment["fin"], feuilles=feuilles)
             verifier_rendu(contenu, description)
             chemin_tmp = temporaire / f"partie-{numero:03d}.pdf"
             with open(chemin_tmp, "xb") as sortie:
@@ -1940,6 +2038,9 @@ def valider(imp, proposition, *, par, via):
                     "sha256": hashlib.sha256(contenu).hexdigest(),
                     "taille": len(contenu),
                     "libelle": libelle,
+                    "pages": _pages_rangees(imp, segment, feuilles),
+                    "coupee": bool(feuilles),
+                    "blanches": sum(feuille.blanches for feuille in feuilles.values()),
                 }
             )
             del contenu  # une seule partie en mémoire à la fois (SFI-01)
@@ -1968,7 +2069,11 @@ def valider(imp, proposition, *, par, via):
                     "sha256": empreinte,
                     "taille": statistiques.st_size,
                     "mtime": statistiques.st_mtime,
-                    "nb_pages": preparee["segment"]["fin"] - preparee["segment"]["debut"] + 1,
+                    "nb_pages": len(preparee["pages"]),
+                    "pages": preparee["pages"],
+                    "coupee": preparee["coupee"],
+                    # Même document déposé de nouveau, coupé cette fois : ordre, réglages et annotations suivent.
+                    "suit_l_ancienne": preparee["coupee"] and _montre_les_feuilles_de(preparee, chemin_rel),
                 }
             )
     finally:
@@ -2030,15 +2135,14 @@ def valider(imp, proposition, *, par, via):
                 # Titre ou compositeur corrigé pendant l'écriture des PDF : ils portent l'ancien nom.
                 planifier_rangement(f"œuvre « {oeuvre.titre} » modifiée pendant un import")
 
-        nouvelles_parties = []
+        nouvelles_parties, a_recopier = [], []
         ordres = {}
-        une_seule = len(plan) == 1 and plan[0]["segment"]["debut"] == 0 and plan[0]["segment"]["fin"] == imp.nb_pages - 1
         for element in plan:
             segment = element["segment"]
             oeuvre = oeuvres_creees[segment["oeuvre"]]
             fichier = element["fichier"] or Fichier.objects.filter(sha256=element["sha256"]).first()
             if fichier is not None and (fichier.etat != Fichier.Etat.OK or fichier.chemin != element["chemin"]):
-                fichier = _retablir_fichier(fichier, element, imp=imp, par=par, via=via)
+                fichier = _retablir_fichier(fichier, element, avec=f"l'import « {nom_affiche(imp)} »", par=par, via=via)
             if fichier is None:
                 fichier = Fichier.objects.create(
                     sha256=element["sha256"],
@@ -2059,10 +2163,13 @@ def valider(imp, proposition, *, par, via):
                         fichier,
                         par=par,
                         via=via,
-                        pages=None if meme_taille else pages_de_partie(imp, segment["debut"], segment["fin"]),
+                        pages=None if meme_taille and not element["coupee"] else element["pages"],
+                        coupee=element["suit_l_ancienne"],
                     )
                 except module_parties.RemplacementImpossible as erreur:
                     raise ValidationImpossible(str(erreur)) from erreur
+                if element["suit_l_ancienne"] and Annotation.objets_actifs.filter(partie=ancienne).exists():
+                    a_recopier.append(ancienne)
                 # L'ancienne version laisse le nom standard à la nouvelle, et va dans « Anciennes
                 # versions/ » (SFI-02, règle d'or n° 3) : c'est le rangement qui le fait, sans risque.
                 planifier_rangement(f"nouvelle version de « {partie.libelle_affiche} » ({oeuvre.titre})")
@@ -2081,7 +2188,7 @@ def valider(imp, proposition, *, par, via):
                     tonalite=segment["tonalite"],
                     libelle=segment["libelle"],
                     ordre=ordres[oeuvre.pk],
-                    pages=pages_de_partie(imp, segment["debut"], segment["fin"]),
+                    pages=element["pages"],
                 )
                 ordres[oeuvre.pk] += 10
                 if une_seule and imp.uuid_partie and not Partie.objects.filter(uuid=imp.uuid_partie).exists():
@@ -2100,7 +2207,8 @@ def valider(imp, proposition, *, par, via):
         imp.parties = [str(partie.uuid) for partie in nouvelles_parties]
         imp.valide_le = timezone.now()
         imp.valide_par = par if getattr(par, "is_authenticated", False) else None
-        imp.message = ""
+        blanches = sum(preparee["blanches"] for preparee in preparees)
+        imp.message = phrase_moities_blanches(blanches)
         imp.save(update_fields=["etat", "proposition", "oeuvres", "parties", "valide_le", "valide_par", "message"])
         nb_parties, nb_oeuvres = len(nouvelles_parties), len(imp.oeuvres)
         historique.tracer(
@@ -2111,9 +2219,18 @@ def valider(imp, proposition, *, par, via):
             resume=(
                 f"Import « {nom_affiche(imp)} » validé : {nb_parties} partie{'s' if nb_parties > 1 else ''} "
                 f"rangée{'s' if nb_parties > 1 else ''} dans {nb_oeuvres} œuvre{'s' if nb_oeuvres > 1 else ''}."
+                f"{' ' + imp.message if imp.message else ''}"
             ),
             details={"oeuvres": imp.oeuvres, "parties": imp.parties},
         )
+        if entiere_d_abord or a_recopier:
+            from . import pages_doubles
+
+            if entiere_d_abord:
+                pages_doubles.demander(nouvelles_parties[0].oeuvre, nouvelles_parties, par=par, via=via)
+            # Déjà coupées : la tâche n'a plus qu'à y transposer les annotations de chaque compte (§4.1).
+            for ancienne in a_recopier:
+                pages_doubles.demander(ancienne.oeuvre, [ancienne], par=par, via=via)
 
     _remplacer_dans_les_setlists(imp, par=par)
     return {"oeuvres": list(imp.oeuvres), "parties": list(imp.parties)}

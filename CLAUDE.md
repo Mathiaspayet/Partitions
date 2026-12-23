@@ -34,7 +34,9 @@ travailler en parallèle sans se marcher dessus.
 1. **Un fichier reçu n'est jamais modifié ni perdu.** Chaque fichier importé est gardé tel quel dans
    `Originaux/`. Les PDF de la bibliothèque sont des extraits sans perte (pages copiées, jamais
    ré-encodées ; seule exception : une photo HEIC convertie en JPEG). Annotations, rotations,
-   rognages et ordres de lecture sont stockés à part, jamais écrits dans le PDF. Aucune écriture
+   rognages et ordres de lecture sont stockés à part, jamais écrits dans le PDF (seule exception : une
+   feuille double coupée en deux y est montrée moitié par moitié, elle y reste entière ;
+   architecture §5.6.8). Aucune écriture
    n'écrase un fichier existant (`os.link`, jamais `os.replace`, architecture §3.2).
 2. **Aucune suppression automatique.** Supprimer met à la corbeille ; seule une action humaine
    explicite la vide, et l'original reste dans `Originaux/`. Seules exceptions : la liste fermée de
@@ -76,6 +78,12 @@ travailler en parallèle sans se marcher dessus.
   qu'un contrôle d'une minute et ne publie rien (architecture §11.5) : l'envoyer seul, sans code.
   Le reste ne refait que ce qui a changé depuis un contrôle réussi (`ci/deja_controle.py`) : regrouper les
   commits en un seul envoi, et ne fusionner dans `main` qu'une branche verte, pour ne rien refaire deux fois.
+- **Une livraison = un seul déploiement**, quand tout est prêt. Le dépôt est public depuis le 23/12/2026 : les
+  contrôles y sont gratuits, et tout ce qu'on y envoie est visible par tous, historique compris (règle d'or 9).
+  S'il redevient privé, les minutes sont comptées (forfait mensuel commun à toutes les applis de Mathias ; un
+  contrôle complet en coûte environ 90, une fusion dans `main` environ 15). Dans les deux cas, un envoi fait
+  seulement pour sauvegarder le travail porte `[skip ci]` dans le message de son dernier commit ; jamais sur le
+  commit qu'on veut fusionner.
 - **Ports déjà pris** : 3001, 8000, 8010, 8020, 8040, 8080, 8081, 8095, 8100, 8930.
   **Port de Partitions : 8050.**
 - Accès extérieur prévu : `partitions.<domaine DDNS Synology>` par le proxy inversé de DSM

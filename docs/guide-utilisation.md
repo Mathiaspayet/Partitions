@@ -97,9 +97,8 @@ elle retrouve le Wi-Fi et que le NAS est allumé.
 
 ## 2. Premiers pas après l'installation
 
-Le premier compte a été créé pendant l'installation (étape 6). Sur la page d'accueil du site, la
-carte **Pour bien démarrer** vous guide en cinq étapes et les coche au fur et à mesure. Voici le
-détail.
+Le premier compte a été créé pendant l'installation (étape 6). Il reste cinq étapes ; l'aide du site
+(**Bien démarrer**) les résume aussi.
 
 ### 2.1 Le second compte
 
@@ -269,6 +268,9 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
    cette page (C)**. Une coupure en trop ? Cliquez sur le bouton « ✂ Coupure entre les pages 4 et 5 ·
    Réunir » placé entre les deux parties, ou ouvrez la première page de la seconde partie et cliquez
    sur **Réunir avec la page précédente (C)**.
+   Des feuilles A3 avec deux pages côte à côte ? La case **Couper les pages doubles en deux** est déjà cochée :
+   elles seront rangées en pages A4. Décochez-la pour les garder entières. Partitions ne l'a pas vu ? La case est là,
+   décochée, pour toute page en largeur : cochez-la. Une feuille dont la musique traverse le milieu reste entière.
 4. Une page en trop (page de garde, liste des instruments) ? Cliquez sur **Écarter** sur cette
    partie : ses pages ne seront pas rangées.
 5. Le morceau existe déjà dans la bibliothèque ? Partitions le propose (**Déjà dans la
@@ -306,6 +308,12 @@ Sur la fiche d'un morceau, chaque partie a ses boutons :
 - les flèches **Placer avant** et **Placer après** changent l'ordre des parties.
 
 **Modifier la fiche** corrige le titre, le compositeur, la durée, les étiquettes…
+
+**Un morceau rangé au format A3, deux pages par feuille ?** En haut de sa fiche, le bouton **Couper les pages doubles
+en deux** traite toutes ses parties d'un coup (quelques dizaines de secondes pour une harmonie entière) ; l'avancement
+s'affiche sur la fiche. Les annotations de chacun et l'ordre de lecture suivent, une moitié toute blanche n'est pas gardée
+(le résultat dit combien), et les feuilles entières restent dans **Versions précédentes**, d'où l'on peut revenir en arrière. Les tablettes reçoivent
+les pages coupées à la synchronisation suivante.
 
 ### 3.7 Les partitions reçues
 
@@ -542,9 +550,15 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 
 ![La barre du lecteur dans une setlist de concert du jour, avec la proposition de passer en mode scène](images/guide/tablette-barre-lecteur.png)
 
-**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit.
+**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit, au
+milieu de l'écran : la barre ne cache pas le haut de la page.
 Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
 page choisi ; votre choix revient quand vous redressez le téléphone.
+
+**Agrandir la page** : écartez deux doigts sur la page, jusqu'à quatre fois. Un doigt déplace alors la page
+agrandie ; touchez toujours les bords (ou la pédale) pour tourner : la page suivante arrive agrandie, par le
+haut. En bas, la pastille « 150 % · Page entière » remet la page entière. Sans pincer, ou sur une liseuse :
+**Page**, puis « + » et « − » à côté d'**Agrandir**. En mode scène, la page reste toujours entière.
 
 **Le menu Page** règle la page affichée, pour vous deux et sur tous vos appareils, sans jamais toucher
 au PDF :
@@ -564,7 +578,8 @@ gardée pour cette page.
 ![La demi-page : le haut de la page suivante est déjà affiché, avec la poignée de la coupure](images/guide/tablette-demi-page.png)
 
 **Dans une setlist** : la fin d'un morceau affiche en bas « Ensuite : … » avec le morceau suivant ;
-une pause, un texte ou un morceau où vous êtes tacet devient une page à part.
+une pause, un texte ou un morceau où vous êtes tacet devient une page à part (les outils d'annotation s'y
+ferment : il n'y a rien à annoter).
 
 Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 
@@ -581,7 +596,15 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 ![La barre d'annotation : outils, couleurs et épaisseurs](images/guide/tablette-annoter.png)
 
 - **Le stylet** : dans **Réglages**, **Annotations**, activez **Stylet seulement**. Le stylet écrit,
-  le doigt tourne les pages, et la main posée sur l'écran est ignorée.
+  le doigt tourne les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit
+  aussi : la main posée est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
+- **Au doigt** (téléphone, ou tablette sans stylet) : écrivez directement sur la page, un trait fin montre où
+  elle s'arrête. Tant que les outils sont ouverts, le doigt ne tourne plus les pages : touchez **‹** ou
+  **›**, près de **Terminer**. Pour finir, touchez **Terminer** ; le bouton « retour » du téléphone (barre à
+  trois boutons) fait la même chose, sans fermer la partition. Avec la navigation par gestes, un glissé
+  depuis le bord de la page est pris pour un trait : passez par **Terminer**.
+- **Agrandir pour écrire petit** : écartez deux doigts sur la page, les outils restent ouverts. Deux doigts
+  agrandissent et déplacent la page sans rien écrire ; un doigt (ou le stylet) écrit.
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.
@@ -769,14 +792,21 @@ Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont 
 **Sommaire** (dans une setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
 marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent.
 
+**Pour agrandir la partition**, pincez avec deux doigts (jusqu'à 4 fois). Un doigt qui glisse déplace alors
+la page ; toucher à droite ou à gauche, ou appuyer sur la pédale, la tourne toujours, sans perdre
+l'agrandissement. La pastille **Page entière**, en haut à droite, remet la page en entier. Sans pincer :
+les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette sur un ordinateur.
+
 ### 6.2 Annoter à l'Apple Pencil
 
 1. Touchez le haut de l'écran, puis **Annoter**.
 2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
    la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
+3. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
+   exactement le stylet ou le doigt.
+4. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
    que les vôtres.
-4. Touchez **Terminer**.
+5. Touchez **Terminer**.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
 

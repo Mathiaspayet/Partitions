@@ -15,7 +15,6 @@ ailleurs, avec **Hyper Backup**.
    (`docker/partitions`), **sans** son sous-dossier `donnees` : la base y change sans cesse, et ses
    copies propres sont dans `sauvegardes`.
 4. Programmez la sauvegarde **entre 9 h et 19 h** : le NAS est éteint la nuit.
-5. Revenez au tableau de bord de Partitions et cliquez sur **C'est fait**.
 
 ## Voir l'état des sauvegardes
 

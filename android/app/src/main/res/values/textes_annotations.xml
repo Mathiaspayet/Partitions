@@ -22,6 +22,8 @@
     <string name="annotations_autre_compte">Annotations de %1$s</string>
     <string name="annotations_barre_bas">Barre en bas</string>
     <string name="annotations_barre_haut">Barre en haut</string>
+    <string name="annotations_page_precedente">Page précédente</string>
+    <string name="annotations_page_suivante">Page suivante</string>
     <string name="annotations_pas_appairee">Tablette pas encore reliée au NAS : vous pourrez annoter après la liaison (Réglages).</string>
 
     <!-- Aide de chaque outil -->

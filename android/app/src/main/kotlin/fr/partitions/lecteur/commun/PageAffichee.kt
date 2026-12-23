@@ -29,8 +29,10 @@ data class PageAffichee(
     val tailleRepere: Taille,
     /** Rotation choisie par la personne (0, 90, 180, 270), dans le sens des aiguilles d'une montre. */
     val rotation: Int,
-    /** Placement donné par le noyau (page entière, échelle, matrice, partie visible). */
+    /** Placement donné par le noyau (page entière, échelle, matrice, partie visible), agrandissement compris. */
     val morceau: Morceau,
+    /** Le même, page entière : ce qui s'arrange autour de la page ne bouge pas quand on l'agrandit. */
+    val entiere: Morceau = morceau,
 ) {
     /** La partie visible de la page à l'écran (rognage et demi-page compris), à utiliser comme clip. */
     val rectangleEcran: RectF
