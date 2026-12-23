@@ -2249,7 +2249,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
   jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
   des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
+- **Setlist** (`web:setlist`) : « Lire » seulement s'il y a au moins un élément à montrer
+  (`setlists_etat.se_lit`, sur l'accueil aussi) ; la réponse htmx à un ajout ou à un retrait remet le bouton
+  (`_lire.html`, `hx-swap-oob`). Glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
   depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
@@ -2469,6 +2471,11 @@ Précisions (module lecteur) :
   ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
   bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
   un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
+- **Jamais une page blanche sans texte** : tant que rien n'est prêt, « Préparation de la partition… » et
+  « Fermer » (`#chargement`, écrit dans la page, montré après 0,4 s) ; setlist vide ouverte quand même, ou
+  lecteur qui n'a pas pu démarrer : un avis en grand, quoi faire et « Fermer » (`montrerAvis`), le menu ne
+  gardant que « Fermer ». Un texte de setlist vidé s'appelle « Texte vide ». Morceau hors de vos groupes, à
+  la corbeille, supprimé ou sans partie : la page de l'élément le dit (§12.6).
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite

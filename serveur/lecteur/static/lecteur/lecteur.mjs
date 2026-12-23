@@ -632,7 +632,8 @@ function reconstruire() {
       if (N.JOUABLES.includes(m.etat) && info && info.tailles) pagesDef[m.cle] = G.pagesDefilement(placementsDe(info));
     }
   }
-  if (!etat.setlist) {
+  if (!etat.setlist || !etat.e) {
+    // Rien d'ouvert encore (ou setlist vide) : aucune position à garder.
     etat.setlist = new N.Setlist(etat.morceaux, mode, hauteur, pagesDef);
     return;
   }
@@ -659,6 +660,7 @@ async function preparerPartie() {
   reconstruire();
   const position = etat.lecture ? etat.lecture.derniere_position : null;
   etat.e = etat.setlist.ouvrir("partie", info.erreur ? null : position);
+  $("chargement").hidden = true;
   chargerAnnotations(info);
 }
 
@@ -699,12 +701,24 @@ async function preparerSetlist() {
   reconstruire();
   etat.e = etat.setlist.ouvrir();
   $("chargement").hidden = true;
+  if (!etat.e) {
+    montrerAvis(
+      "Cette setlist est vide",
+      config.setlist.peut_modifier
+        ? "Fermez, puis ajoutez-y des morceaux, des pauses ou des textes."
+        : "Rien n'y est encore prévu. Demandez à la personne qui la prépare.",
+    );
+  }
 }
+
+/** Titre d'un élément qui n'en a pas (un texte vidé sur une autre machine) : l'écran ne reste jamais blanc. */
+const TITRES_VIDES = { pause: "Pause", texte: "Texte vide" };
 
 /** Les morceaux de la setlist (navigation.preparerSetlist), rattachés aux PDF déjà mesurés. */
 function morceauxSetlist(preparation) {
   const morceaux = S.relierRecues(N.preparerSetlist(config.setlist.elements, preparation), config.setlist.elements, preparation.recues);
   for (const m of morceaux) {
+    if (!m.titre.trim()) m.titre = TITRES_VIDES[m.etat] || "Sans titre";
     const info = infoDe(m);
     if (m.etat === "fichier_manquant" && info && info.erreur) m.motif = texteErreur(info.erreur.code, info.erreur.message);
     if (N.JOUABLES.includes(m.etat) && info && info.tailles) {
@@ -762,6 +776,7 @@ function mesurerEcran() {
 function appliquerTheme() {
   document.body.dataset.theme = prefs.theme;
   scene.style.background = couleurFond(prefs.theme);
+  $("chargement").style.background = couleurFond(prefs.theme);
   calqueAnnotations.classList.toggle("inverse", estInverse(prefs.theme));
   calqueEncre.classList.toggle("inverse", estInverse(prefs.theme));
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -778,6 +793,17 @@ function dessinDe(e) {
   const placements = placementsDe(info);
   const { morceaux, separation } = G.dessin(aff.ecran, placements, etat.ecran, disposition(), coupuresDe(info));
   return { aff, morceaux, separation, info };
+}
+
+/** Rien à lire (setlist vide, lecteur qui n'a pas démarré) : on le dit en grand, avec « Fermer », au lieu d'une page blanche. */
+function montrerAvis(titre, suite) {
+  $("chargement").hidden = true;
+  $("attente").hidden = true;
+  $("special-titre").textContent = titre;
+  $("special-motif").textContent = suite;
+  $("special-fermer").hidden = false;
+  $("special").hidden = false;
+  document.body.dataset.avis = "1";
 }
 
 let afficherDemande = false;
@@ -1571,7 +1597,7 @@ document.addEventListener("keydown", (evenement) => {
     else if (selection) effacerSelection();
     else if (etat.outil) choisirOutil(null);
     else basculerBarre(false);
-  } else if (action === "debut") commande({ type: "aller_a", element: etat.e.element, position: 0 });
+  } else if (action === "debut") commande({ type: "aller_a", element: etat.e?.element, position: 0 });
   else commande({ type: action });
 });
 
@@ -1625,7 +1651,7 @@ function pointeurDessine(evenement) {
 
 /** Sur la partition, et pas sur la palette, la pastille, un bouton ou un texte en cours de saisie. */
 function surLaPartition(evenement) {
-  return scene.contains(evenement.target) && !evenement.target.closest(".saisie-texte, .special button");
+  return scene.contains(evenement.target) && !evenement.target.closest(".saisie-texte, .special button, .special a");
 }
 
 /**
@@ -2959,7 +2985,7 @@ function initialiserInterface() {
   $("bouton-annoter").addEventListener("click", () => choisirOutil("stylo"));
   $("bouton-terminer").addEventListener("click", () => choisirOutil(null));
   $("bouton-palette").addEventListener("click", deplacerPalette);
-  $("lien-fermer").addEventListener("click", fermerLecteur);
+  for (const lien of ["lien-fermer", "special-fermer"]) $(lien).addEventListener("click", fermerLecteur);
   // Sans IndexedDB (navigation privée), fermer l'onglet perdrait la file : le navigateur le demande.
   // (Avec IndexedDB, rien n'est perdu : la file part depuis n'importe quelle page du site.)
   window.addEventListener("beforeunload", (evenement) => {
@@ -3125,7 +3151,7 @@ async function demarrer() {
     else await preparerPartie();
   } catch (erreur) {
     console.error(erreur);
-    annoncer("Le lecteur n'a pas pu démarrer. Rechargez la page.", 10000);
+    montrerAvis("Le lecteur n'a pas pu démarrer", "Rechargez la page. Si cela recommence, fermez, puis rouvrez la partition.");
     return;
   }
   afficherMaintenant();

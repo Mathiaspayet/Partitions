@@ -547,6 +547,103 @@ test.describe("annotations", () => {
   });
 });
 
+test.describe("jamais une page blanche", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.clear());
+    await connecter(page);
+  });
+
+  /** Ouvre le lecteur avec une configuration changée, comme si le serveur l'avait envoyée. */
+  async function ouvrirAvec(page, adresse, changer) {
+    await page.route(`**${adresse}`, async (route) => {
+      const reponse = await route.fetch();
+      const texte = await reponse.text();
+      const change = changer(texte);
+      expect(change).not.toBe(texte);
+      await route.fulfill({ response: reponse, body: change });
+    });
+    await page.goto(adresse);
+  }
+
+  test("setlist vide : pas de « Lire », et le lecteur ouvert quand même le dit, avec « Fermer »", async ({ page }, testInfo) => {
+    const erreurs = [];
+    page.on("pageerror", (erreur) => erreurs.push(String(erreur)));
+    await page.goto("/setlists/");
+    await page.locator("[data-ouvrir-dialogue=dialogue-setlist]").first().click();
+    await page.fill("#dialogue-setlist input[name=titre]", `Setlist vide (${testInfo.project.name})`);
+    await page.click("#dialogue-setlist button[type=submit]");
+    await expect(page.locator("h1")).toContainText("Setlist vide");
+    const lire = page.locator(".entete-page").getByRole("link", { name: "Lire" });
+    await expect(lire).toHaveCount(0);
+    const adresse = new URL(page.url()).pathname;
+
+    await page.goto(`/lecteur${adresse}`);
+    const avis = page.locator("#special");
+    await expect(avis).toContainText("Cette setlist est vide");
+    await expect(avis).toContainText("ajoutez-y des morceaux");
+    await capture(page, testInfo, "setlist-vide");
+    // Rien à lire : ni touche, ni geste, ni taille d'écran ne doit faire tomber le lecteur.
+    for (const nom of ["PageDown", "Home", "n", "r"]) {
+      await page.keyboard.press(nom);
+      await page.waitForTimeout(260);
+    }
+    const taille = page.viewportSize();
+    await page.setViewportSize({ width: taille.height, height: taille.width });
+    await page.waitForTimeout(300);
+    await expect(avis).toBeVisible();
+    await page.click("#bouton-menu");
+    await expect(page.locator("#lien-fermer")).toBeVisible();
+    await expect(page.locator("#bouton-sommaire")).toBeHidden();
+    await expect(page.locator("#bouton-annoter")).toBeHidden();
+    await page.click("#bouton-fermer-barre");
+    await page.setViewportSize(taille);
+    await avis.getByRole("link", { name: "Fermer" }).click();
+    await page.waitForURL(`**${adresse}`);
+
+    // Le bouton « Lire » suit la liste sans recharger la page : il revient avec le premier élément, repart avec le dernier.
+    await page.fill("input[name=texte][maxlength='1000']", "Discours");
+    await page.click("button:has-text('Texte')");
+    await expect(lire).toBeVisible();
+    await page.click("button[title='Retirer de la setlist']");
+    await expect(lire).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("un texte sans rien dedans garde un titre", async ({ page }) => {
+    await ouvrirAvec(page, `/lecteur/setlists/${donnees.setlist}/`, (html) => html.replace(/("type": "texte", "texte": )"[^"]*"/, '$1" "'));
+    await attendreRendu(page, 0);
+    await page.evaluate(() => window.lecteurPartitions.commande({ type: "aller_a", element: "e4" }));
+    await expect(page.locator("#special-titre")).toHaveText("Texte vide");
+  });
+
+  test("partition longue à arriver : « Préparation… » et « Fermer » en attendant", async ({ page }, testInfo) => {
+    let liberer;
+    const attente = new Promise((resoudre) => (liberer = resoudre));
+    await page.route("**/fichiers/**", async (route) => {
+      await attente;
+      await route.continue();
+    });
+    await page.goto(`/lecteur/parties/${donnees.partie_essai}/`);
+    const preparation = page.locator("#chargement");
+    await expect(preparation).toBeVisible();
+    await expect(preparation).toContainText("Préparation de la partition…");
+    await expect(preparation.getByRole("link", { name: "Fermer" })).toBeVisible();
+    await capture(page, testInfo, "preparation");
+    liberer();
+    await attendreRendu(page, 0);
+    await expect(preparation).toBeHidden();
+  });
+
+  test("lecteur qui ne démarre pas : le message reste, avec « Fermer »", async ({ page }) => {
+    await ouvrirAvec(page, `/lecteur/setlists/${donnees.setlist}/`, (html) => html.replace(/"preparation": \{/, '"preparation": null, "perdue": {'));
+    const avis = page.locator("#special");
+    await expect(avis).toContainText("Le lecteur n'a pas pu démarrer");
+    await expect(avis).toContainText("Rechargez la page");
+    await expect(avis.getByRole("link", { name: "Fermer" })).toBeVisible();
+    await expect(page.locator("#chargement")).toBeHidden();
+  });
+});
+
 test.describe("setlist enchaînée", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.clear());

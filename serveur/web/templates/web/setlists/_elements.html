@@ -70,3 +70,4 @@
   <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Setlist vide</h3><p>{% if peut_modifier %}Ajoutez des œuvres, des pauses ou des textes ci-dessous.{% else %}Rien n'y est encore prévu.{% endif %}</p></div>
   {% endif %}
 </section>
+{% if oob %}{% include "web/setlists/_lire.html" %}{% endif %}

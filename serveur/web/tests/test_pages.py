@@ -343,6 +343,27 @@ class SetlistsTests(Base):
         self.assertNotContains(page, '<span class="numero">.</span>')
         self.assertNotContains(page, '<span class="numero"></span>')
 
+    def test_lire_seulement_s_il_y_a_quelque_chose_a_montrer(self):
+        """« Lire » sur une setlist vide ouvrait une page blanche ; le bouton suit la liste, sans recharger la page."""
+        vide = {"titre": "Bal", "ensemble": self.harmonie, "date": "2099-07-14", "elements": []}
+        setlist = enregistrer_setlist(vide, par=self.camille, via="web")
+        adresse, lecteur = reverse("web:setlist", args=[setlist.uuid]), reverse("lecteur:setlist", args=[setlist.uuid])
+        self.client.cookies["mode"] = "jeu"
+        pages = [adresse, reverse("web:accueil"), reverse("web:setlists")]
+        for page in pages:
+            self.assertNotContains(self.client.get(page), lecteur)
+        self.assertContains(self.client.get(adresse), 'id="lire-setlist"', count=1)  # la place du bouton est gardée
+        # Un texte à lire en scène suffit ; la réponse remet aussi le bouton du haut de la page.
+        reponse = self.client.post(adresse, {"action": "ajouter", "type": "texte", "texte": "Discours"}, HTTP_HX_REQUEST="true")
+        self.assertContains(reponse, '<span id="lire-setlist" hx-swap-oob="true">', count=1)
+        self.assertContains(reponse, lecteur)
+        for page in pages[:2]:
+            self.assertContains(self.client.get(page), lecteur)
+        setlist.refresh_from_db()
+        reponse = self.client.post(adresse, {"action": "retirer", "cle": setlist.elements[0]["cle"]}, HTTP_HX_REQUEST="true")
+        self.assertContains(reponse, '<span id="lire-setlist" hx-swap-oob="true">', count=1)
+        self.assertNotContains(reponse, lecteur)
+
     def test_ajouter_ordonner_modifier_retirer(self):
         setlist = self.setlist()
         adresse = reverse("web:setlist", args=[setlist.uuid])

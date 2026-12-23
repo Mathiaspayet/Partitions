@@ -15,7 +15,7 @@ from bibliotheque import droits
 from bibliotheque.models import Ensemble, Fichier, Oeuvre, Partie, Pupitre, Reglage, Setlist, Tache
 
 from .correspondances import Correspondances
-from .setlists_etat import comptes_concernes, etat_setlist, oeuvres_des_elements, setlists_a_venir
+from .setlists_etat import comptes_concernes, etat_setlist, oeuvres_des_elements, se_lit, setlists_a_venir
 
 JOURS_ALERTE = 7
 AGE_MAX_SAUVEGARDE = datetime.timedelta(hours=36)  # le NAS est éteint la nuit : un jour et demi de marge
@@ -154,6 +154,7 @@ def donnees_accueil_jeu(utilisateur):
     for setlist in prochaines:
         setlist.jour = jour_texte(setlist.date, aujourd_hui)
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
+        setlist.se_lit = se_lit(setlist)
     pupitres = {}
     for pupitre in Pupitre.objets_actifs.filter(utilisateur=utilisateur).select_related("instrument"):
         pupitres.setdefault(pupitre.ensemble_id, []).append(str(pupitre))

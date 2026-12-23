@@ -139,6 +139,7 @@ def _contexte(request, setlist, *, formulaire=None):
         # L'ordre que la page affiche, renvoyé avec un glisser-déposer (§8.3 : refus si le NAS a changé).
         "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
         "etat": etat,
+        "se_lit": setlists_etat.se_lit(setlist),
         "oeuvres": oeuvres,
         "comptes": comptes(request.user),
         "formulaire": formulaire or FormulaireSetlist(instance=setlist, pour=request.user),
@@ -167,7 +168,7 @@ def setlist(request, uuid):
             return reponse
         objet.refresh_from_db()
         if est_htmx(request):
-            return render(request, "web/setlists/_elements.html", _contexte(request, objet))
+            return render(request, "web/setlists/_elements.html", _contexte(request, objet) | {"oob": True})
         return retour(request, adresse)
     return render(request, "web/setlists/detail.html", _contexte(request, objet))
 

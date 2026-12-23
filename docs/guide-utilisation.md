@@ -818,7 +818,7 @@ façons.
 
 1. Ouvrez l'adresse de Partitions dans Safari et connectez-vous.
 2. Sur la fiche d'un morceau, cliquez sur **Lire ma partie** (ou **Lire** à côté d'une autre partie) ;
-   sur une setlist, cliquez sur **Lire**.
+   sur une setlist, cliquez sur **Lire** (le bouton apparaît dès qu'elle contient quelque chose).
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le

@@ -40,6 +40,14 @@ CLASSES_ETAT = {
 
 TITRE_CACHEE = "Pas dans vos groupes"
 
+# Les éléments que le lecteur sait montrer (navigation.preparer_setlist ignore les autres).
+TYPES_CONNUS = ("oeuvre", "fichier", "pause", "texte")
+
+
+def se_lit(setlist):
+    """Au moins un élément à montrer ; sinon, pas de bouton « Lire » : le lecteur n'aurait rien à ouvrir."""
+    return any(element.get("type") in TYPES_CONNUS for element in setlist.elements or [])
+
 
 def comptes():
     """Les comptes actifs, dans l'ordre de création, avec leur profil."""
@@ -190,7 +198,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     if ensemble is not None:
         pupitres = pupitres.filter(ensemble=ensemble)
     avec_pupitre = set(pupitres.values_list("utilisateur_id", flat=True))
-    connus = [element for element in elements if element.get("type") in ("oeuvre", "fichier", "pause", "texte")]
+    connus = [element for element in elements if element.get("type") in TYPES_CONNUS]
 
     lignes, cumul, sans_duree = [], 0, 0
     for index, element in enumerate(connus):

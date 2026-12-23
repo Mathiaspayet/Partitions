@@ -496,6 +496,7 @@ def setlist(request, uuid):
     ligne = droits.visibles(request.user, Setlist).select_related("ensemble").filter(uuid=uuid, supprime=False).first()
     if ligne is None:
         raise Http404("Cette setlist n'existe pas ou est à la corbeille.")
+    regard = droits.Regard(request.user)
     config = _config_commune(request)
     config.update(
         {
@@ -505,7 +506,8 @@ def setlist(request, uuid):
                 "titre": ligne.titre,
                 "date": ligne.date.isoformat() if ligne.date else None,
                 "lieu": ligne.lieu,
-                "elements": setlists_etat.elements_lisibles(ligne.elements, droits.Regard(request.user)),
+                "elements": setlists_etat.elements_lisibles(ligne.elements, regard),
+                "peut_modifier": droits.peut_modifier_setlist(regard, ligne),
             },
             "preparation": preparation_setlist(request.user, ligne),
             "retour": reverse("web:setlist", args=[ligne.uuid]),
