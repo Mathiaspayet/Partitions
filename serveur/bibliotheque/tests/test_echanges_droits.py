@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from bibliotheque import corbeille, droits, echanges, revisions
 from bibliotheque.models import Annotation, ChoixPartie, Favori, Historique, MorceauArchive, Partie, Repertoire, Setlist
+from comptes.services import changer_compte
 from synchro.models import Appareil
 
 from .outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
@@ -222,8 +223,6 @@ class DroitsChangesTests(Base):
         self.assertEqual(page["seuil"], droits.revision_des_droits(self.camille))
 
     def test_partage_ouvert_puis_retire(self):
-        from comptes.services import changer_compte
-
         de_sacha = self.annoter(self.sacha, self.marche_trompette)
         curseur = self.tirer()["revision"]
         changer_compte(self.camille, par=self.admin, partage_avec=[self.sacha])
@@ -608,3 +607,55 @@ class TitreDUneRecueTests(Base):
         self.concert.refresh_from_db()
         self.assertEqual((self.concert.titre, self.concert.elements[0]), ("Concert d'été", self.element))
         self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")
+
+    def promue(self):
+        """La tablette de Camille a reçu le titre masqué ; devenue administratrice, elle refait un tirage complet."""
+        tablette = self.tablette(self.camille)
+        tablette.synchroniser()
+        changer_compte(self.camille, par=self.admin, administrateur=True)
+        self.camille = type(self.camille).objects.get(pk=self.camille.pk)
+        tablette.compte = self.camille
+        tablette.synchroniser()
+        ligne = tablette.lignes[str(self.concert.uuid)]
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Pas dans vos groupes")  # même révision : sautée
+        return tablette, ligne
+
+    def test_une_utilisatrice_devenue_administratrice(self):
+        """Elle change l'ordre des morceaux : le titre masqué qu'elle rend n'est pas une saisie, le NAS garde le vrai."""
+        tablette, ligne = self.promue()
+        tablette.modifier(ligne.uuid, {"elements": list(reversed(ligne.donnees["elements"]))})
+        [reponse] = tablette.envoyer()
+        self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+        self.concert.refresh_from_db()
+        self.assertEqual(self.concert.elements[0], self.element)
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")
+
+    def test_devenue_administratrice_avec_un_changement_entre_temps(self):
+        """Seul le titre du NAS diffère de sa base masquée : ni conflit, ni copie."""
+        tablette, ligne = self.promue()
+        self.concert.lieu = "Salle B"
+        self.concert.save()
+        tablette.modifier(ligne.uuid, {"elements": list(reversed(ligne.donnees["elements"]))})
+        [reponse] = tablette.envoyer()
+        self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+        self.concert.refresh_from_db()
+        self.assertEqual((self.concert.elements[0], self.concert.lieu), (self.element, "Salle B"))
+        self.assertEqual(Setlist.objects.count(), 1)
+
+    def test_le_nas_n_a_que_le_titre_masque(self):
+        """La setlist est revenue au NAS par la tablette de Camille : celle de Sacha y remet le vrai titre, sans conflit."""
+        de_sacha, de_camille = self.tablette(self.sacha), self.tablette(self.camille)
+        for tablette in (de_sacha, de_camille):
+            tablette.synchroniser()
+        with revisions.effacement_autorise():
+            self.concert.delete()
+        for tablette in (de_camille, de_sacha):
+            ligne = tablette.lignes[str(self.concert.uuid)]
+            tablette._rejouer(ligne, None if tablette is de_camille else 0, None if tablette is de_camille else ligne.donnees)
+            [reponse] = tablette.envoyer()
+            self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+            retrouvee = Setlist.objects.get()
+            attendu = "Pas dans vos groupes" if tablette is de_camille else "Hymne caché"
+            self.assertEqual((retrouvee.proprietaire, self.titre(retrouvee.elements)), (self.sacha, attendu))
+        self.assertFalse(Historique.objects.filter(action="conflit").exists())
+        self.assertNotIn("Hymne", json.dumps(self.tirer(), ensure_ascii=False))

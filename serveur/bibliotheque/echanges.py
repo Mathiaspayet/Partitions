@@ -1190,9 +1190,8 @@ def _plus_recent(date, ligne):
 
 
 def _modifier(ligne, changement, spec, ctx, date):
-    serveur = donnees(ligne)
     a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne)
-    confirmee = False
+    confirmee = titre_retrouve = False
     if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
         # Rendue ou modifiée par son auteur ou un administrateur : confirmée, sauf si sa copie dit elle-même qu'un
         # autre l'a déposée (jamais confirmée avant une seconde restauration).
@@ -1201,8 +1200,8 @@ def _modifier(ligne, changement, spec, ctx, date):
         for valeurs in (changement.donnees, changement.base):
             valeurs.pop("proprietaire", None)
             valeurs.pop("deposee_par", None)
-    if a_un_autre and "elements" in changement.donnees:
-        _reprendre_les_titres(changement.donnees["elements"], ligne, ctx)
+        titre_retrouve = _reprendre_les_titres(changement, ligne, ctx, a_un_autre)
+    serveur = donnees(ligne)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
     # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
     auteur_serveur = setlists.auteur_version(ligne) if changement.type == "setlist" else None
@@ -1218,12 +1217,14 @@ def _modifier(ligne, changement, spec, ctx, date):
     # Étape 4 : rien de neuf (une suppression reçue n'égale qu'une suppression directe).
     meme_etat = changement.supprime == ligne.supprime and (not changement.supprime or etat == "directe")
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
-        if not confirmee:
+        if not (confirmee or titre_retrouve):
             return Issue(STATUT_APPLIQUE, ligne)
         # Révision neuve : elle-même, et ce qu'elle ouvre de nouveau (signaux.py), repartent vers les tablettes.
-        ligne.deposee_par, ligne.dernier_changement = None, changement.id_changement
+        ligne.dernier_changement = changement.id_changement
+        if confirmee:
+            ligne.deposee_par = None
+            _tracer_la_confirmation(ligne, ctx)
         ligne.save(contenu=False)
-        _tracer_la_confirmation(ligne, ctx)
         return Issue(STATUT_APPLIQUE, ligne, ecrit=True)
 
     if a_un_autre:
@@ -1390,15 +1391,33 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
     )
 
 
-def _reprendre_les_titres(elements, ligne, ctx):
+def _reprendre_les_titres(changement, ligne, ctx, a_un_autre):
     """
-    Une tablette qui rend la setlist d'un autre rend « Pas dans vos groupes » (serialiser_pour), ou le titre reçu avant
-    qu'il soit caché : ce n'est pas un changement. Le titre du NAS y revient, avant de comparer.
+    « Pas dans vos groupes », ce qu'une tablette a reçu à la place du titre d'une partition cachée (serialiser_pour),
+    n'est jamais une saisie : le titre du NAS y revient avant de comparer, quel que soit le compte (il a pu devenir
+    administrateur depuis). De même, dans la setlist d'un autre, pour un titre reçu avant d'être caché. À l'inverse, si
+    c'est le NAS qui n'a que « Pas dans vos groupes » (setlist rendue par qui ne voyait pas la partition), le vrai titre y
+    est remis, et la réponse est True.
     """
-    caches, titres = ctx.regard.elements_lisibles(elements), {e["import"]: e["titre"] for e in ligne.elements if e["type"] == "fichier"}
-    for element, lisible in zip(elements, caches):
-        if element["type"] == "fichier" and lisible["titre"] == droits.TITRE_CACHEE:
-            element["titre"] = titres.get(element["import"], droits.TITRE_CACHEE)
+    def recues(elements):
+        return [e for e in elements or [] if e["type"] == "fichier"]
+
+    recus, retrouve = changement.donnees.get("elements"), False
+    if not a_un_autre:
+        connus = {e["import"]: e["titre"] for e in recues(recus) if e.get("titre") not in (None, droits.TITRE_CACHEE)}
+        ligne.elements = copy.deepcopy(ligne.elements)
+        for element in recues(ligne.elements):
+            if element.get("titre") == droits.TITRE_CACHEE and element["import"] in connus:
+                element["titre"], retrouve = connus[element["import"]], True
+    masque = {"titre": droits.TITRE_CACHEE}
+    du_nas = {e["import"]: {"titre": e["titre"]} if "titre" in e else {} for e in recues(ligne.elements)}
+    for elements in (recus, changement.base.get("elements")):
+        lisibles = ctx.regard.elements_lisibles(elements) if a_un_autre else elements
+        for element, lisible in zip(recues(elements), recues(lisibles)):
+            if lisible.get("titre") == droits.TITRE_CACHEE or (a_un_autre and du_nas.get(element["import"]) == masque):
+                element.pop("titre", None)
+                element.update(du_nas.get(element["import"], masque))
+    return retrouve
 
 
 def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
