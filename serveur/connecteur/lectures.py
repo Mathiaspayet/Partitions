@@ -18,7 +18,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from bibliotheque import correspondance, libelles, normalisation, ordre_lecture
-from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
+from bibliotheque.models import Instrument, MorceauArchive, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
 
 # Statuts de répertoire qui comptent pour « Il me manque » : le répertoire joué ou en cours d'étude.
 STATUTS_ACTIFS = (Repertoire.Statut.ACTUEL, Repertoire.Statut.A_TRAVAILLER)
@@ -231,9 +231,24 @@ def ma_partie_par_compte(oeuvre):
     return resultat
 
 
-def formations_de(oeuvre):
+def archives_de(utilisateur, ensemble):
+    """pk des œuvres au répertoire de cette formation que cette personne a archivées pour elle."""
+    siennes = MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, ensemble=ensemble).values("oeuvre")
+    lignes = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre__supprime=False, oeuvre__in=siennes)
+    return set(lignes.values_list("oeuvre_id", flat=True))
+
+
+def formations_de(oeuvre, utilisateur):
+    archives = set(
+        MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, oeuvre=oeuvre).values_list("ensemble_id", flat=True)
+    )
     return [
-        {"uuid": str(ligne.ensemble.uuid), "nom": ligne.ensemble.nom, "statut": ligne.statut}
+        {
+            "uuid": str(ligne.ensemble.uuid),
+            "nom": ligne.ensemble.nom,
+            "statut": ligne.statut,
+            **({"archive_pour_moi": True} if ligne.ensemble_id in archives else {}),
+        }
         for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble").order_by("ensemble__nom")
         if not ligne.ensemble.supprime
     ]
