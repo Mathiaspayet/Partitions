@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import corbeille, historique, identifiants, revisions, setlists
+from . import corbeille, historique, identifiants, revisions, setlists, taches, transposition
 from .models import (
     MODELES_PAR_TYPE,
     MODELES_SYNCHRONISABLES,
@@ -36,6 +36,7 @@ from .models import (
     Profil,
     Reglage,
     Setlist,
+    Tache,
 )
 
 journal = logging.getLogger("partitions.synchro")
@@ -782,6 +783,7 @@ class Contexte:
     maintenant: datetime.datetime
     horloge_envoi: datetime.datetime
     restitution: bool = False  # envoi marqué « restitution » par une tablette (§6.4.1, §6.5)
+    parties_annotees: set = field(default_factory=set)  # anciennes versions où une tablette vient d'écrire
 
     @property
     def nom_source(self):
@@ -1029,6 +1031,8 @@ def _creer(changement, spec, ctx, date):
         ligne.save(contenu=date)
     if rendue:
         _tracer_restitution(ligne, changement, ctx)
+    if changement.type == "annotation" and ctx.appareil is not None and ligne.partie.remplacee_par_id:
+        ctx.parties_annotees.add(ligne.partie_id)
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
 
 
@@ -1474,16 +1478,35 @@ def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_en
     bilan = {}
     resultats = [_traiter(brut, contexte, bilan) for brut in changements]
     _tracer_bilan(contexte, bilan)
+    _recopier_sur_les_pages_coupees(contexte)
     return {"resultats": resultats}
+
+
+def _recopier_sur_les_pages_coupees(ctx):
+    """
+    Une tablette restée hors ligne envoie des annotations faites sur une feuille double, coupée en deux
+    depuis (§5.6.8) : le worker les recopie sur les pages coupées, sinon le musicien ne les verrait plus.
+    """
+    parties = Partie.objets_actifs.filter(pk__in=ctx.parties_annotees).select_related("oeuvre", "remplacee_par")
+    for partie in parties:
+        if not transposition.est_coupee(partie.remplacee_par.pages) or transposition.est_coupee(partie.pages):
+            continue
+        parametres = {
+            "oeuvre": str(partie.oeuvre.uuid), "parties": [str(partie.uuid)], "par": ctx.utilisateur.pk, "via": "systeme",
+        }  # fmt: skip
+        if not Tache.objects.filter(type="couper_pages_doubles", etat=Tache.Etat.ATTENTE, parametres=parametres).exists():
+            taches.planifier("couper_pages_doubles", parametres)
 
 
 def _tracer_bilan(ctx, bilan):
     """Une ligne d'historique par envoi qui a écrit quelque chose (le détail des conflits est à part)."""
     ecrits = {cle: nombre for cle, nombre in bilan.items() if not cle.startswith("_")}
-    if not ecrits and not bilan.get("_conflits") and not bilan.get("_refus"):
-        return
+    if not bilan.get("_conflits") and not bilan.get("_refus") and (not ecrits or ctx.via == "systeme"):
+        return  # copies faites par le worker : celui qui les demande l'écrit dans l'historique
     if ctx.appareil is not None:
         resume = f"La tablette « {ctx.appareil.nom} » a envoyé {corbeille.compter(ecrits) or 'des changements'}"
+    elif ctx.via == "systeme":
+        resume = f"Le NAS a enregistré {corbeille.compter(ecrits) or 'des changements'}"
     else:
         resume = f"Le lecteur web a enregistré {corbeille.compter(ecrits) or 'des changements'}"
     remarques = []

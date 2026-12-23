@@ -42,6 +42,7 @@ TYPES_PREVUS = (
     "analyser_import",
     "valider_import",
     "importer_dossier",
+    "couper_pages_doubles",
     "miniatures",
     "renommer_fichiers",
     "exporter_annote",

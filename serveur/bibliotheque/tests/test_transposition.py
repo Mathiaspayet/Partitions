@@ -1,0 +1,232 @@
+"""De la feuille double à ses deux pages (architecture §5.3, §5.5) : calculs, puis parties et annotations."""
+import copy
+import uuid
+
+from django.test import SimpleTestCase, TestCase
+
+from bibliotheque import echanges, parties, transposition
+from bibliotheque.models import Annotation, Historique, Partie, Tache
+
+from .outils import creer_compte, creer_fichier, creer_oeuvre, creer_partie
+
+GAUCHE, DROITE = [0.0, 0.0, 0.48, 1.0], [0.48, 0.0, 1.0, 1.0]
+
+
+def page(feuille, boite, **reglages):
+    return {**parties.page_vierge(), **reglages, "decoupe": {"page": feuille, "boite": boite}}
+
+
+# Feuille 0 : moitié gauche blanche, non montrée ; feuille 1 coupée ; feuille 2 entière (portrait).
+PAGES = [page(0, DROITE), page(1, GAUCHE), page(1, DROITE), page(2, [0.0, 0.0, 1.0, 1.0])]
+
+
+def trait(*points, **valeurs):
+    return {"points": [[x, y, 1.0] for x, y in points], "couleur": "#000000", "epaisseur": 0.003, "opacite": 1.0, **valeurs}
+
+
+class CalculsTests(SimpleTestCase):
+    def transposer(self, genre, feuille, donnees, pages=PAGES):
+        avant = copy.deepcopy(donnees)
+        resultat = transposition.transposer_annotation(genre, feuille, donnees, pages)
+        self.assertEqual(donnees, avant, "l'annotation d'origine ne change jamais")
+        return resultat
+
+    def test_pages_coupees_ou_non(self):
+        self.assertTrue(transposition.est_coupee(PAGES))
+        for pages in (None, [], [parties.page_vierge()], [{**parties.page_vierge(), "decoupe": None}]):
+            self.assertFalse(transposition.est_coupee(pages))
+        for abimee in ({"page": -1, "boite": GAUCHE}, {"page": True, "boite": GAUCHE}, {"page": 0, "boite": [0, 0, 0, 1]}, {"page": 0}, 3):
+            self.assertIsNone(transposition.decoupe_de({"decoupe": abimee}), abimee)
+
+    def test_ordre_de_lecture(self):
+        self.assertIsNone(transposition.transposer_ordre(None, PAGES))
+        self.assertEqual(transposition.transposer_ordre([0, 1, 1, 2, 0], PAGES), [0, 1, 2, 1, 2, 3, 0])
+
+    def test_reglages_d_une_personne(self):
+        anciennes = [
+            {**parties.page_vierge(), "coupure": 0.4},
+            {**parties.page_vierge(), "rognage": [0.04, 0.1, 0.94, 0.9]},
+            {**parties.page_vierge(), "rognage": [0.1, 0.1, 0.9, 0.9], "coupure": 0.6},
+        ]
+        nouvelles = transposition.transposer_reglages(anciennes, PAGES)
+        self.assertEqual(nouvelles[0]["coupure"], 0.4)
+        self.assertEqual(nouvelles[1]["rognage"], [round(0.04 / 0.48, 4), 0.1, 1.0, 0.9])
+        self.assertEqual(nouvelles[2]["rognage"], [0.0, 0.1, round((0.94 - 0.48) / 0.52, 4), 0.9])
+        self.assertEqual((nouvelles[3]["rognage"], nouvelles[3]["coupure"]), ([0.1, 0.1, 0.9, 0.9], 0.6))
+        self.assertEqual([p["decoupe"] for p in nouvelles], [p["decoupe"] for p in PAGES])
+        # Un rognage qui ne montrait que la page de gauche ne réduit pas celle de droite à un filet.
+        anciennes[1]["rognage"] = [0.02, 0.1, 0.5, 0.9]
+        self.assertIsNone(transposition.transposer_reglages(anciennes, PAGES)[2]["rognage"])
+        # Feuille que l'analyse avait mise à l'envers et qu'on a relue : la coupure se retourne avec elle.
+        anciennes[1] = {**parties.page_vierge(), "rotation": 180, "coupure": 0.3}
+        self.assertEqual(transposition.transposer_reglages(anciennes, PAGES)[1]["coupure"], 0.7)
+
+    def test_trait_sur_la_bonne_page_a_la_meme_place(self):
+        index, donnees = self.transposer("trait", 1, trait((0.12, 0.2), (0.24, 0.4)))
+        self.assertEqual(index, 1)
+        self.assertEqual(donnees["points"], [[0.25, 0.2, 1.0], [0.5, 0.4, 1.0]])
+        self.assertAlmostEqual(donnees["epaisseur"], 0.003 / 0.48, places=6)  # même épaisseur sur le papier
+        self.assertEqual((donnees["couleur"], donnees["opacite"]), ("#000000", 1.0))
+        index, donnees = self.transposer("surligneur", 1, trait((0.74, 0.2), (0.74, 0.4)))
+        self.assertEqual((index, donnees["points"][0]), (2, [0.5, 0.2, 1.0]))
+        # Une feuille restée entière garde tout.
+        entier = trait((0.1, 0.2), (0.9, 0.4))
+        self.assertEqual(self.transposer("trait", 2, entier), (3, entier))
+
+    def test_trait_a_cheval_sur_la_moitie_qui_en_contient_le_plus(self):
+        """Peu de points à gauche mais presque toute la longueur : c'est la longueur qui compte."""
+        index, donnees = self.transposer("trait", 1, trait((0.08, 0.5), (0.48, 0.5), (0.49, 0.5), (0.5, 0.5), (0.51, 0.5)))
+        self.assertEqual(index, 1)
+        self.assertEqual(donnees["points"], [[round(0.08 / 0.48, 5), 0.5, 1.0], [1.0, 0.5, 1.0]])
+        index, donnees = self.transposer("trait", 1, trait((0.40, 0.2), (0.88, 0.2)))
+        self.assertEqual(index, 2)
+        self.assertEqual(donnees["points"], [[0.0, 0.2, 1.0], [round(0.4 / 0.52, 5), 0.2, 1.0]])
+        for x, y, _pression in donnees["points"]:
+            self.assertTrue(0 <= x <= 1 and 0 <= y <= 1)
+
+    def test_point_seul(self):
+        self.assertEqual(self.transposer("trait", 1, trait((0.24, 0.3)))[1]["points"], [[0.5, 0.3, 1.0]])
+
+    def test_texte_et_symbole(self):
+        index, donnees = self.transposer("texte", 1, {"x": 0.74, "y": 0.2, "texte": "rit.", "taille": 0.026, "couleur": "#000000"})
+        self.assertEqual((index, donnees["x"], donnees["y"], donnees["taille"], donnees["texte"]), (2, 0.5, 0.2, 0.05, "rit."))
+        index, donnees = self.transposer("symbole", 1, {"x": 0.24, "y": 0.9, "symbole": "ff", "taille": 0.024, "couleur": "#000000"})
+        self.assertEqual((index, donnees["x"], donnees["taille"]), (1, 0.5, 0.05))
+
+    def test_lien(self):
+        lien = {"x": 0.46, "y": 0.8, "largeur": 0.052, "hauteur": 0.03, "cible_page": 1, "cible_y": 0.35, "libelle": "D.S."}
+        index, donnees = self.transposer("lien", 1, lien)
+        # Son milieu est à droite de la pliure ; il mène à la première page de la feuille visée, même hauteur.
+        self.assertEqual((index, donnees["x"], donnees["largeur"], donnees["hauteur"]), (2, 0.0, 0.1, 0.03))
+        self.assertEqual((donnees["cible_page"], donnees["cible_y"], donnees["libelle"]), (1, 0.35, "D.S."))
+        self.assertEqual(self.transposer("lien", 1, {**lien, "cible_page": 2})[1]["cible_page"], 3)
+        self.assertIsNone(self.transposer("lien", 1, {**lien, "cible_page": 9}))
+
+    def test_sur_une_moitie_non_montree(self):
+        """Rien ne la montre sur la version coupée : elle reste sur l'ancienne."""
+        self.assertIsNone(self.transposer("trait", 0, trait((0.1, 0.2), (0.2, 0.2))))
+        self.assertIsNone(self.transposer("trait", 0, trait((0.1, 0.2))))
+        self.assertIsNone(self.transposer("symbole", 0, {"x": 0.2, "y": 0.2, "symbole": "ff", "taille": 0.04}))
+        self.assertIsNone(self.transposer("trait", 8, trait((0.6, 0.2), (0.7, 0.2))))
+        for abime in ({}, {"points": []}, {"points": [["a", 1]]}, None):
+            self.assertIsNone(self.transposer("trait", 1, abime))
+
+    def test_feuille_tournee(self):
+        """Lue à 90° : la pliure est horizontale dans le repère de la page, les hauteurs changent d'échelle."""
+        haut = page(0, [0.0, 0.0, 1.0, 0.5], rotation=90)
+        bas = page(0, [0.0, 0.5, 1.0, 1.0], rotation=90)
+        index, donnees = self.transposer("trait", 0, trait((0.3, 0.6), (0.3, 0.8)), pages=[bas, haut])
+        self.assertEqual((index, donnees["points"]), (0, [[0.3, 0.2, 1.0], [0.3, 0.6, 1.0]]))
+        self.assertEqual(donnees["epaisseur"], 0.003)
+
+
+class VersionCoupeeTests(TestCase):
+    """remplacer_partie et reprendre_annotations sur une version coupée."""
+
+    def setUp(self):
+        self.camille, self.sacha = creer_compte("camille"), creer_compte("sacha")
+        self.oeuvre = creer_oeuvre("Marche")
+        self.ancienne = creer_partie(
+            self.oeuvre, "Hautbois", fichier=creer_fichier(nb_pages=3), ordre_lecture=[0, 1, 0],
+            pages=[parties.page_vierge(), {**parties.page_vierge(), "coupure": 0.4}, parties.page_vierge()],
+        )  # fmt: skip
+        self.annoter(self.camille, 1, "trait", trait((0.12, 0.2), (0.24, 0.4)))
+        self.annoter(self.camille, 1, "texte", {"x": 0.74, "y": 0.2, "texte": "rit.", "taille": 0.026, "couleur": "#000000"})
+        self.annoter(self.sacha, 0, "trait", trait((0.6, 0.2), (0.7, 0.2)))
+        self.annoter(self.sacha, 0, "trait", trait((0.1, 0.2), (0.2, 0.2)))  # sur la moitié blanche
+
+    def annoter(self, compte, numero, genre, donnees, partie=None):
+        annotation = Annotation(utilisateur=compte, partie=partie or self.ancienne, page=numero, type=genre, donnees=donnees)
+        annotation.save()
+        return annotation
+
+    def couper(self):
+        return parties.remplacer_partie(self.ancienne, creer_fichier(nb_pages=4), par=self.camille, via="web", pages=PAGES, coupee=True)
+
+    def test_ordre_et_reglages_transposes(self):
+        nouvelle = self.couper()
+        self.assertEqual(nouvelle.ordre_lecture, [0, 1, 2, 0])
+        self.assertEqual([p["coupure"] for p in nouvelle.pages], [None, 0.4, 0.4, None])
+        self.assertEqual([p["decoupe"] for p in nouvelle.pages], [p["decoupe"] for p in PAGES])
+        self.assertIn("coupées en deux : 3 feuilles, 4 pages", Historique.objects.get(action="remplacer").resume)
+
+    def test_annotations_de_chaque_compte(self):
+        nouvelle = self.couper()
+        self.assertEqual(len(parties.annotations_a_reprendre(nouvelle, self.camille)), 2)
+        self.assertEqual(len(parties.annotations_a_reprendre(nouvelle, self.sacha)), 1)
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille, via="systeme"), {"reprises": 2, "hors_pages": 0})
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.sacha, via="systeme"), {"reprises": 1, "hors_pages": 1})
+        copies = {(a.utilisateur.username, a.page, a.type) for a in Annotation.objets_actifs.filter(partie=nouvelle)}
+        self.assertEqual(copies, {("camille", 1, "trait"), ("camille", 2, "texte"), ("sacha", 0, "trait")})
+        # Rien n'a bougé sur l'ancienne version.
+        self.assertEqual(Annotation.objets_actifs.filter(partie=self.ancienne).count(), 4)
+        # Relancée : rien en double, plus rien à proposer.
+        for compte in (self.camille, self.sacha):
+            self.assertEqual(parties.reprendre_annotations(nouvelle, par=compte), {"reprises": 0, "hors_pages": 0})
+            self.assertEqual(parties.annotations_a_reprendre(nouvelle, compte), [])
+
+    def test_une_copie_supprimee_ne_revient_pas_et_un_nouveau_trait_n_empeche_rien(self):
+        nouvelle = self.couper()
+        parties.reprendre_annotations(nouvelle, par=self.camille)
+        copie = Annotation.objets_actifs.filter(partie=nouvelle, type="texte").get()
+        copie.supprime = True
+        copie.save()
+        self.annoter(self.camille, 0, "trait", trait((0.5, 0.5), (0.6, 0.5)), partie=nouvelle)
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [])
+        # Une annotation arrivée après coup (tablette hors ligne) : elle seule est proposée, puis copiée.
+        tardive = self.annoter(self.camille, 1, "symbole", {"x": 0.24, "y": 0.9, "symbole": "ff", "taille": 0.024})
+        self.assertEqual(parties.annotations_a_reprendre(nouvelle, self.camille), [tardive])
+        self.assertEqual(parties.reprendre_annotations(nouvelle, par=self.camille)["reprises"], 1)
+
+    def test_une_autre_version_d_une_partie_coupee(self):
+        """« decoupe » décrit un PDF : une copie de même longueur ne l'hérite pas, et ses pages se valent."""
+        coupee = self.couper()
+        self.annoter(self.camille, 3, "trait", trait((0.6, 0.2), (0.7, 0.2)), partie=coupee)
+        suivante = parties.remplacer_partie(coupee, creer_fichier(nb_pages=4), par=self.camille, via="web")
+        self.assertFalse(transposition.est_coupee(suivante.pages))
+        self.assertEqual([p["coupure"] for p in suivante.pages], [None, 0.4, 0.4, None])
+        parties.reprendre_annotations(suivante, par=self.camille)
+        copie = Annotation.objets_actifs.get(partie=suivante)
+        self.assertEqual((copie.page, copie.donnees["points"][0]), (3, [0.6, 0.2, 1.0]))
+
+    # -- synchro ----------------------------------------------------------------------------------
+
+    def envoyer(self, genre, identifiant, donnees, base=None, appareil=None):
+        return echanges.appliquer_changements(
+            [{"type": genre, "uuid": str(identifiant), "id_changement": str(uuid.uuid4()), "supprime": False,
+              "base_revision": base, "modifie_le": "2026-12-21T10:00:00Z", "donnees": donnees}],
+            utilisateur=self.camille, appareil=appareil, via="tablette" if appareil else "web", horloge_envoi="2026-12-21T10:00:00Z",
+        )["resultats"][0]  # fmt: skip
+
+    def test_un_appareil_n_efface_pas_decoupe(self):
+        """Une ancienne appli règle une page sans connaître « decoupe » : la clé du serveur reste."""
+        nouvelle = self.couper()
+        resultat = self.envoyer("partie", nouvelle.uuid, {"pages": {"1": {"rognage": [0.1, 0.1, 0.9, 0.9]}}}, base=nouvelle.revision)
+        self.assertEqual(resultat["statut"], "applique", resultat)
+        nouvelle.refresh_from_db()
+        self.assertEqual(nouvelle.pages[1]["rognage"], [0.1, 0.1, 0.9, 0.9])
+        self.assertEqual([p["decoupe"] for p in nouvelle.pages], [p["decoupe"] for p in PAGES])
+        # Et la clé part vers les tablettes telle quelle.
+        self.assertEqual(echanges._donnees_partie(nouvelle)["pages"][2]["decoupe"], {"page": 1, "boite": DROITE})
+        # Personne d'autre que le serveur ne la change.
+        refus = self.envoyer("partie", nouvelle.uuid, {"pages": {"1": {"decoupe": None}}}, base=nouvelle.revision)
+        self.assertEqual(refus["statut"], "refuse")
+
+    def test_une_annotation_tardive_d_une_tablette_est_recopiee_par_le_worker(self):
+        from synchro.models import Appareil
+
+        nouvelle = self.couper()
+        appareil = Appareil.objects.create(utilisateur=self.camille, nom="Tablette", jeton_empreinte="x" * 64)
+        donnees = {
+            "utilisateur": str(self.camille.profil.uuid), "partie": str(self.ancienne.uuid), "page": 1, "type": "trait",
+            "donnees": trait((0.6, 0.6), (0.7, 0.6)), "cree_le_client": "2026-12-20T10:00:00Z",
+        }  # fmt: skip
+        for _ in range(2):
+            self.assertEqual(self.envoyer("annotation", uuid.uuid4(), donnees, appareil=appareil)["statut"], "applique")
+        tache = Tache.objects.get(type="couper_pages_doubles")  # une seule en attente
+        self.assertEqual(tache.parametres["parties"], [str(self.ancienne.uuid)])
+        # Sur la version actuelle, rien à recopier.
+        Tache.objects.all().delete()
+        self.envoyer("annotation", uuid.uuid4(), {**donnees, "partie": str(nouvelle.uuid)}, appareil=appareil)
+        self.assertFalse(Tache.objects.exists())
+        self.assertEqual(Partie.objets_actifs.count(), 2)

@@ -11,6 +11,9 @@ Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'opti
 Les annotations ne suivent pas toutes seules : chacun peut « reprendre » les siennes de l'ancienne
 version (reprendre_annotations, CDC B2), une fois, tant qu'il n'a pas annoté la nouvelle.
 
+Une version « coupée » (feuilles doubles montrées en deux pages, §5.6.8) est la même partition, page par
+page : l'ordre de lecture, les réglages et les annotations y sont transposés (bibliotheque.transposition).
+
 modifier_partie() corrige la fiche d'une partie (web, Claude) sans jamais réécrire ce qu'une tablette
 a pu régler entre-temps : seuls les champs changés sont enregistrés (save(update_fields=...)), et avec
 « base » seuls ceux que la personne a changés par rapport à ce qu'elle voyait.
@@ -21,7 +24,7 @@ import uuid as uuidlib
 from django.db import transaction
 from django.utils import timezone
 
-from . import echanges, historique, ordre_lecture
+from . import echanges, fichiers, geometrie, historique, identifiants, ordre_lecture, transposition
 from .fiches import ChampsModifies, ModificationImpossible, comparable, lisible, tracer_conflit, trier
 from .models import Annotation, ChoixPartie, Fichier, Partie
 
@@ -57,12 +60,14 @@ def page_vierge():
     return {"rotation": 0, "rognage": None, "rognage_auto": None, "coupure": None, "coupure_auto": None}
 
 
-def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None):
+def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, coupee=False, appareil=None):
     """
     Crée la nouvelle version de « ancienne » avec « nouveau_fichier » (un Fichier déjà rangé) et la
     renvoie. Facultatif : « uuid » de la nouvelle partie (import venu d'une tablette, §5.2) et
     « pages » (réglages trouvés par l'analyse du nouveau PDF, §5.3) ; sinon les pages sont recopiées
-    ou remises à zéro selon le nombre de pages. Lève RemplacementImpossible.
+    ou remises à zéro selon le nombre de pages. « coupee » : « pages » vient de la découpe des feuilles de
+    « ancienne » (clé « decoupe » de chaque page) : l'ordre de lecture et les réglages faits par une personne
+    sont alors transposés. Lève RemplacementImpossible.
     """
     with transaction.atomic():
         ancienne = Partie.objects.select_related("fichier", "oeuvre").get(pk=ancienne.pk)
@@ -81,12 +86,16 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
         for champ in CHAMPS_RECOPIES:
             setattr(nouvelle, champ, getattr(ancienne, champ))
         if pages is not None:
-            nouvelle.pages = copy.deepcopy(pages)
+            nouvelle.pages = transposition.transposer_reglages(ancienne.pages, pages) if coupee else copy.deepcopy(pages)
         elif meme_taille and len(ancienne.pages or []) == nouveau_fichier.nb_pages:
-            nouvelle.pages = copy.deepcopy(ancienne.pages)
+            # « decoupe » décrit l'ancien PDF : elle ne se recopie pas.
+            nouvelle.pages = [{cle: valeur for cle, valeur in page.items() if cle != "decoupe"} for page in copy.deepcopy(ancienne.pages)]
         else:
             nouvelle.pages = [page_vierge() for _ in range(nouveau_fichier.nb_pages)]
-        nouvelle.ordre_lecture = copy.deepcopy(ancienne.ordre_lecture) if meme_taille else None
+        if coupee:
+            nouvelle.ordre_lecture = transposition.transposer_ordre(ancienne.ordre_lecture, nouvelle.pages)
+        else:
+            nouvelle.ordre_lecture = copy.deepcopy(ancienne.ordre_lecture) if meme_taille else None
         if uuid is not None:
             nouvelle.uuid = uuid
         nouvelle.save()
@@ -106,7 +115,13 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
             par=par,
             via=via,
             appareil=appareil,
-            resume=f"Nouvelle version de la partie « {ancienne} » : l'ancienne reste dans « Anciennes versions ».",
+            resume=(
+                f"Pages doubles de la partie « {ancienne} » coupées en deux : {ancienne.fichier.nb_pages} feuille"
+                f"{'s' if ancienne.fichier.nb_pages > 1 else ''}, {nouveau_fichier.nb_pages} pages. "
+                "La version d'avant reste dans « Anciennes versions »."
+                if coupee
+                else f"Nouvelle version de la partie « {ancienne} » : l'ancienne reste dans « Anciennes versions »."
+            ),
             details={
                 "ancienne": str(ancienne.uuid),
                 "fichier_ancien": ancienne.fichier.sha256,
@@ -125,6 +140,62 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
 def version_precedente(partie):
     """La version que « partie » a remplacée (la plus récente), ou None."""
     return Partie.objets_actifs.filter(remplacee_par=partie).select_related("fichier").order_by("-id").first()
+
+
+def coupee_depuis(partie, ancienne):
+    """
+    Vrai si « partie » montre, coupées, les feuilles de « ancienne » : ses annotations se transposent. Une
+    meilleure copie, elle aussi coupée, d'une partie qui ne l'était pas compte seulement si ce sont les mêmes
+    feuilles (même nombre, même format : la MediaBox d'une page coupée est celle de la feuille entière).
+    """
+    if ancienne is None or not transposition.est_coupee(partie.pages) or transposition.est_coupee(ancienne.pages):
+        return False
+    nouveau, ancien = partie.fichier, ancienne.fichier
+    if nouveau.import_origine_id == ancien.import_origine_id:
+        return True  # la découpe garde l'import d'origine de la feuille (importation.pages_doubles)
+    feuilles = transposition.pages_par_feuille(partie.pages)
+    if max(feuilles) + 1 != ancien.nb_pages:
+        return False
+    try:
+        avant, apres = _formats(ancien), _formats(nouveau)
+        return all(
+            transposition.meme_format(avant[feuille], apres[index])
+            for feuille, montrees in feuilles.items()
+            for index, _boite in montrees
+        )
+    except Exception:  # noqa: BLE001 - un des deux PDF est absent ou illisible : rien ne prouve que ce sont les mêmes
+        return False
+
+
+def _formats(fichier):
+    """(largeur, hauteur) de la MediaBox de chaque page, en points."""
+    from pypdf import PdfReader
+
+    with open(fichiers.chemin_absolu(fichier.chemin), "rb") as flux:
+        boites = [geometrie.normaliser_boite(page.mediabox) for page in PdfReader(flux).pages]
+    return [(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boites]
+
+
+def _transposees(partie, anciennes):
+    """
+    Pour une version coupée : ([(annotation, uuid de sa copie, page, donnees)] pas encore copiées, nombre
+    de celles que la nouvelle version ne montre pas). Une copie que la personne a supprimée n'est pas refaite.
+    """
+    uuids = {annotation.pk: identifiants.uuid_annotation_coupee(partie.uuid, annotation.uuid) for annotation in anciennes}
+    copiees = set()
+    for debut in range(0, len(anciennes), 500):
+        lot = [uuids[annotation.pk] for annotation in anciennes[debut : debut + 500]]
+        copiees.update(Annotation.objects.filter(uuid__in=lot).values_list("uuid", flat=True))
+    resultat, hors_pages = [], 0
+    for annotation in anciennes:
+        if uuids[annotation.pk] in copiees:
+            continue
+        placee = transposition.transposer_annotation(annotation.type, annotation.page, annotation.donnees, partie.pages)
+        if placee is None:
+            hors_pages += 1
+        else:
+            resultat.append((annotation, uuids[annotation.pk], *placee))
+    return resultat, hors_pages
 
 
 def _anciennes_annotations(partie, utilisateur):
@@ -153,8 +224,15 @@ def annotations_a_reprendre(partie, utilisateur):
     """
     Les annotations de ce compte à proposer de reprendre sur « partie » : celles de la version
     précédente dont la page existe encore dans le nouveau PDF. [] si le compte a déjà annoté la
-    nouvelle version : la proposition ne sert plus.
+    nouvelle version : la proposition ne sert plus. Sur une version coupée, où la découpe a déjà recopié tout
+    ce que le NAS avait : celles qui n'y sont pas encore (envoyées après coup par une tablette restée hors
+    ligne), même si le compte y a écrit depuis.
     """
+    ancienne = version_precedente(partie)
+    if ancienne is None:
+        return []
+    if coupee_depuis(partie, ancienne):
+        return [annotation for annotation, *_copie in _transposees(partie, _anciennes_annotations(partie, utilisateur))[0]]
     if Annotation.objets_actifs.filter(partie=partie, utilisateur=utilisateur).exists():
         return []
     nb_pages = partie.fichier.nb_pages or 0
@@ -168,26 +246,36 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
     n'existe plus dans le nouveau PDF ne sont pas copiées (elles restent sur l'ancienne version).
     Rien n'est copié si la nouvelle version en porte déjà des copies (reprise faite sur une tablette, ou
     second clic) : jamais de doublon. Un trait écrit entre l'affichage de la fiche et le clic n'empêche rien.
+    Sur une version coupée, chaque annotation est transposée sur la bonne moitié de sa feuille, une seule
+    fois (uuid déterministe) : relancée, la reprise ne copie que ce qui manque.
     Les copies passent par la même fonction que la synchro (echanges.appliquer_changements), donc
     chacune reçoit sa révision et part vers les tablettes. Renvoie {"reprises", "hors_pages"}.
     """
     a_reprendre = _anciennes_annotations(partie, par)
-    if _deja_reprises(partie, par, a_reprendre):
+    if a_reprendre and coupee_depuis(partie, version_precedente(partie)):
+        copies, hors_pages = _transposees(partie, a_reprendre)
+        if not copies:
+            hors_pages = 0  # déjà dit la première fois
+    elif _deja_reprises(partie, par, a_reprendre):
         return {"reprises": 0, "hors_pages": 0}
-    nb_pages = partie.fichier.nb_pages or 0
+    else:
+        nb_pages = partie.fichier.nb_pages or 0
+        copies = [
+            (annotation, uuidlib.uuid4(), annotation.page, copy.deepcopy(annotation.donnees))
+            for annotation in a_reprendre
+            if annotation.page < nb_pages
+        ]
+        hors_pages = len(a_reprendre) - len(copies)
     maintenant = timezone.now()
     horodatage = maintenant.isoformat().replace("+00:00", "Z")
     profil = str(par.profil.uuid)
-    changements, hors_pages = [], 0
-    for annotation in a_reprendre:
-        if annotation.page >= nb_pages:
-            hors_pages += 1
-            continue
+    changements = []
+    for annotation, uuid_copie, page, donnees in copies:
         cree_le = annotation.cree_le_client or annotation.modifie_le or maintenant
         changements.append(
             {
                 "type": "annotation",
-                "uuid": str(uuidlib.uuid4()),
+                "uuid": str(uuid_copie),
                 "id_changement": str(uuidlib.uuid4()),
                 "supprime": False,
                 "base_revision": None,
@@ -195,9 +283,9 @@ def reprendre_annotations(partie, *, par, via="web", appareil=None):
                 "donnees": {
                     "utilisateur": profil,
                     "partie": str(partie.uuid),
-                    "page": annotation.page,
+                    "page": page,
                     "type": annotation.type,
-                    "donnees": copy.deepcopy(annotation.donnees),
+                    "donnees": donnees,
                     "cree_le_client": cree_le.isoformat().replace("+00:00", "Z"),
                 },
             }
