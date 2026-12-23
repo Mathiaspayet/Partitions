@@ -455,7 +455,7 @@ téléphone Android se relie de la même façon.
    - « Vous avez une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
 5. Touchez **Lancer la première synchronisation**. La première copie prend quelques minutes :
    laissez l'appli ouverte, la tablette branchée si possible. À « C'est prêt », touchez **Ouvrir la
-   bibliothèque**. En 4G, les partitions attendent le Wi-Fi, ou **Télécharger maintenant** (5.3).
+   bibliothèque**. Cela marche aussi en 4G ; pour économiser votre forfait, voir 5.3.
 
 Si l'appli répond qu'une tablette se relie « seulement depuis la maison », ou n'accepte qu'un code de
 8 caractères, c'est une ancienne version : installez la dernière (5.1), puis affichez un nouveau code.
@@ -489,12 +489,15 @@ Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les part
 S'y ajoutent toujours les partitions reçues sur la tablette et celles ouvertes ces 30 derniers jours.
 Les fiches, les setlists et les annotations arrivent toujours toutes.
 
-**En données mobiles (4G, 5G) ou en partage de connexion**, l'appli ne consomme pas votre forfait sans
-vous le demander : les fiches, les setlists et vos annotations se synchronisent, mais les partitions
-attendent le Wi-Fi. La bibliothèque l'indique, par exemple « Données mobiles : 12 partitions (45 Mo)
-attendent le Wi-Fi. » Elles se téléchargent toutes seules à la synchronisation suivante en Wi-Fi. S'il
-vous les faut avant : touchez **Voir**, puis **Télécharger maintenant** ; ou, pour une seule setlist,
-ouvrez-la et touchez **Tout télécharger maintenant**.
+**En 4G et 5G**, les partitions se téléchargent comme en Wi-Fi. Pour économiser votre forfait, coupez
+**Télécharger aussi en 4G et 5G** (**Réglages**, **Synchronisation**) : hors du Wi-Fi, seules les fiches, les
+setlists et vos annotations se synchronisent alors. La bibliothèque l'indique, par exemple « Données
+mobiles : 12 partitions (45 Mo) attendent le Wi-Fi. » S'il vous les faut avant : touchez **Voir**, puis
+**Télécharger maintenant** ; ou, pour une seule setlist, ouvrez-la et touchez **Tout télécharger
+maintenant**.
+
+**Synchroniser tout de suite** : dans la bibliothèque, une formation, une setlist ou la fiche d'un morceau,
+posez le doigt et **tirez l'écran vers le bas**, puis relâchez.
 
 Deux règles de prudence : une partition n'est **jamais retirée juste après une synchronisation** (elle
 reste encore 7 jours) et **jamais** si elle sert dans une setlist à venir. Et si le NAS a tout à coup

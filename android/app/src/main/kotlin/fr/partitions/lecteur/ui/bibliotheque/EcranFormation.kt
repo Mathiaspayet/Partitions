@@ -20,6 +20,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteFormation
 
@@ -81,22 +82,24 @@ fun EcranFormation(route: RouteFormation, navigateur: Navigateur) {
         retour = navigateur::retour,
         modifier = Modifier.testTag("ecran:Formation"),
     ) {
-        when {
-            formations == null -> Chargement()
-            formation == null -> EcranVide(
-                titre = stringResource(R.string.bibliotheque_formation_absente_titre),
-                message = stringResource(R.string.bibliotheque_formation_absente_message),
-                action = stringResource(R.string.bibliotheque_retour_bibliotheque),
-                surAction = navigateur::retour,
-            )
-            else -> Column(Modifier.fillMaxSize()) {
-                ChampRecherche(
-                    filtre,
-                    { filtre = it },
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    indication = stringResource(R.string.bibliotheque_recherche_formation, formation.formation.nom),
+        TirerPourSynchroniser(Modifier.fillMaxSize()) {
+            when {
+                formations == null -> Chargement()
+                formation == null -> EcranVide(
+                    titre = stringResource(R.string.bibliotheque_formation_absente_titre),
+                    message = stringResource(R.string.bibliotheque_formation_absente_message),
+                    action = stringResource(R.string.bibliotheque_retour_bibliotheque),
+                    surAction = navigateur::retour,
                 )
-                RepertoireFormation(route.ensemble, filtre, navigateur, Modifier.weight(1f))
+                else -> Column(Modifier.fillMaxSize()) {
+                    ChampRecherche(
+                        filtre,
+                        { filtre = it },
+                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        indication = stringResource(R.string.bibliotheque_recherche_formation, formation.formation.nom),
+                    )
+                    RepertoireFormation(route.ensemble, filtre, navigateur, Modifier.weight(1f))
+                }
             }
         }
     }

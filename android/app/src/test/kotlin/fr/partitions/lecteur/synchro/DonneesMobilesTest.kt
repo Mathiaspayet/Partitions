@@ -5,6 +5,7 @@ import fr.partitions.lecteur.donnees.EtatsFichier
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.HorlogesEssai
 import fr.partitions.lecteur.essai.ReseauEssai
+import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.ui.etat.MessagesEtat
 import fr.partitions.lecteur.ui.etat.SituationSynchro
 import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
@@ -29,9 +30,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * La synchro en données mobiles (§12.4), sur un téléphone relié au NAS par son adresse extérieure : les
- * fiches et les annotations passent, mais aucun PDF ni aucune mise à jour ne se télécharge en silence sur
- * un forfait. La personne sait ce qui attend, peut le télécharger quand même, et tout vient seul en Wi-Fi.
+ * La synchro en données mobiles (§12.4), sur un téléphone relié au NAS par son adresse extérieure. D'origine,
+ * tout vient comme en Wi-Fi. Si la personne a coupé « Télécharger aussi en 4G et 5G » (le cas de tous les
+ * autres essais), les fiches et les annotations passent, mais aucun PDF ni aucune mise à jour : elle sait ce
+ * qui attend, peut le télécharger quand même, et tout vient seul en Wi-Fi.
  */
 @RunWith(AndroidJUnit4::class)
 class DonneesMobilesTest {
@@ -46,7 +48,7 @@ class DonneesMobilesTest {
         nas.brancher(c)
         nas.remplir(LocalDate.ofInstant(horloges.maintenant, ZoneId.systemDefault()))
         runBlocking {
-            c.reglages.modifier { it.copy(perimetre = Perimetres.TOUT, inclureAutreCompte = true) }
+            c.reglages.modifier { it.copy(perimetre = Perimetres.TOUT, inclureAutreCompte = true, telechargerEnMobile = false) }
             c.declencheursSynchro.appairage.appairer(nas.adresse(), "abcd-2345")
         }
         ReseauEssai.donneesMobiles()
@@ -69,6 +71,18 @@ class DonneesMobilesTest {
     }
 
     private fun telechargements() = nas.chemins().filter { it.startsWith("/fichiers/") }
+
+    @Test
+    fun `d origine, partitions et mises a jour viennent aussi en 4G`() {
+        runBlocking { c.reglages.modifier { it.copy(telechargerEnMobile = ReglagesAppareil().telechargerEnMobile) } }
+        nas.proposerApk(2, "1.1")
+        val r = synchroniser()
+        assertNull(r.attenteWifi)
+        assertEquals(0, r.fichiersManquants)
+        assertTrue(present(FauxNas.partie(1, "clarinette")))
+        runBlocking { c.declencheursSynchro.miseAJour.verifier() }
+        assertEquals(2L, c.declencheursSynchro.miseAJour.disponible.value!!.versionCode)
+    }
 
     @Test
     fun `fiches et annotations passent, aucun PDF ne se telecharge sans qu on l ait demande`() {

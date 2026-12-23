@@ -49,7 +49,8 @@ elle la bonne.
 
 1. Vérifiez qu'elle a du réseau (le Wi-Fi de la maison ; ailleurs, un Wi-Fi ou la 4G, si le NAS a une
    adresse en `https://`) et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir, c'est normal).
-   En 4G, il est normal que les partitions attendent le Wi-Fi : la bibliothèque dit combien.
+   En 4G, si les partitions attendent le Wi-Fi, activez **Télécharger aussi en 4G et 5G** dans
+   **Réglages**, **Synchronisation**.
 2. Sur l'ordinateur, ouvrez **Tablettes** : regardez la date de la dernière synchronisation réussie.
 3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
    [Mettre à jour l'appli](mise-a-jour.md).

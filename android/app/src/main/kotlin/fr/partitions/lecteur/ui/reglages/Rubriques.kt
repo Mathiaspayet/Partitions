@@ -116,6 +116,7 @@ fun ContenuSynchronisation(navigateur: Navigateur, modifier: Modifier = Modifier
     val conteneur = LocalConteneur.current
     val contexte = LocalContext.current
     val r by conteneur.reglagesActuels.collectAsState()
+    val portee = rememberCoroutineScope()
     val etat by remember(conteneur) { conteneur.bibliotheque.etatSynchro() }.collectAsState(initial = null)
     val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
     var exemptee by remember { mutableStateOf(texteExemptionBatterie(contexte)) }
@@ -146,6 +147,20 @@ fun ContenuSynchronisation(navigateur: Navigateur, modifier: Modifier = Modifier
                 EnTeteBloc("Partitions gardées sur la tablette", "Ce que la tablette copie pour être lu sans réseau.")
                 TexteBloc(TextesPerimetre.libelle(r.perimetre) + if (r.inclureAutreCompte) ", avec celles de l'autre compte" else "")
                 BoutonSecondaire("Choisir les partitions gardées", { navigateur.aller(RouteReglagesPerimetre) }, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
+            }
+        },
+        Bloc("mobile") {
+            LigneInterrupteur(
+                "Télécharger aussi en 4G et 5G",
+                "Les partitions et les mises à jour de l'appli arrivent sans attendre le Wi-Fi. " +
+                    "Coupé, votre forfait est économisé : hors du Wi-Fi, seules les fiches, les setlists et les annotations arrivent.",
+                r.telechargerEnMobile,
+            ) { v ->
+                portee.launch {
+                    conteneur.reglages.modifier { it.copy(telechargerEnMobile = v) }
+                    // Ce qui attendait le Wi-Fi vient tout de suite.
+                    if (v) conteneur.declencheursSynchro.demander()
+                }
             }
         },
         Bloc("batterie") {

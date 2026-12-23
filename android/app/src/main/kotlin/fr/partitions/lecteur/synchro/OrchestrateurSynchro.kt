@@ -100,10 +100,11 @@ class OrchestrateurSynchro(
      * pour estimer la taille du périmètre au premier lancement. `arreter` : le `isStopped` du travail en
      * arrière-plan, consulté entre deux fichiers.
      *
-     * En données mobiles (réseau payé au volume, §12.4), les fiches, les setlists et les annotations passent,
-     * et les partitions reçues ici partent ; les PDF attendent le Wi-Fi ([ResultatSynchro.attenteWifi]),
-     * sauf ceux de `setlistPrioritaire` (demandés) ou si `memeFacture` : « Télécharger maintenant », choisi
-     * par la personne après avoir lu combien de Mo cela représente.
+     * En données mobiles (réseau payé au volume, §12.4), tout vient comme en Wi-Fi, sauf si la personne a
+     * coupé « Télécharger aussi en 4G et 5G » : alors les fiches, les setlists et les annotations passent,
+     * les partitions reçues ici partent, et les PDF attendent le Wi-Fi ([ResultatSynchro.attenteWifi]), sauf
+     * ceux de `setlistPrioritaire` (demandés) ou si `memeFacture` : « Télécharger maintenant », choisi après
+     * avoir lu combien de Mo cela représente.
      */
     suspend fun synchroniser(
         telecharger: Boolean = true,
@@ -135,8 +136,9 @@ class OrchestrateurSynchro(
         avancer(EtapeSynchro.CONNEXION, 0, 0)
         val reglages = conteneur.reglages.actuels()
         val c = client()
+        val enMobile = memeFacture || reglages.telechargerEnMobile
         val resultat = sansPlanter("Synchronisation", { ResultatSynchro(IssueSynchro.ERREUR, conteneur.horloges.maintenant(), TEXTE_PANNE) }) {
-            withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire, memeFacture) }
+            withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire, enMobile) }
         }
         if (resultat.issue == IssueSynchro.TERMINEE) {
             conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())

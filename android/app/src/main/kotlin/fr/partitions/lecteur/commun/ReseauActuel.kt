@@ -21,8 +21,8 @@ class ReseauActuel(contexte: Context) {
 
     /**
      * Vrai si le réseau en cours est payé au volume pour Android : données mobiles d'un téléphone, partage
-     * de connexion, Wi-Fi déclaré « facturé à l'usage ». Les partitions ne s'y téléchargent pas sans qu'on
-     * l'ait demandé (§12.4). Faux sans réseau (il n'y a alors rien à économiser) ou si Android ne dit rien.
+     * de connexion, Wi-Fi déclaré « facturé à l'usage ». Les partitions n'y attendent le Wi-Fi que si la
+     * personne a coupé « Télécharger aussi en 4G et 5G » (§12.4). Faux sans réseau (il n'y a alors rien à économiser) ou si Android ne dit rien.
      */
     fun facture(): Boolean = runCatching {
         val c = connectivite ?: return false

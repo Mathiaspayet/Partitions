@@ -58,6 +58,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
@@ -116,15 +117,17 @@ fun EcranOeuvre(route: RouteOeuvre, navigateur: Navigateur) {
         retour = navigateur::retour,
         modifier = Modifier.testTag("ecran:Œuvre"),
     ) {
-        when {
-            lue == null || formations == null || pupitres == null -> Chargement()
-            fiche == null -> EcranVide(
-                titre = stringResource(R.string.oeuvre_absente_titre),
-                message = stringResource(R.string.oeuvre_absente_message),
-                action = stringResource(R.string.oeuvre_retour),
-                surAction = navigateur::retour,
-            )
-            else -> ContenuFiche(fiche, route.ensemble, formations, pupitres, navigateur)
+        TirerPourSynchroniser(Modifier.fillMaxSize()) {
+            when {
+                lue == null || formations == null || pupitres == null -> Chargement()
+                fiche == null -> EcranVide(
+                    titre = stringResource(R.string.oeuvre_absente_titre),
+                    message = stringResource(R.string.oeuvre_absente_message),
+                    action = stringResource(R.string.oeuvre_retour),
+                    surAction = navigateur::retour,
+                )
+                else -> ContenuFiche(fiche, route.ensemble, formations, pupitres, navigateur)
+            }
         }
     }
 }
