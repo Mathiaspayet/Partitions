@@ -420,6 +420,8 @@ def _cle_tri_nom(nom):
 
 def terminer_groupe(imp, *, par):
     """Ferme un groupe de photos et prévient le worker. Lève ImportRefuse s'il est vide ou déjà fermé."""
+    if par is not None:
+        droits.verifier_import(par, imp)
     if not groupe_est_ouvert(imp):
         raise ImportRefuse("Ce groupe de photos est déjà terminé.", statut=409)
     photos = fichiers_arrives(imp)
@@ -1446,6 +1448,8 @@ def _longueur_champ_oeuvre(champ):
 
 def enregistrer_proposition(imp, proposition, *, par, via):
     """Enregistre une proposition corrigée (page de vérification, Claude). Renvoie la proposition contrôlée."""
+    if par is not None:
+        droits.verifier_import(par, imp)
     if imp.etat not in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne se corrige plus.")
     if not imp.nb_pages:
@@ -1479,8 +1483,11 @@ def validation_en_cours(imp):
 def demander_validation(imp, proposition, *, par, via):
     """
     Côté « app » : contrôle et enregistre la proposition, puis confie la validation au worker (seul à
-    écrire dans la bibliothèque). Renvoie la Tache. Lève PropositionInvalide.
+    écrire dans la bibliothèque). Renvoie la Tache. Lève PropositionInvalide, ou ActionInterdite si l'import
+    est celui d'un autre.
     """
+    if par is not None:
+        droits.verifier_import(par, imp)
     if imp.etat not in (Import.Etat.A_VERIFIER, Import.Etat.ERREUR):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut plus être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
@@ -1488,6 +1495,7 @@ def demander_validation(imp, proposition, *, par, via):
     propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     if not any(not segment["ecarte"] for segment in propre["segments"]):
         raise PropositionInvalide("Aucune partie à ranger : toutes sont écartées. Écartez plutôt l'import entier.")
+    _verifier_les_remplacements(propre, par)
     _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
@@ -1500,6 +1508,24 @@ def demander_validation(imp, proposition, *, par, via):
             {"import": str(imp.uuid), "par": getattr(par, "pk", None), "via": via},
             priorite=PRIORITE_VALIDATION,
         )
+
+
+def _verifier_les_remplacements(proposition, par):
+    """
+    Remplacer la partition d'un autre la retirerait des listes de tout le monde (bibliotheque.droits) :
+    contrôlé à la demande, puis à la validation, qui a pu attendre. par=None : l'appli elle-même.
+    """
+    if par is None:
+        return
+    for segment in proposition["segments"]:
+        if segment["remplace"] and not segment["ecarte"]:
+            ancienne = Partie.objects.filter(uuid=segment["remplace"]).first()
+            if ancienne is None or droits.peut_remplacer(par, ancienne):
+                continue
+            raise PropositionInvalide(
+                f"« {ancienne.libelle_affiche} » a été ajoutée par quelqu'un d'autre : seul l'administrateur peut la "
+                "remplacer. Choisissez « Non : une partie de plus » pour ranger la vôtre à côté."
+            )
 
 
 def _verifiee_et_a_jour(imp, proposition):
@@ -1555,13 +1581,17 @@ def est_sur(imp, seuil=None):
     return True
 
 
-def imports_surs(seuil=None):
+def imports_surs(seuil=None, compte=None):
+    """Les imports à valider sans vérifier ; « compte » : seulement ceux qu'il peut traiter (bibliotheque.droits)."""
     seuil = seuil_validation_masse() if seuil is None else seuil
-    return [imp for imp in Import.objects.filter(etat=Import.Etat.A_VERIFIER) if est_sur(imp, seuil) and not validation_en_cours(imp)]
+    imports = Import.objects.all() if compte is None else droits.imports_a_traiter(compte)
+    return [imp for imp in imports.filter(etat=Import.Etat.A_VERIFIER) if est_sur(imp, seuil) and not validation_en_cours(imp)]
 
 
 def ecarter(imp, *, par, via):
     """Écarte un import (rien n'est rangé ; l'original reste dans Originaux/). Action humaine, tracée."""
+    if par is not None:
+        droits.verifier_import(par, imp)
     if imp.etat == Import.Etat.VALIDE:
         raise PropositionInvalide("Cet import est déjà validé : ses parties sont dans la bibliothèque.")
     if imp.etat == Import.Etat.ECARTE:
@@ -1584,6 +1614,8 @@ def reprendre(imp, *, par, via):
     Remet en vérification un import écarté, ou relance l'analyse d'un import en erreur (ou écarté
     avant d'avoir été analysé). Renvoie l'import.
     """
+    if par is not None:
+        droits.verifier_import(par, imp)
     if imp.etat not in (Import.Etat.ECARTE, Import.Etat.ERREUR):
         raise PropositionInvalide("Seul un import écarté ou en erreur peut être repris.")
     doublon = chercher_doublon(imp) if imp.etat == Import.Etat.ECARTE or imp.doublon_de_id else None
@@ -1999,6 +2031,7 @@ def valider(imp, proposition, *, par, via):
     a_creer = [segment for segment in proposition["segments"] if not segment["ecarte"]]
     if not a_creer:
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")
+    _verifier_les_remplacements(proposition, par)
 
     oeuvres_prop = {oeuvre["cle"]: oeuvre for oeuvre in proposition["oeuvres"]}
     instruments = _instruments_par_nom()

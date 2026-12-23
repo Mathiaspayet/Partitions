@@ -213,9 +213,12 @@ class DepotWebTests(VuesDEssai, TestCase):
         self.assertEqual(tard.status_code, 409)
 
     def test_groupe_d_un_autre_compte(self):
-        groupe = services.creer_groupe(source=Import.Source.WEB, utilisateur=creer_compte())
+        """Un administrateur, lui, peut terminer le groupe d'un autre, comme tout import (bibliotheque.droits)."""
+        self.client.force_login(creer_compte(administrateur=False))
+        groupe = services.creer_groupe(source=Import.Source.WEB, utilisateur=self.compte)
         reponse = self.client.post(reverse("importation:groupe_terminer", args=[groupe.uuid]), **JSON)
         self.assertEqual(reponse.status_code, 403)
+        self.assertIn("envoyé par quelqu'un d'autre", reponse.json()["message"])
         envoye = self.client.post(reverse("importation:deposer"), {"fichier": envoi("IMG_1.jpg", jpeg(), "image/jpeg"), "groupe": str(groupe.uuid)}, **JSON)
         self.assertEqual(envoye.status_code, 403)
 
@@ -536,3 +539,62 @@ class ParcoursCompletTests(VuesDEssai, TestCase):
         with mock.patch.object(services, "planifier") as planifier:
             services.recevoir(pdf_partie(1), "Marche.pdf", source=Import.Source.APPLI, utilisateur=self.compte, uuid=str(premier.uuid))
         planifier.assert_not_called()
+
+
+
+# ---------------------------------------------------------------------------
+# Droits (§4.7)
+# ---------------------------------------------------------------------------
+
+
+class ImportsDUnAutreTests(VuesDEssai, TestCase):
+    """Un simple utilisateur traite ses imports, et ne remplace que ses partitions (bibliotheque.droits)."""
+
+    def setUp(self):
+        super().setUp()
+        self.admin = self.compte
+        self.compte = creer_compte(administrateur=False)
+        self.client.force_login(self.compte)
+
+    def test_celui_d_un_autre_se_lit_sans_se_traiter(self):
+        imp = self.import_a_verifier(utilisateur=self.admin)
+        page = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
+        self.assertFalse(page.context["editable"])
+        self.assertNotContains(page, reverse("importation:valider", args=[imp.uuid]))
+        for nom in ("enregistrer", "valider", "ecarter", "reprendre"):
+            with self.subTest(nom=nom):
+                reponse = self.poster_json(f"importation:{nom}", {"proposition": imp.proposition}, imp.uuid)
+                self.assertEqual(reponse.status_code, 403)
+                self.assertIn("quelqu'un d'autre", reponse.json()["message"])
+        # Ni un par un, ni « Valider les imports sûrs ».
+        self.assertNotContains(self.client.get(reverse("importation:liste")), "Valider les imports sûrs")
+        self.client.post(reverse("importation:valider_sures"))
+        self.assertFalse(Tache.objects.filter(type="valider_import").exists())
+        imp.refresh_from_db()
+        self.assertEqual(imp.etat, Import.Etat.A_VERIFIER)
+
+    def test_le_sien_se_valide_et_ce_qui_est_range_est_a_lui(self):
+        imp = self.import_a_verifier(utilisateur=self.compte)
+        self.assertTrue(self.client.get(reverse("importation:verifier", args=[imp.uuid])).context["editable"])
+        self.assertEqual(self.poster_json("importation:valider", {"proposition": imp.proposition}, imp.uuid).status_code, 200)
+        taches.valider_import(Tache.objects.get(type="valider_import"))
+        partie = Partie.objects.get()
+        self.assertEqual((partie.cree_par, partie.oeuvre.cree_par), (self.compte, self.compte))
+
+    def test_remplacer_la_partition_d_un_autre(self):
+        """La page range la sienne à côté ; une demande écrite à la main est refusée, et rien n'est rangé."""
+        oeuvre = creer_oeuvre("Marche des Volontaires", cree_par=self.admin)
+        ancienne = creer_partie(oeuvre, "Clarinette", cree_par=self.admin)
+        imp = self.import_a_verifier(utilisateur=self.compte)
+        proposition = imp.proposition
+        proposition["oeuvres"][0]["existante"] = str(oeuvre.uuid)
+        proposition["segments"][0]["remplace"] = str(ancienne.uuid)
+        imp.save()
+        montree = self.client.get(reverse("importation:verifier", args=[imp.uuid])).context["donnees"]["proposition"]
+        self.assertIsNone(montree["segments"][0]["remplace"])
+        self.assertEqual(self.client.get(reverse("importation:parties_oeuvre", args=[oeuvre.uuid]), **JSON).json()["parties"], [])
+        reponse = self.poster_json("importation:valider", {"proposition": proposition}, imp.uuid)
+        self.assertEqual(reponse.status_code, 422)
+        self.assertIn("seul l'administrateur peut la remplacer", reponse.json()["message"])
+        ancienne.refresh_from_db()
+        self.assertIsNone(ancienne.remplacee_par)

@@ -8,7 +8,7 @@
     <p>Déposez des PDF ou des photos de partitions : Partitions lit les en-têtes, propose les œuvres et les parties, puis vous n'avez plus qu'à vérifier.</p>
     <div class="actions">
       <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
-      <a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>
+      {% if est_administrateur %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
     </div>
   </div>
 {% endif %}
@@ -45,7 +45,7 @@
       {% else %}
         <span class="badge attention point">À vérifier</span>
       {% endif %}
-      {% if not ligne.en_validation %}<a class="bouton secondaire" href="{% url 'importation:verifier' ligne.imp.uuid %}">Vérifier</a>{% endif %}
+      {% if ligne.peut_traiter and not ligne.en_validation %}<a class="bouton secondaire" href="{% url 'importation:verifier' ligne.imp.uuid %}">Vérifier</a>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -83,7 +83,7 @@
         </span>
         {% if ligne.progression.etape == "analyse" and ligne.progression.total %}<progress max="{{ ligne.progression.total }}" value="{{ ligne.progression.fait }}">{{ ligne.progression.fait }} sur {{ ligne.progression.total }}</progress>{% endif %}
       </div>
-      {% if ligne.progression.etape == "interrompu" %}
+      {% if ligne.progression.etape == "interrompu" and ligne.peut_traiter %}
       <form method="post" action="{% url 'importation:ecarter' ligne.imp.uuid %}" class="en-ligne">
         {% csrf_token %}<input type="hidden" name="suivant" value="non">
         <button type="submit" class="bouton discret">Retirer</button>
@@ -111,7 +111,7 @@
         <span class="meta">{{ ligne.imp.message|default:"L'import n'a pas pu aller au bout." }}</span>
         <span class="meta">{{ ligne.source }} le {{ ligne.imp.cree_le|date:"j F à H:i" }}</span>
       </div>
-      <div class="actions">
+      {% if ligne.peut_traiter %}<div class="actions">
         {% if ligne.peut_reprendre_analyse %}
         <a class="bouton secondaire" href="{% url 'importation:verifier' ligne.imp.uuid %}">Vérifier à la main</a>
         <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}" class="en-ligne">
@@ -122,7 +122,7 @@
           {% csrf_token %}<input type="hidden" name="suivant" value="non">
           <button type="submit" class="bouton discret">Écarter</button>
         </form>
-      </div>
+      </div>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -145,7 +145,7 @@
         <span class="meta">Écarté{% if ligne.imp.message %} : {{ ligne.imp.message }}{% endif %}</span>
         {% endif %}
       </div>
-      {% if ligne.imp.etat == "ecarte" and not ligne.imp.doublon_de_id %}
+      {% if ligne.imp.etat == "ecarte" and ligne.peut_traiter and not ligne.imp.doublon_de_id %}
       <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}" class="en-ligne">
         {% csrf_token %}<button type="submit" class="bouton discret">Reprendre</button>
       </form>

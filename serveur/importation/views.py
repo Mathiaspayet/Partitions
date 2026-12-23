@@ -26,7 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from bibliotheque import fichiers
+from bibliotheque import droits, fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
 from connecteur import liens
 
@@ -130,16 +130,19 @@ def _uuids_en_validation():
     }
 
 
-def file_a_verifier(sauf=None):
-    """Les imports à vérifier dans l'ordre de la file (le plus ancien d'abord), sans ceux en cours de validation."""
+def file_a_verifier(compte, sauf=None):
+    """
+    Les imports que ce compte doit vérifier, dans l'ordre de la file (le plus ancien d'abord), sans ceux en
+    cours de validation.
+    """
     en_validation = _uuids_en_validation()
-    imports = Import.objects.filter(etat=Import.Etat.A_VERIFIER).order_by("cree_le", "id")
+    imports = droits.imports_a_traiter(compte).filter(etat=Import.Etat.A_VERIFIER).order_by("cree_le", "id")
     return [imp for imp in imports if str(imp.uuid) not in en_validation and (sauf is None or imp.pk != sauf.pk)]
 
 
-def import_suivant(imp):
+def import_suivant(imp, compte):
     """L'import à vérifier après celui-ci (le suivant dans la file, sinon le premier), ou None."""
-    file = file_a_verifier(sauf=imp)
+    file = file_a_verifier(compte, sauf=imp)
     if not file:
         return None
     for candidat in file:
@@ -153,7 +156,7 @@ def import_suivant(imp):
 # ---------------------------------------------------------------------------
 
 
-def _ligne(imp, *, seuil=None, en_validation=frozenset()):
+def _ligne(imp, regard, *, seuil=None, en_validation=frozenset()):
     proposition = imp.proposition or {}
     segments = [segment for segment in proposition.get("segments") or [] if not segment.get("ecarte")]
     oeuvres = {segment.get("oeuvre") for segment in segments}
@@ -161,6 +164,7 @@ def _ligne(imp, *, seuil=None, en_validation=frozenset()):
         "imp": imp,
         "titre": titre_import(imp),
         "nom": services.nom_affiche(imp),
+        "peut_traiter": droits.peut_traiter_import(regard, imp),
         "source": LIBELLES_SOURCE.get(imp.source, ""),
         "nb_parties": len(segments),
         "nb_oeuvres": len(oeuvres),
@@ -173,18 +177,19 @@ def _ligne(imp, *, seuil=None, en_validation=frozenset()):
     }
 
 
-def _sections():
+def _sections(compte):
+    regard = droits.Regard(compte)
     seuil = services.seuil_validation_masse()
     en_validation = _uuids_en_validation()
     a_verifier = [
-        _ligne(imp, seuil=seuil, en_validation=en_validation)
+        _ligne(imp, regard, seuil=seuil, en_validation=en_validation)
         for imp in Import.objects.filter(etat=Import.Etat.A_VERIFIER).order_by("cree_le", "id")
     ]
-    en_cours = [_ligne(imp) for imp in Import.objects.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE]).order_by("cree_le", "id")]
-    erreurs = [_ligne(imp) for imp in Import.objects.filter(etat=Import.Etat.ERREUR).order_by("-cree_le", "-id")]
+    en_cours = [_ligne(imp, regard) for imp in Import.objects.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE]).order_by("cree_le", "id")]
+    erreurs = [_ligne(imp, regard) for imp in Import.objects.filter(etat=Import.Etat.ERREUR).order_by("-cree_le", "-id")]
     depuis = timezone.now() - timedelta(days=30)
     recents = [
-        _ligne(imp)
+        _ligne(imp, regard)
         for imp in Import.objects.filter(etat__in=[Import.Etat.VALIDE, Import.Etat.ECARTE])
         .filter(Q(cree_le__gte=depuis) | Q(valide_le__gte=depuis))
         .order_by("-cree_le", "-id")[:20]
@@ -206,7 +211,7 @@ def _sections():
     a_suivre = [ligne for ligne in en_cours if ligne["progression"]["etape"] != "interrompu"]
     return {
         "a_verifier": a_verifier,
-        "nb_surs": sum(1 for ligne in a_verifier if ligne["sur"] and not ligne["en_validation"]),
+        "nb_surs": sum(1 for ligne in a_verifier if ligne["sur"] and ligne["peut_traiter"] and not ligne["en_validation"]),
         "seuil_pourcent": round(seuil * 100),
         "en_cours": en_cours,
         "nb_en_cours": len(en_cours) + len(dossiers),
@@ -225,14 +230,14 @@ def _sections():
 def liste(request):
     from exploitation.outils import alerte_disque  # place mesurée en direct (SFI-05)
 
-    return render(request, "importation/liste.html", {**_sections(), "alerte_disque": alerte_disque()})
+    return render(request, "importation/liste.html", {**_sections(request.user), "alerte_disque": alerte_disque()})
 
 
 @login_required
 @require_GET
 def sections(request):
     """Le contenu de la liste seul, rechargé par htmx toutes les 3 s pendant une analyse."""
-    return render(request, "importation/_sections.html", _sections())
+    return render(request, "importation/_sections.html", _sections(request.user))
 
 
 # ---------------------------------------------------------------------------
@@ -335,8 +340,6 @@ def groupe(request):
 @require_POST
 def groupe_terminer(request, uuid):
     imp = get_object_or_404(Import, uuid=uuid)
-    if imp.utilisateur_id is not None and imp.utilisateur_id != request.user.pk:
-        return _json_erreur("Ce groupe de photos a été ouvert par l'autre compte.", 403)
     try:
         services.terminer_groupe(imp, par=request.user)
     except services.ImportRefuse as erreur:
@@ -421,12 +424,26 @@ def _oeuvres_existantes(proposition):
     }
 
 
-def donnees_verification(imp):
+def _sans_remplacement_interdit(proposition, compte):
+    """
+    L'analyse propose de remplacer une partition déjà là ; si elle est à quelqu'un d'autre, un simple
+    utilisateur range la sienne à côté (« une partie de plus »), le seul choix que la page lui montre.
+    """
+    for segment in proposition.get("segments") or []:
+        if segment.get("remplace"):
+            ancienne = Partie.objects.filter(uuid=segment["remplace"]).first()
+            if ancienne is not None and not droits.peut_remplacer(compte, ancienne):
+                segment[actualisation.MARQUE_PARTIE] = str(segment["remplace"])  # ne pas le reproposer
+                segment["remplace"] = None
+    return proposition
+
+
+def donnees_verification(imp, compte):
     """Tout ce dont la page de vérification a besoin, passé au JavaScript en JSON."""
-    proposition = _proposition_pour_verification(imp)
-    file = file_a_verifier()
+    proposition = _sans_remplacement_interdit(_proposition_pour_verification(imp), compte)
+    file = file_a_verifier(compte)
     rang = next((numero for numero, autre in enumerate(file, start=1) if autre.pk == imp.pk), None)
-    suivant = import_suivant(imp)
+    suivant = import_suivant(imp, compte)
     return {
         "import": {
             "uuid": str(imp.uuid),
@@ -480,21 +497,23 @@ def verifier(request, uuid):
     editable = imp.etat == Import.Etat.A_VERIFIER or (
         imp.etat == Import.Etat.ERREUR and bool(imp.chemin_pdf) and bool(imp.nb_pages)
     )
+    peut_traiter = droits.peut_traiter_import(request.user, imp)
     en_validation = services.validation_en_cours(imp)
     contexte = {
         "imp": imp,
         "nom": services.nom_affiche(imp),
         "titre": titre_import(imp),
         "source": LIBELLES_SOURCE.get(imp.source, ""),
-        "editable": editable and not en_validation,
+        "editable": editable and peut_traiter and not en_validation,
+        "peut_traiter": peut_traiter,
         "en_validation": en_validation,
         "progression": services.progression(imp) if imp.etat in (Import.Etat.RECU, Import.Etat.ANALYSE) else None,
-        "peut_reprendre": imp.etat in (Import.Etat.ECARTE, Import.Etat.ERREUR) and not imp.doublon_de_id,
+        "peut_reprendre": peut_traiter and imp.etat in (Import.Etat.ECARTE, Import.Etat.ERREUR) and not imp.doublon_de_id,
         "oeuvres": list(Oeuvre.objets_actifs.filter(uuid__in=imp.oeuvres or []).order_by("titre")),
         "alerte_disque": alerte_disque(),
     }
     if contexte["editable"]:
-        contexte["donnees"] = donnees_verification(imp)
+        contexte["donnees"] = donnees_verification(imp, request.user)
         contexte["indications"] = indications.pour_affichage(imp, contexte["donnees"]["proposition"])
         contexte["dossier_de_claude"] = services.sous_dossier(imp) if imp.source == Import.Source.CLAUDE else ""
     return render(request, "importation/verifier.html", contexte)
@@ -579,7 +598,7 @@ def valider(request, uuid):
         f"« {titre_import(imp)} » est validé : {'sa partie' if nb == 1 else f'ses {nb} parties'} "
         f"{'est rangée' if nb == 1 else 'sont rangées'} dans la bibliothèque dans un instant.",
     )
-    suivant = import_suivant(imp)
+    suivant = import_suivant(imp, request.user)
     adresse = reverse("importation:verifier", args=[suivant.uuid]) if suivant else reverse("importation:liste")
     if _veut_json(request):
         return JsonResponse({"suivant": adresse, "a_suivre": suivant is not None})
@@ -598,7 +617,7 @@ def ecarter(request, uuid):
         messages.error(request, str(erreur))
         return redirect("importation:liste")
     messages.success(request, f"« {services.nom_affiche(imp)} » est écarté. L'original reste dans le dossier Originaux.")
-    suivant = import_suivant(imp) if request.POST.get("suivant") != "non" else None
+    suivant = import_suivant(imp, request.user) if request.POST.get("suivant") != "non" else None
     adresse = reverse("importation:verifier", args=[suivant.uuid]) if suivant else reverse("importation:liste")
     if _veut_json(request):
         return JsonResponse({"suivant": adresse})
@@ -627,7 +646,7 @@ def reprendre(request, uuid):
 def valider_sures(request):
     """Validation en masse des imports dont la confiance atteint le seuil (I8)."""
     nombre = 0
-    for imp in services.imports_surs():
+    for imp in services.imports_surs(compte=request.user):
         try:
             services.demander_validation(imp, None, par=request.user, via="web")
             nombre += 1
@@ -653,8 +672,9 @@ def chercher_oeuvres(request):
 @connexion_requise_json
 @require_GET
 def parties_oeuvre(request, uuid):
-    """Les parties actuelles d'une œuvre existante (« Nouvelle version de… »)."""
+    """Les parties actuelles d'une œuvre existante que ce compte peut remplacer (« Nouvelle version de… »)."""
     oeuvre = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    regard = droits.Regard(request.user)
     parties = (
         Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
         .select_related("instrument", "fichier")
@@ -672,6 +692,7 @@ def parties_oeuvre(request, uuid):
                     "nb_pages": partie.fichier.nb_pages,
                 }
                 for partie in parties
+                if droits.peut_remplacer(regard, partie)
             ],
         }
     )
@@ -699,7 +720,7 @@ def _fil(chemin):
     return fil
 
 
-@login_required
+@droits.administrateur_requis
 @require_http_methods(["GET", "POST"])
 def explorer(request):
     if request.method == "POST":
