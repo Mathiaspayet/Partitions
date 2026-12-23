@@ -88,7 +88,7 @@ def couper_pages_doubles(utilisateur, oeuvre, parties=None, confirmer=False):
             "parties": [_ligne(partie) for partie in prets],
             **({"refusees": refusees} if refusees else {}),
         }
-    tache = pages_doubles.demander(objet, prets, par=utilisateur, via=VIA)
+    tache = pages_doubles.demander(objet, prets, par=utilisateur, via=VIA, nommees=bool(parties))
     quoi = f"de « {prets[0].libelle_affiche} »" if len(prets) == 1 else f"de {len(prets)} parties"
     return {
         "fait": f"Découpe des pages doubles {quoi} (« {objet.titre} ») confiée au worker.",

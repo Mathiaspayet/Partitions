@@ -194,23 +194,24 @@ def en_cours(oeuvre):
     return taches_de(oeuvre).filter(etat__in=[Tache.Etat.ATTENTE, Tache.Etat.EN_COURS]).first()
 
 
-def demander(oeuvre, parties, *, par, via):
+def demander(oeuvre, parties, *, par, via, nommees=False):
     """
     Confie la découpe de ces parties au worker et renvoie la Tache. Un second clic ne crée pas une seconde
-    tâche ; des parties de plus (une autre partie de la même œuvre) font une tâche de plus.
+    tâche ; des parties de plus (une autre partie de la même œuvre) font une tâche de plus. « nommees » : la
+    personne a désigné ces parties une à une, elles se coupent même si l'analyse n'y a reconnu aucune page double.
     """
     uuids = [str(partie.uuid) for partie in parties]
     if not uuids:
         raise DecoupeImpossible("Aucune partie de cette œuvre n'a de page double à couper.")
     with transaction.atomic():
         for tache in taches_de(oeuvre).filter(etat__in=[Tache.Etat.ATTENTE, Tache.Etat.EN_COURS]):
-            if set(uuids) <= set((tache.parametres or {}).get("parties") or []):
+            deja = tache.parametres or {}
+            if set(uuids) <= set(deja.get("parties") or []) and (not nommees or deja.get("nommees")):
                 return tache
-        return planifier(
-            TYPE_TACHE,
-            {"oeuvre": str(oeuvre.uuid), "parties": uuids, "par": getattr(par, "pk", None), "via": via},
-            priorite=PRIORITE,
-        )
+        parametres = {"oeuvre": str(oeuvre.uuid), "parties": uuids, "par": getattr(par, "pk", None), "via": via}
+        if nommees:
+            parametres["nommees"] = True
+        return planifier(TYPE_TACHE, parametres, priorite=PRIORITE)
 
 
 # ---------------------------------------------------------------------------------------------
@@ -297,7 +298,7 @@ def couper_partie(partie, *, par, via, analyse=None, formats=(), toutes=False):
     except decoupe.FeuilleIllisible:
         raise DecoupeImpossible(f"le PDF de {nom} ne s'ouvre pas : remplacez-le par une meilleure copie.") from None
     if not feuilles:
-        return {"etat": "rien", "raison": "aucune feuille à couper (la musique traverse le milieu, ou la feuille est blanche)"}
+        return {"etat": "rien", "raison": _pourquoi_entiere(partie, doubles, formats, toutes)}
 
     contenu = services.extraire_pages(source, 0, nb_pages - 1, feuilles=feuilles)
     try:
@@ -333,6 +334,16 @@ def couper_partie(partie, *, par, via, analyse=None, formats=(), toutes=False):
     }
 
 
+def _pourquoi_entiere(partie, doubles, formats, toutes):
+    """Pourquoi aucune feuille de cette partie n'a été coupée, en quelques mots."""
+    largeurs = [taille for index, taille in enumerate(tailles(partie.fichier)) if _en_paysage(partie, index, taille)]
+    if not largeurs:
+        return "aucune de ses pages n'est en largeur"
+    if not toutes and not doubles and not any(transposition.meme_format(taille, f) for taille in largeurs for f in formats):
+        return "ses feuilles n'ont pas le format des pages doubles de ce morceau"
+    return "aucune bande blanche n'y sépare deux pages (la musique traverse le milieu, ou la feuille est blanche)"
+
+
 def executer(tache):
     """
     Corps de la tâche « couper_pages_doubles ». Une partie qui ne peut pas être coupée est notée et n'arrête
@@ -357,7 +368,10 @@ def executer(tache):
         tache.resultat = {"fait": rang, "total": len(demandees), **bilan}
         tache.save(update_fields=["resultat"])
         try:
-            fait = couper_partie(partie, par=par, via=via, analyse=analyses.get(partie.pk), formats=formats, toutes=not formats)
+            analyse = analyses.get(partie.pk)
+            # Rien de reconnu dans cette partie, mais quelqu'un l'a désignée : toutes ses pages en largeur.
+            toutes = not formats or (bool(parametres.get("nommees")) and not _doubles(analyse))
+            fait = couper_partie(partie, par=par, via=via, analyse=analyse, formats=formats, toutes=toutes)
         except DecoupeImpossible as erreur:
             echecs.append({"partie": str(partie.uuid), "libelle": partie.libelle_affiche, "message": str(erreur)})
             continue

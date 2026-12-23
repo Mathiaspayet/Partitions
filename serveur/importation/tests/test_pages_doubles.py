@@ -12,7 +12,7 @@ from bibliotheque.tests.outils import creer_compte, creer_fichier, creer_partie
 from exploitation import execution, rangement, verification
 from importation import pages_doubles, services
 
-from .outils_pages_doubles import numeros_montres, pdf_feuilles
+from .outils_pages_doubles import numeros_montres, pdf_feuilles, scanner
 from .test_services_outils import ImportsDEssai, analyse_ecrite, oeuvre_proposee, proposition, segment_propose
 
 PETIT = (595, 420)  # carnet de défilé : un A5 en paysage, une seule page
@@ -30,10 +30,12 @@ class PagesDoublesTests(ImportsDEssai, TestCase):
         self.cor = self.ranger("Cor", [7], doubles=[])  # A4 en portrait
         self.carnet = self.ranger("Trompette", ["traverse"], doubles=[], taille=PETIT)
 
-    def ranger(self, instrument, feuilles, *, doubles, oeuvre="Marche", rotations=None, taille=None):
+    def ranger(self, instrument, feuilles, *, doubles, oeuvre="Marche", rotations=None, taille=None, penchee=None):
         """Une partie rangée telle quelle, comme avant que l'appli sache couper."""
         options = {"taille": taille} if taille else {}
         contenu = pdf_feuilles(feuilles, **options)
+        if penchee:
+            contenu = scanner(contenu, penchee)
         analyse = analyse_ecrite(
             len(feuilles), {i: {"page_double": i in doubles, "rotation": (rotations or {}).get(i, 0)} for i in range(len(feuilles))}
         )
@@ -161,7 +163,34 @@ class PagesDoublesTests(ImportsDEssai, TestCase):
     def test_rien_a_couper(self):
         tache = self.couper([self.carnet])
         self.assertEqual(self.actuelle(self.carnet), self.carnet)
-        self.assertIn("Aucune partie coupée. Trompette : laissée entière", tache.message)
+        self.assertIn("Aucune partie coupée. Trompette : laissée entière, aucune bande blanche", tache.message)
+
+    def test_un_conducteur_a3_scanne_de_travers_reste_entier(self):
+        """Du même format que les feuilles doubles, donc étudié ; ses portées traversent : pas une note coupée."""
+        conducteur = self.ranger("Tuba", ["conducteur"], doubles=[], penchee=0.7)
+        proposees = pages_doubles.a_couper(self.oeuvre)
+        self.assertIn(conducteur, proposees)
+        tache = self.couper(proposees)
+        self.assertIn("3 parties coupées en deux : 5 feuilles, 9 pages", tache.message)
+        self.assertIn("Tuba : laissée entière, aucune bande blanche n'y sépare deux pages (la musique traverse", tache.message)
+        self.assertEqual(self.actuelle(conducteur), conducteur)
+
+    def test_une_partie_nommee_d_un_autre_format(self):
+        """Désignée avec une partie reconnue : chacune suit sa règle, et la raison donnée est la vraie."""
+        tuba = self.ranger("Tuba", [(5, 6)], doubles=[], taille=(842, 595))
+        demandees = [self.flute, tuba, self.cor, self.carnet]
+        simple = pages_doubles.demander(self.oeuvre, demandees, par=self.camille, via="web")
+        nommee = pages_doubles.demander(self.oeuvre, demandees, par=self.camille, via="claude", nommees=True)
+        self.assertNotEqual(simple, nommee)
+        self.assertEqual(pages_doubles.demander(self.oeuvre, demandees, par=self.camille, via="claude", nommees=True), nommee)
+        self.tourner(simple)
+        self.assertEqual(self.actuelle(tuba), tuba)
+        self.assertIn("Tuba : laissée entière, ses feuilles n'ont pas le format des pages doubles de ce morceau", simple.message)
+        self.assertIn("Cor : laissée entière, aucune de ses pages n'est en largeur", simple.message)
+        self.tourner(nommee)
+        self.assertEqual(self.montre(self.actuelle(tuba)), [[5], [6]])
+        self.assertIn("1 partie coupée en deux : 1 feuille, 2 pages", nommee.message)
+        self.assertIn("Trompette : laissée entière, aucune bande blanche", nommee.message)
 
     def test_relancee_rien_en_double(self):
         self.annoter(self.camille, self.flute, 0, 0.7)

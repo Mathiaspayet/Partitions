@@ -22,21 +22,21 @@ class CouperPagesDoublesTests(AppelOutils, ImportsDEssai, TestCase):
         self.flute = self.ranger("Flûte", [(1, 2), (3, 4)], [0, 1])
         self.oeuvre = self.flute.oeuvre
 
-    def importer(self, instrument, feuilles, doubles, *, couper=None):
+    def importer(self, instrument, feuilles, doubles, *, couper=None, **options):
         existante = getattr(self, "oeuvre", None)
         segment = segment_propose(0, len(feuilles) - 1, instrument=instrument, transposition="", cle="", pupitre="")
         if couper is not None:
             segment["couper"] = couper
         return self.import_a_verifier(
-            pdf_feuilles(feuilles), f"{instrument}.pdf",
+            pdf_feuilles(feuilles, **options), f"{instrument}.pdf",
             analyse=analyse_ecrite(len(feuilles), {i: {"page_double": True} for i in doubles}),
             proposition_=proposition(
                 oeuvres=[oeuvre_proposee(titre="Marche", existante=str(existante.uuid) if existante else None)], segments=[segment]
             ),
         )  # fmt: skip
 
-    def ranger(self, instrument, feuilles, doubles):
-        imp = self.importer(instrument, feuilles, doubles, couper=False)
+    def ranger(self, instrument, feuilles, doubles, **options):
+        imp = self.importer(instrument, feuilles, doubles, couper=False, **options)
         services.valider(imp, None, par=self.compte, via="web")
         imp.refresh_from_db()
         return Partie.objects.select_related("oeuvre").get(uuid=imp.parties[0])
@@ -75,6 +75,16 @@ class CouperPagesDoublesTests(AppelOutils, ImportsDEssai, TestCase):
         for page in range(4):
             lu = self.outil("lire_texte_page", uuid=str(self.flute.remplacee_par.uuid), page=page)
             self.assertEqual((lu["source_texte"], re.findall(r"Page \d", lu["texte"])), ("pdf", [f"Page {page + 1}"]))
+
+    def test_une_partie_nommee_que_l_analyse_n_a_pas_reconnue(self):
+        """Nommées ensemble, une partie reconnue et une autre d'un autre format : les deux sont coupées."""
+        tuba = self.ranger("Tuba", [(5, 6)], [], taille=(842, 595))
+        nommees = [str(self.flute.uuid), str(tuba.uuid)]
+        self.assertTrue(self.couper(parties=nommees)["a_confirmer"])
+        self.couper(parties=nommees, confirmer=True)
+        self.tourner()
+        message = self.outil("voir_oeuvre", uuid=str(self.oeuvre.uuid))["pages_doubles"]["decoupe"]["message"]
+        self.assertEqual(message, "2 parties coupées en deux : 3 feuilles, 6 pages.")
 
     def test_plusieurs_parties_demandent_l_accord(self):
         self.ranger("Hautbois", [(1, 2)], [])
