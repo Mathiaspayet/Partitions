@@ -554,9 +554,25 @@ bord) ; un texte ou un symbole suit son point d'ancrage ; un lien suit son milie
 montrée de la feuille visée. Une annotation posée sur une moitié non montrée reste sur l'ancienne version.
 Rien n'est effacé sur celle-ci. L'uuid d'une copie est calculé
 (`identifiants.uuid_annotation_coupee(partie, annotation)`) : la reprise se relance sans doublon, et une copie
-effacée exprès ne revient pas. Une annotation envoyée après coup par une tablette restée hors ligne arrive sur
-l'ancienne version : `echanges` planifie alors `couper_pages_doubles` pour la recopier. L'appli Android ne
-propose donc jamais la reprise quand la nouvelle version porte `decoupe`.
+effacée exprès ne revient pas. L'appli Android ne propose donc jamais la reprise quand la nouvelle version porte
+`decoupe`.
+
+Ce qu'une tablette restée hors ligne envoie après la découpe arrive sur l'ancienne version, puis
+`echanges._reporter_sur_les_pages_coupees` le reporte dans la même transaction :
+
+| Sur l'ancienne version | Copie sur la version coupée | Effet |
+|---|---|---|
+| annotation nouvelle ou corrigée | pas encore faite | tâche `couper_pages_doubles`, qui la recopie |
+| corrigée, déplacée, effacée ou rendue | jamais touchée par quelqu'un | la copie suit |
+| corrigée, déplacée ou effacée | corrigée ou effacée par quelqu'un | la copie reste ; « conflit » tracé (les deux états) |
+
+Une copie est « jamais touchée » quand son `dernier_changement` est un `id_changement` écrit par le NAS
+(`identifiants.changement_du_nas`, `copie_intacte`). Une correction faite sur le site, où l'on ouvre une ancienne
+version exprès, ne concerne qu'elle.
+
+**Une « nouvelle version de… » coupée à l'import** suit la même règle si ce sont les mêmes feuilles que l'ancienne
+partie (même nombre, mêmes formats : `parties.memes_feuilles`) : `valider` transpose l'ordre de lecture et les
+réglages, et planifie la tâche pour les annotations. D'autres feuilles : la reprise ordinaire est proposée.
 
 « Remplacer le PDF » passe par le chemin normal d'un import (le conteneur `app` ne peut pas écrire
 dans la bibliothèque) : `web/remplacements.py` reçoit le fichier par `importation.services.recevoir()`
@@ -787,7 +803,9 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   personne ou de Claude ; `null` ou absent (import analysé avant cette version, ancienne proposition) :
   automatique, oui si l'analyse a vu au moins une `page_double` dans le segment (`services.faut_couper`).
   `voir_import` donne la valeur effective ; la page de vérification a la case « Couper les pages doubles en
-  deux ». Séparer un segment recopie le choix ; en réunir deux garde « oui » si l'un des deux le disait.
+  deux » dès qu'une page du segment est en paysage dans son sens de lecture, décochée si l'analyse n'y a reconnu
+  aucune page double (`pages_doubles.pages_en_paysage`). Séparer un segment recopie le choix ; en réunir deux garde
+  « oui » si l'un des deux le disait.
 - `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
   partie de l'œuvre a les mêmes type, instrument, transposition et pupitre
   (`proposition.parties_pareilles`), et pas une autre clé : l'euphonium en clé de sol et celui en clé de fa sont
@@ -1277,17 +1295,24 @@ A3 où deux pages sont côte à côte devient deux pages A4 (fabrication du PDF 
 - *Où couper.* La feuille est rendue dans son sens de lecture (`/Rotate`, puis rotation d'affichage), sans son bruit
   (taches de 5 px au plus). L'abscisse est le centre de la bande blanche verticale la plus large entre 40 % et
   60 % de la largeur. Une bande qui atteint le bord de cette zone (une moitié blanche, une marge large) n'a pas de
-  vrai centre : le milieu de la feuille, à 1 % au moins de ce qui est imprimé. Aucune bande : celle que l'analyse
-  voit entre les portées, sinon 0,5. Des portées qui traversent le milieu : ce n'est pas une feuille double, elle
-  reste entière.
-- *Quelles pages.* La moitié gauche puis la droite, dans l'ordre de lecture. Une moitié blanche (traces jaunes,
-  liseré noir, texte minuscule en tête compris) n'est pas montrée, sauf si quelqu'un a écrit dessus. `rotation`,
+  vrai centre : le milieu de la feuille, à 1 % au moins de ce qui est imprimé. Aucune bande sur la feuille telle
+  quelle : elle est peut-être posée de travers ; la bande est cherchée sur l'image redressée (`analyse.inclinaison`),
+  puis la coupe se fait au plus blanc près de là, si elle passe sous 1 % d'encre au plus. Rien de tout cela, ou une
+  ligne qui passe d'un côté à l'autre de la coupe, même penchée : ce n'est pas une feuille double, elle reste entière.
+  Dans le doute, elle reste entière aussi.
+- *Quelles pages.* La moitié gauche puis la droite, dans l'ordre de lecture. Une moitié blanche n'est pas montrée,
+  sauf si quelqu'un a écrit dessus. Blanche : moins de 100 px d'encre à 150 ppp, sans compter les marges, où les
+  scans ont leurs traces jaunes, leur liseré noir et leur texte minuscule (2 % en tête, 3 % au pied et sur les
+  côtés). Un seul mot (« TACET », « Fine », « V.S. ») suffit donc à garder la page. Le nombre de moitiés non gardées
+  est dit : résultat de la tâche, message de l'import validé, historique. `rotation`,
   `rognage_auto` et `coupure_auto` sont recalculés pour chaque moitié. La boîte passe en CropBox par
   `bibliotheque/geometrie.py`.
 - *Quelles feuilles.* Seulement en paysage dans leur sens de lecture, et du même format (à 3 % près) qu'une feuille
   reconnue double : la première feuille, dont la moitié gauche est blanche, n'est pas reconnue mais suit les
   autres ; un petit format en paysage d'une seule page (carnet de défilé) n'est jamais coupé. Sans aucune feuille
   reconnue, il faut que quelqu'un le demande pour cette partie : toutes ses feuilles en paysage sont alors étudiées.
+  Le connecteur note les parties nommées une à une (`nommees` dans les paramètres de la tâche) : chacune suit cette
+  règle, même si une autre a une feuille reconnue. Une partie laissée entière l'est avec sa raison dans le résultat.
 - *Sens relu.* Une feuille que l'analyse avait tournée est relue avec l'analyse d'aujourd'hui avant d'être coupée
   (`services.sens_relu`) : à l'envers, la page 2 passerait devant la page 1. Une rotation choisie par quelqu'un
   est gardée.
@@ -2378,6 +2403,7 @@ remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   #
 # bibliotheque/parties.py
 remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None, coupee=False)
     # coupee : pages doubles coupées en deux, « pages » porte « decoupe » (§5.3) ; ordre et réglages transposés
+memes_feuilles(pages, chemin, ancienne) -> bool   # ces pages coupées montrent-elles les feuilles de l'ancienne ?
 version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
@@ -2385,7 +2411,8 @@ modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=No
 est_coupee(pages) ; transposer_ordre(ordre, pages) ; transposer_reglages(anciennes, pages)
 transposer_annotation(type, feuille, donnees, pages) -> (page, donnees) | None
 # importation/pages_doubles.py   (§5.6.8)
-a_couper(oeuvre, parties=None) -> [Partie] ; demander(oeuvre, parties, *, par, via) -> Tache ; en_cours(oeuvre)
+a_couper(oeuvre, parties=None) -> [Partie] ; demander(oeuvre, parties, *, par, via, nommees=False) -> Tache
+en_cours(oeuvre) ; pages_en_paysage(imp) -> [bool]
 revenir(partie, *, par, via) -> Partie   # lève DecoupeImpossible
 # importation/services.py
 recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None)
@@ -4104,7 +4131,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
-| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
+| `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande ; d'une page coupée en deux, seulement ce qu'elle montre (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `couper_pages_doubles(oeuvre, parties?, confirmer = false)` | Parties rangées dont chaque feuille montre deux pages (§5.6.8) : les coupe en deux. Sans `parties`, celles que `a_couper` propose (`voir_oeuvre` les annonce dans `pages_doubles`, avec l'état de la dernière découpe) ; `parties` : celles-là, même sans feuille reconnue. Au-delà d'une partie, répond d'abord ce qu'elle ferait. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |

@@ -18,6 +18,7 @@ bibliothèque tant que vous n'avez pas validé.
    les deux.
    Deux pages côte à côte sur chaque feuille (une partition au format A3) ? La case **Couper les pages doubles en
    deux** est déjà cochée : vous obtiendrez des pages A4, dans l'ordre. Décochez-la pour garder les feuilles entières.
+   Partitions ne les a pas reconnues ? La case est là, décochée, dès qu'une page est en largeur : cochez-la.
 5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
    Une page que Partitions n'a pas su lire vous est proposée quand même, à vérifier, plutôt que laissée de côté
    sans rien dire.
@@ -95,7 +96,9 @@ doubles en deux** le fait pour toutes ses parties d'un coup. Pour une seule part
 puis **Couper ses pages doubles en deux**.
 
 - Vos annotations, celles de l'autre compte et l'ordre de lecture passent sur les nouvelles pages.
-- Une moitié de feuille toute blanche n'est pas gardée.
+- Une moitié de feuille toute blanche n'est pas gardée, et le résultat vous dit combien il y en avait. Une page qui ne
+  porte qu'un mot (« TACET », « V.S. ») est gardée.
+- Une feuille dont la musique traverse le milieu reste entière.
 - Rien n'est perdu : la feuille entière reste dans **Versions précédentes**, avec le bouton **Revenir aux feuilles
   entières (avant la découpe)**. Ce que vous aurez écrit sur les pages coupées ira alors à la corbeille avec elles.
 - La tablette reçoit les pages coupées à la synchronisation suivante.
