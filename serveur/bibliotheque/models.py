@@ -668,6 +668,9 @@ class Reglage(models.Model):
     # Compteur des révisions de la sauvegarde restaurée en dernier (§6.5) : toute révision plus grande
     # donnée avant la restauration a été perdue par elle. 0 : jamais de restauration.
     REVISION_RESTAURATION = "revision_restauration"
+    # Jour (ISO) de la dernière restauration, tant qu'un administrateur n'a pas relu la page Comptes : la
+    # sauvegarde a pu rouvrir un groupe fermé depuis, ou réactiver un compte (§10.3).
+    COMPTES_A_VERIFIER = "comptes_a_verifier"
 
     # Valeur par défaut de chaque clé réservée (l'époque est tirée à l'installation).
     RESERVES = {
@@ -676,6 +679,7 @@ class Reglage(models.Model):
         SEUIL_VALIDATION_MASSE: 0.9,
         VERSION_APP_MINIMALE: 0,
         REVISION_RESTAURATION: 0,
+        COMPTES_A_VERIFIER: None,
     }
 
     cle = models.CharField(max_length=100, unique=True)

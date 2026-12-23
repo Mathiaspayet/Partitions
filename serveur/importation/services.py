@@ -1645,7 +1645,7 @@ def est_sur(imp, seuil=None, compte=None):
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
         return False
-    proposition = actualisation.actualiser(imp, proposition_pour(imp.proposition, compte))
+    proposition = proposition_pour(actualisation.actualiser(imp, imp.proposition), compte)
     gardes = [segment for segment in proposition["segments"] if not segment.get("ecarte")]
     if any(segment.get("remplace") for segment in gardes) or actualisation.instruments_inconnus(proposition):
         return False

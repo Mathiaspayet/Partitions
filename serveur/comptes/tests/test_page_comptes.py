@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bibliotheque import droits
-from bibliotheque.models import Historique, Setlist
+from bibliotheque.models import Historique, Reglage, Setlist
 from bibliotheque.tests.outils import MOT_DE_PASSE, creer_compte, creer_ensemble, creer_pupitre
 from comptes.models import EtatCompte
 
@@ -49,6 +49,26 @@ class Page(TestCase):
         setlist = Setlist(titre="Concert d'été", ensemble=self.harmonie, date=timezone.localdate() + datetime.timedelta(days=dans))
         setlist.save()
         return setlist
+
+
+class ApresUneRestaurationTests(Page):
+    """Une sauvegarde peut rouvrir un groupe fermé depuis (§10.3) : on le dit jusqu'à ce que ce soit vérifié."""
+
+    def test_bandeau_jusqu_a_la_confirmation(self):
+        self.assertNotContains(self.client.get(self.url), "sauvegarde a été restaurée")
+        Reglage.ecrire(Reglage.COMPTES_A_VERIFIER, "2026-12-21")
+        self.assertContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+        self.assertContains(self.client.get(self.url), "Une sauvegarde a été restaurée le 21 décembre 2026.")
+        self.client.post(self.url, {"action": "comptes_verifies"})
+        self.assertNotContains(self.client.get(self.url), "sauvegarde a été restaurée")
+        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+
+    def test_rien_pour_un_simple_utilisateur(self):
+        Reglage.ecrire(Reglage.COMPTES_A_VERIFIER, "2026-12-21")
+        self.client.force_login(self.sacha)
+        self.assertNotContains(self.client.get(reverse("web:accueil")), "Vérifiez la page Comptes.")
+        self.client.post(self.url, {"action": "comptes_verifies"})
+        self.assertEqual(Reglage.lire(Reglage.COMPTES_A_VERIFIER), "2026-12-21")
 
 
 class IdentifiantsTests(Page):

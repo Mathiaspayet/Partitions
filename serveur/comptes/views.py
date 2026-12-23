@@ -9,11 +9,12 @@ from django.db import transaction
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.dateparse import parse_date
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from bibliotheque import droits, historique
-from bibliotheque.models import Ensemble, Profil
+from bibliotheque.models import Ensemble, Profil, Reglage
 
 from . import creation_compte, reseau, verrouillage
 from .forms import (
@@ -154,6 +155,10 @@ def comptes(request):
     formulaire = FormulaireNouveauCompte()
     if request.method == "POST":
         action = request.POST.get("action", "ajouter")
+        if action == "comptes_verifies":
+            Reglage.ecrire(Reglage.COMPTES_A_VERIFIER, None)
+            messages.success(request, "C'est noté : les comptes sont vérifiés.")
+            return redirect("comptes:comptes")
         if action != "ajouter":
             return _changer(request, action)
         formulaire = FormulaireNouveauCompte(request.POST)
@@ -164,6 +169,7 @@ def comptes(request):
         "comptes/comptes.html",
         {
             "cartes": _cartes(request),
+            "restauree_le": parse_date(Reglage.lire(Reglage.COMPTES_A_VERIFIER) or ""),
             "formulaire": formulaire,
             "complet": comptes_actifs().count() >= NOMBRE_MAX_COMPTES,
             "trop_de_comptes": TROP_DE_COMPTES,

@@ -12,9 +12,15 @@
   </div>
 </div>
 
-{% if imports_a_verifier or alertes or taches_en_erreur or fichiers_manquants or fichiers_alteres or imports_en_erreur or alerte_disque %}
+{% if imports_a_verifier or alertes or taches_en_erreur or fichiers_manquants or fichiers_alteres or imports_en_erreur or alerte_disque or comptes_a_verifier %}
 <section class="section pile" aria-label="Alertes">
   {% include "exploitation/_alerte_disque.html" %}
+  {% if comptes_a_verifier %}
+  <div class="alerte attention">{% icone "attention" %}
+    <p class="sans-marge"><strong>Vérifiez la page Comptes.</strong> Une sauvegarde a été restaurée : les rôles et les groupes visibles de chacun
+      sont ceux du jour de cette sauvegarde. <a href="{% url 'comptes:comptes' %}">Ouvrir la page Comptes</a></p>
+  </div>
+  {% endif %}
   {% if imports_a_verifier %}
   <div class="alerte attention">{% icone "attention" %}
     <p class="sans-marge"><strong>{{ imports_a_verifier }} import{{ imports_a_verifier|pluralize }} attend{{ imports_a_verifier|pluralize:"ent" }} votre vérification.</strong>

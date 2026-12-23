@@ -748,6 +748,8 @@ n'en avez pas besoin.
 3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit contenir « RESTAURATION
    TERMINÉE » (suivi des lignes du redémarrage des conteneurs). La base d'avant a d'abord été
    sauvegardée : on peut revenir en arrière de la même façon.
+4. Ouvrez **Réglages**, **Comptes** : chacun a retrouvé le rôle et les groupes visibles qu'il avait le jour de
+   la sauvegarde. Corrigez au besoin, puis **Les comptes sont vérifiés**.
 
 **Si `restauration.log` dit que la base actuelle est abîmée** (« La base actuelle n'a pas pu être
 sauvegardée … Rien n'a été changé »), c'est souvent la raison même de la restauration. Le compte rendu

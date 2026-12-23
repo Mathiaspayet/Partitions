@@ -12,7 +12,7 @@ from django.utils import timezone
 from django.utils.formats import date_format
 
 from bibliotheque import droits
-from bibliotheque.models import Ensemble, Fichier, Oeuvre, Partie, Pupitre, Setlist, Tache
+from bibliotheque.models import Ensemble, Fichier, Oeuvre, Partie, Pupitre, Reglage, Setlist, Tache
 
 from .correspondances import Correspondances
 from .setlists_etat import comptes_concernes, etat_setlist, oeuvres_des_elements, setlists_a_venir
@@ -138,6 +138,7 @@ def donnees_accueil(utilisateur):
         "sauvegarde": derniere_sauvegarde(),
         "dernieres_oeuvres": list(Oeuvre.objets_actifs.order_by("-id")[:5]),
         "alerte_disque": _alerte_disque(),
+        "comptes_a_verifier": bool(Reglage.lire(Reglage.COMPTES_A_VERIFIER)),
     }
 
 

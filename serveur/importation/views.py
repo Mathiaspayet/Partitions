@@ -420,7 +420,7 @@ def _pages_pour_verification(imp):
 
 def _proposition_pour_verification(imp, compte):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
-        return actualisation.actualiser(imp, services.proposition_pour(imp.proposition, compte))
+        return services.proposition_pour(actualisation.actualiser(imp, imp.proposition), compte)
     # Analyse impossible : une proposition simple, à corriger à la main.
     return services.proposition_pour(services.proposition_de_secours(imp), compte)
 

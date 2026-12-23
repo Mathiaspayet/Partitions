@@ -17,6 +17,17 @@
   </div>
 </div>
 
+{% if restauree_le %}
+<div class="alerte attention">{% icone "attention" %}
+  <div><p class="sans-marge"><strong>Une sauvegarde a été restaurée le {{ restauree_le|date:"j F Y" }}.</strong> Un compte désactivé ou un groupe
+    retiré depuis cette sauvegarde est peut-être de nouveau ouvert : vérifiez chaque compte ci-dessous, puis confirmez.</p>
+    <form method="post" class="marge-haut-petite">{% csrf_token %}
+      <input type="hidden" name="action" value="comptes_verifies">
+      <button type="submit" class="bouton secondaire">Les comptes sont vérifiés</button>
+    </form></div>
+</div>
+{% endif %}
+
 <section class="section pile" aria-label="Comptes existants">
   {% for carte in cartes %}{% with compte=carte.compte nom=carte.compte.profil.nom_affiche admin=carte.etat.administrateur %}
   <article class="carte carte-compte{% if not compte.is_active %} desactive{% endif %}" id="compte-{{ compte.pk }}">

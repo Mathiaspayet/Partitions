@@ -2756,7 +2756,9 @@ accolades ; avec `--forcer`, la base illisible est d'abord copiée octet pour oc
 pas sauvegardée : la sortie le dit, « La base actuelle est vide »), puis **recopie la sauvegarde dans la base par
 l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
 son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
-l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde
+l'historique. Les rôles, groupes visibles et désactivations redeviennent ceux de la sauvegarde : la sortie le dit, et
+`Reglage("comptes_a_verifier")` affiche un bandeau à l'administrateur (accueil et page Comptes) jusqu'à « Les comptes
+sont vérifiés ». Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde
 du matin ne fait perdre aucune annotation présente sur une tablette (seule limite, sur une retouche faite
 sur le site : fin du §6.4.1).
 
