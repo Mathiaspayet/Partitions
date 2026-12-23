@@ -355,8 +355,51 @@
     if (cible.closest("dialog") || place.top < libre || place.bottom > window.innerHeight) cible.scrollIntoView({ block: "center" });
   }
 
+  /*
+   * Fenêtres : la barre de boutons reste collée en bas (partitions.css) ; un trait au-dessus dit qu'il reste quelque
+   * chose dessous. Mesuré quand la fenêtre s'ouvre, défile, ou que son contenu change de taille.
+   */
+  function majTrait(fenetre) {
+    fenetre.classList.toggle("reste-a-defiler", fenetre.scrollHeight - fenetre.clientHeight - fenetre.scrollTop > 1);
+  }
+
+  const mesures = "ResizeObserver" in window && new ResizeObserver(function (entrees) {
+    entrees.forEach(function (entree) { majTrait(entree.target.closest("dialog")); });
+  });
+
+  function preparerFenetre(fenetre) {
+    if (!mesures) return;
+    [fenetre].concat(Array.from(fenetre.children)).forEach(function (element) { mesures.observe(element); });
+    fenetre.addEventListener("scroll", function () { majTrait(fenetre); }, { passive: true });
+  }
+
+  /*
+   * Le clavier d'un téléphone couvre le bas de la page sans la raccourcir : la fenêtre se tient dans ce qui reste
+   * visible, et le champ où l'on écrit y revient. Page agrandie avec deux doigts : rien ne bouge.
+   */
+  function suivreLeClavier() {
+    const vue = window.visualViewport;
+    const page = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    const cache = vue.scale > 1.01 ? 0 : page - vue.height;
+    const couvert = cache > 1;
+    const poser = function (nom, valeur) {
+      if (couvert) document.documentElement.style.setProperty(nom, Math.round(valeur) + "px");
+      else document.documentElement.style.removeProperty(nom);
+    };
+    poser("--hauteur-visible", vue.height);
+    poser("--haut-cache", vue.offsetTop);
+    poser("--bas-cache", cache - vue.offsetTop);
+    const champ = document.activeElement;
+    if (couvert && champ && champ.closest("dialog.dialogue[open]")) champ.scrollIntoView({ block: "nearest" });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     preparer(document);
+    document.querySelectorAll("dialog.dialogue").forEach(preparerFenetre);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", suivreLeClavier);
+      window.visualViewport.addEventListener("scroll", suivreLeClavier);
+    }
     montrerMessages();
     // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
     document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {

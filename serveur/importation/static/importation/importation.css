@@ -883,11 +883,12 @@ input[aria-invalid="true"] {
 .page-agrandie img {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 16rem);
+  max-height: max(calc(100vh - 16rem), 20rem); /* écran très bas : la page défile, au lieu de devenir illisible */
   background: var(--page-pdf);
   box-shadow: var(--ombre-2);
 }
 .dialogue-page .dialogue-actions {
+  flex-wrap: nowrap; /* précédente à gauche, suivante à droite, sur une seule ligne même au téléphone */
   justify-content: space-between;
 }
 .raccourcis td:first-child {

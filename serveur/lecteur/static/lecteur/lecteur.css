@@ -954,9 +954,11 @@ body[data-theme="noir"] .chargement {
 .sommaire {
   width: min(36rem, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 24px);
   padding: 0;
   border: 0;
   border-radius: var(--rayon);
+  background: #ffffff;
   box-shadow: var(--ombre);
 }
 
@@ -964,7 +966,12 @@ body[data-theme="noir"] .chargement {
   background: rgba(29, 24, 16, 0.45);
 }
 
+/* « Fermer » en haut, boutons de réponse en bas : ils restent à l'écran, la liste défile entre les deux. */
 .sommaire-entete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1039,11 +1046,14 @@ body[data-theme="noir"] .chargement {
 }
 
 .confirmation-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 14px 14px;
+  background: #ffffff;
 }
 
 .sans-javascript {

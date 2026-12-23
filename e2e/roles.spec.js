@@ -62,6 +62,71 @@ async function seVoit(page, element, quoi) {
   expect(haut, `${quoi} : caché par le message`).toBeGreaterThanOrEqual(bas);
 }
 
+/** iPad couché avec la barre de Safari, téléphone, puis le même, clavier ouvert. */
+const ECRANS_BAS = { ipad: { width: 1080, height: 720 }, telephone: { width: 390, height: 664 }, clavier: { width: 390, height: 320 } };
+
+/**
+ * Chaque fenêtre de la page, ouverte l'une après l'autre : ses boutons sont à l'écran sans rien faire défiler, un trait dit
+ * qu'il reste quelque chose dessous, et le champ où l'on écrit n'est jamais caché derrière eux.
+ */
+async function fenetresTiennent(page, qui, adresse) {
+  await page.goto(adresse);
+  await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((fenetre) => fenetre.close()));
+  const fenetres = await page.$$eval("dialog.dialogue", (toutes) => toutes.filter((f) => f.querySelector(".dialogue-actions")).map((f) => f.id));
+  for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
+    await page.setViewportSize(taille);
+    for (const id of fenetres) {
+      const quoi = `${qui}, ${adresse}, #${id}, ${ecran}`;
+      await page.evaluate((i) => document.getElementById(i).showModal(), id);
+      const fenetre = page.locator(`[id="${id}"]`);
+      for (const bouton of await fenetre.locator(".dialogue-actions button:visible").all()) await expect(bouton, quoi).toBeInViewport({ ratio: 1 });
+      const mesurer = () =>
+        fenetre.evaluate((f) => ({
+          reste: f.scrollHeight - f.clientHeight - f.scrollTop > 1,
+          trait: f.classList.contains("reste-a-defiler"),
+          fond: getComputedStyle(f.querySelector(".dialogue-actions")).backgroundColor,
+          ecart: Math.abs(f.getBoundingClientRect().top - (innerHeight - f.getBoundingClientRect().bottom)),
+          boutons: f.querySelector(".dialogue-actions").offsetHeight,
+        }));
+      await expect.poll(async () => { const { reste, trait } = await mesurer(); return trait === reste; }, quoi).toBe(true);
+      const { fond, ecart, boutons } = await mesurer();
+      expect(fond, quoi).toMatch(/^rgb\(/); // opaque : ce qui défile dessous ne se devine pas
+      expect(ecart, `${quoi} : au milieu de l'écran`).toBeLessThan(3);
+      expect(boutons, `${quoi} : les boutons laissent la place au reste`).toBeLessThan(100);
+      const champs = fenetre.locator(".dialogue-corps").locator("input:visible, select:visible, textarea:visible");
+      if (await champs.count()) {
+        await champs.last().focus();
+        const [bas, barre] = await fenetre.evaluate((f) => [
+          document.activeElement.getBoundingClientRect().bottom, f.querySelector(".dialogue-actions").getBoundingClientRect().top,
+        ]);
+        expect(bas, `${quoi} : le dernier champ est sous les boutons`).toBeLessThanOrEqual(barre);
+      }
+      await fenetre.evaluate((f) => f.scrollTo(0, f.scrollHeight));
+      await expect.poll(async () => (await mesurer()).trait, quoi).toBe(false);
+      await fenetre.evaluate((f) => f.close());
+    }
+  }
+  return fenetres;
+}
+
+/** L'adresse de la première page de détail d'une liste (« /formations/ » → « /formations/<uuid>/ »). */
+async function premiere(page, liste, texte = "") {
+  await page.goto(liste);
+  return page.locator(`main a[href^="${liste === "/bibliotheque/" ? "/oeuvres/" : liste}"]`).filter({ hasText: texte }).first().getAttribute("href");
+}
+
+/** « Choisir mon instrument » : le premier geste demandé. Le bouton se voit, sur une fenêtre coupée en bas comme sur une grande. */
+async function ajouterSeVoit(page, qui, formation) {
+  for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
+    await page.setViewportSize(taille);
+    await page.goto(`${formation}?pupitre=1`);
+    const dialogue = page.locator("#dialogue-pupitre");
+    await expect(dialogue.getByRole("button", { name: "Ajouter" }), `${qui}, ${ecran}`).toBeInViewport({ ratio: 1 });
+    await expect(dialogue.getByRole("button", { name: "Annuler" }), `${qui}, ${ecran}`).toBeInViewport({ ratio: 1 });
+    await capture(page, `fenetre_pupitre_${qui}_${ecran}`, {});
+  }
+}
+
 test.describe.serial("administrateur et utilisateur", () => {
   test("un compte refusé : le message, le champ en rouge et sa raison sont à l'écran", async ({ page }) => {
     await connecter(page);
@@ -177,6 +242,78 @@ test.describe.serial("administrateur et utilisateur", () => {
     await capture(page, "refus_ipad");
     await contexte.close();
     expect(erreursJavascript).toEqual([]);
+  });
+
+  test("les boutons d'une fenêtre restent à l'écran, administrateur et utilisateur", async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    await connecter(page);
+    const [oeuvre, setlist] = [await premiere(page, "/bibliotheque/"), await premiere(page, "/setlists/", "Concert de printemps")];
+    const [formation, recue] = [await premiere(page, "/formations/", "Harmonie"), await premiere(page, "/import/", "Vérifier")];
+    await ajouterSeVoit(page, "administrateur", formation);
+    let vues = [];
+    for (const adresse of ["/bibliotheque/", oeuvre, "/setlists/", setlist, "/formations/", formation, "/comptes/", "/tablettes/", "/etat/sauvegardes/", recue, "/aide/styles/"]) {
+      vues = vues.concat(await fenetresTiennent(page, "administrateur", adresse));
+    }
+    for (const id of ["dialogue-oeuvre", "dialogue-fiche", "dialogue-setlist", "dialogue-dupliquer", "dialogue-formation", "dialogue-pupitre", "dialogue-page", "dialogue-confirmation"]) {
+      expect(vues).toContain(id);
+    }
+    for (const debut of ["dialogue-reinitialiser-", "restaurer-"]) expect(vues.some((id) => id.startsWith(debut)), debut).toBe(true);
+
+    const contexte = await browser.newContext({ hasTouch: true, colorScheme: "dark" });
+    const sienne = await contexte.newPage();
+    await connecterDominique(sienne);
+    await ajouterSeVoit(sienne, "utilisateur", formation);
+    for (const adresse of ["/bibliotheque/", oeuvre, "/setlists/", setlist, "/formations/", formation, "/tablettes/"]) {
+      await fenetresTiennent(sienne, "utilisateur", adresse);
+    }
+    await contexte.close();
+  });
+
+  test("clavier d'un téléphone : la fenêtre se tient au-dessus, le champ et les boutons à l'écran", async ({ page }) => {
+    await connecter(page);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto("/setlists/");
+    await page.locator("[data-ouvrir-dialogue=dialogue-setlist]").first().click();
+    const fenetre = page.locator("#dialogue-setlist");
+    const notes = fenetre.locator("textarea[name=notes]");
+    await notes.focus();
+    // Un clavier qui s'ouvre par-dessus la page (Safari, Chrome) : seule la partie visible change de taille.
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => 330 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    const bas = (element) => element.evaluate((e) => e.getBoundingClientRect().bottom);
+    await expect.poll(() => bas(fenetre)).toBeLessThanOrEqual(330);
+    expect(await bas(fenetre.locator(".dialogue-actions"))).toBeLessThanOrEqual(330);
+    await expect.poll(() => bas(notes)).toBeLessThanOrEqual(await fenetre.locator(".dialogue-actions").evaluate((e) => e.getBoundingClientRect().top));
+    expect(await notes.evaluate((e) => e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    // Clavier refermé : la fenêtre reprend sa place.
+    await page.evaluate(() => {
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(() => bas(fenetre)).toBeGreaterThan(400);
+  });
+
+  test("une fiche refusée se rouvre sur le champ en rouge, boutons à l'écran", async ({ page, erreursJavascript }) => {
+    await connecter(page);
+    await page.setViewportSize(ECRANS_BAS.telephone);
+    await page.goto(await premiere(page, "/bibliotheque/"));
+    await page.locator("[data-ouvrir-dialogue=dialogue-fiche]").first().click();
+    const fenetre = page.locator("#dialogue-fiche");
+    await fenetre.locator("form").evaluate((formulaire) => (formulaire.noValidate = true));
+    await fenetre.locator("input[name=annee]").fill("12");
+    await fenetre.locator("input[name=duree_secondes]").fill("-5");
+    await fenetre.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(page.locator("#dialogue-fiche[open]")).toBeVisible();
+    await expect(fenetre.locator(".erreurs-formulaire")).toContainText("Rien n'est enregistré");
+    const champ = fenetre.locator(".champ.en-erreur").first();
+    await expect(champ).toBeInViewport({ ratio: 1 });
+    await expect(champ.locator("input:visible")).toBeFocused();
+    await expect(fenetre.getByRole("button", { name: "Enregistrer" })).toBeInViewport({ ratio: 1 });
+    await capture(page, "fiche_refusee_telephone", {});
+    // Le formulaire refusé revient avec le statut 400 (voulu) : le navigateur le note dans la console.
+    expect(erreursJavascript.splice(0)).toEqual([expect.stringContaining("status of 400")]);
   });
 
   test("sans pupitre, la page demande l'instrument une seule fois, puis ouvre la bonne partie", async ({ browser }) => {

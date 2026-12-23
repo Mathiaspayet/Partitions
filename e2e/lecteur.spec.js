@@ -690,6 +690,24 @@ test.describe("setlist enchaînée", () => {
     expect((await etat(page)).element).toBe("e5");
   });
 
+  test("fenêtres du lecteur sur un téléphone couché : leurs boutons restent à l'écran", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 664, height: 260 });
+    await ouvrirSetlist(page, donnees.setlist_longue);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-sommaire");
+    const sommaire = page.locator("#sommaire");
+    await sommaire.locator("li").last().scrollIntoViewIfNeeded();
+    await expect(sommaire.locator("li").last()).toBeInViewport({ ratio: 1 });
+    await expect(sommaire.getByTitle("Fermer")).toBeInViewport({ ratio: 1 });
+    await capture(page, testInfo, "sommaire-bas");
+    await sommaire.getByTitle("Fermer").click();
+    await page.evaluate(() => {
+      document.querySelector("#confirmation-fermer-texte").textContent = "3 modifications sont encore sur cet appareil. ".repeat(12);
+      document.querySelector("#confirmation-fermer").showModal();
+    });
+    for (const nom of ["Rester ici", "Fermer quand même"]) await expect(page.getByRole("button", { name: nom })).toBeInViewport({ ratio: 1 });
+  });
+
   test("sommaire : aller directement à un morceau", async ({ page }, testInfo) => {
     await ouvrirSetlist(page);
     await page.click("#bouton-menu");

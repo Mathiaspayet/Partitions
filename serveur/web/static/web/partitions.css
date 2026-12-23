@@ -1559,15 +1559,26 @@ html:has(.messages.suivent) {
 
 /* 9. Dialogue ------------------------------------------------------------------------------- */
 
+/* La fenêtre tient dans la partie visible de l'écran : barre du navigateur (dvh) et clavier de téléphone
+   (--hauteur-visible, --haut-cache et --bas-cache, partitions.js) compris. */
 dialog.dialogue {
+  --marge-fenetre: 2rem;
+  inset-block: var(--haut-cache, 0px) var(--bas-cache, 0px);
   width: min(32rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100vh - var(--marge-fenetre));
+  max-height: calc(var(--hauteur-visible, 100dvh) - var(--marge-fenetre));
+  scroll-padding-block: 1rem 6rem; /* un champ atteint par Tab ne s'arrête pas sous les boutons */
   padding: 0;
   border: 1px solid var(--ligne);
   border-radius: calc(var(--rayon) + 2px);
   background: var(--surface);
   color: var(--encre);
   box-shadow: var(--ombre-2);
+}
+
+/* Écrite dans une carte, elle reste au milieu de l'écran (« .carte > :last-child » ôte la marge du bas). */
+.carte > dialog.dialogue {
+  margin: auto;
 }
 
 dialog.dialogue::backdrop {
@@ -1588,6 +1599,10 @@ dialog.dialogue::backdrop {
   font-size: 1.3rem;
 }
 
+.dialogue-entete .bouton-icone {
+  flex: none;
+}
+
 .dialogue-corps {
   padding: 0.5rem 1.5rem 1rem;
 }
@@ -1596,7 +1611,11 @@ dialog.dialogue::backdrop {
   margin-bottom: 0;
 }
 
+/* Collés en bas de la fenêtre : dans une fenêtre plus haute que l'écran, le reste défile dessous. */
 .dialogue-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap-reverse;
   justify-content: flex-end;
@@ -1604,7 +1623,24 @@ dialog.dialogue::backdrop {
   padding: 1rem 1.5rem 1.25rem;
   border-top: 1px solid var(--ligne);
   background: var(--papier);
-  border-radius: 0 0 calc(var(--rayon) + 2px) calc(var(--rayon) + 2px);
+}
+
+/* Il reste quelque chose à voir dessous (partitions.js). */
+.reste-a-defiler .dialogue-actions {
+  border-top-color: var(--ligne-forte);
+  box-shadow: 0 -8px 14px -8px var(--voile);
+}
+
+/* Fenêtre très basse (clavier ouvert, téléphone couché) : la place va aux champs. */
+@media (max-height: 30rem) {
+  dialog.dialogue {
+    --marge-fenetre: 0.75rem;
+    scroll-padding-block: 0.5rem 4.5rem;
+  }
+
+  .dialogue-actions {
+    padding-block: 0.5rem;
+  }
 }
 
 /* 10. Zone de dépôt de fichiers ------------------------------------------------------------- */

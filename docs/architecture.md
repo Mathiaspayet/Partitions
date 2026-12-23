@@ -2148,6 +2148,12 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   et montre l'erreur sans qu'on la cherche : `montrerErreur` (`partitions.js`) amène le premier champ en rouge à
   l'écran, sous le message, et y place le curseur, même au bas d'une longue page, sous un volet replié ou dans un
   dialogue rouvert (`data-ouvrir`). Un formulaire au bas d'une page a une ancre dans son `action`.
+- **Fenêtres** (`dialog.dialogue`) : `.dialogue-actions` reste collée en bas, opaque ; le contenu défile dessous, et une
+  ombre au-dessus d'elle (`reste-a-defiler`, posée par `partitions.js`) dit qu'il en reste. La fenêtre tient dans la partie
+  visible de l'écran, clavier d'un téléphone compris (`visualViewport` → `--hauteur-visible`, `--haut-cache`,
+  `--bas-cache`). Une nouvelle fenêtre n'a rien à faire de plus que mettre ses boutons dans `.dialogue-actions` ; `e2e/roles.spec.js`
+  ouvre toutes celles des pages en 1080x720, 390x664 et 390x320. Dans le lecteur, `.sommaire-entete` reste en haut et
+  `.confirmation-actions` en bas.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
