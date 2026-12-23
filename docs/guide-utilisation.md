@@ -815,8 +815,8 @@ marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précéde
 1. Touchez le haut de l'écran, puis **Annoter**.
 2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
    la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. La case **Annotations de l'autre compte** affiche celles de la personne qui partage avec vous, plus pâles ;
-   la gomme n'efface que les vôtres.
+3. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
+   que les vôtres.
 4. Touchez **Terminer**.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)

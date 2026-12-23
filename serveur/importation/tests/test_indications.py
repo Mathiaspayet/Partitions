@@ -959,6 +959,7 @@ class UnePartieTests(EnvoisDeClaude, TestCase):
         imp = self.recevoir_avec({"une_partie": True}, pages=2)
         self.analyser(imp, [oeuvre_proposee()], [segment_propose(0, 1)], {0: etiquette("Clarinette", 0.97)})
         self.assertEqual((imp.indications["ecarts"], imp.indications["completes"]), ([], []))
+        # « couper » vide : l'appli décide elle-même s'il y a des pages doubles à couper (§5.6.8).
         self.assertEqual(imp.proposition["segments"], [{**segment_propose(0, 1), "couper": None}])
         self.assertTrue(services.est_sur(imp))
 
