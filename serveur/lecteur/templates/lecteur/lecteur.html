@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  {# Pas de zoom par pincement : les gestes servent à tourner les pages et à annoter. #}
+  {# Le navigateur ne zoome jamais la page web : c'est le lecteur qui agrandit la partition (zoom.mjs). #}
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,6 +27,7 @@
 
   <main id="scene" class="scene" aria-label="Partition : toucher à droite pour la page suivante, à gauche pour la précédente, en haut pour le menu">
     <div id="pages" class="pages"></div>
+    <div id="nettete" class="pages nettete"></div>
     <canvas id="calque-annotations" class="calque" aria-hidden="true"></canvas>
     <canvas id="calque-encre" class="calque" aria-hidden="true"></canvas>
     <section id="special" class="special" hidden aria-live="polite">
@@ -48,6 +49,7 @@
   </div>
   <div id="attente" class="attente" hidden aria-hidden="true"><span></span></div>
 
+  <button id="pastille-zoom" class="pastille-zoom" type="button" title="Revenir à la page entière" hidden><span><span id="pastille-zoom-valeur"></span> · <strong>Page entière</strong></span></button>
   <button id="bouton-menu" class="bouton-menu" type="button" aria-controls="barre" aria-expanded="false" title="Menu">{% icone "menu" 22 titre="Menu" %}</button>
 
   <nav id="barre" class="barre" hidden aria-label="Menu du lecteur">
@@ -78,6 +80,11 @@
           <option value="contraste">Contraste élevé</option>
         </select>
       </label>
+      <span class="choix" role="group" aria-labelledby="titre-zoom"><span id="titre-zoom">Agrandissement</span>
+        <button id="bouton-reduire" class="bouton-barre icone-seule" type="button" title="Réduire la page" aria-label="Réduire la page" disabled>−</button>
+        <output id="valeur-zoom" class="valeur-zoom">100 %</output>
+        <button id="bouton-agrandir" class="bouton-barre icone-seule" type="button" title="Agrandir la page" aria-label="Agrandir la page" disabled>+</button>
+      </span>
       <button id="bouton-rotation" class="bouton-barre" type="button">{% icone "rafraichir" 20 %}Tourner la page</button>
       <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
       <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "setlists" 20 %}Sommaire</button>
