@@ -547,6 +547,11 @@ milieu de l'écran : la barre ne cache pas le haut de la page.
 Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
 page choisi ; votre choix revient quand vous redressez le téléphone.
 
+**Agrandir la page** : écartez deux doigts sur la page, jusqu'à quatre fois. Un doigt déplace alors la page
+agrandie ; touchez toujours les bords (ou la pédale) pour tourner : la page suivante arrive agrandie, par le
+haut. En bas, la pastille « 150 % · Page entière » remet la page entière. Sans pincer, ou sur une liseuse :
+**Page**, puis « + » et « − » à côté d'**Agrandir**. En mode scène, la page reste toujours entière.
+
 **Le menu Page** règle la page affichée, pour vous deux et sur tous vos appareils, sans jamais toucher
 au PDF :
 
@@ -590,6 +595,8 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
   **›**, près de **Terminer**. Pour finir, touchez **Terminer** ; le bouton « retour » du téléphone (barre à
   trois boutons) fait la même chose, sans fermer la partition. Avec la navigation par gestes, un glissé
   depuis le bord de la page est pris pour un trait : passez par **Terminer**.
+- **Agrandir pour écrire petit** : écartez deux doigts sur la page, les outils restent ouverts. Deux doigts
+  agrandissent et déplacent la page sans rien écrire ; un doigt (ou le stylet) écrit.
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.

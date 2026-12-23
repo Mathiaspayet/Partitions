@@ -16,6 +16,17 @@ règlent dans **Réglages**, puis **Tourne-page**, bloc **Zones tactiles**.
 Dans une setlist, la fin d'un morceau montre en bas le bandeau « Ensuite : … » avec le morceau
 suivant ; la page suivante l'ouvre.
 
+## Agrandir la page
+
+Écartez deux doigts sur la page : elle s'agrandit, jusqu'à quatre fois. Ensuite :
+
+- glissez un doigt pour vous déplacer dans la page ;
+- touchez les bords, ou la pédale, pour tourner : la page suivante arrive agrandie, par le haut ;
+- touchez « Page entière », en bas de l'écran, pour revenir à la page entière.
+
+Sans pincer : touchez le milieu de la page, puis **Page**, puis « + » ou « − » à côté
+d'**Agrandir**. En mode scène, la page reste entière : une main posée ne la fait pas bouger.
+
 ## La barre du lecteur
 
 Touchez le *milieu* de la page : la barre apparaît en haut. Elle se cache dès que vous tournez la

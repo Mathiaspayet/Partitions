@@ -24,6 +24,12 @@ Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écr
 les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit aussi : la main posée
 est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
 
+## Agrandir pour écrire plus petit
+
+Écartez deux doigts sur la page, sans fermer les outils. Deux doigts agrandissent et déplacent la
+page, sans rien écrire ; un doigt ou le stylet écrit, exactement dessous. Sur la page, le
+trait a la même épaisseur que les autres. Touchez « Page entière », en bas, pour la retrouver.
+
 ## Écrire au doigt, sur un téléphone
 
 Écrivez directement sur la page ; un trait fin montre où elle s'arrête. Tant que la barre d'outils est
