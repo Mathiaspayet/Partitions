@@ -96,12 +96,14 @@ LECTEUR = textwrap.dedent(
     import json, os, sys, time, django
     os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
     django.setup()
+    from django.contrib.auth import get_user_model
     from bibliotheque import echanges
     attendus = int(sys.argv[1])
+    camille = get_user_model().objects.get(username="camille")
     curseur, vues, tirages, recul = 0, set(), 0, 0
     fin = time.monotonic() + 240
     while len(vues) < attendus and time.monotonic() < fin:
-        page = echanges.tirer(curseur, 25)
+        page = echanges.tirer(curseur, 25, compte=camille)
         tirages += 1
         if page["revision"] < curseur:
             recul += 1

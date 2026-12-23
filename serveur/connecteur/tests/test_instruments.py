@@ -64,7 +64,7 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
     def test_un_instrument_cree_part_aux_tablettes(self):
         avant = revisions.valeur_actuelle()
         self.outil("enregistrer_instrument", nom="Flugabone", famille="cuivres", transposition="sib", cle="sol")
-        page = echanges.tirer(avant)
+        page = echanges.tirer(avant, compte=self.compte)
         self.assertEqual([(o["type"], o["donnees"]["nom"]) for o in page["objets"]], [("instrument", "Flugabone")])
         self.assertGreater(page["objets"][0]["revision"], avant)
         self.assertEqual(page["objets"][0]["donnees"]["transposition_defaut"], "sib")

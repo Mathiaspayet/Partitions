@@ -215,7 +215,7 @@ def _moi(appareil):
         "serveur": {
             "version": settings.BUILD_VERSION,
             "revision": revisions.valeur_actuelle(),
-            "seuil": int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0),
+            "seuil": echanges.seuil_de(appareil.utilisateur)[0],
             "epoque": _epoque(),
             "revision_restauration": _revision_restauration(),
             "version_app_minimale": services.version_minimale(),
@@ -268,8 +268,8 @@ def synchro(request):
     except ValueError:
         return reponse_sans_code("« depuis » et « limite » doivent être des nombres entiers positifs.", 400)
     complet = request.GET.get("complet", "").lower() in ("1", "true", "vrai", "oui")
-    reponse = echanges.tirer(depuis, limite, complet)
     appareil = request.appareil
+    reponse = echanges.tirer(depuis, limite, complet, compte=appareil.utilisateur, deja_vu=appareil.revision_vue)
     if reponse["revision"] != appareil.revision_vue and not reponse["reinitialiser"]:
         Appareil.objects.filter(pk=appareil.pk).update(revision_vue=reponse["revision"])
         appareil.revision_vue = reponse["revision"]

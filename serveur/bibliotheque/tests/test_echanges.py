@@ -184,7 +184,7 @@ class TirageTests(TestCase):
 
     def test_reponse_complete(self):
         Reglage.ecrire(Reglage.EPOQUE, "epoque-des-essais")
-        reponse = echanges.tirer(0)
+        reponse = echanges.tirer(0, compte=self.camille)
         self.assertEqual(
             set(reponse),
             {"revision", "revision_serveur", "seuil", "epoque", "revision_restauration", "encore", "reinitialiser", "objets"},
@@ -198,33 +198,33 @@ class TirageTests(TestCase):
         self.assertIn(str(self.camille.profil.uuid), uuids)
 
     def test_depuis_illisible_ou_negatif(self):
-        self.assertEqual(echanges.tirer("n'importe quoi")["objets"], echanges.tirer(0)["objets"])
-        self.assertEqual(echanges.tirer(-5)["objets"], echanges.tirer(0)["objets"])
+        self.assertEqual(echanges.tirer("n'importe quoi", compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
+        self.assertEqual(echanges.tirer(-5, compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
 
     def test_curseur_au_dela_du_compteur(self):
-        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1)
+        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1, compte=self.camille)
         self.assertTrue(reponse["reinitialiser"])
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         # En mode complet, jamais de réinitialisation.
-        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True)["reinitialiser"])
+        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True, compte=self.camille)["reinitialiser"])
 
     def test_page_exacte_sans_encore(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(3)
-        reponse = echanges.tirer(debut, 3)
+        reponse = echanges.tirer(debut, 3, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 3)
         self.assertFalse(reponse["encore"])
-        reponse = echanges.tirer(debut, 2)
+        reponse = echanges.tirer(debut, 2, compte=self.camille)
         self.assertTrue(reponse["encore"])
         self.assertEqual(reponse["revision"], reponse["objets"][-1]["revision"])
 
     def test_un_objet_plus_gros_que_la_limite_passe_seul(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(2, bourrage="x" * (echanges.TAILLE_MAX_TIRAGE + 10))
-        reponse = echanges.tirer(debut, 1000)
+        reponse = echanges.tirer(debut, 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertTrue(reponse["encore"])
-        reponse = echanges.tirer(reponse["revision"], 1000)
+        reponse = echanges.tirer(reponse["revision"], 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertFalse(reponse["encore"])
 
@@ -232,10 +232,10 @@ class TirageTests(TestCase):
         """Les relations sont chargées d'avance : pas une requête par objet."""
         self.annoter(3)
         with CaptureQueriesContext(connection) as peu:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.annoter(40)
         with CaptureQueriesContext(connection) as beaucoup:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.assertEqual(len(peu), len(beaucoup))
 
 
@@ -268,7 +268,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
             return valeur
 
         with mock.patch.object(Reglage, "lire", side_effect=lire_puis_vider):
-            reponse = echanges.tirer(depuis, **options)
+            reponse = echanges.tirer(depuis, **options, compte=self.camille)
         self.assertTrue(deja, "la corbeille a bien été vidée pendant le tirage")
         return reponse
 
@@ -282,7 +282,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         self.assertEqual(reponse["seuil"], self.seuil())
         # Sans course, le tirage suivant redemande aussi la réinitialisation.
-        self.assertTrue(echanges.tirer(self.curseur)["reinitialiser"])
+        self.assertTrue(echanges.tirer(self.curseur, compte=self.camille)["reinitialiser"])
 
     def test_mode_complet_renvoie_le_nouveau_seuil_avec_la_page(self):
         reponse = self.tirer_en_videant_la_corbeille(0, complet=True)
