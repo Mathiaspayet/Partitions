@@ -49,6 +49,7 @@ class MoteurSynchroTest {
         var revision = 0L
         var pannes = 0 // changements refusés en « erreur_serveur »
         var reinitialiser = false // un tirage normal répond « reinitialiser » (seuil au-dessus du curseur)
+        var motif: String? = null // pourquoi ; absent d'un NAS plus ancien
         var restauration: Long? = null // compteur de la sauvegarde restaurée (§6.5) ; null : pas publié
         var refus: String? = null // le prochain changement est refusé avec ce code
         val envois = mutableListOf<RequeteEnvoi>()
@@ -64,7 +65,7 @@ class MoteurSynchroTest {
         override fun tirer(depuis: Long, limite: Int, complet: Boolean): ReponseTirage {
             erreur?.let { throw it }
             tirages += depuis
-            if (reinitialiser && !complet) return ReponseTirage(revision = 0, revisionServeur = revision, epoque = serveur.epoque, reinitialiser = true)
+            if (reinitialiser && !complet) return ReponseTirage(revision = 0, revisionServeur = revision, epoque = serveur.epoque, reinitialiser = true, motif = motif)
             return ReponseTirage(revision = maxOf(depuis, revision), epoque = serveur.epoque, objets = objets.filter { it.revision > depuis }, revisionRestauration = restauration)
         }
 
@@ -328,6 +329,82 @@ class MoteurSynchroTest {
         m.synchroniser()
         assertFalse(depot.etat().gardeFou)
         assertEquals(3, depot.lignes().size)
+    }
+
+    @Test
+    fun `motif droits, un groupe ferme par l'administrateur part sans attendre la confirmation du garde-fou`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = (1..4).map { partie(it) }; revision = 20 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        // Trois parties sur quatre ne sont plus visibles : plus de la moitié, mais c'est voulu.
+        nas.objets = listOf(partie(1)); nas.revision = 40; nas.reinitialiser = true; nas.motif = "droits"
+        assertEquals(IssueSynchro.TERMINEE, m.synchroniser().issue)
+        assertFalse(depot.etat().gardeFou)
+        assertNull(depot.etat().modeComplet)
+        assertEquals(40L, depot.etat().curseur)
+        assertEquals(listOf("p1"), depot.lignes().map { it.uuid })
+        assertTrue(depot.journal.toString(), depot.journal.contains("info : ${MoteurSynchro.DROITS_CHANGES}"))
+        assertTrue("personne n'a rien confirmé", depot.journal.none { "confirmé par la personne" in it })
+    }
+
+    @Test
+    fun `motif inconnu ou absent, le garde-fou des 50 pour cent protege comme avant`() {
+        for (motif in listOf(null, "autre")) {
+            val depot = depot()
+            val nas = FauxNas().apply { objets = (1..4).map { partie(it) }; revision = 20 }
+            val m = moteur(depot, nas)
+            m.synchroniser()
+            nas.objets = listOf(partie(1)); nas.revision = 40; nas.reinitialiser = true; nas.motif = motif
+            m.synchroniser()
+            assertTrue("$motif", depot.etat().gardeFou)
+            assertEquals(4, depot.lignes().size)
+        }
+    }
+
+    @Test
+    fun `motif droits, une annotation en attente reste et part, meme si sa partie n'est plus visible`() {
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(partie(1), partie(2)); revision = 20 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.creer(TypesObjet.ANNOTATION, "a1", annotation(0))
+        nas.pannes = 1 // l'envoi échoue juste avant la réinitialisation
+        nas.objets = listOf(partie(2)); nas.revision = 40; nas.reinitialiser = true; nas.motif = "droits"
+        m.synchroniser()
+        assertNull(depot.ligne("p1"))
+        assertEquals(listOf("a1"), m.file().map { it.uuid })
+        nas.reinitialiser = false
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), m.synchroniser().statuts)
+        assertTrue(depot.rejets().isEmpty())
+    }
+
+    @Test
+    fun `reinitialisation, une rotation en attente ne repart pas comme la creation d'une partie`() {
+        // Avant : la partie absente du tirage complet repartait avec base_revision null, une création que le NAS
+        // refuse toujours (« objet_efface ») même quand il a encore la partie : la rotation était perdue.
+        val depot = depot()
+        val nas = FauxNas().apply { objets = listOf(partie(1), partie(2), partie(3)); revision = 20 }
+        val m = moteur(depot, nas)
+        m.synchroniser()
+        m.creer(TypesObjet.ANNOTATION, "a1", annotation(0))
+        m.synchroniser() // a1 acquittée
+        m.modifier("p1", JsonObject(mapOf("pages" to JsonObject(mapOf("0" to JsonObject(mapOf("rotation" to JsonPrimitive(90))))))))
+        m.modifier("a1", JsonObject(mapOf("page" to JsonPrimitive(1))))
+        nas.pannes = 2
+        nas.objets = listOf(partie(2), partie(3)); nas.reinitialiser = true
+        m.synchroniser()
+        val p1 = depot.ligne("p1")!!
+        assertTrue(p1.enAttente)
+        assertEquals("la partie garde sa base", 11L, p1.revisionBase)
+        assertNotNull(p1.donneesBase)
+        assertNull("une annotation effacée du NAS, elle, se recrée", depot.ligne("a1")!!.revisionBase)
+        nas.reinitialiser = false
+        nas.objets = listOf(partie(1), partie(2), partie(3)) // le NAS l'avait toujours, sans la montrer à ce compte
+        m.synchroniser()
+        val envoyes = nas.envois.last().changements.associateBy { it.uuid }
+        assertEquals(11L, envoyes.getValue("p1").baseRevision)
+        assertNull(envoyes.getValue("a1").baseRevision)
     }
 
     private fun setlist(titre: String, lieu: String) = JsonObject(mapOf("titre" to JsonPrimitive(titre), "lieu" to JsonPrimitive(lieu)))

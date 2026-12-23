@@ -101,9 +101,13 @@ object Perimetre {
             if (p != null && p != Correspondance.TACET) resultat += p
         }
 
-        // Toutes les parties des mêmes instruments que ses pupitres (tous pupitres, toutes transpositions).
-        val instruments = pupitres(d, utilisateur).mapNotNull { it.instrument }.toSet()
-        courantes.filter { it.instrument != null && it.instrument in instruments }.forEach { resultat += it.uuid }
+        // Toutes les parties des mêmes familles d'instruments que ses pupitres (« tous les saxophones », §7.4 ;
+        // tous pupitres, toutes transpositions) : ce que l'écran d'une formation montre s'ouvre hors ligne. Un
+        // instrument sans famille, ou que la tablette ne connaît pas, forme la sienne.
+        val instruments = c.instrumentsParUuid
+        fun famille(uuid: String) = instruments[uuid]?.let(Familles::groupeDe)?.ifEmpty { null } ?: uuid
+        val familles = pupitres(d, utilisateur).mapNotNull { it.instrument }.map(::famille).toSet()
+        courantes.filter { it.instrument != null && famille(it.instrument) in familles }.forEach { resultat += it.uuid }
         // Grilles, lead sheets et paroles.
         courantes.filter { it.type in Correspondance.TYPES_SANS_INSTRUMENT }.forEach { resultat += it.uuid }
         // Ses choix de partie (dernière version).
