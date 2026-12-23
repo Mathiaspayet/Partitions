@@ -152,7 +152,7 @@ def _cartes(request):
 @droits.administrateur_requis
 def comptes(request):
     """Page Comptes de l'administrateur : ajouter, rôle, groupes visibles, partage, désactiver, réactiver."""
-    formulaire = FormulaireNouveauCompte()
+    formulaire = FormulaireNouveauCompte(par=request.user)
     if request.method == "POST":
         action = request.POST.get("action", "ajouter")
         if action == "comptes_verifies":
@@ -161,7 +161,7 @@ def comptes(request):
             return redirect("comptes:comptes")
         if action != "ajouter":
             return _changer(request, action)
-        formulaire = FormulaireNouveauCompte(request.POST)
+        formulaire = FormulaireNouveauCompte(request.POST, par=request.user)
         if formulaire.is_valid():
             return _ajouter(request, formulaire.cleaned_data)
     return render(
@@ -181,19 +181,31 @@ def comptes(request):
 def _ajouter(request, donnees):
     with transaction.atomic():
         nouveau = get_user_model().objects.create_user(donnees["identifiant"], password=donnees["mot_de_passe"])
-        _modifier_profil(nouveau, nom_affiche=donnees.get("nom_affiche"), couleur=donnees["couleur"])
+        nouveau.profil = _modifier_profil(nouveau, nom_affiche=donnees.get("nom_affiche"), couleur=donnees["couleur"])
         etat = EtatCompte.de(nouveau)
         etat.mot_de_passe_a_changer = True
         etat.save()
         historique.tracer(
             "creer_compte", nouveau.profil, par=request.user, via="web", resume=f"Compte de {nom_compte(nouveau)} créé."
         )
-        changer_compte(nouveau, par=request.user, formations=donnees["formations"])
+        administrateur = donnees["role"] == "administrateur"
+        changer_compte(
+            nouveau, par=request.user, administrateur=administrateur,
+            formations=donnees["formations"], partage_avec=donnees["partage_avec"],
+        )  # fmt: skip
+    nom, partage = nom_compte(nouveau), ", ".join(nom_compte(autre) for autre in donnees["partage_avec"])
     messages.success(
         request,
-        f"Le compte « {nouveau.get_username()} » est créé. Donnez-lui son mot de passe provisoire : "
-        "il en choisira un autre à sa première connexion.",
+        f"Le compte « {nouveau.get_username()} » est créé. {f'{nom} est administrateur. ' if administrateur else ''}"
+        + (f"{nom} partage ses annotations avec {partage}. " if partage else f"{nom} ne partage ses annotations avec personne. ")
+        + "Donnez-lui son mot de passe provisoire : il en choisira un autre à sa première connexion.",
     )
+    if administrateur or donnees["formations"]:
+        messages.info(
+            request,
+            f"{nom} choisira son instrument en ouvrant le groupe. Vous pouvez aussi le faire : ouvrez la formation, puis "
+            "« Gérer la formation ».",
+        )
     return redirect("comptes:comptes")
 
 

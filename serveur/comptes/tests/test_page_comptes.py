@@ -6,13 +6,16 @@ la page envoie et ce qu'elle répond.
 import datetime
 import re
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from bibliotheque import droits
-from bibliotheque.models import Historique, Reglage, Setlist
-from bibliotheque.tests.outils import MOT_DE_PASSE, creer_compte, creer_ensemble, creer_pupitre
+from bibliotheque import droits, echanges
+from bibliotheque.models import Annotation, Historique, Reglage, Setlist
+from bibliotheque.tests.outils import (
+    MOT_DE_PASSE, creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, creer_pupitre,
+)
 from comptes.models import EtatCompte
 
 
@@ -78,6 +81,71 @@ class IdentifiantsTests(Page):
         self.assertEqual({i for i in ids if ids.count(i) > 1}, set())
 
 
+class AjouterTests(Page):
+    """Le rôle, les groupes et le partage se choisissent à la création : sinon, personne ne pense à y revenir."""
+
+    def ajouter(self, **champs):
+        donnees = {
+            "action": "ajouter", "identifiant": "dominique", "nom_affiche": "Dominique", "couleur": "#2E7D32",
+            "mot_de_passe": "provisoire-2026-ok", "role": "utilisateur", **champs,
+        }  # fmt: skip
+        page = self.client.post(self.url, donnees, follow=True)
+        return get_user_model().objects.get(username="dominique"), page
+
+    def tirees(self, compte):
+        """Les annotations qui partent sur les tablettes de ce compte."""
+        return {objet["uuid"] for objet in echanges.tirer(0, compte=compte)["objets"] if objet["type"] == "annotation"}
+
+    def annoter(self, compte):
+        partie = creer_partie(creer_oeuvre("Marche", cree_par=self.camille), "Trompette", fichier=creer_fichier())
+        self.client.post(reverse("web:ensemble", args=[self.harmonie.uuid]), {"action": "ajouter_oeuvre", "oeuvre": str(partie.oeuvre.uuid)})
+        annotation = Annotation(utilisateur=compte, partie=partie, page=0, type="texte", donnees={"x": 0.1, "y": 0.1, "texte": "piano"})
+        annotation.save()
+        return str(annotation.uuid)
+
+    def test_avec_partage(self):
+        page = self.client.get(self.url).content.decode()
+        ajout = page[page.index('id="ajouter"'):]
+        self.assertIn("Camille (vous)", ajout)
+        self.assertIn("Laissez vide pour un proche qui garde les siennes", ajout)
+        annotation = self.annoter(self.camille)
+        dominique, page = self.ajouter(formations=[self.harmonie.pk], partage_avec=[self.camille.pk])
+        self.assertContains(page, "Dominique partage ses annotations avec Camille.")
+        self.assertEqual({e.utilisateur for e in EtatCompte.de(dominique).partage_avec.all()}, {self.camille})
+        self.assertEqual({e.utilisateur for e in EtatCompte.de(self.camille).partage_avec.all()}, {dominique})
+        self.assertEqual(self.formations(dominique), {self.harmonie})
+        self.assertFalse(EtatCompte.de(dominique).administrateur)
+        # Dans les deux sens, jusque sur les tablettes.
+        self.assertIn(annotation, self.tirees(dominique))
+        self.assertIn(self.annoter(dominique), self.tirees(self.camille))
+
+    def test_sans_partage(self):
+        annotation = self.annoter(self.camille)
+        dominique, page = self.ajouter(formations=[self.harmonie.pk])
+        self.assertContains(page, "Dominique ne partage ses annotations avec personne.")
+        self.assertFalse(EtatCompte.de(dominique).partage_avec.exists())
+        self.assertFalse(EtatCompte.de(self.camille).partage_avec.exists())
+        self.assertNotIn(annotation, self.tirees(dominique))
+        self.assertNotIn(self.annoter(dominique), self.tirees(self.camille))
+        # Son instrument lui sera demandé dans le groupe ; l'administrateur peut le faire pour lui.
+        self.assertContains(page, "Gérer la formation")
+
+    def test_un_administrateur(self):
+        dominique, page = self.ajouter(role="administrateur")
+        self.assertTrue(EtatCompte.de(dominique).administrateur)
+        self.assertContains(page, "Dominique est administrateur")
+
+    def test_un_formulaire_refuse_garde_les_choix(self):
+        page = self.client.post(self.url, {
+            "action": "ajouter", "identifiant": "dominique", "couleur": "#2E7D32", "mot_de_passe": "court",
+            "role": "administrateur", "partage_avec": [self.camille.pk],
+        }).content.decode()  # fmt: skip
+        ajout = page[page.index('id="ajouter"'):]
+        self.assertRegex(ajout, r'value="administrateur"[^>]*checked')
+        self.assertRegex(ajout, rf'name="partage_avec"[^>]*value="{self.camille.pk}"[^>]*checked')
+        self.assertFalse(get_user_model().objects.filter(username="dominique").exists())
+
+
 class DroitsTests(Page):
     def test_ouvrir_et_fermer_un_groupe(self):
         champs = self.formulaire(self.sacha)
@@ -118,6 +186,17 @@ class DroitsTests(Page):
         self.assertFalse(Historique.objects.filter(action="changer_compte").exists())
         self.client.post(self.url, champs | {"confirme": "1"})
         self.assertEqual(self.formations(self.sacha), set())
+
+    def test_pas_de_question_pour_la_setlist_personnelle_d_un_autre(self):
+        """Un administrateur la voit sur le site, jamais sur ses tablettes : il ne perd rien en changeant de rôle."""
+        droits.ouvrir_formation(self.camille, self.harmonie)
+        for compte in (self.camille, self.sacha):
+            EtatCompte.objects.filter(utilisateur=compte).update(administrateur=True)
+        dominique = creer_compte("dominique", administrateur=False)
+        Setlist(titre="Bœuf de Dominique", proprietaire=dominique, date=timezone.localdate()).save()
+        champs = self.formulaire(self.sacha) | {"role": ["utilisateur"]}
+        self.assertRedirects(self.client.post(self.url, champs), f"{self.url}#compte-{self.sacha.pk}", fetch_redirect_response=False)
+        self.assertFalse(EtatCompte.de(self.sacha).administrateur)
 
     def test_pas_de_question_pour_un_concert_passe(self):
         self.concert(dans=-1)

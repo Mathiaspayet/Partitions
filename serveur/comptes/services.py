@@ -128,7 +128,8 @@ def changer_avec_confirmation(demandes, *, par, confirme):
 
 
 def _setlists_a_venir(compte):
-    visibles = droits.visibles(compte, Setlist).filter(supprime=False, date__gte=timezone.localdate())
+    """Celles de ses tablettes : un administrateur ne perd rien quand il ne voit plus la setlist personnelle d'un autre."""
+    visibles = droits.visibles(compte, Setlist, tablette=True).filter(supprime=False, date__gte=timezone.localdate())
     return list(visibles.select_related("ensemble").order_by("date", "heure", "titre"))
 
 
