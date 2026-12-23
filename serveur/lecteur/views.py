@@ -505,7 +505,7 @@ def setlist(request, uuid):
                 "titre": ligne.titre,
                 "date": ligne.date.isoformat() if ligne.date else None,
                 "lieu": ligne.lieu,
-                "elements": ligne.elements if isinstance(ligne.elements, list) else [],
+                "elements": setlists_etat.elements_lisibles(ligne.elements, droits.Regard(request.user)),
             },
             "preparation": preparation_setlist(request.user, ligne),
             "retour": reverse("web:setlist", args=[ligne.uuid]),

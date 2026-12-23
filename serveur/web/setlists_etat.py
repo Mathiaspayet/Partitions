@@ -10,9 +10,9 @@ Les comptes « concernés » par une setlist : les membres de sa formation (un p
 formation, son propriétaire ; sans propriétaire, tous les comptes. Quelqu'un qui ne joue pas dans cette
 formation n'est jamais compté comme « sans partie ».
 
-Une setlist à moi peut citer un morceau d'une formation refermée depuis (§4.7) : il y garde sa place et sa
-note, sous le titre « Pas dans vos groupes ». Rien d'autre n'en est montré, nulle part (page, lecteur,
-livret, feuille).
+Une setlist que je vois peut citer un morceau, ou une partition reçue, que je ne vois pas (§4.7) : il y garde
+sa place et sa note, sous le titre « Pas dans vos groupes ». Rien d'autre n'en est montré, nulle part (page,
+lecteur, livret, feuille).
 """
 import datetime
 
@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from bibliotheque import droits, navigation
 from bibliotheque.models import Fichier, Oeuvre, Pupitre, Setlist
+from importation.models import Import
 
 from .correspondances import TACET, Correspondances
 
@@ -72,6 +73,20 @@ def trier(oeuvres, regard):
 
 def est_cachee(oeuvre):
     return oeuvre is not None and oeuvre.pk is None
+
+
+def elements_lisibles(elements, regard=None):
+    """
+    Les éléments d'une setlist, une partition reçue que « regard » ne voit pas y perdant son titre. Celle que le NAS
+    n'a pas encore reçue garde le sien : seule la tablette qui l'a la connaît.
+    """
+    elements = list(elements or [])
+    recues = {e["import"] for e in elements if e.get("type") == "fichier" and e.get("import")}
+    if regard is None or regard.administrateur or not recues:
+        return elements
+    connues = {str(uuid) for uuid in Import.objects.filter(uuid__in=recues).values_list("uuid", flat=True)}
+    cachees = connues - {str(uuid) for uuid in regard.visibles(Import).filter(uuid__in=recues).values_list("uuid", flat=True)}
+    return [{**e, "titre": TITRE_CACHEE} if e.get("type") == "fichier" and e.get("import") in cachees else e for e in elements]
 
 
 def oeuvres_des_elements(elements, regard=None):
@@ -154,7 +169,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     - duree_totale, nb_sans_duree, tablettes.
     """
     regard = None if pour is None else droits.regard_de(pour)
-    elements = list(setlist.elements or [])
+    elements = elements_lisibles(setlist.elements, regard)
     oeuvres = oeuvres_des_elements(elements, regard)
     if correspondances is None:
         correspondances = Correspondances([oeuvre for oeuvre in oeuvres.values() if not est_cachee(oeuvre)])
