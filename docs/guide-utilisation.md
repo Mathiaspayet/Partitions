@@ -152,7 +152,7 @@ elle sort des listes, sans rien effacer.
 Le **pupitre**, c'est ce que vous jouez dans une formation : « Trompette en Si♭, 2 ». C'est grâce à
 lui que Partitions ouvre directement **votre** partie, sur la tablette comme sur le site.
 
-1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
+1. Ouvrez la formation, cliquez sur **Gérer la formation**, puis sur **Ajouter un pupitre**.
 2. Choisissez **Qui** (un utilisateur n'ajoute que lui-même), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
    Ut…), éventuellement la **Clé**, et le **Pupitre** (« 2 » pour la deuxième trompette, « solo »…).
 3. Vous jouez de plusieurs instruments dans cette formation (flûte et piccolo) ? Ajoutez un pupitre
@@ -169,12 +169,18 @@ Le répertoire d'une formation, ce sont les morceaux qu'elle joue. Il sert à de
 copie les morceaux du répertoire, et la page **Il me manque** vous dit pour lesquels vous n'avez pas
 encore de partie.
 
-- Depuis la formation : dans **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
+- Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
   choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
+
+**Jouer depuis la formation.** Sa page montre d'abord les morceaux en cours : un bouton par partie, la vôtre
+en premier, puis celles des instruments de la même famille (tous les saxophones). **Parties affichées**
+permet d'en voir d'autres, et ce choix est retenu pour chaque formation, sur chaque appareil. Un morceau que
+vous ne jouez plus : **Archiver** (ici ou sur sa fiche) le range sous les autres, pour vous seulement ;
+**Annuler** ou **Remettre en cours** le ramène.
 
 ### 2.5 « Ma partie »
 

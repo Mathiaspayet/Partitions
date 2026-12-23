@@ -47,6 +47,7 @@ from bibliotheque.models import Annotation, Fichier, Lecture, Oeuvre, Partie, Pr
 from importation.models import Import
 from synchro import erreurs as erreurs_api
 from synchro import fichiers as service_fichiers
+from web import repertoire
 
 journal = logging.getLogger("partitions.lecteur")
 
@@ -397,6 +398,10 @@ def partie(request, uuid):
             "retour": reverse("web:oeuvre", args=[ligne.oeuvre.uuid]),
         }
     )
+    origine = repertoire.formation_d_origine(request)
+    if origine is not None:  # « Fermer » ramène à la page de la formation, et « Autres parties » garde ce retour
+        config["retour"] = repertoire.adresse_du_morceau(origine, ligne.oeuvre)
+        config["adresses"]["partie"] += repertoire.suite_d_origine(origine)
     titre = f"{ligne.oeuvre.titre} – {ligne.libelle_affiche}"
     return render(request, "lecteur/lecteur.html", {"config": config, "titre": titre})
 

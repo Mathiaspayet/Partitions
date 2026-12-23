@@ -1,9 +1,12 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}{{ oeuvre.titre }}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
-  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
+  {% if origine %}<li><a href="{% url 'web:ensembles' %}">Formations</a></li>
+  <li><a href="{{ adresse_origine }}">{{ origine.nom }}</a></li>
+  {% else %}<li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
+  {% endif %}  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
 </ol></nav>
 
 <div class="entete-page">
@@ -12,7 +15,7 @@
     <p class="sous-titre">{% if oeuvre.sous_titre %}{{ oeuvre.sous_titre }} · {% endif %}{{ oeuvre.compositeur|default:"Compositeur inconnu" }}{% if oeuvre.arrangeur %} · arr. {{ oeuvre.arrangeur }}{% endif %}{% if oeuvre.genre %} · {{ oeuvre.genre }}{% endif %}{% if oeuvre.tonalite %} · {{ oeuvre.tonalite }}{% endif %}{% if oeuvre.duree_secondes %} · {{ oeuvre.duree_secondes|duree }}{% endif %}</p>
   </div>
   <div class="actions">
-    {% if ma_partie %}<a class="bouton" href="{% url 'lecteur:partie' ma_partie.uuid %}">{% icone "lire" %}Lire ma partie</a>{% endif %}
+    {% if ma_partie %}<a class="bouton" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}">{% icone "lire" %}Lire ma partie</a>{% endif %}
     {% if ma_partie and profil_uuid %}<a class="bouton secondaire" href="{% url 'web:livret_oeuvre' oeuvre.uuid profil_uuid %}">{% icone "telecharger" %}Livret PDF</a>{% endif %}
     <form method="post" class="en-ligne">{% csrf_token %}
       <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
@@ -47,6 +50,8 @@
   </div>
 </div>
 {% endif %}
+
+{% include "web/bibliotheque/_jouer.html" %}
 
 <section class="section" aria-labelledby="titre-parties">
   <div class="carte-entete"><h2 id="titre-parties">Parties ({{ parties|length }})</h2>
@@ -172,16 +177,16 @@
         <span class="pastille-couleur" style="--couleur: {{ f.ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
         <div class="principal"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
           <span class="meta">{% if f.ligne %}{{ f.ligne.get_statut_display }}{% else %}Pas au répertoire{% endif %}</span></div>
-        <form method="post" class="en-ligne">{% csrf_token %}
+        {% if f.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
           <input type="hidden" name="action" value="repertoire"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}">
           <label class="visuellement-cache" for="statut-{{ f.ensemble.pk }}">Statut dans {{ f.ensemble.nom }}</label>
           <select id="statut-{{ f.ensemble.pk }}" name="statut" onchange="this.form.requestSubmit()">
             {% if not f.ligne %}<option value="" selected>—</option>{% endif %}
             {% for valeur, libelle in statuts %}<option value="{{ valeur }}"{% if f.ligne.statut == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}
-            {% if f.ligne.peut_retirer %}<option value="retirer">Retirer du répertoire</option>{% endif %}
+            {% if f.ligne %}<option value="retirer">Retirer du répertoire</option>{% endif %}
           </select>
           <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-        </form>
+        </form>{% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -222,3 +227,4 @@
   </form>
 </dialog>
 {% endblock %}
+{% block scripts %}<script src="{% static 'web/morceaux.js' %}" defer></script>{% endblock %}

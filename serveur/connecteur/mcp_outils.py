@@ -41,6 +41,7 @@ from bibliotheque.models import (
     Ensemble,
     Fichier,
     Historique,
+    MorceauArchive,
     Oeuvre,
     Partie,
     Pupitre,
@@ -512,8 +513,12 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
         .values_list("oeuvre_id", "n")
     )
     formations = {}
+    archives = set(
+        MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, oeuvre_id__in=ids).values_list("ensemble_id", "oeuvre_id")
+    )
     for ligne in Repertoire.objets_actifs.filter(oeuvre_id__in=ids, ensemble__supprime=False).select_related("ensemble"):
-        formations.setdefault(ligne.oeuvre_id, []).append({"nom": ligne.ensemble.nom, "statut": ligne.statut})
+        archive = {"archive_pour_moi": True} if (ligne.ensemble_id, ligne.oeuvre_id) in archives else {}
+        formations.setdefault(ligne.oeuvre_id, []).append({"nom": ligne.ensemble.nom, "statut": ligne.statut, **archive})
     resultat = {
         "criteres": criteres,
         "total": total,
@@ -571,7 +576,8 @@ def _remarque_sans_partie(oeuvre, courantes, a_la_corbeille):
     "voir_oeuvre",
     "Voir une œuvre",
     "Fiche complète d'une œuvre : champs, parties (uuid, libellé, instrument, transposition, clé, pupitre, "
-    "pages, ordre de lecture), anciennes versions, formations et statut au répertoire, setlists où elle figure, "
+    "pages, ordre de lecture), anciennes versions, formations et statut au répertoire (« archive_pour_moi » : "
+    "archivée par la personne connectée, pour elle seule), setlists où elle figure, "
     "« pages_doubles » (parties dont chaque feuille montre deux pages, à couper avec couper_pages_doubles), "
     "et « ma partie » de chaque compte (sans contexte et dans chaque formation où il a un pupitre).",
     {"uuid": UUID},
@@ -592,7 +598,7 @@ def voir_oeuvre(utilisateur, uuid):
     fiche = {
         **lectures.fiche_oeuvre(oeuvre),
         "parties": [lectures.resume_partie(p) for p in courantes],
-        "formations": lectures.formations_de(oeuvre),
+        "formations": lectures.formations_de(oeuvre, utilisateur),
         "setlists": setlists_,
         "ma_partie": lectures.ma_partie_par_compte(oeuvre) if not oeuvre.supprime else [],
     }
@@ -849,7 +855,8 @@ def _fiche_ensemble(ensemble):
     "lister_ensembles",
     "Lister les formations",
     "Les formations (harmonie, big band, groupe...) : uuid, nom, type, archivée ou non, membres avec leurs "
-    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler).",
+    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler) ; « archives_pour_moi » : celles "
+    "que la personne connectée a archivées pour elle.",
     lecture_seule=True,
 )
 def lister_ensembles(utilisateur):
@@ -869,6 +876,7 @@ def lister_ensembles(utilisateur):
                 "archivee": ensemble.archive,
                 "membres": _membres(ensemble),
                 "repertoire": {statut: statuts.get(statut, 0) for statut in STATUTS_REPERTOIRE},
+                "archives_pour_moi": len(lectures.archives_de(utilisateur, ensemble)),
             }
         )
     if not resultat:
@@ -884,8 +892,8 @@ def lister_ensembles(utilisateur):
     "voir_ensemble",
     "Voir une formation",
     "Une formation : membres et pupitres (avec l'uuid de chaque pupitre, à redonner à enregistrer_pupitre pour le "
-    "modifier), répertoire (œuvres avec leur statut et, pour chaque membre, si une partie lui correspond) et "
-    "setlists à venir.",
+    "modifier), répertoire (œuvres avec leur statut, « archive_pour_moi » si la personne connectée l'a archivée, et, "
+    "pour chaque membre, si une partie lui correspond) et setlists à venir.",
     {"uuid": {**TEXTE, "description": "uuid de la formation (ou son nom exact)."}},
     requis=["uuid"],
     lecture_seule=True,
@@ -896,13 +904,15 @@ def voir_ensemble(utilisateur, uuid):
         {p.utilisateur for p in ensemble.pupitres.filter(supprime=False).select_related("utilisateur__profil")},
         key=lambda compte: compte.pk,
     )
-    repertoire = []
+    repertoire, archives = [], lectures.archives_de(utilisateur, ensemble)
     for ligne in (
         Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre__supprime=False)
         .select_related("oeuvre")
         .order_by("statut", "oeuvre__titre_tri")
     ):
         entree = {**lectures.resume_oeuvre(ligne.oeuvre), "statut": ligne.statut}
+        if ligne.oeuvre_id in archives:
+            entree["archive_pour_moi"] = True
         sans_partie = [
             lectures.nom_compte(compte)
             for compte in membres
@@ -1234,15 +1244,48 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
     "Ajoute une œuvre au répertoire d'une formation ou change son statut : actuel (joué en ce moment), "
     "a_travailler ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
     "l'y remettre, l'ajouter de nouveau avec un statut). Le répertoire décide des partitions copiées sur "
-    "les tablettes.",
+    "les tablettes. « archive_pour_moi » range le morceau dans les « Archivés » de la personne connectée, sous les "
+    "morceaux en cours de cette formation, ou l'en ressort : rien ne change pour les autres musiciens, et rien n'est "
+    "retiré des tablettes. Donner statut, archive_pour_moi, ou les deux.",
     {
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
         "oeuvre": UUID,
-        "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE + ["retirer"]},
+        "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE + ["retirer"], "description": "Pour toute la formation."},
+        "archive_pour_moi": {
+            **BOOLEEN,
+            "description": "true : archiver ce morceau pour la personne connectée seulement ; false : le remettre en cours.",
+        },
     },
-    requis=["ensemble", "oeuvre", "statut"],
+    requis=["ensemble", "oeuvre"],
 )
-def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
+def modifier_repertoire(utilisateur, ensemble, oeuvre, statut=None, archive_pour_moi=None):
+    if statut is None and archive_pour_moi is None:
+        raise ErreurOutil("Donner « statut », « archive_pour_moi », ou les deux.")
+    if archive_pour_moi is None:
+        return _changer_repertoire(utilisateur, ensemble, oeuvre, statut)
+    if statut == "retirer":
+        raise ErreurOutil("Rien n'a été modifié : un morceau retiré du répertoire ne peut pas y être archivé. Choisir l'un ou l'autre.")
+    with transaction.atomic():
+        fait = _changer_repertoire(utilisateur, ensemble, oeuvre, statut)["fait"] if statut else ""
+        return {"fait": " ".join([fait, _archiver_pour_moi(utilisateur, _ensemble(ensemble), _oeuvre(oeuvre), archive_pour_moi)]).strip()}
+
+
+def _archiver_pour_moi(utilisateur, formation, oeuvre, archive):
+    from web import ecritures
+
+    if not Repertoire.objets_actifs.filter(ensemble=formation, oeuvre=oeuvre).exists():
+        raise ErreurOutil(
+            f"« {oeuvre.titre} » n'est pas au répertoire de « {formation.nom} » : l'y ajouter d'abord, avec un statut."
+        )
+    nom = lectures.nom_compte(utilisateur)
+    etat = f"archivée pour {nom}" if archive else f"en cours pour {nom}"
+    if (oeuvre.pk in lectures.archives_de(utilisateur, formation)) == archive:
+        return f"Rien n'a changé : « {oeuvre.titre} » est déjà {etat} dans « {formation.nom} »."
+    ecritures.archiver_morceau(utilisateur, formation, oeuvre, archive, par=utilisateur, via=VIA)
+    return f"« {oeuvre.titre} » est maintenant {etat} dans « {formation.nom} » (rien ne change pour les autres)."
+
+
+def _changer_repertoire(utilisateur, ensemble, oeuvre, statut):
     libelle_statut = dict(Repertoire.Statut.choices)
     with transaction.atomic():
         # Lues dans la transaction : l'autre compte ne peut plus les mettre à la corbeille entre-temps.

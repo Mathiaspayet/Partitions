@@ -2214,7 +2214,24 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un champ vide ou
   un texte qui ne désigne pas exactement une proposition est refusé par le navigateur, avec un message en
   français (`setCustomValidity`). Dans la liste des morceaux, une œuvre arrangée montre « arr. … ».
-- **Fiche d'une œuvre** (`web:oeuvre`) : l'ordre des parties (champ `Partie.ordre`) se change par les
+- **Page d'une formation** (`web:ensemble`, `web/repertoire.py`), présentée comme dans l'appli : une ligne par
+  morceau, ses parties en boutons (`familles.parties_montrees`, §7.4 : ma partie pleine, puis celles de la famille ;
+  « Toutes (n) » mène à la fiche), l'étoile et « Archiver ». D'abord « En cours », puis, sous un trait épais,
+  « Archivés » (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais contrasté à plus de
+  4,5, jamais une opacité). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
+  htmx le seul fragment `#repertoire`, donc sans bouger la page ; le bandeau `#bandeau-annuler` (hors bande, effacé au
+  bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  Le sélecteur « Parties affichées » (`?instruments=` mes, une famille ou tous) est retenu **par formation, sur
+  l'appareil**, dans le cookie `partitions_instruments` limité à l'adresse de cette formation (un an) ; une valeur
+  inconnue vaut « Mes instruments ». Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié
+  si le contexte `mode_jeu` est vrai) : chaque bouton suit `bibliotheque.droits`, et le serveur revérifie ; un
+  administrateur y lit qui voit la formation, avec un lien vers la page Comptes. Une formation cachée répond 404.
+- **D'où l'on vient** : la fiche d'une œuvre et le lecteur ouverts depuis une formation portent
+  `?formation=<uuid>` ; `repertoire.formation_d_origine` n'accepte que l'uuid d'une formation en service et visible
+  (jamais une adresse). La fiche prend alors la famille jouée dans cette formation et un fil d'Ariane qui y ramène ;
+  « Fermer » du lecteur revient à `/formations/<uuid>/#morceau-<uuid de l'œuvre>`, y compris après « Autres parties ».
+- **Fiche d'une œuvre** (`web:oeuvre`) : en haut, les mêmes boutons de parties (la famille, puis « Autres
+  instruments ») et « Au répertoire de », où l'on archive pour soi (fragment `#au-repertoire`) ; l'ordre des parties (champ `Partie.ordre`) se change par les
   boutons « monter »/« descendre » (`POST action=deplacer_partie`, `partie`, `sens`) ou par
   glisser-déposer (`POST action=ordre_parties`, liste `ordre` des uuid) ; seules les parties dont le
   rang change sont réécrites, et seulement ce champ, par la fonction partagée `parties.modifier_partie`
@@ -2463,7 +2480,7 @@ Précisions (module lecteur) :
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
   identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
-  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`, administrateur et utilisateur dans `e2e/roles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
+  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`, page d'une formation dans `e2e/formation.spec.js`, administrateur et utilisateur dans `e2e/roles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
@@ -4301,7 +4318,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. |
 | `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
@@ -4313,7 +4330,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
-| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
+| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, groupe?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`), avec le `groupe` dont les parties se montrent ensemble (§7.4). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
 | `importer_liens(fichiers, ensemble?)`, `lister_liens(etat?, decalage?)` | Fichiers Google Drive partagés par lien, 50 au plus par appel, téléchargés par le worker (§14.1) ; leur état. |
 | `preparer_envoi(nombre, ensemble?)` | Ouvre une adresse d'envoi pour 30 minutes et donne la commande `curl` à lancer (§14.1). |
 

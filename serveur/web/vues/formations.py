@@ -1,18 +1,26 @@
-"""Formations (web:ensembles, web:ensemble) : membres et pupitres, répertoire et statuts (§8.3)."""
+"""
+Formations (web:ensembles, web:ensemble), architecture §8.3 : ce que joue une formation, présenté comme dans
+l'appli (morceaux en cours puis archivés, parties en boutons : web.repertoire), et sa gestion en dessous (membres et
+pupitres, répertoire et statuts). Qui voit et qui change quoi vient de bibliotheque.droits.
+"""
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
-from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, render
+from django.http import HttpResponseBadRequest, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits
-from bibliotheque.models import Ensemble, Oeuvre, Pupitre, Repertoire, Transposition
+from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Repertoire, Transposition
 
-from .. import ecritures
+from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
-from .outils import EcritureRefusee, comptes, erreur, objet_ou_404, retour, retour_fiche
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche
+
+
+def _formations_visibles(request):
+    return droits.visibles(request.user, Ensemble).filter(supprime=False)
 
 
 @login_required
@@ -26,16 +34,23 @@ def ensembles(request):
                 request, reverse("web:ensemble", args=[ensemble.uuid]),
                 f"Formation « {ensemble.nom} » créée. Ajoutez maintenant vos pupitres.",
             )
-    liste = Ensemble.objets_actifs.annotate(
+    liste = _formations_visibles(request).annotate(
         nb_oeuvres=Count("repertoire", filter=Q(repertoire__supprime=False), distinct=True),
-        nb_pupitres=Count("pupitres", filter=Q(pupitres__supprime=False), distinct=True),
     ).order_by("archive", "nom")
     pupitres = {}
     for pupitre in Pupitre.objets_actifs.select_related("utilisateur__profil", "instrument"):
         pupitres.setdefault(pupitre.ensemble_id, []).append(pupitre)
+    ranges = set(MorceauArchive.objets_actifs.filter(utilisateur=request.user).values_list("ensemble", "oeuvre"))
+    archives = {}
+    if ranges:
+        for paire in Repertoire.objets_actifs.values_list("ensemble", "oeuvre"):
+            if paire in ranges:
+                archives[paire[0]] = archives.get(paire[0], 0) + 1
     actives, archivees = [], []
     for ensemble in liste:
         ensemble.liste_pupitres = pupitres.get(ensemble.pk, [])
+        ensemble.nb_archives = archives.get(ensemble.pk, 0)
+        ensemble.nb_en_cours = ensemble.nb_oeuvres - ensemble.nb_archives
         (archivees if ensemble.archive else actives).append(ensemble)
     return render(
         request,
@@ -52,78 +67,130 @@ def ensembles(request):
     )
 
 
-def _contexte(request, ensemble, *, formulaire=None, formulaire_pupitre=None):
-    regard = droits.Regard(request.user)
-    lignes = list(
-        Repertoire.objets_actifs.filter(ensemble=ensemble).select_related("oeuvre", "ensemble").order_by("oeuvre__titre_tri")
+# ---------------------------------------------------------------------------
+# Une formation
+# ---------------------------------------------------------------------------
+
+
+def _lignes(ensemble):
+    return list(
+        Repertoire.objets_actifs.filter(ensemble=ensemble).select_related("oeuvre", "ensemble").order_by("oeuvre__titre_tri", "pk")
     )
-    correspondances = Correspondances([ligne.oeuvre for ligne in lignes])
-    membres = []
-    pupitres = list(Pupitre.objets_actifs.filter(ensemble=ensemble).select_related("instrument", "utilisateur__profil"))
-    tous = comptes()
-    for compte in tous:
-        siens = [p for p in pupitres if p.utilisateur_id == compte.pk]
-        for pupitre in siens:
-            pupitre.peut_retirer = droits.peut_supprimer(regard, pupitre)
-        membres.append({"compte": compte, "pupitres": siens})
-    groupes = {statut: [] for statut, _ in Repertoire.Statut.choices}
-    for ligne in lignes:
-        ligne.peut_retirer = droits.peut_supprimer(regard, ligne)
-        ligne.parties = []
-        for compte in tous:
-            if not any(p.utilisateur_id == compte.pk for p in pupitres):
-                continue
-            trouvee = correspondances.partie(compte, ligne.oeuvre, ensemble)
-            ligne.parties.append(
-                {"compte": compte, "partie": None if trouvee in (None, TACET) else trouvee, "tacet": trouvee == TACET}
-            )
-        groupes.setdefault(ligne.statut, []).append(ligne)
-    deja = {ligne.oeuvre_id for ligne in lignes}
-    formulaire_pupitre = formulaire_pupitre or FormulairePupitre(initial={"utilisateur": request.user.pk})
-    if not regard.administrateur:  # un pupitre pour soi seulement (§4.7)
-        champ = formulaire_pupitre.fields["utilisateur"]
-        champ.queryset = champ.queryset.filter(pk=request.user.pk)
+
+
+def _contexte_morceaux(request, ensemble, lignes, correspondances):
+    """De quoi afficher web/formations/_morceaux.html (seul rechargé quand on archive ou change un favori)."""
     return {
         "ensemble": ensemble,
-        "membres": membres,
-        "groupes": [(statut, libelle, groupes.get(statut, [])) for statut, libelle in Repertoire.Statut.choices],
         "nb_repertoire": len(lignes),
-        "oeuvres_a_ajouter": Oeuvre.objets_actifs.exclude(pk__in=deja).order_by("titre_tri"),
+        "morceaux": repertoire.morceaux_de_la_formation(
+            request.user, ensemble, lignes, correspondances, repertoire.choix_retenu(request)
+        ),
+    }
+
+
+def _formulaire_pupitre(request, donnees=None):
+    """Un simple utilisateur n'ajoute de pupitre qu'à lui-même (droits.peut_ajouter_pupitre)."""
+    formulaire = FormulairePupitre(donnees, initial={"utilisateur": request.user.pk})
+    if not droits.est_administrateur(request.user):
+        champ = formulaire.fields["utilisateur"]
+        champ.queryset = champ.queryset.filter(pk=request.user.pk)
+        champ.empty_label = None
+    return formulaire
+
+
+def _contexte_gestion(request, ensemble, lignes, correspondances):
+    """Sous les morceaux : les membres et leurs pupitres, puis le statut et la partie de chacun, ligne par ligne."""
+    regard = droits.Regard(request.user)
+    par_compte = {}
+    for pupitre in Pupitre.objets_actifs.filter(ensemble=ensemble).select_related("ensemble", "instrument"):
+        pupitre.retirable = droits.peut_supprimer(regard, pupitre)
+        par_compte.setdefault(pupitre.utilisateur_id, []).append(pupitre)
+    tous = comptes()
+    membres = [{"compte": c, "pupitres": par_compte.get(c.pk, [])} for c in tous if c.pk in par_compte or c.pk == request.user.pk]
+    oeuvres = [ligne.oeuvre for ligne in lignes]
+    trouvees = [(c, correspondances.parties_de(c, oeuvres, ensemble)) for c in tous if c.pk in par_compte]
+    for ligne in lignes:
+        ligne.modifiable = droits.peut_supprimer(regard, ligne)  # la retirer, ou changer son statut pour tous
+        ligne.parties = [
+            {"compte": compte, "partie": None if partie in (None, TACET) else partie, "tacet": partie == TACET}
+            for compte, partie in ((compte, parties[ligne.oeuvre_id]) for compte, parties in trouvees)
+        ]
+    deja = {ligne.oeuvre_id for ligne in lignes}
+    return {
+        "membres": membres,
+        "mes_pupitres": par_compte.get(request.user.pk, []),
+        "lignes": lignes,
+        "peut_modifier": droits.peut_modifier_formation(request.user, ensemble),
+        # Seul un administrateur ouvre une formation à d'autres, dans la page Comptes.
+        "vue_par": [c for c in tous if droits.est_visible(c, ensemble)] if regard.administrateur else None,
+        "oeuvres_a_ajouter": regard.visibles(Oeuvre).filter(supprime=False).exclude(pk__in=deja).order_by("titre_tri"),
         "statuts": Repertoire.Statut.choices,
-        # Droits (§4.7) : fiche et archivage, corbeille ; ce qui est impossible n'est pas proposé.
-        "peut_modifier": droits.peut_modifier_formation(regard, ensemble),
-        "peut_supprimer": droits.peut_supprimer(regard, ensemble),
-        "formulaire": formulaire or FormulaireEnsemble(instance=ensemble),
-        "formulaire_pupitre": formulaire_pupitre,
+    }
+
+
+def _page(request, ensemble, *, status=200, **autres):
+    lignes = _lignes(ensemble)
+    correspondances = Correspondances([ligne.oeuvre for ligne in lignes])
+    contexte = {
+        **_contexte_morceaux(request, ensemble, lignes, correspondances),
+        **_contexte_gestion(request, ensemble, lignes, correspondances),
+        "formulaire": FormulaireEnsemble(instance=ensemble),
+        "formulaire_pupitre": _formulaire_pupitre(request),
         "rubrique": "formations",
         "sujet_aide": "formations",
+        **autres,
     }
+    return render(request, "web/formations/detail.html", contexte, status=status)
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
 def ensemble(request, uuid):
-    objet = get_object_or_404(Ensemble.objets_actifs, uuid=uuid)
+    objet = get_object_or_404(_formations_visibles(request), uuid=uuid)
     adresse = reverse("web:ensemble", args=[objet.uuid])
     if request.method == "POST":
         try:
             return _action(request, objet, adresse)
         except EcritureRefusee as refus:
+            if est_htmx(request):
+                return JsonResponse({"message": str(refus)}, status=400)
             return erreur(request, adresse, str(refus))
-    return render(request, "web/formations/detail.html", _contexte(request, objet))
+    if "instruments" in request.GET:  # le sélecteur : retenu sur l'appareil, puis l'adresse redevient simple
+        return repertoire.retenir_choix(request, redirect(adresse), request.GET["instruments"], adresse)
+    return _page(request, objet)
+
+
+def _reponse_morceaux(request, objet, adresse, oeuvre, *, bandeau=None, message):
+    """Après un toucher sur « Archiver » ou l'étoile : la liste seule (htmx), sinon la page, au même morceau."""
+    if not est_htmx(request):
+        return retour(request, f"{adresse}#morceau-{oeuvre.uuid}", message)
+    lignes = _lignes(objet)
+    contexte = _contexte_morceaux(request, objet, lignes, Correspondances([ligne.oeuvre for ligne in lignes]))
+    return render(request, "web/formations/_morceaux.html", {**contexte, "avec_bandeau": True, "bandeau": bandeau})
 
 
 def _action(request, objet, adresse):
     action = request.POST.get("action")
     par = request.user
-    if action in ("modifier", "archiver"):
-        droits.verifier_formation(par, objet)
+    if action == "archiver_morceau":  # pour cette personne seulement, dans cette formation
+        oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+        bandeau = repertoire.basculer_archive(
+            par, objet, oeuvre, request.POST.get("archive") == "1", annulation=request.POST.get("annulation") == "1"
+        )
+        return _reponse_morceaux(request, objet, adresse, oeuvre, bandeau=bandeau, message=bandeau["texte"])
+
+    if action == "favori":
+        oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+        favori = ecritures.changer_favori(par, oeuvre, request.POST.get("favori") == "1", par=par)
+        message = f"« {oeuvre.titre} » {'ajoutée à' if favori else 'retirée de'} vos favoris."
+        return _reponse_morceaux(request, objet, adresse, oeuvre, message=message)
+
     if action == "modifier":
+        droits.verifier_formation(par, objet)
         formulaire = FormulaireEnsemble(request.POST, instance=Ensemble.objets_actifs.get(pk=objet.pk))
         if not formulaire.is_valid():
-            contexte = _contexte(request, objet, formulaire=formulaire)
-            contexte["ouvrir_fiche"] = True
-            return render(request, "web/formations/detail.html", contexte, status=400)
+            return _page(request, objet, status=400, formulaire=formulaire, ouvrir_fiche=True)
         # Seuls les champs changés sur cette page s'écrivent (base = valeurs affichées à son ouverture, §8.2).
         changes = ecritures.modifier(
             objet, formulaire.champs(), par=par, base=formulaire.base(), resume=f"Formation « {objet.nom} » modifiée ({{champs}})."
@@ -131,6 +198,7 @@ def _action(request, objet, adresse):
         return retour_fiche(request, adresse, formulaire, changes, enregistree="Formation enregistrée.")
 
     if action == "archiver":
+        droits.verifier_formation(par, objet)
         archive = request.POST.get("archive") == "1"
         ecritures.modifier(
             objet, {"archive": archive}, par=par,
@@ -139,12 +207,13 @@ def _action(request, objet, adresse):
         return retour(request, adresse, "Formation archivée : elle ne compte plus dans « Il me manque »." if archive else "Formation de nouveau active.")
 
     if action == "pupitre":
-        formulaire = FormulairePupitre(request.POST)
+        if not droits.est_administrateur(par) and request.POST.get("utilisateur") != str(par.pk):
+            raise droits.ActionInterdite(droits.PUPITRE_POUR_SOI)  # la liste ne propose que soi : une page trafiquée
+        formulaire = _formulaire_pupitre(request, request.POST)
         if not formulaire.is_valid():
-            contexte = _contexte(request, objet, formulaire_pupitre=formulaire)
-            contexte["ouvrir_pupitre"] = True
-            return render(request, "web/formations/detail.html", contexte, status=400)
+            return _page(request, objet, status=400, formulaire_pupitre=formulaire, ouvrir_pupitre=True)
         d = formulaire.cleaned_data
+        droits.verifier_pupitre(par, objet, d["utilisateur"])
         ecritures.ajouter_pupitre(
             objet, d["utilisateur"], d["instrument"],
             transposition=d["transposition"] or "", cle=d["cle"] or "", pupitre=d["pupitre"] or "",
@@ -158,18 +227,23 @@ def _action(request, objet, adresse):
         return retour(request, adresse + "#membres", "Pupitre retiré.")
 
     if action == "ajouter_oeuvre":
-        oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+        oeuvre = objet_ou_404(droits.visibles(par, Oeuvre).filter(supprime=False), request.POST.get("oeuvre"))
+        repertoire.verifier_statut(par, objet, oeuvre)  # déjà au répertoire : ce serait changer son statut
         ecritures.mettre_au_repertoire(objet, oeuvre, request.POST.get("statut") or Repertoire.Statut.ACTUEL, par=par)
-        return retour(request, adresse + "#repertoire", f"« {oeuvre.titre} » ajoutée au répertoire.")
+        return retour(request, adresse + "#gestion-repertoire", f"« {oeuvre.titre} » ajoutée au répertoire.")
 
     if action == "statut":
         ligne = objet_ou_404(Repertoire.objets_actifs.select_related("oeuvre"), request.POST.get("ligne"), ensemble=objet)
         statut = request.POST.get("statut")
         if statut == "retirer":
             ecritures.retirer_du_repertoire(ligne, par=par)
-            return retour(request, adresse + "#repertoire", f"« {ligne.oeuvre.titre} » retirée du répertoire (elle reste dans la bibliothèque).")
+            return retour(
+                request, adresse + "#gestion-repertoire",
+                f"« {ligne.oeuvre.titre} » retirée du répertoire (elle reste dans la bibliothèque).",
+            )
+        repertoire.verifier_statut(par, objet, ligne.oeuvre)
         ecritures.mettre_au_repertoire(objet, ligne.oeuvre, statut, par=par)
-        return retour(request, adresse + "#repertoire", "Statut enregistré.")
+        return retour(request, adresse + "#gestion-repertoire", "Statut enregistré.")
 
     if action == "corbeille":
         corbeille.mettre_a_la_corbeille(objet, par=par, via="web")

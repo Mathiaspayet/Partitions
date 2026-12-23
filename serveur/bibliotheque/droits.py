@@ -406,6 +406,9 @@ def verifier_formation(compte, ensemble):
         )
 
 
+PUPITRE_POUR_SOI = "Vous pouvez ajouter un pupitre pour vous seulement : pour quelqu'un d'autre, demandez à l'administrateur."
+
+
 def peut_ajouter_pupitre(compte, ensemble, utilisateur):
     """
     Recevoir un pupitre ouvre la formation : un simple utilisateur n'en ajoute qu'à lui-même, dans une
@@ -421,9 +424,7 @@ def verifier_pupitre(compte, ensemble, utilisateur):
     if not peut_ajouter_pupitre(compte, ensemble, utilisateur):
         if utilisateur.pk == compte.pk:
             raise ActionInterdite("Cette formation n'est pas ouverte pour vous : demandez à l'administrateur de vous l'ouvrir.")
-        raise ActionInterdite(
-            "Vous pouvez ajouter un pupitre pour vous seulement : pour quelqu'un d'autre, demandez à l'administrateur."
-        )
+        raise ActionInterdite(PUPITRE_POUR_SOI)
 
 
 def peut_modifier_setlist(compte, setlist):

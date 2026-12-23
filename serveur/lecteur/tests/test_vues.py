@@ -18,7 +18,7 @@ from django.conf import settings
 from django.db import OperationalError
 from django.test import Client, TestCase
 
-from bibliotheque import echanges
+from bibliotheque import droits, echanges
 from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Lecture, Partie, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE,
@@ -97,6 +97,33 @@ class PagesTests(TestCase):
         self.assertIn("__SHA__", config["adresses"]["fichier"])
         self.assertTrue(config["pdfjs"]["module"].endswith("lecteur/vendor/pdfjs/pdf.min.mjs"))
         self.assertEqual(config["erreurs"]["session_expiree"]["action"], "Reconnectez-vous.")
+
+    def test_fermer_ramene_a_la_formation_d_origine(self):
+        formation = creer_ensemble("Harmonie de démonstration")
+        adresse = f"/lecteur/parties/{self.partie.uuid}/"
+        config = config_de(self.client.get(adresse))
+        self.assertEqual(config["retour"], f"/oeuvres/{self.oeuvre.uuid}/")
+        self.assertEqual(config["adresses"]["partie"], "/lecteur/parties/__UUID__/")
+        reponse = self.client.get(adresse, {"formation": str(formation.uuid)})
+        config = config_de(reponse)
+        retour = f"/formations/{formation.uuid}/#morceau-{self.oeuvre.uuid}"
+        self.assertEqual(config["retour"], retour)
+        self.assertContains(reponse, f'href="{retour}"')
+        # « Autres parties » ouvre une autre partie du morceau sans perdre ce retour.
+        self.assertEqual(config["adresses"]["partie"], f"/lecteur/parties/__UUID__/?formation={formation.uuid}")
+
+    def test_un_retour_invente_est_ignore(self):
+        """Seule une formation que ce compte voit sert de retour : jamais une adresse reçue."""
+        cachee, jetee = creer_ensemble("Big band du jeudi"), creer_ensemble("Ancien groupe")
+        jetee.supprime = True
+        jetee.save()
+        lecteur = creer_compte(administrateur=False)
+        droits.ouvrir_formation(lecteur, jetee, relever=False)
+        self.client.force_login(lecteur)
+        for valeur in ("", "https://exemple.org/", "//exemple.org", str(uuid.uuid4()), str(cachee.uuid), str(jetee.uuid)):
+            config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/", {"formation": valeur}))
+            self.assertEqual(config["retour"], f"/oeuvres/{self.oeuvre.uuid}/", valeur)
+            self.assertEqual(config["adresses"]["partie"], "/lecteur/parties/__UUID__/", valeur)
 
     def test_position_de_lecture_memorisee(self):
         Lecture(utilisateur=self.compte, partie=self.partie, derniere_position=2).save()
