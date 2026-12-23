@@ -77,21 +77,25 @@ function taille(objet) {
 
 /**
  * Découpe des changements en lots d'au plus 200 changements et MAX_OCTETS octets (au moins un par lot).
- * Supprimer ce qu'on vient d'écrire attend le lot suivant : voir aJour().
+ * Jamais deux fois le même objet dans un lot : la suite d'un geste (déplacer, effacer ce qu'on vient
+ * d'écrire) attend que le serveur ait accepté son début. Sinon, si celui-ci échoue un instant, la suite
+ * serait refusée pour de bon ; et si la réponse se perd, le renvoi du début passerait pour un conflit.
  */
 export function lots(changements, maxChangements = MAX_CHANGEMENTS, maxOctets = MAX_OCTETS) {
   const resultat = [];
   let courant = [];
   let octets = 0;
+  let objets = new Set();
   for (const changement of changements) {
     const t = taille(changement);
-    const suite = changement.supprime && courant.some(({ uuid }) => uuid === changement.uuid);
-    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets || suite)) {
+    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets || objets.has(changement.uuid))) {
       resultat.push(courant);
       courant = [];
       octets = 0;
+      objets = new Set();
     }
     courant.push(changement);
+    objets.add(changement.uuid);
     octets += t;
   }
   if (courant.length) resultat.push(courant);
@@ -194,6 +198,15 @@ export async function envoyerLot(paquet, { requete, file }) {
   }
   await file.retirer(aRetirer);
   return { suite: reessayer ? "reessayer" : "continuer", statut: 200, attente: reessayer ? 30000 : null, message: null, resultats };
+}
+
+/**
+ * Canal entre les pages ouvertes du site : leur file est commune, celle qui l'envoie passe aux autres les
+ * réponses du serveur. Le lecteur sait ainsi aussitôt ce qui est enregistré, et à quelle révision. null dans
+ * un vieux navigateur : le lecteur l'apprend en relisant les annotations.
+ */
+export function ouvrirCanal() {
+  return globalThis.BroadcastChannel ? new BroadcastChannel(NOM_BASE) : null;
 }
 
 // ---------------------------------------------------------------------------------------------

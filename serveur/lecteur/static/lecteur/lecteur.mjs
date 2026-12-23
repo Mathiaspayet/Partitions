@@ -20,7 +20,7 @@ import * as G from "./geometrie.mjs";
 import * as N from "./navigation.mjs";
 import { THEMES, couleurFond, estInverse } from "./themes.mjs";
 import { arrondirPoints, dessinerAnnotation, HAUTEUR_LIGNE, largeurLigne, ordreDeDessin, POLICE_TEXTE, simplifier, touche } from "./annotations.mjs";
-import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
+import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid, ouvrirCanal } from "./file_envoi.mjs";
 import { Historique } from "./historique.mjs";
 import * as M from "./modifications.mjs";
 import { choixOutils, OUTILS, styleEncre } from "./outils.mjs";
@@ -377,10 +377,18 @@ function chargerAnnotations(info, force = false) {
 
 async function lireAnnotations(info) {
   const url = `${config.adresses.annotations}?partie=${encodeURIComponent(info.uuid)}`;
-  const reponse = await requeteJson(url);
-  if (reponse.reseau || reponse.statut !== 200 || !reponse.corps) return;
+  const lireAttente = async () => (await changementsEnAttente()).filter((e) => e.partie === info.uuid).map((e) => e.changement);
+  let enAttente = await lireAttente();
+  let reponse;
+  let avant;
+  do {
+    avant = enAttente;
+    reponse = await requeteJson(url);
+    if (reponse.reseau || reponse.statut !== 200 || !reponse.corps) return;
+    enAttente = await lireAttente();
+    // Un changement parti pendant la lecture : cette réponse l'ignore peut-être, on relit.
+  } while (avant.some((c) => !enAttente.some((e) => e.id_changement === c.id_changement)));
   // Les modifications pas encore acquittées s'affichent comme si elles l'étaient.
-  const enAttente = (await changementsEnAttente()).filter((e) => e.partie === info.uuid).map((e) => e.changement);
   const annotations = enAttente.filter((c) => c.type === "annotation");
   info.annotations = M.fusionnerLecture(info.annotations, reponse.corps, info.effacees, moi, annotations);
   for (const c of enAttente) if (c.type === "partie" && c.uuid === info.uuid && c.donnees?.pages) appliquerPagesLocales(info, c.donnees.pages);
@@ -403,6 +411,8 @@ function appliquerObjet(objet, enregistrementsRestants) {
   if (objet.type === "annotation") {
     const info = etat.parties.get(objet.donnees.partie);
     if (!info) return;
+    // Réponse relayée par une autre page, dépassée par une plus récente.
+    if (Math.max(info.annotations.get(objet.uuid)?.revision ?? 0, info.effacees.get(objet.uuid) ?? 0) > objet.revision) return;
     if (objet.supprime) info.effacees.set(objet.uuid, objet.revision);
     M.appliquerObjet(info.annotations, objet, moi, enregistrementsRestants.map((e) => e.changement));
     annotationsRecues();
@@ -446,14 +456,17 @@ let envoiDemande = false;
 let minuterieEnvoi = null;
 let delaiReessai = 5000;
 
-/** Les modifications de cette page que le serveur n'a pas encore acquittées, dès le geste : id_changement -> enregistrement. */
-const ecrites = new Map();
+/**
+ * Les modifications que le navigateur est en train de ranger, dès le geste : id_changement -> enregistrement.
+ * Une fois rangées, seule la file dit ce qui attend : une autre page du site peut les envoyer (envoi_differe.mjs).
+ */
+const aRanger = new Map();
 
 /** Toute la file, dans l'ordre des gestes : ce qui est rangé dans le navigateur et ce qui est en train de l'être. */
 async function changementsEnAttente() {
   if (!moi) return [];
   const tous = new Map((await file.lister(moi)).map((e) => [e.id_changement, e]));
-  for (const [id, enregistrement] of ecrites) tous.set(id, enregistrement);
+  for (const [id, enregistrement] of aRanger) tous.set(id, enregistrement);
   return Array.from(tous.values()).sort((a, b) => a.ordre - b.ordre);
 }
 
@@ -470,8 +483,9 @@ async function compterEnAttente() {
 
 async function ajouterChangement(changement, partie = null) {
   const enregistrement = enregistrementPour(changement, { compte: moi, partie });
-  ecrites.set(changement.id_changement, enregistrement);
+  aRanger.set(changement.id_changement, enregistrement);
   await file.ajouter(enregistrement);
+  aRanger.delete(changement.id_changement);
   await compterEnAttente();
   envoyer();
 }
@@ -528,25 +542,32 @@ async function envoyerLot(paquet) {
   if (bilan.suite === "session") return false; // bandeau affiché ; rien n'est perdu
   if (bilan.message) annoncer(bilan.message);
   if (bilan.statut === 200) delaiReessai = 5000;
+  canal?.postMessage(bilan.resultats);
   for (const resultat of bilan.resultats) {
-    if (issue(resultat) !== "reessayer") ecrites.delete(resultat.id_changement);
-    if (issue(resultat) === "refuse") {
-      annoncer(texteErreur(resultat.erreur, resultat.message), 6000);
-      if (!resultat.objet) retirerAnnotationLocale(resultat.uuid);
-    } else if (resultat.statut === "conflit" && resultat.message) {
-      annoncer(resultat.message, 5000);
-    }
+    if (issue(resultat) === "refuse") annoncer(texteErreur(resultat.erreur, resultat.message), 6000);
+    else if (resultat.statut === "conflit" && resultat.message) annoncer(resultat.message, 5000);
   }
-  if (bilan.resultats.length) {
-    const restants = await changementsEnAttente();
-    for (const resultat of bilan.resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
-  }
+  await recevoirResultats(bilan.resultats);
   if (bilan.suite === "reessayer") {
     planifierReessai(bilan.attente);
     return false;
   }
   return true;
 }
+
+/** Les réponses du serveur, à cette page ou à une autre du site : l'écran suit. */
+async function recevoirResultats(resultats) {
+  if (!resultats.length) return;
+  for (const resultat of resultats) if (issue(resultat) === "refuse" && !resultat.objet) retirerAnnotationLocale(resultat.uuid);
+  const restants = await changementsEnAttente();
+  for (const resultat of resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
+}
+
+const canal = ouvrirCanal();
+canal?.addEventListener("message", async ({ data }) => {
+  await recevoirResultats(data);
+  await compterEnAttente();
+});
 
 /** Modification refusée pour de bon : l'écran revient à ce que dit le serveur. */
 function retirerAnnotationLocale(uuid) {
