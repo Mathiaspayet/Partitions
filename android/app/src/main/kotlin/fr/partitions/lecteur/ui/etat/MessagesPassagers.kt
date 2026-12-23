@@ -1,6 +1,8 @@
 package fr.partitions.lecteur.ui.etat
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -15,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -24,18 +27,19 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.commun.Signalement
+import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
-/** Le temps de lire deux phrases ; un message grave reste plus longtemps. */
+/** Le temps de lire deux phrases ; un message grave, ou qui propose « Annuler », reste plus longtemps. */
 private const val DUREE_MS = 6_000L
-private const val DUREE_GRAVE_MS = 12_000L
+private const val DUREE_LONGUE_MS = 12_000L
 
 /**
  * Les messages de l'appli ([fr.partitions.lecteur.commun.GardienScene.signaler]), en bas de l'écran,
- * quelques secondes : ils ne prennent pas la main et n'empêchent rien. Jamais en mode scène : le gardien
- * les retient, et un message encore affiché à l'entrée en scène disparaît.
+ * quelques secondes (toucher le message le retire) : ils ne prennent pas la main et n'empêchent rien.
+ * Jamais en mode scène : le gardien les retient, et un message encore affiché à l'entrée en scène disparaît.
  */
 @Composable
 fun MessagesPassagers(modifier: Modifier = Modifier) {
@@ -45,7 +49,7 @@ fun MessagesPassagers(modifier: Modifier = Modifier) {
     LaunchedEffect(conteneur) {
         conteneur.gardien.signalements.collectLatest {
             message = it
-            delay(if (it.grave) DUREE_GRAVE_MS else DUREE_MS)
+            delay(if (it.grave || it.action != null) DUREE_LONGUE_MS else DUREE_MS)
             message = null
         }
     }
@@ -64,6 +68,18 @@ fun MessagesPassagers(modifier: Modifier = Modifier) {
         contentColor = if (m.grave) schema.onErrorContainer else schema.onSurface,
         border = BorderStroke(LocalNuancier.current.bordure, schema.outline),
     ) {
-        Text(m.texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        Row(Modifier.clickable { message = null }, verticalAlignment = Alignment.CenterVertically) {
+            Text(m.texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 16.dp, vertical = 12.dp))
+            m.action?.let { action ->
+                BoutonTexte(
+                    action.libelle,
+                    {
+                        message = null
+                        action.agir()
+                    },
+                    Modifier.testTag("message-action"),
+                )
+            }
+        }
     }
 }

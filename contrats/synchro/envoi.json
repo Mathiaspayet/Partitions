@@ -6270,6 +6270,417 @@
    }
   },
   {
+   "nom": "morceau_archive_sur_deux_tablettes",
+   "description": "« Archiver pour moi » dans une formation, hors ligne sur deux tablettes : une seule ligne sur le NAS. Remis en cours sur la liseuse puis archivé de nouveau sur la tablette avec une base plus ancienne : l'état reçu s'applique, sans conflit. Le même morceau dans une autre formation est un autre objet. Archiver au nom de l'autre compte est refusé, comme un uuid qui ne vient pas des trois références.",
+   "regles": [
+    "§4.0.4",
+    "§4.1",
+    "§6.4.1",
+    "§6.4.3 étape 6"
+   ],
+   "maintenant": "2026-12-22T19:00:00Z",
+   "etat_initial": {
+    "comptes": [
+     {
+      "nom": "camille",
+      "profil": "c0000000-0000-4000-8000-000000000001",
+      "nom_affiche": "Camille"
+     },
+     {
+      "nom": "sacha",
+      "profil": "c0000000-0000-4000-8000-000000000002",
+      "nom_affiche": "Sacha"
+     }
+    ],
+    "appareils": [
+     {
+      "nom": "Tablette de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000001",
+      "compte": "camille"
+     },
+     {
+      "nom": "Liseuse de Camille",
+      "uuid": "ad000000-0000-4000-8000-000000000002",
+      "compte": "camille"
+     },
+     {
+      "nom": "Tablette de Sacha",
+      "uuid": "ad000000-0000-4000-8000-000000000003",
+      "compte": "sacha"
+     }
+    ],
+    "objets": [
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "nom": "Harmonie",
+       "type": "harmonie"
+      }
+     },
+     {
+      "type": "ensemble",
+      "uuid": "e0000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "nom": "Big band",
+       "type": "big_band"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "titre": "Africa",
+       "compositeur": "Toto"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "titre": "Marche des Volontaires",
+       "compositeur": "Louis Ganne"
+      }
+     },
+     {
+      "type": "oeuvre",
+      "uuid": "0e000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "titre": "Greensleeves"
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000001",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "partie",
+       "instrument": "Trompette",
+       "transposition": "sib",
+       "pupitre": "2",
+       "fichier": {
+        "sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "nb_pages": 3
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000002",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000001",
+       "type": "grille",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000003",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000002",
+       "type": "partie",
+       "instrument": "Clarinette",
+       "transposition": "sib",
+       "pupitre": "1",
+       "fichier": {
+        "sha256": "a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3",
+        "nb_pages": 2
+       }
+      }
+     },
+     {
+      "type": "partie",
+      "uuid": "9a000000-0000-4000-8000-000000000004",
+      "donnees": {
+       "oeuvre": "0e000000-0000-4000-8000-000000000003",
+       "type": "lead_sheet",
+       "instrument": null,
+       "fichier": {
+        "sha256": "a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4a4",
+        "nb_pages": 1
+       }
+      }
+     },
+     {
+      "type": "setlist",
+      "uuid": "5e000000-0000-4000-8000-000000000001",
+      "modifie_le_contenu": "2026-12-22T17:00:00Z",
+      "donnees": {
+       "titre": "Concert de printemps",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "type": "concert",
+       "date": "2027-04-10",
+       "heure": "20:00",
+       "lieu": "Salle des fêtes",
+       "notes": "",
+       "elements": [
+        {
+         "cle": "e1",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001",
+         "note": "",
+         "enchainer": true
+        },
+        {
+         "cle": "e2",
+         "type": "pause",
+         "texte": "Entracte"
+        },
+        {
+         "cle": "e3",
+         "type": "oeuvre",
+         "oeuvre": "0e000000-0000-4000-8000-000000000002"
+        }
+       ],
+       "proprietaire": "c0000000-0000-4000-8000-000000000001"
+      }
+     }
+    ]
+   },
+   "etapes": [
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": "Liseuse de Camille",
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "morceau_archive",
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "id_changement": "1d000000-0000-4000-8000-000000000001",
+        "supprime": false,
+        "base_revision": null,
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000001",
+         "ensemble": "e0000000-0000-4000-8000-000000000001",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       }
+      ]
+     },
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "statut": "applique",
+        "objet": {
+         "supprime": false,
+         "donnees": {
+          "utilisateur": "c0000000-0000-4000-8000-000000000001",
+          "ensemble": "e0000000-0000-4000-8000-000000000001",
+          "oeuvre": "0e000000-0000-4000-8000-000000000001"
+         }
+        }
+       }
+      ]
+     }
+    },
+    {
+     "action": "marquer",
+     "nom": "base"
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": "Tablette de Camille",
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "morceau_archive",
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "id_changement": "1d000000-0000-4000-8000-000000000002",
+        "supprime": false,
+        "base_revision": null,
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000001",
+         "ensemble": "e0000000-0000-4000-8000-000000000001",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       }
+      ]
+     },
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "statut": "applique",
+        "revision_inchangee": true
+       }
+      ]
+     }
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": "Liseuse de Camille",
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "morceau_archive",
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "id_changement": "1d000000-0000-4000-8000-000000000003",
+        "supprime": true,
+        "base_revision": "marque:base",
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {}
+       }
+      ]
+     },
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "statut": "applique",
+        "objet": {
+         "supprime": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": "Tablette de Camille",
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "morceau_archive",
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "id_changement": "1d000000-0000-4000-8000-000000000004",
+        "supprime": false,
+        "base_revision": "marque:base",
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000001",
+         "ensemble": "e0000000-0000-4000-8000-000000000001",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       }
+      ]
+     },
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+        "statut": "applique",
+        "objet": {
+         "supprime": false
+        }
+       }
+      ]
+     }
+    },
+    {
+     "action": "envoyer",
+     "compte": "camille",
+     "appareil": "Tablette de Camille",
+     "corps": {
+      "horloge_envoi": "2026-12-22T19:00:00Z",
+      "changements": [
+       {
+        "type": "morceau_archive",
+        "uuid": "f775af93-8541-5f59-a917-869dcf4866d6",
+        "id_changement": "1d000000-0000-4000-8000-000000000005",
+        "supprime": false,
+        "base_revision": null,
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000001",
+         "ensemble": "e0000000-0000-4000-8000-000000000002",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       },
+       {
+        "type": "morceau_archive",
+        "uuid": "36e09b96-d383-5ac4-a0fa-01455d6fa6cb",
+        "id_changement": "1d000000-0000-4000-8000-000000000006",
+        "supprime": false,
+        "base_revision": null,
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000002",
+         "ensemble": "e0000000-0000-4000-8000-000000000001",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       },
+       {
+        "type": "morceau_archive",
+        "uuid": "ffffffff-0000-4000-8000-000000000000",
+        "id_changement": "1d000000-0000-4000-8000-000000000007",
+        "supprime": false,
+        "base_revision": null,
+        "modifie_le": null,
+        "age_ms": 60000,
+        "donnees": {
+         "utilisateur": "c0000000-0000-4000-8000-000000000001",
+         "ensemble": "e0000000-0000-4000-8000-000000000001",
+         "oeuvre": "0e000000-0000-4000-8000-000000000001"
+        }
+       }
+      ]
+     },
+     "attendu": {
+      "resultats": [
+       {
+        "uuid": "f775af93-8541-5f59-a917-869dcf4866d6",
+        "statut": "applique"
+       },
+       {
+        "uuid": "36e09b96-d383-5ac4-a0fa-01455d6fa6cb",
+        "statut": "refuse",
+        "erreur": "proprietaire",
+        "objet": null
+       },
+       {
+        "uuid": "ffffffff-0000-4000-8000-000000000000",
+        "statut": "refuse",
+        "erreur": "changement_invalide",
+        "objet": null
+       }
+      ]
+     }
+    }
+   ],
+   "attendu_final": {
+    "objets": [
+     {
+      "type": "morceau_archive",
+      "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+      "supprime": false
+     }
+    ],
+    "compter": [
+     {
+      "type": "morceau_archive",
+      "nombre": 2
+     }
+    ],
+    "historique": [
+     {
+      "action": "conflit",
+      "nombre": 0
+     }
+    ]
+   }
+  },
+  {
    "nom": "lecture_la_plus_recente_gagne",
    "description": "Reprise de lecture modifiée sur deux tablettes : la position lue le plus récemment gagne, quelle que soit l'ordre d'arrivée.",
    "regles": [

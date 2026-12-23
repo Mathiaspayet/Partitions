@@ -24,7 +24,16 @@ object Correspondance {
     const val VIDE = 2
     const val AUTRE = 3
 
-    data class Instrument(val uuid: String, val transpositionDefaut: String = "", val cleDefaut: String = "", val ordre: Int = 0)
+    data class Instrument(
+        val uuid: String,
+        val transpositionDefaut: String = "",
+        val cleDefaut: String = "",
+        val ordre: Int = 0,
+        val nom: String = "",
+        /** Famille de pupitres montrée ensemble (§7.4, « Saxophones ») ; vide : l'instrument forme la sienne. */
+        val groupe: String = "",
+        val supprime: Boolean = false,
+    )
 
     data class Partie(
         val uuid: String,
@@ -37,6 +46,9 @@ object Correspondance {
         val ordre: Int = 0,
         val remplaceePar: String? = null,
         val supprime: Boolean = false,
+        /** Libellé écrit à la main et tonalité : seulement pour les libellés courts (§7.4). */
+        val libelle: String = "",
+        val tonalite: String = "",
     )
 
     data class Pupitre(

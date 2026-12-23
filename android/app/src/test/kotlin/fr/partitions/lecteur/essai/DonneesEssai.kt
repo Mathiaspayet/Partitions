@@ -91,6 +91,14 @@ object DonneesEssai {
         val pupitre: String = "",
     )
 
+    /** Un compte de plus qui partage avec celui de la tablette. */
+    fun compte(conteneur: Conteneur, cle: String, nom: String) =
+        conteneur.depot.ecrire(ligne(TypesObjet.UTILISATEUR, uuid("utilisateur:$cle"), buildJsonObject { put("nom_affiche", nom); put("couleur", "#1F4E79") }))
+
+    /** Ce compte ne partage plus : le NAS le retire de la tablette. */
+    fun retirerCompte(conteneur: Conteneur, cle: String) =
+        conteneur.depot.ecrire(conteneur.depot.ligne(uuid("utilisateur:$cle"))!!.copy(supprime = true))
+
     /** Remplit la base du conteneur (à appeler une fois, sur une base vide). */
     fun remplir(conteneur: Conteneur, aujourdHui: LocalDate = LocalDate.of(2026, 12, 21)) {
         revision = 0

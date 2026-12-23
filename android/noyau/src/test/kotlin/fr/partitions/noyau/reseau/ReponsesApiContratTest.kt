@@ -8,6 +8,7 @@ import fr.partitions.noyau.modeles.DonneesEnsemble
 import fr.partitions.noyau.modeles.DonneesFavori
 import fr.partitions.noyau.modeles.DonneesInstrument
 import fr.partitions.noyau.modeles.DonneesLecture
+import fr.partitions.noyau.modeles.DonneesMorceauArchive
 import fr.partitions.noyau.modeles.DonneesOeuvre
 import fr.partitions.noyau.modeles.DonneesPartie
 import fr.partitions.noyau.modeles.DonneesPupitre
@@ -101,7 +102,7 @@ class ReponsesApiContratTest {
     }
 
     @Test
-    fun `tirage avec les douze types lus par les fiches typees`() {
+    fun `tirage avec les treize types lus par les fiches typees`() {
         val tirage = reponse("synchro_tirage.json", ReponseTirage.serializer())
         val fiches: Map<String, KSerializer<*>> = mapOf(
             "utilisateur" to DonneesUtilisateur.serializer(), "instrument" to DonneesInstrument.serializer(),
@@ -110,6 +111,7 @@ class ReponsesApiContratTest {
             "partie" to DonneesPartie.serializer(), "choix_partie" to DonneesChoixPartie.serializer(),
             "lecture" to DonneesLecture.serializer(), "setlist" to DonneesSetlist.serializer(),
             "annotation" to DonneesAnnotation.serializer(), "favori" to DonneesFavori.serializer(),
+            "morceau_archive" to DonneesMorceauArchive.serializer(),
         )
         assertEquals(fiches.keys, tirage.objets.map { it.type }.toSet())
         for (objet in tirage.objets) {

@@ -20,19 +20,22 @@ class ReglesTest {
         assertEquals(espaces["favori"].str, Identifiants.ESPACE_FAVORI.toString())
         assertEquals(espaces["choix_partie"].str, Identifiants.ESPACE_CHOIX.toString())
         assertEquals(espaces["lecture"].str, Identifiants.ESPACE_LECTURE.toString())
+        assertEquals(espaces["morceau_archive"].str, Identifiants.ESPACE_MORCEAU_ARCHIVE.toString())
         // Les espaces eux-mêmes : uuid5(NAMESPACE_URL, « https://partitions.invalid/espaces/<nom> »).
         val namespaceUrl = UUID.fromString("6ba7b811-9dad-11d1-80b4-00c04fd430c8")
-        for (nom in listOf("favori", "choix_partie", "lecture")) {
+        for (nom in espaces.keys) {
             assertEquals(espaces[nom].str, Identifiants.uuid5(namespaceUrl, "https://partitions.invalid/espaces/$nom").toString())
         }
         val vecteurs = contrat["vecteurs"].arr
         check(vecteurs.size >= 7)
+        assertEquals("chaque espace a au moins un vecteur", espaces.keys, vecteurs.map { it.obj["espace"].str!! }.toSet())
         for (v in vecteurs) {
             val entree = v.obj["entree"].obj
             val obtenu = when (v.obj["espace"].str) {
                 "favori" -> Identifiants.favori(entree["utilisateur"].str!!, entree["oeuvre"].str!!)
                 "choix_partie" -> Identifiants.choixPartie(entree["utilisateur"].str!!, entree["oeuvre"].str!!, entree["ensemble"].str)
                 "lecture" -> Identifiants.lecture(entree["utilisateur"].str!!, entree["partie"].str!!)
+                "morceau_archive" -> Identifiants.morceauArchive(entree["utilisateur"].str!!, entree["ensemble"].str!!, entree["oeuvre"].str!!)
                 else -> error("espace inconnu")
             }
             assertEquals(v.toString(), v.obj["uuid"].str, obtenu)

@@ -31,6 +31,7 @@ from .models import (
     Favori,
     Fichier,
     Lecture,
+    MorceauArchive,
     Oeuvre,
     Partie,
     Pupitre,
@@ -56,6 +57,7 @@ PARENTS = {
     Lecture: ("partie",),
     Annotation: ("partie",),
     Favori: ("oeuvre",),
+    MorceauArchive: ("ensemble", "oeuvre"),
 }
 
 # Noms affichés (historique, messages) : singulier, pluriel, genre.
@@ -72,13 +74,14 @@ NOMS = {
     "setlist": ("setlist", "setlists", "f"),
     "annotation": ("annotation", "annotations", "f"),
     "favori": ("favori", "favoris", "m"),
+    "morceau_archive": ("morceau archivé", "morceaux archivés", "m"),
 }
 
 
 # Ordre des types dans les phrases (« 2 parties, 3 annotations et 1 favori ») : le plus parlant d'abord.
 ORDRE_DES_PHRASES = (
     "oeuvre", "partie", "annotation", "ensemble", "pupitre", "repertoire", "setlist", "choix_partie",
-    "lecture", "favori", "instrument", "utilisateur",
+    "lecture", "favori", "morceau_archive", "instrument", "utilisateur",
 )
 
 
@@ -128,7 +131,7 @@ def compter(nombres):
     return ", ".join(morceaux[:-1]) + " et " + morceaux[-1]
 
 
-def _lignes_du_lot(lot):
+def lignes_du_lot(lot):
     """Toutes les lignes (tous modèles synchronisables) d'un lot de suppression."""
     lignes = []
     for modele in MODELES_SYNCHRONISABLES:
@@ -143,6 +146,7 @@ def _dependants(objet):
             *Partie.objets_actifs.filter(oeuvre=objet),
             *Repertoire.objets_actifs.filter(oeuvre=objet),
             *Favori.objets_actifs.filter(oeuvre=objet),
+            *MorceauArchive.objets_actifs.filter(oeuvre=objet),
             *ChoixPartie.objets_actifs.filter(oeuvre=objet),
             *Lecture.objets_actifs.filter(partie__oeuvre=objet),
             *Annotation.objets_actifs.filter(partie__oeuvre=objet),
@@ -158,6 +162,7 @@ def _dependants(objet):
             *Pupitre.objets_actifs.filter(ensemble=objet),
             *Repertoire.objets_actifs.filter(ensemble=objet),
             *ChoixPartie.objets_actifs.filter(ensemble=objet),
+            *MorceauArchive.objets_actifs.filter(ensemble=objet),
         ]
     return []  # Setlist, annotation, favori... : rien ne dépend d'eux.
 
@@ -249,9 +254,9 @@ def mettre_a_la_corbeille(objet, *, par, via, appareil=None):
     """
     Met un objet à la corbeille avec ses dépendants (§4.0.5) et renvoie le numéro de lot.
 
-    - Œuvre : ses parties, répertoires, favoris, choix de partie, lectures, annotations ;
+    - Œuvre : ses parties, répertoires, favoris, morceaux archivés, choix de partie, lectures, annotations ;
     - Partie : ses annotations, choix de partie et lectures ;
-    - Formation : ses pupitres, répertoires et choix de partie ;
+    - Formation : ses pupitres, répertoires, choix de partie et morceaux archivés ;
     - Setlist et petits objets : rien d'autre.
     Les dépendants déjà à la corbeille gardent leur propre lot. Un objet déjà à la corbeille n'est
     pas touché (son lot est renvoyé).
@@ -294,7 +299,7 @@ def restaurer_lot(objet, *, vus=None):
         if lot in vus:
             return {}
         vus.add(lot)
-        lignes = _lignes_du_lot(lot)
+        lignes = lignes_du_lot(lot)
     else:  # ancienne pierre tombale sans lot : seulement l'objet
         lignes = [objet]
 

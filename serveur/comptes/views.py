@@ -24,6 +24,7 @@ from .forms import (
     FormulaireSecondCompte,
 )
 from .models import EtatCompte
+from .services import changer_compte
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ def premiere_connexion(request):
         with transaction.atomic():
             utilisateur = formulaire.save()
             _modifier_profil(utilisateur, nom_affiche=formulaire.cleaned_data.get("nom_affiche"))
+            changer_compte(utilisateur, par=None, administrateur=True)  # le premier compte gère les autres
         login(request, utilisateur, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, "Votre compte est créé. Bienvenue dans Partitions !")
         return redirect("web:accueil")

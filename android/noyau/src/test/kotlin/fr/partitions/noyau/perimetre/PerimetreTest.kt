@@ -111,6 +111,44 @@ class PerimetreTest {
     }
 
     @Test
+    fun `mes parties, toute la famille de mon instrument`() {
+        // La clarinette et le sax de la même famille « Anches » : le sax vient aussi ; la
+        // trompette, d'une autre famille, reste sur le NAS. Sans famille (NAS plus ancien), l'instrument seul.
+        val d = donnees()
+        fun avecFamilles(vararg familles: Pair<String, String>) = d.copy(
+            correspondance = d.correspondance.copy(
+                instruments = d.correspondance.instruments.map { it.copy(nom = it.uuid, groupe = familles.toMap()[it.uuid] ?: "") },
+            ),
+        )
+        val seul = Perimetre.parties(avecFamilles(), ctx(Perimetres.MES_PARTIES))
+        assertEquals(Perimetre.parties(d, ctx(Perimetres.MES_PARTIES)), seul)
+        val famille = Perimetre.parties(avecFamilles("clar" to "Anches", "sax" to "Anches", "trompette" to "Cuivres"), ctx(Perimetres.MES_PARTIES))
+        assertEquals("les anciennes versions restent sur le NAS", seul + "p_o1_sax", famille)
+    }
+
+    @Test
+    fun `archiver un morceau ne le retire pas de la tablette`() {
+        // L'archivage est un objet à part (morceau_archive), que le périmètre ne regarde pas.
+        val archive = fr.partitions.noyau.synchro.LigneLocale(
+            type = "morceau_archive", uuid = "m1",
+            donnees = fr.partitions.noyau.modeles.JsonApi.parseToJsonElement("""{"utilisateur": "U", "ensemble": "H", "oeuvre": "O1"}""") as kotlinx.serialization.json.JsonObject,
+        )
+        fun ligne(type: String, uuid: String, json: String) = fr.partitions.noyau.synchro.LigneLocale(
+            type = type, uuid = uuid, donnees = fr.partitions.noyau.modeles.JsonApi.parseToJsonElement(json) as kotlinx.serialization.json.JsonObject,
+        )
+        val lignes = listOf(
+            ligne("utilisateur", "U", """{"nom_affiche": "Camille"}"""),
+            ligne("instrument", "clar", """{"nom": "Clarinette", "groupe": "Clarinettes"}"""),
+            ligne("pupitre", "pu1", """{"ensemble": "H", "utilisateur": "U", "instrument": "clar"}"""),
+            ligne("repertoire", "r1", """{"ensemble": "H", "oeuvre": "O1"}"""),
+            ligne("partie", "p1", """{"oeuvre": "O1", "instrument": "clar", "fichier": {"sha256": "ab", "taille": 12, "nb_pages": 2}}"""),
+        )
+        val avant = Perimetre.aTelecharger(LignesPerimetre.depuis(lignes), ctx(Perimetres.MES_PARTIES))
+        assertEquals(listOf("ab"), avant.map { it.sha256 })
+        assertEquals(avant, Perimetre.aTelecharger(LignesPerimetre.depuis(lignes + archive), ctx(Perimetres.MES_PARTIES)))
+    }
+
+    @Test
     fun `un choix de partie l'ajoute, en suivant sa derniere version`() {
         val d = donnees(listOf(Choix("U", "O1", null, "p_o1_sax_v0")))
         assertTrue("p_o1_sax" in Perimetre.parties(d, ctx(Perimetres.MES_PARTIES)))
@@ -206,7 +244,7 @@ class LignesPerimetreTest {
         val d = LignesPerimetre.depuis(
             listOf(
                 ligne("utilisateur", "U", """{"nom_affiche": "Camille"}"""),
-                ligne("instrument", "clar", """{"nom": "Clarinette", "transposition_defaut": "sib", "ordre": 3}"""),
+                ligne("instrument", "clar", """{"nom": "Clarinette", "transposition_defaut": "sib", "ordre": 3, "groupe": "Clarinettes"}"""),
                 ligne("pupitre", "pu1", """{"ensemble": "H", "utilisateur": "U", "instrument": "clar", "pupitre": "1", "principal": true}"""),
                 ligne("repertoire", "r1", """{"ensemble": "H", "oeuvre": "O1", "statut": "actuel"}"""),
                 ligne("partie", "p1", """{"oeuvre": "O1", "type": "partie", "instrument": "clar", "pupitre": "1", "fichier": {"sha256": "ab", "taille": 12, "nb_pages": 2}, "champ_futur": 1}"""),
@@ -219,6 +257,8 @@ class LignesPerimetreTest {
         )
         assertEquals(listOf("U"), d.utilisateurs)
         assertEquals("sib", d.correspondance.instruments.single().transpositionDefaut)
+        assertEquals("Clarinettes", d.correspondance.instruments.single().groupe)
+        assertEquals("Clarinette", d.correspondance.instruments.single().nom)
         assertEquals(setOf("p1", "p2"), d.parties.map { it.uuid }.toSet())
         assertTrue(d.parties.single { it.uuid == "p2" }.supprime)
         assertEquals(Perimetre.Fichier("ab", 12), d.fichiers["p1"])

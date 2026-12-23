@@ -723,6 +723,10 @@ L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**,
    `docker/partitions/mot-de-passe.log` (File Station). Connectez-vous avec, choisissez-en un nouveau,
    puis supprimez le fichier `mot-de-passe.log` et la tâche.
 
+**Plus personne n'est administrateur**, ou le compte de l'administrateur est désactivé ? Faites la même chose
+en ajoutant ` --administrateur` juste après l'identifiant : le compte redevient administrateur et actif, avec un
+mot de passe provisoire.
+
 ### Restaurer une sauvegarde de la base
 
 À faire seulement si la base a un vrai problème (erreur de manipulation importante, base abîmée).

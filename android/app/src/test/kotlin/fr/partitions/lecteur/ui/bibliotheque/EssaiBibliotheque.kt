@@ -15,6 +15,7 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.noyau.Contrats
 import fr.partitions.noyau.modeles.DonneesSetlist
 import fr.partitions.noyau.modeles.ElementSetlist
+import fr.partitions.noyau.regles.Identifiants
 import fr.partitions.noyau.synchro.LigneLocale
 import fr.partitions.noyau.modeles.TypesObjet
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +95,113 @@ object EssaiBibliotheque {
             fichier.parentFile?.mkdirs()
             ImageIO.write(petite, "jpg", fichier)
         }
+    }
+
+    /** « Harmonie d'essai » : Camille y joue du saxophone alto 1 ; toute la famille des saxophones est au pupitre. */
+    val HARMONIE_SAX = uuid("ensemble:harmonie-sax")
+
+    fun oeuvreSax(cle: String) = uuid("oeuvre:sax:$cle")
+
+    fun partieSax(oeuvre: String, partie: String) = uuid("partie:sax:$oeuvre:$partie")
+
+    /** Une partie d'essai : instrument, pupitre, et si son PDF est sur la tablette. */
+    private class PartieSax(val cle: String, val instrument: String?, val pupitre: String = "", val type: String = "partie", val presente: Boolean = true)
+
+    /**
+     * Une harmonie où Camille joue du saxophone alto, avec les familles d'instruments comme sur le vrai NAS :
+     * six morceaux en cours (dont un sans sa partie et un pas encore téléchargé) et trois qu'elle a archivés.
+     */
+    fun saxophones(conteneur: Conteneur) {
+        val depot = conteneur.depot
+        val sha = DonneesEssai.PDF.getValue("partie-essai.pdf")
+        var revision = 5000L
+        fun ecrire(type: String, uuid: String, auteur: String? = null, bloc: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit) {
+            val donnees = buildJsonObject(bloc)
+            depot.ecrire(LigneLocale(type, uuid, donnees, revisionBase = ++revision, donneesBase = donnees, auteur = auteur))
+        }
+        val complete = listOf(
+            PartieSax("clarinette-1", "clarinette", "1"), PartieSax("clarinette-2", "clarinette", "2"), PartieSax("clarinette-3", "clarinette", "3"),
+            PartieSax("alto-1", "saxophone-alto", "1"), PartieSax("alto-2", "saxophone-alto", "2"),
+            PartieSax("tenor-1", "saxophone-tenor", "1"), PartieSax("tenor-2", "saxophone-tenor", "2"),
+            PartieSax("baryton", "saxophone-baryton"), PartieSax("soprano", "saxophone-soprano"),
+            PartieSax("trompette-1", "trompette", "1"), PartieSax("trompette-2", "trompette", "2"), PartieSax("trompette-3", "trompette", "3"),
+            PartieSax("conducteur", null, type = "conducteur"),
+        )
+        fun sans(vararg cles: String) = complete.filter { it.cle !in cles }
+        val morceaux = listOf(
+            Triple("bolero", "Boléro" to "Maurice Ravel", complete),
+            Triple("carmen", "Carmen" to "Georges Bizet", sans("tenor-2", "soprano").map { if (it.cle == "tenor-1") PartieSax("tenor-1", it.instrument, "1", presente = false) else it }),
+            Triple("danse-macabre", "Danse macabre" to "Camille Saint-Saëns", sans("alto-1", "alto-2", "tenor-1", "tenor-2", "baryton", "soprano")),
+            Triple("espana", "España" to "Emmanuel Chabrier", complete.map { PartieSax(it.cle, it.instrument, it.pupitre, it.type, presente = false) }),
+            Triple("gayaneh", "Danse du sabre, extrait du ballet « Gayaneh »" to "Aram Khatchatourian", sans("soprano")),
+            Triple("jupiter", "Jupiter" to "Gustav Holst", sans("soprano", "tenor-2")),
+            Triple("ode", "Ode à la joie" to "Ludwig van Beethoven", sans("soprano")),
+            Triple("moldau", "La Moldau" to "Bedřich Smetana", sans("soprano", "baryton")),
+            Triple("sylvia", "Sylvia, cortège de Bacchus" to "Léo Delibes", sans("tenor-2")),
+        )
+        depot.transaction {
+            for ((ordre, instrument) in listOf(
+                listOf("clarinette", "Clarinette", "sib", "Clarinettes"), listOf("saxophone-soprano", "Saxophone soprano", "sib", "Saxophones"),
+                listOf("saxophone-alto", "Saxophone alto", "mib", "Saxophones"), listOf("saxophone-tenor", "Saxophone ténor", "sib", "Saxophones"),
+                listOf("saxophone-baryton", "Saxophone baryton", "mib", "Saxophones"), listOf("trompette", "Trompette", "sib", "Trompettes"),
+            ).withIndex()) {
+                val (cle, nom, transposition, groupe) = instrument
+                ecrire(TypesObjet.INSTRUMENT, uuid("instrument:$cle")) {
+                    put("nom", nom); put("famille", "bois"); put("groupe", groupe); put("transposition_defaut", transposition)
+                    put("cle_defaut", "sol"); put("ordre", (ordre + 1) * 10); put("actif", true)
+                }
+            }
+            ecrire(TypesObjet.ENSEMBLE, HARMONIE_SAX) { put("nom", "Harmonie d'essai"); put("type", "harmonie"); put("couleur", "#1F3A5F"); put("archive", false) }
+            ecrire(TypesObjet.PUPITRE, uuid("pupitre:camille-harmonie-sax")) {
+                put("ensemble", HARMONIE_SAX); put("utilisateur", CAMILLE); put("instrument", uuid("instrument:saxophone-alto"))
+                put("transposition", "mib"); put("cle", "sol"); put("pupitre", "1"); put("principal", true)
+            }
+            for ((cle, fiche, parties) in morceaux) {
+                val o = oeuvreSax(cle)
+                ecrire(TypesObjet.OEUVRE, o) { put("titre", fiche.first); put("compositeur", fiche.second); put("arrangeur", "") }
+                ecrire(TypesObjet.REPERTOIRE, uuid("repertoire:sax:$cle")) { put("ensemble", HARMONIE_SAX); put("oeuvre", o); put("statut", "actuel") }
+                parties.forEachIndexed { i, p ->
+                    ecrire(TypesObjet.PARTIE, partieSax(cle, p.cle)) {
+                        put("oeuvre", o); put("type", p.type); put("instrument", p.instrument?.let { uuid("instrument:$it") })
+                        put("transposition", when (p.instrument) { null -> ""; "saxophone-alto", "saxophone-baryton" -> "mib"; else -> "sib" })
+                        put("cle", "sol"); put("pupitre", p.pupitre); put("tonalite", ""); put("libelle", ""); put("ordre", i)
+                        put("pages", JsonArray(emptyList())); put("ordre_lecture", JsonNull); put("rognage_independant", false)
+                        put("remplacee_par", JsonNull); put("notes", "")
+                        put("fichier", buildJsonObject { put("sha256", if (p.presente) sha else "0".repeat(64)); put("taille", 1000); put("nb_pages", 3) })
+                    }
+                }
+            }
+            for (cle in listOf("ode", "moldau", "sylvia")) {
+                ecrire(TypesObjet.MORCEAU_ARCHIVE, Identifiants.morceauArchive(CAMILLE, HARMONIE_SAX, oeuvreSax(cle)), CAMILLE) {
+                    put("utilisateur", CAMILLE); put("ensemble", HARMONIE_SAX); put("oeuvre", oeuvreSax(cle))
+                }
+            }
+            val favori = oeuvreSax("carmen")
+            ecrire(TypesObjet.FAVORI, Identifiants.favori(CAMILLE, favori), CAMILLE) { put("utilisateur", CAMILLE); put("oeuvre", favori) }
+        }
+    }
+
+    /** Dix-huit morceaux de plus dans la formation de [saxophones], dont les six derniers archivés : plusieurs pages de chaque. */
+    fun longRepertoire(conteneur: Conteneur) {
+        nombreuses(conteneur)
+        conteneur.depot.transaction {
+            for (i in 0 until 18) {
+                val o = uuid("oeuvre:nombreuses:$i")
+                val rep = buildJsonObject { put("ensemble", HARMONIE_SAX); put("oeuvre", o); put("statut", "actuel") }
+                conteneur.depot.ecrire(LigneLocale(TypesObjet.REPERTOIRE, uuid("repertoire:sax-long:$i"), rep, revisionBase = 7000L + i, donneesBase = rep))
+                if (i < 12) continue
+                val archive = buildJsonObject { put("utilisateur", CAMILLE); put("ensemble", HARMONIE_SAX); put("oeuvre", o) }
+                conteneur.depot.ecrire(
+                    LigneLocale(TypesObjet.MORCEAU_ARCHIVE, Identifiants.morceauArchive(CAMILLE, HARMONIE_SAX, o), archive, revisionBase = 7100L + i, donneesBase = archive, auteur = CAMILLE),
+                )
+            }
+        }
+    }
+
+    /** Met aussi un morceau de [saxophones] au répertoire du big band, où il est en cours. */
+    fun auBigBand(conteneur: Conteneur, cle: String) {
+        val rep = buildJsonObject { put("ensemble", DonneesEssai.BIG_BAND); put("oeuvre", oeuvreSax(cle)); put("statut", "actuel") }
+        conteneur.depot.ecrire(LigneLocale(TypesObjet.REPERTOIRE, uuid("repertoire:big-band:$cle"), rep, revisionBase = 6000L, donneesBase = rep))
     }
 
     /** Une annotation de Camille pas envoyée au NAS depuis deux jours (bandeau de l'accueil). */

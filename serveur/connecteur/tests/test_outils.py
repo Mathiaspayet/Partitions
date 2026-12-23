@@ -139,7 +139,9 @@ class ChercherOeuvresTests(BibliothequeDEssai, TestCase):
         par_uuid = self.outil("chercher_oeuvres", ensemble=str(self.harmonie.uuid))
         self.assertEqual([o["titre"] for o in par_nom["oeuvres"]], ["Marche des Volontaires"])
         self.assertEqual(par_nom["oeuvres"], par_uuid["oeuvres"])
-        self.assertEqual(self.outil("chercher_oeuvres", statut="archive")["total"], 0)
+        self.assertEqual(self.outil("chercher_oeuvres", statut="a_travailler")["total"], 0)
+        # Archiver est personnel : ce n'est plus un statut du répertoire.
+        self.assertIn("valeurs permises", self.erreur("chercher_oeuvres", statut="archive"))
         self.assertEqual(self.outil("chercher_oeuvres", statut="actuel")["total"], 1)
         self.assertEqual(self.outil("chercher_oeuvres", instrument="clarinettes")["total"], 1)
         self.assertEqual(self.outil("chercher_oeuvres", instrument="Trompette")["total"], 0)
@@ -356,7 +358,7 @@ class EnsemblesTests(BibliothequeDEssai, TestCase):
         harmonie = formations[0]
         self.assertEqual(harmonie["nom"], "Harmonie municipale")
         self.assertEqual({m["compte"] for m in harmonie["membres"]}, {"camille", "sacha"})
-        self.assertEqual(harmonie["repertoire"], {"actuel": 1, "a_travailler": 0, "archive": 0})
+        self.assertEqual(harmonie["repertoire"], {"actuel": 1, "a_travailler": 0})
 
     def test_voir_ensemble(self):
         self.setlist()
@@ -387,11 +389,11 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
         self.assertTrue(ligne.supprime)  # mise à la corbeille, jamais effacée
         self.assertIn("rien à retirer", self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"])
         # Remettre l'œuvre réactive la même ligne (§4.0.4).
-        self.outil("modifier_repertoire", statut="archive", **arguments)
+        self.outil("modifier_repertoire", statut="a_travailler", **arguments)
         self.assertEqual(Repertoire.objects.filter(ensemble=self.harmonie, oeuvre=self.valse).count(), 1)
         ligne.refresh_from_db()
         self.assertFalse(ligne.supprime)
-        self.assertEqual(ligne.statut, "archive")
+        self.assertEqual(ligne.statut, "a_travailler")
         actions = list(self.lignes_claude().order_by("id").values_list("action", flat=True))
         self.assertEqual(actions[0], "ajouter_repertoire")
         self.assertEqual(actions[-1], "ajouter_repertoire")

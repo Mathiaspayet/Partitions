@@ -22,7 +22,6 @@ from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core import serializers
 from django.db import connection, transaction
 from django.utils import timezone
@@ -44,6 +43,8 @@ from bibliotheque.models import (
 )
 from synchro.models import Appareil
 
+from .outils import creer_compte
+
 DOSSIER_SCENARIOS = Path(settings.PARTITIONS_CONTRATS) / "synchro"
 
 # Références de chaque type (§6.2) : champ -> modèle désigné, ou « compte » (uuid du Profil).
@@ -56,10 +57,11 @@ REFERENCES = {
     "setlist": {"ensemble": Ensemble, "proprietaire": "compte"},
     "annotation": {"utilisateur": "compte", "partie": Partie},
     "favori": {"utilisateur": "compte", "oeuvre": Oeuvre},
+    "morceau_archive": {"utilisateur": "compte", "ensemble": Ensemble, "oeuvre": Oeuvre},
 }
 
 # Types qu'une tablette peut créer elle-même (§6.4.1) : les autres viennent du NAS.
-TYPES_CREES_PAR_TABLETTE = ("annotation", "favori", "choix_partie", "lecture", "setlist")
+TYPES_CREES_PAR_TABLETTE = ("annotation", "favori", "choix_partie", "lecture", "setlist", "morceau_archive")
 TYPES_ECRITS_PAR_TABLETTE = (*TYPES_CREES_PAR_TABLETTE, "partie")
 
 # revision_base d'une ligne dont la base n'a plus de numéro fiable (réconciliation après une restauration,
@@ -772,7 +774,8 @@ class Banc:
         etat = self.scenario.get("etat_initial", {})
         with self.horloge.active():
             for compte in etat.get("comptes", []):
-                utilisateur = get_user_model().objects.create_user(compte["nom"], password="mot-de-passe-des-essais")
+                # Comme les deux comptes d'aujourd'hui : administrateurs, et leurs annotations en partage.
+                utilisateur = creer_compte(compte["nom"], partage_avec=self.comptes.values())
                 profil = utilisateur.profil
                 profil.uuid = compte["profil"]
                 if "nom_affiche" in compte:

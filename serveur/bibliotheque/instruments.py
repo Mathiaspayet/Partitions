@@ -23,7 +23,7 @@ MOTS_MAX = 4
 SYNONYMES_MAX = 40
 ORDRE_MAX = 100_000
 MOTS_DU_CONDUCTEUR = {"conducteur", "conductor", "direction", "full", "score", "partition", "partitur", "partitura"}
-CHAMPS = ("nom", "famille", "transposition_defaut", "cle_defaut", "synonymes", "ordre", "actif")
+CHAMPS = ("nom", "famille", "groupe", "transposition_defaut", "cle_defaut", "synonymes", "ordre", "actif")
 # Champs dont dépendent le libellé des parties, donc le nom de leurs fichiers (§3.1).
 CHAMPS_DU_LIBELLE = {"nom", "transposition_defaut", "cle_defaut"}
 
@@ -245,6 +245,8 @@ def _valeur(champ, valeur):
         return nom
     if champ == "famille":
         return _choix("Famille", valeur, Instrument.Famille.values)
+    if champ == "groupe":
+        return _groupe(valeur)
     if champ == "transposition_defaut":
         return _choix("Transposition", valeur, Transposition.values)
     if champ == "cle_defaut":
@@ -256,6 +258,20 @@ def _valeur(champ, valeur):
     if champ == "synonymes":
         return _synonymes(valeur)
     return bool(valeur)
+
+
+def _groupe(valeur):
+    """Famille de pupitres (§4.2) : « saxophones » rejoint « Saxophones » déjà écrit, jamais un second groupe."""
+    groupe = " ".join(str(valeur or "").split())
+    if len(groupe) > Instrument._meta.get_field("groupe").max_length:
+        raise InstrumentRefuse("Le nom d'un groupe d'instruments a au plus 50 caractères : raccourcissez-le.")
+    if not groupe:
+        return ""
+    cherche = normalisation.normaliser(groupe)
+    if not cherche:
+        raise InstrumentRefuse(f"« {groupe} » ne contient aucune lettre : écrivez le nom du groupe (« Saxophones »).")
+    connus = Instrument.objets_actifs.exclude(groupe="").order_by("ordre", "nom").values_list("groupe", flat=True)
+    return next((connu for connu in connus if normalisation.normaliser(connu) == cherche), groupe)
 
 
 def _choix(quoi, valeur, permises):

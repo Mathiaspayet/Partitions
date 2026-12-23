@@ -29,10 +29,10 @@ object TextesPerimetre {
     }
 
     fun explication(p: String) = when (p) {
-        Perimetres.TOUT -> "Toutes les partitions du NAS, de toutes les formations."
+        Perimetres.TOUT -> "Toutes les partitions que mon compte peut voir, de toutes les formations."
         Perimetres.MES_ENSEMBLES -> "Toutes les parties (tous les instruments) des morceaux de mes formations, de mes setlists et de mes favoris."
         Perimetres.AUCUN -> "Rien n'est copié : pour une tablette ou un téléphone qui sert seulement à scanner."
-        else -> "Pour les morceaux de mes formations, de mes setlists et de mes favoris : mes parties, celles de mon instrument, les grilles et les paroles. Le choix conseillé."
+        else -> "Pour les morceaux de mes formations, de mes setlists et de mes favoris : mes parties, toutes celles de ma famille d'instruments (tous les saxophones, par exemple), les grilles et les paroles. Le choix conseillé."
     }
 
     /** « 128 partitions · 245 Mo (dont 12 Mo à télécharger) ». */
@@ -71,6 +71,7 @@ fun ContenuPerimetre(modifier: Modifier = Modifier) {
     val portee = rememberCoroutineScope()
     val calcul = remember(conteneur) { EstimationPerimetre(conteneur) }
     val estimations by produceState<Map<String, Estimation>?>(null, r.inclureAutreCompte) { value = calcul.calculer(r.inclureAutreCompte) }
+    val autres = nombreAutresComptes()
     val placeLibre = LocalPlaceLibre.current
     val libre = remember(conteneur) { placeLibre(conteneur.dossiers.racine) }
     val choisie = estimations?.get(r.perimetre)
@@ -99,15 +100,17 @@ fun ContenuPerimetre(modifier: Modifier = Modifier) {
         },
         Bloc("autre") {
             Column {
-                LigneInterrupteur(
-                    "Garder aussi les parties de l'autre compte",
-                    "Utile quand la tablette est partagée : les parties de l'autre musicien de la maison sont copiées aussi.",
-                    r.inclureAutreCompte,
-                    actif = r.perimetre == Perimetres.MES_PARTIES,
-                ) { v ->
-                    portee.launch {
-                        conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) }
-                        conteneur.declencheursSynchro.demander()
+                if (autres != 0) {
+                    LigneInterrupteur(
+                        TextesAutresComptes.garder(autres),
+                        TextesAutresComptes.garderDetail(autres),
+                        r.inclureAutreCompte,
+                        actif = r.perimetre == Perimetres.MES_PARTIES,
+                    ) { v ->
+                        portee.launch {
+                            conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) }
+                            conteneur.declencheursSynchro.demander()
+                        }
                     }
                 }
                 TexteBloc("Il reste ${TextesRecues.taille(libre)} de libre sur la tablette.")

@@ -10,7 +10,9 @@
     <!-- Informations -->
     <string name="oeuvre_arrangement">Arrangement : %1$s</string>
     <string name="oeuvre_paroles">Paroles : %1$s</string>
-    <string name="oeuvre_repertoire">Au répertoire de : %1$s</string>
+    <string name="oeuvre_repertoire">Au répertoire de</string>
+    <string name="oeuvre_en_cours">En cours</string>
+    <string name="oeuvre_archive_pour_moi">Archivé, pour vous seulement</string>
     <string name="oeuvre_tonalite">en %1$s</string>
     <string name="oeuvre_tempo">tempo %1$s</string>
     <string name="oeuvre_duree">%1$d min %2$02d</string>
@@ -37,6 +39,7 @@
         <item quantity="many">%1$d parties</item>
         <item quantity="other">%1$d parties</item>
     </plurals>
+    <string name="oeuvre_autres_parties">Autres instruments · %1$s</string>
     <plurals name="oeuvre_pages">
         <item quantity="one">%1$d page</item>
         <item quantity="many">%1$d pages</item>

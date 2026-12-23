@@ -413,6 +413,36 @@ interface DaoFavori : DaoSynchro<LigneFavori> {
     fun fluxParUuid(uuid: String): Flow<LigneFavori?>
 }
 
+/** Table `morceau_archive`. */
+@Dao
+interface DaoMorceauArchive : DaoSynchro<LigneMorceauArchive> {
+    @Query("SELECT * FROM morceau_archive WHERE uuid = :uuid")
+    override fun parUuid(uuid: String): LigneMorceauArchive?
+
+    @Query("SELECT * FROM morceau_archive")
+    override fun toutes(): List<LigneMorceauArchive>
+
+    @Query("SELECT * FROM morceau_archive WHERE version_locale > version_envoyee")
+    override fun enAttente(): List<LigneMorceauArchive>
+
+    @Query("DELETE FROM morceau_archive WHERE uuid = :uuid")
+    override fun retirer(uuid: String): Int
+
+    @Query("SELECT COUNT(*) FROM morceau_archive")
+    override fun compter(): Int
+
+    /** Toutes les lignes, supprimées comprises (pour les règles du noyau qui en tiennent compte). */
+    @Query("SELECT * FROM morceau_archive ORDER BY uuid")
+    fun fluxToutes(): Flow<List<LigneMorceauArchive>>
+
+    /** Les lignes visibles (non supprimées). */
+    @Query("SELECT * FROM morceau_archive WHERE supprime = 0 ORDER BY uuid")
+    fun fluxActives(): Flow<List<LigneMorceauArchive>>
+
+    @Query("SELECT * FROM morceau_archive WHERE uuid = :uuid")
+    fun fluxParUuid(uuid: String): Flow<LigneMorceauArchive?>
+}
+
 /** Type de chaque objet synchronisable présent (index uuid → table). */
 @Dao
 interface DaoObjetLocal {

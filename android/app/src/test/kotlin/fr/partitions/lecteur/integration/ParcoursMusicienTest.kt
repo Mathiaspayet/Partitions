@@ -15,10 +15,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -244,6 +247,11 @@ class ParcoursMusicienTest {
     private fun toucherTag(t: String) {
         attendre("« $t » affiché") { existe(t) }
         toucher(tag(t))
+    }
+
+    /** Fait défiler le répertoire d'une formation jusqu'à ce repère (chaque morceau a ses boutons : la liste est longue). */
+    private fun allerDansLeRepertoire(t: String) = attendre("« $t » au répertoire") {
+        existe("repertoire") && runCatching { compose.onNodeWithTag("repertoire").performScrollToNode(hasTestTag(t)) }.isSuccess && existe(t)
     }
 
     private fun toucherTexte(texte: String) {
@@ -530,7 +538,7 @@ class ParcoursMusicienTest {
         // =====================================================================================
         val rubriqueHarmonie = "rubrique:formation:${texte(harmonie, "uuid")}"
         toucherTag(rubriqueHarmonie)
-        attendre("la marche au répertoire") { existe("oeuvre:$oeuvre") }
+        allerDansLeRepertoire("oeuvre:$oeuvre")
         photo("06-bibliotheque-harmonie")
         toucherTag("oeuvre:$oeuvre")
         attendre("partie ouverte") { repere().contains("p. 1/2") }
@@ -609,6 +617,7 @@ class ParcoursMusicienTest {
         // Une autre partie, jamais ouverte : elle s'ouvre depuis le PDF de la tablette et se tourne.
         // (« The Washington Post » : sa partie de clarinette 1 a trois pages dans les données de démo.)
         val sousa = t1.c.depot.lignes().single { it.type == TypesObjet.OEUVRE && texte(it.donnees, "titre") == "The Washington Post" }.uuid
+        allerDansLeRepertoire("oeuvre:$sousa")
         toucherTag("oeuvre:$sousa")
         attendre("autre partie ouverte hors ligne") { repere().matches(Regex(".*p\\. 1/\\d+.*")) }
         assertEquals("rendue hors ligne depuis le PDF de la tablette", 2, moteurPdf.fichiersRendus)
@@ -618,6 +627,13 @@ class ParcoursMusicienTest {
         photo("13-autre-partie-hors-ligne")
         retour()
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
+
+        // Archivé hors ligne : il descend sous le séparateur, et part au NAS plus tard, pour Camille seulement.
+        allerDansLeRepertoire("archiver:$sousa")
+        toucherTag("archiver:$sousa")
+        attendre("archivage annoncé, avec « Annuler »") { existe("message-action") }
+        allerDansLeRepertoire("remettre:$sousa")
+        photo("13b-morceau-archive-hors-ligne")
 
         // Une setlist créée hors ligne, pour un concert dans trois semaines.
         val jourConcert = LocalDate.now().plusDays(19)
@@ -642,7 +658,7 @@ class ParcoursMusicienTest {
         assertTrue(setlist.enAttente)
         assertEquals("aucune requête n'a atteint le NAS hors ligne", aboutiesAvant, t1.reseau.abouties.get())
         assertTrue("des synchros automatiques ont été tentées (et refusées)", t1.reseau.refusees.get() > 0)
-        assertTrue(runBlocking { t1.orchestrateur.enAttente() }.file >= 4) // 3 annotations, 1 setlist
+        assertTrue(runBlocking { t1.orchestrateur.enAttente() }.file >= 5) // 3 annotations, 1 morceau archivé, 1 setlist
         assertEquals("hors ligne : aucune fenêtre", fenetresAvant, fenetres())
         assertEquals("hors ligne : aucun Toast", toastsAvant, ShadowToast.shownToastCount())
         assertEquals("hors ligne : aucun dialogue", dialoguesAvant, ShadowDialog.getShownDialogs().size)
@@ -669,6 +685,10 @@ class ParcoursMusicienTest {
                 "q = Annotation.objects.filter(partie__uuid='$partie', utilisateur__username='camille', supprime=False); " +
                 "c = Counter(q.values_list('type', flat=True)); print(q.count(), ' '.join(f'{k}={v}' for k, v in sorted(c.items())))"
         assertEquals("3 symbole=1 trait=2", lignePython(compterAnnotations))
+        assertEquals(
+            "camille Harmonie de démonstration The Washington Post False",
+            lignePython("from bibliotheque.models import MorceauArchive; m = MorceauArchive.objects.get(); print(m.utilisateur.username, m.ensemble.nom, m.oeuvre.titre, m.supprime)"),
+        )
         assertEquals(
             "Concert du Nouvel An $jourConcert 16:00:00 Harmonie de démonstration camille oeuvre:$oeuvre",
             lignePython(
@@ -793,6 +813,7 @@ class ParcoursMusicienTest {
         val setlist2 = t2.c.depot.lignes().single { it.type == TypesObjet.SETLIST && texte(it.donnees, "titre") == "Concert du Nouvel An" }
         assertEquals(setlist.uuid, setlist2.uuid)
         assertEquals("Salle des fêtes", texte(setlist2.donnees, "lieu"))
+        assertEquals("archivé aussi sur la liseuse", sousa, texte(t2.c.depot.lignes().single { it.type == TypesObjet.MORCEAU_ARCHIVE && !it.supprime }.donnees, "oeuvre"))
         attendre("accueil de la liseuse complet") { compose.onAllNodesWithTag("etat-setlist", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         photo("18-liseuse-bibliotheque")
 

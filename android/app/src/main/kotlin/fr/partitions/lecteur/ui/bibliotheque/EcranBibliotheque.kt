@@ -168,7 +168,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     val rubriques = listOf(
         EntreeRubrique(Rubriques.ACCUEIL, stringResource(R.string.bibliotheque_rubrique_accueil), null),
     ) + formations.map { f ->
-        EntreeRubrique(Rubriques.formation(f.formation.uuid), f.formation.nom, f.nbOeuvres, groupe = if (f.mienne) 1 else 2, couleur = f.formation.couleur)
+        EntreeRubrique(Rubriques.formation(f.formation.uuid), f.formation.nom, f.nbEnCours, groupe = if (f.mienne) 1 else 2, couleur = f.formation.couleur)
     } + listOf(
         EntreeRubrique(Rubriques.FAVORIS, stringResource(R.string.bibliotheque_rubrique_favoris), liste.count { it.favori }),
         EntreeRubrique(Rubriques.RECENTS, stringResource(R.string.bibliotheque_rubrique_recents), null),
@@ -418,14 +418,16 @@ private fun ContenuRubrique(
 ) {
     val ensemble = Rubriques.ensemble(rubrique)
     when {
-        ensemble != null -> Column(Modifier.fillMaxSize()) {
-            formations.firstOrNull { it.formation.uuid == ensemble }?.let { f ->
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
-                    Text(f.formation.nom, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(detailFormation(f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ensemble != null -> {
+            val formation = formations.firstOrNull { it.formation.uuid == ensemble }
+            RepertoireFormation(ensemble, formation?.formation?.nom.orEmpty(), "", navigateur, Modifier.fillMaxSize()) {
+                formation?.let { f ->
+                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)) {
+                        Text(f.formation.nom, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(detailFormation(f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            RepertoireFormation(ensemble, "", navigateur, Modifier.weight(1f))
         }
         rubrique == Rubriques.FAVORIS -> ListeOeuvres(oeuvres.filter { it.favori }, parties, null, navigateur, Modifier.testTag("favoris")) {
             EcranVide(stringResource(R.string.bibliotheque_favoris_vide_titre), stringResource(R.string.bibliotheque_favoris_vide_message))

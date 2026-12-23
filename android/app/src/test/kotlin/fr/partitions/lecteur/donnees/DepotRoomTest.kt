@@ -274,6 +274,28 @@ class DepotRoomTest {
     }
 
     @Test
+    fun `morceau archive, remis en cours, archive a nouveau - une seule ligne, envoyee au NAS`() = runBlocking {
+        val (formation, autreFormation) = List(2) { java.util.UUID.randomUUID().toString() }
+        for (f in listOf(formation, autreFormation)) serveur.creerObjet("ensemble", f, buildJsonObject { put("nom", "Harmonie") })
+        moteur.tirerSeulement()
+        assertNull("remettre en cours un morceau qui l'est déjà ne crée rien", ecritures.definirArchive(formation, oeuvre, false))
+        val archive = ecritures.definirArchive(formation, oeuvre, true)!!
+        assertEquals(fr.partitions.noyau.regles.Identifiants.morceauArchive(profil, formation, oeuvre), archive.uuid)
+        val ligne = base.morceauxArchives().parUuid(archive.uuid)!!
+        assertEquals(listOf(profil, formation, oeuvre), listOf(ligne.utilisateur, ligne.ensemble, ligne.oeuvre))
+        assertEquals("deux touchers : rien de plus à envoyer", 1L, ecritures.definirArchive(formation, oeuvre, true)!!.versionLocale)
+        assertTrue(ecritures.definirArchive(formation, oeuvre, false)!!.supprime)
+        val encore = ecritures.definirArchive(formation, oeuvre, true)!!
+        assertEquals(archive.uuid, encore.uuid)
+        assertFalse(encore.supprime)
+        // Une autre formation : un autre objet (« pour moi, dans cette formation »).
+        assertTrue(ecritures.definirArchive(autreFormation, oeuvre, true)!!.uuid != archive.uuid)
+        assertEquals(mapOf("applique" to 2), moteur.envoyer().statuts)
+        assertTrue(depot.lignesEnAttente().isEmpty())
+        Unit
+    }
+
+    @Test
     fun `setlist creee puis modifiee depuis la tablette`() = runBlocking {
         moteur.tirerSeulement()
         val creee = ecritures.creerSetlist(

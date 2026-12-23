@@ -37,17 +37,20 @@ object TypesObjet {
     const val SETLIST = "setlist"
     const val ANNOTATION = "annotation"
     const val FAVORI = "favori"
+    const val MORCEAU_ARCHIVE = "morceau_archive"
 
-    val TOUS = setOf(UTILISATEUR, INSTRUMENT, ENSEMBLE, PUPITRE, OEUVRE, REPERTOIRE, PARTIE, CHOIX_PARTIE, LECTURE, SETLIST, ANNOTATION, FAVORI)
+    val TOUS = setOf(
+        UTILISATEUR, INSTRUMENT, ENSEMBLE, PUPITRE, OEUVRE, REPERTOIRE, PARTIE, CHOIX_PARTIE, LECTURE, SETLIST, ANNOTATION, FAVORI, MORCEAU_ARCHIVE,
+    )
 
     /** Ce qu'une tablette peut créer (§6.4.1) : seulement les siens, sauf les setlists (toutes). */
-    val CREES_PAR_TABLETTE = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE, SETLIST)
+    val CREES_PAR_TABLETTE = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE, SETLIST, MORCEAU_ARCHIVE)
 
     /**
      * Ce qu'une tablette rend au NAS pour un AUTRE compte après une restauration de la base (§6.4.1,
      * exception de la restitution ; §12.3 règle 8 c) : les objets d'une personne, jamais une setlist.
      */
-    val RESTITUABLES = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE)
+    val RESTITUABLES = setOf(ANNOTATION, FAVORI, CHOIX_PARTIE, LECTURE, MORCEAU_ARCHIVE)
 
     /** Ce qu'une tablette peut écrire : les types qu'elle crée, plus trois champs des parties. */
     val ECRITS_PAR_TABLETTE = CREES_PAR_TABLETTE + PARTIE
@@ -84,7 +87,14 @@ data class ReponseTirage(
     val objets: List<ObjetSynchro> = emptyList(),
     /** Compteur de la sauvegarde restaurée en dernier (§6.5) ; absent d'un NAS qui ne le publie pas (compte pour 0). */
     @SerialName("revision_restauration") val revisionRestauration: Long? = null,
-)
+    /** Pourquoi une réinitialisation est demandée : [MOTIF_DROITS], ou absent (corbeille vidée, NAS plus ancien…). */
+    val motif: String? = null,
+) {
+    companion object {
+        /** Ce que la personne peut voir sur le NAS a changé (formation ouverte ou fermée, rôle, partage ; §6.3). */
+        const val MOTIF_DROITS = "droits"
+    }
+}
 
 /** Un changement envoyé par la tablette (§6.4.2). `base` est absente pour une création. */
 @Serializable

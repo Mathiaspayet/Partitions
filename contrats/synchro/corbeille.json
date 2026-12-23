@@ -4,7 +4,7 @@
  "scenarios": [
   {
    "nom": "oeuvre_restauree_avec_ses_annotations",
-   "description": "Supprimer une œuvre met dans un même lot ses parties, annotations, favoris, choix et lectures ; une annotation déjà gommée garde son propre lot. Pendant que l'œuvre est à la corbeille, une tablette crée une annotation et en modifie une autre. Restaurer l'œuvre rend tout, y compris ce qui a été fait hors ligne, mais pas l'annotation gommée.",
+   "description": "Supprimer une œuvre met dans un même lot ses parties, annotations, favoris, choix, lectures et archivages ; une annotation déjà gommée garde son propre lot. Pendant que l'œuvre est à la corbeille, une tablette crée une annotation et en modifie une autre. Restaurer l'œuvre rend tout, y compris ce qui a été fait hors ligne, mais pas l'annotation gommée.",
    "regles": [
     "§4.0.5",
     "§6.4.3",
@@ -320,6 +320,15 @@
        "oeuvre": "0e000000-0000-4000-8000-000000000001",
        "statut": "actuel"
       }
+     },
+     {
+      "type": "morceau_archive",
+      "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "oeuvre": "0e000000-0000-4000-8000-000000000001"
+      }
      }
     ]
    },
@@ -380,6 +389,12 @@
        "type": "lecture",
        "uuid": "ec694ff3-5bb5-54b3-8f4a-7799d305917b",
        "supprime": true
+      },
+      {
+       "type": "morceau_archive",
+       "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+       "supprime": true,
+       "suppression_directe": false
       },
       {
        "type": "repertoire",
@@ -531,6 +546,11 @@
      {
       "type": "lecture",
       "uuid": "ec694ff3-5bb5-54b3-8f4a-7799d305917b",
+      "supprime": false
+     },
+     {
+      "type": "morceau_archive",
+      "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
       "supprime": false
      },
      {
@@ -1173,7 +1193,7 @@
   },
   {
    "nom": "formation_a_la_corbeille",
-   "description": "Supprimer une formation met à la corbeille ses pupitres, son répertoire et les choix de partie faits pour elle, pas ses setlists ; la vider détache ses setlists (formation nulle) sans les effacer.",
+   "description": "Supprimer une formation met à la corbeille ses pupitres, son répertoire, les choix de partie et les archivages faits pour elle, pas ses setlists ; la vider détache ses setlists (formation nulle) sans les effacer.",
    "regles": [
     "§4.0.5"
    ],
@@ -1366,6 +1386,15 @@
        "ensemble": "e0000000-0000-4000-8000-000000000001",
        "partie": "9a000000-0000-4000-8000-000000000001"
       }
+     },
+     {
+      "type": "morceau_archive",
+      "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+      "donnees": {
+       "utilisateur": "c0000000-0000-4000-8000-000000000001",
+       "ensemble": "e0000000-0000-4000-8000-000000000001",
+       "oeuvre": "0e000000-0000-4000-8000-000000000001"
+      }
      }
     ]
    },
@@ -1395,6 +1424,11 @@
        "supprime": true
       },
       {
+       "type": "morceau_archive",
+       "uuid": "14b258cd-0946-574d-b29f-a2043951de89",
+       "supprime": true
+      },
+      {
        "type": "setlist",
        "uuid": "5e000000-0000-4000-8000-000000000001",
        "supprime": false,
@@ -1417,7 +1451,8 @@
        "ensemble": 1,
        "pupitre": 1,
        "repertoire": 1,
-       "choix_partie": 1
+       "choix_partie": 1,
+       "morceau_archive": 1
       }
      }
     }
@@ -1447,6 +1482,10 @@
      {
       "type": "choix_partie",
       "uuid": "889f606a-1e28-583e-b46d-5deda706c8c2"
+     },
+     {
+      "type": "morceau_archive",
+      "uuid": "14b258cd-0946-574d-b29f-a2043951de89"
      }
     ]
    }

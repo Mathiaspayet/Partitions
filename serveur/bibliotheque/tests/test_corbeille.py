@@ -10,7 +10,7 @@ from unittest import mock
 from django.db.models import ProtectedError
 from django.test import TestCase
 
-from bibliotheque import corbeille, parties, setlists, taches
+from bibliotheque import corbeille, droits, parties, setlists, taches
 from bibliotheque.models import (
     Annotation,
     ChoixPartie,
@@ -18,6 +18,7 @@ from bibliotheque.models import (
     Fichier,
     Historique,
     Lecture,
+    MorceauArchive,
     Oeuvre,
     Partie,
     Pupitre,
@@ -43,7 +44,7 @@ def recharger(*objets):
 
 
 class Bibliotheque:
-    """Une œuvre avec deux parties, des annotations, un favori, un choix, une lecture, une formation."""
+    """Une œuvre avec deux parties, des annotations, un favori, un choix, une lecture, une formation, un archivage."""
 
     def setUp(self):
         super().setUp()
@@ -61,6 +62,8 @@ class Bibliotheque:
         self.choix.save()
         self.lecture = Lecture(utilisateur=self.camille, partie=self.trompette, derniere_position=2)
         self.lecture.save()
+        self.archive = MorceauArchive(utilisateur=self.camille, ensemble=self.ensemble, oeuvre=self.oeuvre)
+        self.archive.save()
 
     def annoter(self, partie, page=0):
         annotation = Annotation(utilisateur=self.camille, partie=partie, page=page, type="trait", donnees={"points": []})
@@ -95,9 +98,10 @@ class MiseALaCorbeilleTests(Bibliotheque, TestCase):
         lot = corbeille.mettre_a_la_corbeille(self.oeuvre, par=self.camille, via="web")
 
         recharger(self.oeuvre, self.trompette, self.grille, self.annotation, self.repertoire, self.favori, self.choix,
-                  self.lecture, gommee)
+                  self.lecture, self.archive, gommee)
         self.assertTrue(self.oeuvre.supprime and self.oeuvre.suppression_directe)
-        for dependant in (self.trompette, self.grille, self.annotation, self.repertoire, self.favori, self.choix, self.lecture):
+        for dependant in (self.trompette, self.grille, self.annotation, self.repertoire, self.favori, self.choix, self.lecture,
+                          self.archive):
             with self.subTest(dependant=dependant.TYPE_SYNCHRO):
                 self.assertTrue(dependant.supprime)
                 self.assertFalse(dependant.suppression_directe)
@@ -113,7 +117,7 @@ class MiseALaCorbeilleTests(Bibliotheque, TestCase):
         self.assertEqual(
             ligne.resume,
             "L'œuvre « Africa » mise à la corbeille, avec 2 parties, 1 annotation, 1 ligne de répertoire, "
-            "1 choix de partie, 1 reprise de lecture et 1 favori.",
+            "1 choix de partie, 1 reprise de lecture, 1 favori et 1 morceau archivé.",
         )
         self.assertEqual(ligne.details["lot"], str(lot))
 
@@ -126,16 +130,16 @@ class MiseALaCorbeilleTests(Bibliotheque, TestCase):
 
     def test_partie(self):
         lot = corbeille.mettre_a_la_corbeille(self.trompette, par=self.camille, via="web")
-        recharger(self.oeuvre, self.grille, self.annotation, self.choix, self.lecture, self.favori)
-        self.assertFalse(self.oeuvre.supprime or self.grille.supprime or self.favori.supprime)
+        recharger(self.oeuvre, self.grille, self.annotation, self.choix, self.lecture, self.favori, self.archive)
+        self.assertFalse(self.oeuvre.supprime or self.grille.supprime or self.favori.supprime or self.archive.supprime)
         self.assertEqual({self.annotation.lot_suppression, self.choix.lot_suppression, self.lecture.lot_suppression}, {lot})
 
     def test_formation_sans_ses_setlists(self):
         pupitre = creer_pupitre(self.ensemble, self.camille, "Trompette")
         setlist = setlists.enregistrer_setlist({"titre": "Concert", "ensemble": self.ensemble}, par=self.camille, via="web")
         lot = corbeille.mettre_a_la_corbeille(self.ensemble, par=self.camille, via="web")
-        recharger(pupitre, self.repertoire, self.choix, setlist, self.oeuvre)
-        self.assertEqual({pupitre.lot_suppression, self.repertoire.lot_suppression, self.choix.lot_suppression}, {lot})
+        recharger(pupitre, self.repertoire, self.choix, self.archive, setlist, self.oeuvre)
+        self.assertEqual({o.lot_suppression for o in (pupitre, self.repertoire, self.choix, self.archive)}, {lot})
         self.assertFalse(setlist.supprime)
         self.assertFalse(self.oeuvre.supprime)
 
@@ -157,8 +161,8 @@ class RestaurationTests(Bibliotheque, TestCase):
 
         nombre = corbeille.restaurer(self.oeuvre, par=self.camille, via="web")
 
-        self.assertEqual(nombre, 8)  # l'œuvre et ses 7 dépendants
-        for modele in (Oeuvre, Partie, Repertoire, Favori, ChoixPartie, Lecture):
+        self.assertEqual(nombre, 9)  # l'œuvre et ses 8 dépendants
+        for modele in (Oeuvre, Partie, Repertoire, Favori, ChoixPartie, Lecture, MorceauArchive):
             self.assertFalse(modele.objects.filter(supprime=True).exists(), modele)
         self.annotation.refresh_from_db()
         self.assertFalse(self.annotation.supprime)
@@ -225,14 +229,15 @@ class ViderTests(Bibliotheque, DossiersTemporaires, TestCase):
         plus_haute = max(
             modele.objects.filter(supprime=True).exclude(pk=gommee_ailleurs.pk if modele is Annotation else None)
             .order_by("-revision").values_list("revision", flat=True).first() or 0
-            for modele in (Oeuvre, Partie, Annotation, Repertoire, Favori, ChoixPartie, Lecture)
+            for modele in (Oeuvre, Partie, Annotation, Repertoire, Favori, ChoixPartie, Lecture, MorceauArchive)
         )
 
         bilan = corbeille.vider_corbeille(par=self.camille)
 
         self.assertEqual(
             bilan["lignes"],
-            {"oeuvre": 1, "repertoire": 1, "partie": 2, "choix_partie": 1, "lecture": 1, "annotation": 1, "favori": 1},
+            {"oeuvre": 1, "repertoire": 1, "partie": 2, "choix_partie": 1, "lecture": 1, "annotation": 1, "favori": 1,
+             "morceau_archive": 1},
         )
         self.assertEqual(bilan["fichiers"], 2)
         self.assertEqual(bilan["seuil"], plus_haute)
@@ -367,9 +372,15 @@ class ViderTests(Bibliotheque, DossiersTemporaires, TestCase):
 
     def test_pupitre_de_la_formation_efface(self):
         pupitre = creer_pupitre(self.ensemble, self.camille, "Trompette")
+        sacha = creer_compte("sacha", administrateur=False)
+        droits.ouvrir_formation(sacha, self.ensemble)
         corbeille.mettre_a_la_corbeille(self.ensemble, par=self.camille, via="web")
+        self.assertEqual(sacha.etat_compte.formations.count(), 1)  # la case attend une restauration
         bilan = corbeille.vider_corbeille(par=self.camille)
-        self.assertEqual(bilan["lignes"], {"ensemble": 1, "pupitre": 1, "repertoire": 1, "choix_partie": 1})
+        self.assertEqual(
+            bilan["lignes"], {"ensemble": 1, "pupitre": 1, "repertoire": 1, "choix_partie": 1, "morceau_archive": 1}
+        )
+        self.assertEqual(sacha.etat_compte.formations.count(), 0)  # la case part avec la formation effacée
         self.assertFalse(Pupitre.objects.filter(pk=pupitre.pk).exists())
         self.assertTrue(Oeuvre.objects.filter(pk=self.oeuvre.pk).exists())
         self.assertTrue(Favori.objects.filter(pk=self.favori.pk).exists())
@@ -408,5 +419,5 @@ class DatesDeSuppressionTests(Bibliotheque, TestCase):
         quand = datetime.datetime(2026, 12, 22, 19, 0, tzinfo=datetime.timezone.utc)
         lot, nombres = corbeille.deplacer_dans_la_corbeille(self.trompette, quand=quand)
         self.assertEqual(nombres, {"annotation": 1, "choix_partie": 1, "lecture": 1})
-        for ligne in corbeille._lignes_du_lot(lot):
+        for ligne in corbeille.lignes_du_lot(lot):
             self.assertEqual(ligne.supprime_le, quand)

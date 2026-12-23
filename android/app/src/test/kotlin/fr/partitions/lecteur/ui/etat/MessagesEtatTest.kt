@@ -86,6 +86,7 @@ class MessagesEtatTest {
         assertEquals("2 annotations de Sacha en attente : elles partiront quand la tablette sera reliée au compte de Sacha.", MessagesEtat.enAttenteDe(2, "Sacha"))
         assertEquals("1 annotation de Sacha en attente : elle partira quand la tablette sera reliée au compte de Sacha.", MessagesEtat.enAttenteDe(1, "Sacha"))
         assertEquals("Annotation", MessagesEtat.libelleType("annotation"))
+        assertEquals("Morceau archivé", MessagesEtat.libelleType("morceau_archive"))
         assertEquals("Modification", MessagesEtat.libelleType("inconnu"))
     }
 

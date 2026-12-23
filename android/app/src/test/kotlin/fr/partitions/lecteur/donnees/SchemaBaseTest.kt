@@ -24,6 +24,7 @@ class SchemaBaseTest {
         /** L'empreinte (`identityHash`) de chaque version publiée du schéma : figée. */
         val EMPREINTES = mapOf(
             1 to "a0f40a5bade477d5c36b974722aa90b6",
+            2 to "ebb109cbe01e635b6943d57ad9445929",
         )
 
         private val DOSSIER = File(System.getProperty("partitions.schemas") ?: "schemas", "fr.partitions.lecteur.donnees.BaseLecteur")

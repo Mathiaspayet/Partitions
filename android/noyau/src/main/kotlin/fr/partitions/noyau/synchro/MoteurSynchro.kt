@@ -4,6 +4,7 @@ import fr.partitions.noyau.modeles.Changement
 import fr.partitions.noyau.modeles.EtatTablette
 import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.ObjetSynchro
+import fr.partitions.noyau.modeles.ReponseTirage
 import fr.partitions.noyau.modeles.RequeteEnvoi
 import fr.partitions.noyau.modeles.RequeteMoi
 import fr.partitions.noyau.modeles.ResultatChangement
@@ -77,6 +78,9 @@ class MoteurSynchro(
         const val CHANGEMENTS_PAR_LOT = 200
         const val OCTETS_PAR_LOT = 900_000 // sous la limite de 1 Mo du NAS, enveloppe comprise
         const val GARDE_FOU = "garde-fou : le NAS a beaucoup moins de partitions que la tablette, rien n'a été retiré"
+
+        /** Journal d'une réinitialisation « motif: droits » : voulue par l'administrateur, donc sans garde-fou des 50 %. */
+        const val DROITS_CHANGES = "Les formations ou les partages de ce compte ont changé sur le NAS : la tablette se remet à jour. Vos annotations restent sur le NAS."
 
         /** Texte du bandeau du garde-fou (§6.3 étape 5), affiché hors scène avec le bouton qui appelle [confirmerRetrait]. */
         const val TEXTE_GARDE_FOU = "Le NAS a beaucoup moins de partitions que la tablette : rien n'a été retiré."
@@ -517,7 +521,12 @@ class MoteurSynchro(
             if (modeScene()) throw Interrompue()
             val page = api.tirer(depot.etat().curseur, limite, false)
             if (page.reinitialiser) {
-                demarrerComplet(ModesComplets.REINITIALISATION, depot.etat().epoque)
+                if (page.motif == ReponseTirage.MOTIF_DROITS) {
+                    depot.journal("info", DROITS_CHANGES)
+                    demarrerComplet(ModesComplets.REINITIALISATION_CONFIRMEE, depot.etat().epoque)
+                } else {
+                    demarrerComplet(ModesComplets.REINITIALISATION, depot.etat().epoque)
+                }
                 continuerComplet()
                 return
             }
@@ -553,6 +562,11 @@ class MoteurSynchro(
                 continue
             }
             depot.transaction {
+                if (page.motif == ReponseTirage.MOTIF_DROITS && etat.modeComplet == ModesComplets.REINITIALISATION) {
+                    // Un tirage complet déjà commencé pour une autre raison (mise à jour de l'appli…).
+                    depot.journal("info", DROITS_CHANGES)
+                    depot.ecrireEtat(depot.etat().copy(modeComplet = ModesComplets.REINITIALISATION_CONFIRMEE))
+                }
                 depot.ajouterVus(page.objets.map { it.uuid })
                 val rejetes = if (etat.modeComplet == ModesComplets.RECONCILIATION) depot.rejets().map { it.idChangement }.toSet() else emptySet()
                 for (objet in page.objets) {
@@ -576,7 +590,8 @@ class MoteurSynchro(
     /**
      * Retire les lignes absentes du NAS, sauf en attente, avec le garde-fou des 50 % des parties (§6.3
      * étape 5) : s'il se déclenche, rien n'est retiré et l'indicateur `gardeFou` se lève ; il retombe dès
-     * qu'un retrait a lieu (tirage complet normal, ou retrait confirmé par la personne : `confirme`).
+     * qu'un retrait a lieu (tirage complet normal, ou `confirme` : retrait confirmé par la personne, ou
+     * changement de ce qu'elle peut voir, annoncé par le NAS).
      */
     private fun retirerAbsents(presents: Set<String>, confirme: Boolean = false, peutGarder: (LigneLocale) -> Boolean): Int {
         val lignes = depot.lignes()
@@ -589,7 +604,7 @@ class MoteurSynchro(
             return 0
         }
         aRetirer.forEach { depot.retirer(it.uuid) }
-        if (confirme) depot.journal("info", "Retrait confirmé par la personne : ${aRetirer.size} éléments absents du NAS retirés de la tablette.")
+        if (confirme) depot.journal("info", "Retrait terminé : ${aRetirer.size} éléments absents du NAS retirés de la tablette.")
         if (depot.etat().gardeFou) depot.ecrireEtat(depot.etat().copy(gardeFou = false))
         return aRetirer.size
     }
@@ -598,8 +613,10 @@ class MoteurSynchro(
         val vus = depot.vus()
         retirerAbsents(vus, confirme) { false }
         for (ligne in depot.lignes()) {
-            if (ligne.uuid !in vus && ligne.enAttente && ligne.revisionBase != null) {
-                // Gardée parce qu'en attente, mais effacée du NAS : elle repart comme une création.
+            if (ligne.uuid !in vus && ligne.enAttente && ligne.revisionBase != null && ligne.type in TypesObjet.CREES_PAR_TABLETTE) {
+                // Gardée parce qu'en attente, mais effacée du NAS : elle repart comme une création. Une partie
+                // (rotation, rognage…) ne se crée pas depuis une tablette : son changement garde sa base, le NAS
+                // l'applique s'il a encore la partie, sinon il le refuse et il va dans les rejets.
                 depot.ecrire(ligne.copy(revisionBase = null, donneesBase = null, idChangement = null, idVersion = null))
             }
         }
@@ -795,6 +812,7 @@ class MoteurSynchro(
         debutSynchro(resultats)?.let { return@avecVerrou it }
         resultats += envoyerFile()
         if (depot.etat().gardeFou) {
+            depot.journal("info", "Retrait confirmé par la personne.")
             demarrerComplet(ModesComplets.REINITIALISATION_CONFIRMEE, depot.etat().epoque)
             continuerComplet()
         }

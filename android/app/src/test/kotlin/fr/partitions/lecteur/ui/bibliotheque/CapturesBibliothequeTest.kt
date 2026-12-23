@@ -4,11 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.printToString
@@ -24,6 +27,8 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteFormation
@@ -185,8 +190,39 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun ecranFormation() {
         remplir()
         afficher { EcranFormation(RouteFormation(HARMONIE), NavigateurInerte) }
-        attendreTexte("Marche de Radetzky")
+        attendreTexte("Danse hongroise") // première page de la liseuse
         capture.photographier("formation-harmonie")
+    }
+
+    /** « L'onglet de l'harmonie » : tous les saxophones, ma partie en tête, puis les morceaux archivés. */
+    @Test
+    fun formationSaxophones() {
+        remplir()
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        afficher { EcranBibliotheque(NavigateurInerte) }
+        attendreTag("rubrique:formation:$HARMONIE_SAX")
+        choisirRubrique("rubrique:formation:$HARMONIE_SAX")
+        attendreTexte("Boléro")
+        capture.photographier("formation-saxophones")
+        if (profil == ProfilsCapture.LISEUSE) {
+            while (compose.onAllNodesWithTag("archives", useUnmergedTree = true).fetchSemanticsNodes().isEmpty()) compose.onNodeWithText("Suivante").performClick()
+        } else {
+            compose.onNodeWithTag("repertoire").performScrollToNode(hasText("Sylvia", substring = true))
+        }
+        capture.photographier("formation-archives")
+    }
+
+    @Test
+    fun formationChoixDesInstruments() {
+        remplir()
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        afficher { EcranFormation(RouteFormation(HARMONIE_SAX), NavigateurInerte) }
+        attendreTexte("Boléro")
+        compose.onNodeWithTag("instruments").performClick()
+        compose.onNodeWithTag("instruments:Clarinettes").performClick()
+        attendreTexte("Clarinette 1")
+        compose.onNodeWithTag("instruments").performClick()
+        capture.photographier("formation-instruments")
     }
 
     @Test
@@ -207,6 +243,17 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         afficher { EcranOeuvre(RouteOeuvre(RADETZKY, HARMONIE), NavigateurInerte) }
         attendreTexte("Lire ma partie")
         capture.photographier("oeuvre-ma-partie")
+    }
+
+    /** Au répertoire de deux formations : en cours dans l'une, archivé dans l'autre ; mes saxophones d'abord. */
+    @Test
+    fun ficheArchivee() {
+        remplir()
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        EssaiBibliotheque.auBigBand(essai.conteneur, "ode")
+        afficher { EcranOeuvre(RouteOeuvre(oeuvreSax("ode"), HARMONIE_SAX), NavigateurInerte) }
+        attendreTexte("Lire ma partie")
+        capture.photographier("oeuvre-archivee")
     }
 
     @Test

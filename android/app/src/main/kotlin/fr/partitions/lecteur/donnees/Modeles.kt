@@ -60,6 +60,8 @@ data class OeuvreResume(
     val disponible: Boolean,
     /** uuid des formations qui l'ont au répertoire. */
     val formations: Set<String>,
+    /** Parmi elles, celles où la personne de la tablette l'a archivé (pour elle seule, §4.1). */
+    val archiveeDans: Set<String> = emptySet(),
 )
 
 /** La fiche d'une œuvre : ses données complètes et toutes ses parties. */
@@ -67,7 +69,46 @@ data class FicheOeuvre(
     val resume: OeuvreResume,
     val donnees: DonneesOeuvre,
     val parties: List<PartieResume>,
+    /** Les familles que je joue ici (§7.4, « Saxophones ») et, parmi les parties, celles de ces familles. */
+    val mesFamilles: List<String> = emptyList(),
+    val partiesDeMaFamille: Set<String> = emptySet(),
 )
+
+/** Une partie montrée en bouton sous un morceau (§7.4), avec son libellé court (« Alto 1 »). */
+data class PartieBouton(
+    val uuid: String,
+    val libelle: String,
+    val mienne: Boolean,
+    /** Son PDF est sur la tablette : le bouton l'ouvre. */
+    val presente: Boolean,
+)
+
+/** Un morceau dans la liste d'une formation. */
+data class MorceauFormation(
+    val oeuvre: OeuvreResume,
+    /** Archivé pour la personne de la tablette, dans cette formation. */
+    val archive: Boolean,
+    /** Ma partie d'abord, puis celles de la famille choisie. */
+    val parties: List<PartieBouton>,
+    /** Nombre de parties en service du morceau, montrées ou non. */
+    val nbParties: Int,
+    /** Le PDF dont on montre la miniature : ma partie, sinon la première présente sur la tablette. */
+    val vitrine: String?,
+)
+
+/** La liste d'une formation : les morceaux (en cours et archivés, triés par titre) et le sélecteur d'instrument. */
+data class ListeFormation(
+    val morceaux: List<MorceauFormation>,
+    /** Les familles d'instruments qui ont au moins une partie, dans l'ordre du conducteur. */
+    val familles: List<String>,
+    /** Les miennes dans cette formation ; vide : je n'y ai pas de pupitre, « Mes instruments » n'a pas de sens. */
+    val miennes: List<String>,
+    /** Le choix appliqué : `Familles.MES_INSTRUMENTS`, `Familles.TOUS` ou le nom d'une famille. */
+    val choix: String,
+) {
+    val enCours: List<MorceauFormation> get() = morceaux.filter { !it.archive }
+    val archives: List<MorceauFormation> get() = morceaux.filter { it.archive }
+}
 
 /** Une partie prête à lire. `fichier` est null tant que le PDF n'est pas sur la tablette. */
 data class PartieDetaillee(

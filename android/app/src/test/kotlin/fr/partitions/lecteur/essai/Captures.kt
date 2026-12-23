@@ -48,7 +48,8 @@ enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, va
 /**
  * Règle de capture : règle la taille d'écran du profil AVANT que la règle Compose lance l'activité,
  * puis [capturer] affiche un contenu dans le thème du profil et enregistre
- * `src/test/screenshots/<nom>-<suffixe du profil>.png`. `police` : taille de texte choisie dans Android.
+ * `src/test/screenshots/<nom>-<suffixe du profil>.png`. `police` : taille de texte choisie dans Android ;
+ * `qualificatifs` : un autre écran que celui du profil (sans capture).
  *
  * Exemple (dans une classe `@RunWith(ParameterizedRobolectricTestRunner::class)`,
  * `@GraphicsMode(GraphicsMode.Mode.NATIVE)`) :
@@ -57,13 +58,13 @@ enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, va
  * @Test fun bibliotheque() = capture.capturer("bibliotheque") { EcranBibliotheque(NavigateurInerte) }
  * ```
  */
-class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f) : TestRule {
+class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, private val qualificatifs: String = profil.qualificatifs) : TestRule {
     val compose: ComposeContentTestRule = createComposeRule()
 
     private val chaine: RuleChain = RuleChain.outerRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
-                RuntimeEnvironment.setQualifiers(profil.qualificatifs)
+                RuntimeEnvironment.setQualifiers(qualificatifs)
                 RuntimeEnvironment.setFontScale(police)
                 base.evaluate()
             }
