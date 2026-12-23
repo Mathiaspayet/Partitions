@@ -466,7 +466,7 @@ class ServeurReelTest {
      */
     @Test
     fun `accès retiré puis rendu, rien ne se perd de ce qui a été annoté hors ligne`() {
-        val code = "QRST-VWXY"
+        val code = "NPRT-VXZ3" // jamais utilisé par un autre essai : une seule base pour tous
         python(
             """
 from datetime import timedelta
