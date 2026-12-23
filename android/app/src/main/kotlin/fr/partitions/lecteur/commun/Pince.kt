@@ -106,15 +106,17 @@ class SuiviPince(private val densite: Float) {
             enMarche || pinces.size < 2 -> DroitEcrire.RIEN
             else -> DroitEcrire.TRAIT
         }
-        val mains = doigts.values.filter(::main)
-        for (d in doigts.values) {
-            d.appui = temps - d.calme > DELAI_POSE_MS || (d.auBord && !d.bouge) ||
-                mains.any { abs(it.pose - d.pose) < MEME_MAIN_MS } // le petit doigt, posé avec la paume
+        // Une main se juge avec le contact qui arrive : deux points aussi larges l'un que l'autre n'en sont pas une.
+        val autres = doigts.values.toList()
+        doigts[id] = Doigt(x, y, temps, auBord).also { mesurer(it, mm, large) }
+        val tenus = autres.filter { main(it) || (it.auBord && !it.bouge) }
+        for (d in autres) {
+            // Ce qui s'est posé avec la paume, ou avec le pouce du bord, est de la même main.
+            d.appui = temps - d.calme > DELAI_POSE_MS || tenus.any { abs(it.pose - d.pose) < MEME_MAIN_MS }
             d.parti = false
             d.x0 = d.x
             d.y0 = d.y
         }
-        doigts[id] = Doigt(x, y, temps, auBord).also { mesurer(it, mm, large) }
         return droit
     }
 

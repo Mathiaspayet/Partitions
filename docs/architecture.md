@@ -3129,9 +3129,10 @@ des contrats font foi pour les cas limites résumés ici).
   32 dp d'un bord gauche ou droit, ou immobile depuis plus de 700 ms, tant qu'il ne s'est pas éloigné de 10 dp
   **depuis que le dernier doigt s'est posé** : un pouce qui roule en se posant ne prend jamais un trait. Un
   contact d'au moins 18 mm est une main et ne compte jamais (sauf si les autres sont aussi larges : l'appareil
-  mesure mal), ni ce qui s'est posé avec elle. Deux contacts immobiles, puis un doigt plus de 700 ms après :
-  c'était une main, le doigt écrit. La page ne bouge qu'après 6 dp, en rattrapant alors les doigts. Pendant une
-  pince, un autre doigt ne fait rien. Page agrandie, un doigt la déplace même si un pouce tient l'appareil.
+  mesure mal). Ce qui s'est posé en même temps (150 ms) qu'elle ou que le pouce du bord est de la même main.
+  Deux contacts immobiles, puis un doigt plus de 700 ms après : c'était une main, le doigt écrit. La page ne
+  bouge qu'après 6 dp, en rattrapant alors les doigts. Pendant une pince, un autre doigt ne fait rien. Page
+  agrandie, un doigt la déplace même si un pouce tient l'appareil.
 - **Liens de saut** : le lecteur lit les annotations `lien` visibles (les miennes, celles de l'autre
   compte si le réglage les montre) ; un toucher sans glissement dans le rectangle d'un lien passe avant
   les zones (aussi en scène).

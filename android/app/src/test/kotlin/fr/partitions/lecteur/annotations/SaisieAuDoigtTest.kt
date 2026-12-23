@@ -567,6 +567,25 @@ class SaisieAuDoigtTest {
         envoyer(MotionEvent.ACTION_POINTER_UP, 46_000, *paume, index = 1)
         envoyer(MotionEvent.ACTION_UP, 46_010, paume[0])
         assertTraits("paume et petit doigt", *attendus)
+        // Une paume en deux points presque aussi larges l'un que l'autre.
+        for ((n, mm) in listOf(25f to 26f, 18.4f to 13.6f).withIndex()) {
+            val t = 60_000L + n * 20_000
+            val points = arrayOf(Contact(0, 290f, 900f, mm.first), Contact(1, 350f, 850f, mm.second))
+            envoyer(MotionEvent.ACTION_DOWN, t, points[0])
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 20, *points, index = 1)
+            troisTraits(t + 380, *points)
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 8_000, *points, index = 1)
+            envoyer(MotionEvent.ACTION_UP, t + 8_010, points[0])
+            assertTraits("paume de $mm", *attendus)
+        }
+        // Une main à cheval sur la bande du bord (32 dp = 48 px) : un point dedans, un dehors.
+        val bord = arrayOf(Contact(0, 462f, 900f, 10f), Contact(1, 515f, 850f, 12f))
+        envoyer(MotionEvent.ACTION_DOWN, 100_000, bord[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 100_020, *bord, index = 1)
+        troisTraits(100_300, *bord)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 108_000, *bord, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 108_010, bord[0])
+        assertTraits("à cheval sur le bord", *attendus)
     }
 
     @Test
