@@ -69,6 +69,152 @@
 }
 .filtres .case { min-height: var(--cible); }
 
+/* Bibliothèque : une seule bande (titre, recherche, filtres, gestion), qui reste en haut quand on descend ------ */
+
+.contenu.sous-bande {
+  max-width: var(--largeur-large);
+  padding-top: 0;
+}
+.sous-bande > .messages { margin: 1rem 0 0.5rem; }
+.recherche-morceaux { display: contents; } /* la bande reste collée sur toute la page, pas seulement sur le formulaire */
+.bande-page {
+  --hauteur-titre: 4.25rem;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--hauteur-titre);
+  margin-bottom: 1rem;
+  /* Fond et filet d'un bord à l'autre de l'écran, sans élargir la page. */
+  border-image: linear-gradient(0deg, var(--ligne) 1px, var(--papier) 1px) fill 0 / 0 / 0 100vmax;
+}
+.quoi { flex: 1 1 0; min-width: min-content; }
+.quoi h1 { margin: 0; font-size: 1.6rem; line-height: 1.15; }
+/* Une seule ligne, coupée s'il le faut : elle ne pousse ni la recherche ni les boutons (width et min-width). */
+.quoi p {
+  width: 0;
+  min-width: 100%;
+  margin: 0.1rem 0 0;
+  overflow: hidden;
+  color: var(--discret);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bande-page .recherche { flex: 0 1 26rem; min-width: 8rem; }
+.bande-page .recherche input {
+  border-color: var(--trait-champ);
+  border-radius: var(--rayon);
+}
+.bande-page .recherche input:focus { border-color: var(--accent); }
+.bande-page .recherche kbd {
+  position: absolute;
+  top: 50%;
+  right: 0.7rem;
+  transform: translateY(-50%);
+  border-width: 1px;
+  color: var(--discret);
+  font-family: var(--police-texte);
+  pointer-events: none;
+}
+.bande-page .recherche input:placeholder-shown { text-overflow: ellipsis; }
+/* « / » : seulement là où il y a un clavier, et tant que rien n'est tapé (la croix qui efface prend sa place). */
+.bande-page .recherche:focus-within kbd,
+.bande-page .recherche input:not(:placeholder-shown) ~ kbd { display: none; }
+@media (max-width: 68.75em), (hover: none) {
+  .bande-page .recherche kbd { display: none; }
+}
+@media (max-width: 68.75em) {
+  .bande-page .recherche { flex-basis: 20rem; }
+}
+@media (max-width: 56.25em) {
+  .bande-page .recherche { flex-basis: 17rem; }
+}
+.bande-page .bouton { flex: none; padding: 0 0.9rem; border-radius: var(--rayon-petit); }
+#nb-filtres:not(:has(.pastille)) { display: none; }
+.bande-page .bouton-filtres[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-doux); color: var(--accent); }
+.gerer > summary .telephone { display: none; }
+.panneau-filtres {
+  margin-bottom: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--ligne);
+  scroll-margin-top: 5.5rem;
+}
+
+/* Les filtres en place, même panneau replié ; en toucher un le retire. */
+.filtres-poses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin: -0.4rem 0 0.6rem;
+  padding: 0;
+  list-style: none;
+}
+.filtres-poses a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible); /* le dessin fait 32 px : le reste est transparent */
+  font-size: 0.9rem;
+}
+.filtres-poses a:not(.tout) {
+  gap: 0.35rem;
+  padding: 0 0.6rem 0 0.8rem;
+  border: solid transparent;
+  border-width: 6px 0;
+  border-radius: var(--cible);
+  background: var(--accent-doux) padding-box;
+  font-weight: 550;
+  text-decoration: none;
+}
+.filtres-poses a:not(.tout):hover { text-decoration: line-through; }
+.filtres-poses .tout { padding: 0 0.4rem; }
+/* Panneau ouvert, les champs les disent déjà : il ne reste que « Tout afficher ». */
+.recherche-morceaux:has(#panneau-filtres:not([hidden])) ~ #resultats .filtres-poses li:not(:last-child) { display: none; }
+
+@media (max-width: 37.5em) {
+  .bande-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 0.5rem;
+    --hauteur-titre: 3.75rem;
+    top: calc(-1 * var(--hauteur-titre)); /* en descendant, seule la recherche reste à l'écran */
+    grid-template-rows: var(--hauteur-titre) auto;
+    align-items: center;
+    margin-bottom: 0.5rem;
+    padding-bottom: 0.5rem;
+    border-image-source: linear-gradient(var(--papier), var(--papier));
+  }
+  .contenu.sous-bande { padding-right: 0.75rem; padding-left: 0.75rem; }
+  .quoi { grid-row: 1; grid-column: 1 / -1; padding-right: calc(var(--cible) + 0.5rem); }
+  .quoi h1 { font-size: 1.35rem; }
+  .bande-page .recherche { grid-row: 2; }
+  .bande-page .recherche input { padding-right: 0.5rem; padding-left: 2.5rem; }
+  .bande-page .recherche .icone { left: 0.7rem; }
+  .bande-page .bouton-filtres { grid-row: 2; }
+  .bouton-filtres:has(.pastille) > .icone { display: none; } /* « Filtres 2 » : la place va à la recherche */
+  .gerer { grid-row: 1; grid-column: 2; justify-self: end; }
+  .bande-page .gerer > summary {
+    width: var(--cible);
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--accent);
+  }
+  .gerer > summary .grand-ecran { display: none; }
+  .gerer > summary .telephone { display: block; }
+  .panneau-filtres .filtres-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.75rem; }
+  .panneau-filtres .filtre { min-width: 0; }
+  .panneau-filtres .filtre:has([name="tri"]) { grid-column: 1 / -1; }
+  .panneau-filtres { margin-bottom: 0.75rem; padding-bottom: 0.75rem; scroll-margin-top: 4rem; }
+}
+@media (max-width: 21.875em) {
+  .bouton-filtres > .icone { display: none; }
+}
+
 /* Miniatures sans image ----------------------------------------------------------------------- */
 
 .sans-vignette {
@@ -216,74 +362,20 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .pupitre .bouton-icone { width: 2rem; height: 2rem; min-height: 2rem; }
 .ajout-repertoire { align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
 
-/* Morceaux d'une formation, boutons des parties (page d'une formation et fiche d'un morceau) --- */
+/* Boutons des parties et formations qui jouent un morceau (sa fiche) ; la page d'une formation : formation.css --- */
 
-/* Sans cela, Chrome « suit » un morceau remplacé par htmx et la page saute tout en bas de la liste. */
-#repertoire { overflow-anchor: none; }
-
-.barre-morceaux {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  margin-bottom: 1.25rem;
-}
-.choix-instruments {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.75rem;
-}
-.choix-instruments label { font-weight: 600; }
-.choix-instruments select { width: auto; max-width: 100%; min-height: var(--cible); }
 .titre-morceaux { margin: 0 0 0.75rem; font-size: 1.3rem; }
-.liste > li.morceau { gap: 0.5rem 0.9rem; scroll-margin-top: 1rem; }
-.page-morceau {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 60px;
-  overflow: hidden;
-  border: 1px solid var(--ligne-forte);
-  border-radius: 3px;
-  background: var(--page-pdf);
-  color: var(--ligne-forte);
-}
-.page-morceau img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
-.morceau .principal { flex: 1 1 10rem; }
-.morceau .titre { font-size: 1.1rem; }
-.morceau .gestes { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.liste > li.morceau { gap: 0.5rem 0.9rem; }
+.liste > .morceau .principal { flex: 1 1 10rem; }
+.liste > .morceau .titre { font-size: 1.1rem; }
 .favori[aria-pressed="true"] { color: var(--attention); }
 .favori[aria-pressed="true"] .icone { fill: currentColor; }
-.badge.cadre { border: 1px solid currentColor; background: transparent; }
 .boutons-parties { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.morceau .boutons-parties { flex: 1 0 100%; }
 .boutons-parties .bouton { min-width: var(--cible); padding: 0 0.95rem; }
-@media (max-width: 600px) {
-  /* Téléphone : l'étoile et « Archiver » finissent la ligne de « Toutes », au lieu d'en prendre une. */
-  #repertoire .morceau { gap: 0.5rem; }
-  #repertoire .morceau .principal { flex-basis: calc(100% - 44px - 0.5rem); }
-  #repertoire .boutons-parties { display: contents; }
-  #repertoire .morceau .bouton { padding: 0 0.75rem; }
-  #repertoire .morceau .gestes { order: 1; gap: 0; }
-  #repertoire .morceau .gestes .bouton .icone { display: none; }
-}
 .autres-parties { margin-top: 1rem; }
 .autres-parties .boutons-parties { margin-top: 0.6rem; }
 
-/* Archivés : un trait épais, puis un texte estompé qui reste lisible sur une liseuse en noir et blanc. */
-.separation-archives {
-  margin: 2rem 0 0.75rem;
-  padding-top: 1.1rem;
-  border-top: 3px solid var(--encre-2);
-  scroll-margin-top: 0.5rem;
-}
-.separation-archives .titre-morceaux { margin-bottom: 0.2rem; color: var(--encre-2); }
-.liste.archives { background: var(--surface-2); }
 .liste .morceau.archive .titre { color: var(--discret); font-weight: 500; }
-.morceau.archive .bouton.mienne { border-color: var(--accent); background: var(--surface); color: var(--accent); }
 
 /* « … archivé pour vous. [Annuler] » : en bas de l'écran, là où est le pouce, sans déplacer la liste. */
 .bandeau-annuler:empty { display: none; }

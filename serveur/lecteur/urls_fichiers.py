@@ -2,7 +2,8 @@
 PDF et miniatures pour le lecteur web (préfixe fichiers/, architecture §8.4), espace « fichiers ».
 
 - <sha256>.pdf : le PDF, même service Range que l'API des tablettes (synchro/fichiers.py) ;
-- <sha256>/pages/<n>.jpg?largeur=L : miniature de la page n (0 = première), L ∈ {200, 400, 800, 1600} ;
+- <sha256>/pages/<n>.jpg?largeur=L : miniature de la page n (0 = première), L ∈ {200, 400, 800, 1600},
+  ou ?cadre=titre[&rotation=90][&zone=0-510] : le haut de cette page, cadré sur son titre ;
 - imports/<uuid>.pdf : le PDF d'une partition reçue sur une tablette, pas encore rangée (setlist).
 Session obligatoire : 401 JSON « session_expiree » sans session (jamais de redirection, §8.2).
 """

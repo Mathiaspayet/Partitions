@@ -169,6 +169,12 @@
       const dialogue = document.getElementById(ouvrir.getAttribute("data-ouvrir-dialogue"));
       if (dialogue && typeof dialogue.showModal === "function") {
         evenement.preventDefault();
+        // Ouvert depuis un menu : il se replie, et le curseur revient sur son bouton quand on ferme le dialogue.
+        const menu = ouvrir.closest("details.deroulant[open]");
+        if (menu) {
+          menu.querySelector("summary").focus();
+          menu.removeAttribute("open");
+        }
         dialogue.showModal();
       }
       return;

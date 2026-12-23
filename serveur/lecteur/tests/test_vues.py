@@ -431,6 +431,13 @@ class MiniaturesEtRessourcesTests(DossiersTemporaires, TestCase):
         self.assertEqual(reponse["Content-Type"], "image/jpeg")
         self.assertTrue(b"".join(reponse.streaming_content).startswith(b"\xff\xd8"))
 
+    def test_miniature_titre(self):
+        url = f"/fichiers/{self.fichier.sha256}/pages/0.jpg?cadre=titre"
+        self.assertEqual(self.client.get(url)["Content-Type"], "image/jpeg")
+        self.assertEqual(self.client.get(url + "&rotation=180").status_code, 200)
+        self.assertEqual(self.client.get(url + "&rotation=20").status_code, 400)
+        self.assertEqual(Client().get(url).status_code, 401)
+
     def test_miniature_erreurs(self):
         url = f"/fichiers/{self.fichier.sha256}/pages/0.jpg"
         self.assertEqual(self.client.get(url + "?largeur=300").status_code, 400)

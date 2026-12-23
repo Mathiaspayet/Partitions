@@ -970,8 +970,8 @@ class Parcours:
         self.montrer_oeuvre()
 
     def montrer_oeuvre(self) -> None:
-        """La rubrique « Toutes les œuvres », jusqu'à la ligne de l'œuvre (en faisant défiler la liste)."""
-        appli, rubrique = self.appli, self.t("bibliotheque_rubrique_toutes")
+        """« Morceaux » (barre du bas), jusqu'à la ligne de l'œuvre (en faisant défiler la liste)."""
+        appli, rubrique = self.appli, self.t("accueil_onglet_morceaux")
         appli.toucher(*appli.voir(rubrique).centre)
         try:
             appli.voir(OEUVRE)
@@ -1081,7 +1081,7 @@ class Parcours:
 
     def jouer_setlist(self) -> None:
         t, appli = self.t, self.appli
-        appli.toucher_texte(t("bibliotheque_lien_setlists"), montre(t("setlists_nouvelle")), "la liste des setlists")
+        appli.toucher_texte(t("accueil_onglet_setlists"), montre(t("setlists_nouvelle")), "la liste des setlists")
         appli.toucher_texte(SETLIST, montre(t("setlists_jouer")), "la setlist")
         appli.voir(t("setlists_prete"), delai=10, defiler=False)
         self.ouvrir_lecteur(t("setlists_jouer"))
@@ -1100,10 +1100,9 @@ class Parcours:
 
     def revenir_a_la_bibliotheque(self) -> None:
         """Le geste « retour », jusqu'à la bibliothèque (cinq fois au plus)."""
-        # « Toutes les œuvres » n'existe que là ; « Bibliothèque » pourrait être cité ailleurs.
-        ici = montre(self.t("bibliotheque_rubrique_toutes"))
-        # Pendant « Chargement… », la bibliothèque n'a pas encore ses rubriques : un « retour » de trop
-        # ferait sortir de l'appli.
+        # La barre du bas n'existe que là ; « Bibliothèque » pourrait être cité ailleurs.
+        ici = montre(self.t("accueil_onglet_plus"))
+        # Pendant « Chargement… », la barre est déjà là, mais pas ce qu'on va y chercher.
         charge = montre("Chargement…")
         for _ in range(5):
             ecran = self.appli.attendre("un écran de l'appli", lambda e: e if PAQUET in e.paquets() and not charge(e) else None)
@@ -1114,8 +1113,13 @@ class Parcours:
             self.appli.attendre("l'écran d'avant", lambda e, avant=avant: e.textes() != avant, 15)
         self.appli.attendre("la bibliothèque", ici, 10)
 
+    def ouvrir_plus(self) -> None:
+        """« Plus » (barre du bas) : la synchronisation, les réglages, l'aide."""
+        self.appli.toucher_texte(self.t("accueil_onglet_plus"), montre(self.t("bibliotheque_lien_reglages")), "la page « Plus »")
+
     def reglages(self) -> None:
         t, appli = self.t, self.appli
+        self.ouvrir_plus()
         appli.toucher_texte(t("bibliotheque_lien_reglages"), montre("Tourne-page"), "les réglages")
         appli.toucher_texte("À propos", montre(self.version), f"« {self.version} »")
         appli.touche(TOUCHE_RETOUR)
@@ -1204,6 +1208,7 @@ class Parcours:
     def aide(self) -> None:
         t, appli = self.t, self.appli
         liste = montre("Ces pages se lisent sans réseau", contient=True)
+        self.ouvrir_plus()
         appli.toucher_texte(t("bibliotheque_lien_aide"), liste, "la liste des sujets d'aide")
         appli.toucher_texte("Utiliser une pédale tourne-page", montre("Une pédale Bluetooth", contient=True), "la page d'aide")
         appli.voir("Pendant la lecture")
@@ -1216,7 +1221,7 @@ class Parcours:
         appli.attendre("l'écran d'accueil d'Android", lambda e: e.noeuds and PAQUET not in e.paquets())
         time.sleep(1.5)  # une appli qui revient en moins de 0,7 s n'est pas partie (ProcessLifecycleOwner)
         appli.lancer()
-        appli.attendre("la bibliothèque, au retour", montre(self.t("bibliotheque_rubrique_toutes")))
+        appli.attendre("la bibliothèque, au retour", montre(self.t("accueil_onglet_plus")))
         # Au retour, l'appli se synchronise, et envoie ce qu'elle a noté dans son journal depuis la dernière
         # fois : sans cette attente, l'étape suivante pourrait ne pas voir une erreur toute récente.
         appli.attendre_vrai("la synchronisation du retour ne se termine pas", lambda: self.serveur.synchros_terminees() > avant, 60)
@@ -1255,6 +1260,7 @@ class Parcours:
             dire("::warning::Cet émulateur n'a pas de caméra frontale : le geste de la tête n'a pas été essayé.")
             return
         self.adb.coquille(f"pm grant {PAQUET} android.permission.CAMERA", obligatoire=True)
+        self.ouvrir_plus()
         appli.toucher_texte(t("bibliotheque_lien_reglages"), montre("Tourne-page"), "les réglages")
         appli.toucher_texte("Tourne-page", montre(t("tournepage_pedale_titre")), "la rubrique « Tourne-page »")
         reglage = t("tournepage_tete_reglage")

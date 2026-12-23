@@ -14,7 +14,8 @@ from ..ecritures import EcritureRefusee, nom_compte  # noqa: F401 - réexportés
 
 
 def est_htmx(request):
-    return request.headers.get("HX-Request") == "true"
+    """Un morceau de page suffit. Pas pour un « Retour » que htmx n'a plus en mémoire : il redemande la page entière."""
+    return request.headers.get("HX-Request") == "true" and request.headers.get("HX-History-Restore-Request") != "true"
 
 
 def maintenant_lu():

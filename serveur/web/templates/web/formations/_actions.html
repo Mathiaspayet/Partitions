@@ -1,0 +1,26 @@
+{% comment %}
+Le menu d'un morceau (« ⋮ », « +n ») : une feuille en bas d'un téléphone, un menu à côté du bouton ailleurs. Un seul pour
+toute la page : formation.mjs le remplit d'après la ligne touchée (parties, titre, favori, archivé). Une page de 300
+morceaux n'en porte donc pas 300.
+{% endcomment %}
+<dialog class="actions-morceau" id="actions-morceau" aria-labelledby="actions-titre">
+  <div class="tete">
+    <span class="apercu" aria-hidden="true"></span>
+    <div><h2 id="actions-titre"></h2><p class="auteur"></p></div>
+    <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
+  </div>
+  <div class="bloc-parties">
+    <p class="famille">{{ morceaux.famille }}</p>
+    <div class="parties"></div>
+  </div>
+  <a class="entree" data-fiche href="">
+    {% icone "parties" 22 %}<span data-si="toutes">Toutes les parties<small>Les <span data-total></span> parties et la fiche du morceau</small></span><span data-si="fiche">Fiche du morceau</span></a>
+  <form method="post" action="{% url 'web:ensemble' ensemble.uuid %}">{% csrf_token %}
+    <input type="hidden" name="action" value="favori"><input type="hidden" name="oeuvre"><input type="hidden" name="favori">
+    <button type="submit" class="entree">{% icone "etoile" 22 %}<span data-si="ajouter">Ajouter aux favoris</span><span data-si="retirer">Retirer des favoris</span></button>
+  </form>
+  <form method="post" action="{% url 'web:ensemble' ensemble.uuid %}">{% csrf_token %}
+    <input type="hidden" name="action" value="archiver_morceau"><input type="hidden" name="oeuvre"><input type="hidden" name="archive">
+    <button type="submit" class="entree"><span data-si="archiver">{% icone "archiver" 22 %}<span>Archiver<small>Pour moi seulement</small></span></span><span data-si="remettre">{% icone "remettre" 22 %}<span>Remettre en cours<small>Pour moi seulement</small></span></span></button>
+  </form>
+</dialog>

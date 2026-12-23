@@ -142,6 +142,12 @@ async function pagesDuLecteur(page, setlist) {
   return textes;
 }
 
+/** « Gérer la formation » : sur un iPad debout, dans le menu de la formation. */
+async function gerer(page) {
+  await page.locator(".choix-formation summary").click();
+  await page.locator(".choix-formation").getByRole("link", { name: "Gérer la formation" }).click();
+}
+
 /** « Choisir mon instrument » : le premier geste demandé. Le bouton se voit, sur une fenêtre coupée en bas comme sur une grande. */
 async function ajouterSeVoit(page, qui, formation) {
   for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
@@ -374,7 +380,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await dialogue.getByRole("button", { name: "Ajouter" }).click();
     await expect(page.locator("#messages .message").first()).toContainText("Partitions ouvre maintenant votre partie");
     await expect(page.locator("#messages .message").first()).toBeInViewport({ ratio: 1 });
-    await expect(page.locator(".boutons-parties .mienne").first()).toBeVisible();
+    await expect(page.locator('li.morceau a.titre[href^="/lecteur/parties/"]').first()).toBeVisible(); // son morceau ouvre sa partie
     await expect(page.getByRole("button", { name: "Choisir mon instrument" })).toHaveCount(0);
     await capture(page, "apres_pupitre_ipad", {});
     await contexte.close();
@@ -437,7 +443,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.fill("dialog[open] input[name=nom]", "Trio de Dominique");
     await page.getByRole("button", { name: "Créer la formation" }).click();
     await expect(page.locator("h1")).toContainText("Trio de Dominique");
-    await page.getByRole("link", { name: "Gérer la formation" }).click();
+    await gerer(page);
     const supprimer = page.getByRole("button", { name: /corbeille/i });
     await expect(supprimer).toHaveCount(1);
     await capture(page, "formation_a_lui_ipad");
@@ -455,7 +461,7 @@ test.describe.serial("administrateur et utilisateur", () => {
 
     await page.goto("/formations/");
     await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
-    await page.getByRole("link", { name: "Gérer la formation" }).click();
+    await gerer(page);
     await expect(page.locator("#gestion-repertoire")).toBeVisible();
     await expect(page.getByRole("button", { name: /corbeille|^Archiver la formation/i })).toHaveCount(0);
     await expect(page.getByText("Qui voit cette formation ?")).toHaveCount(0);

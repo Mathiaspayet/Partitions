@@ -30,6 +30,12 @@ def ordre_affiche(html):
     return json.loads(trouve.group(1).replace("&quot;", '"'))
 
 
+def ecritures_repertoire(formation, oeuvre, par):
+    from web import ecritures
+
+    ecritures.mettre_au_repertoire(formation, oeuvre, "actuel", par=par)
+
+
 class Base(DossiersTemporaires, TestCase):
     def setUp(self):
         super().setUp()
@@ -95,11 +101,59 @@ class OuvertureDesPagesTests(Base):
         page = self.client.get(reverse("web:bibliotheque"), {"q": "toto"})
         self.assertContains(page, "Africa")
         self.assertNotContains(page, "Libertango")
-        self.assertContains(page, f"/fichiers/{self.clarinette.fichier.sha256}/pages/0.jpg?largeur=400")
+        self.assertContains(page, f"/fichiers/{self.clarinette.fichier.sha256}/pages/0.jpg?cadre=titre")
+        self.assertContains(page, '<p id="bilan-recherche" aria-live="polite">1 œuvre trouvée</p>', html=True)
         partiel = self.client.get(reverse("web:bibliotheque"), {"q": "liber"}, HTTP_HX_REQUEST="true")
         self.assertTemplateUsed(partiel, "web/bibliotheque/_resultats.html")
         self.assertTemplateNotUsed(partiel, "web/base.html")
         self.assertContains(partiel, "Libertango")
+        # Le nombre trouvé et celui des filtres sont dans la bande, hors de la zone remplacée.
+        self.assertContains(partiel, '<div hx-swap-oob="innerHTML:#bilan-recherche">1 œuvre trouvée</div>', html=True)
+        self.assertContains(partiel, 'hx-swap-oob="innerHTML:#nb-filtres"')
+        self.assertNotContains(page, "hx-swap-oob")
+
+    def test_bibliotheque_retour_du_navigateur(self):
+        """Même adresse, deux réponses : « Retour » ne doit jamais montrer les résultats seuls, sans la page."""
+        adresse = reverse("web:bibliotheque") + "?q=liber"
+        for entetes in ({}, {"HTTP_HX_REQUEST": "true"}):
+            self.assertIn("HX-Request", self.client.get(adresse, **entetes)["Vary"])
+        # Page que htmx n'a plus en mémoire : il la redemande avec cet en-tête, et il lui faut tout.
+        page = self.client.get(adresse, HTTP_HX_REQUEST="true", HTTP_HX_HISTORY_RESTORE_REQUEST="true")
+        self.assertTemplateUsed(page, "web/base.html")
+        self.assertContains(page, 'value="liber"')
+
+    def test_bibliotheque_filtres_replies_et_poses(self):
+        """Le panneau est replié : le bouton dit combien de filtres sont en place, et chacun se retire par un lien."""
+        adresse = reverse("web:bibliotheque")
+        page = self.client.get(adresse).content.decode()
+        self.assertRegex(page, r'<div class="panneau-filtres" id="panneau-filtres" hidden>')
+        self.assertNotIn("filtres-poses", page)
+        self.assertRegex(page, r'<span id="nb-filtres">\s*</span>')
+        for nom in ("q", "formation", "statut", "genre", "instrument", "tri", "mes_parties", "favoris"):
+            self.assertIn(f'name="{nom}"', page)
+        filtres = f"?q=afr&formation={self.harmonie.uuid}&statut=actuel&genre=&instrument=&tri=duree&mes_parties=1"
+        ecritures_repertoire(self.harmonie, self.oeuvre, self.camille)
+        page = self.client.get(adresse + filtres)
+        self.assertContains(page, "1 œuvre trouvée · par durée")
+        self.assertRegex(page.content.decode(), r'(?s)<span id="nb-filtres">.*?>3<.*?</span>')
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;tri=duree&amp;mes_parties=1"')  # sans la formation ni son statut
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;formation={self.harmonie.uuid}&amp;tri=duree&amp;mes_parties=1"')
+        self.assertContains(page, f'href="{adresse}?q=afr&amp;formation={self.harmonie.uuid}&amp;statut=actuel&amp;tri=duree"')
+
+    def test_bibliotheque_vignette_sans_page_tacet_et_favori(self):
+        Favori(utilisateur=self.camille, oeuvre=self.oeuvre).save()
+        creer_partie(self.oeuvre_sans, "Trompette", transposition="sib")
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.oeuvre_sans, partie=None).save()
+        creer_oeuvre("La Bicyclette")
+        page = self.client.get(reverse("web:bibliotheque"))
+        self.assertContains(page, '<a class="miniature" href="' + reverse("web:oeuvre", args=[self.oeuvre.uuid]))
+        self.assertContains(page, '<span class="legende-meta">Clarinette 1</span>', html=True)
+        self.assertContains(page, "etoile-favori", count=1)
+        self.assertContains(page, '<a class="miniature tacet" href="' + reverse("web:oeuvre", args=[self.oeuvre_sans.uuid]))
+        self.assertContains(page, "Tacet · 1 partie")
+        self.assertContains(page, '<span class="article">La </span>Bicyclette')
+        self.assertContains(page, '<a class="miniature sans-page"', count=1)
+        self.assertContains(page, "Pas encore de partie")
 
     def test_filtre_statut_toujours_present(self):
         """Le filtre « Statut au répertoire » existe toujours ; il est désactivé tant qu'aucune formation n'est choisie."""

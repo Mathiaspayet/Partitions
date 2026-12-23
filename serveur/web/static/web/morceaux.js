@@ -5,6 +5,7 @@
  * - deux touchers rapprochés : la réponse la plus à jour reste affichée, dans quelque ordre qu'elles arrivent ;
  * - un lien ou un retour vers un endroit replié (#membres, dans « Gérer la formation ») le déplie d'abord.
  * L'archivage lui-même est fait par htmx (hx-post des formulaires) ; sans JavaScript, la page se recharge.
+ * Ce qui est propre à la page d'une formation (recherche, menu d'un morceau) est dans formation.mjs.
  */
 (function () {
   "use strict";
@@ -48,7 +49,9 @@
   }
   document.addEventListener("click", function (evenement) {
     const lien = evenement.target.closest('a[href^="#"]');
-    if (lien) deplier(lien.getAttribute("href"));
+    if (!lien) return;
+    lien.closest("details.deroulant")?.removeAttribute("open"); // « Gérer la formation », dans le menu des formations
+    deplier(lien.getAttribute("href"));
   });
   document.addEventListener("DOMContentLoaded", function () {
     deplier(location.hash);

@@ -50,9 +50,83 @@ test.describe("pages web", () => {
     expect(await page.evaluate(() => window.pasRecharge), "la page ne doit pas être rechargée").toBe(true);
     await expect(page).toHaveURL(/q=danube/);
     await expect(page.locator(".legende-titre").first()).toContainText("Danube");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée");
+    // Les filtres sont repliés derrière leur bouton ; leur nombre s'y voit, et chacun se retire d'un toucher.
+    await expect(page.locator("input[name=mes_parties]")).toBeHidden();
+    await page.getByRole("button", { name: "Filtres" }).click();
     const reponse = page.waitForResponse((r) => r.url().includes("mes_parties=1"));
     await page.check("input[name=mes_parties]");
     await reponse;
+    await expect(page.getByRole("button", { name: "Filtres 1 en place" })).toBeVisible();
+    await page.getByRole("button", { name: "Filtres 1 en place" }).click();
+    await page.getByRole("link", { name: "Retirer le filtre Où j'ai une partie" }).click();
+    await expect(page).toHaveURL(/\/bibliotheque\/\?q=danube$/);
+    await expect(page.locator("#recherche-q")).toHaveValue("danube");
+    await expect(page.locator(".filtres-poses")).toHaveCount(0);
+  });
+
+  test("bibliothèque : « / » mène à la recherche, une apostrophe de moins ne gêne pas", async ({ page }) => {
+    await page.goto("/bibliotheque/");
+    await page.keyboard.press("/");
+    await expect(page.locator("#recherche-q")).toBeFocused();
+    await expect(page.locator("#recherche-q")).toHaveValue("");
+    await page.keyboard.type("larlesienne");
+    await expect(page.locator(".grille-miniatures > li")).toHaveCount(1);
+    await expect(page.locator(".legende-titre").first()).toHaveText("L'Arlésienne, farandole");
+  });
+
+  test("bibliothèque : lien avec filtres, « Retour » et « Suivant » du navigateur gardent les filtres et les champs", async ({ page }) => {
+    const oeuvres = page.locator(".grille-miniatures > li");
+    const champ = page.locator("#recherche-q");
+    await page.goto("/bibliotheque/?favoris=1&tri=duree&q=");
+    await expect(page.locator("select[name=tri]")).toHaveValue("duree");
+    await expect(page.locator("input[name=favoris]")).toBeChecked();
+    await page.goto("/bibliotheque/");
+    const toutes = await oeuvres.count();
+    await champ.fill("danube");
+    await expect(oeuvres).toHaveCount(1);
+    await champ.fill("greensleeves");
+    await expect(page.locator(".legende-titre").first()).toHaveText("Greensleeves");
+    await page.getByRole("button", { name: "Filtres" }).click();
+    let reponse = page.waitForResponse((r) => r.url().includes("tri=compositeur"));
+    await page.selectOption("select[name=tri]", "compositeur");
+    await reponse;
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée · par compositeur");
+
+    await page.goBack();
+    await expect(page.locator("select[name=tri]")).toHaveValue("titre");
+    await expect(champ).toHaveValue("greensleeves");
+    await page.goBack();
+    await expect(page.locator(".legende-titre").first()).toContainText("Danube");
+    await expect(champ).toHaveValue("danube");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée");
+    await page.goForward();
+    await expect(page.locator(".legende-titre").first()).toHaveText("Greensleeves");
+    await expect(champ).toHaveValue("greensleeves");
+    await page.goBack();
+    await page.goBack();
+    await expect(oeuvres).toHaveCount(toutes);
+    await expect(champ).toHaveValue("");
+
+    // Une page que htmx n'a plus en mémoire est redemandée : elle revient entière, pas les résultats seuls.
+    await champ.fill("danube");
+    await expect(page).toHaveURL(/q=danube/);
+    await page.evaluate(() => sessionStorage.removeItem("htmx-history-cache"));
+    await page.goBack();
+    await expect(oeuvres).toHaveCount(toutes);
+    await expect(page.locator(".entete-site")).toHaveCount(1);
+    await expect(page.locator("#panneau-filtres")).toHaveCount(1);
+
+    // De même en revenant de la fiche d'un morceau.
+    await champ.fill("danube");
+    await expect(oeuvres).toHaveCount(1);
+    await expect(page).toHaveURL(/q=danube/);
+    await page.click(".miniature");
+    await expect(page.locator("h1")).toContainText("Danube");
+    await page.goBack();
+    await expect(page.locator(".entete-site")).toHaveCount(1);
+    await expect(champ).toHaveValue("danube");
+    await expect(oeuvres).toHaveCount(1);
   });
 
   test("glisser-déposer : le nouvel ordre de la setlist est enregistré", async ({ page }) => {
@@ -195,7 +269,9 @@ test.describe("pages web", () => {
   test("setlist : « Ajouter l'œuvre » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
     // Un second arrangement d'« Amazing Grace » (même titre, même compositeur).
     await page.goto("/bibliotheque/");
+    await page.click("summary:has-text('Gérer')");
     await page.click("button:has-text('Nouvelle œuvre')");
+    await expect(page.locator(".gerer")).not.toHaveAttribute("open"); // le menu s'est replié derrière la fenêtre
     await page.fill("#dialogue-oeuvre input[name=titre]", "Amazing Grace");
     await page.fill("#dialogue-oeuvre input[name=compositeur]", "John Newton");
     await page.click("#dialogue-oeuvre button:has-text(\"Créer l'œuvre\")");
@@ -264,6 +340,7 @@ test.describe("pages web", () => {
 
   test("bibliothèque : le filtre « Statut au répertoire » s'active dès qu'on choisit une formation", async ({ page }) => {
     await page.goto("/bibliotheque/");
+    await page.getByRole("button", { name: "Filtres" }).click();
     const statut = page.locator("select[name=statut]");
     await expect(statut).toBeDisabled();
     const etiquette = page.locator("label.filtre:has(select[name=statut])");
@@ -455,6 +532,56 @@ test.describe("petits écrans", () => {
         await page.screenshot({ path: `${process.env.E2E_CAPTURES}/375${adresse.replace(/[^a-z0-9]+/gi, "_")}.png`, fullPage: true });
       }
     }
+  });
+
+  test("en-tête du site : une ligne basse ; iPad debout en mode jeu, les rubriques sans passer par le menu", async ({ page, context, baseURL }) => {
+    await connecter(page);
+    const hauteur = () => page.locator(".entete-site").evaluate((entete) => entete.offsetHeight);
+    const debut = () => page.locator(".bande-page").evaluate((bande) => bande.getBoundingClientRect().top);
+    for (const [largeur, attendue] of [[1440, 57], [820, 57], [390, 53]]) { // 56 et 52 px, plus le filet
+      await page.setViewportSize({ width: largeur, height: 800 });
+      await page.goto("/bibliotheque/");
+      expect(await hauteur(), `à ${largeur} px`).toBeLessThanOrEqual(attendue);
+      expect(await debut(), `à ${largeur} px : la bande touche l'en-tête`).toBeLessThanOrEqual(attendue);
+    }
+    await context.addCookies([{ name: "mode", value: "jeu", url: baseURL }]);
+    await page.setViewportSize({ width: 820, height: 1100 });
+    await page.goto("/bibliotheque/");
+    const liens = page.locator(".navigation-principale .navigation a:visible");
+    await expect(liens).toHaveText([/Formations/, /Morceaux/, /Setlists/, /Ajouter/]);
+    await expect(page.locator(".menu-mobile")).toBeHidden();
+    const [navigation, outils] = [await page.locator(".navigation-principale").boundingBox(), await page.locator(".outils-entete").boundingBox()];
+    expect(outils.x - (navigation.x + navigation.width), "marge entre les rubriques et les boutons").toBeGreaterThanOrEqual(40);
+    // Accueil et Mon compte restent à un toucher : la marque et le menu du compte.
+    await expect(page.locator(".entete-site .marque")).toHaveAttribute("href", "/");
+    await page.locator(".compte-resume").click();
+    await expect(page.getByRole("link", { name: "Mon compte" }).filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("bibliothèque sur téléphone : les premiers morceaux se voient sans défiler, tout se touche du doigt", async ({ page }) => {
+    await connecter(page);
+    for (const [largeur, hauteur] of [[320, 568], [360, 640], [375, 667], [390, 844]]) {
+      await page.setViewportSize({ width: largeur, height: hauteur });
+      await page.goto("/bibliotheque/?mes_parties=1&favoris=&tri=recent");
+      const mesure = await debordement(page, largeur);
+      expect(mesure.largeur, `à ${largeur} px : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(largeur);
+      const entiers = await page.$$eval(".miniature", (liens) => liens.filter((lien) => lien.getBoundingClientRect().bottom <= innerHeight).length);
+      expect(entiers, `morceaux entiers à l'écran, ${largeur} x ${hauteur}`).toBeGreaterThanOrEqual(6);
+      const petits = await page.$$eval(".bande-page summary, .bande-page button:not(.deroulant button), .bande-page input, .filtres-poses a", (cibles) =>
+        cibles.map((cible) => [cible.textContent.trim(), cible.offsetHeight, cible.offsetWidth]).filter(([, h, l]) => h < 44 || l < 44));
+      expect(petits, `cibles trop petites à ${largeur} px`).toEqual([]);
+    }
+    // En descendant, le titre s'en va et la recherche reste ; « Filtres » ramène le panneau à l'écran.
+    await page.evaluate(() => window.scrollTo(0, 900));
+    await expect(page.locator("#recherche-q")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("h1")).not.toBeInViewport();
+    await page.getByRole("button", { name: /^Filtres/ }).click();
+    await expect(page.locator("select[name=formation]")).toBeInViewport({ ratio: 1 });
+    const [bas, haut] = await page.evaluate(() => [
+      document.querySelector(".bande-page").getBoundingClientRect().bottom, document.querySelector("label.filtre").getBoundingClientRect().top,
+    ]);
+    expect(haut, "le premier filtre n'est pas sous la bande").toBeGreaterThanOrEqual(bas);
+    if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/390_bibliotheque_filtres.png` });
   });
 
   test("ajouter un téléphone hors de la maison : un QR code, deux cadres, et la page dit quand il est relié", async ({ page, request }) => {

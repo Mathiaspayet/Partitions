@@ -8,6 +8,7 @@ d'œuvres se filtre en mémoire ; seule la page affichée (48 œuvres) reçoit s
 sauf pour le filtre « Où j'ai une partie », qui la calcule pour toutes les œuvres filtrées, sans objet
 Django (web.correspondances). Moins d'une seconde pour 2000 œuvres de 25 parties.
 """
+import re
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -15,8 +16,9 @@ from dataclasses import dataclass, field
 from django.db.models import Count, Q
 
 from bibliotheque import droits
+from bibliotheque.libelles import NOMS_TRANSPOSITION
 from bibliotheque.models import Ensemble, Favori, Instrument, Oeuvre, Partie, Repertoire
-from bibliotheque.normalisation import normaliser
+from bibliotheque.normalisation import ARTICLES, normaliser
 
 from .correspondances import TACET, Correspondances
 
@@ -26,7 +28,10 @@ TRIS = {
     "recent": "Derniers ajouts",
     "duree": "Durée",
 }
+# Le même tri, dit à côté du nombre d'œuvres quand ce n'est pas celui d'habitude : le menu est dans les filtres repliés.
+TRIS_DITS = {"compositeur": "par compositeur", "recent": "derniers ajouts d'abord", "duree": "par durée"}
 PAR_PAGE = 48
+APOSTROPHES = "'’ʼ`´"
 
 
 def _uuid_lu(valeur):
@@ -67,6 +72,10 @@ class Criteres:
         """Vrai si au moins un filtre est posé (pour proposer « Tout effacer »)."""
         return bool(self.texte or self.formation or self.genre or self.instrument or self.mes_parties or self.favoris)
 
+    @property
+    def tri_dit(self):
+        return TRIS_DITS.get(self.tri, "")
+
 
 @dataclass
 class Resultat:
@@ -78,13 +87,37 @@ class Resultat:
     favori: bool = False
     statuts: list = field(default_factory=list)
 
+    @property
+    def titre(self):
+        """(article, reste) : l'article s'écrit en clair, le mot qui range le morceau en gras."""
+        return separer_article(self.oeuvre.titre)
+
+    @property
+    def libelle(self):
+        """« Clarinette 1 » : la transposition n'est écrite que si ce n'est pas celle, habituelle, de l'instrument."""
+        partie, instrument = self.ma_partie, self.ma_partie.instrument
+        if partie.libelle or instrument is None or partie.transposition != instrument.transposition_defaut:
+            return partie.libelle_affiche
+        return partie.libelle_affiche.replace(f" en {NOMS_TRANSPOSITION.get(partie.transposition)}", "", 1)
+
+
+def separer_article(titre):
+    """« La bicyclette » -> (« La », « bicyclette ») ; « L'homme à la moto » -> (« L' », « homme à la moto »)."""
+    trouve = re.match(rf"\s*([^\W\d_]+)(\s+|[{APOSTROPHES}]\s*)(?=\S)", titre)
+    if trouve is None or normaliser(trouve[1]) not in ARTICLES:
+        return "", titre
+    return trouve[0].lstrip(), titre[trouve.end():]
+
 
 def texte_de(oeuvre):
     morceaux = [
         oeuvre.titre, oeuvre.sous_titre, oeuvre.compositeur, oeuvre.arrangeur, oeuvre.parolier, oeuvre.genre,
         oeuvre.tonalite, oeuvre.editeur, oeuvre.reference, " ".join(str(e) for e in oeuvre.etiquettes or []),
     ]  # fmt: skip
-    return normaliser(" ".join(m for m in morceaux if m))
+    texte = " ".join(m for m in morceaux if m)
+    # « J'veux du soleil » se trouve aussi en tapant « jveux », « L'homme » en tapant « lhomme ».
+    colle = texte.translate({ord(a): None for a in APOSTROPHES})
+    return normaliser(texte) + (f" {normaliser(colle)}" if colle != texte else "")
 
 
 def _cle_de_tri(tri):
@@ -210,3 +243,37 @@ def choix_des_filtres(utilisateur):
         "statuts": Repertoire.Statut.choices,
         "tris": TRIS,
     }
+
+
+def filtres_poses(criteres, choix, parametres):
+    """
+    Les filtres en place (sans le texte ni le tri), à montrer quand le panneau est replié : une liste de
+    {"libelle", "parametres"}, où « parametres » est l'adresse sans ce filtre-là. choix : choix_des_filtres() ;
+    parametres : QueryDict de la page. Une formation ou un instrument que la personne ne voit pas n'est pas nommé.
+    """
+
+    def nomme(objets, identifiant, inconnu):
+        return next((objet.nom for objet in objets if str(objet.uuid) == identifiant), inconnu)
+
+    poses = []
+
+    def ajouter(libelle, *noms):
+        reste = parametres.copy()
+        inutiles = [n for n, valeur in parametres.items() if not valeur or (n, valeur) == ("tri", "titre")]
+        for nom in ("page", *noms, *inutiles):
+            reste.pop(nom, None)
+        poses.append({"libelle": libelle, "parametres": reste.urlencode()})
+
+    if criteres.formation:
+        ajouter(nomme(choix["formations"], criteres.formation, "Formation inconnue"), "formation", "statut")
+        if criteres.statut:
+            ajouter(dict(choix["statuts"]).get(criteres.statut, criteres.statut), "statut")
+    if criteres.genre:
+        ajouter(criteres.genre, "genre")
+    if criteres.instrument:
+        ajouter(nomme(choix["instruments"], criteres.instrument, "Instrument inconnu"), "instrument")
+    if criteres.mes_parties:
+        ajouter("Où j'ai une partie", "mes_parties")
+    if criteres.favoris:
+        ajouter("Mes favoris", "favoris")
+    return poses

@@ -14,6 +14,7 @@ from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits, parties as versions
@@ -50,19 +51,23 @@ def bibliotheque(request):
     page = Paginator(resultats, recherche.PAR_PAGE).get_page(request.GET.get("page"))
     parametres = request.GET.copy()
     parametres.pop("page", None)
+    filtres = recherche.choix_des_filtres(request.user)
     contexte = {
         "criteres": criteres,
         "page": page,
         "nb_resultats": len(resultats),
         "parametres": parametres.urlencode(),
-        "filtres": recherche.choix_des_filtres(request.user),
+        "filtres": filtres,
+        "poses": recherche.filtres_poses(criteres, filtres, request.GET),
+        "fragment": est_htmx(request),
         "formulaire_oeuvre": FormulaireNouvelleOeuvre(),
         "rubrique": "bibliotheque",
         "sujet_aide": "importer",
     }
-    if est_htmx(request):
-        return render(request, "web/bibliotheque/_resultats.html", contexte)
-    return render(request, "web/bibliotheque/liste.html", contexte)
+    reponse = render(request, "web/bibliotheque/_resultats.html" if contexte["fragment"] else "web/bibliotheque/liste.html", contexte)
+    # Même adresse, deux réponses : sans cela, « Retour » du navigateur montrerait les résultats seuls, sans la page.
+    patch_vary_headers(reponse, ["HX-Request"])
+    return reponse
 
 
 # ---------------------------------------------------------------------------

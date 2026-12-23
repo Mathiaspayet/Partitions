@@ -10,7 +10,7 @@ API JSON (session obligatoire ; jamais de redirection : 401 « session_expiree �
 - POST /lecteur/api/synchro                     même corps et même réponse que POST /api/v1/synchro
                                                 (§6.4), par la même fonction appliquer_changements().
 
-Fichiers (urls_fichiers.py) : /fichiers/<sha256>.pdf et /fichiers/<sha256>/pages/<n>.jpg?largeur=L,
+Fichiers (urls_fichiers.py) : /fichiers/<sha256>.pdf et /fichiers/<sha256>/pages/<n>.jpg?largeur=L (ou ?cadre=titre),
 servis par le même service que l'API des tablettes (synchro/fichiers.py), après le contrôle de la
 session ; /fichiers/imports/<uuid>.pdf : le PDF d'une partition reçue pas encore rangée (élément
 « fichier » d'une setlist), lisible mais sans annotations ni réglages (rien n'est écrit pour elle).
@@ -226,7 +226,7 @@ def import_pdf(request, uuid):
 
 @api_session("GET", "HEAD")
 def miniature_page(request, sha256, page):
-    """Miniature JPEG d'une page (0 = première), ?largeur= 200, 400, 800 ou 1600 (400 par défaut)."""
+    """Miniature JPEG d'une page (0 = première) : ?largeur= 200, 400, 800 ou 1600 (400 par défaut), ou ?cadre=titre."""
     return service_fichiers.servir_miniature(request, sha256, page, pour=request.user)
 
 

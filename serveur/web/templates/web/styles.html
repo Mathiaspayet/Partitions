@@ -288,12 +288,14 @@
 <section class="section" id="miniatures">
   <h2>Miniatures</h2>
   <p class="discret">Classes <code>.grille-miniatures</code>, <code>.miniature</code> (lien), <code>.page</code>
-     (format A4, fond blanc), <code>.legende-titre</code>, <code>.legende-meta</code>.</p>
+     (le haut de la page : adresse <code>{% templatetag openblock %} vignette_titre partie {% templatetag closeblock %}</code>), <code>.legende-titre</code> (l'article dans
+     <code>.article</code> ; favori : <code>.legende-titre.favori</code>, le titre dans <code>.texte</code> puis l'étoile <code>.etoile-favori</code>), <code>.legende-meta</code>. Sans page à montrer :
+     <code>.miniature.sans-page</code> ; pas de partie pour moi : <code>.miniature.tacet</code>.</p>
   <ul class="grille-miniatures">
-    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre">Le Beau Danube bleu</span><span class="legende-meta">Clarinette en Si♭ 1 · 3 p.</span></a></li>
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre"><span class="article">Le </span>Beau Danube bleu</span><span class="legende-meta">Clarinette en Si♭ 1 · 3 p.</span></a></li>
     <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""><span class="badge attention">À vérifier</span></div><span class="legende-titre">Marche de Radetzky</span><span class="legende-meta">Trompette en Si♭ 2 · 2 p.</span></a></li>
     <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre">Take the “A” Train, arrangement pour big band avec un titre très long</span><span class="legende-meta">Saxophone alto 1 · 4 p.</span></a></li>
-    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""><span class="badge accent">Favori</span></div><span class="legende-titre">Autumn Leaves</span><span class="legende-meta">Grille – Sol mineur · 1 p.</span></a></li>
+    <li><a class="miniature" href="#miniatures"><div class="page"><img src="{% static 'web/exemple-page.svg' %}" alt=""></div><span class="legende-titre favori"><span class="texte">Autumn Leaves</span>{% icone "etoile" 16 classe="etoile-favori" titre="Favori" %}</span><span class="legende-meta">Grille – Sol mineur · 1 p.</span></a></li>
   </ul>
 </section>
 

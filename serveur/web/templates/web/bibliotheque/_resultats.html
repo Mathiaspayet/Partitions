@@ -1,16 +1,23 @@
-<div id="resultats" class="section">
-  <p class="discret" aria-live="polite">{{ nb_resultats }} œuvre{{ nb_resultats|pluralize }}{% if criteres.actifs %} trouvée{{ nb_resultats|pluralize }}{% endif %}{% if criteres.actifs %} · <a href="{% url 'web:bibliotheque' %}">Tout afficher</a>{% endif %}</p>
+{% if fragment %}{# Réponse htmx : le nombre trouvé et celui des filtres sont dans la bande, hors de cette zone. #}
+<div hx-swap-oob="innerHTML:#bilan-recherche">{% include "web/bibliotheque/_bilan.html" %}</div>
+<div hx-swap-oob="innerHTML:#nb-filtres">{% include "web/bibliotheque/_nb_filtres.html" %}</div>
+{% endif %}<div id="resultats" class="section">
+  {% if poses %}
+  <ul class="filtres-poses" aria-label="Filtres en place">
+    {% for filtre in poses %}<li><a href="{% url 'web:bibliotheque' %}{% if filtre.parametres %}?{{ filtre.parametres }}{% endif %}"><span class="visuellement-cache">Retirer le filtre </span>{{ filtre.libelle }}{% icone "fermer" 16 %}</a></li>
+    {% endfor %}
+    <li><a class="tout" href="{% url 'web:bibliotheque' %}">Tout afficher</a></li>
+  </ul>
+  {% endif %}
   {% if page.object_list %}
   <ul class="grille-miniatures">
     {% for resultat in page.object_list %}
     <li>
-      <a class="miniature" href="{% url 'web:oeuvre' resultat.oeuvre.uuid %}">
-        <div class="page">
-          {% if resultat.vignette %}<img src="{% vignette resultat.vignette.fichier.sha256 0 400 %}" alt="" loading="lazy" width="200" height="283">{% else %}<span class="sans-vignette">{% icone "partition" 36 %}</span>{% endif %}
-          {% if resultat.favori %}<span class="badge accent">Favori</span>{% elif resultat.tacet %}<span class="badge">Tacet</span>{% endif %}
-        </div>
-        <span class="legende-titre">{{ resultat.oeuvre.titre }}</span>
-        <span class="legende-meta">{% if resultat.ma_partie %}{{ resultat.ma_partie.libelle_affiche }}{% elif resultat.nb_parties %}{{ resultat.nb_parties }} partie{{ resultat.nb_parties|pluralize }}{% else %}Pas encore de partie{% endif %}{% if resultat.oeuvre.compositeur %} · {{ resultat.oeuvre.compositeur }}{% endif %}</span>
+      <a class="miniature{% if not resultat.vignette %} sans-page{% elif resultat.tacet %} tacet{% endif %}" href="{% url 'web:oeuvre' resultat.oeuvre.uuid %}">
+        <span class="page">{% if resultat.vignette %}<img src="{% vignette_titre resultat.vignette %}" alt="" loading="lazy" width="560" height="728">{% else %}<span class="sans-vignette">{% icone "partition" 28 %}</span>{% endif %}</span>
+        {% with titre=resultat.titre %}<span class="legende-titre{% if resultat.favori %} favori{% endif %}"><span class="texte"><span class="article">{{ titre.0 }}</span>{{ titre.1 }}</span>{% if resultat.favori %}{% icone "etoile" 16 classe="etoile-favori" titre="Favori" %}{% endif %}</span>{% endwith %}
+        {% if resultat.oeuvre.compositeur %}<span class="legende-meta">{{ resultat.oeuvre.compositeur }}</span>{% endif %}
+        <span class="legende-meta">{% if resultat.ma_partie %}{{ resultat.libelle }}{% elif resultat.nb_parties %}{% if resultat.tacet %}Tacet · {% endif %}{{ resultat.nb_parties }} partie{{ resultat.nb_parties|pluralize }}{% else %}Pas encore de partie{% endif %}</span>
       </a>
     </li>
     {% endfor %}
@@ -26,7 +33,7 @@
   {% elif criteres.actifs %}
   <div class="vide compact">
     <span class="medaillon">{% icone "recherche" %}</span>
-    <h3>Aucune œuvre ne correspond</h3>
+    <h3>{% if mode_jeu %}Aucun morceau{% else %}Aucune œuvre{% endif %} ne correspond</h3>
     <p>Essayez un autre mot, ou retirez un filtre.</p>
     <div class="actions"><a class="bouton secondaire" href="{% url 'web:bibliotheque' %}">Tout afficher</a></div>
   </div>

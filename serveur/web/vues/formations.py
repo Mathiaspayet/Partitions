@@ -4,6 +4,7 @@ l'appli (morceaux en cours puis archivés, parties en boutons : web.repertoire),
 pupitres, répertoire et statuts). Qui voit et qui change quoi vient de bibliotheque.droits.
 """
 from functools import partial
+from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
@@ -80,13 +81,21 @@ def _lignes(ensemble):
     )
 
 
+def _demande(request):
+    """La recherche écrite dans l'adresse (?q=) : sans JavaScript, ou au retour d'une partition."""
+    return (request.GET.get("q") or "").strip()[:200]
+
+
 def _contexte_morceaux(request, ensemble, lignes, correspondances):
     """De quoi afficher web/formations/_morceaux.html (seul rechargé quand on archive ou change un favori)."""
+    demande = _demande(request)
     return {
         "ensemble": ensemble,
         "nb_repertoire": len(lignes),
+        "demande": demande,
+        "affichage": repertoire.affichage_retenu(request),
         "morceaux": repertoire.morceaux_de_la_formation(
-            request.user, ensemble, lignes, correspondances, repertoire.choix_retenu(request)
+            request.user, ensemble, lignes, correspondances, repertoire.choix_retenu(request), demande
         ),
     }
 
@@ -137,6 +146,8 @@ def _page(request, ensemble, *, status=200, **autres):
     morceaux = _contexte_morceaux(request, ensemble, lignes, correspondances)
     contexte = {
         **morceaux,
+        "carre": repertoire.carre(ensemble),
+        "formations": repertoire.formations_du_menu(request.user, ensemble),
         # En administration, on gère aussi des groupes où l'on ne joue pas : rien à demander, sauf dans le sien, ou
         # tant qu'on n'a dit nulle part ce qu'on joue (la page Comptes le promet au nouveau compte).
         "inviter_pupitre": not morceaux["morceaux"]["avec_pupitre"] and not ensemble.archive
@@ -164,13 +175,20 @@ def ensemble(request, uuid):
             if est_htmx(request):
                 return JsonResponse({"message": str(refus)}, status=400)
             return erreur(request, adresse, str(refus))
-    if "instruments" in request.GET:  # le sélecteur : retenu sur l'appareil, puis l'adresse redevient simple
-        return repertoire.retenir_choix(request, redirect(adresse), request.GET["instruments"], adresse)
+    if "instruments" in request.GET or "affichage" in request.GET:
+        # Retenu sur l'appareil, puis l'adresse redevient simple ; seule la recherche en cours y reste.
+        demande = _demande(request)
+        reponse = redirect(adresse + (f"?{urlencode({'q': demande})}" if demande else ""))
+        if "instruments" in request.GET:
+            repertoire.retenir_choix(request, reponse, request.GET["instruments"], adresse)
+        if "affichage" in request.GET:
+            repertoire.retenir_affichage(request, reponse, request.GET["affichage"])
+        return reponse
     return _page(request, objet, ouvrir_pupitre="pupitre" in request.GET)  # « Choisir mon instrument » (setlist)
 
 
 def _reponse_morceaux(request, objet, adresse, oeuvre, *, bandeau=None, message):
-    """Après un toucher sur « Archiver » ou l'étoile : la liste seule (htmx), sinon la page, au même morceau."""
+    """Après « Archiver » ou « Ajouter aux favoris » : la liste seule (htmx), sinon la page, au même morceau."""
     if not est_htmx(request):
         return retour(request, f"{adresse}#morceau-{oeuvre.uuid}", message)
     lu_a = maintenant_lu()

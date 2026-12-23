@@ -1,0 +1,2 @@
+{# « 38 morceaux · 4 archivés », dans la bande ; revient avec chaque réponse htmx (oob). #}
+<span id="compte-morceaux"{% if oob %} hx-swap-oob="true"{% endif %}>{{ morceaux.en_cours|length }} morceau{{ morceaux.en_cours|length|pluralize:"x" }}{% if morceaux.archives %} · <a href="#archives">{{ morceaux.archives|length }} archivé{{ morceaux.archives|length|pluralize }}</a>{% endif %}</span>

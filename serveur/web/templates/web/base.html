@@ -29,7 +29,7 @@
     </div>
   </header>
   {% else %}
-  <header class="entete-site">
+  <header class="entete-site{% if mode_jeu %} entete-jeu{% endif %}">
     <div class="conteneur">
       <a class="marque" href="{% url 'web:accueil' %}">{% icone "cle" %}Partitions</a>
       <nav class="navigation-principale" aria-label="Menu principal">

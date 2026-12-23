@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 from django.conf import settings
+from django.http import QueryDict
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from pypdf import PdfReader
@@ -135,6 +136,69 @@ class RechercheTests(Donnees):
         ecritures.mettre_au_repertoire(self.harmonie, self.libertango, "a_travailler", par=self.camille)
         criteres = recherche.Criteres.depuis({"formation": str(self.harmonie.uuid), "statut": "a_travailler"})
         self.assertEqual([r.oeuvre for r in recherche.chercher(criteres, self.camille)], [self.libertango])
+
+    def test_apostrophes(self):
+        """« l'homme », « homme », « lhomme », « jveux » : l'apostrophe, droite ou courbe, ne gêne jamais."""
+        homme = creer_oeuvre("L'homme à la moto")
+        soleil = creer_oeuvre("J’veux du soleil")
+        for texte, attendues in (
+            ("l'homme", [homme]), ("l’homme", [homme]), ("homme", [homme]), ("lhomme moto", [homme]),
+            ("jveux", [soleil]), ("j'veux", [soleil]), ("veux soleil", [soleil]), ("jhomme", []),
+        ):  # fmt: skip
+            with self.subTest(texte=texte):
+                trouvees = recherche.chercher(recherche.Criteres(texte=texte), self.camille)
+                self.assertEqual([r.oeuvre for r in trouvees], attendues)
+
+    def test_article_allege(self):
+        for titre, attendu in (
+            ("La bicyclette", ("La ", "bicyclette")),
+            ("L'homme à la moto", ("L'", "homme à la moto")),
+            ("L’Encantada", ("L’", "Encantada")),
+            ("The Final Countdown", ("The ", "Final Countdown")),
+            ("J’veux du soleil", ("", "J’veux du soleil")),
+            ("Laura", ("", "Laura")),
+            ("La", ("", "La")),
+            ("", ("", "")),
+        ):
+            with self.subTest(titre=titre):
+                self.assertEqual(recherche.separer_article(titre), attendu)
+                self.assertEqual("".join(recherche.separer_article(titre)), titre)  # rien ne se perd à l'affichage
+
+    def test_libelle_court(self):
+        """La transposition habituelle de l'instrument ne se redit pas ; une autre, si, et un libellé saisi reste tel quel."""
+
+        def libelle(**champs):
+            for champ, valeur in champs.items():
+                setattr(self.clarinette, champ, valeur)
+            return recherche.Resultat(self.africa, self.clarinette, self.clarinette, False, 3, False).libelle
+
+        self.assertEqual(libelle(), "Clarinette 1")
+        self.assertEqual(libelle(transposition="la"), "Clarinette en La 1")
+        self.assertEqual(libelle(transposition="sib", libelle="Petite clarinette en Si♭"), "Petite clarinette en Si♭")
+
+    def test_filtres_poses(self):
+        def poses(adresse, compte=None):
+            donnees = QueryDict(adresse)
+            choix = recherche.choix_des_filtres(compte or self.camille)
+            trouves = recherche.filtres_poses(recherche.Criteres.depuis(donnees), choix, donnees)
+            return [(filtre["libelle"], filtre["parametres"]) for filtre in trouves]
+
+        self.assertEqual(poses("q=afr&tri=duree"), [])  # le texte et le tri se voient déjà dans la bande
+        self.assertEqual(poses("q=afr&genre=Tango&tri=titre&page=2&favoris="), [("Tango", "q=afr")])
+        self.assertEqual(poses("statut=actuel"), [])  # sans formation, un statut ne filtre rien
+        formation = f"formation={self.harmonie.uuid}"
+        self.assertEqual(
+            poses(f"{formation}&statut=a_travailler&favoris=1&mes_parties=1"),
+            [
+                ("Harmonie", "favoris=1&mes_parties=1"),
+                ("À travailler", f"{formation}&favoris=1&mes_parties=1"),
+                ("Où j'ai une partie", f"{formation}&statut=a_travailler&favoris=1"),
+                ("Mes favoris", f"{formation}&statut=a_travailler&mes_parties=1"),
+            ],
+        )
+        # Une formation que la personne ne voit pas n'est pas nommée (§4.7).
+        self.assertEqual(poses(formation, creer_compte("noa", administrateur=False)), [("Formation inconnue", "")])
+        self.assertEqual(poses("instrument=11111111-1111-4111-8111-111111111111"), [("Instrument inconnu", "")])
 
 
 class ManquantsTests(Donnees):

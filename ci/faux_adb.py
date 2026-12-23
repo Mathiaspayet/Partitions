@@ -250,21 +250,24 @@ class Tablette:
         return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
 
     def ecran_bibliotheque(self, _):
+        # La barre du bas est là dès la première image, avant que la base ait répondu.
+        onglets = {"accueil": "accueil", "formations": "", "setlists": "setlists", "morceaux": "toutes", "plus": "plus"}
+        barre = [(t(f"accueil_onglet_{nom}"), f"choisir:{cle}" if cle else "rien") for nom, cle in onglets.items()]
         if self.e["chargement"]:
-            return [(t("bibliotheque_titre"),), ("Chargement…",)]
+            return [("Chargement…",), *barre]
+        rubrique = self.e["rubrique"]
+        if rubrique == "setlists":
+            return [(t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"]), *barre]
+        if rubrique == "toutes":
+            return barre + [(o["titre"], f"lire:{i}", {"defile": True}) for i, o in enumerate(self.e["oeuvres"])]
+        if rubrique == "plus":
+            liens = [("bibliotheque_lien_synchro", "rien"), ("bibliotheque_lien_reglages", "ouvrir:reglages"), ("bibliotheque_lien_aide", "ouvrir:aide")]
+            return [(t(nom), action) for nom, action in liens] + barre
         etat = t("bibliotheque_synchronisee", "à l'instant")
-        tete = [(t("bibliotheque_titre"),), (f"{self.e['nom']} · {etat}",)]
+        page = [(t("bibliotheque_titre"),), (f"{self.e['nom']} · {etat}",)]
         if self.e.get("nas_absent"):
-            tete.append((t("bibliotheque_nas_injoignable"),))
-        liens = [
-            (t("bibliotheque_rubrique_toutes"), "toutes"),
-            (t("bibliotheque_lien_setlists"), "ouvrir:setlists"),
-            (t("bibliotheque_lien_synchro"), "rien"),
-            (t("bibliotheque_lien_reglages"), "ouvrir:reglages"),
-            (t("bibliotheque_lien_aide"), "ouvrir:aide"),
-        ]
-        liste = self.e["oeuvres"] if self.e["rubrique"] == "toutes" else []
-        return tete + liens + [(o["titre"], f"lire:{i}", {"defile": True}) for i, o in enumerate(liste)]
+            page.append((t("bibliotheque_nas_injoignable"),))
+        return page + barre
 
     def ecran_lecteur(self, _):
         lecture = self.e["lecture"]
@@ -285,9 +288,6 @@ class Tablette:
             barre = [(t("lecture_fermer"), "fermer_lecteur", {"description": True}), (morceau["titre"],), (t("lecture_annoter"), "annoter")]
             return barre + pastille
         return [(repere,), *pastille]
-
-    def ecran_setlists(self, _):
-        return [(t("setlists_titre"),), (t("setlists_nouvelle"), "rien"), *((s, f"ouvrir:setlist:{s}") for s in self.e["setlists"])]
 
     def ecran_setlist(self, titre):
         morceaux = [(m["titre"], "rien") for m in self.e["setlists"][titre]]
@@ -421,6 +421,8 @@ class Tablette:
             self.agir("fermer_lecteur")
         elif code == 4 and len(self.e["pile"]) > 1:
             self.revenir()
+        elif code == 4 and ecran == "bibliotheque" and self.e["rubrique"] != "accueil":
+            self.e["rubrique"] = "accueil"
         elif code == 4:
             self.e["au_premier_plan"] = False  # « retour » depuis la bibliothèque : on sort de l'appli
         elif ecran == "lecteur" and str(code) in self.e["pedale"]:
@@ -490,8 +492,8 @@ class Tablette:
             self.montrer("synchro_finie", remplacer=True)
         elif verbe == "bibliotheque":
             self.e.update(termine=True, pile=["bibliotheque"])
-        elif verbe == "toutes":
-            self.e.update(rubrique="toutes", defilement=0)
+        elif verbe == "choisir":
+            self.e.update(rubrique=reste, defilement=0)
         elif verbe == "lire":
             self.lire([self.e["oeuvres"][int(reste)]], setlist=False)
         elif verbe == "jouer":
