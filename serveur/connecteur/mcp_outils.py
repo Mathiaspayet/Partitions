@@ -1622,7 +1622,10 @@ def voir_page(utilisateur, uuid, page, largeur=800):
 
 
 def _texte_pdf(chemin, page):
-    """Texte d'une page tiré du PDF lui-même (pypdfium2), et s'il paraît fiable."""
+    """
+    Texte d'une page tiré du PDF lui-même (pypdfium2), et s'il paraît fiable. Seulement ce que la page montre : une
+    page coupée (§5.6.8) garde dans son contenu le texte de toute la feuille, donc celui de la page voisine.
+    """
     import pypdfium2 as pdfium
 
     with miniatures._verrou_pdfium:  # PDFium n'aime pas les appels simultanés
@@ -1630,7 +1633,12 @@ def _texte_pdf(chemin, page):
         try:
             objet_page = document[page]
             textpage = objet_page.get_textpage()
-            texte = textpage.get_text_range() or ""
+            visible = objet_page.get_cropbox()
+            if visible == objet_page.get_mediabox():
+                texte = textpage.get_text_range() or ""
+            else:
+                gauche, bas, droite, haut = visible
+                texte = textpage.get_text_bounded(left=gauche, bottom=bas, right=droite, top=haut) or ""
             textpage.close()
             objet_page.close()
         finally:

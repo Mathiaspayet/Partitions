@@ -1,4 +1,6 @@
 """Outil couper_pages_doubles, et « couper » dans voir_import et corriger_import (architecture §5.6.8, §14)."""
+import re
+
 from django.test import TestCase
 
 from bibliotheque import corbeille
@@ -61,6 +63,18 @@ class CouperPagesDoublesTests(AppelOutils, ImportsDEssai, TestCase):
         self.flute.refresh_from_db()
         ligne = self.outil("historique", objet=str(self.flute.remplacee_par.uuid))["actions"][0]
         self.assertEqual((ligne["qui"], ligne["via"]), (self.compte.profil.nom_affiche or self.compte.username, "Claude"))
+
+    def test_le_texte_d_une_page_coupee_est_le_sien(self):
+        """Le contenu du PDF garde le texte de toute la feuille : seulement celui que la page montre est lu."""
+        entiere = self.outil("lire_texte_page", uuid=str(self.flute.uuid), page=0)
+        self.assertIn("Page 1", entiere["texte"])
+        self.assertIn("Page 2", entiere["texte"])
+        self.couper()
+        self.tourner()
+        self.flute.refresh_from_db()
+        for page in range(4):
+            lu = self.outil("lire_texte_page", uuid=str(self.flute.remplacee_par.uuid), page=page)
+            self.assertEqual((lu["source_texte"], re.findall(r"Page \d", lu["texte"])), ("pdf", [f"Page {page + 1}"]))
 
     def test_plusieurs_parties_demandent_l_accord(self):
         self.ranger("Hautbois", [(1, 2)], [])
