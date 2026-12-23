@@ -56,33 +56,6 @@
 </section>
 
 <div class="grille deux">
-  {% if etapes_restantes %}
-  <section class="carte" aria-labelledby="titre-demarrer">
-    <div class="carte-entete">
-      <h2 id="titre-demarrer">Pour bien démarrer</h2>
-      <span class="badge accent">{{ etapes_restantes }} étape{{ etapes_restantes|pluralize }} restante{{ etapes_restantes|pluralize }}</span>
-    </div>
-    <ol class="etapes">
-      {% for etape in etapes %}
-      <li{% if etape.fait %} class="faite"{% endif %}>
-        <span class="repere" aria-hidden="true">{% if etape.fait %}{% icone "coche" 16 %}{% else %}{{ forloop.counter }}{% endif %}</span>
-        <div class="principal">
-          {% if etape.fait %}<span class="titre">{{ etape.titre }}</span><span class="visuellement-cache"> (fait)</span>
-          {% else %}<a class="titre" href="{{ etape.adresse }}">{{ etape.titre }}</a>{% endif %}
-          <span class="meta">{{ etape.texte }}</span>
-          {% if etape.confirmer and not etape.fait %}
-          <form method="post" class="marge-haut-petite">{% csrf_token %}
-            <input type="hidden" name="action" value="hyper_backup">
-            <button type="submit" class="bouton secondaire petit">{% icone "coche" 16 %}C'est fait</button>
-          </form>
-          {% endif %}
-        </div>
-      </li>
-      {% endfor %}
-    </ol>
-  </section>
-  {% endif %}
-
   <section class="carte" aria-labelledby="titre-setlists">
     <div class="carte-entete">
       <h2 id="titre-setlists">Prochaines setlists</h2>

@@ -97,9 +97,8 @@ elle retrouve le Wi-Fi et que le NAS est allumé.
 
 ## 2. Premiers pas après l'installation
 
-Le premier compte a été créé pendant l'installation (étape 6). Sur la page d'accueil du site, la
-carte **Pour bien démarrer** vous guide en cinq étapes et les coche au fur et à mesure. Voici le
-détail.
+Le premier compte a été créé pendant l'installation (étape 6). Il reste cinq étapes ; l'aide du site
+(**Bien démarrer**) les résume aussi.
 
 ### 2.1 Le second compte
 

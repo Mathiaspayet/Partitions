@@ -432,8 +432,8 @@ alors en plus un **code de création**, qui prouve que vous êtes bien l'adminis
 Deux comptes au plus, avec les mêmes droits. Après 5 mots de passe faux, la connexion est bloquée
 15 minutes pour cet identifiant et pour l'appareil qui s'est trompé.
 
-Ensuite, la carte **Pour bien démarrer** de l'accueil vous guide : formations et pupitres, premier
-import, première tablette.
+Ensuite, le sujet **Bien démarrer** de l'aide vous guide : formations et pupitres, premier import,
+première tablette.
 
 ## Étape 7 — Accès depuis l'extérieur : proxy inversé et certificat
 

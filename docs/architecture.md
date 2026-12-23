@@ -1979,10 +1979,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 ### 8.3 Pages particulières
 
-- **Tableau de bord** (`web:accueil`) : carte « Pour bien démarrer », calculée et cachée quand tout est
-  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la
-  tablette ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette
-  ou un téléphone ; 5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines
+- **Tableau de bord** (`web:accueil`) : imports à vérifier, prochaines
   setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
   jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
   des sauvegardes.

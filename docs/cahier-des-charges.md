@@ -144,7 +144,7 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| W1 | Tableau de bord | Carte « Pour bien démarrer » (second compte, formations et pupitres, premier import, première tablette, Hyper Backup) ; imports à vérifier, prochaines setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », 7 jours avant), derniers ajouts, état des tablettes et des sauvegardes. |
+| W1 | Tableau de bord | Imports à vérifier, prochaines setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », 7 jours avant), derniers ajouts, état des tablettes et des sauvegardes. |
 | W2 | Bibliothèque | Liste et fiches des œuvres, parties, miniatures, ouverture dans le lecteur web, remplacement du PDF d'une partie (nouvelle version). |
 | W3 | Import | Dépôt, suivi, vérification (I1 à I8), import d'un dossier du NAS. |
 | W4 | Formations et setlists | Répertoires, pupitres, choix de partie par morceau, programmes (glisser-déposer pour l'ordre), durée totale et cumulée ; pour chaque compte, la partie trouvée de chaque morceau et les manques, et l'état de chaque tablette (« prête » ou « N fichiers manquants ») ; **livret PDF** d'un programme pour un compte (sommaire, ma partie de chaque morceau dans l'ordre avec mes annotations, pages « Tacet » et « Entracte », en-tête « 3/14 · Titre · Partie · p. 1/2 ») ; **feuille de setlist** A4 en gros caractères. |
@@ -264,7 +264,7 @@ gestes de la tête…).
 6. Lancer la tâche d'installation à blanc, puis pour de vrai, puis créer le projet `partitions` dans
    Container Manager.
 7. Régler le proxy inversé de DSM et le certificat pour `partitions.<domaine>`.
-8. Créer les deux comptes, les formations et les pupitres (carte « Pour bien démarrer »).
+8. Créer les deux comptes, les formations et les pupitres (aide « Bien démarrer »).
 9. Ajouter la bibliothèque et `docker/partitions` (sans `donnees/`) à Hyper Backup, entre 9 h et 19 h.
 10. Donner au scanner réseau le droit d'écrire dans `À importer/`.
 11. Installer l'appli sur les tablettes et régler la batterie (« non restreinte ») selon le guide.

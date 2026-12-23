@@ -95,10 +95,6 @@ class TableauTests(Donnees):
         self.assertEqual(tableau.jour_texte(aujourd_hui, aujourd_hui), "aujourd'hui")
         self.assertEqual(tableau.jour_texte(aujourd_hui + datetime.timedelta(days=1), aujourd_hui), "demain")
 
-    def test_etapes(self):
-        etapes = {e["cle"]: e["fait"] for e in tableau.etapes_demarrage()}
-        self.assertEqual(etapes, {"compte": True, "pupitres": True, "import": True, "tablette": False, "hyper_backup": False})
-
 
 class RechercheTests(Donnees):
     def test_texte_sans_accents_et_filtres(self):
