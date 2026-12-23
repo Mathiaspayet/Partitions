@@ -150,14 +150,21 @@ def coupee_depuis(partie, ancienne):
     """
     if ancienne is None or not transposition.est_coupee(partie.pages) or transposition.est_coupee(ancienne.pages):
         return False
-    nouveau, ancien = partie.fichier, ancienne.fichier
-    if nouveau.import_origine_id == ancien.import_origine_id:
+    if partie.fichier.import_origine_id == ancienne.fichier.import_origine_id:
         return True  # la découpe garde l'import d'origine de la feuille (importation.pages_doubles)
-    feuilles = transposition.pages_par_feuille(partie.pages)
-    if max(feuilles) + 1 != ancien.nb_pages:
+    return memes_feuilles(partie.pages, partie.fichier.chemin, ancienne)
+
+
+def memes_feuilles(pages, chemin, ancienne):
+    """
+    Vrai si ces pages coupées (Partie.pages, et le PDF rangé à « chemin ») sont celles des feuilles de « ancienne » :
+    même nombre de feuilles, mêmes formats. Lit les deux PDF : hors transaction de préférence.
+    """
+    feuilles = transposition.pages_par_feuille(pages)
+    if not feuilles or transposition.est_coupee(ancienne.pages) or max(feuilles) + 1 != ancienne.fichier.nb_pages:
         return False
     try:
-        avant, apres = _formats(ancien), _formats(nouveau)
+        avant, apres = _formats(ancienne.fichier.chemin), _formats(chemin)
         return all(
             transposition.meme_format(avant[feuille], apres[index])
             for feuille, montrees in feuilles.items()
@@ -167,11 +174,11 @@ def coupee_depuis(partie, ancienne):
         return False
 
 
-def _formats(fichier):
-    """(largeur, hauteur) de la MediaBox de chaque page, en points."""
+def _formats(chemin):
+    """(largeur, hauteur) de la MediaBox de chaque page d'un PDF de la bibliothèque, en points."""
     from pypdf import PdfReader
 
-    with open(fichiers.chemin_absolu(fichier.chemin), "rb") as flux:
+    with open(fichiers.chemin_absolu(chemin), "rb") as flux:
         boites = [geometrie.normaliser_boite(page.mediabox) for page in PdfReader(flux).pages]
     return [(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boites]
 

@@ -295,21 +295,40 @@ class ImportAvecPagesDoublesTests(ImportsDEssai, TestCase):
             self.assertContains(self.client.get(adresse), "Une moitié de feuille était blanche")
 
     def test_nouvelle_version_coupee_d_une_partie_entiere(self):
-        """Même document déposé de nouveau, coupé cette fois : les annotations suivent."""
+        """Même document déposé de nouveau, coupé cette fois : ordre, réglages et annotations suivent, sans clic."""
         (entiere,) = self.rangees(self.import_double(segments=[segment_propose(0, 1, couper=False)]))
         annotation = Annotation(utilisateur=self.camille, partie=entiere, page=1, type="trait",
                                 donnees={"points": [[0.75, 0.5, 1.0], [0.8, 0.5, 1.0]], "epaisseur": 0.003})  # fmt: skip
         annotation.save()
+        entiere.ordre_lecture = [0, 1, 0]
+        entiere.save()
         imp = self.import_double(segments=[segment_propose(0, 1, remplace=str(entiere.uuid))])
         imp.proposition["oeuvres"][0]["existante"] = str(entiere.oeuvre.uuid)
         imp.save()
         (coupee,) = self.rangees(imp)
         self.assertEqual(self.montre(coupee), [[1], [2], [3], [4]])
         self.assertNotEqual(coupee.fichier.import_origine_id, entiere.fichier.import_origine_id)
-        parties.reprendre_annotations(coupee, par=self.camille)
+        self.assertEqual(coupee.ordre_lecture, [0, 1, 2, 3, 0, 1])
+        tache = Tache.objects.get(type="couper_pages_doubles")
+        with self.assertLogs("exploitation.execution"):
+            execution.executer(tache)
+        self.assertIn("1 annotation recopiée sur les pages coupées", tache.message)
         copie = Annotation.objets_actifs.get(partie=coupee)
         self.assertEqual(copie.page, 3)
         self.assertAlmostEqual(copie.donnees["points"][0][0], 0.5, delta=0.03)
+        self.assertEqual(parties.annotations_a_reprendre(coupee, self.camille), [])
+
+    def test_nouvelle_version_coupee_d_un_autre_document(self):
+        """D'autres feuilles : rien n'est transposé, la fiche propose la reprise comme pour toute nouvelle version."""
+        (entiere,) = self.rangees(self.import_double(segments=[segment_propose(0, 1, couper=False)]))
+        Annotation(utilisateur=self.camille, partie=entiere, page=1, type="texte", donnees={"x": 0.5, "y": 0.5, "texte": "rit."}).save()
+        imp = self.import_double(((1, 2), (3, 4), (5, 6)), segments=[segment_propose(0, 2, remplace=str(entiere.uuid))])
+        imp.proposition["oeuvres"][0]["existante"] = str(entiere.oeuvre.uuid)
+        imp.save()
+        (coupee,) = self.rangees(imp)
+        self.assertEqual(len(self.montre(coupee)), 6)
+        self.assertFalse(Tache.objects.filter(type="couper_pages_doubles").exists())
+        self.assertEqual(len(parties.annotations_a_reprendre(coupee, self.camille)), 1)
 
     def test_une_partition_recue_sur_une_tablette_est_coupee_en_seconde_version(self):
         """Ses annotations sont sur la feuille entière : la partie de la tablette d'abord, la découpe ensuite."""

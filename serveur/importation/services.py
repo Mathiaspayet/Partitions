@@ -50,6 +50,7 @@ from django.utils import timezone
 from bibliotheque import fichiers, historique, normalisation, textes
 from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
+    Annotation,
     Cle,
     Ensemble,
     Fichier,
@@ -1786,6 +1787,16 @@ def phrase_moities_blanches(nombre):
     return f"{nombre} moitiés de feuille étaient blanches : elles n'ont pas été gardées."
 
 
+def _montre_les_feuilles_de(preparee, chemin):
+    """Vrai si cette partie coupée, rangée à « chemin », montre les feuilles de la partie qu'elle remplace."""
+    if not preparee["segment"]["remplace"]:
+        return False
+    from bibliotheque import parties as module_parties
+
+    ancienne = Partie.objets_actifs.select_related("fichier").filter(uuid=preparee["segment"]["remplace"]).first()
+    return ancienne is not None and module_parties.memes_feuilles(preparee["pages"], chemin, ancienne)
+
+
 def sens_relu(chemin_pdf, index):
     """
     La rotation d'une feuille, relue par l'analyse d'aujourd'hui. Certaines feuilles doubles ont été
@@ -2061,6 +2072,8 @@ def valider(imp, proposition, *, par, via):
                     "nb_pages": len(preparee["pages"]),
                     "pages": preparee["pages"],
                     "coupee": preparee["coupee"],
+                    # Même document déposé de nouveau, coupé cette fois : ordre, réglages et annotations suivent.
+                    "suit_l_ancienne": preparee["coupee"] and _montre_les_feuilles_de(preparee, chemin_rel),
                 }
             )
     finally:
@@ -2122,7 +2135,7 @@ def valider(imp, proposition, *, par, via):
                 # Titre ou compositeur corrigé pendant l'écriture des PDF : ils portent l'ancien nom.
                 planifier_rangement(f"œuvre « {oeuvre.titre} » modifiée pendant un import")
 
-        nouvelles_parties = []
+        nouvelles_parties, a_recopier = [], []
         ordres = {}
         for element in plan:
             segment = element["segment"]
@@ -2151,9 +2164,12 @@ def valider(imp, proposition, *, par, via):
                         par=par,
                         via=via,
                         pages=None if meme_taille and not element["coupee"] else element["pages"],
+                        coupee=element["suit_l_ancienne"],
                     )
                 except module_parties.RemplacementImpossible as erreur:
                     raise ValidationImpossible(str(erreur)) from erreur
+                if element["suit_l_ancienne"] and Annotation.objets_actifs.filter(partie=ancienne).exists():
+                    a_recopier.append(ancienne)
                 # L'ancienne version laisse le nom standard à la nouvelle, et va dans « Anciennes
                 # versions/ » (SFI-02, règle d'or n° 3) : c'est le rangement qui le fait, sans risque.
                 planifier_rangement(f"nouvelle version de « {partie.libelle_affiche} » ({oeuvre.titre})")
@@ -2207,10 +2223,14 @@ def valider(imp, proposition, *, par, via):
             ),
             details={"oeuvres": imp.oeuvres, "parties": imp.parties},
         )
-        if entiere_d_abord:
+        if entiere_d_abord or a_recopier:
             from . import pages_doubles
 
-            pages_doubles.demander(nouvelles_parties[0].oeuvre, nouvelles_parties, par=par, via=via)
+            if entiere_d_abord:
+                pages_doubles.demander(nouvelles_parties[0].oeuvre, nouvelles_parties, par=par, via=via)
+            # Déjà coupées : la tâche n'a plus qu'à y transposer les annotations de chaque compte (§4.1).
+            for ancienne in a_recopier:
+                pages_doubles.demander(ancienne.oeuvre, [ancienne], par=par, via=via)
 
     _remplacer_dans_les_setlists(imp, par=par)
     return {"oeuvres": list(imp.oeuvres), "parties": list(imp.parties)}
