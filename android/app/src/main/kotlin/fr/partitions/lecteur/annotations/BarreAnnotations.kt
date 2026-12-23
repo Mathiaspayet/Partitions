@@ -168,11 +168,11 @@ internal fun BarreAnnotationsInterne(
     // apparaît une fois, complète.
     val compte by remember(conteneur) {
         combine(conteneur.bibliotheque.moi(), conteneur.bibliotheque.profils()) { moi, profils ->
-            CompteLu(moi, profils.firstOrNull { moi != null && it.uuid != moi })
+            CompteLu(moi, profils.filter { moi != null && it.uuid != moi })
         }
     }.collectAsState(initial = null)
     val lu = compte ?: return
-    val autre = lu.autre
+    val autres = lu.autres
     val portee = conteneur.portee
     val nuancier = LocalNuancier.current
     val compacte = barreCompacte
@@ -186,10 +186,10 @@ internal fun BarreAnnotationsInterne(
     val commandes: @Composable () -> Unit = {
         BoutonOutil(stringResource(R.string.annotations_annuler), choisi = false, actif = annulation.peutAnnuler, onClick = { portee.launch { service.annuler() } }, modifier = Modifier.testTag("annuler"))
         BoutonOutil(stringResource(R.string.annotations_retablir), choisi = false, actif = annulation.peutRefaire, onClick = { portee.launch { service.refaire() } }, modifier = Modifier.testTag("retablir"))
-        if (autre != null) {
+        if (autres.isNotEmpty()) {
             Separateur()
             BoutonOutil(
-                stringResource(R.string.annotations_autre_compte, autre.nomAffiche),
+                autres.singleOrNull()?.let { stringResource(R.string.annotations_autre_compte, it.nomAffiche) } ?: stringResource(R.string.annotations_autres_comptes),
                 choisi = reglages.annotationsAutreCompte,
                 onClick = { portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = !it.annotationsAutreCompte) } } },
                 modifier = Modifier.testTag("autre-compte"),
@@ -290,9 +290,9 @@ internal fun BarreAnnotationsInterne(
 
 /**
  * Le compte de la tablette une fois lu dans la base (`uuid` null : tablette pas reliée au NAS), et
- * l'autre compte de la maison s'il y en a un.
+ * les autres comptes qui partagent leurs annotations avec lui.
  */
-private data class CompteLu(val uuid: String?, val autre: Profil?)
+private data class CompteLu(val uuid: String?, val autres: List<Profil>)
 
 /**
  * Sur un téléphone, la barre entière cacherait les deux tiers de la page : outils, couleurs et symboles

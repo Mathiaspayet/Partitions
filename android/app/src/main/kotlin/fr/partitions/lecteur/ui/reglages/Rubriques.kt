@@ -54,14 +54,15 @@ import java.util.Locale
 // Annotations
 // ---------------------------------------------------------------------------------------------
 
-fun resumeAnnotations(r: ReglagesAppareil) =
-    (if (r.styletSeulement) "Stylet seulement" else "Doigt ou stylet") + if (r.annotationsAutreCompte) " · annotations de l'autre compte visibles" else ""
+fun resumeAnnotations(r: ReglagesAppareil, autres: Int? = null) =
+    (if (r.styletSeulement) "Stylet seulement" else "Doigt ou stylet") + if (r.annotationsAutreCompte) TextesAutresComptes.resumeAnnotations(autres) else ""
 
 @Composable
 fun ContenuAnnotations(modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
     val r by conteneur.reglagesActuels.collectAsState()
     val portee = rememberCoroutineScope()
+    val autres = nombreAutresComptes()
     val blocs = listOf(
         Bloc("stylet") {
             Column {
@@ -71,11 +72,13 @@ fun ContenuAnnotations(modifier: Modifier = Modifier) {
                     "Le stylet écrit, le doigt tourne les pages et la paume posée sur l'écran est ignorée.",
                     r.styletSeulement,
                 ) { v -> portee.launch { conteneur.reglages.modifier { it.copy(styletSeulement = v) } } }
-                LigneInterrupteur(
-                    "Voir les annotations de l'autre compte",
-                    "En lecture seule, dans leur couleur. Vous pouvez les masquer à tout moment dans le lecteur.",
-                    r.annotationsAutreCompte,
-                ) { v -> portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = v) } } }
+                if (autres != 0) {
+                    LigneInterrupteur(
+                        TextesAutresComptes.voir(autres),
+                        "En lecture seule, dans leur couleur. Vous pouvez les masquer à tout moment dans le lecteur.",
+                        r.annotationsAutreCompte,
+                    ) { v -> portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = v) } } }
+                }
             }
         },
     )
@@ -119,6 +122,7 @@ fun ContenuSynchronisation(navigateur: Navigateur, modifier: Modifier = Modifier
     val portee = rememberCoroutineScope()
     val etat by remember(conteneur) { conteneur.bibliotheque.etatSynchro() }.collectAsState(initial = null)
     val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
+    val autres = nombreAutresComptes()
     var exemptee by remember { mutableStateOf(texteExemptionBatterie(contexte)) }
     // Relu au retour des réglages d'Android.
     LifecycleResumeEffect(contexte) {
@@ -145,7 +149,7 @@ fun ContenuSynchronisation(navigateur: Navigateur, modifier: Modifier = Modifier
         Bloc("perimetre") {
             Column {
                 EnTeteBloc("Partitions gardées sur la tablette", "Ce que la tablette copie pour être lu sans réseau.")
-                TexteBloc(TextesPerimetre.libelle(r.perimetre) + if (r.inclureAutreCompte) ", avec celles de l'autre compte" else "")
+                TexteBloc(TextesPerimetre.libelle(r.perimetre) + if (r.inclureAutreCompte) TextesAutresComptes.resumePerimetre(autres) else "")
                 BoutonSecondaire("Choisir les partitions gardées", { navigateur.aller(RouteReglagesPerimetre) }, Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
             }
         },
