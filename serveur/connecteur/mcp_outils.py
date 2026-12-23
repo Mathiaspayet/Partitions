@@ -849,7 +849,7 @@ def _fiche_ensemble(ensemble):
     "lister_ensembles",
     "Lister les formations",
     "Les formations (harmonie, big band, groupe...) : uuid, nom, type, archivée ou non, membres avec leurs "
-    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler, archivé).",
+    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler).",
     lecture_seule=True,
 )
 def lister_ensembles(utilisateur):
@@ -1232,7 +1232,7 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
     "modifier_repertoire",
     "Modifier le répertoire d'une formation",
     "Ajoute une œuvre au répertoire d'une formation ou change son statut : actuel (joué en ce moment), "
-    "a_travailler, archive ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
+    "a_travailler ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
     "l'y remettre, l'ajouter de nouveau avec un statut). Le répertoire décide des partitions copiées sur "
     "les tablettes.",
     {
@@ -1286,6 +1286,7 @@ def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
             ligne.lot_suppression = None
             ligne.suppression_directe = False
             ligne.statut = statut
+        ligne.cree_par = utilisateur
         ligne.save()
         historique.tracer(
             "ajouter_repertoire",

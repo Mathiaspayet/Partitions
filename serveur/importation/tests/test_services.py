@@ -738,6 +738,37 @@ class ValidationTests(ImportsDEssai, TestCase):
         self.assertEqual(nouvelle.pages, services.pages_de_partie(imp, 0, 1))
         self.assertTrue(Historique.objects.filter(action="remplacer", objet_uuid=nouvelle.uuid).exists())
 
+    def test_auteur_de_ce_qui_est_range(self):
+        """À la personne qui a envoyé le fichier, même si une autre le valide ; à défaut, à celle qui valide."""
+        sacha = creer_compte("sacha")
+        existante = creer_oeuvre("Marche des volontaires", cree_par=sacha)
+        self.proposition["oeuvres"][0] = oeuvre_proposee("o1", existante=str(existante.uuid))
+        for depose_par, auteur in ((self.camille, self.camille), (None, sacha)):
+            with self.subTest(depose_par=depose_par):
+                imp = self.import_pret(utilisateur=depose_par)
+                services.valider(imp, None, par=sacha, via="web")
+                imp.refresh_from_db()
+                parties = Partie.objets_actifs.filter(uuid__in=imp.parties)
+                self.assertEqual({partie.cree_par for partie in parties}, {auteur})
+                nouvelle = Oeuvre.objets_actifs.exclude(pk=existante.pk).order_by("-id").first()
+                self.assertEqual(nouvelle.cree_par, auteur)
+                for ligne in Repertoire.objets_actifs.filter(ensemble=self.harmonie, oeuvre=nouvelle):
+                    self.assertEqual(ligne.cree_par, auteur)
+        existante.refresh_from_db()
+        self.assertEqual(existante.cree_par, sacha)
+
+    def test_nouvelle_version_garde_l_auteur_de_l_ancienne(self):
+        """Remplacer la partition d'un autre ne la fait pas devenir la sienne."""
+        sacha = creer_compte("sacha")
+        oeuvre = creer_oeuvre("Marche des volontaires")
+        ancienne = creer_partie(oeuvre, "Clarinette", pupitre="1", cree_par=sacha)
+        self.proposition["oeuvres"] = [oeuvre_proposee("o1", existante=str(oeuvre.uuid))]
+        self.proposition["segments"] = [segment_propose(0, 1, remplace=str(ancienne.uuid))]
+        imp = self.import_pret(utilisateur=self.camille)
+        services.valider(imp, None, par=self.camille, via="web")
+        imp.refresh_from_db()
+        self.assertEqual(Partie.objets_actifs.get(uuid=imp.parties[0]).cree_par, sacha)
+
     def test_nouvelle_version_d_une_partie_deja_remplacee_refusee(self):
         oeuvre = creer_oeuvre("Marche des volontaires")
         ancienne = creer_partie(oeuvre, "Clarinette")

@@ -47,7 +47,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from bibliotheque import fichiers, historique, normalisation, textes
+from bibliotheque import droits, fichiers, historique, normalisation, textes
 from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
     Annotation,
@@ -2088,6 +2088,8 @@ def valider(imp, proposition, *, par, via):
             return {"oeuvres": list(imp.oeuvres), "parties": list(imp.parties), "deja_fait": True}
         # Relues dans la transaction : on complète la fiche telle qu'elle est MAINTENANT (CF-SRV-03).
         existantes = _oeuvres_existantes(oeuvres_prop, a_creer)
+        # Ce que l'import crée est à la personne qui l'a envoyé, même validé par une autre (droits.py).
+        auteur = imp.utilisateur or droits.auteur(par)
         oeuvres_creees = {}
         oeuvres_touchees = []
         for cle, oeuvre_prop in oeuvres_prop.items():
@@ -2116,7 +2118,7 @@ def valider(imp, proposition, *, par, via):
                         # les parties déjà rangées le rejoignent (SFI-03).
                         planifier_rangement(f"œuvre « {oeuvre.titre} » complétée par un import")
             else:
-                oeuvre = Oeuvre(**{champ: oeuvre_prop[champ] for champ in CHAMPS_OEUVRE})
+                oeuvre = Oeuvre(**{champ: oeuvre_prop[champ] for champ in CHAMPS_OEUVRE}, cree_par=auteur)
                 oeuvre.save()
                 historique.tracer(
                     "creer",
@@ -2189,6 +2191,7 @@ def valider(imp, proposition, *, par, via):
                     libelle=segment["libelle"],
                     ordre=ordres[oeuvre.pk],
                     pages=element["pages"],
+                    cree_par=auteur,
                 )
                 ordres[oeuvre.pk] += 10
                 if une_seule and imp.uuid_partie and not Partie.objects.filter(uuid=imp.uuid_partie).exists():
@@ -2199,7 +2202,7 @@ def valider(imp, proposition, *, par, via):
         for uuid_ensemble in proposition["ensembles"]:
             ensemble = Ensemble.objets_actifs.get(uuid=uuid_ensemble)
             for oeuvre in oeuvres_touchees:
-                _mettre_au_repertoire(ensemble, oeuvre, par=par, via=via)
+                _mettre_au_repertoire(ensemble, oeuvre, auteur=auteur, par=par, via=via)
 
         imp.etat = Import.Etat.VALIDE
         imp.proposition = proposition
@@ -2236,7 +2239,7 @@ def valider(imp, proposition, *, par, via):
     return {"oeuvres": list(imp.oeuvres), "parties": list(imp.parties)}
 
 
-def _mettre_au_repertoire(ensemble, oeuvre, *, par, via):
+def _mettre_au_repertoire(ensemble, oeuvre, *, auteur, par, via):
     """Ajoute l'œuvre au répertoire de la formation ; réactive une ligne mise à la corbeille (§4.0.4)."""
     ligne = Repertoire.objects.filter(ensemble=ensemble, oeuvre=oeuvre).order_by("supprime", "-id").first()
     if ligne is not None and not ligne.supprime:
@@ -2249,6 +2252,7 @@ def _mettre_au_repertoire(ensemble, oeuvre, *, par, via):
         ligne.lot_suppression = None
         ligne.suppression_directe = False
         ligne.statut = Repertoire.Statut.ACTUEL
+    ligne.cree_par = auteur
     ligne.save()
     historique.tracer(
         "ajouter_repertoire",

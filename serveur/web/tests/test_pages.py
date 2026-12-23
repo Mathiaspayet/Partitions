@@ -306,9 +306,13 @@ class FormationsTests(Base):
         page = self.client.get(adresse)
         self.assertContains(page, "Libertango")
         self.assertContains(page, "pas de partie")
+        self.client.post(adresse, {"action": "statut", "ligne": str(ligne.uuid), "statut": "a_travailler"})
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.statut, "a_travailler")
+        # « archive » n'est plus un statut de la formation (chacun archive pour soi) : une vieille page est refusée.
         self.client.post(adresse, {"action": "statut", "ligne": str(ligne.uuid), "statut": "archive"})
         ligne.refresh_from_db()
-        self.assertEqual(ligne.statut, "archive")
+        self.assertEqual(ligne.statut, "a_travailler")
 
     def test_archiver(self):
         adresse = reverse("web:ensemble", args=[self.harmonie.uuid])
