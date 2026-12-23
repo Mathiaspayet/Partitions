@@ -14,8 +14,8 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfgen import canvas as canvas_reportlab
 
 from bibliotheque import navigation
-from bibliotheque.models import Oeuvre
 
+from ..setlists_etat import elements_lisibles, oeuvres_des_elements
 from . import dessin
 from .livret import _ajuster_texte
 
@@ -34,13 +34,13 @@ def duree_texte(secondes):
     return f"{minutes}:{reste:02d}"
 
 
-def lignes_de(setlist):
+def lignes_de(setlist, regard=None):
     """
     Les blocs à imprimer, un par élément : [(texte, style)], style ∈ {"titre", "detail", "pause", "texte"}.
+    Un morceau ou une partition reçue que « regard » (droits.Regard) ne voit pas s'appelle « Pas dans vos groupes ».
     """
-    elements = setlist.elements or []
-    uuids = {e.get("oeuvre") for e in elements if e.get("type") == "oeuvre"}
-    oeuvres = {str(o.uuid): o for o in Oeuvre.objects.filter(uuid__in=[u for u in uuids if u])}
+    elements = elements_lisibles(setlist.elements, regard)
+    oeuvres = oeuvres_des_elements(elements, regard)
     blocs, numero = [], 0
     for element in elements:
         nature = element.get("type")
@@ -114,8 +114,8 @@ def entete(setlist):
     return morceaux[0], " · ".join(quand)
 
 
-def produire(setlist):
-    """Les octets du PDF (une page A4)."""
+def produire(setlist, regard=None):
+    """Les octets du PDF (une page A4), pour celui qui regarde (droits.Regard ; None : sans rien cacher)."""
     dessin.enregistrer_police()
     largeur, hauteur = A4
     sortie = io.BytesIO()
@@ -136,7 +136,7 @@ def produire(setlist):
     c.line(MARGE, y, largeur - MARGE, y)
     haut = y - 8
 
-    blocs = lignes_de(setlist)
+    blocs = lignes_de(setlist, regard)
     taille, colonnes, compact = _disposition(blocs, haut - MARGE)
     if compact:
         blocs = [compacter(bloc) for bloc in blocs]

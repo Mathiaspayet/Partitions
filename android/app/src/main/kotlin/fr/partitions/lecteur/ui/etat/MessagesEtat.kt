@@ -90,6 +90,7 @@ object MessagesEtat {
         "choix_partie" -> "Choix de partie"
         "lecture" -> "Position de lecture"
         "partie" -> "Réglages des pages"
+        "morceau_archive" -> "Morceau archivé"
         else -> "Modification"
     }
 

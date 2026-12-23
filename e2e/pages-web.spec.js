@@ -297,9 +297,14 @@ test.describe("pages web", () => {
     await page.click("button:has-text(\"Mettre l'œuvre à la corbeille\")");
     await expect(page.locator("#dialogue-confirmation[open]")).toBeVisible();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
+    // Il est dans une setlist à venir : la page dit laquelle avant de le jeter.
+    await expect(page.locator("h1")).toHaveText("Mettre ce morceau à la corbeille avant un concert ?");
+    await expect(page.locator("main")).toContainText("« Greensleeves » ne sera plus visible pour");
+    if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/pages_jeter_le_morceau.png`, fullPage: true });
+    await page.getByRole("button", { name: "Mettre à la corbeille", exact: true }).click();
     await expect(page.locator(".messages")).toContainText("est à la corbeille");
     await page.goto("/corbeille/");
-    await expect(page.locator("table.tableau")).toContainText("Greensleeves");
+    await expect(page.locator(".liste")).toContainText("Greensleeves");
     await page.locator("button", { hasText: "Restaurer" }).first().click();
     await expect(page.locator(".messages")).toContainText("est de retour");
     await page.goto("/bibliotheque/?q=greensleeves");

@@ -13,6 +13,7 @@ from .mcp_outils import BOOLEEN, ENTIER, TEXTE, UUID, VIA, ErreurOutil, _uuid, o
 PARAMETRES = {
     "nom": "nom",
     "famille": "famille",
+    "groupe": "groupe",
     "transposition": "transposition_defaut",
     "cle": "cle_defaut",
     "synonymes": "synonymes",
@@ -26,6 +27,7 @@ def fiche(instrument):
         "uuid": str(instrument.uuid),
         "nom": instrument.nom,
         "famille": instrument.famille,
+        "groupe": instrument.groupe,
         "transposition": instrument.transposition_defaut,
         "cle": instrument.cle_defaut,
         "synonymes": instrument.synonymes or [],
@@ -37,8 +39,8 @@ def fiche(instrument):
 @outil(
     "lister_instruments",
     "Lister les instruments",
-    "Le dictionnaire des instruments, dans l'ordre du conducteur : uuid, nom, famille, transposition et clé par "
-    "défaut, synonymes (formes simplifiées, sans accents, que l'import reconnaît dans un en-tête ou un nom de "
+    "Le dictionnaire des instruments, dans l'ordre du conducteur : uuid, nom, famille, groupe (« Saxophones » : les "
+    "instruments dont l'appli montre les parties ensemble), transposition et clé par défaut, synonymes (formes simplifiées, sans accents, que l'import reconnaît dans un en-tête ou un nom de "
     "fichier). « texte » : seulement l'instrument de ce nom ou de ce synonyme, sinon ceux qui lui ressemblent.",
     {
         "texte": {**TEXTE, "description": "Nom ou abréviation cherchée (facultatif)."},
@@ -77,6 +79,13 @@ def lister_instruments(utilisateur, texte="", desactives=False):
         "uuid": {**UUID, "description": "uuid de l'instrument à modifier (absent : en créer un)."},
         "nom": {**TEXTE, "description": "Nom affiché, au singulier (« Flugabone »)."},
         "famille": {**TEXTE, "enum": Instrument.Famille.values},
+        "groupe": {
+            **TEXTE,
+            "description": (
+                "Instruments dont l'appli montre les parties ensemble, au pluriel (« Saxophones », « Clarinettes »). "
+                "Reprendre un groupe de lister_instruments quand il convient ; « » : aucun, il reste seul avec son nom."
+            ),
+        },
         "transposition": {
             **TEXTE,
             "enum": Transposition.values,
@@ -103,7 +112,7 @@ def enregistrer_instrument(utilisateur, uuid=None, **donnees):
         if existant is None:
             raise ErreurOutil("Aucun instrument n'a cet uuid (lister_instruments pour le retrouver).")
         if not valeurs:
-            raise ErreurOutil("Donner au moins une valeur à changer (nom, famille, transposition, cle, synonymes, ordre, actif).")
+            raise ErreurOutil("Donner au moins une valeur à changer (nom, famille, groupe, transposition, cle, synonymes, ordre, actif).")
     try:
         instrument, changes = instruments.enregistrer(existant, par=utilisateur, via=VIA, **valeurs)
     except instruments.InstrumentRefuse as erreur:

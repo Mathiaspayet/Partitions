@@ -59,6 +59,23 @@ class ServeurSimule(var maintenant: Instant) {
     /** Changements (création ou modification) que le NAS refusera encore en « erreur_serveur » (panne passagère). */
     var pannes = 0
 
+    /**
+     * Révision du dernier changement de droits du compte de la tablette (EtatCompte.revision_droits, §4.6) : une
+     * tablette qui a tiré avant refait un tirage complet, avec « motif: droits ». 0 : aucun changement.
+     * `invisibles` : objets que ce compte ne peut plus voir, absents de son tirage.
+     */
+    var revisionDroits = 0L
+    val invisibles = HashSet<String>()
+
+    /** Un NAS d'avant « motif: droits » : il demande la réinitialisation sans dire pourquoi. */
+    var publieMotif = true
+
+    /** L'administrateur ferme ce groupe d'objets à la personne. */
+    fun fermer(uuids: Collection<String>) {
+        invisibles += uuids
+        revisionDroits = ++compteur
+    }
+
     companion object {
         val CLES_PAGE = listOf("rotation", "rognage", "coupure")
         val PAGE_VIERGE = buildJsonObject {
@@ -74,6 +91,7 @@ class ServeurSimule(var maintenant: Instant) {
             "lecture" to listOf("partie"),
             "annotation" to listOf("partie"),
             "favori" to listOf("oeuvre"),
+            "morceau_archive" to listOf("ensemble", "oeuvre"),
         )
 
         /** Toutes les références entre objets (clés étrangères), pour le vidage de la corbeille. */
@@ -85,6 +103,7 @@ class ServeurSimule(var maintenant: Instant) {
             "lecture" to listOf("utilisateur", "partie"),
             "annotation" to listOf("utilisateur", "partie"),
             "favori" to listOf("utilisateur", "oeuvre"),
+            "morceau_archive" to listOf("utilisateur", "ensemble", "oeuvre"),
             "setlist" to listOf("ensemble", "proprietaire"),
         )
 
@@ -93,6 +112,9 @@ class ServeurSimule(var maintenant: Instant) {
         val SPECS = mapOf(
             "annotation" to Spec(setOf("utilisateur", "partie", "page", "type", "donnees", "cree_le_client"), listOf("utilisateur", "partie", "page", "type", "donnees"), listOf("utilisateur", "partie"), "utilisateur"),
             "favori" to Spec(setOf("utilisateur", "oeuvre"), listOf("utilisateur", "oeuvre"), listOf("utilisateur", "oeuvre"), "utilisateur"),
+            "morceau_archive" to Spec(
+                setOf("utilisateur", "ensemble", "oeuvre"), listOf("utilisateur", "ensemble", "oeuvre"), listOf("utilisateur", "ensemble", "oeuvre"), "utilisateur",
+            ),
             "choix_partie" to Spec(setOf("utilisateur", "oeuvre", "ensemble", "partie"), listOf("utilisateur", "oeuvre"), listOf("utilisateur", "oeuvre", "ensemble"), "utilisateur"),
             "lecture" to Spec(setOf("utilisateur", "partie", "derniere_position", "minutage"), listOf("utilisateur", "partie"), listOf("utilisateur", "partie"), "utilisateur"),
             "setlist" to Spec(setOf("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire"), listOf("titre"), emptyList(), null),
@@ -101,7 +123,7 @@ class ServeurSimule(var maintenant: Instant) {
 
         /** Champs-références : vers un compte (profil) ou vers un objet ; « souple » : null si l'objet a disparu. */
         val COMPTES = setOf("utilisateur", "proprietaire")
-        val RESTITUABLES = setOf("annotation", "favori", "choix_partie", "lecture") // echanges.TYPES_RESTITUABLES
+        val RESTITUABLES = setOf("annotation", "favori", "choix_partie", "lecture", "morceau_archive") // echanges.TYPES_RESTITUABLES
         val REFS = mapOf("partie" to false, "oeuvre" to false, "ensemble" to false)
         fun souple(type: String, champ: String) = type == "setlist" && champ == "ensemble"
 
@@ -115,6 +137,7 @@ class ServeurSimule(var maintenant: Instant) {
                 "annotation" -> mapOf("cree_le_client" to JsonNull)
                 "lecture" -> mapOf("derniere_position" to JsonPrimitive(0), "minutage" to JsonNull)
                 "choix_partie" -> mapOf("ensemble" to JsonNull, "partie" to JsonNull)
+                "instrument" -> mapOf("groupe" to JsonPrimitive(""))
                 "utilisateur" -> mapOf("nom_affiche" to JsonPrimitive(""), "couleur" to JsonPrimitive(""))
                 else -> emptyMap()
             }
@@ -161,13 +184,17 @@ class ServeurSimule(var maintenant: Instant) {
 
     fun tirer(depuis: Long, limite: Int, complet: Boolean): ReponseTirage {
         val plafond = compteur
+        val seuil = maxOf(seuil, revisionDroits)
         if (!complet && (depuis in 1 until seuil || depuis > plafond)) {
-            return ReponseTirage(revision = 0, revisionServeur = plafond, seuil = seuil, epoque = epoque, reinitialiser = true, revisionRestauration = revisionRestauration)
+            return ReponseTirage(
+                revision = 0, revisionServeur = plafond, seuil = seuil, epoque = epoque, reinitialiser = true, revisionRestauration = revisionRestauration,
+                motif = if (publieMotif && depuis in 1 until revisionDroits) ReponseTirage.MOTIF_DROITS else null,
+            )
         }
         // Mode complet : seule la première page (depuis = 0) écarte les pierres tombales ; une page de reprise
         // les envoie, pour retirer un objet livré par une page déjà tirée puis mis à la corbeille (§6.2 étape 3).
         val sansPierres = complet && depuis == 0L
-        val candidats = objets.values.filter { it.revision > depuis && it.revision <= plafond && (!sansPierres || !it.supprime) }.sortedBy { it.revision }
+        val candidats = objets.values.filter { it.revision > depuis && it.revision <= plafond && (!sansPierres || !it.supprime) && it.uuid !in invisibles }.sortedBy { it.revision }
         val gardes = candidats.take(limite)
         val ecartes = candidats.size > limite
         return ReponseTirage(
@@ -394,6 +421,7 @@ class ServeurSimule(var maintenant: Instant) {
             ((ch["base_revision"] as? JsonPrimitive)?.longOrNull ?: 0L) == 0L && (base == null || base.isEmpty())
     }
 
+    /** Le NAS simulé n'a ni rôle ni partage : ses comptes se partagent tout, comme dans les scénarios (cercle du §6.4.1). */
     private fun resoudre(type: String, donnees: JsonObject, spec: Spec, ctx: Contexte, restitution: Boolean = false) {
         for ((nom, valeur) in donnees) {
             val v = texte(valeur) ?: continue
@@ -532,7 +560,7 @@ class ServeurSimule(var maintenant: Instant) {
         var serveurPerdant = false
         if (supprimeRecu) {
             if (etat == "actif") {
-                if (!conflit || type in setOf("annotation", "favori")) {
+                if (!conflit || type in setOf("annotation", "favori", "morceau_archive")) {
                     nouvelEtat = "directe"
                     serveurPerdant = conflit && type == "annotation"
                 } else if (type == "setlist") {
@@ -549,7 +577,7 @@ class ServeurSimule(var maintenant: Instant) {
             if (type == "partie") {
                 // Jamais sortie seule de la corbeille par une modification (echanges._modifier) : la
                 // modification est fusionnée sur la ligne supprimée, comme pour une cascade.
-            } else if (!conflit || type in setOf("setlist", "favori", "choix_partie", "lecture")) {
+            } else if (!conflit || type in setOf("setlist", "favori", "choix_partie", "lecture", "morceau_archive")) {
                 nouvelEtat = "actif"; restauree = true
             } else {
                 perteTotale = true
@@ -559,7 +587,7 @@ class ServeurSimule(var maintenant: Instant) {
         val perdues = ArrayList<Unite>()
         val gagnees = ArrayList<Unite>()
         if (!suppressionRefusee && !perteTotale) {
-            val recuSApplique = !conflit || (restauree && type in setOf("favori", "choix_partie", "lecture"))
+            val recuSApplique = !conflit || (restauree && type in setOf("favori", "choix_partie", "lecture", "morceau_archive"))
             for (u in unites) {
                 if (recuSApplique || (u.aBase && egal(u.serveur, u.base))) {
                     if (!egal(u.recu, u.serveur)) appliquees.add(u)

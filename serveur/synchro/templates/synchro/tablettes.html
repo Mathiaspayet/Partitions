@@ -29,9 +29,9 @@
   </div>
 </div>
 {% else %}
-<p class="discret petit">Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes, par exemple
-   pour une tablette perdue. C'est noté dans l'<a href="{% url 'web:historique' %}">historique</a> avec le nom de
-   la personne qui l'a fait.</p>
+<p class="discret petit">{% if est_administrateur %}Vous voyez les tablettes de tous les comptes, et pouvez les renommer ou les déconnecter,
+   par exemple pour une tablette perdue. C'est noté dans l'<a href="{% url 'web:historique' %}">historique</a> avec votre
+   nom.{% else %}Une tablette perdue ? Déconnectez-la ici : elle ne recevra plus rien.{% endif %}</p>
 <div class="grille deux section liste-tablettes">
   {% for resume in resumes %}{% with appareil=resume.appareil %}
   <section class="carte tablette" aria-labelledby="tablette-{{ appareil.uuid }}">

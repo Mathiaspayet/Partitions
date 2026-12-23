@@ -32,7 +32,7 @@
 </div>
 {% include "web/exports/_taches.html" %}
 {% if autres_comptes and nom_vue != "web:exporter_annote" %}
-<p class="discret marge-haut">Pour l'autre compte : {% for c in autres_comptes %}{% if c.profil %}<a href="{% if nom_vue == 'web:livret' %}{% url 'web:livret' objet.uuid c.profil.uuid %}{% else %}{% url 'web:livret_oeuvre' objet.uuid c.profil.uuid %}{% endif %}">livret de {{ c.profil.nom_affiche|default:c.get_username }}</a>{% endif %}{% endfor %}.</p>
+<p class="discret marge-haut">{% if autres_comptes|length > 1 %}Pour un autre compte{% else %}Pour l'autre compte{% endif %} : {% for c in autres_comptes %}{% if c.profil %}<a href="{% if nom_vue == 'web:livret' %}{% url 'web:livret' objet.uuid c.profil.uuid %}{% else %}{% url 'web:livret_oeuvre' objet.uuid c.profil.uuid %}{% endif %}">livret de {{ c.profil.nom_affiche|default:c.get_username }}</a>{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}.</p>
 {% endif %}
 {% endif %}
 {% endblock %}

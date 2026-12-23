@@ -304,6 +304,7 @@ kbd {
   font-weight: 550;
   font-size: 0.95rem;
   text-decoration: none;
+  white-space: nowrap;
   transition: background var(--transition), color var(--transition);
 }
 
@@ -466,34 +467,119 @@ kbd {
   display: none;
 }
 
-/* iPad en paysage, petit portable (961 à 1180 px) : tout le menu reste visible, en plus serré. */
-@media (max-width: 1180px) {
+.navigation-principale .navigation a {
+  gap: 0.35rem;
+  padding: 0 0.5rem;
+}
+
+.navigation-principale .navigation a[aria-current="page"]::after {
+  left: 0.5rem;
+  right: 0.5rem;
+}
+
+/* « Mode jeu » / « Administration » : le bouton prend la place du prénom, déjà dans la pastille et le menu du
+   compte ; plus étroit (iPad couché), « Jeu » ou « Admin », jamais l'icône seule : un doigt n'a pas d'info-bulle ;
+   sur un téléphone, le bouton entier est dans le menu. */
+.bascule-mode ~ .menu-compte .compte-resume .nom {
+  display: none;
+}
+
+.bascule-mode .court {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .bascule-mode .bouton.petit {
+    min-height: var(--cible);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1370px) {
+  .bascule-mode .court {
+    display: inline;
+  }
+
+  .bascule-mode .entier {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.menu-mobile .bascule-mode {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .outils-entete > .bascule-mode {
+    display: none;
+  }
+
+  .menu-mobile .bascule-mode {
+    display: block;
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--ligne);
+  }
+
+  .menu-mobile .bascule-mode .bouton {
+    justify-content: flex-start;
+  }
+}
+
+/* iPad en paysage, petit portable (1024 à 1440 px) : tout le menu reste visible, en plus serré. La largeur des
+   lettres change d'un appareil à l'autre (police du système) : garder une marge d'au moins 40 px. */
+@media (max-width: 1440px) {
   .entete-site .conteneur {
     gap: 0.6rem;
   }
 
-  .compte-resume .nom {
-    display: none;
-  }
-
   .navigation-principale .navigation a {
-    gap: 0.35rem;
-    padding: 0 0.5rem;
+    padding: 0 0.4rem;
   }
 
   .navigation-principale .navigation a[aria-current="page"]::after {
-    left: 0.5rem;
-    right: 0.5rem;
+    left: 0.4rem;
+    right: 0.4rem;
   }
 }
 
-@media (max-width: 1080px) {
+/* iPad couché (1024 px) : encore un cran plus serré. */
+@media (max-width: 1100px) {
+  .entete-site .conteneur {
+    gap: 0.4rem;
+  }
+
+  .marque {
+    font-size: 1.25rem;
+  }
+
+  .navigation-principale .navigation a {
+    padding: 0 0.3rem;
+  }
+
+  .navigation-principale .navigation a[aria-current="page"]::after {
+    left: 0.3rem;
+    right: 0.3rem;
+  }
+}
+
+@media (max-width: 1180px) {
+  .compte-resume .nom {
+    display: none;
+  }
+}
+
+@media (max-width: 1240px) {
   .navigation-principale .navigation .icone {
     display: none;
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   .entete-site .navigation-principale {
     display: none;
   }
@@ -918,6 +1004,10 @@ legend {
   border-color: var(--danger);
 }
 
+.cases-choix.en-erreur legend {
+  color: var(--danger);
+}
+
 .erreurs-formulaire {
   margin: 0;
   padding: 0.85rem 1rem;
@@ -1295,6 +1385,22 @@ a.chiffre:hover {
   display: none;
 }
 
+/* Retour à un endroit précis de la page (« #compte-3 ») : le message suit, sinon il resterait hors de l'écran
+   (montrerMessages, partitions.js). Sa place en haut de la page ne change pas : rien ne saute. */
+.messages.suivent {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 30;
+}
+
+.messages.suivent .message {
+  box-shadow: var(--ombre-2);
+}
+
+html:has(.messages.suivent) {
+  scroll-padding-top: var(--haut-messages, 6rem); /* leur hauteur, mesurée (partitions.js) */
+}
+
 .message {
   display: flex;
   align-items: flex-start;
@@ -1453,15 +1559,26 @@ a.chiffre:hover {
 
 /* 9. Dialogue ------------------------------------------------------------------------------- */
 
+/* La fenêtre tient dans la partie visible de l'écran : barre du navigateur (dvh) et clavier de téléphone
+   (--hauteur-visible, --haut-cache et --bas-cache, partitions.js) compris. */
 dialog.dialogue {
+  --marge-fenetre: 2rem;
+  inset-block: var(--haut-cache, 0px) var(--bas-cache, 0px);
   width: min(32rem, calc(100vw - 2rem));
-  max-height: calc(100vh - 2rem);
+  max-height: calc(100vh - var(--marge-fenetre));
+  max-height: calc(var(--hauteur-visible, 100dvh) - var(--marge-fenetre));
+  scroll-padding-block: 1rem 6rem; /* un champ atteint par Tab ne s'arrête pas sous les boutons */
   padding: 0;
   border: 1px solid var(--ligne);
   border-radius: calc(var(--rayon) + 2px);
   background: var(--surface);
   color: var(--encre);
   box-shadow: var(--ombre-2);
+}
+
+/* Écrite dans une carte, elle reste au milieu de l'écran (« .carte > :last-child » ôte la marge du bas). */
+.carte > dialog.dialogue {
+  margin: auto;
 }
 
 dialog.dialogue::backdrop {
@@ -1482,6 +1599,10 @@ dialog.dialogue::backdrop {
   font-size: 1.3rem;
 }
 
+.dialogue-entete .bouton-icone {
+  flex: none;
+}
+
 .dialogue-corps {
   padding: 0.5rem 1.5rem 1rem;
 }
@@ -1490,7 +1611,11 @@ dialog.dialogue::backdrop {
   margin-bottom: 0;
 }
 
+/* Collés en bas de la fenêtre : dans une fenêtre plus haute que l'écran, le reste défile dessous. */
 .dialogue-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap-reverse;
   justify-content: flex-end;
@@ -1498,7 +1623,25 @@ dialog.dialogue::backdrop {
   padding: 1rem 1.5rem 1.25rem;
   border-top: 1px solid var(--ligne);
   background: var(--papier);
-  border-radius: 0 0 calc(var(--rayon) + 2px) calc(var(--rayon) + 2px);
+}
+
+/* Il reste quelque chose à voir dessous (partitions.js). */
+.reste-a-defiler .dialogue-actions {
+  border-top-color: var(--ligne-forte);
+  box-shadow: 0 -8px 14px -8px var(--voile);
+}
+
+/* Fenêtre très basse (clavier ouvert, téléphone couché) : la place va aux champs. */
+@media (max-height: 30rem) {
+  dialog.dialogue {
+    --marge-fenetre: 0.75rem;
+    scroll-padding-block: 0.5rem 4.5rem;
+  }
+
+  .dialogue-actions {
+    flex-wrap: nowrap;
+    padding-block: 0.5rem;
+  }
 }
 
 /* 10. Zone de dépôt de fichiers ------------------------------------------------------------- */

@@ -1,0 +1,1424 @@
+{
+  "version": 1,
+  "description": "Les parties montrées pour un morceau dans une formation (architecture §7.4) : la mienne, puis celles de ma famille de pupitres (« tous les saxophones ») ou d'une famille choisie. Mêmes cas pour Python (bibliotheque/familles.py) et Kotlin (noyau, Familles). Les objets ont les champs des « donnees » de la synchro (§6.2), plus « uuid » et « supprime » ; les instruments sont TOUS ceux du dictionnaire.",
+  "precisions": [
+    "Un champ absent est vide (texte vide, 0, null ou faux).",
+    "Famille d'un instrument : son « groupe », sinon son nom.",
+    "Ordre du conducteur : « ordre » de l'instrument, puis son uuid.",
+    "Sélecteur : « mes » (Mes instruments), « tous » (toutes les parties) ou le nom d'une famille présente ; une famille disparue ou un choix vide valent « mes » ; « mes » sans aucun pupitre vaut « tous » (groupes = null).",
+    "Ordre des parties : la mienne, puis (ordre de l'instrument, plus petit numéro du pupitre ou 0, ordre de la partie, uuid), puis grilles, lead sheets et paroles sans instrument, puis (seulement si groupes = null) les parties d'instrument inconnu, et le conducteur en dernier.",
+    "Nom court : le premier mot est enlevé si tous les instruments en service du même « groupe » (au moins deux) commencent par lui (casse ignorée) et ont encore un mot après ; la première lettre devient majuscule.",
+    "Libellé court : un libellé écrit à la main ne change pas ; le nom court n'est employé que si toutes les parties d'instrument montrées sont d'une seule famille ; transposition et clé écrites seulement si elles diffèrent de celles de l'instrument (« en Ut » compris) ; les autres types gardent leur libellé automatique (libelles.json) ; des libellés courts identiques reprennent leur libellé automatique.",
+    "« total » compte toutes les parties en service du morceau, conducteur compris."
+  ],
+  "instruments": [
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000001",
+      "nom": "Flûte",
+      "groupe": "Flûtes",
+      "transposition_defaut": "ut",
+      "cle_defaut": "sol",
+      "ordre": 20
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000002",
+      "nom": "Clarinette",
+      "groupe": "Clarinettes",
+      "transposition_defaut": "sib",
+      "cle_defaut": "sol",
+      "ordre": 100
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000003",
+      "nom": "Clarinette basse",
+      "groupe": "Clarinettes",
+      "transposition_defaut": "sib",
+      "cle_defaut": "sol",
+      "ordre": 120
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000004",
+      "nom": "Saxophone soprano",
+      "groupe": "Saxophones",
+      "transposition_defaut": "sib",
+      "cle_defaut": "sol",
+      "ordre": 150
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000005",
+      "nom": "Saxophone alto",
+      "groupe": "Saxophones",
+      "transposition_defaut": "mib",
+      "cle_defaut": "sol",
+      "ordre": 160
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000006",
+      "nom": "Saxophone ténor",
+      "groupe": "Saxophones",
+      "transposition_defaut": "sib",
+      "cle_defaut": "sol",
+      "ordre": 170
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000007",
+      "nom": "Saxophone baryton",
+      "groupe": "Saxophones",
+      "transposition_defaut": "mib",
+      "cle_defaut": "sol",
+      "ordre": 180
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000008",
+      "nom": "Trompette",
+      "groupe": "Trompettes",
+      "transposition_defaut": "sib",
+      "cle_defaut": "sol",
+      "ordre": 220
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000009",
+      "nom": "Cor",
+      "groupe": "",
+      "transposition_defaut": "fa",
+      "cle_defaut": "sol",
+      "ordre": 230
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000010",
+      "nom": "Trombone",
+      "groupe": "Trombones",
+      "transposition_defaut": "ut",
+      "cle_defaut": "fa",
+      "ordre": 250
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000011",
+      "nom": "Trombone basse",
+      "groupe": "Trombones",
+      "transposition_defaut": "ut",
+      "cle_defaut": "fa",
+      "ordre": 260
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000012",
+      "nom": "Batterie",
+      "groupe": "Percussions",
+      "transposition_defaut": "",
+      "cle_defaut": "percussion",
+      "ordre": 360
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000013",
+      "nom": "Percussions",
+      "groupe": "Percussions",
+      "transposition_defaut": "",
+      "cle_defaut": "percussion",
+      "ordre": 370
+    },
+    {
+      "uuid": "a1a1a1a1-0000-4000-8000-000000000014",
+      "nom": "Tuba wagnérien",
+      "groupe": "Tubas rares",
+      "transposition_defaut": "fa",
+      "cle_defaut": "fa",
+      "ordre": 290
+    }
+  ],
+  "noms_courts": [
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000004", "attendu": "Soprano"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000005", "attendu": "Alto"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000006", "attendu": "Ténor"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000007", "attendu": "Baryton"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000002", "attendu": "Clarinette"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000003", "attendu": "Clarinette basse"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000011", "attendu": "Trombone basse"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000001", "attendu": "Flûte"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000009", "attendu": "Cor"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000012", "attendu": "Batterie"},
+    {"instrument": "a1a1a1a1-0000-4000-8000-000000000014", "attendu": "Tuba wagnérien"}
+  ],
+  "groupes_presents": [
+    {
+      "nom": "ordre du conducteur, un instrument sans groupe forme le sien",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "attendu": ["Flûtes", "Clarinettes", "Saxophones", "Trompettes", "Cor"]
+    },
+    {
+      "nom": "corbeille, anciennes versions et conducteur ne comptent pas",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "supprime": true
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "remplacee_par": "b2b2b2b2-0000-4000-8000-000000000003"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000010",
+          "transposition": "ut"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "conducteur",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib"
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "type": "grille"}
+      ],
+      "attendu": ["Trombones"]
+    },
+    {"nom": "aucune partie", "parties": [], "attendu": []}
+  ],
+  "mes_groupes": [
+    {
+      "nom": "pupitres de cette formation seulement",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000002",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000002",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000003",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000002",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+      "attendu": ["Saxophones"]
+    },
+    {
+      "nom": "deux instruments, dans l'ordre du conducteur, une famille une seule fois",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000002",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000003"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000003",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+      "attendu": ["Clarinettes", "Trompettes"]
+    },
+    {
+      "nom": "aucun pupitre ici : tous les siens",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000002",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000002",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000002",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+      "attendu": ["Flûtes"]
+    },
+    {
+      "nom": "pupitre retiré : ne compte plus",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "supprime": true
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000002",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000002",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+      "attendu": ["Cor"]
+    },
+    {
+      "nom": "sans formation : tous ses pupitres",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000010"
+        },
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000002",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000002",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": null,
+      "attendu": ["Flûtes", "Trombones"]
+    },
+    {
+      "nom": "aucun pupitre nulle part",
+      "pupitres": [
+        {
+          "uuid": "e5e5e5e5-0000-4000-8000-000000000001",
+          "utilisateur": "c3c3c3c3-0000-4000-8000-000000000002",
+          "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008"
+        }
+      ],
+      "utilisateur": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "d4d4d4d4-0000-4000-8000-000000000001",
+      "attendu": []
+    }
+  ],
+  "groupes_choisis": [
+    {
+      "nom": "mes instruments",
+      "choix": "mes",
+      "miens": ["Saxophones"],
+      "presents": ["Flûtes", "Saxophones"],
+      "attendu": ["Saxophones"]
+    },
+    {
+      "nom": "pas encore de choix",
+      "choix": "",
+      "miens": ["Saxophones"],
+      "presents": ["Flûtes", "Saxophones"],
+      "attendu": ["Saxophones"]
+    },
+    {
+      "nom": "tous",
+      "choix": "tous",
+      "miens": ["Saxophones"],
+      "presents": ["Flûtes", "Saxophones"],
+      "attendu": null
+    },
+    {
+      "nom": "une autre famille",
+      "choix": "Flûtes",
+      "miens": ["Saxophones"],
+      "presents": ["Flûtes", "Saxophones"],
+      "attendu": ["Flûtes"]
+    },
+    {
+      "nom": "famille disparue de la formation",
+      "choix": "Trompettes",
+      "miens": ["Saxophones"],
+      "presents": ["Flûtes"],
+      "attendu": ["Saxophones"]
+    },
+    {
+      "nom": "mes instruments, sans pupitre : tout",
+      "choix": "mes",
+      "miens": [],
+      "presents": ["Flûtes"],
+      "attendu": null
+    }
+  ],
+  "parties_montrees": [
+    {
+      "nom": "saxophoniste : la mienne, puis tous les saxophones",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000005",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000005",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Alto 2", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "libelle": "Alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Ténor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Baryton", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "sans partie à moi : le pupitre 1 avant le 2",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "libelle": "Alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Alto 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Ténor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Baryton", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "je ne joue pas ce morceau",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Clarinettes"],
+      "ma_partie": "tacet",
+      "attendu": {
+        "ma_partie": "tacet",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Clarinette 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Clarinette 2", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "ma partie reste en tête d'une autre famille : noms complets",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Trompettes"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000008",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000008",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Saxophone ténor", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000009", "libelle": "Trompette 1 & 2", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "deux familles : noms complets",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Clarinettes", "Saxophones"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000004",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000004",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Clarinette 1", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Clarinette 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "libelle": "Saxophone alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Saxophone alto 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Saxophone ténor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Saxophone baryton", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "toutes : instrument inconnu puis conducteur à la fin",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": null,
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000009",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000009",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000009", "libelle": "Trompette 1 & 2", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Flûte", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Clarinette 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Clarinette 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "libelle": "Saxophone alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Saxophone alto 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Saxophone ténor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Saxophone baryton", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000010", "libelle": "Cor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "libelle": "Partie", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Conducteur", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "grilles, lead sheets et paroles suivent ma famille",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "paroles"},
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "type": "grille", "tonalite": "Sol", "ordre": 10},
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "type": "lead_sheet", "ordre": 20},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "ordre": 40
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "type": "grille", "ordre": 5},
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "type": "tablature", "ordre": 50}
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Alto", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Grille", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Grille – Sol", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Lead sheet", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Paroles", "mienne": false}
+        ],
+        "total": 7
+      }
+    },
+    {
+      "nom": "une grille peut être ma partie",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "grille", "ordre": 10},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib"
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000001",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000001",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Grille", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Alto", "mienne": false}
+        ],
+        "total": 2
+      }
+    },
+    {
+      "nom": "une grille d'instrument suit sa famille",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "grille",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000012"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "ordre": 10
+        }
+      ],
+      "groupes": ["Percussions"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [{"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Grille batterie", "mienne": false}],
+        "total": 2
+      }
+    },
+    {
+      "nom": "le conducteur choisi comme ma partie est montré",
+      "parties": [
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "type": "conducteur"},
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000001",
+          "transposition": "ut",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "2",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "ordre": 50
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000007",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 60
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000008",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 70
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000009",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 80
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000010",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000009",
+          "transposition": "fa",
+          "ordre": 90
+        },
+        {"uuid": "b2b2b2b2-0000-4000-8000-000000000011", "type": "partie", "ordre": 100}
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000001",
+      "attendu": {
+        "ma_partie": "b2b2b2b2-0000-4000-8000-000000000001",
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Conducteur", "mienne": true},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000007", "libelle": "Alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Alto 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000008", "libelle": "Ténor", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Baryton", "mienne": false}
+        ],
+        "total": 11
+      }
+    },
+    {
+      "nom": "transposition, clé et tonalité inhabituelles écrites, libellé à la main gardé",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "ut",
+          "pupitre": "2",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "mib",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "cle": "fa",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000004",
+          "transposition": "sib",
+          "tonalite": "La",
+          "ordre": 40
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000006",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000007",
+          "transposition": "mib",
+          "libelle": "Bari (facile)",
+          "ordre": 50
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Soprano – La", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Alto 1", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Alto en Ut 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Ténor en Mi♭", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Baryton (clé de fa)", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000006", "libelle": "Bari (facile)", "mienne": false}
+        ],
+        "total": 6
+      }
+    },
+    {
+      "nom": "transposition vide : rien à écrire",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "pupitre": "1"
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [{"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Alto 1", "mienne": false}],
+        "total": 1
+      }
+    },
+    {
+      "nom": "deux libellés courts identiques : libellés complets",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+          "transposition": "sib",
+          "ordre": 20
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {
+            "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+            "libelle": "Saxophone alto en Mi♭ 1",
+            "mienne": false
+          },
+          {
+            "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+            "libelle": "Saxophone alto en Mi♭ 1",
+            "mienne": false
+          },
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Ténor", "mienne": false}
+        ],
+        "total": 3
+      }
+    },
+    {
+      "nom": "solo et pupitre vide avant les numéros, « 1 & 2 » avec les premiers",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "3"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1 & 2",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "solo",
+          "ordre": 30
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000004",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "ordre": 20
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000005",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "II",
+          "ordre": 5
+        }
+      ],
+      "groupes": ["Clarinettes"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000004", "libelle": "Clarinette", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000003", "libelle": "Clarinette solo", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Clarinette 1 & 2", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000005", "libelle": "Clarinette II", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Clarinette 3", "mienne": false}
+        ],
+        "total": 5
+      }
+    },
+    {
+      "nom": "un exposant n'est pas un numéro : avec les pupitres sans numéro",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "²",
+          "ordre": 10
+        }
+      ],
+      "groupes": ["Clarinettes"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Clarinette ²", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Clarinette 1", "mienne": false}
+        ],
+        "total": 2
+      }
+    },
+    {
+      "nom": "anciennes versions et corbeille jamais montrées",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "remplacee_par": "b2b2b2b2-0000-4000-8000-000000000002"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "1",
+          "ordre": 10
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000005",
+          "transposition": "mib",
+          "pupitre": "2",
+          "ordre": 20,
+          "supprime": true
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": "b2b2b2b2-0000-4000-8000-000000000003",
+      "attendu": {
+        "ma_partie": null,
+        "parties": [{"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Alto 1", "mienne": false}],
+        "total": 1
+      }
+    },
+    {
+      "nom": "aucune partie de cette famille",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000008",
+          "transposition": "sib",
+          "pupitre": "1"
+        }
+      ],
+      "groupes": ["Saxophones"],
+      "ma_partie": null,
+      "attendu": {"ma_partie": null, "parties": [], "total": 1}
+    },
+    {
+      "nom": "égalité parfaite : l'uuid départage",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "libelle": "B"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1",
+          "libelle": "A"
+        }
+      ],
+      "groupes": ["Clarinettes"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "A", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "B", "mienne": false}
+        ],
+        "total": 2
+      }
+    }
+  ]
+}

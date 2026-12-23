@@ -2,7 +2,7 @@
 Pages et API JSON du lecteur web (architecture §8.2, §8.4).
 
 - pages : session obligatoire (redirection vers la connexion), configuration du lecteur ;
-- GET /lecteur/api/annotations : annotations des deux comptes au format §6.2 ;
+- GET /lecteur/api/annotations : mes annotations et celles de qui partage avec moi, au format §6.2 ;
 - POST /lecteur/api/synchro : même corps et même réponse que POST /api/v1/synchro (§6.4), par
   appliquer_changements(via="web", appareil=None) ; 401, 403 CSRF, 413, 400, 503 ;
 - miniatures, symboles et police des annotations ;
@@ -18,8 +18,8 @@ from django.conf import settings
 from django.db import OperationalError
 from django.test import Client, TestCase
 
-from bibliotheque import echanges
-from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Lecture, Partie, Setlist
+from bibliotheque import droits, echanges
+from bibliotheque.models import Annotation, ChoixPartie, Ensemble, Fichier, Historique, Lecture, Partie, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE,
     DossiersTemporaires,
@@ -31,6 +31,7 @@ from bibliotheque.tests.outils import (
 )
 from importation.models import Import
 from lecteur import views
+from web import ecritures
 
 
 def config_de(reponse):
@@ -66,7 +67,9 @@ def changement_annotation(profil, partie, **autres):
 class PagesTests(TestCase):
     def setUp(self):
         self.compte = creer_compte()
-        self.autre = creer_compte()
+        # Les annotations d'un autre compte ne se voient que s'il partage avec moi (§4.7).
+        self.autre = creer_compte(partage_avec=[self.compte])
+        self.a_part = creer_compte()
         self.oeuvre = creer_oeuvre("Marche d'essai")
         self.partie = creer_partie(self.oeuvre, "Clarinette", pupitre="1")
         self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
@@ -97,6 +100,36 @@ class PagesTests(TestCase):
         self.assertIn("__SHA__", config["adresses"]["fichier"])
         self.assertTrue(config["pdfjs"]["module"].endswith("lecteur/vendor/pdfjs/pdf.min.mjs"))
         self.assertEqual(config["erreurs"]["session_expiree"]["action"], "Reconnectez-vous.")
+
+    def test_fermer_ramene_a_la_formation_d_origine(self):
+        formation = creer_ensemble("Harmonie de démonstration")
+        adresse = f"/lecteur/parties/{self.partie.uuid}/"
+        config = config_de(self.client.get(adresse))
+        self.assertEqual(config["retour"], f"/oeuvres/{self.oeuvre.uuid}/")
+        self.assertEqual(config["adresses"]["partie"], "/lecteur/parties/__UUID__/")
+        reponse = self.client.get(adresse, {"formation": str(formation.uuid)})
+        config = config_de(reponse)
+        retour = f"/formations/{formation.uuid}/#morceau-{self.oeuvre.uuid}"
+        self.assertEqual(config["retour"], retour)
+        self.assertContains(reponse, f'href="{retour}"')
+        # « Autres parties » ouvre une autre partie du morceau sans perdre ce retour.
+        self.assertEqual(config["adresses"]["partie"], f"/lecteur/parties/__UUID__/?formation={formation.uuid}")
+
+    def test_un_retour_invente_est_ignore(self):
+        """Seule une formation que ce compte voit sert de retour : jamais une adresse reçue."""
+        cachee, jetee = creer_ensemble("Big band du jeudi"), creer_ensemble("Ancien groupe")
+        jetee.supprime = True
+        jetee.save()
+        lecteur = creer_compte(administrateur=False)
+        droits.ouvrir_formation(lecteur, jetee, relever=False)
+        ouverte = creer_ensemble("Harmonie de démonstration")  # celle qui lui montre le morceau
+        ecritures.mettre_au_repertoire(ouverte, self.oeuvre, "actuel", par=self.compte)
+        droits.ouvrir_formation(lecteur, ouverte, relever=False)
+        self.client.force_login(lecteur)
+        for valeur in ("", "https://exemple.org/", "//exemple.org", str(uuid.uuid4()), str(cachee.uuid), str(jetee.uuid)):
+            config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/", {"formation": valeur}))
+            self.assertEqual(config["retour"], f"/oeuvres/{self.oeuvre.uuid}/", valeur)
+            self.assertEqual(config["adresses"]["partie"], "/lecteur/parties/__UUID__/", valeur)
 
     def test_position_de_lecture_memorisee(self):
         Lecture(utilisateur=self.compte, partie=self.partie, derniere_position=2).save()
@@ -194,6 +227,21 @@ class PagesTests(TestCase):
         config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/"))
         self.assertEqual([p["correspond"] for p in config["autres"]], [False, False, False, False])
 
+    def test_setlist_vide(self):
+        """Ouverte quand même (lien gardé, setlist vidée ailleurs) : le lecteur dit quoi faire selon ce qu'on peut."""
+        utilisateur = creer_compte(administrateur=False)
+        setlist = Setlist(titre="Bal", elements=[], proprietaire=self.compte)
+        setlist.save()
+        config = config_de(self.client.get(f"/lecteur/setlists/{setlist.uuid}/"))
+        self.assertEqual((config["setlist"]["elements"], config["setlist"]["peut_modifier"]), ([], True))
+        droits.ouvrir_formation(utilisateur, creer_ensemble())
+        setlist.ensemble = droits.visibles(utilisateur, Ensemble).get()
+        setlist.save()
+        self.client.force_login(utilisateur)
+        page = self.client.get(f"/lecteur/setlists/{setlist.uuid}/")
+        self.assertFalse(config_de(page)["setlist"]["peut_modifier"])
+        self.assertContains(page, 'id="special-fermer"', count=1)
+
     def test_setlist_a_la_corbeille(self):
         setlist = Setlist(titre="Ancienne", elements=[])
         setlist.save()
@@ -205,7 +253,7 @@ class PagesTests(TestCase):
 class ApiAnnotationsTests(TestCase):
     def setUp(self):
         self.compte = creer_compte()
-        self.autre = creer_compte()
+        self.autre = creer_compte(partage_avec=[self.compte])
         self.partie = creer_partie(creer_oeuvre())
         self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
 
@@ -231,9 +279,10 @@ class ApiAnnotationsTests(TestCase):
         self.assertEqual(reponse.status_code, 404)
         self.assertIn("message", reponse.json())
 
-    def test_annotations_des_deux_comptes_sans_les_supprimees(self):
+    def test_annotations_de_ceux_qui_partagent_sans_les_supprimees(self):
         mienne = self.ecrire(self.compte)
         sienne = self.ecrire(self.autre)
+        self.ecrire(creer_compte())  # un compte qui ne partage rien : pas même pour un administrateur
         effacee = self.ecrire(self.compte)
         echanges.appliquer_changements(
             [{"type": "annotation", "uuid": effacee["uuid"], "id_changement": str(uuid.uuid4()), "supprime": True,

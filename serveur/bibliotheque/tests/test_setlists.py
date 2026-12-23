@@ -76,6 +76,15 @@ class EnregistrerTests(TestCase):
         with self.assertRaises(setlists.SetlistInvalide):
             self.creer(proprietaire=str(uuid.uuid4()))
 
+    def test_un_simple_utilisateur_n_ecrit_qu_en_son_nom(self):
+        """Au nom d'un autre, elle ouvrirait à toute la formation ce que voit cet autre (§4.7)."""
+        lou = creer_compte("lou", administrateur=False)
+        setlist = setlists.enregistrer_setlist({"titre": "Bal", "proprietaire": self.sacha}, par=lou, via="web")
+        self.assertEqual(setlist.proprietaire, lou)
+        setlists.enregistrer_setlist({"uuid": str(setlist.uuid), "lieu": "Kiosque", "proprietaire": self.sacha}, par=lou, via="web")
+        setlist.refresh_from_db()
+        self.assertEqual((setlist.lieu, setlist.proprietaire), ("Kiosque", lou))
+
     def test_modification_et_historique(self):
         setlist = self.creer()
         revision = setlist.revision

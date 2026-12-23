@@ -175,6 +175,8 @@ MIDDLEWARE = [
     "comptes.middleware.MotDePasseProvisoireMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Un refus de droit devient une page, un message ou du JSON (§4.7) : après les messages, dont il se sert.
+    "web.middleware.RefusMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"

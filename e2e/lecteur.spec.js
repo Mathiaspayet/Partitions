@@ -277,7 +277,7 @@ test.describe("annotations", () => {
     await page.click("#bouton-menu");
     await page.click("#bouton-annoter");
     await expect(page.locator("#palette")).toBeVisible();
-    await page.click('[data-couleur="vert"]');
+    await page.click('.couleur[title="Vert"]');
     const reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
     await dessinerTrait(page, [450, 560], [700, 560]);
     const corps = await (await reponse).json();
@@ -286,7 +286,7 @@ test.describe("annotations", () => {
     await expect(page.locator("body")).toHaveAttribute("data-en-attente", "0");
     const objet = corps.resultats[0].objet;
     expect(objet.donnees.type).toBe("trait");
-    expect(objet.donnees.donnees.couleur).toBe("#2E7D32");
+    expect(objet.donnees.donnees.couleur).toBe("#2F6B3F");
     expect(objet.donnees.page).toBe(0);
     // Points dans le repère de la page (0..1), simplifiés.
     for (const [x, y, p] of objet.donnees.donnees.points) {
@@ -297,7 +297,7 @@ test.describe("annotations", () => {
       expect(p).toBe(1);
     }
     await rechargerPartie(page);
-    await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2e, 0x7d, 0x32])).toBeGreaterThan(100);
+    await expect.poll(() => pixelsDeCouleur(page, "#calque-annotations", [0x2f, 0x6b, 0x3f])).toBeGreaterThan(100);
   });
 
   test("texte : saisi au clavier, enregistré avec la police des annotations", async ({ page }) => {
@@ -381,17 +381,19 @@ test.describe("annotations", () => {
     await page.unroute("**/lecteur/api/synchro");
     await page.goto("/bibliotheque/");
     await expect.poll(async () => (await annotationsServeur(page)).map((a) => a.uuid), { timeout: 20_000 }).toContain(uuid);
-    const restants = await page.evaluate(
-      () =>
-        new Promise((resoudre) => {
-          const requete = indexedDB.open("partitions-lecteur");
-          requete.onsuccess = () => {
-            const compte = requete.result.transaction("changements").objectStore("changements").count();
-            compte.onsuccess = () => resoudre(compte.result);
-          };
-        }),
-    );
-    expect(restants).toBe(0);
+    // Le serveur l'a déjà quand la page reçoit sa réponse : la file se vide juste après.
+    const restants = () =>
+      page.evaluate(
+        () =>
+          new Promise((resoudre) => {
+            const requete = indexedDB.open("partitions-lecteur");
+            requete.onsuccess = () => {
+              const compte = requete.result.transaction("changements").objectStore("changements").count();
+              compte.onsuccess = () => resoudre(compte.result);
+            };
+          }),
+      );
+    await expect.poll(restants).toBe(0);
   });
 
   test("une modification refusée pour de bon pendant l'envoi depuis une autre page : on le dit, la file se vide", async ({ page }) => {
@@ -478,15 +480,17 @@ test.describe("annotations", () => {
     await page.mouse.move(trait[0] + 60, trait[1] + 20, { steps: 8 });
     await page.mouse.up();
     await expect(page.locator("#annonce")).toHaveText("Cette annotation est celle de Sacha : vous ne pouvez gommer que les vôtres.");
-    // Gommer sur mon trait.
-    reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
+    // Gommer sur mon trait. Un trait laissé par un essai précédent a pu partir juste avant, avec celui de Sacha : on
+    // attend la réponse qui parle du mien.
+    reponse = page.waitForResponse(async (r) => r.url().includes("/lecteur/api/synchro") && (await r.text()).includes(cree));
     await page.mouse.move(550, 670);
     await page.mouse.down();
     await page.mouse.move(550, 730, { steps: 8 });
     await page.mouse.up();
     const corps = await (await reponse).json();
-    expect(corps.resultats[0]).toMatchObject({ uuid: cree, statut: "applique" });
-    expect(corps.resultats[0].objet.supprime).toBe(true);
+    const resultat = corps.resultats.find((r) => r.uuid === cree);
+    expect(resultat).toMatchObject({ uuid: cree, statut: "applique" });
+    expect(resultat.objet.supprime).toBe(true);
     const restants = (await annotationsServeur(page)).map((a) => a.uuid);
     expect(restants).not.toContain(cree);
     expect(restants).toContain(donnees.annotations_autre.trait);
@@ -545,6 +549,103 @@ test.describe("annotations", () => {
   });
 });
 
+test.describe("jamais une page blanche", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => localStorage.clear());
+    await connecter(page);
+  });
+
+  /** Ouvre le lecteur avec une configuration changée, comme si le serveur l'avait envoyée. */
+  async function ouvrirAvec(page, adresse, changer) {
+    await page.route(`**${adresse}`, async (route) => {
+      const reponse = await route.fetch();
+      const texte = await reponse.text();
+      const change = changer(texte);
+      expect(change).not.toBe(texte);
+      await route.fulfill({ response: reponse, body: change });
+    });
+    await page.goto(adresse);
+  }
+
+  test("setlist vide : pas de « Lire », et le lecteur ouvert quand même le dit, avec « Fermer »", async ({ page }, testInfo) => {
+    const erreurs = [];
+    page.on("pageerror", (erreur) => erreurs.push(String(erreur)));
+    await page.goto("/setlists/");
+    await page.locator("[data-ouvrir-dialogue=dialogue-setlist]").first().click();
+    await page.fill("#dialogue-setlist input[name=titre]", `Setlist vide (${testInfo.project.name})`);
+    await page.click("#dialogue-setlist button[type=submit]");
+    await expect(page.locator("h1")).toContainText("Setlist vide");
+    const lire = page.locator(".entete-page").getByRole("link", { name: "Lire" });
+    await expect(lire).toHaveCount(0);
+    const adresse = new URL(page.url()).pathname;
+
+    await page.goto(`/lecteur${adresse}`);
+    const avis = page.locator("#special");
+    await expect(avis).toContainText("Cette setlist est vide");
+    await expect(avis).toContainText("ajoutez-y des morceaux");
+    await capture(page, testInfo, "setlist-vide");
+    // Rien à lire : ni touche, ni geste, ni taille d'écran ne doit faire tomber le lecteur.
+    for (const nom of ["PageDown", "Home", "n", "r"]) {
+      await page.keyboard.press(nom);
+      await page.waitForTimeout(260);
+    }
+    const taille = page.viewportSize();
+    await page.setViewportSize({ width: taille.height, height: taille.width });
+    await page.waitForTimeout(300);
+    await expect(avis).toBeVisible();
+    await page.click("#bouton-menu");
+    await expect(page.locator("#lien-fermer")).toBeVisible();
+    await expect(page.locator("#bouton-sommaire")).toBeHidden();
+    await expect(page.locator("#bouton-annoter")).toBeHidden();
+    await page.click("#bouton-fermer-barre");
+    await page.setViewportSize(taille);
+    await avis.getByRole("link", { name: "Fermer" }).click();
+    await page.waitForURL(`**${adresse}`);
+
+    // Le bouton « Lire » suit la liste sans recharger la page : il revient avec le premier élément, repart avec le dernier.
+    await page.fill("input[name=texte][maxlength='1000']", "Discours");
+    await page.click("button:has-text('Texte')");
+    await expect(lire).toBeVisible();
+    await page.click("button[title='Retirer de la setlist']");
+    await expect(lire).toHaveCount(0);
+    expect(erreurs).toEqual([]);
+  });
+
+  test("un texte sans rien dedans garde un titre", async ({ page }) => {
+    await ouvrirAvec(page, `/lecteur/setlists/${donnees.setlist}/`, (html) => html.replace(/("type": "texte", "texte": )"[^"]*"/, '$1" "'));
+    await attendreRendu(page, 0);
+    await page.evaluate(() => window.lecteurPartitions.commande({ type: "aller_a", element: "e4" }));
+    await expect(page.locator("#special-titre")).toHaveText("Texte vide");
+  });
+
+  test("partition longue à arriver : « Préparation… » et « Fermer » en attendant", async ({ page }, testInfo) => {
+    let liberer;
+    const attente = new Promise((resoudre) => (liberer = resoudre));
+    await page.route("**/fichiers/**", async (route) => {
+      await attente;
+      await route.continue();
+    });
+    await page.goto(`/lecteur/parties/${donnees.partie_essai}/`);
+    const preparation = page.locator("#chargement");
+    await expect(preparation).toBeVisible();
+    await expect(preparation).toContainText("Préparation de la partition…");
+    await expect(preparation.getByRole("link", { name: "Fermer" })).toBeVisible();
+    await capture(page, testInfo, "preparation");
+    liberer();
+    await attendreRendu(page, 0);
+    await expect(preparation).toBeHidden();
+  });
+
+  test("lecteur qui ne démarre pas : le message reste, avec « Fermer »", async ({ page }) => {
+    await ouvrirAvec(page, `/lecteur/setlists/${donnees.setlist}/`, (html) => html.replace(/"preparation": \{/, '"preparation": null, "perdue": {'));
+    const avis = page.locator("#special");
+    await expect(avis).toContainText("Le lecteur n'a pas pu démarrer");
+    await expect(avis).toContainText("Rechargez la page");
+    await expect(avis.getByRole("link", { name: "Fermer" })).toBeVisible();
+    await expect(page.locator("#chargement")).toBeHidden();
+  });
+});
+
 test.describe("setlist enchaînée", () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => localStorage.clear());
@@ -589,6 +690,24 @@ test.describe("setlist enchaînée", () => {
     await touche(page, "n");
     await touche(page, "n");
     expect((await etat(page)).element).toBe("e5");
+  });
+
+  test("fenêtres du lecteur sur un téléphone couché : leurs boutons restent à l'écran", async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 664, height: 260 });
+    await ouvrirSetlist(page, donnees.setlist_longue);
+    await page.click("#bouton-menu");
+    await page.click("#bouton-sommaire");
+    const sommaire = page.locator("#sommaire");
+    await sommaire.locator("li").last().scrollIntoViewIfNeeded();
+    await expect(sommaire.locator("li").last()).toBeInViewport({ ratio: 1 });
+    await expect(sommaire.getByTitle("Fermer")).toBeInViewport({ ratio: 1 });
+    await capture(page, testInfo, "sommaire-bas");
+    await sommaire.getByTitle("Fermer").click();
+    await page.evaluate(() => {
+      document.querySelector("#confirmation-fermer-texte").textContent = "3 modifications sont encore sur cet appareil. ".repeat(12);
+      document.querySelector("#confirmation-fermer").showModal();
+    });
+    for (const nom of ["Rester ici", "Fermer quand même"]) await expect(page.getByRole("button", { name: nom })).toBeInViewport({ ratio: 1 });
   });
 
   test("sommaire : aller directement à un morceau", async ({ page }, testInfo) => {

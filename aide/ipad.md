@@ -5,13 +5,30 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 ## Le lecteur web (avec le NAS allumé)
 
 1. Ouvrez l'adresse de Partitions dans le navigateur (Safari, Chrome…) et connectez-vous.
-2. Sur la fiche d'un morceau ou sur une setlist, cliquez sur **Lire**.
+2. Dans **Formations**, ouvrez votre groupe et touchez la partie à lire. Ou cliquez sur **Lire**, sur la
+   fiche d'un morceau ou sur une setlist.
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
+### Le mode jeu
+
+Le **Mode jeu** ne montre que ce qui sert à jouer : la prochaine setlist, vos formations, les morceaux et
+**Mon compte**. Un utilisateur y est toujours. Un administrateur y passe avec le bouton **Mode jeu**, en haut de
+la page (« Jeu » sur un iPad ; sur un téléphone, en bas du menu), et en revient avec le bouton **Administration** : l'iPad s'en
+souvient, et l'ordinateur garde son propre choix.
+
+### Une icône sur l'écran d'accueil
+
+Dans Safari, ouvrez Partitions, touchez le bouton de partage, puis **Sur l'écran d'accueil**. Partitions
+s'ouvre alors en plein écran, comme une appli ; connectez-vous une première fois. Le site reste sur le NAS :
+sans réseau, ou quand le NAS est éteint (de 20 h à 8 h), l'icône n'ouvre rien. Pour ces moments-là, préparez un
+livret (plus bas).
+
+### Lire et annoter
+
 Le lecteur web a les mêmes thèmes, le même rognage, l'ordre de lecture, la demi-page et la pédale
-(clavier). Il affiche vos annotations et, plus pâles, celles de l'autre compte (case **Annotations de
-l'autre compte** de la palette), et permet d'annoter simplement au stylet ou à la souris. La gomme n'efface
-que les vôtres.
+(clavier). Il affiche vos annotations et, plus pâles, celles de la personne qui partage avec vous (case
+**Annotations partagées avec vous** dans les **Options** de la palette), et permet d'annoter comme dans
+l'appli. La gomme n'efface que les vôtres.
 
 Pour agrandir la partition, pincez avec deux doigts. Un doigt qui glisse déplace la page ; toucher à droite
 ou à gauche et la pédale la tournent toujours. La pastille **Page entière**, en haut à droite, remet la page
@@ -39,11 +56,17 @@ Tant que le bandeau « Hors ligne » est là, on lit mais on n'annote plus. Une 
 avant la coupure n'est pas perdue : elle attend dans le navigateur et part dès le retour du réseau.
 Gardez la page ouverte jusqu'à ce que le bandeau qui les compte disparaisse.
 
-Pour annoter : touchez le haut de l'écran, puis **Annoter**. L'Apple Pencil écrit ; la main posée sur
-l'écran pendant que vous écrivez est ignorée. Deux doigts agrandissent la page sans rien écrire : pratique
-pour une petite note entre deux portées. La palette des outils se met en haut en paysage et en
-bas en portrait ; la partition se range à côté d'elle, sans jamais passer dessous. La flèche de la
-palette la déplace en haut ou en bas, et l'iPad s'en souvient.
+## Annoter sur l'iPad
+
+Touchez le haut de l'écran, puis **Annoter**. Les outils sont ceux de l'appli, avec les mêmes couleurs :
+**Stylo**, **Surligneur**, **Gomme**, **Sélection**, **Texte**, **Symboles** et **Lien** (voir
+« Annoter une partition »). Les deux flèches courbes sont **Annuler** et **Rétablir**.
+
+- Le doigt écrit. Dès que l'Apple Pencil a servi, c'est lui qui écrit : le doigt tourne les pages et la
+  main posée sur l'écran est ignorée. Pour changer : **Options**, puis **Dessiner au doigt**.
+- Deux doigts agrandissent la page sans rien écrire : pratique pour une petite note entre deux portées.
+- La palette se met en haut en paysage et en bas en portrait ; la partition se range à côté d'elle,
+  jamais dessous. **Options**, puis **Palette en haut** ou **Palette en bas**, la déplace.
 
 Si le NAS ne répond plus pendant que vous annotez, vos modifications attendent dans le navigateur.
 **Fermer** vous prévient s'il en reste ; elles partiront toutes seules dès que vous rouvrirez une page

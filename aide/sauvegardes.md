@@ -37,6 +37,9 @@ En cas de grosse erreur, on peut remettre la base dans l'état d'une sauvegarde.
    restaure la base, puis redémarre tout : rien à faire dans Container Manager. Attendez 2 minutes,
    puis rouvrez Partitions.
 6. Une fois la restauration réussie, supprimez la tâche du Planificateur.
+7. Ouvrez **Réglages**, puis **Comptes** : les rôles et les groupes visibles de chacun sont ceux du jour
+   de la sauvegarde. Refermez ce que vous aviez fermé depuis, puis cliquez sur
+   **Les comptes sont vérifiés**. L'accueil vous le rappelle jusque-là.
 
 La page **Sauvegardes** redonne ces étapes en détail, avec l'endroit où lire le compte rendu.
 
@@ -46,6 +49,9 @@ si vous aviez annoté sur l'iPad après la sauvegarde et que seule la tablette d
 reçu l'annotation, c'est sa tablette qui la rend au NAS, à votre nom.
 Un seul cas demande un coup d'œil : une annotation corrigée sur le site ou l'iPad après la sauvegarde,
 et que votre propre tablette n'avait pas encore reçue, peut revenir telle qu'elle était avant sa correction.
+
+Une setlist marquée **À confirmer** est revenue par la tablette de quelqu'un d'autre : voir
+[Préparer une setlist](setlists.md).
 
 > Une restauration ne touche pas aux PDF du NAS. Et une partition supprimée part d'abord à la
 > corbeille ; le fichier reçu à l'origine reste toujours dans **Originaux**.

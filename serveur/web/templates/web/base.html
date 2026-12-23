@@ -10,6 +10,10 @@
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "defaultSwapStyle": "outerHTML"}'>
   <title>{% block titre %}Partitions{% endblock %} · Partitions</title>
   <link rel="icon" href="{% static 'web/icone.svg' %}" type="image/svg+xml">
+  {# « Sur l'écran d'accueil » de l'iPad : l'icône et l'ouverture en plein écran (§8.2). #}
+  <link rel="apple-touch-icon" href="{% static 'web/icone-180.png' %}">
+  <meta name="apple-mobile-web-app-title" content="Partitions">
+  <link rel="manifest" href="{% url 'web:manifeste' %}">
   <link rel="stylesheet" href="{% static 'web/partitions.css' %}">
   {% block tete %}{% endblock %}
 </head>
@@ -32,6 +36,7 @@
         {% include "web/_navigation.html" %}
       </nav>
       <div class="outils-entete">
+        {% if est_administrateur %}{% include "web/_bascule_mode.html" %}{% endif %}
         <a class="bouton-icone" href="{% if sujet_aide %}{% url 'web:aide_sujet' sujet_aide %}{% else %}{% url 'web:aide' %}{% endif %}" title="Aide sur cette page">{% icone "aide" 22 titre="Aide" %}</a>
         <details class="deroulant menu-compte">
           <summary class="compte-resume" aria-label="Mon compte">
@@ -41,7 +46,8 @@
           </summary>
           <div class="deroulant-panneau">
             <p class="legende sans-marge">Connecté en tant que <strong>{{ user.get_username }}</strong></p>
-            <a href="{% url 'comptes:comptes' %}">{% icone "formations" %}Comptes</a>
+            <a href="{% url 'web:mon_compte' %}">{% icone "utilisateur" %}Mon compte</a>
+            {% if est_administrateur and not mode_jeu %}<a href="{% url 'comptes:comptes' %}">{% icone "formations" %}Comptes</a>{% endif %}
             <a href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}Changer mon mot de passe</a>
             <a href="{% url 'web:historique' %}">{% icone "historique" %}Historique</a>
             <div class="separateur" role="separator"></div>
@@ -55,6 +61,7 @@
           <summary class="bouton-icone cadre" aria-label="Menu">{% icone "menu" 22 %}</summary>
           <nav class="deroulant-panneau" aria-label="Menu principal">
             {% include "web/_navigation.html" %}
+            {% if est_administrateur %}{% include "web/_bascule_mode.html" %}{% endif %}
           </nav>
         </details>
       </div>

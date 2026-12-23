@@ -21,7 +21,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
 
-from . import fichiers, historique, revisions
+from . import droits, fichiers, historique, revisions
 from .taches import gestionnaire, planifier_rangement
 from .models import (
     MODELES_SYNCHRONISABLES,
@@ -31,6 +31,7 @@ from .models import (
     Favori,
     Fichier,
     Lecture,
+    MorceauArchive,
     Oeuvre,
     Partie,
     Pupitre,
@@ -56,6 +57,7 @@ PARENTS = {
     Lecture: ("partie",),
     Annotation: ("partie",),
     Favori: ("oeuvre",),
+    MorceauArchive: ("ensemble", "oeuvre"),
 }
 
 # Noms affichés (historique, messages) : singulier, pluriel, genre.
@@ -72,13 +74,14 @@ NOMS = {
     "setlist": ("setlist", "setlists", "f"),
     "annotation": ("annotation", "annotations", "f"),
     "favori": ("favori", "favoris", "m"),
+    "morceau_archive": ("morceau archivé", "morceaux archivés", "m"),
 }
 
 
 # Ordre des types dans les phrases (« 2 parties, 3 annotations et 1 favori ») : le plus parlant d'abord.
 ORDRE_DES_PHRASES = (
     "oeuvre", "partie", "annotation", "ensemble", "pupitre", "repertoire", "setlist", "choix_partie",
-    "lecture", "favori", "instrument", "utilisateur",
+    "lecture", "favori", "morceau_archive", "instrument", "utilisateur",
 )
 
 
@@ -128,7 +131,7 @@ def compter(nombres):
     return ", ".join(morceaux[:-1]) + " et " + morceaux[-1]
 
 
-def _lignes_du_lot(lot):
+def lignes_du_lot(lot):
     """Toutes les lignes (tous modèles synchronisables) d'un lot de suppression."""
     lignes = []
     for modele in MODELES_SYNCHRONISABLES:
@@ -143,6 +146,7 @@ def _dependants(objet):
             *Partie.objets_actifs.filter(oeuvre=objet),
             *Repertoire.objets_actifs.filter(oeuvre=objet),
             *Favori.objets_actifs.filter(oeuvre=objet),
+            *MorceauArchive.objets_actifs.filter(oeuvre=objet),
             *ChoixPartie.objets_actifs.filter(oeuvre=objet),
             *Lecture.objets_actifs.filter(partie__oeuvre=objet),
             *Annotation.objets_actifs.filter(partie__oeuvre=objet),
@@ -158,6 +162,7 @@ def _dependants(objet):
             *Pupitre.objets_actifs.filter(ensemble=objet),
             *Repertoire.objets_actifs.filter(ensemble=objet),
             *ChoixPartie.objets_actifs.filter(ensemble=objet),
+            *MorceauArchive.objets_actifs.filter(ensemble=objet),
         ]
     return []  # Setlist, annotation, favori... : rien ne dépend d'eux.
 
@@ -249,17 +254,22 @@ def mettre_a_la_corbeille(objet, *, par, via, appareil=None):
     """
     Met un objet à la corbeille avec ses dépendants (§4.0.5) et renvoie le numéro de lot.
 
-    - Œuvre : ses parties, répertoires, favoris, choix de partie, lectures, annotations ;
+    - Œuvre : ses parties, répertoires, favoris, morceaux archivés, choix de partie, lectures, annotations ;
     - Partie : ses annotations, choix de partie et lectures ;
-    - Formation : ses pupitres, répertoires et choix de partie ;
+    - Formation : ses pupitres, répertoires, choix de partie et morceaux archivés ;
     - Setlist et petits objets : rien d'autre.
     Les dépendants déjà à la corbeille gardent leur propre lot. Un objet déjà à la corbeille n'est
     pas touché (son lot est renvoyé).
+
+    « par » doit en avoir le droit (droits.verifier_suppression), sinon ActionInterdite et rien n'est écrit ;
+    par=None : l'appli elle-même.
     """
     with transaction.atomic():
         objet = type(objet).objects.get(pk=objet.pk)
         if objet.supprime:
             return objet.lot_suppression
+        if par is not None:
+            droits.verifier_suppression(par, objet)
         lot, nombres = deplacer_dans_la_corbeille(objet)
         avec = compter(nombres)
         resume = f"{nom_objet(objet, majuscule=True)} {accord(objet, 'mis', 'mise')} à la corbeille"
@@ -294,7 +304,7 @@ def restaurer_lot(objet, *, vus=None):
         if lot in vus:
             return {}
         vus.add(lot)
-        lignes = _lignes_du_lot(lot)
+        lignes = lignes_du_lot(lot)
     else:  # ancienne pierre tombale sans lot : seulement l'objet
         lignes = [objet]
 
@@ -342,11 +352,14 @@ def restaurer(objet, *, par, via, appareil=None):
     """
     Sort un objet de la corbeille avec tout son lot (§4.0.5) : œuvre, parties, annotations (même
     celles faites hors ligne entre-temps, rangées dans le lot). Renvoie le nombre de lignes restaurées.
+    Même droit que pour supprimer, parents rappelés compris (droits.verifier_restauration), sinon ActionInterdite.
     """
     with transaction.atomic():
         objet = type(objet).objects.get(pk=objet.pk)
         if not objet.supprime:
             return 0
+        if par is not None:
+            droits.verifier_restauration(par, objet)
         nombres = restaurer_lot(objet)
         total = sum(nombres.values())
         autres = dict(nombres)
@@ -548,7 +561,10 @@ def vider_corbeille(*, par, lots=None):
 
     À appeler là où la bibliothèque est accessible en écriture : le worker, par la tâche
     « vider_corbeille » (ci-dessous) ; le conteneur « app » voit la bibliothèque en lecture seule.
+    Réservé à un administrateur (relu ici : la tâche a pu attendre dans la file).
     """
+    if par is not None and not droits.est_administrateur(par):
+        raise droits.ActionInterdite("Seul l'administrateur peut vider la corbeille.")
     choisis = None if lots is None else {uuid.UUID(str(lot)) for lot in lots}
     lots, sans_lot = _lots_affiches(choisis)
     purge, _detacher, _rediriger = _a_purger(lots, sans_lot)

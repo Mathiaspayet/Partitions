@@ -32,17 +32,23 @@
     <string name="premierlancement_perimetre_question">Quelles partitions garder sur la tablette ?</string>
     <string name="premierlancement_perimetre_explication">Ces partitions sont copiées sur la tablette et restent lisibles sans réseau. Les fiches, setlists et annotations arrivent toujours toutes.</string>
     <string name="premierlancement_perimetre_mes_parties">Mes parties (conseillé)</string>
-    <string name="premierlancement_perimetre_mes_parties_detail">Vos parties dans vos formations, avec les autres parties de votre instrument, les grilles et les paroles.</string>
+    <string name="premierlancement_perimetre_mes_parties_detail">Vos parties dans vos formations, avec toutes celles de votre famille d\'instruments (tous les saxophones, par exemple), les grilles et les paroles.</string>
     <string name="premierlancement_perimetre_mes_ensembles">Mes formations</string>
     <string name="premierlancement_perimetre_mes_ensembles_detail">Toutes les parties des œuvres jouées par vos formations.</string>
     <string name="premierlancement_perimetre_tout">Toute la bibliothèque</string>
-    <string name="premierlancement_perimetre_tout_detail">Toutes les partitions du NAS : c\'est ce qui demande le plus de place.</string>
+    <string name="premierlancement_perimetre_tout_detail">Toutes les partitions que votre compte peut voir : c\'est ce qui demande le plus de place.</string>
     <string name="premierlancement_perimetre_aucun">Aucune partition</string>
     <string name="premierlancement_perimetre_aucun_detail">Pour un téléphone qui sert seulement à scanner des partitions.</string>
     <string name="premierlancement_perimetre_aucun_quand_meme">Restent quand même les partitions reçues sur la tablette et celles ouvertes ce mois-ci : %1$s</string>
     <string name="premierlancement_perimetre_rien">Aucune partition pour l\'instant</string>
-    <string name="premierlancement_perimetre_autre_compte">Garder aussi les parties de l\'autre compte</string>
-    <string name="premierlancement_perimetre_autre_compte_detail">Pour dépanner si l\'autre tablette tombe en panne.</string>
+    <plurals name="premierlancement_perimetre_autre_compte">
+        <item quantity="one">Garder aussi les parties de l\'autre compte</item>
+        <item quantity="other">Garder aussi les parties des autres comptes</item>
+    </plurals>
+    <plurals name="premierlancement_perimetre_autre_compte_detail">
+        <item quantity="one">Pour dépanner si l\'autre tablette tombe en panne.</item>
+        <item quantity="other">Pour dépanner si une autre tablette tombe en panne.</item>
+    </plurals>
     <string name="premierlancement_perimetre_calcul">Calcul de la taille de chaque choix…</string>
     <string name="premierlancement_perimetre_inconnu">La taille de chaque choix sera connue après la première synchronisation.</string>
     <string name="premierlancement_place_libre">Place libre sur la tablette : %1$s.</string>

@@ -148,7 +148,10 @@ body.agrandie .scene {
 }
 
 body[data-outil="stylo"] .scene,
-body[data-outil="surligneur"] .scene {
+body[data-outil="surligneur"] .scene,
+body[data-outil="selection"] .scene,
+body[data-outil="symbole"] .scene,
+body[data-outil="lien"] .scene {
   cursor: crosshair;
 }
 
@@ -219,7 +222,14 @@ body[data-theme="noir"] .special {
   font-size: 1.1rem;
   color: inherit;
   background: none;
+  text-decoration: none;
   cursor: pointer;
+}
+
+/* Rien à lire (setlist vide, lecteur qui n'a pas démarré) : dans le menu, seul « Fermer » a un sens. */
+body[data-avis] .barre-reglages,
+body[data-avis] .barre-aide {
+  display: none;
 }
 
 /* Repère discret en haut à gauche : « 3/14 · Titre – Trompette · p. 1/2 ». */
@@ -566,23 +576,20 @@ body.agrandie .repere {
   outline-offset: 2px;
 }
 
-/* Palette des outils d'annotation */
+/* Palette des outils d'annotation. Première rangée : les outils, annuler et rétablir ; deuxième : les
+   réglages de l'outil choisi. « Terminer » et les pages se rangent dans celle qui a de la place. */
 .palette {
   position: fixed;
   touch-action: none; /* un doigt posé ici peut pincer la partition avec un autre */
-  /* Centrée sur toute la largeur (avec left: 50 %, elle n'avait que la moitié de l'écran et passait
-     sur trois ou quatre lignes, cachant d'autant la partition). */
-  left: 0;
-  right: 0;
-  width: fit-content;
+  left: 6px;
+  right: 6px;
+  max-width: 1100px;
   margin: 0 auto;
-  top: max(6px, env(safe-area-inset-top));
+  bottom: max(6px, env(safe-area-inset-bottom));
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
-  max-width: calc(100vw - 70px);
+  gap: 6px 10px;
   padding: 6px 8px;
   border: 1px solid var(--ligne);
   border-radius: 14px;
@@ -592,35 +599,222 @@ body.agrandie .repere {
 }
 
 /* En portrait, la palette se met en bas : le haut de la page (titre, premières portées) reste libre.
-   Le bouton « Déplacer la palette » la met en haut ou en bas, et ce choix est retenu (§8.4). */
-.palette[data-position="bas"] {
-  top: auto;
-  bottom: max(6px, env(safe-area-inset-bottom));
+   « Palette en haut » ou « Palette en bas », dans ses options, la déplace, et ce choix est retenu (§8.4).
+   En haut, elle laisse sa place au bouton du menu. */
+.palette[data-position="haut"] {
+  right: calc(max(6px, env(safe-area-inset-right)) + var(--cible) + 6px);
+  top: max(6px, env(safe-area-inset-top));
+  bottom: auto;
 }
 
-.outil.icone-seule {
+.outils,
+.palette-gestes,
+.palette-commandes,
+.palette-pages,
+.palette-options,
+.reglages,
+.groupe {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.palette .outil {
+  flex: none;
+  justify-content: center;
+  min-width: var(--cible);
+  padding: 0 0.6rem;
+}
+
+.palette .icone-seule {
   padding: 0;
   width: var(--cible);
-  justify-content: center;
+}
+
+/* Les sept outils, annuler et rétablir tiennent sur une rangée, même là où la police du système est large. */
+.palette .outils .outil {
+  padding: 0 0.45rem;
+}
+
+.palette-commandes {
+  margin-left: auto;
+}
+
+.groupe:has(.couleur) {
+  gap: 0; /* les pastilles sont rondes : leur bord suffit à les séparer */
+}
+
+/* Une base fixe : la deuxième rangée reste la deuxième, même pour un outil sans réglages (la palette garde
+   sa hauteur, et la partition sa place, d'un outil à l'autre). */
+.reglages {
+  flex: 1 1 410px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-height: var(--cible);
+}
+
+.palette-options {
+  order: 3;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-top: 6px;
+  border-top: 1px solid var(--ligne);
+}
+
+.symboles {
+  order: 2;
+  flex: 1 0 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--cible));
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.symboles svg,
+.reglages svg:not(.icone) {
+  fill: currentColor;
+}
+
+.titre-panneau {
+  font-size: 0.95rem;
+}
+
+.aide-outil {
+  flex: 1 1 12rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.25;
+  color: #6a6255;
+}
+
+/* Combien, et comment les déplacer : deux lignes dans la hauteur d'un bouton. */
+.selection {
+  line-height: 1.2;
+}
+
+.formulaire-lien {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.formulaire-lien input {
+  flex: 1 1 11rem;
+  min-width: 0;
+  min-height: var(--cible);
+  padding: 0 0.7rem;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 10px;
+  font: 1rem var(--police-texte);
+  color: var(--encre);
+  background: var(--surface);
+}
+
+/* Couché (ou sur un ordinateur) : les outils et les commandes tiennent sur la première rangée. */
+@media (min-width: 1000px) {
+  .palette-commandes {
+    order: -1;
+  }
+
+  .outils,
+  .palette-gestes {
+    order: -2;
+  }
+
+  .reglages {
+    flex-basis: 100%;
+  }
+
+  /* Les symboles et leurs réglages, côte à côte : une rangée de moins. */
+  body[data-outil="symbole"] .reglages {
+    flex: 0 0 280px;
+  }
+
+  body[data-outil="symbole"] .aide-outil {
+    display: none;
+  }
+
+  .symboles {
+    order: 0;
+    flex: 1 0 600px;
+  }
+}
+
+/* Debout, la phrase d'aide laisse sa place aux commandes quand l'outil a déjà ses réglages : même sur
+   l'iPad mini (744 pixels), palette en haut, tout tient en deux rangées. */
+@media (max-width: 999px) {
+  .reglages .groupe ~ .aide-outil {
+    display: none;
+  }
+}
+
+/* iPad couché, palette en haut à côté du bouton du menu : la place d'une seule première rangée. */
+@media (max-width: 1099px) {
+  #bouton-terminer svg {
+    display: none;
+  }
+}
+
+/* Téléphone : les outils et les réglages glissent de côté, la musique garde la place. */
+@media (max-width: 700px) {
+  .outils {
+    order: -3;
+  }
+
+  .palette-gestes {
+    order: -2;
+  }
+
+  .palette-commandes {
+    order: -1;
+  }
+
+  .outils,
+  .reglages {
+    flex: 1 0 100%;
+    overflow-x: auto;
+    touch-action: pan-x;
+  }
+
+  .reglages:not(:has(form)) {
+    flex-wrap: nowrap;
+  }
+
+  .symboles {
+    grid-template-columns: none;
+    grid-template-rows: repeat(2, var(--cible));
+    grid-auto-flow: column;
+    overflow-x: auto;
+    touch-action: pan-x;
+  }
+}
+
+.palette[data-position="haut"] #bouton-palette svg {
+  transform: none;
 }
 
 .palette[data-position="bas"] #bouton-palette svg {
   transform: rotate(180deg);
 }
 
-.outil[aria-pressed="true"] {
+.outil[aria-pressed="true"],
+.outil[aria-expanded="true"] {
   border-color: var(--accent-fond);
   background: #e3e9f1;
   color: var(--accent);
   font-weight: 700;
 }
 
-.couleurs {
-  display: inline-flex;
-  gap: 4px;
+.palette .groupe .outil[aria-pressed="true"],
+.palette .symboles .outil[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px var(--accent-fond);
 }
 
 .couleur {
+  flex: none;
   width: var(--cible);
   height: var(--cible);
   border: 3px solid transparent;
@@ -633,6 +827,17 @@ body.agrandie .repere {
 
 .couleur[aria-pressed="true"] {
   border-color: var(--accent);
+}
+
+.exemple-trait {
+  width: 24px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.exemple-texte {
+  font-family: "Partitions Noto Sans", var(--police-texte);
+  line-height: 1;
 }
 
 .case {
@@ -652,15 +857,18 @@ body.agrandie .repere {
 /* Saisie d'une annotation texte */
 .saisie-texte {
   position: absolute;
-  min-width: 8rem;
+  min-width: 6rem;
+  max-width: 100%;
   margin: 0;
-  padding: 0 2px;
-  border: 1px dashed rgba(31, 58, 95, 0.8);
-  border-radius: 3px;
+  padding: 0;
+  border: 0;
+  outline: 1px dashed rgba(31, 58, 95, 0.8);
+  outline-offset: 2px;
   font-family: "Partitions Noto Sans", var(--police-texte);
   background: rgba(255, 255, 255, 0.85);
   resize: none;
   overflow: hidden;
+  white-space: pre;
   user-select: text;
   -webkit-user-select: text;
 }
@@ -714,21 +922,43 @@ body.agrandie .repere {
   text-align: center;
 }
 
+/* Le fond suit le thème (lecteur.mjs). Une partition déjà là s'ouvre sans que ce texte ait le temps de clignoter. */
 .chargement {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 253, 248, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #1d1b17;
+  background: #fffdf8;
   font-size: 1.2rem;
+  animation: chargement-tardif 0s linear 0.4s both;
+}
+
+body[data-theme="anthracite"] .chargement,
+body[data-theme="noir"] .chargement {
+  color: #e2e2e2;
+}
+
+.chargement p {
+  margin: 0;
+}
+
+@keyframes chargement-tardif {
+  from {
+    visibility: hidden;
+  }
 }
 
 .sommaire {
   width: min(36rem, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 24px);
   padding: 0;
   border: 0;
   border-radius: var(--rayon);
+  background: #ffffff;
   box-shadow: var(--ombre);
 }
 
@@ -736,7 +966,12 @@ body.agrandie .repere {
   background: rgba(29, 24, 16, 0.45);
 }
 
+/* « Fermer » en haut, boutons de réponse en bas : ils restent à l'écran, la liste défile entre les deux. */
 .sommaire-entete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -811,11 +1046,14 @@ body.agrandie .repere {
 }
 
 .confirmation-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 14px 14px;
+  background: #ffffff;
 }
 
 .sans-javascript {

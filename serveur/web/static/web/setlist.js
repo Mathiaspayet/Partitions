@@ -28,7 +28,9 @@
     const zone = detail.elt;
     if (!zone || zone.id !== "elements" || !zone.dataset.adresse || typeof window.htmx === "undefined") return;
     if (!detail.requestConfig || String(detail.requestConfig.verb).toLowerCase() !== "post") return;
-    window.htmx.ajax("GET", zone.dataset.adresse, { source: zone, target: "#elements", select: "#elements", swap: "outerHTML" });
+    window.htmx.ajax("GET", zone.dataset.adresse, {
+      source: zone, target: "#elements", select: "#elements", selectOOB: "#lire-setlist", swap: "outerHTML",
+    });
   }
   document.addEventListener("htmx:responseError", remettreLaListeDuNas);
 

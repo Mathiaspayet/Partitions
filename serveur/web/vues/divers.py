@@ -1,18 +1,18 @@
-"""« Il me manque », réglages, corbeille, historique et aide (§8.1, §8.2, §8.3)."""
+"""« Il me manque », « Mon compte », réglages, corbeille, historique et aide (§8.1, §8.2, §8.3)."""
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import Http404, HttpResponseBadRequest
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 
-from bibliotheque import corbeille, taches
+from bibliotheque import corbeille, droits, taches
 from bibliotheque.models import Ensemble, Historique, Oeuvre, Profil, Reglage, Setlist, Tache
 
 from .. import aide as aide_textes
 from .. import ecritures, manquants as calcul_manquants
 from ..formulaires import FormulaireProfil
-from .outils import comptes, objet_ou_404, retour
+from .outils import comptes, erreur, objet_ou_404, retour
 
 SEUIL_DEFAUT = 0.9
 
@@ -25,38 +25,69 @@ def manquants(request):
 
 
 # ---------------------------------------------------------------------------
-# Réglages
+# « Mon compte » (pour tous) et réglages (administrateur)
 # ---------------------------------------------------------------------------
+
+
+def _mon_profil(request, adresse):
+    """(formulaire du profil ou None, réponse ou None) : le même formulaire sur « Mon compte » et dans Réglages."""
+    profil = Profil.objets_actifs.filter(utilisateur=request.user).first()
+    if profil is None:
+        return None, None
+    envoye = request.method == "POST" and request.POST.get("action") == "profil"
+    formulaire = FormulaireProfil(request.POST if envoye else None, instance=profil)
+    if not envoye or not formulaire.is_valid():
+        return formulaire, None
+    changes = ecritures.modifier(
+        Profil.objets_actifs.get(pk=profil.pk),
+        {"nom_affiche": formulaire.cleaned_data["nom_affiche"], "couleur": formulaire.cleaned_data["couleur"]},
+        par=request.user, resume="Profil modifié ({champs}).",
+    )
+    return formulaire, retour(request, adresse, "Profil enregistré." if changes else "Rien n'a changé.")
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def mon_compte(request):
+    """Ce qui est à chacun : profil, mot de passe, tablettes, corbeille, historique."""
+    formulaire, reponse = _mon_profil(request, reverse("web:mon_compte"))
+    if reponse is not None:
+        return reponse
+    return render(
+        request, "web/mon_compte.html", {"formulaire": formulaire, "rubrique": "compte", "sujet_aide": "ipad"},
+        status=400 if request.method == "POST" else 200,
+    )
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
 def reglages(request):
-    profil = Profil.objets_actifs.filter(utilisateur=request.user).first()
-    formulaire = FormulaireProfil(request.POST if request.method == "POST" else None, instance=profil) if profil else None
+    if request.method == "GET" and not droits.est_administrateur(request.user):
+        return redirect("web:mon_compte")  # ancienne adresse : tout ce qui est à lui est là
+    return _reglages(request)
+
+
+@droits.administrateur_requis
+def _reglages(request):
+    formulaire, reponse = _mon_profil(request, reverse("web:reglages"))
+    if reponse is not None:
+        return reponse
     seuil = Reglage.lire("seuil_validation_masse", SEUIL_DEFAUT)
     if request.method == "POST":
-        action = request.POST.get("action")
-        if action == "profil" and formulaire is not None and formulaire.is_valid():
-            profil = Profil.objets_actifs.get(pk=profil.pk)
-            changes = ecritures.modifier(
-                profil, {"nom_affiche": formulaire.cleaned_data["nom_affiche"], "couleur": formulaire.cleaned_data["couleur"]},
-                par=request.user, resume="Profil modifié ({champs}).",
-            )
-            return retour(request, reverse("web:reglages"), "Profil enregistré." if changes else "Rien n'a changé.")
-        if action == "seuil":
+        if request.POST.get("action") == "seuil":
+            adresse_import = reverse("web:reglages") + "#titre-import"
             try:
                 valeur = round(float(request.POST.get("seuil", "").replace(",", ".")) / 100, 2)
             except ValueError:
                 valeur = None
             if valeur is None or not 0.5 <= valeur <= 1:
-                return retour(request, reverse("web:reglages"), "Le seuil est un pourcentage entre 50 et 100.", 40)
+                return erreur(request, adresse_import, "Le seuil n'a pas changé : écrivez un pourcentage entre 50 et 100.")
             Reglage.ecrire("seuil_validation_masse", valeur)
             from bibliotheque import historique
 
             historique.tracer("reglage", None, par=request.user, via="web",
                               resume=f"Seuil de « Valider les imports sûrs » réglé à {int(valeur * 100)} %.")
-            return retour(request, reverse("web:reglages"), "Seuil enregistré.")
+            return retour(request, adresse_import, "Seuil enregistré.")
     return render(
         request,
         "web/reglages.html",
@@ -76,10 +107,17 @@ def reglages(request):
 # ---------------------------------------------------------------------------
 
 
-def _elements_corbeille():
+def _elements_corbeille(compte):
+    """Toute la corbeille pour un administrateur ; pour un autre, ce qu'il a ajouté et peut restaurer (§4.7)."""
+    regard = droits.Regard(compte)
     elements = []
     for modele in corbeille.MODELES_AFFICHES:
-        for objet in modele.objects.filter(supprime=True, suppression_directe=True).order_by("-supprime_le")[:500]:
+        lignes = modele.objects.filter(supprime=True, suppression_directe=True).order_by("-supprime_le")
+        if not regard.administrateur:
+            lignes = lignes.filter(**{"proprietaire" if modele is Setlist else "cree_par": regard.moi})
+        for objet in lignes[:500]:
+            if not regard.administrateur and not droits.peut_restaurer(regard, objet):
+                continue
             elements.append(
                 {
                     "objet": objet,
@@ -110,6 +148,8 @@ def page_corbeille(request):
             corbeille.restaurer(objet, par=request.user, via="web")
             return retour(request, adresse, f"{corbeille.nom_objet(objet, majuscule=True)} est de retour.")
         if action == "vider":
+            if not droits.est_administrateur(request.user):
+                raise droits.ActionInterdite("Seul l'administrateur peut vider la corbeille. Rien n'a été effacé.")
             vus = set(request.POST.getlist("lots"))
             lots = sorted(vus & set(corbeille.lots_a_vider()))
             if not lots:
@@ -120,7 +160,7 @@ def page_corbeille(request):
                 "La corbeille va être vidée dans quelques instants. Les PDF ne sont jamais effacés : ils sont rangés dans le dossier « Corbeille » du NAS.",
             )
         return HttpResponseBadRequest("Action inconnue.")
-    elements = _elements_corbeille()
+    elements = _elements_corbeille(request.user)
     vidage = Tache.objects.filter(type="vider_corbeille").order_by("-cree_le", "-id").first()
     return render(
         request,
@@ -143,18 +183,19 @@ LIENS_OBJETS = {"oeuvre": "web:oeuvre", "ensemble": "web:ensemble", "setlist": "
 MODELES_LIENS = {"oeuvre": Oeuvre, "ensemble": Ensemble, "setlist": Setlist}
 
 
-def _ajouter_liens(lignes):
+def _ajouter_liens(lignes, compte):
     """
     Le lien de chaque ligne vers sa fiche (oeuvre, formation, setlist). Un élément à la corbeille n'a
     plus de fiche : la ligne mène à la corbeille, avec « (à la corbeille) » ; un élément effacé pour de
-    bon n'a pas de lien. Une requête par type, pour les 50 lignes de la page (constat WL-06).
+    bon, ou que ce compte ne voit pas (plus), n'a pas de lien. Une requête par type, pour les 50 lignes de
+    la page (constat WL-06).
     """
-    lignes = list(lignes)
+    lignes, regard = list(lignes), droits.Regard(compte)
     etats = {}
     for type_objet, modele in MODELES_LIENS.items():
         uuids = {ligne.objet_uuid for ligne in lignes if ligne.objet_type == type_objet and ligne.objet_uuid}
         if uuids:
-            etats[type_objet] = dict(modele.objects.filter(uuid__in=uuids).values_list("uuid", "supprime"))
+            etats[type_objet] = dict(regard.visibles(modele).filter(uuid__in=uuids).values_list("uuid", "supprime"))
     for ligne in lignes:
         ligne.lien, ligne.a_la_corbeille = "", False
         nom = LIENS_OBJETS.get(ligne.objet_type)
@@ -169,7 +210,7 @@ def _ajouter_liens(lignes):
 @login_required
 @require_GET
 def historique(request):
-    lignes = Historique.objects.select_related("utilisateur__profil", "appareil").order_by("-quand", "-id")
+    lignes = droits.visibles(request.user, Historique).select_related("utilisateur__profil", "appareil").order_by("-quand", "-id")
     filtres = {
         "via": request.GET.get("via", ""),
         "compte": request.GET.get("compte", ""),
@@ -188,7 +229,7 @@ def historique(request):
     if filtres["q"]:
         lignes = lignes.filter(resume__icontains=filtres["q"])
     page = Paginator(lignes, 50).get_page(request.GET.get("page"))
-    _ajouter_liens(page.object_list)
+    _ajouter_liens(page.object_list, request.user)
     parametres = request.GET.copy()
     parametres.pop("page", None)
     return render(
@@ -198,7 +239,7 @@ def historique(request):
             "page": page,
             "filtres": filtres,
             "vias": Historique.Via.choices,
-            "comptes": comptes(),
+            "comptes": comptes(request.user) if droits.est_administrateur(request.user) else [],
             "parametres": parametres.urlencode(),
             "rubrique": "reglages",
             "sujet_aide": "probleme",

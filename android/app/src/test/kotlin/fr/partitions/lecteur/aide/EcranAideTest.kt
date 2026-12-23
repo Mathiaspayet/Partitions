@@ -3,6 +3,7 @@ package fr.partitions.lecteur.aide
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
@@ -13,15 +14,17 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ApplicationProvider
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.imports.NavigateurNote
-import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteSujetAide
+import fr.partitions.lecteur.ui.reglages.Rubrique
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -30,7 +33,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** L'aide intégrée, lue dans les assets de l'APK, sur la tablette classique et sur la liseuse. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -53,8 +55,24 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         compose.waitUntil(5_000) { compose.onAllNodesWithText(texte, substring = sousChaine).fetchSemanticsNodes().isNotEmpty() }
 
     /** Touche le texte `libelle` à l'intérieur d'un paragraphe (là où est le lien). */
+    /** Amène le texte entier à l'écran, comme la personne : en défilant, ou avec « Suivante » sur la liseuse. */
+    private fun amener(noeud: SemanticsNodeInteraction) {
+        val suivante = compose.onAllNodesWithText("Suivante")
+        if (suivante.fetchSemanticsNodes().isEmpty()) {
+            noeud.performScrollTo()
+            return
+        }
+        repeat(10) {
+            val vu = noeud.fetchSemanticsNode()
+            if (vu.boundsInRoot.height >= vu.size.height) return
+            suivante.onFirst().performClick()
+            compose.waitForIdle()
+        }
+    }
+
     private fun toucherLien(libelle: String) {
         val noeud = compose.onAllNodesWithText(libelle, substring = true).onFirst()
+        amener(noeud)
         val resultats = ArrayList<TextLayoutResult>()
         noeud.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(resultats)
         val mise = resultats.first()
@@ -113,7 +131,7 @@ class EcranAideTest(private val profil: ProfilsCapture) {
         attendre("Bien démarrer")
         compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
         // Le gras ne laisse pas ses étoiles, les titres numérotés restent des titres.
-        compose.onNodeWithText("1. Ajouter le second compte").assertIsDisplayed()
+        compose.onNodeWithText("1. Ajouter les autres comptes").assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("**", substring = true).fetchSemanticsNodes().isEmpty())
         capture.photographier("aide-sujet")
         // Un lien vers un autre sujet l'ouvre.

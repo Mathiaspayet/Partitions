@@ -40,6 +40,8 @@ CHAMPS_RECOPIES = (
     "ordre",
     "rognage_independant",
     "notes",
+    # Remplacer le PDF d'un autre ne fait pas de quelqu'un l'auteur de sa partie (droits.py).
+    "cree_par_id",
 )
 
 

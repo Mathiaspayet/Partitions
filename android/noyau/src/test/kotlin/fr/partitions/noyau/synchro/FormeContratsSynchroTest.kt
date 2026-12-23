@@ -7,6 +7,7 @@ import fr.partitions.noyau.modeles.DonneesChoixPartie
 import fr.partitions.noyau.modeles.DonneesEnsemble
 import fr.partitions.noyau.modeles.DonneesFavori
 import fr.partitions.noyau.modeles.DonneesLecture
+import fr.partitions.noyau.modeles.DonneesMorceauArchive
 import fr.partitions.noyau.modeles.DonneesOeuvre
 import fr.partitions.noyau.modeles.DonneesPartie
 import fr.partitions.noyau.modeles.DonneesSetlist
@@ -41,7 +42,7 @@ class FormeContratsSynchroTest {
     private val typés: Map<String, KSerializer<*>> = mapOf(
         "oeuvre" to DonneesOeuvre.serializer(), "ensemble" to DonneesEnsemble.serializer(), "setlist" to DonneesSetlist.serializer(),
         "annotation" to DonneesAnnotation.serializer(), "favori" to DonneesFavori.serializer(), "choix_partie" to DonneesChoixPartie.serializer(),
-        "lecture" to DonneesLecture.serializer(),
+        "lecture" to DonneesLecture.serializer(), "morceau_archive" to DonneesMorceauArchive.serializer(),
     )
 
     private fun JsonElement?.texte() = (this as? JsonPrimitive)?.contentOrNull
@@ -75,7 +76,7 @@ class FormeContratsSynchroTest {
     private fun corpsBienForme(corps: JsonObject): Boolean = corps["changements"]?.jsonArray?.all { c ->
         val o = c as? JsonObject ?: return@all false
         o["uuid"].texte()?.matches(Regex("[0-9a-f-]{36}")) == true && o["id_changement"].texte() != null && "base_revision" in o &&
-            o["donnees"] is JsonObject && o["type"].texte() in setOf("annotation", "favori", "choix_partie", "lecture", "setlist", "partie")
+            o["donnees"] is JsonObject && o["type"].texte() in setOf("annotation", "favori", "choix_partie", "lecture", "setlist", "partie", "morceau_archive")
     } == true
 
     @Test

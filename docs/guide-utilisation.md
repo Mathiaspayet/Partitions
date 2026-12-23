@@ -13,7 +13,7 @@ Quelques conventions :
   les verrez à l'écran. Les textes entre « guillemets » sont des messages affichés par Partitions.
 - « Le site » désigne Partitions ouvert dans un navigateur (ordinateur, iPad, téléphone). « L'appli »
   désigne l'appli Android installée sur les tablettes.
-- Dans les exemples, les deux comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
+- Dans les exemples, les comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
 - L'aide est aussi dans l'appli et sur le site : sur le site, l'icône **?** en haut de chaque page
   ouvre l'aide de cette page ; dans l'appli, touchez **Aide** dans la colonne de gauche de la
   bibliothèque. Les mêmes
@@ -100,17 +100,41 @@ elle retrouve le Wi-Fi et que le NAS est allumé.
 Le premier compte a été créé pendant l'installation (étape 6). Il reste cinq étapes ; l'aide du site
 (**Bien démarrer**) les résume aussi.
 
-### 2.1 Le second compte
+### 2.1 Les comptes
 
-Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Les deux comptes
-ont les mêmes droits. Il ne peut y en avoir que deux.
+Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Il y a deux rôles :
 
-1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**.
-2. Dans **Ajouter le second compte**, remplissez **Identifiant**, **Nom affiché** (le prénom montré
-   sur les tablettes), **Couleur** (celle de ses annotations) et **Mot de passe provisoire**.
+| | Administrateur | Utilisateur |
+| --- | --- | --- |
+| Voit | tout, sauf les annotations de qui ne partage pas avec lui | les groupes cochés pour lui, et ce qu'il ajoute |
+| Ajoute partitions, formations, setlists | oui | oui |
+| Supprime, remplace un PDF | tout | ce qu'il a ajouté |
+| Comptes, réglages, sauvegardes, Claude, vider la corbeille | oui | non |
+
+1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**, puis sur **Ajouter un utilisateur**.
+2. Remplissez **Identifiant**, **Nom affiché** (le prénom montré sur les tablettes), **Couleur** (celle de ses
+   annotations) et **Mot de passe provisoire**, choisissez son **Rôle**, cochez ses **Groupes visibles** et, s'il y a
+   lieu, les personnes avec qui il **Partage ses annotations**.
 3. Cliquez sur **Créer le compte**.
-4. Donnez l'identifiant et le mot de passe provisoire à l'autre personne : elle en choisira un nouveau
-   à sa première connexion.
+4. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un nouveau à sa première
+   connexion, puis choisira son instrument en ouvrant le groupe.
+
+Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
+aussi partir d'une formation, avec **Qui voit cette formation ?**. Si ce changement enlève un morceau d'une setlist à
+venir, à cette personne ou à une autre, la page dit d'abord laquelle, quel morceau et pour qui (« Marche du soir » ne sera
+plus visible pour Dominique et Sacha) ; rien ne change avant votre accord. Pour que tout le monde garde ce morceau,
+annulez, puis mettez-le au répertoire d'une formation que ces personnes voient. Le groupe retiré quitte le site et ses tablettes à la synchronisation
+suivante, sauf les morceaux qui sont aussi au répertoire d'un autre groupe qu'elle voit ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
+d'abord synchroniser sa tablette. 12 comptes actifs au plus.
+
+**Partage des annotations** : sans case cochée, un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
+voient les annotations, les favoris et les choix de partie l'un de l'autre.
+
+**Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (« Jeu » sur un iPad ; sur un téléphone, en bas du
+menu), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
+que vous jouez ; le reste est replié sous **Modifier ce morceau**. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
+[Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
 Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc ou dans le menu qui
@@ -133,15 +157,15 @@ elle sort des listes, sans rien effacer.
 Le **pupitre**, c'est ce que vous jouez dans une formation : « Trompette en Si♭, 2 ». C'est grâce à
 lui que Partitions ouvre directement **votre** partie, sur la tablette comme sur le site.
 
-1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
-2. Choisissez **Qui** (votre compte ou l'autre), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
+1. Ouvrez la formation, cliquez sur **Gérer la formation**, puis sur **Ajouter un pupitre**.
+2. Choisissez **Qui** (un utilisateur n'ajoute que lui-même), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
    Ut…), éventuellement la **Clé**, et le **Pupitre** (« 2 » pour la deuxième trompette, « solo »…).
 3. Vous jouez de plusieurs instruments dans cette formation (flûte et piccolo) ? Ajoutez un pupitre
    pour chacun, et cochez **Instrument principal dans cette formation** pour celui que vous jouez le
    plus souvent.
 4. Cliquez sur **Ajouter**.
 
-Faites-le pour vous deux, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
+Faites-le pour chacun, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
 vous ouvrir. Voir aussi [Formations et pupitres](../aide/formations.md).
 
 ### 2.4 Le répertoire
@@ -150,13 +174,20 @@ Le répertoire d'une formation, ce sont les morceaux qu'elle joue. Il sert à de
 copie les morceaux du répertoire, et la page **Il me manque** vous dit pour lesquels vous n'avez pas
 encore de partie.
 
-- Depuis la formation : dans **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
+- Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
-  choisissez **Actuel**, **À travailler** ou **Archivé** en face de la formation, ou **Retirer du
-  répertoire**.
+  choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**. Si quelqu'un ne
+  pouvait alors plus voir ce morceau dans une setlist à venir, la page vous le dit avant de le faire ; même chose
+  quand vous mettez une formation, un morceau ou une setlist à la corbeille.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
+
+**Jouer depuis la formation.** Sa page montre d'abord les morceaux en cours : un bouton par partie, la vôtre
+en premier, puis celles des instruments de la même famille (tous les saxophones). **Parties affichées**
+permet d'en voir d'autres, et ce choix est retenu pour chaque formation, sur chaque appareil. Un morceau que
+vous ne jouez plus : **Archiver** (ici ou sur sa fiche) le range sous les autres, pour vous seulement ;
+**Annuler** ou **Remettre en cours** le ramène.
 
 ### 2.5 « Ma partie »
 
@@ -331,7 +362,7 @@ tablette tant que vous ne la supprimez pas.
 
 - Sur le site, rien ne s'efface : **Mettre l'œuvre à la corbeille**, **Mettre cette partie à la
   corbeille**, **Mettre la setlist à la corbeille**… la placent dans la **Corbeille** (**Réglages**,
-  puis **Corbeille**). **Restaurer** la remet en place, avec ses parties et ses annotations.
+  puis **Corbeille** ; en mode jeu, **Mon compte**, puis **Corbeille**). **Restaurer** la remet en place, avec ses parties et ses annotations.
 - **Vider la corbeille** n'est jamais fait tout seul : c'est vous qui le décidez. Même alors, les PDF
   restent dans le dossier **Corbeille** du NAS et les fichiers reçus dans **Originaux**.
 - L'**Historique** (**Réglages**, puis **Historique**) note chaque changement : qui, quand, depuis où
@@ -409,6 +440,11 @@ Si vous modifiez tous les deux la même setlist avant qu'elle soit synchronisée
 l'une des deux versions devient une setlist à part, nommée d'après la tablette ou le site d'où elle
 vient, par exemple « Concert de Noël (version de Sacha, site web) ». Gardez celle qui vous convient et
 mettez l'autre à la corbeille.
+
+Une setlist montre ses morceaux à ceux qui la voient. Sur le site, si vous en retirez un, si vous changez sa
+formation ou si vous la jetez, et que quelqu'un perdait ainsi un morceau d'une **autre** setlist à venir, la page vous
+le dit d'abord et attend votre accord. Depuis une tablette, le changement se fait sans question :
+l'**Historique** du site (administrateur) dit alors ce qui n'est plus visible, et pour qui.
 
 Détails : [Préparer une setlist](../aide/setlists.md).
 
@@ -489,7 +525,8 @@ la synchronisation » montre la dernière synchronisation réussie et ce qui att
 Ce que la tablette garde (**Réglages**, **Synchronisation**, **Choisir les partitions gardées**) :
 
 - **Mes parties** (conseillé) : pour les morceaux de vos formations, de vos setlists et de vos
-  favoris, vos parties, celles de votre instrument, les grilles et les paroles ;
+  favoris, vos parties, celles de votre famille d'instruments (tous les saxophones, par exemple), les grilles et
+  les paroles ;
 - **Toutes les parties de mes formations** : tous les instruments des mêmes morceaux ;
 - **Toute la bibliothèque** : il faut de la place ;
 - **Aucune partition** : pour un téléphone qui sert seulement à scanner.
@@ -527,6 +564,12 @@ est disponible hors ligne. » C'est normal.
   majuscules ne comptent pas.
 - L'**Accueil** montre la setlist du jour (**Jouer la setlist**, **Voir la setlist**), les setlists à
   venir et les partitions ouvertes récemment.
+- Une ligne de **Mes formations** montre d'abord les morceaux en cours. Sous chaque titre, un bouton par partie de
+  votre famille d'instruments : le vôtre est plein, un toucher l'ouvre ; « Toutes 13 › » mène à la fiche. En haut,
+  **Mes instruments** permet de montrer une autre famille, ou **Tous les instruments**.
+- **Archiver** range un morceau en bas de la liste, sous un trait, en gris. C'est **pour vous seulement**, cela marche
+  sans réseau, et rien n'est retiré de la tablette. Une erreur ? **Annuler** dans le message, ou **Remettre en
+  cours** quand vous voulez. La fiche du morceau a les mêmes boutons, formation par formation.
 - Touchez une œuvre pour ouvrir sa fiche : **Lire ma partie**, la liste des autres parties,
   **Ajouter à mes favoris**. Un favori n'est jamais retiré de la tablette pour faire de la place.
 
@@ -784,7 +827,7 @@ façons.
 
 1. Ouvrez l'adresse de Partitions dans Safari et connectez-vous.
 2. Sur la fiche d'un morceau, cliquez sur **Lire ma partie** (ou **Lire** à côté d'une autre partie) ;
-   sur une setlist, cliquez sur **Lire**.
+   sur une setlist, cliquez sur **Lire** (le bouton apparaît dès qu'elle contient quelque chose).
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le
@@ -797,21 +840,33 @@ la page ; toucher à droite ou à gauche, ou appuyer sur la pédale, la tourne t
 l'agrandissement. La pastille **Page entière**, en haut à droite, remet la page en entier. Sans pincer :
 les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette sur un ordinateur.
 
-### 6.2 Annoter à l'Apple Pencil
+### 6.2 Annoter, au doigt ou à l'Apple Pencil
+
+Les outils sont ceux de l'appli (5.6), avec les mêmes couleurs et les mêmes tailles.
 
 1. Touchez le haut de l'écran, puis **Annoter**.
-2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
-   la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
+2. Choisissez un outil, puis sa couleur et sa taille :
+   - **Stylo**, **Surligneur** et **Gomme** ;
+   - **Sélection** : entourez des annotations, puis glissez le cadre pour les déplacer, ou touchez
+     **Supprimer** ;
+   - **Texte** : touchez l'endroit et écrivez. Toucher un de vos textes le modifie ;
+   - **Symboles** : choisissez une nuance, une respiration, un doigté…, puis touchez la partition ;
+   - **Lien** : tracez un rectangle, choisissez la page où il mène, puis **Créer le lien**. Toucher un
+     de vos liens avec cet outil le modifie ou le supprime.
+3. **Annuler** et **Rétablir**, les deux flèches courbes, corrigent vos derniers gestes sur ce morceau.
+4. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
    exactement le stylet ou le doigt.
-4. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
-   que les vôtres.
 5. Touchez **Terminer**.
+
+Dès que l'Apple Pencil a servi, le doigt tourne les pages au lieu d'écrire, et la main posée sur l'écran
+est ignorée. Le bouton **Options** de la palette change cela (**Dessiner au doigt**), montre ou cache les
+**Annotations partagées avec vous** (celles des personnes qui partagent avec vous, plus pâles et jamais
+modifiables), et déplace la palette.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
 
-La palette se met en haut en paysage et en bas en portrait ; sa flèche la déplace. Vos annotations
-arrivent sur les tablettes à leur synchronisation suivante.
+La palette se met en haut en paysage et en bas en portrait. Vos annotations arrivent sur les tablettes à
+leur synchronisation suivante, et celles des tablettes arrivent sur l'iPad à l'ouverture du morceau.
 
 ### 6.3 Hors ligne et limites
 
@@ -825,7 +880,7 @@ arrivent sur les tablettes à leur synchronisation suivante.
   milieu d'un morceau. Avant de jouer : **Réglages** de l'iPad, **Luminosité et affichage**,
   **Verrouillage automatique**, **Jamais** (et remettez votre réglage après). Avec l'adresse en
   `https://`, l'écran reste allumé tout seul.
-- Le lecteur web n'a pas de mode scène, ni de symboles ou de liens de saut à poser.
+- Le lecteur web n'a pas de mode scène.
 - **Pour jouer sans réseau, utilisez le livret PDF** (4.3) : téléchargez-le dans la journée, ouvrez-le
   dans **Fichiers** ou **Livres**, il reste lisible en mode avion.
 
@@ -904,6 +959,10 @@ tablette** : elles repartent au NAS à la synchronisation suivante.
 Un seul cas demande un coup d'œil : une annotation **corrigée sur le site ou l'iPad** après la sauvegarde,
 et que votre propre tablette n'avait pas encore reçue, peut revenir telle qu'elle était avant sa correction.
 
+Vos setlists reviennent aussi, à votre nom, même si c'est la tablette de quelqu'un d'autre qui les rend la première.
+Une setlist marquée **À confirmer** attend juste votre tablette, ou un clic sur **Confirmer la setlist** dans sa page :
+d'ici là, les autres peuvent ne pas voir tous ses morceaux.
+
 ### 8.3 Le NAS éteint la nuit
 
 Le NAS s'éteint de 20 h à 8 h. Pendant ce temps :
@@ -927,7 +986,7 @@ Le NAS s'éteint de 20 h à 8 h. Pendant ce temps :
 | Un import reste « En cours » longtemps | [En cas de problème](../aide/probleme.md), puis **Réglages**, **État du serveur** |
 | Le tableau de bord signale une alerte | [En cas de problème](../aide/probleme.md), partie « Le tableau de bord signale une alerte » |
 | Qui a changé quoi ? | **Réglages**, **Historique** |
-| Mot de passe oublié | L'autre compte : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
+| Mot de passe oublié | Un administrateur : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
 | Le disque du NAS a lâché | [Sauvegardes](../aide/sauvegardes.md), partie « Après une panne de disque » |
 
 La page **Réglages**, **État du serveur** résume la santé de l'ensemble : le worker (le programme qui

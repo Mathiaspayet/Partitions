@@ -12,8 +12,9 @@
 </div>
 {% else %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
-  <li><a href="{% url 'comptes:comptes' %}">Comptes</a></li>
+  {% if mode_jeu %}<li><a href="{% url 'web:mon_compte' %}">Mon compte</a></li>
+  {% else %}<li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li><a href="{% url 'comptes:comptes' %}">Comptes</a></li>{% endif %}
   <li><span aria-current="page">Mot de passe</span></li>
 </ol></nav>
 <div class="entete-page">
@@ -26,13 +27,13 @@
 <div class="carte">
   <form method="post" class="formulaire">
     {% csrf_token %}
-    {% include "web/_formulaire.html" with formulaire=form %}
+    {% include "web/_formulaire.html" with formulaire=form refus="Votre mot de passe n'a pas changé : corrigez ce qui est en rouge, puis recommencez." %}
     <div class="actions-formulaire">
       <button type="submit" class="bouton">Enregistrer le mot de passe</button>
       {% if oblige %}
       <button type="submit" form="formulaire-deconnexion" class="bouton discret">Se déconnecter</button>
       {% else %}
-      <a class="bouton secondaire" href="{% url 'comptes:comptes' %}">Annuler</a>
+      <a class="bouton secondaire" href="{% if mode_jeu %}{% url 'web:mon_compte' %}{% else %}{% url 'comptes:comptes' %}{% endif %}">Annuler</a>
       {% endif %}
     </div>
   </form>

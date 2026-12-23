@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +48,7 @@ import fr.partitions.lecteur.synchro.PerimetreLocal
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.reglages.nombreAutresComptes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.noyau.modeles.Perimetres
 import kotlinx.coroutines.launch
@@ -156,6 +158,7 @@ fun ChoixPerimetre(modifier: Modifier = Modifier) {
                 .takeIf { liste -> liste.any { it.nombre > 0 } }
         }
     }
+    val autres = nombreAutresComptes()
     val placeLibre by produceState<Long?>(null) {
         value = withContext(conteneur.io) { runCatching { conteneur.declencheursSynchro.placeLibre() }.getOrNull() }
     }
@@ -187,22 +190,24 @@ fun ChoixPerimetre(modifier: Modifier = Modifier) {
                 modifier = Modifier.testTag("perimetre:$valeur"),
             )
         }
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                value = reglages.inclureAutreCompte,
-                role = Role.Checkbox,
-                onValueChange = { v -> portee.launch { conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) } } },
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(checked = reglages.inclureAutreCompte, onCheckedChange = null)
-            Column(Modifier.padding(start = 12.dp)) {
-                Text(stringResource(R.string.premierlancement_perimetre_autre_compte), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    stringResource(R.string.premierlancement_perimetre_autre_compte_detail),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        if (autres != 0) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
+                    value = reglages.inclureAutreCompte,
+                    role = Role.Checkbox,
+                    onValueChange = { v -> portee.launch { conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) } } },
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = reglages.inclureAutreCompte, onCheckedChange = null)
+                Column(Modifier.padding(start = 12.dp)) {
+                    Text(pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte, autres ?: 1), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte_detail, autres ?: 1),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         val infoTaille = when {

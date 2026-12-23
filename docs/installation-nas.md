@@ -421,15 +421,17 @@ alors en plus un **code de création**, qui prouve que vous êtes bien l'adminis
    code.
 3. Recopiez-le dans la page avec votre identifiant et votre mot de passe, puis **Créer mon compte**.
 
-### Le second compte
+### Les autres comptes
+
+Le premier compte est **administrateur** : il ajoute les autres.
 
 1. Dans l'appli, cliquez sur votre nom (en haut à droite), puis **Comptes**.
-2. Partie **Ajouter le second compte** : identifiant, couleur des annotations, **mot de passe
-   provisoire**, puis **Créer le compte**.
+2. Partie **Ajouter un utilisateur** : identifiant, couleur des annotations, **mot de passe
+   provisoire**, **groupes visibles**, puis **Créer le compte**.
 3. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un autre à sa
    première connexion.
 
-Deux comptes au plus, avec les mêmes droits. Après 5 mots de passe faux, la connexion est bloquée
+Douze comptes actifs au plus. Après 5 mots de passe faux, la connexion est bloquée
 15 minutes pour cet identifiant et pour l'appareil qui s'est trompé.
 
 Ensuite, le sujet **Bien démarrer** de l'aide vous guide : formations et pupitres, premier import,
@@ -661,7 +663,7 @@ aide beaucoup), et transmettez-le à Claude.
 ## Et maintenant ? Lisez le guide
 
 L'installation est finie. Pour la suite, ouvrez le [guide d'utilisation](guide-utilisation.md) : les
-premiers pas (second compte, formations, pupitres), l'import des partitions, les setlists, la
+premiers pas (comptes, formations, pupitres), l'import des partitions, les setlists, la
 tablette (pédale, annotations, mode scène), l'iPad, Claude, les sauvegardes et des conseils pour
 choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide détaillée.
 
@@ -707,8 +709,8 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
 
 ### Mot de passe oublié
 
-L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**, puis
-**Réinitialiser**. Si personne ne peut se connecter :
+Un administrateur peut le réinitialiser : nom en haut à droite, puis **Comptes**, puis
+**Réinitialiser le mot de passe**. Si aucun administrateur ne peut se connecter :
 
 1. **Panneau de configuration**, puis **Planificateur de tâches**, puis **Créer**, puis **Tâche
    planifiée**, puis **Script défini par l'utilisateur**.
@@ -723,6 +725,10 @@ L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**,
    `docker/partitions/mot-de-passe.log` (File Station). Connectez-vous avec, choisissez-en un nouveau,
    puis supprimez le fichier `mot-de-passe.log` et la tâche.
 
+**Plus personne n'est administrateur**, ou le compte de l'administrateur est désactivé ? Faites la même chose
+en ajoutant ` --administrateur` juste après l'identifiant : le compte redevient administrateur et actif, avec un
+mot de passe provisoire.
+
 ### Restaurer une sauvegarde de la base
 
 À faire seulement si la base a un vrai problème (erreur de manipulation importante, base abîmée).
@@ -732,7 +738,8 @@ Ce qui a été changé sur une tablette depuis la sauvegarde (setlists, rotation
 repart aussi vers le NAS tout seul. Si la même setlist a été changée des deux côtés (sur une tablette
 avant la restauration, et sur le site après), le changement le plus récent l'emporte et l'autre
 version est gardée à côté, sous le nom « <titre> (version de Tablette de …) » : supprimez-la si vous
-n'en avez pas besoin.
+n'en avez pas besoin. L'ordre dans lequel les tablettes se synchronisent n'a pas d'importance. Une setlist marquée « À confirmer » est revenue par la tablette de quelqu'un d'autre : la
+synchronisation de la tablette de son auteur la confirme, ou le bouton **Confirmer la setlist** de sa page.
 
 1. Dans l'appli : **Réglages**, puis **Sauvegardes**.
 2. Sur la ligne de la sauvegarde voulue, **Restaurer…** : la fenêtre donne la commande exacte et les
@@ -742,6 +749,8 @@ n'en avez pas besoin.
 3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit contenir « RESTAURATION
    TERMINÉE » (suivi des lignes du redémarrage des conteneurs). La base d'avant a d'abord été
    sauvegardée : on peut revenir en arrière de la même façon.
+4. Ouvrez **Réglages**, **Comptes** : chacun a retrouvé le rôle et les groupes visibles qu'il avait le jour de
+   la sauvegarde. Corrigez au besoin, puis **Les comptes sont vérifiés**.
 
 **Si `restauration.log` dit que la base actuelle est abîmée** (« La base actuelle n'a pas pu être
 sauvegardée … Rien n'a été changé »), c'est souvent la raison même de la restauration. Le compte rendu

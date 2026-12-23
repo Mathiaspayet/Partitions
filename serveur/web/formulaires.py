@@ -5,7 +5,7 @@ web.ecritures ou par les fonctions partagées (§9), jamais par form.save().
 from django import forms
 from django.contrib.auth import get_user_model
 
-from bibliotheque import ordre_lecture
+from bibliotheque import droits, ordre_lecture
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Profil, Repertoire, Setlist, Transposition
 
 COULEUR = forms.TextInput(attrs={"type": "color", "class": "couleur"})
@@ -53,7 +53,7 @@ class AvecBase:
 class ChoixParUuid(forms.ModelChoiceField):
     """
     Choix d'un objet par son uuid (et non sa clé interne). La valeur de base peut désigner un objet qui
-    n'est plus proposé (mis à la corbeille entre-temps) : elle se relit quand même, pour la comparaison.
+    n'est plus proposé (mis à la corbeille ou refermé entre-temps) : elle se relit quand même, pour la comparaison.
     """
 
     def __init__(self, *args, modele, **kwargs):
@@ -162,10 +162,6 @@ class FormulaireEnsemble(AvecBase, forms.ModelForm):
         return valeurs
 
 
-def _comptes():
-    return get_user_model().objects.filter(is_active=True).select_related("profil").order_by("pk")
-
-
 class ChoixCompte(forms.ModelChoiceField):
     def label_from_instance(self, obj):
         profil = getattr(obj, "profil", None)
@@ -173,6 +169,8 @@ class ChoixCompte(forms.ModelChoiceField):
 
 
 class FormulairePupitre(forms.Form):
+    """pour : le compte connecté ; on ne lui propose que les comptes qu'il voit (§4.7)."""
+
     utilisateur = ChoixCompte(label="Qui", queryset=get_user_model().objects.none())
     instrument = forms.ModelChoiceField(label="Instrument", queryset=Instrument.objets_actifs.none())
     transposition = forms.ChoiceField(label="Transposition", choices=Transposition.choices, required=False,
@@ -181,13 +179,18 @@ class FormulairePupitre(forms.Form):
     pupitre = forms.CharField(label="Pupitre", max_length=20, required=False, help_text="1, 2, solo…")
     principal = forms.BooleanField(label="Instrument principal dans cette formation", required=False)
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, pour, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["utilisateur"].queryset = _comptes()
+        self.fields["utilisateur"].queryset = droits.comptes_visibles(pour).select_related("profil")
         self.fields["instrument"].queryset = Instrument.objets_actifs.filter(actif=True).order_by("ordre", "nom")
 
 
 class FormulaireSetlist(AvecBase, forms.ModelForm):
+    """
+    pour : le compte connecté ; seules les formations qu'il voit lui sont proposées (§4.7). Sa setlist rangée
+    dans une formation refermée depuis s'affiche « Aucune », et y reste tant qu'il n'en choisit pas une autre.
+    """
+
     ensemble = ChoixParUuid(
         label="Formation", queryset=Ensemble.objets_actifs.none(), required=False,
         empty_label="Aucune (setlist libre)", modele=Ensemble,
@@ -207,11 +210,15 @@ class FormulaireSetlist(AvecBase, forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, pour, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["ensemble"].queryset = Ensemble.objets_actifs.order_by("archive", "nom")
+        regard, self.formation_cachee = droits.Regard(pour), None
+        self.fields["ensemble"].queryset = regard.visibles(Ensemble).filter(supprime=False).order_by("archive", "nom")
         if self.instance and self.instance.ensemble_id and "ensemble" not in (kwargs.get("initial") or {}):
-            self.initial["ensemble"] = str(self.instance.ensemble.uuid)  # les choix sont désignés par uuid
+            if regard.est_visible(self.instance.ensemble):
+                self.initial["ensemble"] = str(self.instance.ensemble.uuid)  # les choix sont désignés par uuid
+            else:
+                self.initial["ensemble"], self.formation_cachee = None, self.instance.ensemble
         self.activer_base()
 
     def valeur_de_base(self, nom):
@@ -230,6 +237,8 @@ class FormulaireSetlist(AvecBase, forms.ModelForm):
         for nom in ("lieu", "notes"):
             if nom in valeurs:
                 valeurs[nom] = _texte(valeurs[nom])
+        if self.formation_cachee and self.cleaned_data.get("ensemble") is not None:
+            valeurs["ensemble"] = self.formation_cachee  # affichée « Aucune » : la remplacer n'est pas un conflit
         return valeurs
 
     def donnees(self):

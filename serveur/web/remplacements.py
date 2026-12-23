@@ -21,6 +21,7 @@ import logging
 from django.db import transaction
 from django.db.models.signals import post_save
 
+from bibliotheque import droits
 from bibliotheque.models import Oeuvre, Partie
 
 from .models import DemandeRemplacement
@@ -35,10 +36,12 @@ class RemplacementRefuse(ValueError):
 def demander(partie, flux, nom, *, par):
     """
     Reçoit le nouveau PDF (ou la photo) d'une partie et prépare son remplacement. Renvoie la demande.
-    Lève RemplacementRefuse, ou importation.services.ImportRefuse (fichier refusé : type, taille).
+    Lève RemplacementRefuse, importation.services.ImportRefuse (fichier refusé : type, taille), ou
+    droits.ActionInterdite (la partition d'un autre).
     """
     from importation import services
 
+    droits.verifier_remplacement(par, partie)
     if partie.supprime:
         raise RemplacementRefuse("Cette partie est à la corbeille : restaurez-la avant de la remplacer.")
     if partie.remplacee_par_id:

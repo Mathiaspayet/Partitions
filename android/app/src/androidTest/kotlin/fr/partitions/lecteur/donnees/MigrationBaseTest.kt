@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -15,8 +16,8 @@ import org.junit.runner.RunWith
 
 /**
  * Les migrations de la base de la tablette (§12.3), sur l'émulateur : chaque version exportée dans
- * app/schemas doit être créée, puis migrée jusqu'à la dernière sans perte. Aujourd'hui, la version 1
- * seule : le test vérifie que la base créée d'après app/schemas/…/1.json s'ouvre avec le code.
+ * app/schemas doit être créée, puis migrée jusqu'à la dernière sans perte. `MigrationsTest` (JVM) refait le
+ * même parcours sans émulateur, avec plus de cas.
  *
  * Attention : la construction réécrit le schéma de la version actuelle d'après le code. Ce test ne voit
  * donc pas, à lui seul, une table changée sans que la version monte : c'est SchemaBaseTest (empreintes
@@ -46,6 +47,36 @@ class MigrationBaseTest {
         connexion.execSQL("INSERT INTO journal (quand, niveau, message, envoye) VALUES ('2026-12-21T18:00:00Z', 'info', 'essai', 0)")
         connexion.close()
         aide.runMigrationsAndValidate(1, BaseLecteur.MIGRATIONS.toList()).close()
+    }
+
+    /** La table des morceaux archivés ; les changements en attente restent, un tirage complet est demandé. */
+    @Test
+    fun migration_de_1_a_2() = runBlocking {
+        val avant = aide.createDatabase(1)
+        avant.execSQL(
+            "INSERT INTO favori (uuid, utilisateur, oeuvre, donnees, supprime, version_locale, version_envoyee) " +
+                "VALUES ('f1', 'u1', 'o1', '{\"utilisateur\": \"u1\", \"oeuvre\": \"o1\"}', 0, 2, 1)",
+        )
+        avant.execSQL(
+            "INSERT INTO etat_synchro (id, utilisateur, curseur, adresses, jeton_refuse, maj_requise, depuis_complet, garde_fou) " +
+                "VALUES (1, 'u1', 41, '[]', 0, 0, 0, 0)",
+        )
+        avant.close()
+        val apres = aide.runMigrationsAndValidate(2, BaseLecteur.MIGRATIONS.toList())
+        apres.prepare("SELECT version_locale, version_envoyee FROM favori WHERE uuid = 'f1'").use { r ->
+            assertTrue(r.step())
+            assertEquals(listOf(2L, 1L), listOf(r.getLong(0), r.getLong(1)))
+        }
+        apres.prepare("SELECT curseur, mode_complet FROM etat_synchro").use { r ->
+            assertTrue(r.step())
+            assertEquals(41L, r.getLong(0))
+            assertEquals("reinitialisation", r.getText(1))
+        }
+        apres.prepare("SELECT COUNT(*) FROM morceau_archive").use { r ->
+            assertTrue(r.step())
+            assertEquals(0L, r.getLong(0))
+        }
+        apres.close()
     }
 
     @Test

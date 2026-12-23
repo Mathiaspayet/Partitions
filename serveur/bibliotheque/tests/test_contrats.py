@@ -149,6 +149,7 @@ class UuidContratTests(SimpleTestCase):
         "favori": identifiants.uuid_favori,
         "choix_partie": identifiants.uuid_choix_partie,
         "lecture": identifiants.uuid_lecture,
+        "morceau_archive": identifiants.uuid_morceau_archive,
     }
 
     def test_espaces(self):
@@ -156,6 +157,7 @@ class UuidContratTests(SimpleTestCase):
         self.assertEqual(contrat["espaces"]["favori"], str(identifiants.ESPACE_FAVORI))
         self.assertEqual(contrat["espaces"]["choix_partie"], str(identifiants.ESPACE_CHOIX))
         self.assertEqual(contrat["espaces"]["lecture"], str(identifiants.ESPACE_LECTURE))
+        self.assertEqual(contrat["espaces"]["morceau_archive"], str(identifiants.ESPACE_MORCEAU_ARCHIVE))
         for nom, valeur in contrat["espaces"].items():
             self.assertEqual(
                 uuid.UUID(valeur), uuid.uuid5(uuid.NAMESPACE_URL, f"https://partitions.invalid/espaces/{nom}")

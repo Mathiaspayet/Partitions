@@ -2,7 +2,7 @@
 Uuid déterministes (architecture §4.0.4), calculés à l'identique en Python, Kotlin et JavaScript.
 
 Les objets qu'une tablette peut créer hors ligne et qui doivent être uniques (favori, choix de
-partie, lecture) ont un uuid version 5 tiré de leurs références : deux appareils qui créent
+partie, lecture, morceau archivé) ont un uuid version 5 tiré de leurs références : deux appareils qui créent
 « le même » favori sans réseau produisent le même uuid, donc une seule ligne sur le NAS.
 Constantes et vecteurs de test : contrats/uuid.json.
 """
@@ -11,6 +11,7 @@ import uuid
 ESPACE_FAVORI = uuid.UUID("8fbeb775-afcd-5c21-86ae-a6909cdb4dc5")
 ESPACE_CHOIX = uuid.UUID("c8acbc03-b999-5585-8926-30ff48da4f85")
 ESPACE_LECTURE = uuid.UUID("636d3fb0-af70-5243-8ce9-9d728ba69333")
+ESPACE_MORCEAU_ARCHIVE = uuid.UUID("a7c104e4-3c50-5ccb-956a-4202a3274acd")
 # Sur le NAS seulement (les tablettes reçoivent ces copies, elles n'en créent pas).
 ESPACE_ANNOTATION_COUPEE = uuid.UUID("5d1c0a5e-6f0b-5a0f-9c2e-0d6f3b8a7e41")
 
@@ -34,6 +35,11 @@ def uuid_choix_partie(utilisateur, oeuvre, ensemble=None):
 
 def uuid_lecture(utilisateur, partie):
     return uuid.uuid5(ESPACE_LECTURE, f"{_texte(utilisateur)}:{_texte(partie)}")
+
+
+def uuid_morceau_archive(utilisateur, ensemble, oeuvre):
+    """« Archivé pour moi dans cette formation » : la formation d'abord, puis l'œuvre."""
+    return uuid.uuid5(ESPACE_MORCEAU_ARCHIVE, f"{_texte(utilisateur)}:{_texte(ensemble)}:{_texte(oeuvre)}")
 
 
 def uuid_annotation_coupee(partie, annotation):

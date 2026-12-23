@@ -7,14 +7,14 @@ Chaque fonction :
 - trace l'action dans l'historique (bibliotheque.historique.tracer), dans la même transaction ;
 - passe par bibliotheque.corbeille pour retirer quelque chose (jamais d'effacement).
 
-Les objets à uuid déterministe (ChoixPartie, Favori) et les lignes de répertoire sont réactivés
+Les objets à uuid déterministe (ChoixPartie, Favori, MorceauArchive) et les lignes de répertoire sont réactivés
 s'ils existent déjà à la corbeille (§4.0.4) : on ne crée jamais un second objet pour la même chose.
 """
 from django.db import transaction
 from django.utils import timezone
 
-from bibliotheque import corbeille, fiches, historique, taches
-from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Pupitre, Repertoire
+from bibliotheque import corbeille, droits, fiches, historique, taches
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, MorceauArchive, Oeuvre, Pupitre, Repertoire
 
 
 class EcritureRefusee(ValueError):
@@ -30,7 +30,9 @@ def _reactiver(objet):
 
 
 def creer(objet, *, par, via="web", resume):
-    """Enregistre un objet neuf et trace sa création."""
+    """Enregistre un objet neuf, avec la personne qui l'ajoute (cree_par, bibliotheque.droits), et trace sa création."""
+    if getattr(objet, "cree_par_id", "sans auteur") is None:
+        objet.cree_par = droits.auteur(par)
     with transaction.atomic():
         objet.save()
         historique.tracer("creer", objet, par=par, via=via, resume=resume)
@@ -67,6 +69,8 @@ def choisir_partie(utilisateur, oeuvre, ensemble, partie, *, par, via="web"):
     pour revenir aux règles (le choix existant va à la corbeille, comme une gomme).
     Renvoie le ChoixPartie (ou None après un retour à l'automatique).
     """
+    if par is not None:  # le sien, celui d'un compte qui partage avec lui, ou tous pour l'administrateur
+        droits.verifier_suppression(par, ChoixPartie(utilisateur=utilisateur, oeuvre=oeuvre, ensemble=ensemble))
     uuid_choix = ChoixPartie.uuid_pour(utilisateur, oeuvre, ensemble)
     lieu = f"dans « {ensemble.nom} »" if ensemble is not None else "partout"
     with transaction.atomic():
@@ -125,6 +129,35 @@ def changer_favori(utilisateur, oeuvre, favori, *, par, via="web"):
     return True
 
 
+def archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web"):
+    """
+    Archive un morceau pour une seule personne, dans une formation (archive=True), ou le remet en cours.
+    Le répertoire et les autres personnes ne changent pas. Renvoie le nouvel état.
+    """
+    with transaction.atomic():
+        existant = MorceauArchive.objects.filter(uuid=MorceauArchive.uuid_pour(utilisateur, ensemble, oeuvre)).first()
+        if archive == (existant is not None and not existant.supprime):
+            return archive
+        if not archive:
+            corbeille.supprimer_directement(existant)  # une seule ligne d'historique, plus bas
+        else:
+            if not (
+                Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
+            ):
+                raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
+            objet = existant or MorceauArchive(utilisateur=utilisateur, ensemble=ensemble, oeuvre=oeuvre)
+            _reactiver(objet)
+            objet.save()
+        historique.tracer(
+            "archiver_morceau",
+            oeuvre,
+            par=par,
+            via=via,
+            resume=f"« {oeuvre.titre} » ({ensemble.nom}) {'archivé' if archive else 'remis en cours'} pour {nom_compte(utilisateur)}.",
+        )
+    return archive
+
+
 def nom_compte(utilisateur):
     profil = getattr(utilisateur, "profil", None)
     return getattr(profil, "nom_affiche", "") or utilisateur.get_username()
@@ -169,6 +202,7 @@ def mettre_au_repertoire(ensemble, oeuvre, statut, *, par, via="web"):
             ligne.statut = statut
         else:
             ligne = Repertoire(ensemble=ensemble, oeuvre=oeuvre, statut=statut)
+        ligne.cree_par = droits.auteur(par)  # une ligne réactivée est à la personne qui la remet
         ligne.save()
         historique.tracer(
             "repertoire",
@@ -194,6 +228,9 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):
+    """Ajoute un pupitre, et ouvre la formation à la personne qui le reçoit (d'où le contrôle de droit)."""
+    if par is not None:
+        droits.verifier_pupitre(par, ensemble, utilisateur)
     objet = Pupitre(
         ensemble=ensemble,
         utilisateur=utilisateur,
@@ -208,6 +245,7 @@ def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle=
         if not Ensemble.objets_actifs.filter(pk=ensemble.pk).exists():
             raise EcritureRefusee("Cette formation est à la corbeille : restaurez-la d'abord.")
         objet.save()
+        droits.ouvrir_formation(utilisateur, ensemble)
         historique.tracer(
             "pupitre",
             objet,
@@ -241,8 +279,13 @@ def creer_oeuvre(champs, *, par, via="web"):
 
 
 def creer_ensemble(champs, *, par, via="web"):
+    """Crée une formation, visible aussitôt par la personne qui la crée (et par les administrateurs)."""
     ensemble = Ensemble(**champs)
-    return creer(ensemble, par=par, via=via, resume=f"Formation « {ensemble.nom} » créée.")
+    with transaction.atomic():
+        creer(ensemble, par=par, via=via, resume=f"Formation « {ensemble.nom} » créée.")
+        if ensemble.cree_par_id is not None:
+            droits.ouvrir_formation(ensemble.cree_par, ensemble, relever=False)
+    return ensemble
 
 
 # Champs dont dépend le nom d'un fichier de Bibliothèque/ (titre, compositeur, libellé affiché).

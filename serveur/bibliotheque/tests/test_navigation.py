@@ -263,6 +263,7 @@ class ContratsReproductiblesTests(SimpleTestCase):
         "ecrire_setlist.py": ["setlist.json"],
         "ecrire_tourne_page.py": ["minutage.json", "gestes_tete.json"],
         "ecrire_reseau.py": ["adresses.json", "appairage.json"],
+        "ecrire_familles.py": ["familles.json"],
     }
 
     def test_contrats_identiques_a_leurs_scripts(self):

@@ -16,18 +16,20 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from bibliotheque import corbeille, echanges, identifiants, setlists
+from bibliotheque import corbeille, droits, echanges, identifiants, setlists
 from bibliotheque.models import (
     Annotation,
     ChoixPartie,
     Favori,
     Historique,
     Lecture,
+    MorceauArchive,
     Partie,
     Reglage,
     Repertoire,
     Setlist,
 )
+from comptes.models import EtatCompte
 from synchro.models import Appareil
 
 from .outils import creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, creer_pupitre
@@ -98,6 +100,8 @@ class SerialisationTests(TestCase):
         lecture.save()
         favori = Favori(utilisateur=self.camille, oeuvre=self.oeuvre)
         favori.save()
+        morceau_archive = MorceauArchive(utilisateur=self.camille, ensemble=self.ensemble, oeuvre=self.oeuvre)
+        morceau_archive.save()
         setlist = setlists.enregistrer_setlist(
             {"titre": "Concert", "ensemble": self.ensemble, "date": "2027-04-10", "heure": "20:30"},
             par=self.camille,
@@ -125,6 +129,7 @@ class SerialisationTests(TestCase):
             "setlist": setlist,
             "annotation": annotation,
             "favori": favori,
+            "morceau_archive": morceau_archive,
         }
         self.assertEqual(set(objets), set(echanges.SERIALISEURS))
         for type_objet, objet in objets.items():
@@ -135,6 +140,14 @@ class SerialisationTests(TestCase):
                 json.dumps(serialise)  # tout est transportable en JSON
 
         self.assertEqual(echanges.donnees(pupitre)["utilisateur"], self.profil)
+        self.assertEqual(
+            echanges.donnees(morceau_archive),
+            {"utilisateur": self.profil, "ensemble": str(self.ensemble.uuid), "oeuvre": str(self.oeuvre.uuid)},
+        )
+        self.assertEqual(echanges.donnees(self.partie.instrument)["groupe"], self.partie.instrument.groupe)
+        # « Ajouté par » décide des droits sur le NAS : les tablettes n'en savent rien.
+        for objet in (self.oeuvre, self.partie, self.ensemble, repertoire):
+            self.assertNotIn("cree_par", echanges.donnees(objet))
         self.assertEqual(echanges.donnees(pupitre)["instrument"], str(self.partie.instrument.uuid))
         donnees_partie = echanges.donnees(self.partie)
         self.assertEqual(
@@ -172,7 +185,7 @@ class TirageTests(TestCase):
 
     def test_reponse_complete(self):
         Reglage.ecrire(Reglage.EPOQUE, "epoque-des-essais")
-        reponse = echanges.tirer(0)
+        reponse = echanges.tirer(0, compte=self.camille)
         self.assertEqual(
             set(reponse),
             {"revision", "revision_serveur", "seuil", "epoque", "revision_restauration", "encore", "reinitialiser", "objets"},
@@ -186,33 +199,33 @@ class TirageTests(TestCase):
         self.assertIn(str(self.camille.profil.uuid), uuids)
 
     def test_depuis_illisible_ou_negatif(self):
-        self.assertEqual(echanges.tirer("n'importe quoi")["objets"], echanges.tirer(0)["objets"])
-        self.assertEqual(echanges.tirer(-5)["objets"], echanges.tirer(0)["objets"])
+        self.assertEqual(echanges.tirer("n'importe quoi", compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
+        self.assertEqual(echanges.tirer(-5, compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
 
     def test_curseur_au_dela_du_compteur(self):
-        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1)
+        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1, compte=self.camille)
         self.assertTrue(reponse["reinitialiser"])
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         # En mode complet, jamais de réinitialisation.
-        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True)["reinitialiser"])
+        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True, compte=self.camille)["reinitialiser"])
 
     def test_page_exacte_sans_encore(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(3)
-        reponse = echanges.tirer(debut, 3)
+        reponse = echanges.tirer(debut, 3, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 3)
         self.assertFalse(reponse["encore"])
-        reponse = echanges.tirer(debut, 2)
+        reponse = echanges.tirer(debut, 2, compte=self.camille)
         self.assertTrue(reponse["encore"])
         self.assertEqual(reponse["revision"], reponse["objets"][-1]["revision"])
 
     def test_un_objet_plus_gros_que_la_limite_passe_seul(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(2, bourrage="x" * (echanges.TAILLE_MAX_TIRAGE + 10))
-        reponse = echanges.tirer(debut, 1000)
+        reponse = echanges.tirer(debut, 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertTrue(reponse["encore"])
-        reponse = echanges.tirer(reponse["revision"], 1000)
+        reponse = echanges.tirer(reponse["revision"], 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertFalse(reponse["encore"])
 
@@ -220,10 +233,10 @@ class TirageTests(TestCase):
         """Les relations sont chargées d'avance : pas une requête par objet."""
         self.annoter(3)
         with CaptureQueriesContext(connection) as peu:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.annoter(40)
         with CaptureQueriesContext(connection) as beaucoup:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.assertEqual(len(peu), len(beaucoup))
 
 
@@ -256,7 +269,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
             return valeur
 
         with mock.patch.object(Reglage, "lire", side_effect=lire_puis_vider):
-            reponse = echanges.tirer(depuis, **options)
+            reponse = echanges.tirer(depuis, **options, compte=self.camille)
         self.assertTrue(deja, "la corbeille a bien été vidée pendant le tirage")
         return reponse
 
@@ -270,7 +283,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         self.assertEqual(reponse["seuil"], self.seuil())
         # Sans course, le tirage suivant redemande aussi la réinitialisation.
-        self.assertTrue(echanges.tirer(self.curseur)["reinitialiser"])
+        self.assertTrue(echanges.tirer(self.curseur, compte=self.camille)["reinitialiser"])
 
     def test_mode_complet_renvoie_le_nouveau_seuil_avec_la_page(self):
         reponse = self.tirer_en_videant_la_corbeille(0, complet=True)
@@ -685,7 +698,8 @@ class EnvoiTests(TestCase):
         }
         resultat = self.envoyer(creation)[0]
         self.assertEqual(resultat["statut"], "applique")
-        self.assertEqual(resultat["objet"]["donnees"]["proprietaire"], None)
+        # Sans propriétaire annoncé, elle est au compte de la tablette (avant les rôles : à personne).
+        self.assertEqual(resultat["objet"]["donnees"]["proprietaire"], self.profil)
         ligne = Historique.objects.get(action="creer", objet_uuid=identifiant)
         self.assertEqual(ligne.details["id_changement"], creation["id_changement"])
         self.assertIn("Tablette de Camille", ligne.resume)
@@ -904,16 +918,90 @@ class NomDeLaCopieVenueDuWebTests(TestCase):
         self.assertEqual(setlists.nom_source(appareil=None, via="web", par=None), "site web")
 
 
+class SetlistDUnAutreTests(TestCase):
+    """
+    Un simple utilisateur lit la setlist d'un autre, il ne la change pas (§4.7). Depuis une tablette, c'est un
+    « conflit », jamais un refus : la tablette reprend la version du NAS et rien de ce qu'il a écrit ne se perd.
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille_setlist")
+        self.sacha = creer_compte("sacha_setlist", administrateur=False)
+        self.tablette = creer_appareil(self.sacha, "Tablette de Sacha")
+        self.harmonie = creer_ensemble("Harmonie")
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        self.elements = [{"cle": "e1", "type": "pause"}, {"cle": "e2", "type": "texte", "texte": "Discours"}]
+        self.setlist = setlists.enregistrer_setlist(
+            {"titre": "Concert", "ensemble": self.harmonie, "elements": self.elements}, par=self.camille, via="web"
+        )
+
+    def envoyer(self, *, compte=None, setlist=None, supprime=False, id_changement=None, **donnees):
+        setlist = setlist or self.setlist
+        setlist.refresh_from_db()
+        return echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(setlist.uuid), "id_changement": id_changement or nouvel_id(), "age_ms": 0,
+              "supprime": supprime, "base_revision": setlist.revision, "donnees": donnees}],
+            utilisateur=compte or self.sacha, appareil=self.tablette, via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+
+    def test_vider_la_setlist_d_un_autre(self):
+        identifiant = nouvel_id()
+        resultat = self.envoyer(elements=[], id_changement=identifiant)
+        self.assertEqual(resultat["statut"], "conflit", resultat)
+        self.assertEqual(resultat["objet"]["donnees"]["elements"], self.elements)  # la tablette reprend la version du NAS
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.elements, self.setlist.proprietaire), (self.elements, self.camille))
+        copie = Setlist.objects.get(titre="Concert (version de Tablette de Sacha)")
+        self.assertEqual((copie.elements, copie.proprietaire, copie.ensemble), ([], self.sacha, self.harmonie))
+        self.assertIn(f"« {copie.titre} », qui est à vous", resultat["message"])
+        # Réponse perdue, envoi refait : ni second conflit, ni seconde copie.
+        self.assertEqual(self.envoyer(elements=[], id_changement=identifiant)["statut"], "applique")
+        self.assertEqual(Setlist.objects.filter(titre__contains="(version de").count(), 1)
+        self.assertEqual(Historique.objects.filter(action="conflit", objet_uuid=self.setlist.uuid).count(), 1)
+        # Sa copie est à lui : il la change comme il veut.
+        self.assertEqual(self.envoyer(setlist=copie, lieu="Salle B")["statut"], "applique")
+
+    def test_supprimer_la_setlist_d_un_autre(self):
+        resultat = self.envoyer(supprime=True)
+        self.assertEqual((resultat["statut"], resultat["objet"]["supprime"]), ("conflit", False), resultat)
+        self.assertIn("elle n'a pas été supprimée", resultat["message"])
+        self.assertFalse(Setlist.objects.filter(titre__contains="(version de").exists())
+        self.assertFalse(Historique.objects.filter(action="rejet").exists())
+
+    def test_setlist_que_son_proprietaire_a_mise_a_la_corbeille(self):
+        corbeille.mettre_a_la_corbeille(self.setlist, par=self.camille, via="web")
+        self.assertEqual(self.envoyer(supprime=True)["statut"], "applique")  # il la voulait supprimée : elle l'est
+        resultat = self.envoyer(lieu="Salle B")
+        self.assertEqual((resultat["statut"], resultat["objet"]["supprime"]), ("conflit", True), resultat)
+        self.assertTrue(Setlist.objects.filter(titre__contains="(version de", supprime=False, lieu="Salle B").exists())
+
+    def test_l_administrateur_et_le_proprietaire_changent_la_leur(self):
+        self.assertEqual(self.envoyer(compte=self.camille, lieu="Salle B")["statut"], "applique")
+        sienne = setlists.enregistrer_setlist({"titre": "Répétition"}, par=self.sacha, via="web")
+        self.assertEqual(self.envoyer(setlist=sienne, lieu="Salle C")["statut"], "applique")
+        self.assertEqual(self.envoyer(compte=self.camille, setlist=sienne, lieu="Salle D")["statut"], "applique")
+        self.assertTrue(self.envoyer(setlist=sienne, supprime=True)["objet"]["supprime"])
+
+    def test_le_proprietaire_ne_change_jamais_depuis_une_tablette(self):
+        """Se dire propriétaire donnerait le droit de la vider : le champ est ignoré, le reste s'applique."""
+        profil = str(self.sacha.profil.uuid)
+        self.assertEqual(self.envoyer(proprietaire=profil)["statut"], "applique")
+        resultat = self.envoyer(compte=self.camille, proprietaire=profil, lieu="Salle B")
+        self.assertEqual(resultat["statut"], "applique")
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.proprietaire, self.setlist.lieu), (self.camille, "Salle B"))
+
+
 class RestitutionApresRestaurationTests(TestCase):
     """
     Exception étroite à §6.4.1 (§6.5, §12.3 règle 8 c) : après une restauration de la base, une tablette
-    rend au NAS les annotations, favoris, choix et lectures d'un AUTRE compte dont elle a la seule copie.
+    rend au NAS les annotations, favoris, choix, lectures et archivages d'un AUTRE compte dont elle a la seule copie.
     Seulement avec la marque « restitution » d'une tablette, et seulement pour un uuid inconnu du NAS.
     """
 
     def setUp(self):
         self.camille = creer_compte("camille_restitution")
-        self.sacha = creer_compte("sacha_restitution")
+        self.sacha = creer_compte("sacha_restitution", partage_avec=[self.camille])
         self.tablette_sacha = creer_appareil(self.sacha, "Tablette de Sacha")
         self.oeuvre = creer_oeuvre("Africa")
         self.partie = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=2))
@@ -981,7 +1069,9 @@ class RestitutionApresRestaurationTests(TestCase):
         resultat = self.correction_de_l_auteur(changement, age_ms=3 * 3_600_000)
         self.assertEqual((resultat["statut"], resultat["objet"]["donnees"]["donnees"]["texte"]), ("applique", "rit. molto"))
 
-    def test_favori_choix_et_lecture_aussi(self):
+    def test_favori_choix_lecture_et_archivage_aussi(self):
+        ensemble = creer_ensemble("Harmonie")
+        archive = {"utilisateur": self.profil_camille, "ensemble": str(ensemble.uuid), "oeuvre": str(self.oeuvre.uuid)}
         favori = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid)}
         lecture = {"utilisateur": self.profil_camille, "partie": str(self.partie.uuid), "derniere_position": 1}
         choix = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid), "ensemble": None, "partie": str(self.partie.uuid)}
@@ -990,18 +1080,30 @@ class RestitutionApresRestaurationTests(TestCase):
             {"type": "lecture", "uuid": str(identifiants.uuid_lecture(self.profil_camille, self.partie.uuid)), "donnees": lecture},
             {"type": "choix_partie", "uuid": str(identifiants.uuid_choix_partie(self.profil_camille, self.oeuvre.uuid, None)),
              "donnees": choix},
+            {"type": "morceau_archive",
+             "uuid": str(identifiants.uuid_morceau_archive(self.profil_camille, ensemble.uuid, self.oeuvre.uuid)), "donnees": archive},
         ]
         for changement in changements:
             changement.update({"id_changement": nouvel_id(), "supprime": False, "base_revision": None, "modifie_le": None, "age_ms": None})
         resultats = self.envoyer(*changements)
-        self.assertEqual([r["statut"] for r in resultats], ["applique"] * 3, resultats)
+        self.assertEqual([r["statut"] for r in resultats], ["applique"] * 4, resultats)
         self.assertEqual(Favori.objects.get().utilisateur, self.camille)
+        self.assertEqual(MorceauArchive.objects.get().utilisateur, self.camille)
+        trace = Historique.objects.get(action="creer", objet_type="morceau_archive")
+        self.assertTrue(trace.resume.startswith("Morceau archivé de « camille_restitution » restitué"), trace.resume)
         self.assertEqual(Lecture.objects.get().utilisateur, self.camille)
         self.assertEqual(ChoixPartie.objects.get().utilisateur, self.camille)
 
     def test_sans_la_marque_proprietaire(self):
         changement = self.annotation()
         resultat = self.envoyer(changement, restitution=False)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+        self.assertFalse(Annotation.objects.exists())
+
+    def test_compte_qui_ne_partage_pas_proprietaire(self):
+        """La tablette de Sacha n'a jamais reçu les annotations de quelqu'un hors de son cercle : elle ne peut pas les rendre."""
+        EtatCompte.de(self.sacha).partage_avec.clear()
+        resultat = self.envoyer(self.annotation())[0]
         self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
         self.assertFalse(Annotation.objects.exists())
 

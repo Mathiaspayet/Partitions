@@ -5,8 +5,11 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
-/** Un message pour la personne : ce qui s'est passé, puis ce qu'elle peut faire. */
-data class Signalement(val texte: String, val grave: Boolean = false)
+/** Un message pour la personne : ce qui s'est passé, puis ce qu'elle peut faire (`action` : « Annuler »). */
+data class Signalement(val texte: String, val grave: Boolean = false, val action: ActionSignalement? = null)
+
+/** Le bouton d'un message. `agir` est appelé une seule fois, puis le message disparaît. */
+class ActionSignalement(val libelle: String, val agir: () -> Unit)
 
 /**
  * « Sur scène, rien ne doit surprendre » (§12.10, règle d'or 6). Avant d'afficher un Toast, une

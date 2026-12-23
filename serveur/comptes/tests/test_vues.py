@@ -1,4 +1,4 @@
-"""Pages des comptes : premier compte, connexion et verrouillage, second compte, mots de passe."""
+"""Pages des comptes : premier compte, connexion et verrouillage, nouveau compte, mots de passe."""
 import json
 from datetime import timedelta
 from io import StringIO
@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from bibliotheque.tests.outils import MOT_DE_PASSE, creer_compte
 from comptes import creation_compte, reseau, verrouillage
+from comptes.forms import NOMBRE_MAX_COMPTES
 from comptes.models import EchecConnexion, EtatCompte
 from comptes.views import formulaire_refuse
 
@@ -42,10 +43,12 @@ class PremiereConnexionTests(TestCase):
     def test_depuis_la_maison_sans_code(self):
         page = self.client.get(self.url, **MAISON)
         self.assertNotContains(page, "Code de création")
+        self.assertContains(page, "Vous pourrez en ajouter d'autres")
         reponse = self.client.post(self.url, self.donnees(), **MAISON)
         self.assertRedirects(reponse, reverse("web:accueil"))
         camille = get_user_model().objects.get(username="camille")
         self.assertEqual(camille.profil.nom_affiche, "Camille")
+        self.assertTrue(EtatCompte.objects.get(utilisateur=camille).administrateur)  # le premier compte gère l'appli
         self.assertEqual(int(self.client.session["_auth_user_id"]), camille.pk)
 
     def test_depuis_l_exterieur_le_code_est_demande(self):
@@ -195,7 +198,7 @@ class NomsDesCookiesTests(TestCase):
         self.assertEqual(client.get(reverse("web:accueil")).status_code, 200)
 
 
-class SecondCompteTests(TestCase):
+class NouveauCompteTests(TestCase):
     url = reverse("comptes:comptes")
 
     def setUp(self):
@@ -213,19 +216,35 @@ class SecondCompteTests(TestCase):
 
     def test_creation_avec_mot_de_passe_provisoire(self):
         reponse = self.client.post(self.url, self.donnees())
-        self.assertRedirects(reponse, self.url)
         sacha = get_user_model().objects.get(username="sacha")
+        self.assertRedirects(reponse, f"{self.url}#compte-{sacha.pk}")
         self.assertEqual(sacha.profil.nom_affiche, "Sacha")
         self.assertEqual(sacha.profil.couleur, "#2A6F97")
-        self.assertTrue(EtatCompte.de(sacha).mot_de_passe_a_changer)
+        etat = EtatCompte.de(sacha)
+        self.assertTrue(etat.mot_de_passe_a_changer)
+        # Un nouveau venu : simple utilisateur, qui ne partage ses annotations avec personne.
+        self.assertFalse(etat.administrateur)
+        self.assertFalse(etat.partage_avec.exists())
 
-    def test_deux_comptes_au_plus(self):
-        self.client.post(self.url, self.donnees())
+    def test_douze_comptes_actifs_au_plus(self):
+        """La limite était de 2 comptes avant les rôles ; elle est de 12 comptes actifs (§8.2)."""
+        modele = get_user_model()
+        for numero in range(NOMBRE_MAX_COMPTES - 1):
+            modele.objects.create(username=f"compte{numero}")
         page = self.client.get(self.url)
-        self.assertContains(page, "Les 2 comptes existent déjà")
-        reponse = self.client.post(self.url, self.donnees(identifiant="troisieme"), follow=True)
-        self.assertContains(reponse, "deux comptes au plus")
-        self.assertEqual(get_user_model().objects.count(), 2)
+        self.assertContains(page, "12 comptes actifs au plus")
+        self.assertNotContains(page, "Créer le compte")
+        reponse = self.client.post(self.url, self.donnees(), follow=True)
+        self.assertContains(reponse, "désactivez d&#x27;abord un compte qui ne sert plus")
+        self.assertFalse(modele.objects.filter(username="sacha").exists())
+        # Un compte désactivé libère une place... et ne revient pas quand il n'y en a plus.
+        ancien = modele.objects.get(username="compte0")
+        self.client.post(self.url, {"action": "desactiver", "compte": ancien.pk})
+        self.client.post(self.url, self.donnees())
+        self.assertTrue(modele.objects.filter(username="sacha", is_active=True).exists())
+        reponse = self.client.post(self.url, {"action": "reactiver", "compte": ancien.pk}, follow=True)
+        self.assertContains(reponse, "12 comptes actifs au plus")
+        self.assertFalse(modele.objects.get(username="compte0").is_active)
 
     def test_identifiant_deja_pris_et_couleur_invalide(self):
         reponse = self.client.post(self.url, self.donnees(identifiant="CAMILLE", couleur="rouge"))
@@ -281,7 +300,7 @@ class MotDePasseTests(TestCase):
         url = reverse("comptes:reinitialiser", args=[self.sacha.pk])
         self.assertEqual(self.client.get(url).status_code, 405)
         reponse = self.client.post(url, {"mot_de_passe": AUTRE_MOT_DE_PASSE})
-        self.assertRedirects(reponse, reverse("comptes:comptes"))
+        self.assertRedirects(reponse, f"{reverse('comptes:comptes')}#compte-{self.sacha.pk}", fetch_redirect_response=False)
         self.sacha.refresh_from_db()
         self.assertTrue(self.sacha.check_password(AUTRE_MOT_DE_PASSE))
         self.assertTrue(EtatCompte.de(self.sacha).mot_de_passe_a_changer)
@@ -299,7 +318,10 @@ class MotDePasseTests(TestCase):
         self.client.force_login(self.camille)
         url = reverse("comptes:reinitialiser", args=[self.sacha.pk])
         reponse = self.client.post(url, {"mot_de_passe": "123"}, follow=True)
-        self.assertContains(reponse, "Mot de passe refusé")
+        # Sur sa carte, avec son nom : on sait que c'est l'ancien mot de passe qui marche encore, et pourquoi.
+        self.assertEqual(reponse.redirect_chain[-1][0], f"{reverse('comptes:comptes')}#compte-{self.sacha.pk}")
+        self.assertContains(reponse, "Le mot de passe de « sacha » n&#x27;est pas changé.")
+        self.assertContains(reponse, "trop court")
         self.sacha.refresh_from_db()
         self.assertTrue(self.sacha.check_password(MOT_DE_PASSE))
 

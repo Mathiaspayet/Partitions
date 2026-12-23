@@ -56,7 +56,10 @@ object ModesComplets {
     const val REINITIALISATION = "reinitialisation"
     const val RECONCILIATION = "reconciliation"
 
-    /** Réinitialisation demandée par le bouton du garde-fou ([MoteurSynchro.confirmerRetrait]) : il ne bloque plus. */
+    /**
+     * Réinitialisation sans garde-fou des 50 % : demandée par son bouton ([MoteurSynchro.confirmerRetrait]), ou
+     * annoncée par le NAS parce que ce que la personne peut voir a changé (« motif: droits », §6.3).
+     */
     const val REINITIALISATION_CONFIRMEE = "reinitialisation_confirmee"
 }
 

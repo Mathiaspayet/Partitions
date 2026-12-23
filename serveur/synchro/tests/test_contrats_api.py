@@ -29,7 +29,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from bibliotheque import appairage as regles
-from bibliotheque.models import Annotation, ChoixPartie, Favori, Lecture, Repertoire, Setlist
+from bibliotheque.models import Annotation, ChoixPartie, Favori, Lecture, MorceauArchive, Repertoire, Setlist
 from bibliotheque.tests.outils import creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 from synchro.models import Appareil
 
@@ -144,6 +144,7 @@ class ReponsesDeReferenceTests(AvecTablette, DossiersTemporaires, TestCase):
             proprietaire=self.camille,
         ).save()
         Favori(utilisateur=self.camille, oeuvre=self.oeuvre).save()
+        MorceauArchive(utilisateur=self.camille, ensemble=self.ensemble, oeuvre=self.oeuvre).save()
         self.apk = Path(tempfile.mkdtemp(prefix="partitions-apk-"))
         self.addCleanup(shutil.rmtree, self.apk, ignore_errors=True)
         octets = b"PK\x03\x04" + b"apk" * 1000

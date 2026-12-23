@@ -1,5 +1,6 @@
 // Outils communs des tests du lecteur web.
 const { expect } = require("@playwright/test");
+const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -75,6 +76,28 @@ async function annotationsServeur(page, partie = donnees.partie_essai) {
   const reponse = await page.request.get(`/lecteur/api/annotations?partie=${partie}`);
   expect(reponse.status()).toBe(200);
   return (await reponse.json()).objets;
+}
+
+/** Écrit sur le serveur comme un autre appareil de Camille : des changements « annotation » (§6.4.2). */
+async function ecrireAilleurs(page, changements) {
+  const maintenant = new Date().toISOString();
+  const jeton = (await page.context().cookies()).find((c) => c.name === "partitions_csrftoken").value;
+  const reponse = await page.request.post("/lecteur/api/synchro", {
+    headers: { "X-CSRFToken": jeton },
+    data: {
+      horloge_envoi: maintenant,
+      changements: changements.map((c) => ({ type: "annotation", id_changement: randomUUID(), modifie_le: maintenant, ...c })),
+    },
+  });
+  expect(reponse.status()).toBe(200);
+  for (const resultat of (await reponse.json()).resultats) expect(resultat.statut).toBe("applique");
+}
+
+/** Efface du serveur les annotations de Camille laissées par un essai ; celles de Sacha restent. */
+async function effacerMesAnnotations(page, partie = donnees.partie_essai) {
+  const autres = Object.values(donnees.annotations_autre);
+  const miennes = (await annotationsServeur(page, partie)).filter((a) => !autres.includes(a.uuid));
+  if (miennes.length) await ecrireAilleurs(page, miennes.map(({ uuid, revision }) => ({ uuid, supprime: true, base_revision: revision })));
 }
 
 /** Nombre de pixels d'un canevas proches d'une couleur (dans un rectangle facultatif). */
@@ -173,6 +196,71 @@ async function capture(page, testInfo, nom) {
   }
 }
 
+/** Des doigts sur l'écran : poser, glisser et lever, chacun à son tour, comme une main. */
+async function main(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const poses = new Map();
+  const envoyer = (type, points = poses) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: Array.from(points, ([id, [x, y]]) => ({ id, x, y, radiusX: 6, radiusY: 6, force: 1 })) });
+  return {
+    async poser(id, point) {
+      poses.set(id, point);
+      await envoyer("touchStart");
+    },
+    /** Fait glisser des doigts ensemble, en n pas : {id: [x, y], …}. */
+    async glisser(cibles, n = 8) {
+      const departs = new Map(poses);
+      for (let i = 1; i <= n; i += 1) {
+        for (const [cle, [x, y]] of Object.entries(cibles)) {
+          const [x0, y0] = departs.get(Number(cle));
+          poses.set(Number(cle), [x0 + ((x - x0) * i) / n, y0 + ((y - y0) * i) / n]);
+        }
+        await envoyer("touchMove");
+        await page.waitForTimeout(12);
+      }
+    },
+    async lever(id) {
+      await envoyer("touchEnd", [[id, poses.get(id)]]); // celui-là seulement
+      poses.delete(id);
+    },
+    async pincer([a, b], [c, d]) {
+      await this.poser(1, a);
+      await page.waitForTimeout(40);
+      await this.poser(2, b);
+      await this.glisser({ 1: c, 2: d });
+      await this.lever(1);
+      await this.lever(2);
+    },
+  };
+}
+
+/**
+ * Attend la fin de la mise en page (un outil choisi peut changer la hauteur de la palette, donc la place de la
+ * partition) et l'image nette ou la page entière, puis donne le zoom et ce qui est affiché.
+ */
+async function vue(page) {
+  await page.evaluate(() => new Promise((suite) => requestAnimationFrame(() => suite())));
+  await page.waitForFunction(() => document.body.dataset.net === "1" && document.body.dataset.rendu === String(window.lecteurPartitions.etat.generation));
+  return page.evaluate(() => {
+    const { zoom, affiches, e } = window.lecteurPartitions.etat;
+    const { morceau } = affiches[0];
+    const details = Array.from(document.querySelectorAll("#nettete canvas"));
+    return {
+      z: zoom.z,
+      x: zoom.x + 0, // « + 0 » : pas de -0
+      y: zoom.y + 0,
+      gauche: morceau.decoupe[0],
+      position: e.position,
+      page: [morceau.page_x, morceau.page_y, morceau.page_largeur, morceau.page_hauteur],
+      details: details.map((c) => [c.width, c.height]),
+      pageWeb: window.visualViewport.scale,
+    };
+  });
+}
+
+/** Point de l'écran -> (x, y) de la page vue à l'instant (page d'essai, sans rotation). */
+const surLaPage = (v, [x, y]) => [(x - v.page[0]) / v.page[2], (y - v.page[1]) / v.page[3]];
+
 module.exports = {
   RACINE,
   annotationsServeur,
@@ -183,12 +271,17 @@ module.exports = {
   choisirDansMenu,
   connecter,
   donnees,
+  ecrireAilleurs,
+  effacerMesAnnotations,
   etat,
+  main,
   ouvrirPartie,
   ouvrirSetlist,
   opaciteDeCouleur,
   pixelsDeCouleur,
   rechargerPartie,
   rendu,
+  surLaPage,
   touche,
+  vue,
 };

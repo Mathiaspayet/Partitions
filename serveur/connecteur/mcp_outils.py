@@ -30,17 +30,19 @@ import logging
 import re
 import unicodedata
 import uuid as uuid_module
+from functools import partial
 
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, setlists
+from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, pertes, setlists
 from bibliotheque.models import (
     Cle,
     Ensemble,
     Fichier,
     Historique,
+    MorceauArchive,
     Oeuvre,
     Partie,
     Pupitre,
@@ -512,8 +514,12 @@ def chercher_oeuvres(utilisateur, texte=None, ensemble=None, instrument=None, st
         .values_list("oeuvre_id", "n")
     )
     formations = {}
+    archives = set(
+        MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, oeuvre_id__in=ids).values_list("ensemble_id", "oeuvre_id")
+    )
     for ligne in Repertoire.objets_actifs.filter(oeuvre_id__in=ids, ensemble__supprime=False).select_related("ensemble"):
-        formations.setdefault(ligne.oeuvre_id, []).append({"nom": ligne.ensemble.nom, "statut": ligne.statut})
+        archive = {"archive_pour_moi": True} if (ligne.ensemble_id, ligne.oeuvre_id) in archives else {}
+        formations.setdefault(ligne.oeuvre_id, []).append({"nom": ligne.ensemble.nom, "statut": ligne.statut, **archive})
     resultat = {
         "criteres": criteres,
         "total": total,
@@ -571,7 +577,8 @@ def _remarque_sans_partie(oeuvre, courantes, a_la_corbeille):
     "voir_oeuvre",
     "Voir une œuvre",
     "Fiche complète d'une œuvre : champs, parties (uuid, libellé, instrument, transposition, clé, pupitre, "
-    "pages, ordre de lecture), anciennes versions, formations et statut au répertoire, setlists où elle figure, "
+    "pages, ordre de lecture), anciennes versions, formations et statut au répertoire (« archive_pour_moi » : "
+    "archivée par la personne connectée, pour elle seule), setlists où elle figure, "
     "« pages_doubles » (parties dont chaque feuille montre deux pages, à couper avec couper_pages_doubles), "
     "et « ma partie » de chaque compte (sans contexte et dans chaque formation où il a un pupitre).",
     {"uuid": UUID},
@@ -592,7 +599,7 @@ def voir_oeuvre(utilisateur, uuid):
     fiche = {
         **lectures.fiche_oeuvre(oeuvre),
         "parties": [lectures.resume_partie(p) for p in courantes],
-        "formations": lectures.formations_de(oeuvre),
+        "formations": lectures.formations_de(oeuvre, utilisateur),
         "setlists": setlists_,
         "ma_partie": lectures.ma_partie_par_compte(oeuvre) if not oeuvre.supprime else [],
     }
@@ -849,7 +856,8 @@ def _fiche_ensemble(ensemble):
     "lister_ensembles",
     "Lister les formations",
     "Les formations (harmonie, big band, groupe...) : uuid, nom, type, archivée ou non, membres avec leurs "
-    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler, archivé).",
+    "pupitres, et nombre d'œuvres au répertoire par statut (actuel, à travailler) ; « archives_pour_moi » : celles "
+    "que la personne connectée a archivées pour elle.",
     lecture_seule=True,
 )
 def lister_ensembles(utilisateur):
@@ -869,6 +877,7 @@ def lister_ensembles(utilisateur):
                 "archivee": ensemble.archive,
                 "membres": _membres(ensemble),
                 "repertoire": {statut: statuts.get(statut, 0) for statut in STATUTS_REPERTOIRE},
+                "archives_pour_moi": len(lectures.archives_de(utilisateur, ensemble)),
             }
         )
     if not resultat:
@@ -884,8 +893,8 @@ def lister_ensembles(utilisateur):
     "voir_ensemble",
     "Voir une formation",
     "Une formation : membres et pupitres (avec l'uuid de chaque pupitre, à redonner à enregistrer_pupitre pour le "
-    "modifier), répertoire (œuvres avec leur statut et, pour chaque membre, si une partie lui correspond) et "
-    "setlists à venir.",
+    "modifier), répertoire (œuvres avec leur statut, « archive_pour_moi » si la personne connectée l'a archivée, et, "
+    "pour chaque membre, si une partie lui correspond) et setlists à venir.",
     {"uuid": {**TEXTE, "description": "uuid de la formation (ou son nom exact)."}},
     requis=["uuid"],
     lecture_seule=True,
@@ -896,13 +905,15 @@ def voir_ensemble(utilisateur, uuid):
         {p.utilisateur for p in ensemble.pupitres.filter(supprime=False).select_related("utilisateur__profil")},
         key=lambda compte: compte.pk,
     )
-    repertoire = []
+    repertoire, archives = [], lectures.archives_de(utilisateur, ensemble)
     for ligne in (
         Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre__supprime=False)
         .select_related("oeuvre")
         .order_by("statut", "oeuvre__titre_tri")
     ):
         entree = {**lectures.resume_oeuvre(ligne.oeuvre), "statut": ligne.statut}
+        if ligne.oeuvre_id in archives:
+            entree["archive_pour_moi"] = True
         sans_partie = [
             lectures.nom_compte(compte)
             for compte in membres
@@ -1154,7 +1165,7 @@ def enregistrer_pupitre(
         # Même contrôle que la page Formations : les champs non donnés gardent leur valeur (vide à l'ajout).
         champs = {c: getattr(vise, c) if vise is not None else "" for c in ("transposition", "cle", "pupitre")}
         champs["principal"] = vise.principal if vise is not None else False
-        formulaire = FormulairePupitre({"utilisateur": personne.pk, "instrument": trouve.pk, **champs, **donnes})
+        formulaire = FormulairePupitre({"utilisateur": personne.pk, "instrument": trouve.pk, **champs, **donnes}, pour=utilisateur)
         _verifier_formulaire(formulaire, "Pupitre non enregistré")
         champs = {c: formulaire.cleaned_data[c] for c in champs}
 
@@ -1232,17 +1243,53 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
     "modifier_repertoire",
     "Modifier le répertoire d'une formation",
     "Ajoute une œuvre au répertoire d'une formation ou change son statut : actuel (joué en ce moment), "
-    "a_travailler, archive ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
+    "a_travailler ; « retirer » la sort du répertoire (l'œuvre reste dans la bibliothèque ; pour "
     "l'y remettre, l'ajouter de nouveau avec un statut). Le répertoire décide des partitions copiées sur "
-    "les tablettes.",
+    "les tablettes. « archive_pour_moi » range le morceau dans les « Archivés » de la personne connectée, sous les "
+    "morceaux en cours de cette formation, ou l'en ressort : rien ne change pour les autres musiciens, et rien n'est "
+    "retiré des tablettes. Donner statut, archive_pour_moi, ou les deux. Si « retirer » fait disparaître ce morceau d'une "
+    "setlist à venir pour quelqu'un, rien n'est fait et la réponse le dit (a_confirmer) : la montrer à la personne, puis "
+    "rappeler avec confirmer=true seulement après son accord explicite.",
     {
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
         "oeuvre": UUID,
-        "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE + ["retirer"]},
+        "statut": {**TEXTE, "enum": STATUTS_REPERTOIRE + ["retirer"], "description": "Pour toute la formation."},
+        "archive_pour_moi": {
+            **BOOLEEN,
+            "description": "true : archiver ce morceau pour la personne connectée seulement ; false : le remettre en cours.",
+        },
+        "confirmer": {**BOOLEEN, "description": "Accord explicite de la personne, demandé seulement si la réponse est a_confirmer."},
     },
-    requis=["ensemble", "oeuvre", "statut"],
+    requis=["ensemble", "oeuvre"],
 )
-def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
+def modifier_repertoire(utilisateur, ensemble, oeuvre, statut=None, archive_pour_moi=None, confirmer=False):
+    if statut is None and archive_pour_moi is None:
+        raise ErreurOutil("Donner « statut », « archive_pour_moi », ou les deux.")
+    if archive_pour_moi is None:
+        return _changer_repertoire(utilisateur, ensemble, oeuvre, statut, confirmer)
+    if statut == "retirer":
+        raise ErreurOutil("Rien n'a été modifié : un morceau retiré du répertoire ne peut pas y être archivé. Choisir l'un ou l'autre.")
+    with transaction.atomic():
+        fait = _changer_repertoire(utilisateur, ensemble, oeuvre, statut)["fait"] if statut else ""
+        return {"fait": " ".join([fait, _archiver_pour_moi(utilisateur, _ensemble(ensemble), _oeuvre(oeuvre), archive_pour_moi)]).strip()}
+
+
+def _archiver_pour_moi(utilisateur, formation, oeuvre, archive):
+    from web import ecritures
+
+    if not Repertoire.objets_actifs.filter(ensemble=formation, oeuvre=oeuvre).exists():
+        raise ErreurOutil(
+            f"« {oeuvre.titre} » n'est pas au répertoire de « {formation.nom} » : l'y ajouter d'abord, avec un statut."
+        )
+    nom = lectures.nom_compte(utilisateur)
+    etat = f"archivée pour {nom}" if archive else f"en cours pour {nom}"
+    if (oeuvre.pk in lectures.archives_de(utilisateur, formation)) == archive:
+        return f"Rien n'a changé : « {oeuvre.titre} » est déjà {etat} dans « {formation.nom} »."
+    ecritures.archiver_morceau(utilisateur, formation, oeuvre, archive, par=utilisateur, via=VIA)
+    return f"« {oeuvre.titre} » est maintenant {etat} dans « {formation.nom} » (rien ne change pour les autres)."
+
+
+def _changer_repertoire(utilisateur, ensemble, oeuvre, statut, confirmer=False):
     libelle_statut = dict(Repertoire.Statut.choices)
     with transaction.atomic():
         # Lues dans la transaction : l'autre compte ne peut plus les mettre à la corbeille entre-temps.
@@ -1254,7 +1301,19 @@ def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
         if statut == "retirer":
             if ligne is None or ligne.supprime:
                 return {"fait": f"« {oeuvre.titre} » n'était pas au répertoire de « {formation.nom} » : rien à retirer."}
-            corbeille.mettre_a_la_corbeille(ligne, par=utilisateur, via=VIA)
+            retirer = partial(corbeille.mettre_a_la_corbeille, ligne, par=utilisateur, via=VIA)
+            _lot, perdues = pertes.essayer(retirer, par=utilisateur, confirme=confirmer)
+            if perdues:
+                return {
+                    "a_confirmer": True,
+                    "fait": "Rien n'a été fait.",
+                    "consigne": (
+                        "Montrer à la personne ce qui ne serait plus visible dans ces setlists à venir, et lui dire que garder "
+                        f"« {oeuvre.titre} » au répertoire de « {formation.nom} » jusque-là l'évite. Après son accord explicite "
+                        "seulement, rappeler modifier_repertoire avec les mêmes valeurs et confirmer=true."
+                    ),
+                    "setlists_a_venir": [pertes.en_clair(perte) for perte in perdues],
+                }
             # La page Corbeille ne montre pas les lignes de répertoire : on remet l'œuvre en l'ajoutant
             # de nouveau (la ligne est alors réactivée), jamais en passant par la corbeille.
             return {
@@ -1286,6 +1345,7 @@ def modifier_repertoire(utilisateur, ensemble, oeuvre, statut):
             ligne.lot_suppression = None
             ligne.suppression_directe = False
             ligne.statut = statut
+        ligne.cree_par = utilisateur
         ligne.save()
         historique.tracer(
             "ajouter_repertoire",
@@ -1951,6 +2011,12 @@ def _fiche_setlist(setlist):
         fiche["formation_uuid"] = str(setlist.ensemble.uuid)
     if setlist.supprime:
         fiche["a_la_corbeille"] = True
+    if setlist.deposee_par_id:
+        fiche["remarque"] = (
+            f"Setlist à confirmer : rendue au NAS par une tablette de {setlists.nom_du_compte(setlist.deposee_par)}, elle ne montre aux "
+            "autres que les morceaux que ce compte voit lui-même. L'enregistrer (enregistrer_setlist) la confirme : le dire à la "
+            "personne avant de la modifier."
+        )
     return fiche
 
 
@@ -2005,6 +2071,9 @@ def _verifier_elements(elements, setlist=None):
     "Pour modifier, « revision » est obligatoire : celle que voir_setlist (ou la dernière écriture) a renvoyée. "
     "Si la setlist a changé depuis (tablette, site, autre compte), rien n'est écrit : la relire avec "
     "voir_setlist, puis refaire le changement sur la liste à jour. La réponse cite les éléments retirés. "
+    "Si le changement fait disparaître un morceau d'une AUTRE setlist à venir pour quelqu'un (il ne le voyait que grâce à "
+    "celle-ci), rien n'est fait et la réponse le dit (a_confirmer) : la montrer à la personne, puis rappeler avec "
+    "confirmer=true seulement après son accord explicite. "
     "Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
     {
         "uuid": {**UUID, "description": "uuid de la setlist à modifier (absent pour en créer une)."},
@@ -2018,11 +2087,12 @@ def _verifier_elements(elements, setlist=None):
         "notes": TEXTE,
         "oeuvres": {"type": "array", "items": {"type": "string"}, "description": "uuid des œuvres, dans l'ordre."},
         "elements": {"type": "array", "items": {"type": "object"}, "description": "Liste complète des éléments (§5.4)."},
+        "confirmer": {**BOOLEEN, "description": "Accord explicite de la personne, demandé seulement si la réponse est a_confirmer."},
     },
 )
 def enregistrer_setlist(
     utilisateur, uuid=None, titre=None, ensemble=None, type=None, date=None, heure=None,  # noqa: A002 - nom du champ
-    lieu=None, notes=None, oeuvres=None, elements=None, revision=None,
+    lieu=None, notes=None, oeuvres=None, elements=None, revision=None, confirmer=False,
 ):
     setlist = None
     donnees = {}
@@ -2052,13 +2122,27 @@ def enregistrer_setlist(
     if setlist is not None and revision is None:
         raise ErreurOutil("Pour modifier une setlist, donner « revision » telle que voir_setlist l'a renvoyée.")
     revision_avant = setlist.revision if setlist else None
+    enregistrer = partial(setlists.enregistrer_setlist, donnees, par=utilisateur, via=VIA, revision_attendue=revision)
     try:
-        enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA, revision_attendue=revision)
+        enregistree, perdues = pertes.essayer(
+            enregistrer, par=utilisateur, confirme=confirmer, morceaux=_morceaux_quittes(setlist, donnees), setlist=setlist
+        )
     except setlists.SetlistModifieeEntretemps as e:
         raise ErreurOutil(
             f"La setlist « {e.setlist.titre} » a été modifiée depuis votre lecture{e.origine()} : rien n'a été "
             "enregistré. La relire avec voir_setlist, puis refaire le changement sur la liste à jour."
         ) from None
+    if perdues:
+        return {
+            "a_confirmer": True,
+            "fait": "Rien n'a été fait.",
+            "consigne": (
+                "Montrer à la personne ce qui ne serait plus visible dans ces autres setlists à venir, et lui dire que mettre "
+                "d'abord ces morceaux au répertoire d'une formation que ces personnes voient l'évite. Après son accord "
+                "explicite seulement, rappeler enregistrer_setlist avec les mêmes valeurs et confirmer=true."
+            ),
+            "setlists_a_venir": [pertes.en_clair(perte) for perte in perdues],
+        }
     enregistree = _setlist(enregistree.uuid)
     if setlist is None:
         fait = f"Setlist « {enregistree.titre} » créée."
@@ -2070,6 +2154,14 @@ def enregistrer_setlist(
         if retires:
             fait += f" Retirés de la liste : {', '.join(retires)}."
     return {"fait": fait, "setlist": _fiche_setlist(enregistree)}
+
+
+def _morceaux_quittes(setlist, donnees):
+    """Les morceaux que cette setlist ne montrerait plus à ceux qui la voyaient (bibliotheque.pertes)."""
+    if setlist is None:
+        return set()
+    meme_formation = donnees.get("ensemble", setlist.ensemble) == setlist.ensemble
+    return pertes.qui_quittent(setlist.elements, donnees.get("elements", setlist.elements) if meme_formation else ())
 
 
 def _elements_retires(avant, envoyes):

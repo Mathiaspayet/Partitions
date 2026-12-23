@@ -13,7 +13,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from pypdf import PdfReader
 
-from bibliotheque import correspondance
+from bibliotheque import correspondance, droits
 from bibliotheque.models import ChoixPartie, Fichier, Partie, Repertoire, Tache
 from bibliotheque.setlists import enregistrer_setlist
 from bibliotheque.tests.outils import (
@@ -95,6 +95,27 @@ class TableauTests(Donnees):
         self.assertEqual(tableau.jour_texte(aujourd_hui, aujourd_hui), "aujourd'hui")
         self.assertEqual(tableau.jour_texte(aujourd_hui + datetime.timedelta(days=1), aujourd_hui), "demain")
 
+    def test_alertes_de_ceux_qui_jouent_et_que_l_on_voit(self):
+        """Une dizaine de comptes : on n'est prévenu que pour les membres de la formation, et ceux de son cercle."""
+        enregistrer_setlist(
+            {"titre": "Concert proche", "ensemble": self.harmonie, "date": timezone.localdate() + datetime.timedelta(days=2),
+             "elements": [{"type": "oeuvre", "oeuvre": str(self.libertango.uuid)}, {"type": "oeuvre", "oeuvre": str(self.africa.uuid)}]},
+            par=self.camille, via="web",
+        )  # fmt: skip
+        noa, lou = (creer_compte(nom, administrateur=False) for nom in ("noa", "lou"))
+        creer_pupitre(self.harmonie, noa, "Tuba")
+        for compte in (noa, lou):
+            droits.ouvrir_formation(compte, self.harmonie)
+
+        def alertes(pour):
+            return [alerte["compte"].username for alerte in tableau.alertes_setlists(pour=pour)]
+
+        self.assertCountEqual(alertes(self.camille), ["camille", "sacha", "noa"])  # Lou n'y joue pas : jamais citée
+        self.assertEqual(alertes(noa), ["noa"])
+        self.assertEqual(alertes(lou), [])
+        droits.fermer_formation(noa, self.harmonie)
+        self.assertEqual(alertes(noa), [])
+
 
 class RechercheTests(Donnees):
     def test_texte_sans_accents_et_filtres(self):
@@ -130,8 +151,28 @@ class ManquantsTests(Donnees):
         titres = [ligne["oeuvre"].titre for ligne in donnees["lignes"]]
         self.assertEqual(titres, ["Sans parties", "Libertango"])  # la setlist datée d'abord
         self.assertFalse(donnees["sans_pupitre"])
-        ecritures.mettre_au_repertoire(self.harmonie, self.libertango, Repertoire.Statut.ARCHIVE, par=self.camille)
-        self.assertNotIn("Libertango", [ligne["oeuvre"].titre for ligne in manquants.oeuvres_manquantes(self.camille)["lignes"]])
+
+    def titres_manquants(self, compte):
+        return [ligne["oeuvre"].titre for ligne in manquants.oeuvres_manquantes(compte)["lignes"]]
+
+    def test_morceau_archive_pour_moi(self):
+        """Archivé : plus à numériser pour cette personne, dans cette formation ; jamais ignoré avant un concert."""
+        sacha = creer_compte()
+        for compte in (self.camille, sacha):
+            creer_pupitre(self.harmonie, compte, "Tuba")
+        ecritures.mettre_au_repertoire(self.harmonie, self.libertango, "actuel", par=self.camille)
+        ecritures.archiver_morceau(self.camille, self.harmonie, self.libertango, True, par=self.camille)
+        self.assertEqual(self.titres_manquants(self.camille), [])
+        self.assertEqual(self.titres_manquants(sacha), ["Libertango"])
+        ecritures.archiver_morceau(self.camille, self.harmonie, self.libertango, False, par=self.camille)
+        self.assertEqual(self.titres_manquants(self.camille), ["Libertango"])
+        ecritures.archiver_morceau(self.camille, self.harmonie, self.libertango, True, par=self.camille)
+        enregistrer_setlist(
+            {"titre": "Bal", "ensemble": self.harmonie, "date": timezone.localdate() + datetime.timedelta(days=3),
+             "elements": [{"type": "oeuvre", "oeuvre": str(self.libertango.uuid)}]},
+            par=self.camille, via="web",
+        )
+        self.assertEqual(self.titres_manquants(self.camille), ["Libertango"])
 
     def test_sans_pupitre(self):
         self.assertTrue(manquants.oeuvres_manquantes(creer_compte())["sans_pupitre"])

@@ -25,7 +25,7 @@ from django.db import OperationalError, transaction
 from django.db.models import TextField
 from django.db.models.functions import Cast
 
-from bibliotheque import corbeille, fichiers, historique, transposition
+from bibliotheque import corbeille, droits, fichiers, historique, transposition
 from bibliotheque import parties as versions
 from bibliotheque.models import Annotation, ChoixPartie, Fichier, Partie, Tache
 from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
@@ -378,8 +378,8 @@ def executer(tache):
         except Exception as erreur:
             if services.disque_plein(erreur):
                 raise RuntimeError(
-                    "Le disque du NAS est plein : les pages coupées n'ont pas pu être rangées. Libérez de la place "
-                    "(Corbeille de DSM, fichiers inutiles) ; la découpe reprendra où elle s'est arrêtée."
+                    "Le disque du NAS est plein : les pages coupées n'ont pas pu être rangées. L'administrateur doit libérer "
+                    "de la place (Corbeille de DSM, fichiers inutiles) ; la découpe reprendra où elle s'est arrêtée."
                 ) from erreur
             if isinstance(erreur, OperationalError):
                 raise  # base occupée : nouvel essai
@@ -455,6 +455,8 @@ def revenir(partie, *, par, via):
     Remet la feuille entière à la place de sa version coupée, qui va à la corbeille avec les annotations
     faites depuis. L'ancienne version redevient la version actuelle, avec ses propres annotations et les
     choix « ma partie ». Renvoie l'ancienne version. Lève DecoupeImpossible.
+
+    Même droit que pour remplacer le PDF, et que pour mettre la version coupée à la corbeille (ActionInterdite).
     """
     with transaction.atomic():
         partie = Partie.objects.select_related("fichier", "oeuvre").get(pk=partie.pk)
@@ -463,6 +465,9 @@ def revenir(partie, *, par, via):
             raise DecoupeImpossible(
                 "Cette partie n'a pas de feuille entière à remettre : elle a été coupée dès son import, ou remplacée depuis."
             )
+        if par is not None:
+            droits.verifier_remplacement(par, partie)
+            droits.verifier_suppression(par, partie)
         ancienne.remplacee_par = None
         ancienne.save()
         for choix in ChoixPartie.objets_actifs.filter(partie=partie):

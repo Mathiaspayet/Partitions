@@ -8,11 +8,13 @@ d'œuvres se filtre en mémoire ; seule la page affichée (48 œuvres) reçoit s
 sauf pour le filtre « Où j'ai une partie », qui la calcule pour toutes les œuvres filtrées, sans objet
 Django (web.correspondances). Moins d'une seconde pour 2000 œuvres de 25 parties.
 """
+import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
 
+from bibliotheque import droits
 from bibliotheque.models import Ensemble, Favori, Instrument, Oeuvre, Partie, Repertoire
 from bibliotheque.normalisation import normaliser
 
@@ -25,6 +27,14 @@ TRIS = {
     "duree": "Durée",
 }
 PAR_PAGE = 48
+
+
+def _uuid_lu(valeur):
+    """L'uuid écrit dans l'adresse, ou « » (aucun filtre) s'il est illisible : jamais une page d'erreur."""
+    try:
+        return str(uuid.UUID((valeur or "").strip()))
+    except ValueError:
+        return ""
 
 
 @dataclass
@@ -43,10 +53,10 @@ class Criteres:
         tri = donnees.get("tri") or "titre"
         return cls(
             texte=(donnees.get("q") or "").strip()[:200],
-            formation=(donnees.get("formation") or "").strip(),
+            formation=_uuid_lu(donnees.get("formation")),
             statut=(donnees.get("statut") or "").strip(),
             genre=(donnees.get("genre") or "").strip(),
-            instrument=(donnees.get("instrument") or "").strip(),
+            instrument=_uuid_lu(donnees.get("instrument")),
             mes_parties=donnees.get("mes_parties") in ("1", "on", "oui", "true"),
             favoris=donnees.get("favoris") in ("1", "on", "oui", "true"),
             tri=tri if tri in TRIS else "titre",
@@ -147,10 +157,14 @@ class Resultats(Sequence):
 
 
 def chercher(criteres, utilisateur):
-    """Les Resultat de toutes les pages, triés (Resultats : seule la page lue est préparée)."""
-    oeuvres = Oeuvre.objets_actifs.all()
+    """
+    Les Resultat de toutes les pages, triés (Resultats : seule la page lue est préparée), parmi les œuvres que
+    la personne voit (§4.7). Une formation qu'elle ne voit pas ne filtre rien : aucun résultat.
+    """
+    regard = droits.Regard(utilisateur)
+    oeuvres = regard.visibles(Oeuvre).filter(supprime=False)
     if criteres.formation:
-        lignes = Repertoire.objets_actifs.filter(ensemble__uuid=criteres.formation)
+        lignes = regard.visibles(Repertoire).filter(supprime=False, ensemble__uuid=criteres.formation)
         if criteres.statut:
             lignes = lignes.filter(statut=criteres.statut)
         oeuvres = oeuvres.filter(pk__in=lignes.values("oeuvre_id"))
@@ -178,17 +192,19 @@ def chercher(criteres, utilisateur):
     return Resultats(oeuvres, utilisateur, correspondances)
 
 
-def choix_des_filtres():
-    """Les listes des menus de filtres : formations, genres, instruments (ceux qui ont des parties)."""
+def choix_des_filtres(utilisateur):
+    """Les listes des menus de filtres, d'après ce que la personne voit : formations, genres, instruments."""
+    regard = droits.Regard(utilisateur)
+    oeuvres = regard.visibles(Oeuvre).filter(supprime=False)
     genres = sorted(
-        {g.strip() for g in Oeuvre.objets_actifs.exclude(genre="").values_list("genre", flat=True) if g.strip()},
+        {g.strip() for g in oeuvres.exclude(genre="").values_list("genre", flat=True) if g.strip()},
         key=normaliser,
     )
     instruments = Instrument.objets_actifs.filter(
-        pk__in=Partie.objets_actifs.filter(remplacee_par__isnull=True).values("instrument_id")
+        pk__in=regard.visibles(Partie).filter(supprime=False, remplacee_par__isnull=True).values("instrument_id")
     ).order_by("ordre", "nom")
     return {
-        "formations": Ensemble.objets_actifs.order_by("archive", "nom"),
+        "formations": regard.visibles(Ensemble).filter(supprime=False).order_by("archive", "nom"),
         "genres": genres,
         "instruments": instruments,
         "statuts": Repertoire.Statut.choices,

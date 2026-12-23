@@ -59,10 +59,10 @@ enum class Rubrique(val titre: String, val sujetAide: String?) {
 }
 
 /** Le résumé affiché sous chaque rubrique, d'après les réglages actuels. */
-fun resumeRubrique(rubrique: Rubrique, r: ReglagesAppareil, versionNom: String): String = when (rubrique) {
+fun resumeRubrique(rubrique: Rubrique, r: ReglagesAppareil, versionNom: String, autres: Int? = null): String = when (rubrique) {
     Rubrique.AFFICHAGE -> TextesAffichage.resume(r)
     Rubrique.TOURNE_PAGE -> resumeTournePage(r)
-    Rubrique.ANNOTATIONS -> resumeAnnotations(r)
+    Rubrique.ANNOTATIONS -> resumeAnnotations(r, autres)
     Rubrique.SCENE -> buildList {
         add(if (r.nePasDerangerEnScene) "« Ne pas déranger » en scène" else "Notifications laissées en scène")
         if (r.epinglageEnScene) add("écran épinglé")
@@ -139,10 +139,11 @@ fun ContenuRubrique(rubrique: Rubrique, navigateur: Navigateur, modifier: Modifi
 /** La liste des rubriques, chacune avec un résumé de ses réglages. Elle tient sur une page, même en e-ink. */
 @Composable
 private fun ListeRubriques(r: ReglagesAppareil, versionNom: String, ouverte: Rubrique?, modifier: Modifier, surClic: (Rubrique) -> Unit) {
+    val autres = nombreAutresComptes()
     val defilement = if (estEink) Modifier else Modifier.verticalScroll(rememberScrollState())
     Column(modifier.then(defilement).padding(vertical = 4.dp)) {
         for (rubrique in Rubrique.entries) {
-            LigneRubrique(rubrique.titre, resumeRubrique(rubrique, r, versionNom), rubrique == ouverte) { surClic(rubrique) }
+            LigneRubrique(rubrique.titre, resumeRubrique(rubrique, r, versionNom, autres), rubrique == ouverte) { surClic(rubrique) }
             HorizontalDivider(color = LocalNuancier.current.ligne)
         }
     }

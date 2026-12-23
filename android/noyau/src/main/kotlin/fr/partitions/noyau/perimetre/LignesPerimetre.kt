@@ -30,11 +30,15 @@ object LignesPerimetre {
         fun de(type: String) = parType[type].orEmpty()
 
         val instruments = de(TypesObjet.INSTRUMENT).mapNotNull { l ->
-            lire(l, DonneesInstrument.serializer())?.let { Correspondance.Instrument(l.uuid, it.transpositionDefaut, it.cleDefaut, it.ordre) }
+            lire(l, DonneesInstrument.serializer())?.let {
+                Correspondance.Instrument(l.uuid, it.transpositionDefaut, it.cleDefaut, it.ordre, it.nom, it.groupe, l.supprime)
+            }
         }
         val partiesLues = de(TypesObjet.PARTIE).mapNotNull { l -> lire(l, DonneesPartie.serializer())?.let { l to it } }
         val parties = partiesLues.map { (l, p) ->
-            Correspondance.Partie(l.uuid, p.oeuvre, p.type, p.instrument, p.transposition, p.cle, p.pupitre, p.ordre, p.remplaceePar, l.supprime)
+            Correspondance.Partie(
+                l.uuid, p.oeuvre, p.type, p.instrument, p.transposition, p.cle, p.pupitre, p.ordre, p.remplaceePar, l.supprime, p.libelle, p.tonalite,
+            )
         }
         val pupitres = de(TypesObjet.PUPITRE).mapNotNull { l ->
             lire(l, DonneesPupitre.serializer())?.let {

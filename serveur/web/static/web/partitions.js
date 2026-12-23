@@ -314,12 +314,104 @@
     true
   );
 
+  /*
+   * Une page rouverte à un endroit précis (« /comptes/#compte-3 ») a son message tout en haut, hors de l'écran : il
+   * suit la page (classe « suivent ») une dizaine de secondes. Une erreur suit jusqu'à ce qu'on la ferme.
+   */
+  function suivreLaPage(zone) {
+    zone.classList.add("suivent");
+    document.documentElement.style.setProperty("--haut-messages", zone.offsetHeight + 24 + "px");
+  }
+
+  function montrerMessages() {
+    const zone = document.getElementById("messages");
+    if (!zone || location.hash.length < 2 || !zone.querySelector(".message")) return;
+    suivreLaPage(zone);
+    const cible = document.getElementById(location.hash.slice(1));
+    if (cible) cible.scrollIntoView(); // le navigateur l'avait amenée en haut, là où est maintenant le message
+    if (zone.querySelector(".message.error, .message.warning")) return;
+    window.setTimeout(function () {
+      zone.classList.remove("suivent");
+    }, 12000);
+  }
+
+  /*
+   * Un formulaire refusé revient avec ses erreurs. La première est amenée à l'écran, son champ prêt à être corrigé,
+   * même au bas d'une longue page, sous un volet replié ou plus bas dans un dialogue rouvert.
+   */
+  function montrerErreur() {
+    const erreurs = Array.from(document.querySelectorAll(".en-erreur:not([data-exemple]), .erreurs-formulaire")).filter(
+      function (element) { return !element.closest("dialog:not([open])"); }
+    );
+    const cible = erreurs.find(function (element) { return element.classList.contains("en-erreur"); }) || erreurs[0];
+    if (!cible) return;
+    for (let volet = cible.closest("details"); volet; volet = volet.parentElement.closest("details")) volet.open = true;
+    const saisie = cible.querySelector("input:not([type=hidden]), select, textarea");
+    if (saisie) saisie.focus({ preventScroll: true });
+    const zone = document.getElementById("messages");
+    if (zone && zone.querySelector(".message.error")) suivreLaPage(zone);
+    const place = cible.getBoundingClientRect();
+    const libre = zone && zone.classList.contains("suivent") ? zone.getBoundingClientRect().bottom : 0;
+    if (cible.closest("dialog") || place.top < libre || place.bottom > window.innerHeight) cible.scrollIntoView({ block: "center" });
+  }
+
+  /*
+   * Fenêtres : la barre de boutons reste collée en bas (partitions.css) ; un trait au-dessus dit qu'il reste quelque
+   * chose dessous. Mesuré quand la fenêtre s'ouvre, défile, ou que son contenu change de taille.
+   */
+  function majTrait(fenetre) {
+    fenetre.classList.toggle("reste-a-defiler", fenetre.scrollHeight - fenetre.clientHeight - fenetre.scrollTop > 1);
+  }
+
+  const mesures = "ResizeObserver" in window && new ResizeObserver(function (entrees) {
+    entrees.forEach(function (entree) { majTrait(entree.target.closest("dialog")); });
+  });
+
+  function preparerFenetre(fenetre) {
+    if (!mesures) return;
+    [fenetre].concat(Array.from(fenetre.children)).forEach(function (element) { mesures.observe(element); });
+    fenetre.addEventListener("scroll", function () { majTrait(fenetre); }, { passive: true });
+  }
+
+  /*
+   * Le clavier d'un téléphone couvre le bas de la page sans la raccourcir : la fenêtre se tient dans ce qui reste
+   * visible, et le champ où l'on écrit y revient. Page agrandie avec deux doigts : rien ne bouge.
+   */
+  function suivreLeClavier() {
+    const vue = window.visualViewport;
+    const page = Math.max(window.innerHeight, document.documentElement.clientHeight);
+    const cache = vue.scale > 1.01 ? 0 : page - vue.height;
+    const couvert = cache > 1;
+    const poser = function (nom, valeur) {
+      if (couvert) document.documentElement.style.setProperty(nom, Math.round(valeur) + "px");
+      else document.documentElement.style.removeProperty(nom);
+    };
+    poser("--hauteur-visible", vue.height);
+    poser("--haut-cache", vue.offsetTop);
+    poser("--bas-cache", cache - vue.offsetTop);
+    const champ = document.activeElement;
+    if (couvert && champ && champ.closest("dialog.dialogue[open]")) champ.scrollIntoView({ block: "nearest" });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     preparer(document);
+    document.querySelectorAll("dialog.dialogue").forEach(preparerFenetre);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", suivreLeClavier);
+      window.visualViewport.addEventListener("scroll", suivreLeClavier);
+    }
+    montrerMessages();
     // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
     document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {
       if (!dialogue.open && typeof dialogue.showModal === "function") dialogue.showModal();
     });
+    montrerErreur();
+    // Avec une ancre dans l'adresse, le navigateur retire ensuite le champ des mains : on le rend, page chargée.
+    if (location.hash.length > 1) {
+      window.addEventListener("load", function () {
+        if (document.activeElement === document.body) montrerErreur();
+      });
+    }
   });
   // Contenus ajoutés par htmx.
   document.addEventListener("htmx:load", function (evenement) {

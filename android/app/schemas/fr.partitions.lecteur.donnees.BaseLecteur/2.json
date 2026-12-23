@@ -1,0 +1,1979 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "ebb109cbe01e635b6943d57ad9445929",
+    "entities": [
+      {
+        "tableName": "utilisateur",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `nom_affiche` TEXT NOT NULL, `couleur` TEXT NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nomAffiche",
+            "columnName": "nom_affiche",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "couleur",
+            "columnName": "couleur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "instrument",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `nom` TEXT NOT NULL, `ordre` INTEGER NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordre",
+            "columnName": "ordre",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "ensemble",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `nom` TEXT NOT NULL, `type` TEXT NOT NULL, `couleur` TEXT NOT NULL, `archive` INTEGER NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "couleur",
+            "columnName": "couleur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "archive",
+            "columnName": "archive",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "pupitre",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `ensemble` TEXT, `utilisateur` TEXT, `instrument` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ensemble",
+            "columnName": "ensemble",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "instrument",
+            "columnName": "instrument",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_pupitre_utilisateur",
+            "unique": false,
+            "columnNames": [
+              "utilisateur"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pupitre_utilisateur` ON `${TABLE_NAME}` (`utilisateur`)"
+          },
+          {
+            "name": "index_pupitre_ensemble",
+            "unique": false,
+            "columnNames": [
+              "ensemble"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_pupitre_ensemble` ON `${TABLE_NAME}` (`ensemble`)"
+          }
+        ]
+      },
+      {
+        "tableName": "oeuvre",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `titre` TEXT NOT NULL, `titre_tri` TEXT NOT NULL, `compositeur` TEXT NOT NULL, `arrangeur` TEXT NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titre",
+            "columnName": "titre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titreTri",
+            "columnName": "titre_tri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "compositeur",
+            "columnName": "compositeur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "arrangeur",
+            "columnName": "arrangeur",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_oeuvre_titre_tri",
+            "unique": false,
+            "columnNames": [
+              "titre_tri"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_oeuvre_titre_tri` ON `${TABLE_NAME}` (`titre_tri`)"
+          }
+        ]
+      },
+      {
+        "tableName": "repertoire",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `ensemble` TEXT, `oeuvre` TEXT, `statut` TEXT NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ensemble",
+            "columnName": "ensemble",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oeuvre",
+            "columnName": "oeuvre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "statut",
+            "columnName": "statut",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_repertoire_ensemble",
+            "unique": false,
+            "columnNames": [
+              "ensemble"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_repertoire_ensemble` ON `${TABLE_NAME}` (`ensemble`)"
+          },
+          {
+            "name": "index_repertoire_oeuvre",
+            "unique": false,
+            "columnNames": [
+              "oeuvre"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_repertoire_oeuvre` ON `${TABLE_NAME}` (`oeuvre`)"
+          }
+        ]
+      },
+      {
+        "tableName": "partie",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `oeuvre` TEXT, `type` TEXT NOT NULL, `instrument` TEXT, `libelle` TEXT NOT NULL, `ordre` INTEGER NOT NULL, `sha256` TEXT NOT NULL, `taille` INTEGER NOT NULL, `nb_pages` INTEGER NOT NULL, `remplacee_par` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "oeuvre",
+            "columnName": "oeuvre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "instrument",
+            "columnName": "instrument",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "libelle",
+            "columnName": "libelle",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ordre",
+            "columnName": "ordre",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taille",
+            "columnName": "taille",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nbPages",
+            "columnName": "nb_pages",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "remplaceePar",
+            "columnName": "remplacee_par",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_partie_oeuvre",
+            "unique": false,
+            "columnNames": [
+              "oeuvre"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_partie_oeuvre` ON `${TABLE_NAME}` (`oeuvre`)"
+          },
+          {
+            "name": "index_partie_sha256",
+            "unique": false,
+            "columnNames": [
+              "sha256"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_partie_sha256` ON `${TABLE_NAME}` (`sha256`)"
+          }
+        ]
+      },
+      {
+        "tableName": "choix_partie",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `oeuvre` TEXT, `ensemble` TEXT, `partie` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oeuvre",
+            "columnName": "oeuvre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ensemble",
+            "columnName": "ensemble",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "partie",
+            "columnName": "partie",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_choix_partie_utilisateur_oeuvre",
+            "unique": false,
+            "columnNames": [
+              "utilisateur",
+              "oeuvre"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_choix_partie_utilisateur_oeuvre` ON `${TABLE_NAME}` (`utilisateur`, `oeuvre`)"
+          }
+        ]
+      },
+      {
+        "tableName": "lecture",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `partie` TEXT, `derniere_position` INTEGER NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "partie",
+            "columnName": "partie",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dernierePosition",
+            "columnName": "derniere_position",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_lecture_partie",
+            "unique": false,
+            "columnNames": [
+              "partie"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_lecture_partie` ON `${TABLE_NAME}` (`partie`)"
+          }
+        ]
+      },
+      {
+        "tableName": "setlist",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `titre` TEXT NOT NULL, `ensemble` TEXT, `type` TEXT NOT NULL, `date` TEXT, `heure` TEXT, `proprietaire` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titre",
+            "columnName": "titre",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ensemble",
+            "columnName": "ensemble",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "heure",
+            "columnName": "heure",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "proprietaire",
+            "columnName": "proprietaire",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_setlist_date",
+            "unique": false,
+            "columnNames": [
+              "date"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_setlist_date` ON `${TABLE_NAME}` (`date`)"
+          }
+        ]
+      },
+      {
+        "tableName": "annotation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `partie` TEXT, `page` INTEGER NOT NULL, `type` TEXT NOT NULL, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "partie",
+            "columnName": "partie",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "page",
+            "columnName": "page",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_annotation_partie_page",
+            "unique": false,
+            "columnNames": [
+              "partie",
+              "page"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_annotation_partie_page` ON `${TABLE_NAME}` (`partie`, `page`)"
+          }
+        ]
+      },
+      {
+        "tableName": "favori",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `oeuvre` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oeuvre",
+            "columnName": "oeuvre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_favori_utilisateur",
+            "unique": false,
+            "columnNames": [
+              "utilisateur"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_favori_utilisateur` ON `${TABLE_NAME}` (`utilisateur`)"
+          }
+        ]
+      },
+      {
+        "tableName": "morceau_archive",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `ensemble` TEXT, `oeuvre` TEXT, `donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, `version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, `ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ensemble",
+            "columnName": "ensemble",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oeuvre",
+            "columnName": "oeuvre",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.donnees",
+            "columnName": "donnees",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.supprime",
+            "columnName": "supprime",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.revisionBase",
+            "columnName": "revision_base",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.donneesBase",
+            "columnName": "donnees_base",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.versionLocale",
+            "columnName": "version_locale",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.versionEnvoyee",
+            "columnName": "version_envoyee",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sync.auteur",
+            "columnName": "auteur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.modifieLe",
+            "columnName": "modifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.ecouleMs",
+            "columnName": "ecoule_ms",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sync.idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sync.idVersion",
+            "columnName": "id_version",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_morceau_archive_utilisateur",
+            "unique": false,
+            "columnNames": [
+              "utilisateur"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_morceau_archive_utilisateur` ON `${TABLE_NAME}` (`utilisateur`)"
+          }
+        ]
+      },
+      {
+        "tableName": "objet_local",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `type` TEXT NOT NULL, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_objet_local_type",
+            "unique": false,
+            "columnNames": [
+              "type"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_objet_local_type` ON `${TABLE_NAME}` (`type`)"
+          }
+        ]
+      },
+      {
+        "tableName": "etat_synchro",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `utilisateur` TEXT, `curseur` INTEGER NOT NULL, `seuil` INTEGER, `epoque` TEXT, `adresses` TEXT NOT NULL, `jeton_refuse` INTEGER NOT NULL, `maj_requise` INTEGER NOT NULL, `mode_complet` TEXT, `depuis_complet` INTEGER NOT NULL, `seuil_complet` INTEGER, `epoque_cible` TEXT, `derniere_synchro` TEXT, `garde_fou` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utilisateur",
+            "columnName": "utilisateur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "curseur",
+            "columnName": "curseur",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seuil",
+            "columnName": "seuil",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "epoque",
+            "columnName": "epoque",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "adresses",
+            "columnName": "adresses",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "jetonRefuse",
+            "columnName": "jeton_refuse",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "majRequise",
+            "columnName": "maj_requise",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "modeComplet",
+            "columnName": "mode_complet",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "depuisComplet",
+            "columnName": "depuis_complet",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seuilComplet",
+            "columnName": "seuil_complet",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "epoqueCible",
+            "columnName": "epoque_cible",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "derniereSynchro",
+            "columnName": "derniere_synchro",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "gardeFou",
+            "columnName": "garde_fou",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "vu",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "rejet",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `uuid` TEXT NOT NULL, `type` TEXT NOT NULL, `id_changement` TEXT, `erreur` TEXT, `message` TEXT NOT NULL, `changement` TEXT NOT NULL, `quand` TEXT NOT NULL, `ecarte_le` TEXT)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "idChangement",
+            "columnName": "id_changement",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "erreur",
+            "columnName": "erreur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "changement",
+            "columnName": "changement",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quand",
+            "columnName": "quand",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ecarteLe",
+            "columnName": "ecarte_le",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_rejet_uuid",
+            "unique": false,
+            "columnNames": [
+              "uuid"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rejet_uuid` ON `${TABLE_NAME}` (`uuid`)"
+          }
+        ]
+      },
+      {
+        "tableName": "envoi_import",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `uuid_partie` TEXT NOT NULL, `nom` TEXT NOT NULL, `type_mime` TEXT NOT NULL, `taille` INTEGER NOT NULL, `sha256` TEXT NOT NULL, `chemin` TEXT NOT NULL, `chemin_affichage` TEXT, `nb_pages` INTEGER NOT NULL, `etat` TEXT NOT NULL, `etat_nas` TEXT, `message` TEXT, `oeuvres` TEXT NOT NULL, `parties` TEXT NOT NULL, `doublon_parties` TEXT NOT NULL, `essais` INTEGER NOT NULL, `derniere_erreur` TEXT, `cree_le` TEXT NOT NULL, `envoye_le` TEXT, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuidPartie",
+            "columnName": "uuid_partie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nom",
+            "columnName": "nom",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typeMime",
+            "columnName": "type_mime",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taille",
+            "columnName": "taille",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chemin",
+            "columnName": "chemin",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cheminAffichage",
+            "columnName": "chemin_affichage",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nbPages",
+            "columnName": "nb_pages",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "etat",
+            "columnName": "etat",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "etatNas",
+            "columnName": "etat_nas",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "oeuvres",
+            "columnName": "oeuvres",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "parties",
+            "columnName": "parties",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "doublonParties",
+            "columnName": "doublon_parties",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "essais",
+            "columnName": "essais",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "derniereErreur",
+            "columnName": "derniere_erreur",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "creeLe",
+            "columnName": "cree_le",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "envoyeLe",
+            "columnName": "envoye_le",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_envoi_import_uuid_partie",
+            "unique": false,
+            "columnNames": [
+              "uuid_partie"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_envoi_import_uuid_partie` ON `${TABLE_NAME}` (`uuid_partie`)"
+          }
+        ]
+      },
+      {
+        "tableName": "fichier_local",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`sha256` TEXT NOT NULL, `taille` INTEGER NOT NULL, `etat` TEXT NOT NULL, `essais` INTEGER NOT NULL, `hors_perimetre_depuis` TEXT, `verifie_le` TEXT, `erreur` TEXT, PRIMARY KEY(`sha256`))",
+        "fields": [
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "taille",
+            "columnName": "taille",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "etat",
+            "columnName": "etat",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "essais",
+            "columnName": "essais",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "horsPerimetreDepuis",
+            "columnName": "hors_perimetre_depuis",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "verifieLe",
+            "columnName": "verifie_le",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "erreur",
+            "columnName": "erreur",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "sha256"
+          ]
+        }
+      },
+      {
+        "tableName": "ouverture_partie",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`partie` TEXT NOT NULL, `derniere` TEXT NOT NULL, PRIMARY KEY(`partie`))",
+        "fields": [
+          {
+            "fieldPath": "partie",
+            "columnName": "partie",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "derniere",
+            "columnName": "derniere",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "partie"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ouverture_partie_derniere",
+            "unique": false,
+            "columnNames": [
+              "derniere"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ouverture_partie_derniere` ON `${TABLE_NAME}` (`derniere`)"
+          }
+        ]
+      },
+      {
+        "tableName": "journal",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `quand` TEXT NOT NULL, `niveau` TEXT NOT NULL, `message` TEXT NOT NULL, `details` TEXT, `envoye` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "quand",
+            "columnName": "quand",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "niveau",
+            "columnName": "niveau",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "message",
+            "columnName": "message",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "details",
+            "columnName": "details",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "envoye",
+            "columnName": "envoye",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_journal_envoye",
+            "unique": false,
+            "columnNames": [
+              "envoye"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_journal_envoye` ON `${TABLE_NAME}` (`envoye`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ebb109cbe01e635b6943d57ad9445929')"
+    ]
+  }
+}

@@ -5,21 +5,25 @@ import androidx.room3.Database
 import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
+import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.sqlite.execSQL
+import fr.partitions.noyau.synchro.ModesComplets
 
 /**
- * La base locale de la tablette (Room 3). Version 1.
+ * La base locale de la tablette (Room 3). Version 2 : la version 1, plus la table `morceau_archive`.
  *
  * Le schéma de chaque version est exporté dans `android/app/schemas/` (versionné dans Git) : c'est
  * lui que le test de migration compare. La construction le réécrit d'après le code : un schéma changé
  * sans nouvelle version est refusé par SchemaBaseTest (empreintes figées) et par la CI. Pour changer
- * le schéma :
+ * le schéma de la version N :
  *  1. modifier les tables dans Tables.kt ;
- *  2. passer [VERSION] à 2 ;
- *  3. écrire `MIGRATION_1_2` (une `Migration` explicite) et l'ajouter à [MIGRATIONS] ;
- *  4. ajouter le test `migration_de_1_a_2` à MigrationBaseTest (androidTest, MigrationTestHelper) ;
- *  5. ajouter `2 to "<identityHash de 2.json>"` à SchemaBaseTest.EMPREINTES, et versionner 2.json.
+ *  2. passer [VERSION] à N+1 ;
+ *  3. écrire `MIGRATION_N_N+1` (une `Migration` explicite) et l'ajouter à [MIGRATIONS] ;
+ *  4. ajouter le test `migration_de_N_a_N+1` à MigrationBaseTest (androidTest, MigrationTestHelper) et un
+ *     essai à MigrationsTest (JVM) ;
+ *  5. ajouter `N+1 to "<identityHash de N+1.json>"` à SchemaBaseTest.EMPREINTES, et versionner N+1.json.
  * Une migration manquante fait planter l'ouverture : c'est voulu (jamais de base recréée vide, ce
  * qui effacerait les annotations pas encore envoyées au NAS).
  */
@@ -37,6 +41,7 @@ import androidx.sqlite.driver.AndroidSQLiteDriver
         LigneSetlist::class,
         LigneAnnotation::class,
         LigneFavori::class,
+        LigneMorceauArchive::class,
         ObjetLocal::class,
         LigneEtatSynchro::class,
         Vu::class,
@@ -62,6 +67,7 @@ abstract class BaseLecteur : RoomDatabase() {
     abstract fun setlists(): DaoSetlist
     abstract fun annotations(): DaoAnnotation
     abstract fun favoris(): DaoFavori
+    abstract fun morceauxArchives(): DaoMorceauArchive
 
     abstract fun objets(): DaoObjetLocal
     abstract fun etatSynchro(): DaoEtatSynchro
@@ -77,10 +83,33 @@ abstract class BaseLecteur : RoomDatabase() {
         const val NOM_FICHIER = "partitions.db"
 
         /** Version du schéma. L'augmenter = écrire la Migration correspondante (jamais de base effacée). */
-        const val VERSION = 1
+        const val VERSION = 2
 
-        /** Migrations explicites, de version en version (aucune pour l'instant : version 1). */
-        val MIGRATIONS = emptyArray<Migration>()
+        /**
+         * 1 -> 2 : la table `morceau_archive`, puis un tirage complet. L'appli d'avant sautait les types qu'elle
+         * ne connaissait pas en avançant quand même son curseur (§6.7) : un morceau archivé sur le site avant la
+         * mise à jour de l'appli ne serait jamais arrivé. Rien n'est effacé : les lignes et les changements en
+         * attente restent, et une réconciliation en cours (restauration du NAS) le reste, reprise du début.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                connection.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `morceau_archive` (`uuid` TEXT NOT NULL, `utilisateur` TEXT, `ensemble` TEXT, `oeuvre` TEXT, " +
+                        "`donnees` TEXT NOT NULL, `supprime` INTEGER NOT NULL, `revision_base` INTEGER, `donnees_base` TEXT, " +
+                        "`version_locale` INTEGER NOT NULL, `version_envoyee` INTEGER NOT NULL, `auteur` TEXT, `modifie_le` TEXT, " +
+                        "`ecoule_ms` INTEGER, `boot` INTEGER, `id_changement` TEXT, `id_version` INTEGER, PRIMARY KEY(`uuid`))",
+                )
+                connection.execSQL("CREATE INDEX IF NOT EXISTS `index_morceau_archive_utilisateur` ON `morceau_archive` (`utilisateur`)")
+                connection.execSQL("DELETE FROM vu")
+                connection.execSQL(
+                    "UPDATE etat_synchro SET mode_complet = COALESCE(mode_complet, '${ModesComplets.REINITIALISATION}'), " +
+                        "depuis_complet = 0, seuil_complet = NULL WHERE utilisateur IS NOT NULL",
+                )
+            }
+        }
+
+        /** Migrations explicites, de version en version. */
+        val MIGRATIONS = arrayOf<Migration>(MIGRATION_1_2)
 
         /** Ouvre la base de l'appli (fichier `partitions.db`, journal WAL). */
         fun ouvrir(contexte: Context): BaseLecteur =

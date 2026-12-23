@@ -10,5 +10,4 @@
   <li><a class="carte lien carte-aide" href="{% url 'web:aide_sujet' sujet.slug %}"><span class="numero-aide">{{ forloop.counter }}</span><span class="titre-formation">{{ sujet.titre }}</span></a></li>
   {% endif %}{% endfor %}
 </ul>
-<p class="discret petit">Pour les modules : <a href="{% url 'web:styles' %}">charte graphique</a>.</p>
 {% endblock %}

@@ -307,12 +307,12 @@ class PagesTests(AvecTablette, TestCase):
         self.assertContains(self.client.get(reverse("synchro:revoquer", args=[uuid])), "déjà déconnectée")
         self.assertEqual(self.client.get(reverse("synchro:revoquer", args=["8f0c2b1e-0000-4000-8000-000000000000"])).status_code, 404)
 
-    def test_l_autre_compte_de_la_maison_renomme_et_deconnecte_trace_au_nom_de_chacun(self):
-        sacha = creer_compte("sacha")
+    def test_l_administrateur_renomme_et_deconnecte_celle_d_un_autre_trace_au_nom_de_chacun(self):
+        sacha = creer_compte("sacha", administrateur=False)
         _jeton, donnees = self.appairer(sacha, nom="Galaxy")
         uuid = donnees["appareil"]["uuid"]
         liste = texte(self.client.get(reverse("synchro:tablettes")))
-        self.assertIn("Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes", liste)
+        self.assertIn("Vous voyez les tablettes de tous les comptes", liste)
         self.client.post(reverse("synchro:renommer", args=[uuid]), {"nom": "Liseuse"})
         trace = Historique.objects.get(action="renommer")
         self.assertEqual(trace.utilisateur, self.camille)
@@ -329,6 +329,22 @@ class PagesTests(AvecTablette, TestCase):
         self.assertNotIn("C'est la tablette de", texte(self.client.get(reverse("synchro:revoquer", args=[donnees["appareil"]["uuid"]]))))
         self.client.post(reverse("synchro:revoquer", args=[donnees["appareil"]["uuid"]]))
         self.assertEqual(Historique.objects.filter(action="revoquer").latest("pk").resume, "Tablette « Pad » déconnectée du NAS.")
+
+    def test_un_utilisateur_ne_voit_et_ne_touche_que_les_siennes(self):
+        """Avant les rôles, chacun pouvait renommer et déconnecter toutes les tablettes de la maison."""
+        sacha = creer_compte("sacha", administrateur=False)
+        _jeton, donnees = self.appairer(self.camille, nom="Tablette de Camille")
+        self.appairer(sacha, nom="Galaxy")
+        self.client.force_login(sacha)
+        liste = texte(self.client.get(reverse("synchro:tablettes")))
+        self.assertIn("Galaxy", liste)
+        self.assertNotIn("Tablette de Camille", liste)
+        self.assertNotIn("de tous les comptes", liste)
+        uuid = donnees["appareil"]["uuid"]
+        for nom in ("synchro:renommer", "synchro:revoquer"):
+            self.assertEqual(self.client.post(reverse(nom, args=[uuid]), {"nom": "À moi"}).status_code, 404)
+        appareil = Appareil.objects.get(uuid=uuid)
+        self.assertEqual((appareil.nom, appareil.actif), ("Tablette de Camille", True))
 
     def test_renommer(self):
         _jeton, donnees = self.appairer(self.camille, nom="Tablette")

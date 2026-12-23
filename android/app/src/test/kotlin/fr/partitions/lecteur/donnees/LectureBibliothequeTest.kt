@@ -9,7 +9,13 @@ import fr.partitions.lecteur.essai.DonneesEssai.GROUPE_POP
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.partieSax
+import fr.partitions.noyau.perimetre.Familles
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -113,5 +119,79 @@ class LectureBibliothequeTest {
         ecritures.choisirPartie(RADETZKY, null, DonneesEssai.RADETZKY_TROMPETTE)
         assertEquals(MaPartie.Partie(DonneesEssai.RADETZKY_TROMPETTE), lecture.ficheOeuvre(RADETZKY).first()!!.resume.maPartie)
         assertNotNull(essai.conteneur.depot.lignesEnAttente().firstOrNull { it.type == "choix_partie" })
+    }
+
+    // --- La liste d'une formation (§7.4) ---
+
+    private suspend fun formation(choix: String = Familles.MES_INSTRUMENTS) = lecture.repertoire(HARMONIE_SAX, flowOf(choix)).first()
+
+    private fun ListeFormation.morceau(cle: String) = morceaux.single { it.oeuvre.uuid == oeuvreSax(cle) }
+
+    @Test
+    fun `formation - ma partie puis toute ma famille, en cours et archives separes`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val liste = formation()
+        assertEquals(listOf("Boléro", "Carmen", "Danse du sabre, extrait du ballet « Gayaneh »", "Danse macabre", "España", "Jupiter"), liste.enCours.map { it.oeuvre.titre })
+        assertEquals(listOf("La Moldau", "Ode à la joie", "Sylvia, cortège de Bacchus"), liste.archives.map { it.oeuvre.titre })
+        assertEquals(listOf("Clarinettes", "Saxophones", "Trompettes"), liste.familles)
+        assertEquals(listOf("Saxophones"), liste.miennes)
+        val bolero = liste.morceau("bolero")
+        assertEquals(listOf("Alto 1", "Soprano", "Alto 2", "Ténor 1", "Ténor 2", "Baryton"), bolero.parties.map { it.libelle })
+        assertEquals(listOf(partieSax("bolero", "alto-1")), bolero.parties.filter { it.mienne }.map { it.uuid })
+        assertEquals(13, bolero.nbParties)
+        assertTrue(bolero.parties.all { it.presente })
+        assertEquals("le ténor de Carmen n'est pas sur la tablette", listOf("Ténor 1"), liste.morceau("carmen").parties.filter { !it.presente }.map { it.libelle })
+        assertTrue("aucun saxophone dans la Danse macabre", liste.morceau("danse-macabre").parties.isEmpty())
+        assertEquals(7, liste.morceau("danse-macabre").nbParties)
+    }
+
+    @Test
+    fun `formation - une autre famille, puis toutes les parties, ma partie toujours en tete`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val clarinettes = formation("Clarinettes")
+        assertEquals("Clarinettes", clarinettes.choix)
+        assertEquals(partieSax("bolero", "alto-1"), clarinettes.morceau("bolero").parties.first().uuid)
+        assertEquals(3, clarinettes.morceau("danse-macabre").parties.size)
+        val toutes = formation(Familles.TOUS)
+        assertEquals(13, toutes.morceau("bolero").parties.size)
+        assertEquals("Conducteur", toutes.morceau("bolero").parties.last().libelle)
+        // Une famille qui n'est plus dans la formation : comme « Mes instruments ».
+        assertEquals(Familles.MES_INSTRUMENTS, formation("Harpes").choix)
+    }
+
+    @Test
+    fun `archiver ne touche que cette formation, et se voit aussitot`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val ecritures = essai.conteneur.ecritures
+        ecritures.definirArchive(HARMONIE_SAX, oeuvreSax("bolero"), true)
+        assertTrue(formation().morceau("bolero").archive)
+        assertEquals(setOf(HARMONIE_SAX), lecture.ficheOeuvre(oeuvreSax("bolero")).first()!!.resume.archiveeDans)
+        ecritures.definirArchive(HARMONIE_SAX, oeuvreSax("bolero"), false)
+        assertFalse(formation().morceau("bolero").archive)
+        // Archivé dans une formation dont il n'est pas au répertoire : sans effet.
+        ecritures.definirArchive(DonneesEssai.BIG_BAND, RADETZKY, true)
+        assertTrue(lecture.oeuvres().first().single { it.uuid == RADETZKY }.archiveeDans.isEmpty())
+        // Un morceau archivé reste lisible : ses PDF sont toujours là.
+        assertTrue(formation().morceau("ode").parties.all { it.presente })
+    }
+
+    @Test
+    fun `fiche - ma famille d'instruments dans cette formation`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val fiche = lecture.ficheOeuvre(oeuvreSax("bolero"), HARMONIE_SAX).first()!!
+        assertEquals(listOf("Saxophones"), fiche.mesFamilles)
+        assertEquals(6, fiche.partiesDeMaFamille.size)
+    }
+
+    @Test
+    fun `personne sans pupitre - toutes les parties sont montrees`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val base = essai.conteneur.base
+        val depot = essai.conteneur.depot
+        for (p in base.pupitres().toutes()) depot.retirer(p.uuid)
+        val liste = formation()
+        assertTrue(liste.miennes.isEmpty())
+        assertEquals(Familles.TOUS, liste.choix)
+        assertEquals(13, liste.morceau("bolero").parties.size)
     }
 }

@@ -19,6 +19,8 @@ data class DonneesUtilisateur(
 data class DonneesInstrument(
     val nom: String = "",
     val famille: String = "",
+    /** Famille de pupitres montrée ensemble (§7.4) ; vide aussi avec un NAS qui ne la connaît pas encore. */
+    val groupe: String = "",
     @SerialName("transposition_defaut") val transpositionDefaut: String = "",
     @SerialName("cle_defaut") val cleDefaut: String = "",
     val synonymes: List<String> = emptyList(),
@@ -179,6 +181,14 @@ data class DonneesAnnotation(
 @Serializable
 data class DonneesFavori(
     val utilisateur: String? = null,
+    val oeuvre: String? = null,
+)
+
+/** Un morceau archivé pour une personne dans une formation (§4.1) ; ligne supprimée : remis en cours. */
+@Serializable
+data class DonneesMorceauArchive(
+    val utilisateur: String? = null,
+    val ensemble: String? = null,
     val oeuvre: String? = null,
 )
 

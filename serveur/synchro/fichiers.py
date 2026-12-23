@@ -5,9 +5,11 @@ Service des fichiers (architecture §6.1 et §8.4) : PDF de la bibliothèque, mi
 l'API des tablettes l'appelle après le contrôle du jeton, le lecteur web (lecteur/views.py, adresses
 /fichiers/…) après le contrôle de la session. Fonctions réutilisables :
 
-    servir_fichier(request, sha256)               le PDF d'empreinte sha256 (Range, ETag…)
-    servir_miniature(request, sha256, page)       JPEG d'une page, ?largeur=200|400|800|1600
+    servir_fichier(request, sha256, pour=compte)          le PDF d'empreinte sha256 (Range, ETag…)
+    servir_miniature(request, sha256, page, pour=compte)  JPEG d'une page, ?largeur=200|400|800|1600
     servir(request, flux, taille, etag, type)     le cœur : un fichier déjà ouvert, avec Range
+
+Un PDF que ce compte ne voit pas (bibliotheque.droits) répond comme un PDF inconnu : 404 « fichier_introuvable ».
 
 Règles (§6.1) :
 - Réponse avec Accept-Ranges: bytes, ETag: "<sha256>", Content-Length.
@@ -41,7 +43,7 @@ from django.conf import settings
 from django.db import transaction
 from django.http import FileResponse, HttpResponse, StreamingHttpResponse
 
-from bibliotheque import miniatures
+from bibliotheque import droits, miniatures
 from bibliotheque.historique import tracer
 from bibliotheque.models import Fichier, Tache
 from bibliotheque.taches import planifier
@@ -321,11 +323,21 @@ def reponse_probleme_fichier(erreur):
     )
 
 
-def servir_fichier(request, sha256):
-    """Le PDF d'empreinte sha256 (§6.1) : 200, 206, 304, 416, ou une erreur JSON 404, 409, 503."""
-    sha256 = (sha256 or "").lower()  # le lecteur web accepte aussi les majuscules dans l'adresse
+def _refus(sha256, pour):
+    """404 si l'empreinte est mal formée, ou si « pour » ne voit pas ce PDF ; None si tout va bien."""
     if not EMPREINTE.match(sha256):
         return reponse_erreur("fichier_introuvable", cause=f"empreinte mal formée {sha256[:80]!r}")
+    if not droits.visibles(pour, Fichier).filter(sha256=sha256).exists():
+        return reponse_erreur("fichier_introuvable", cause=f"Fichier {sha256} inconnu, ou caché à « {pour} »")
+    return None
+
+
+def servir_fichier(request, sha256, *, pour):
+    """Le PDF d'empreinte sha256 (§6.1) : 200, 206, 304, 416, ou une erreur JSON 404, 409, 503."""
+    sha256 = (sha256 or "").lower()  # le lecteur web accepte aussi les majuscules dans l'adresse
+    refus = _refus(sha256, pour)
+    if refus is not None:
+        return refus
     try:
         flux, taille, _fichier = ouvrir_fichier(sha256)
     except (FichierIntrouvable, FichierIndisponible, FichierAltere) as erreur:
@@ -338,14 +350,15 @@ def servir_fichier(request, sha256):
 # ---------------------------------------------------------------------------
 
 
-def servir_miniature(request, sha256, page):
+def servir_miniature(request, sha256, page, *, pour):
     """
     JPEG de la page « page » (0 = première) à la largeur ?largeur= (200, 400, 800 ou 1600 ; 400 par
     défaut), calculé une fois puis lu dans le cache (bibliotheque.miniatures).
     """
     sha256 = (sha256 or "").lower()
-    if not EMPREINTE.match(sha256):
-        return reponse_erreur("fichier_introuvable", cause=f"empreinte mal formée {sha256[:80]!r}")
+    refus = _refus(sha256, pour)
+    if refus is not None:
+        return refus
     largeur_texte = request.GET.get("largeur", "400")
     try:
         largeur = int(largeur_texte)

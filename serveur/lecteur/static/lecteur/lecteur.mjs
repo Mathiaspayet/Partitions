@@ -5,6 +5,8 @@
  * - geometrie.mjs, navigation.mjs, ordre_lecture.mjs : les règles d'affichage et de navigation,
  *   traduites de bibliotheque/*.py et vérifiées par les mêmes cas que Python et Kotlin (contrats/) ;
  * - rendu.mjs : pdf.js et les thèmes ; annotations.mjs : dessin et toucher des annotations ;
+ * - outils.mjs, palette.mjs, selection.mjs, historique.mjs, modifications.mjs : les outils d'annotation de
+ *   l'appli (choix, palette, lasso, annuler et rétablir, écriture) ;
  * - zoom.mjs : l'agrandissement, appliqué à l'écran après la mise en page ;
  * - file_envoi.mjs : la file IndexedDB des modifications pas encore acquittées par le serveur ;
  * - selecteur.mjs : le menu « Autres parties » et les partitions reçues (lecture seule).
@@ -17,10 +19,15 @@
 import * as G from "./geometrie.mjs";
 import * as N from "./navigation.mjs";
 import { THEMES, couleurFond, estInverse } from "./themes.mjs";
-import { arrondirPoints, dessinerAnnotation, OPACITE_SURLIGNEUR, ordreDeDessin, POLICE_TEXTE, simplifier, touche, HAUTEUR_LIGNE } from "./annotations.mjs";
-import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid } from "./file_envoi.mjs";
+import { arrondirPoints, dessinerAnnotation, HAUTEUR_LIGNE, largeurLigne, ordreDeDessin, POLICE_TEXTE, simplifier, touche } from "./annotations.mjs";
+import { changementAEnvoyer, enregistrementPour, envoyerLot as envoyerLotPartage, FileEnvoi, issue, lots, nouvelUuid, ouvrirCanal } from "./file_envoi.mjs";
+import { Historique } from "./historique.mjs";
+import * as M from "./modifications.mjs";
+import { choixOutils, OUTILS, styleEncre } from "./outils.mjs";
+import { formulaireLien, panneauOutil, panneauSelection, panneauSymboles } from "./palette.mjs";
 import { ErreurFichier, Rendu } from "./rendu.mjs";
 import * as S from "./selecteur.mjs";
+import * as L from "./selection.mjs";
 import * as Z from "./zoom.mjs";
 
 const config = JSON.parse(document.getElementById("config-lecteur").textContent);
@@ -32,17 +39,21 @@ const jetonCsrf = document.querySelector('meta[name="csrf-token"]').content;
 // ---------------------------------------------------------------------------------------------
 
 const CLE_PREFS = "partitions-lecteur:preferences";
-const COULEURS = { noir: "#000000", rouge: "#C62828", bleu: "#1565C0", vert: "#2E7D32" };
-const OUTILS = {
-  stylo: { type: "trait", epaisseur: 0.003, opacite: 1.0 },
-  surligneur: { type: "surligneur", epaisseur: 0.018, opacite: OPACITE_SURLIGNEUR, couleur: "#FFD400" },
-};
-const TAILLE_TEXTE = 0.025;
 const TOLERANCE_TRAIT = 0.0004; // simplification d'un trait, en fraction de la page entière
 const DELAI_LECTURE_MS = 4000;
 const ANTI_REBOND_MS = 250;
 /** Un doigt n'écrit (ou ne glisse) qu'après ce chemin ; avant, un second doigt en fait un pincement. */
 const GLISSE_PX = 10;
+/** Un lasso, un déplacement ou un rectangle plus petit n'est qu'un toucher (comme dans l'appli). */
+const PAS_GESTE_PX = 8;
+/** Un lien se touche au doigt : son rectangle a au moins cette taille à l'écran (comme dans l'appli). */
+const LIEN_MIN_PX = [24, 16];
+/** Rayon de la gomme, et marge pour toucher un texte ou un lien à modifier. */
+const RAYON_GOMME_PX = 12;
+const RAYON_TOUCHER_PX = 6;
+/** Le cadre d'une sélection : un peu plus grand qu'elle, et assez pour le doigt. */
+const MARGE_CADRE_PX = 8;
+const CIBLE_PX = 44;
 /** Le chemin d'un doigt se compte par pas de cette taille : un doigt posé tremble toujours un peu. */
 const TREMBLE_PX = 3;
 /** Deux doigts ne se posent jamais ensemble : un trait plus récent et plus court que cela n'en est pas un. */
@@ -63,7 +74,7 @@ const ATTENTE_NETTE_MS = 1000;
 
 function lirePreferences() {
   // palette : null = selon l'orientation (en bas en portrait, en haut en paysage), ou "haut" / "bas".
-  const defaut = { mode: "une_page", avance: 1, theme: "original", autres: true, doigt: null, couleur: "rouge", stylet_vu: false, palette: null };
+  const defaut = { mode: "une_page", avance: 1, theme: "original", autres: true, doigt: null, stylet_vu: false, palette: null };
   try {
     return { ...defaut, ...(JSON.parse(localStorage.getItem(CLE_PREFS)) || {}) };
   } catch (_erreur) {
@@ -74,6 +85,8 @@ function lirePreferences() {
 const prefs = lirePreferences();
 if (!N.MODES.includes(prefs.mode)) prefs.mode = "une_page";
 if (!THEMES[prefs.theme]) prefs.theme = "original";
+prefs.outils = choixOutils(prefs.outils, prefs.couleur); // couleur, taille et symbole de chaque outil
+delete prefs.couleur;
 
 function enregistrerPreferences() {
   try {
@@ -114,7 +127,7 @@ const etat = {
   generation: 0,
   pageEchouee: false, // une page de l'écran n'a pas pu être rendue (réaffichée au retour du réseau)
   lecture: config.lecture ? { ...config.lecture, serveur: config.lecture.derniere_position, envoyee: config.lecture.derniere_position } : null,
-  symboles: new Map(),
+  symboles: new Map(), // nom -> dessin (Path2D) sur la page
   dernierePression: { cle: null, quand: 0 },
 };
 
@@ -126,7 +139,8 @@ function nouvelleInfo(partie) {
     version: 0,
     tailles: null,
     erreur: null,
-    annotations: new Map(),
+    annotations: new Map(), // uuid -> {uuid, revision, utilisateur, page, type, donnees}
+    effacees: new Map(), // uuid -> révision de ma suppression, acquittée par le serveur
     annotationsChargees: false,
     mises: new Map(),
   };
@@ -298,6 +312,7 @@ function passerHorsLigne(vrai) {
   } else {
     clearInterval(minuterieSonde);
     if (etat.pageEchouee) afficher(); // la page restée sans PDF revient avec le réseau (WL-01)
+    if (!etat.symboles.size) chargerRessources();
   }
   majBandeauEtat();
 }
@@ -348,19 +363,6 @@ async function sonder() {
 // Annotations : lecture et application des objets serveur
 // ---------------------------------------------------------------------------------------------
 
-function annotationLocale(objet) {
-  const d = objet.donnees || {};
-  return {
-    uuid: objet.uuid,
-    revision: objet.revision,
-    utilisateur: d.utilisateur,
-    page: d.page,
-    type: d.type,
-    donnees: d.donnees || {},
-    enAttente: false,
-  };
-}
-
 /** Lit les annotations d'une partie (une seule lecture à la fois par partie). */
 function chargerAnnotations(info, force = false) {
   if (info.recue) info.annotationsChargees = true; // partition reçue : jamais d'annotation
@@ -375,49 +377,23 @@ function chargerAnnotations(info, force = false) {
 
 async function lireAnnotations(info) {
   const url = `${config.adresses.annotations}?partie=${encodeURIComponent(info.uuid)}`;
-  const reponse = await requeteJson(url);
-  if (reponse.reseau || reponse.statut !== 200 || !reponse.corps) return;
-  const enAttente = new Map(Array.from(info.annotations.values()).filter((a) => a.enAttente).map((a) => [a.uuid, a]));
-  info.annotations = new Map();
-  for (const objet of reponse.corps.objets || []) info.annotations.set(objet.uuid, annotationLocale(objet));
-  for (const [uuid, annotation] of enAttente) {
-    if (annotation.supprimee) info.annotations.delete(uuid);
-    else info.annotations.set(uuid, annotation);
-  }
-  await appliquerFileLocale(info);
+  const lireAttente = async () => (await changementsEnAttente()).filter((e) => e.partie === info.uuid).map((e) => e.changement);
+  let enAttente = await lireAttente();
+  let reponse;
+  let avant;
+  do {
+    avant = enAttente;
+    reponse = await requeteJson(url);
+    if (reponse.reseau || reponse.statut !== 200 || !reponse.corps) return;
+    enAttente = await lireAttente();
+    // Un changement parti pendant la lecture : cette réponse l'ignore peut-être, on relit.
+  } while (avant.some((c) => !enAttente.some((e) => e.id_changement === c.id_changement)));
+  // Les modifications pas encore acquittées s'affichent comme si elles l'étaient.
+  const annotations = enAttente.filter((c) => c.type === "annotation");
+  info.annotations = M.fusionnerLecture(info.annotations, reponse.corps, info.effacees, moi, annotations);
+  for (const c of enAttente) if (c.type === "partie" && c.uuid === info.uuid && c.donnees?.pages) appliquerPagesLocales(info, c.donnees.pages);
   info.annotationsChargees = true;
-  dessinerAnnotations();
-}
-
-/** Les modifications pas encore acquittées (IndexedDB) s'affichent comme si elles l'étaient. */
-async function appliquerFileLocale(info) {
-  if (!moi) return;
-  const enregistrements = await file.lister(moi);
-  for (const enregistrement of enregistrements) {
-    const c = enregistrement.changement;
-    if (c.type === "annotation" && enregistrement.partie === info.uuid) {
-      if (c.supprime) {
-        const existante = info.annotations.get(c.uuid);
-        if (existante) {
-          existante.supprimee = true;
-          existante.enAttente = true;
-          info.annotations.delete(c.uuid);
-        }
-      } else if (c.donnees && c.donnees.type) {
-        info.annotations.set(c.uuid, {
-          uuid: c.uuid,
-          revision: 0,
-          utilisateur: moi,
-          page: c.donnees.page,
-          type: c.donnees.type,
-          donnees: c.donnees.donnees,
-          enAttente: true,
-        });
-      }
-    } else if (c.type === "partie" && c.uuid === info.uuid && c.donnees && c.donnees.pages) {
-      appliquerPagesLocales(info, c.donnees.pages);
-    }
-  }
+  annotationsRecues();
 }
 
 function appliquerPagesLocales(info, pages) {
@@ -435,9 +411,11 @@ function appliquerObjet(objet, enregistrementsRestants) {
   if (objet.type === "annotation") {
     const info = etat.parties.get(objet.donnees.partie);
     if (!info) return;
-    if (objet.supprime) info.annotations.delete(objet.uuid);
-    else info.annotations.set(objet.uuid, annotationLocale(objet));
-    dessinerAnnotations();
+    // Réponse relayée par une autre page, dépassée par une plus récente.
+    if (Math.max(info.annotations.get(objet.uuid)?.revision ?? 0, info.effacees.get(objet.uuid) ?? 0) > objet.revision) return;
+    if (objet.supprime) info.effacees.set(objet.uuid, objet.revision);
+    M.appliquerObjet(info.annotations, objet, moi, enregistrementsRestants.map((e) => e.changement));
+    annotationsRecues();
   } else if (objet.type === "partie") {
     const info = etat.parties.get(objet.uuid);
     if (!info) return;
@@ -478,6 +456,20 @@ let envoiDemande = false;
 let minuterieEnvoi = null;
 let delaiReessai = 5000;
 
+/**
+ * Les modifications que le navigateur est en train de ranger, dès le geste : id_changement -> enregistrement.
+ * Une fois rangées, seule la file dit ce qui attend : une autre page du site peut les envoyer (envoi_differe.mjs).
+ */
+const aRanger = new Map();
+
+/** Toute la file, dans l'ordre des gestes : ce qui est rangé dans le navigateur et ce qui est en train de l'être. */
+async function changementsEnAttente() {
+  if (!moi) return [];
+  const tous = new Map((await file.lister(moi)).map((e) => [e.id_changement, e]));
+  for (const [id, enregistrement] of aRanger) tous.set(id, enregistrement);
+  return Array.from(tous.values()).sort((a, b) => a.ordre - b.ordre);
+}
+
 /** Compte la file ; la position de lecture part aussi, mais elle ne se dit pas. */
 function noterEnAttente(enregistrements) {
   etat.enAttente = enregistrements.length;
@@ -490,7 +482,10 @@ async function compterEnAttente() {
 }
 
 async function ajouterChangement(changement, partie = null) {
-  await file.ajouter(enregistrementPour(changement, { compte: moi, partie }));
+  const enregistrement = enregistrementPour(changement, { compte: moi, partie });
+  aRanger.set(changement.id_changement, enregistrement);
+  await file.ajouter(enregistrement);
+  aRanger.delete(changement.id_changement);
   await compterEnAttente();
   envoyer();
 }
@@ -547,18 +542,12 @@ async function envoyerLot(paquet) {
   if (bilan.suite === "session") return false; // bandeau affiché ; rien n'est perdu
   if (bilan.message) annoncer(bilan.message);
   if (bilan.statut === 200) delaiReessai = 5000;
+  canal?.postMessage(bilan.resultats);
   for (const resultat of bilan.resultats) {
-    if (issue(resultat) === "refuse") {
-      annoncer(texteErreur(resultat.erreur, resultat.message), 6000);
-      if (!resultat.objet) retirerAnnotationLocale(resultat.uuid);
-    } else if (resultat.statut === "conflit" && resultat.message) {
-      annoncer(resultat.message, 5000);
-    }
+    if (issue(resultat) === "refuse") annoncer(texteErreur(resultat.erreur, resultat.message), 6000);
+    else if (resultat.statut === "conflit" && resultat.message) annoncer(resultat.message, 5000);
   }
-  if (bilan.resultats.length) {
-    const restants = await file.lister(moi);
-    for (const resultat of bilan.resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
-  }
+  await recevoirResultats(bilan.resultats);
   if (bilan.suite === "reessayer") {
     planifierReessai(bilan.attente);
     return false;
@@ -566,10 +555,40 @@ async function envoyerLot(paquet) {
   return true;
 }
 
+/** Les réponses du serveur, à cette page ou à une autre du site : l'écran suit. */
+async function recevoirResultats(resultats) {
+  if (!resultats.length) return;
+  for (const resultat of resultats) if (issue(resultat) === "refuse" && !resultat.objet) retirerAnnotationLocale(resultat.uuid);
+  const restants = await changementsEnAttente();
+  for (const resultat of resultats) if (resultat.objet) appliquerObjet(resultat.objet, restants);
+}
+
+const canal = ouvrirCanal();
+canal?.addEventListener("message", async ({ data }) => {
+  await recevoirResultats(data);
+  await compterEnAttente();
+});
+
+/** Modification refusée pour de bon : l'écran revient à ce que dit le serveur. */
 function retirerAnnotationLocale(uuid) {
   for (const info of etat.parties.values()) {
-    if (info.annotations.delete(uuid)) dessinerAnnotations();
+    if (!info.annotations.delete(uuid)) continue;
+    annotationsRecues();
+    chargerAnnotations(info, true);
   }
+}
+
+/** Des annotations sont arrivées ou parties sans geste ici : l'écran et la sélection suivent. */
+function annotationsRecues() {
+  if (selection) {
+    const reste = selectionnees().map((a) => a.uuid);
+    if (!reste.length) effacerSelection();
+    else if (reste.length !== selection.uuids.length) {
+      selection.uuids = reste;
+      majReglages();
+    }
+  }
+  dessinerAnnotations();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -613,7 +632,8 @@ function reconstruire() {
       if (N.JOUABLES.includes(m.etat) && info && info.tailles) pagesDef[m.cle] = G.pagesDefilement(placementsDe(info));
     }
   }
-  if (!etat.setlist) {
+  if (!etat.setlist || !etat.e) {
+    // Rien d'ouvert encore (ou setlist vide) : aucune position à garder.
     etat.setlist = new N.Setlist(etat.morceaux, mode, hauteur, pagesDef);
     return;
   }
@@ -640,6 +660,7 @@ async function preparerPartie() {
   reconstruire();
   const position = etat.lecture ? etat.lecture.derniere_position : null;
   etat.e = etat.setlist.ouvrir("partie", info.erreur ? null : position);
+  $("chargement").hidden = true;
   chargerAnnotations(info);
 }
 
@@ -680,12 +701,24 @@ async function preparerSetlist() {
   reconstruire();
   etat.e = etat.setlist.ouvrir();
   $("chargement").hidden = true;
+  if (!etat.e) {
+    montrerAvis(
+      "Cette setlist est vide",
+      config.setlist.peut_modifier
+        ? "Fermez, puis ajoutez-y des morceaux, des pauses ou des textes."
+        : "Rien n'y est encore prévu. Demandez à la personne qui la prépare.",
+    );
+  }
 }
+
+/** Titre d'un élément qui n'en a pas (un texte vidé sur une autre machine) : l'écran ne reste jamais blanc. */
+const TITRES_VIDES = { pause: "Pause", texte: "Texte vide" };
 
 /** Les morceaux de la setlist (navigation.preparerSetlist), rattachés aux PDF déjà mesurés. */
 function morceauxSetlist(preparation) {
   const morceaux = S.relierRecues(N.preparerSetlist(config.setlist.elements, preparation), config.setlist.elements, preparation.recues);
   for (const m of morceaux) {
+    if (!m.titre.trim()) m.titre = TITRES_VIDES[m.etat] || "Sans titre";
     const info = infoDe(m);
     if (m.etat === "fichier_manquant" && info && info.erreur) m.motif = texteErreur(info.erreur.code, info.erreur.message);
     if (N.JOUABLES.includes(m.etat) && info && info.tailles) {
@@ -743,6 +776,7 @@ function mesurerEcran() {
 function appliquerTheme() {
   document.body.dataset.theme = prefs.theme;
   scene.style.background = couleurFond(prefs.theme);
+  $("chargement").style.background = couleurFond(prefs.theme);
   calqueAnnotations.classList.toggle("inverse", estInverse(prefs.theme));
   calqueEncre.classList.toggle("inverse", estInverse(prefs.theme));
   const meta = document.querySelector('meta[name="theme-color"]');
@@ -759,6 +793,17 @@ function dessinDe(e) {
   const placements = placementsDe(info);
   const { morceaux, separation } = G.dessin(aff.ecran, placements, etat.ecran, disposition(), coupuresDe(info));
   return { aff, morceaux, separation, info };
+}
+
+/** Rien à lire (setlist vide, lecteur qui n'a pas démarré) : on le dit en grand, avec « Fermer », au lieu d'une page blanche. */
+function montrerAvis(titre, suite) {
+  $("chargement").hidden = true;
+  $("attente").hidden = true;
+  $("special-titre").textContent = titre;
+  $("special-motif").textContent = suite;
+  $("special-fermer").hidden = false;
+  $("special").hidden = false;
+  document.body.dataset.avis = "1";
 }
 
 let afficherDemande = false;
@@ -864,6 +909,7 @@ function afficherMaintenant() {
   if (!gesteDeZoom()) rendreNet();
   majCoupure();
   majBandeaux(aff);
+  oublierAilleurs();
   dessinerAnnotations();
   if (info && !info.annotationsChargees) chargerAnnotations(info);
   const dataset = document.body.dataset;
@@ -1299,40 +1345,87 @@ function majBandeaux(aff) {
   majSelecteur();
 }
 
-function dessinerAnnotations() {
-  const contexte = calqueAnnotations.getContext("2d");
+/** Un calque effacé, prêt à dessiner en pixels CSS. */
+function calqueVide(calque) {
+  const contexte = calque.getContext("2d");
   const densite = window.devicePixelRatio || 1;
   contexte.setTransform(1, 0, 0, 1, 0, 0);
-  contexte.clearRect(0, 0, calqueAnnotations.width, calqueAnnotations.height);
+  contexte.clearRect(0, 0, calque.width, calque.height);
   contexte.setTransform(densite, 0, 0, densite, 0, 0);
-  for (const { morceau, info } of etat.affiches) {
-    const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
-    const taille = info.tailles[morceau.page];
+  return contexte;
+}
+
+/** Ce qu'il faut pour passer de la page à l'écran : [morceau, rotation, taille de la page]. */
+function reperesDe({ morceau, info }) {
+  return [morceau, reglagesPage(info, morceau.page).rotation ?? 0, info.tailles[morceau.page]];
+}
+
+function dessinerAnnotations() {
+  const contexte = calqueVide(calqueAnnotations);
+  const deplacees = trait && trait.sorte === "deplacement" ? selectionDeplacee() : null;
+  for (const affiche of etat.affiches) {
+    const { morceau, info } = affiche;
+    const reperes = reperesDe(affiche);
     const [x0, y0, x1, y1] = morceau.decoupe;
     contexte.save();
     contexte.beginPath();
     contexte.rect(x0, y0, x1 - x0, y1 - y0);
     contexte.clip();
-    const dePage = Array.from(info.annotations.values()).filter((annotation) => annotation.page === morceau.page);
+    const dePage = Array.from(info.annotations.values()).filter((annotation) => annotation.page === morceau.page && annotation.uuid !== texteOuvert);
     // L'autre compte dessous et pâle, puis les miennes ; surligneurs sous le reste (§5.5, WL-04).
     for (const { annotation, attenuation } of ordreDeDessin(dePage, moi, prefs.autres)) {
-      dessinerAnnotation(contexte, annotation, morceau, rotation, taille, symbole, attenuation);
+      const donnees = deplacees?.get(annotation.uuid) ?? annotation.donnees;
+      dessinerAnnotation(contexte, { type: annotation.type, donnees }, ...reperes, symbole, attenuation);
+    }
+    const cadre = cadreSelection(affiche, deplacees);
+    if (cadre) dessinerPointilles(contexte, coinsDe(cadre));
+    if (formulaire && formulaire.info === info && formulaire.page === morceau.page) {
+      dessinerAnnotation(contexte, { type: "lien", donnees: formulaire.rectangle }, ...reperes);
     }
     contexte.restore();
   }
+}
+
+let dessinDemande = false;
+
+/** Pendant un déplacement : un dessin par image, pas un par mouvement du doigt. */
+function dessinerBientot() {
+  if (dessinDemande) return;
+  dessinDemande = true;
+  requestAnimationFrame(() => {
+    dessinDemande = false;
+    dessinerAnnotations();
+  });
+}
+
+const coinsDe = ([x0, y0, x1, y1]) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+
+/** Une forme fermée en pointillés : lasso, cadre de la sélection, rectangle d'un lien. */
+function dessinerPointilles(contexte, points) {
+  contexte.save();
+  contexte.strokeStyle = "rgb(31, 58, 95)";
+  contexte.lineWidth = 1.5;
+  contexte.setLineDash([6, 4.5]);
+  contexte.beginPath();
+  points.forEach(([x, y]) => contexte.lineTo(x, y));
+  contexte.closePath();
+  contexte.stroke();
+  contexte.restore();
 }
 
 function symbole(nom) {
   return etat.symboles.get(nom) || null;
 }
 
+let dessinsSymboles = {}; // nom -> chemins SVG, pour les boutons de la palette
+
 async function chargerRessources() {
   try {
     const reponse = await fetch(config.adresses.symboles, { credentials: "same-origin" });
-    const corps = await reponse.json();
-    for (const [nom, chemins] of Object.entries(corps.symboles || {})) {
-      etat.symboles.set(nom, chemins.map((d) => new Path2D(d)));
-    }
+    const { symboles = {} } = await reponse.json();
+    for (const [nom, chemins] of Object.entries(symboles)) etat.symboles.set(nom, chemins.map((d) => new Path2D(d)));
+    dessinsSymboles = symboles;
+    majOutils();
   } catch (erreur) {
     console.warn("Symboles indisponibles", erreur);
   }
@@ -1463,15 +1556,29 @@ document.addEventListener("keydown", (evenement) => {
     if (evenement.key === "Escape") {
       evenement.preventDefault();
       cible.blur();
-      basculerBarre(false);
+      if (formulaire) fermerFormulaire();
+      else basculerBarre(false);
       return;
     }
     if (!pourLaPedale(cible, evenement.key)) return;
     cible.blur();
-  } else if (cible && (cible.tagName === "INPUT" || cible.tagName === "TEXTAREA" || cible.isContentEditable)) return;
+  } else if (cible && (["INPUT", "TEXTAREA"].includes(cible.tagName) || cible.isContentEditable)) {
+    if (formulaire && evenement.key === "Escape") fermerFormulaire();
+    return;
+  }
   if (cible && cible.closest && cible.closest("dialog[open]")) return; // sommaire ou autres parties ouverts
-  if (evenement.altKey || evenement.ctrlKey || evenement.metaKey) return;
   const touche = evenement.key;
+  if (etat.outil && (evenement.ctrlKey || evenement.metaKey) && !evenement.altKey && ["z", "y"].includes(touche.toLowerCase())) {
+    evenement.preventDefault();
+    defaire(touche.toLowerCase() === "z" && !evenement.shiftKey ? "annuler" : "retablir");
+    return;
+  }
+  if (evenement.altKey || evenement.ctrlKey || evenement.metaKey) return;
+  if (selection && (touche === "Delete" || touche === "Backspace")) {
+    evenement.preventDefault();
+    supprimerSelection();
+    return;
+  }
   let action = null;
   if (["ArrowRight", "ArrowDown", "PageDown"].includes(touche) || (touche === " " && !evenement.shiftKey)) action = "suivante";
   else if (["ArrowLeft", "ArrowUp", "PageUp"].includes(touche) || (touche === " " && evenement.shiftKey)) action = "precedente";
@@ -1486,9 +1593,11 @@ document.addEventListener("keydown", (evenement) => {
   if (evenement.repeat || antiRebond(touche)) return; // pédale qui rebondit, touche maintenue
   if (action === "plein_ecran") basculerPleinEcran();
   else if (action === "echap") {
-    if (etat.outil) choisirOutil(null);
+    if (formulaire) fermerFormulaire();
+    else if (selection) effacerSelection();
+    else if (etat.outil) choisirOutil(null);
     else basculerBarre(false);
-  } else if (action === "debut") commande({ type: "aller_a", element: etat.e.element, position: 0 });
+  } else if (action === "debut") commande({ type: "aller_a", element: etat.e?.element, position: 0 });
   else commande({ type: action });
 });
 
@@ -1500,9 +1609,9 @@ const geste = { pointeur: null, x: 0, y: 0, t: 0, decalage: 0, glisse: false, au
 const doigts = new Map(); // doigts posés à l'écran : pointerId -> {point, t, dehors, ecarte, stylet, pince}
 let attente = null; // doigt qui va peut-être écrire : {pointeur, affiche, points: [[x, y]], t, jalon, chemin}
 let pince = null; // deux doigts : {pointeurs: [a, b], depart: [[x, y], [x, y]], vue, papier, engagee, vu}
-let trait = null; // {pointeur, genre, t, morceau, info, points: [[u, v, p]], ecran: [[x, y]]}
-let gommeActive = null; // {pointeur, genre}
-let saisieDemandee = null; // pointeur qui ouvrira une saisie de texte en se relevant
+let trait = null; // geste en cours d'un outil qui trace (voir commencerTrait)
+let gommeActive = null; // {pointeur, genre, info, dernier: [x, y], operations} (voir commencerGomme)
+let toucherDemande = null; // stylet ou souris, outil qui touche (texte, symbole) : {pointeur, affiche, point}
 let styletActif = false; // posé, ou levé depuis moins de APRES_STYLET_MS
 let minuterieStylet = null;
 
@@ -1542,7 +1651,7 @@ function pointeurDessine(evenement) {
 
 /** Sur la partition, et pas sur la palette, la pastille, un bouton ou un texte en cours de saisie. */
 function surLaPartition(evenement) {
-  return scene.contains(evenement.target) && !evenement.target.closest(".saisie-texte, .special button");
+  return scene.contains(evenement.target) && !evenement.target.closest(".saisie-texte, .special button, .special a");
 }
 
 /**
@@ -1558,7 +1667,12 @@ function poserDoigt(evenement, point, dehors = false) {
   const t = evenement.timeStamp;
   const dessine = !dehors && pointeurDessine(evenement);
   if (evenement.isPrimary && doigts.size) oublierDoigts(); // seul à l'écran : les autres se sont levés sans le dire
-  if (trait && trait.genre === "touch" && naissant(t - trait.t, trait.ecran)) abandonnerTrait(); // rien n'est enregistré
+  // Rien n'est enregistré : un trait qui vient de naître, ou un lasso, un déplacement, un rectangle, s'oublie.
+  if (trait && trait.genre === "touch" && (trait.sorte !== "encre" || naissant(t - trait.t, trait.ecran))) {
+    const premier = doigts.get(trait.pointeur);
+    if (premier) premier.t = t; // il bougeait encore : à deux, ils agrandissent
+    abandonnerTrait();
+  }
   for (const [cle, pose] of doigts) {
     // Immobile depuis un moment : la main ou le pouce qui tient l'appareil. Le nouveau doigt écrit, ou sert
     // au bouton qu'il touche. En lecture, sur la partition, deux doigts agrandissent même si l'un attendait.
@@ -1592,11 +1706,8 @@ function naissant(duree, points) {
 function oublierDoigts() {
   doigts.clear();
   attente = null;
-  if (trait && trait.genre === "touch") {
-    terminerTrait();
-    abandonnerTrait();
-  }
-  if (gommeActive && gommeActive.genre === "touch") gommeActive = null;
+  if (trait && trait.genre === "touch") cloreTrait();
+  if (gommeActive && gommeActive.genre === "touch") finirGomme();
   if (pince || geste.vue) finirPince();
   geste.pointeur = null;
 }
@@ -1693,11 +1804,11 @@ function commencerEcriture() {
   attente = null;
   if (!modifiable(affiche.info)) return;
   if (etat.outil === "gomme") {
-    gommeActive = { pointeur, genre: "touch" };
+    commencerGomme(pointeur, "touch", affiche.info);
     points.forEach(gommer);
     return;
   }
-  trait = { pointeur, genre: "touch", t, ...affiche, points: [], ecran: [] };
+  commencerTrait(pointeur, "touch", affiche, points[0], t);
   for (const point of points) ajouterPoint(point, 1.0);
   dessinerEncre();
 }
@@ -1716,7 +1827,7 @@ function suivreAttente(evenement) {
     attente.chemin = pas + (e.timeStamp - jalon.t > DOIGT_POSE_MS ? 0 : attente.chemin);
     attente.jalon = { point, t: e.timeStamp };
   }
-  if (etat.outil === "texte") return;
+  if (!OUTILS[etat.outil].geste) return;
   const [x, y] = attente.points[0];
   const [u, v] = pointDe(evenement);
   if (Math.hypot(u - x, v - y) <= GLISSE_PX && attente.chemin <= GLISSE_PX) return;
@@ -1724,21 +1835,24 @@ function suivreAttente(evenement) {
   if (etat.outil !== "gomme" || !naissant(evenement.timeStamp - attente.t, attente.points)) commencerEcriture();
 }
 
-/** Toucher bref d'un doigt qui écrit : un point, un coup de gomme, ou la saisie d'un texte. */
+/** Toucher bref d'un doigt qui écrit : un point, un coup de gomme, ou ce que fait l'outil là où il touche. */
 function finirAttente(evenement) {
-  if (etat.outil === "texte") {
-    attente = null;
-    ouvrirSaisieTexte(pointDe(evenement));
+  const { affiche, points, t } = attente;
+  const longue = evenement.timeStamp - t > DOIGT_POSE_MS; // main posée : pas de tache
+  if (["encre", "gomme"].includes(OUTILS[etat.outil].geste)) {
+    if (longue && etat.outil !== "gomme") {
+      attente = null;
+      return;
+    }
+    commencerEcriture();
+    terminerTrait();
+    abandonnerTrait();
+    finirGomme();
     return;
   }
-  if (etat.outil !== "gomme" && evenement.timeStamp - attente.t > DOIGT_POSE_MS) {
-    attente = null; // main posée : pas de tache
-    return;
-  }
-  commencerEcriture();
-  terminerTrait();
-  abandonnerTrait();
-  gommeActive = null;
+  attente = null;
+  if (L.etendue([points[0], pointDe(evenement)]) > GLISSE_PX || (longue && etat.outil === "symbole")) return;
+  toucherAvecOutil(affiche, points[0]);
 }
 
 // Les doigts se comptent sur tout l'écran : si l'un des deux touche la palette ou la pastille, l'autre n'est
@@ -1788,26 +1902,24 @@ scene.addEventListener("pointerdown", (evenement) => {
           finirZoom();
         }
       }
-      if (gommeActive && gommeActive.genre === "touch") gommeActive = null;
-      if (saisieDemandee !== null && saisieDemandee !== evenement.pointerId) saisieDemandee = null;
+      if (gommeActive && gommeActive.genre === "touch") finirGomme();
+      toucherDemande = null;
     }
     // Jamais deux traits à la fois : un trait resté ouvert (relâcher perdu) est terminé d'abord.
-    if (trait && trait.pointeur !== evenement.pointerId) {
-      terminerTrait();
-      abandonnerTrait();
-    }
-    if (etat.outil === "texte") {
-      saisieDemandee = evenement.pointerId; // la saisie s'ouvre au relâcher
+    if (trait && trait.pointeur !== evenement.pointerId) cloreTrait();
+    const affiche = affichePour(point);
+    if (!affiche) return;
+    if (!OUTILS[etat.outil].geste) {
+      toucherDemande = { pointeur: evenement.pointerId, affiche, point }; // au relâcher
       return;
     }
-    const affiche = affichePour(point);
-    if (!affiche || !modifiable(affiche.info)) return;
+    if (!modifiable(affiche.info)) return;
     capturer(scene, evenement.pointerId);
     if (etat.outil === "gomme") {
-      gommeActive = { pointeur: evenement.pointerId, genre: evenement.pointerType };
+      commencerGomme(evenement.pointerId, evenement.pointerType, affiche.info);
       gommer(point);
     } else {
-      trait = { pointeur: evenement.pointerId, genre: evenement.pointerType, ...affiche, points: [], ecran: [] };
+      commencerTrait(evenement.pointerId, evenement.pointerType, affiche, point);
       ajouterPointTrait(evenement);
     }
     return;
@@ -1849,7 +1961,7 @@ document.addEventListener("pointermove", (evenement) => {
     return;
   }
   if (gommeActive && evenement.pointerId === gommeActive.pointeur) {
-    gommer(pointDe(evenement));
+    for (const e of evenementsFusionnes(evenement)) gommer(pointDe(e));
     return;
   }
   if (evenement.pointerId !== geste.pointeur || geste.autres) return;
@@ -1894,17 +2006,17 @@ function finGeste(evenement, annule = false) {
   }
   if (trait && evenement.pointerId === trait.pointeur) {
     if (!annule) terminerTrait();
-    trait = null;
-    effacerEncre();
+    abandonnerTrait();
     return;
   }
   if (gommeActive && evenement.pointerId === gommeActive.pointeur) {
-    gommeActive = null;
+    finirGomme();
     return;
   }
-  if (etat.outil === "texte" && saisieDemandee === evenement.pointerId) {
-    saisieDemandee = null;
-    if (!annule && pointeurDessine(evenement)) ouvrirSaisieTexte(pointDe(evenement));
+  if (toucherDemande && evenement.pointerId === toucherDemande.pointeur) {
+    const { affiche, point } = toucherDemande;
+    toucherDemande = null;
+    if (!annule && pointeurDessine(evenement) && L.etendue([point, pointDe(evenement)]) <= PAS_GESTE_PX) toucherAvecOutil(affiche, point);
     return;
   }
   if (evenement.pointerId !== geste.pointeur) return;
@@ -1954,12 +2066,10 @@ function toucher(point) {
   }
   const affiche = affichePour(point);
   if (affiche) {
-    const rotation = reglagesPage(affiche.info, affiche.morceau.page).rotation ?? 0;
-    const taille = affiche.info.tailles[affiche.morceau.page];
     for (const annotation of affiche.info.annotations.values()) {
       if (annotation.type !== "lien" || annotation.page !== affiche.morceau.page) continue;
       if (!prefs.autres && annotation.utilisateur !== moi) continue;
-      if (touche(annotation, point, affiche.morceau, rotation, taille, 4)) {
+      if (touche(annotation, point, ...reperesDe(affiche), 4)) {
         const d = annotation.donnees;
         commande({ type: "lien", depuis: affiche.morceau.position, cible_page: Number(d.cible_page), cible_y: d.cible_y ?? null });
         return;
@@ -2005,7 +2115,19 @@ function molette(evenement) {
   else viser(Z.deplacer(vue, -evenement.deltaX * pixels, -evenement.deltaY * pixels, papier, etat.ecran));
 }
 
-// --- Dessin --------------------------------------------------------------------------------
+// --- Outils qui tracent ----------------------------------------------------------------------
+
+/**
+ * Un outil commence à glisser sur une page. « sorte » : « encre » (stylo, surligneur), « lasso »,
+ * « deplacement » (parti du cadre de la sélection) ou « rectangle » (lien). points : [[u, v, pression]] dans
+ * la page, ecran : [[x, y]]. Le style est pris au départ : changer d'outil n'y change plus rien.
+ */
+function commencerTrait(pointeur, genre, affiche, point, t = 0) {
+  const { geste: forme, type } = OUTILS[etat.outil];
+  const sorte = forme === "lasso" && dansLeCadre(affiche, point) ? "deplacement" : forme;
+  const style = sorte === "encre" ? styleEncre(etat.outil, prefs.outils) : null;
+  trait = { pointeur, genre, t, sorte, type, style, ...affiche, points: [], ecran: [] };
+}
 
 function ajouterPointTrait(evenement) {
   ajouterPoint(pointDe(evenement), evenement.pointerType === "pen" && evenement.pressure > 0 ? evenement.pressure : 1.0);
@@ -2013,62 +2135,62 @@ function ajouterPointTrait(evenement) {
 }
 
 function ajouterPoint(point, pression) {
-  const { morceau, info } = trait;
-  const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
+  const [morceau, rotation] = reperesDe(trait);
   const [u, v] = G.ecranVersRepere(point, morceau, rotation);
-  trait.points.push([Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)), pression]);
+  // Un surligneur a la même largeur partout, quelle que soit la pression (comme dans l'appli).
+  trait.points.push([Math.min(1, Math.max(0, u)), Math.min(1, Math.max(0, v)), trait.type === "surligneur" ? 1.0 : pression]);
   trait.ecran.push(point);
 }
 
-function reglageOutil() {
-  const outil = OUTILS[etat.outil];
-  return { ...outil, couleur: outil.couleur || COULEURS[prefs.couleur] || COULEURS.rouge };
-}
-
 function dessinerEncre() {
-  const contexte = calqueEncre.getContext("2d");
-  const densite = window.devicePixelRatio || 1;
-  contexte.setTransform(1, 0, 0, 1, 0, 0);
-  contexte.clearRect(0, 0, calqueEncre.width, calqueEncre.height);
-  contexte.setTransform(densite, 0, 0, densite, 0, 0);
+  const contexte = calqueVide(calqueEncre);
   if (!trait || !trait.points.length) return;
-  const { morceau, info } = trait;
-  const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
-  const reglage = reglageOutil();
-  dessinerAnnotation(
-    contexte,
-    { type: reglage.type, donnees: { points: trait.points, couleur: reglage.couleur, epaisseur: reglage.epaisseur, opacite: reglage.opacite } },
-    morceau,
-    rotation,
-    info.tailles[morceau.page],
-  );
+  const { sorte, type, style, points, ecran } = trait;
+  if (sorte === "encre") dessinerAnnotation(contexte, { type, donnees: { points, ...style } }, ...reperesDe(trait));
+  else if (sorte === "lasso") dessinerPointilles(contexte, ecran);
+  else if (sorte === "rectangle") dessinerPointilles(contexte, coinsDe([...ecran[0], ...ecran[ecran.length - 1]]));
+  else dessinerBientot();
 }
 
-/** Oublie le trait en cours sans l'enregistrer (tache de la paume posée avant le stylet). */
+/** Oublie le trait en cours sans l'enregistrer (tache de la paume posée avant le stylet, pincement). */
 function abandonnerTrait() {
+  const deplacement = trait && trait.sorte === "deplacement";
   trait = null;
-  effacerEncre();
+  calqueVide(calqueEncre);
+  if (deplacement) dessinerAnnotations();
 }
 
-function effacerEncre() {
-  const contexte = calqueEncre.getContext("2d");
-  contexte.setTransform(1, 0, 0, 1, 0, 0);
-  contexte.clearRect(0, 0, calqueEncre.width, calqueEncre.height);
+/** Un trait resté ouvert (relâcher perdu, outil refermé) : l'encre est gardée, le reste s'oublie. */
+function cloreTrait() {
+  if (trait && trait.sorte === "encre") terminerTrait();
+  abandonnerTrait();
 }
 
 function terminerTrait() {
   if (!trait || !trait.points.length) return;
-  const { morceau, info } = trait;
-  const reglage = reglageOutil();
-  // Page agrandie, le trait est simplifié d'autant moins : il reste sous le doigt.
-  const points = arrondirPoints(simplifier(trait.points, TOLERANCE_TRAIT / etat.zoom.z));
-  creerAnnotation(info, morceau.page, reglage.type, {
-    points,
-    couleur: reglage.couleur,
-    epaisseur: reglage.epaisseur,
-    opacite: reglage.opacite,
-  });
+  const { sorte, type, style, points, ecran, morceau, info } = trait;
+  if (sorte === "encre") {
+    // Page agrandie, le trait est simplifié d'autant moins : il reste sous le doigt.
+    creerAnnotation(info, morceau.page, type, { points: arrondirPoints(simplifier(points, TOLERANCE_TRAIT / etat.zoom.z)), ...style });
+  } else if (L.etendue(ecran) <= PAS_GESTE_PX) toucherAvecOutil(trait, ecran[0]);
+  else if (sorte === "lasso") finirLasso();
+  else if (sorte === "rectangle") finirRectangle();
+  else if (selection) modifier(info, selectionDeplacee());
 }
+
+/** Un toucher bref avec un outil qui n'écrit pas en glissant. */
+function toucherAvecOutil(affiche, point) {
+  if (!modifiable(affiche.info)) return;
+  if (etat.outil === "texte") ouvrirSaisieTexte(affiche, point);
+  else if (etat.outil === "symbole") poserSymbole(affiche, point);
+  else if (etat.outil === "lien") toucherLien(affiche, point);
+  else if (etat.outil === "selection" && !dansLeCadre(affiche, point)) effacerSelection();
+}
+
+// --- Écrire les annotations : les miennes seulement, et chaque geste se défait ----------------
+
+const historique = new Historique();
+let partieHistorique = null; // la partie (info) dont l'historique garde les gestes
 
 function maintenantIso() {
   return new Date().toISOString();
@@ -2081,98 +2203,339 @@ function modifiable(info) {
   return false;
 }
 
-function creerAnnotation(info, page, type, donnees) {
-  if (!modifiable(info)) return;
-  const uuid = nouvelUuid();
-  const quand = maintenantIso();
-  info.annotations.set(uuid, { uuid, revision: 0, utilisateur: moi, page, type, donnees, enAttente: true });
-  dessinerAnnotations();
-  ajouterChangement(
-    {
-      type: "annotation",
-      uuid,
-      id_changement: nouvelUuid(),
-      supprime: false,
-      base_revision: null,
-      modifie_le: quand,
-      donnees: { utilisateur: moi, partie: info.uuid, page, type, donnees, cree_le_client: quand },
+/**
+ * Toutes les écritures d'annotations passent ici : montrées tout de suite, puis rangées dans la file
+ * d'envoi. Une annotation d'un autre compte n'est jamais touchée, ni une annotation qui n'existe plus (faux).
+ */
+function ecrivain(info) {
+  const ecrire = (changement) => {
+    M.appliquerChangement(info.annotations, changement, moi);
+    ajouterChangement(changement, info.uuid);
+  };
+  const commun = () => ({ id_changement: nouvelUuid(), quand: maintenantIso() });
+  const siMienne = (uuid, action) => {
+    const annotation = info.annotations.get(uuid);
+    if (!annotation || annotation.utilisateur !== moi) return false;
+    action(annotation);
+    return true;
+  };
+  return {
+    creer(copie) {
+      const uuid = nouvelUuid();
+      ecrire(M.changementCreation({ uuid, moi, partie: info.uuid, copie, ...commun() }));
+      return uuid;
     },
-    info.uuid,
-  );
+    supprimer: (uuid) => siMienne(uuid, (annotation) => ecrire(M.changementSuppression({ annotation, ...commun() }))),
+    remplacer: (uuid, donnees) => siMienne(uuid, (annotation) => ecrire(M.changementModification({ annotation, donnees, ...commun() }))),
+  };
 }
 
+/** Fin d'un geste : il se voit, et il pourra être annulé. */
+function noter(info, operations) {
+  dessinerAnnotations();
+  if (!operations.length) return;
+  if (partieHistorique !== info) historique.vider();
+  partieHistorique = info;
+  historique.noter(operations);
+  majOutils();
+}
+
+function creerAnnotation(info, page, type, donnees) {
+  if (!modifiable(info)) return;
+  const copie = { page, type, donnees };
+  noter(info, [{ sorte: "creation", uuid: ecrivain(info).creer(copie), copie }]);
+}
+
+/** Supprime ces annotations et renvoie de quoi le défaire (une gomme en rassemble plusieurs). */
+function supprimer(info, annotations) {
+  const plume = ecrivain(info);
+  return annotations
+    .filter(({ uuid }) => plume.supprimer(uuid))
+    .map(({ uuid, page, type, donnees }) => ({ sorte: "suppression", uuid, copie: { page, type, donnees } }));
+}
+
+/** nouvelles : Map uuid -> nouveau dessin ; en un seul geste. */
+function modifier(info, nouvelles) {
+  const plume = ecrivain(info);
+  const operations = [];
+  for (const [uuid, apres] of nouvelles) {
+    const avant = info.annotations.get(uuid)?.donnees;
+    if (JSON.stringify(avant) !== JSON.stringify(apres) && plume.remplacer(uuid, apres)) operations.push({ sorte: "modification", uuid, avant, apres });
+  }
+  noter(info, operations);
+}
+
+/** Annuler ou rétablir le dernier geste fait ici, sur la partie affichée. */
+function defaire(sens) {
+  if (etat.horsLigne || trait || gommeActive) return;
+  fermerSaisieTexte(); // son texte devient le dernier geste
+  fermerFormulaire();
+  effacerSelection();
+  if (!partieHistorique) return;
+  const info = partieHistorique;
+  const action = sens === "annuler" ? historique.annuler(ecrivain(info)) : historique.retablir(ecrivain(info));
+  dessinerAnnotations();
+  majOutils();
+  if (!action) return;
+  // Le geste défait est sur une autre page : rien ne bouge à l'écran, on dit où.
+  const page = action[0].copie?.page ?? info.annotations.get(historique.courant(action[0].uuid))?.page;
+  if (page === undefined || etat.affiches.some((a) => a.info === info && a.morceau.page === page)) return;
+  annoncer(`${sens === "annuler" ? "Annulé" : "Rétabli"} sur la page ${page + 1}.`, 3500, { duMorceau: true });
+}
+
+/**
+ * Page ou partie quittée : ce qu'on y faisait (sélection, lien) s'oublie ; autre partie : l'historique aussi.
+ * La page peut tourner sous le doigt ou le stylet (pédale) : un trait se termine sur la sienne ; un passage
+ * de gomme continue sur les pages de la même partie, jamais dans une autre.
+ */
+function oublierAilleurs() {
+  const visible = ({ info, page }) => etat.affiches.some((a) => a.info === info && a.morceau.page === page);
+  if (trait && !visible({ info: trait.info, page: trait.morceau.page })) cloreTrait(); // encre gardée, lasso ou rectangle oublié
+  if (gommeActive && gommeActive.info !== infoDe(morceauCourant())) finirGomme();
+  if (partieHistorique && partieHistorique !== infoDe(morceauCourant())) {
+    partieHistorique = null;
+    historique.vider();
+    majOutils();
+  }
+  if (selection && !visible(selection)) effacerSelection();
+  if (formulaire && !visible(formulaire)) fermerFormulaire();
+}
+
+/** Mes annotations et celles de l'autre compte sur une page, dans l'ordre où elles sont dessinées. */
+function annotationsDePage(info, page) {
+  const dePage = Array.from(info.annotations.values()).filter((annotation) => annotation.page === page);
+  return ordreDeDessin(dePage, moi, prefs.autres).map(({ annotation }) => annotation);
+}
+
+/** Seules les miennes se modifient (§8.4) : on le dit, sans fenêtre (WL-04). */
+function direAutreCompte(annotation, action) {
+  const nom = config.comptes[annotation.utilisateur]?.nom || "l'autre compte";
+  annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez ${action} que les vôtres.`, 3500, { duMorceau: true });
+}
+
+/** L'annotation de ce type sous le doigt, ou undefined : la dernière dessinée, donc une des miennes s'il y en a. */
+function annotationTouchee(affiche, point, type) {
+  return annotationsDePage(affiche.info, affiche.morceau.page)
+    .filter((annotation) => annotation.type === type && touche(annotation, point, ...reperesDe(affiche), RAYON_TOUCHER_PX))
+    .pop();
+}
+
+// --- Gomme -----------------------------------------------------------------------------------
+
+/** Tout ce qu'un même passage efface se défait d'un coup. */
+function commencerGomme(pointeur, genre, info) {
+  gommeActive = { pointeur, genre, info, dernier: null, operations: [], annonce: false };
+}
+
+/** La gomme efface aussi entre deux mouvements du doigt : un geste rapide ne saute rien. */
 function gommer(point) {
+  const depart = gommeActive.dernier || point;
+  gommeActive.dernier = point;
+  const pas = Math.ceil(Math.hypot(point[0] - depart[0], point[1] - depart[1]) / RAYON_GOMME_PX) || 1;
+  for (let i = 1; i <= pas; i += 1) gommerSous([0, 1].map((axe) => depart[axe] + ((point[axe] - depart[axe]) * i) / pas));
+  const contexte = calqueVide(calqueEncre);
+  contexte.strokeStyle = "rgb(31, 58, 95)";
+  contexte.lineWidth = 1.5;
+  contexte.beginPath();
+  contexte.arc(...point, RAYON_GOMME_PX, 0, Math.PI * 2);
+  contexte.stroke();
+}
+
+function gommerSous(point) {
   const affiche = affichePour(point);
   if (!affiche) return;
   const { morceau, info } = affiche;
-  const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
-  const taille = info.tailles[morceau.page];
-  for (const annotation of Array.from(info.annotations.values())) {
-    if (annotation.page !== morceau.page || !touche(annotation, point, morceau, rotation, taille, 12)) continue;
-    if (annotation.utilisateur !== moi) {
-      // Seulement les miennes (§8.4). Celle de l'autre compte, visible, reste : on dit pourquoi,
-      // une fois par geste, sans fenêtre (WL-04).
-      if (prefs.autres && gommeActive && !gommeActive.annonce) {
-        gommeActive.annonce = true;
-        const nom = config.comptes[annotation.utilisateur]?.nom || "l'autre compte";
-        annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez gommer que les vôtres.`, 3500, { duMorceau: true });
-      }
-      continue;
-    }
-    info.annotations.delete(annotation.uuid);
-    dessinerAnnotations();
-    ajouterChangement(
-      {
-        type: "annotation",
-        uuid: annotation.uuid,
-        id_changement: nouvelUuid(),
-        supprime: true,
-        base_revision: annotation.revision || null,
-        modifie_le: maintenantIso(),
-        donnees: {},
-      },
-      info.uuid,
-    );
+  const touchees = annotationsDePage(info, morceau.page).filter((a) => touche(a, point, ...reperesDe(affiche), RAYON_GOMME_PX));
+  const autre = touchees.find((a) => a.utilisateur !== moi);
+  if (autre && !gommeActive.annonce) {
+    gommeActive.annonce = true; // une fois par passage
+    direAutreCompte(autre, "gommer");
   }
+  const effacees = supprimer(info, touchees);
+  if (!effacees.length) return;
+  gommeActive.operations.push(...effacees);
+  dessinerAnnotations();
 }
 
-function ouvrirSaisieTexte(point) {
-  const affiche = affichePour(point);
-  if (!affiche || !modifiable(affiche.info)) return;
+function finirGomme() {
+  if (!gommeActive) return;
+  const { info, operations } = gommeActive;
+  gommeActive = null;
+  calqueVide(calqueEncre);
+  noter(info, operations);
+}
+
+// --- Sélection -------------------------------------------------------------------------------
+
+let selection = null; // {info, page, uuids} : mes annotations entourées, sur une page
+
+function selectionnees() {
+  return selection ? selection.uuids.map((uuid) => selection.info.annotations.get(uuid)).filter(Boolean) : [];
+}
+
+/** Le cadre de la sélection dans ce morceau d'écran ; deplacees : Map uuid -> dessin pendant un déplacement. */
+function cadreSelection(affiche, deplacees = null) {
+  if (!selection || selection.info !== affiche.info || selection.page !== affiche.morceau.page) return null;
+  const annotations = selectionnees().map((a) => ({ ...a, donnees: deplacees?.get(a.uuid) ?? a.donnees }));
+  const boite = L.emprise(annotations, ...reperesDe(affiche));
+  return boite && L.cadreAutour(boite, MARGE_CADRE_PX, CIBLE_PX);
+}
+
+function dansLeCadre(affiche, point) {
+  const cadre = cadreSelection(affiche);
+  return Boolean(cadre) && G.dansBoite(point, cadre);
+}
+
+/** Les nouveaux dessins de la sélection, déplacée du chemin fait par le doigt. */
+function selectionDeplacee() {
+  const { ecran } = trait;
+  const [[x, y], [u, v]] = [ecran[0], ecran[ecran.length - 1]];
+  return L.deplacer(selectionnees(), u - x, v - y, ...reperesDe(trait));
+}
+
+function finirLasso() {
+  const { info, morceau, ecran } = trait;
+  const entourees = L.entourees(annotationsDePage(info, morceau.page), ecran, ...reperesDe(trait));
+  const uuids = entourees.filter((a) => a.utilisateur === moi).map((a) => a.uuid);
+  selection = uuids.length ? { info, page: morceau.page, uuids } : null;
+  if (!uuids.length && entourees.length) direAutreCompte(entourees[0], "déplacer ou supprimer");
+  dessinerAnnotations();
+  majReglages();
+}
+
+function effacerSelection() {
+  if (!selection) return;
+  selection = null;
+  dessinerAnnotations();
+  majReglages();
+}
+
+function supprimerSelection() {
+  if (!selection || trait) return;
+  const { info } = selection;
+  noter(info, supprimer(info, selectionnees()));
+  effacerSelection();
+}
+
+// --- Symboles et liens de saut ----------------------------------------------------------------
+
+function poserSymbole({ info, morceau }, point) {
+  const [, rotation] = reperesDe({ info, morceau });
+  const [x, y] = L.pointDePage(point, morceau, rotation);
+  const { symbole: nom, mesure, couleur } = prefs.outils.symbole;
+  creerAnnotation(info, morceau.page, "symbole", { x, y, symbole: nom, taille: mesure, couleur });
+}
+
+let formulaire = null; // lien ouvert dans la palette : {info, page, uuid (null : nouveau), rectangle, lien}
+
+function finirRectangle() {
+  const { info, morceau, ecran } = trait;
+  const [a, b] = [ecran[0], ecran[ecran.length - 1]];
+  if (Math.abs(b[0] - a[0]) <= LIEN_MIN_PX[0] || Math.abs(b[1] - a[1]) <= LIEN_MIN_PX[1]) {
+    annoncer("Rectangle trop petit pour être touché au doigt : tracez-le plus grand.");
+    return;
+  }
+  const [, rotation] = reperesDe(trait);
+  const rectangle = L.rectangleDePage(a, b, morceau, rotation);
+  if (!rectangle.largeur || !rectangle.hauteur) return;
+  // Par défaut : retour au début (D.S., reprise) ; depuis la première page, la suivante (comme dans l'appli).
+  const cible = morceau.page > 0 ? 0 : Math.min(1, info.tailles.length - 1);
+  ouvrirFormulaire({ info, page: morceau.page, uuid: null, rectangle, lien: { cible_page: cible, cible_y: 0, libelle: "" } });
+}
+
+/** Un toucher sur un de mes liens : le modifier ou le supprimer. */
+function toucherLien(affiche, point) {
+  const lien = annotationTouchee(affiche, point, "lien");
+  if (!lien) return;
+  if (lien.utilisateur !== moi) {
+    direAutreCompte(lien, "modifier");
+    return;
+  }
+  const { x, y, largeur, hauteur, cible_page, cible_y = null, libelle = "" } = lien.donnees;
+  const rectangle = { x, y, largeur, hauteur };
+  ouvrirFormulaire({ info: affiche.info, page: lien.page, uuid: lien.uuid, rectangle, lien: { cible_page: Number(cible_page) || 0, cible_y, libelle } });
+}
+
+function ouvrirFormulaire(ouvert) {
+  effacerAnnonce(); // « Rectangle trop petit… » : celui-ci va bien
+  formulaire = ouvert;
+  majReglages();
+  dessinerAnnotations();
+}
+
+function fermerFormulaire() {
+  if (!formulaire) return;
+  formulaire = null;
+  majReglages();
+  dessinerAnnotations();
+}
+
+function validerLien(valeurs) {
+  const { info, page, uuid, rectangle } = formulaire;
+  fermerFormulaire();
+  if (uuid === null) creerAnnotation(info, page, "lien", { ...rectangle, ...valeurs });
+  else modifier(info, new Map([[uuid, { ...info.annotations.get(uuid)?.donnees, ...valeurs }]]));
+}
+
+function supprimerLien() {
+  const { info, uuid } = formulaire;
+  fermerFormulaire();
+  const lien = info.annotations.get(uuid);
+  if (lien) noter(info, supprimer(info, [lien]));
+}
+
+// --- Texte -----------------------------------------------------------------------------------
+
+let texteOuvert = null; // uuid du texte en cours de modification : la saisie prend sa place
+
+/** Un de mes textes à modifier ; ailleurs, même sur celui de l'autre compte, un nouveau, sa première ligne centrée sur le toucher. */
+function ouvrirSaisieTexte(affiche, point) {
   fermerSaisieTexte();
-  const { morceau, info } = affiche;
-  const rotation = reglagesPage(info, morceau.page).rotation ?? 0;
-  const [u, v] = G.ecranVersRepere(point, morceau, rotation);
-  const hauteur = G.tailleAnnotation(TAILLE_TEXTE, info.tailles[morceau.page][0], morceau.echelle);
+  const { info, morceau } = affiche;
+  const [, rotation, taille] = reperesDe(affiche);
+  const vise = annotationTouchee(affiche, point, "texte");
+  const existant = vise?.utilisateur === moi ? vise : null;
+  const { mesure, couleur } = prefs.outils.texte;
+  let depart = existant?.donnees;
+  if (!depart) {
+    const demiLigne = G.tailleAnnotation(mesure, taille[0], morceau.echelle) / 2;
+    const [x, y] = L.pointDePage([point[0], point[1] - demiLigne], morceau, rotation);
+    depart = { x, y, texte: "", taille: mesure, couleur };
+  }
+  const hauteur = G.tailleAnnotation(depart.taille, taille[0], morceau.echelle);
+  const [gauche, haut] = G.repereVersEcran([depart.x, depart.y], morceau, rotation);
   const zone = document.createElement("textarea");
   zone.className = "saisie-texte";
-  zone.rows = 1;
   zone.setAttribute("aria-label", "Texte de l'annotation");
   zone.placeholder = "Texte…";
+  zone.value = depart.texte;
   Object.assign(zone.style, {
-    left: `${point[0]}px`,
-    top: `${point[1]}px`,
+    left: `${gauche}px`,
+    top: `${haut}px`,
     fontSize: `${hauteur / HAUTEUR_LIGNE}px`,
     lineHeight: `${hauteur}px`,
-    color: COULEURS[prefs.couleur] || COULEURS.rouge,
+    color: depart.couleur,
   });
+  const ajuster = () => {
+    const lignes = zone.value.split("\n");
+    zone.rows = lignes.length;
+    zone.style.width = `${Math.max(...lignes.map((ligne) => largeurLigne(ligne, hauteur))) + 2 * hauteur}px`;
+  };
+  ajuster();
+  zone.addEventListener("input", ajuster);
   // Un seul point de sortie, qui ne sert qu'une fois : retirer la zone qui a le focus déclenche
   // « blur » pendant le remove() (Chromium, WebKit), qui ne doit ni enregistrer ni la retirer à nouveau.
   let finie = false;
   const terminer = (garder) => {
     if (finie) return;
     finie = true;
-    const texte = zone.value.replace(/\s+$/u, "");
+    texteOuvert = null;
+    const texte = garder ? zone.value.replace(/\s+$/u, "") : depart.texte;
     if (zone.isConnected) zone.remove();
-    if (garder && texte.trim()) {
-      creerAnnotation(info, morceau.page, "texte", {
-        x: Math.round(u * 1e5) / 1e5,
-        y: Math.round(v * 1e5) / 1e5,
-        texte,
-        taille: TAILLE_TEXTE,
-        couleur: COULEURS[prefs.couleur] || COULEURS.rouge,
-      });
-    }
+    if (!existant) {
+      if (texte.trim()) creerAnnotation(info, morceau.page, "texte", { ...depart, texte });
+    } else if (texte.trim()) modifier(info, new Map([[existant.uuid, { ...info.annotations.get(existant.uuid)?.donnees, texte }]]));
+    else noter(info, supprimer(info, [existant])); // un texte vidé est supprimé
   };
   zone.terminer = terminer;
   zone.addEventListener("keydown", (evenement) => {
@@ -2187,6 +2550,8 @@ function ouvrirSaisieTexte(point) {
   });
   zone.addEventListener("blur", () => terminer(true)); // toucher ailleurs : enregistrer
   scene.appendChild(zone);
+  texteOuvert = existant ? existant.uuid : null;
+  if (existant) dessinerAnnotations();
   setTimeout(() => zone.focus(), 0);
 }
 
@@ -2431,10 +2796,7 @@ function majPalette() {
   const palette = $("palette");
   const position = positionPalette();
   palette.dataset.position = position;
-  const bouton = $("bouton-palette");
-  const libelle = position === "haut" ? "Mettre la palette en bas de l'écran" : "Mettre la palette en haut de l'écran";
-  bouton.title = libelle;
-  bouton.setAttribute("aria-label", libelle);
+  $("bouton-palette-texte").textContent = position === "haut" ? "Palette en bas" : "Palette en haut";
   let [reserveHaut, reserveBas] = [0, 0];
   if (!palette.hidden) {
     const boite = palette.getBoundingClientRect();
@@ -2473,25 +2835,76 @@ function choisirOutil(outil) {
     annoncer("Hors ligne : lecture seule");
     return;
   }
-  etat.outil = outil;
   attente = null;
+  cloreTrait();
+  finirGomme();
   fermerSaisieTexte();
+  etat.outil = outil;
+  selection = null;
+  formulaire = null;
   document.body.dataset.outil = outil || "";
   $("palette").hidden = !outil;
-  if (majPalette()) adapterALaScene();
+  if (!outil) montrerOptions(false);
   if (outil) basculerBarre(false);
   majOutils();
+  majReglages();
   majCoupure();
+  dessinerAnnotations();
+}
+
+/** Les réglages rares de la palette (doigt, autre compte, place) : à un toucher, pas toujours à l'écran. */
+function montrerOptions(visibles) {
+  $("options").hidden = !visibles;
+  $("bouton-options").setAttribute("aria-expanded", visibles ? "true" : "false");
+  if (majPalette()) adapterALaScene();
+}
+
+/** Couleur, taille ou symbole choisi pour l'outil en cours : retenu par cet appareil, outil par outil. */
+function changerChoix(choix) {
+  Object.assign(prefs.outils[etat.outil], choix);
+  enregistrerPreferences();
+  majReglages();
+}
+
+/**
+ * Ce que la palette propose maintenant : les couleurs et tailles de l'outil, la sélection, ou le lien en
+ * cours. Sa hauteur peut changer : la partition se range dans le reste, jamais dessous.
+ */
+function majReglages() {
+  const zone = $("reglages");
+  const symboles = $("symboles");
+  const { outil } = etat;
+  const actif = [zone, symboles].some((z) => z.contains(document.activeElement)) ? document.activeElement.title : "";
+  const choisi = prefs.outils[outil];
+  let contenu = [];
+  if (formulaire) {
+    const { info, uuid, lien } = formulaire;
+    const actions = { valider: validerLien, supprimer: supprimerLien, fermer: fermerFormulaire };
+    contenu = formulaireLien({ existe: uuid !== null, lien, nbPages: info.tailles.length, ...actions });
+  } else if (selection) {
+    contenu = panneauSelection({ nombre: selection.uuids.length, supprimer: supprimerSelection, deselectionner: effacerSelection });
+  } else if (outil) {
+    contenu = panneauOutil({ outil, choisi, dessins: dessinsSymboles, changer: changerChoix });
+  }
+  zone.replaceChildren(...contenu);
+  symboles.hidden = outil !== "symbole";
+  symboles.replaceChildren(
+    ...(symboles.hidden ? [] : panneauSymboles({ choisi: choisi.symbole, dessins: dessinsSymboles, choisir: (symbole) => changerChoix({ symbole }) })),
+  );
+  // Le bouton touché vient d'être refait : au clavier, il garde le focus.
+  if (actif) Array.from($("palette").querySelectorAll("button")).find((b) => b.title === actif)?.focus();
+  if (majPalette()) adapterALaScene();
 }
 
 function majOutils() {
-  for (const bouton of document.querySelectorAll("[data-outil]")) {
+  for (const bouton of document.querySelectorAll("button[data-outil]")) {
     bouton.setAttribute("aria-pressed", bouton.dataset.outil === etat.outil ? "true" : "false");
-    bouton.disabled = etat.horsLigne;
+    bouton.disabled = etat.horsLigne || (bouton.dataset.outil === "symbole" && !etat.symboles.size);
   }
-  for (const bouton of document.querySelectorAll("[data-couleur]")) {
-    bouton.setAttribute("aria-pressed", bouton.dataset.couleur === prefs.couleur ? "true" : "false");
-  }
+  $("bouton-annuler").disabled = etat.horsLigne || !historique.peutAnnuler;
+  $("bouton-retablir").disabled = etat.horsLigne || !historique.peutRetablir;
+  // Quand le doigt écrit, il ne tourne plus les pages : ces boutons le font, outils ouverts.
+  $("palette-pages").hidden = !doigtDessine();
   const annoter = $("bouton-annoter");
   annoter.disabled = etat.horsLigne || !moi;
   annoter.title = etat.horsLigne ? "Hors ligne : lecture seule" : "Annoter";
@@ -2572,7 +2985,7 @@ function initialiserInterface() {
   $("bouton-annoter").addEventListener("click", () => choisirOutil("stylo"));
   $("bouton-terminer").addEventListener("click", () => choisirOutil(null));
   $("bouton-palette").addEventListener("click", deplacerPalette);
-  $("lien-fermer").addEventListener("click", fermerLecteur);
+  for (const lien of ["lien-fermer", "special-fermer"]) $(lien).addEventListener("click", fermerLecteur);
   // Sans IndexedDB (navigation privée), fermer l'onglet perdrait la file : le navigateur le demande.
   // (Avec IndexedDB, rien n'est perdu : la file part depuis n'importe quelle page du site.)
   window.addEventListener("beforeunload", (evenement) => {
@@ -2580,19 +2993,19 @@ function initialiserInterface() {
     evenement.preventDefault();
     evenement.returnValue = "";
   });
-  for (const bouton of document.querySelectorAll("[data-outil]")) {
+  for (const bouton of document.querySelectorAll("button[data-outil]")) {
     bouton.addEventListener("click", () => choisirOutil(bouton.dataset.outil));
   }
-  for (const bouton of document.querySelectorAll("[data-couleur]")) {
-    bouton.addEventListener("click", () => {
-      prefs.couleur = bouton.dataset.couleur;
-      enregistrerPreferences();
-      majOutils();
-    });
-  }
+  $("bouton-annuler").addEventListener("click", () => defaire("annuler"));
+  $("bouton-retablir").addEventListener("click", () => defaire("retablir"));
+  $("palette-precedente").addEventListener("click", precedente);
+  $("palette-suivante").addEventListener("click", suivante);
+  $("bouton-options").addEventListener("click", () => montrerOptions($("options").hidden));
   $("case-doigt").addEventListener("change", (evenement) => {
     prefs.doigt = evenement.target.checked;
     enregistrerPreferences();
+    majOutils();
+    if (majPalette()) adapterALaScene();
   });
   $("case-autres").addEventListener("change", (evenement) => {
     prefs.autres = evenement.target.checked;
@@ -2738,7 +3151,7 @@ async function demarrer() {
     else await preparerPartie();
   } catch (erreur) {
     console.error(erreur);
-    annoncer("Le lecteur n'a pas pu démarrer. Rechargez la page.", 10000);
+    montrerAvis("Le lecteur n'a pas pu démarrer", "Rechargez la page. Si cela recommence, fermez, puis rouvrez la partition.");
     return;
   }
   afficherMaintenant();

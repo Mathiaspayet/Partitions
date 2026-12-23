@@ -5,7 +5,8 @@ parties, celles de vos setlists à venir et vos annotations.
 
 ## 1. Installer l'appli
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**. Avec l'appareil photo de
+1. Sur l'ordinateur, cliquez sur **Tablettes** (en mode jeu : **Mon compte**, puis **Tablettes**), puis sur
+   **Installer l'appli**. Avec l'appareil photo de
    la tablette ou du téléphone, scannez le QR code : la page de téléchargement s'ouvre, à la maison comme
    ailleurs, sans se connecter. Ce QR code marche 30 minutes ; rechargez la page pour en avoir un
    nouveau.
@@ -24,7 +25,7 @@ version, par-dessus l'ancienne : les mises à jour n'arrivent toutes seules qu'u
 Cela marche à la maison comme ailleurs (autre Wi-Fi, 4G). Si le NAS n'a pas d'adresse en `https://`, la
 page le dit : l'appareil doit alors être à la maison, sur le même Wi-Fi que le NAS.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
+1. Sur l'ordinateur, de nouveau dans **Tablettes**, cliquez sur **Ajouter une tablette ou un téléphone**, puis
    sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. Au premier lancement, touchez **Commencer**.
 3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
@@ -63,17 +64,29 @@ relâchez. Cela marche aussi dans une formation, une setlist ou la fiche d'un mo
 Un morceau n'est jamais retiré de la tablette juste après une synchronisation (il faut 7 jours), et
 jamais s'il est dans une setlist à venir.
 
+## Les morceaux d'une formation
+
+Dans la bibliothèque de l'appli, touchez une formation. Sous chaque morceau, un bouton par partie de votre
+famille d'instruments : la vôtre est pleine, un toucher l'ouvre. Un bouton pâle « pas ici » : cette partie n'est
+pas copiée sur la tablette.
+
+- **Mes instruments**, en haut : pour montrer une autre famille, ou **Tous les instruments**. Le choix est
+  retenu pour cette formation, sur cet appareil.
+- **Archiver** : le morceau descend sous le trait, avec les anciens. C'est pour vous seulement, cela marche
+  sans réseau, et rien n'est retiré de la tablette. Touchez **Annuler** si c'était une erreur, ou
+  **Remettre en cours** plus tard.
+
 ## Suivre ses tablettes
 
-La page **Tablettes** montre, pour chacune : la dernière synchronisation réussie, les annotations
+La page **Tablettes** (dans **Mon compte** en mode jeu) montre, pour chacune : la dernière synchronisation réussie, les annotations
 reçues, l'état des setlists à venir, et si son horloge est fausse.
 
 - **Renommer** : pour reconnaître chaque tablette (« Tablette de Camille », « Liseuse »).
 - **Déconnecter** : la tablette ne peut plus parler au NAS, mais elle garde ses partitions et ses
   annotations. Voir [Tablette perdue ou cassée](tablette-cassee.md).
 
-Chaque compte de la maison peut renommer ou déconnecter toutes les tablettes, y compris celles de
-l'autre. C'est noté dans l'**Historique**, au nom de la personne qui l'a fait.
+Vous voyez vos tablettes ; l'administrateur voit celles de tout le monde et peut en déconnecter une qui est
+perdue. C'est noté dans l'**Historique**, au nom de la personne qui l'a fait.
 
 ## Les annotations
 

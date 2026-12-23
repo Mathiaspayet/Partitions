@@ -5,7 +5,7 @@
 {% block contenu %}
 <div class="carte">
   {% include "comptes/_blason.html" with devise="Bienvenue ! Créez votre compte pour commencer." %}
-  <p>Cette page n'existe que tant qu'aucun compte n'a été créé. Vous pourrez ajouter un second compte
+  <p>Cette page n'existe que tant qu'aucun compte n'a été créé. Vous pourrez en ajouter d'autres
      ensuite, depuis les réglages.</p>
   {% if code_requis %}
   <div class="alerte attention">
@@ -21,7 +21,7 @@
   {% endif %}
   <form method="post" class="formulaire marge-haut">
     {% csrf_token %}
-    {% include "web/_formulaire.html" with formulaire=form %}
+    {% include "web/_formulaire.html" with formulaire=form refus="Votre compte n'est pas créé : corrigez ce qui est en rouge, puis recommencez." %}
     <button type="submit" class="bouton large">Créer mon compte</button>
   </form>
 </div>

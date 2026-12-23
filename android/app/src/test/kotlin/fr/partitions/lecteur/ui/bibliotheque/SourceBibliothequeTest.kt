@@ -56,6 +56,13 @@ class SourceBibliothequeTest {
     }
 
     @Test
+    fun `une formation compte a part ce que j'ai archive`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val f = source.formations().first().single { it.formation.uuid == EssaiBibliotheque.HARMONIE_SAX }
+        assertEquals(listOf(9, 6, 3), listOf(f.nbOeuvres, f.nbEnCours, f.nbArchives))
+    }
+
+    @Test
     fun `parties presentes ou pas sur la tablette`() = runBlocking {
         val parties = source.parties().first()
         assertTrue(parties.getValue(RADETZKY_CLARINETTE).presente)

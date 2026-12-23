@@ -16,7 +16,7 @@ from django.test import TestCase
 from django.utils import timezone
 from PIL import Image
 
-from bibliotheque import fichiers, setlists
+from bibliotheque import droits, fichiers, setlists
 from bibliotheque.models import Fichier, Historique, Oeuvre, Partie, Repertoire, Setlist, Tache
 from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 from importation import services
@@ -139,7 +139,9 @@ class ChercherOeuvresTests(BibliothequeDEssai, TestCase):
         par_uuid = self.outil("chercher_oeuvres", ensemble=str(self.harmonie.uuid))
         self.assertEqual([o["titre"] for o in par_nom["oeuvres"]], ["Marche des Volontaires"])
         self.assertEqual(par_nom["oeuvres"], par_uuid["oeuvres"])
-        self.assertEqual(self.outil("chercher_oeuvres", statut="archive")["total"], 0)
+        self.assertEqual(self.outil("chercher_oeuvres", statut="a_travailler")["total"], 0)
+        # Archiver est personnel : ce n'est plus un statut du répertoire.
+        self.assertIn("valeurs permises", self.erreur("chercher_oeuvres", statut="archive"))
         self.assertEqual(self.outil("chercher_oeuvres", statut="actuel")["total"], 1)
         self.assertEqual(self.outil("chercher_oeuvres", instrument="clarinettes")["total"], 1)
         self.assertEqual(self.outil("chercher_oeuvres", instrument="Trompette")["total"], 0)
@@ -356,7 +358,7 @@ class EnsemblesTests(BibliothequeDEssai, TestCase):
         harmonie = formations[0]
         self.assertEqual(harmonie["nom"], "Harmonie municipale")
         self.assertEqual({m["compte"] for m in harmonie["membres"]}, {"camille", "sacha"})
-        self.assertEqual(harmonie["repertoire"], {"actuel": 1, "a_travailler": 0, "archive": 0})
+        self.assertEqual(harmonie["repertoire"], {"actuel": 1, "a_travailler": 0})
 
     def test_voir_ensemble(self):
         self.setlist()
@@ -387,15 +389,44 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
         self.assertTrue(ligne.supprime)  # mise à la corbeille, jamais effacée
         self.assertIn("rien à retirer", self.outil("modifier_repertoire", statut="retirer", **arguments)["fait"])
         # Remettre l'œuvre réactive la même ligne (§4.0.4).
-        self.outil("modifier_repertoire", statut="archive", **arguments)
+        self.outil("modifier_repertoire", statut="a_travailler", **arguments)
         self.assertEqual(Repertoire.objects.filter(ensemble=self.harmonie, oeuvre=self.valse).count(), 1)
         ligne.refresh_from_db()
         self.assertFalse(ligne.supprime)
-        self.assertEqual(ligne.statut, "archive")
+        self.assertEqual(ligne.statut, "a_travailler")
         actions = list(self.lignes_claude().order_by("id").values_list("action", flat=True))
         self.assertEqual(actions[0], "ajouter_repertoire")
         self.assertEqual(actions[-1], "ajouter_repertoire")
         self.assertEqual(len(actions), 4)
+
+    def test_retirer_avant_un_concert_demande_l_accord(self):
+        """Un simple utilisateur y perdrait le morceau : rien n'est fait avant l'accord de la personne (§4.7)."""
+        dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(dominique, self.harmonie)
+        concert = self.setlist(ensemble=self.harmonie)
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.marche.uuid), "statut": "retirer"}
+        # Setlist d'un administrateur : elle ouvre le morceau à elle seule, donc aucune question ; on le remet.
+        self.assertIn("retirée", self.outil("modifier_repertoire", **arguments)["fait"])
+        self.outil("modifier_repertoire", **arguments | {"statut": "actuel"})
+        concert.proprietaire = dominique
+        concert.save()
+
+        reponse = self.outil("modifier_repertoire", **arguments)
+        self.assertTrue(reponse["a_confirmer"])
+        self.assertEqual(reponse["fait"], "Rien n'a été fait.")
+        self.assertIn("confirmer=true", reponse["consigne"])
+        self.assertEqual(
+            reponse["setlists_a_venir"],
+            [{
+                "titre": concert.titre, "date": concert.date.isoformat(), "formation": "Harmonie municipale",
+                "consequence": "« Marche des Volontaires » ne sera plus visible pour dominique.",
+            }],
+        )  # fmt: skip
+        ligne = Repertoire.objects.get(ensemble=self.harmonie, oeuvre=self.marche)
+        self.assertFalse(ligne.supprime)
+        self.assertIn("retirée", self.outil("modifier_repertoire", confirmer=True, **arguments)["fait"])
+        ligne.refresh_from_db()
+        self.assertTrue(ligne.supprime)
 
     def test_refus(self):
         self.assertIn(
@@ -405,6 +436,45 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
         self.assertIn(
             "inconnue", self.erreur("modifier_repertoire", ensemble="Fanfare", oeuvre=str(self.valse.uuid), statut="actuel")
         )
+
+    def test_archiver_pour_la_personne_connectee(self):
+        """« archive_pour_moi » : comme le bouton Archiver du site, pour elle seule ; le statut ne bouge pas."""
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.marche.uuid)}
+        self.assertIn("archivée pour camille", self.outil("modifier_repertoire", archive_pour_moi=True, **arguments)["fait"])
+        self.assertEqual(Repertoire.objets_actifs.get(oeuvre=self.marche).statut, "actuel")
+        self.assertEqual(self.lignes_claude("archiver_morceau").get().utilisateur, self.camille)
+        self.assertEqual(self.archivee(), [True, True, True, 1])
+        self.assertIn("Rien n'a changé", self.outil("modifier_repertoire", archive_pour_moi=True, **arguments)["fait"])
+        self.assertEqual(self.lignes_claude("archiver_morceau").count(), 1)
+        self.compte = self.sacha
+        self.assertEqual(self.archivee(), [False, False, False, 0])
+        self.compte = self.camille
+        self.assertIn("en cours pour camille", self.outil("modifier_repertoire", archive_pour_moi=False, **arguments)["fait"])
+        self.assertEqual(self.archivee(), [False, False, False, 0])
+
+    def archivee(self):
+        """Ce que disent les quatre outils de lecture, pour le compte connecté."""
+        ensemble = self.outil("voir_ensemble", uuid=str(self.harmonie.uuid))
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        cherchee = self.outil("chercher_oeuvres", texte="Volontaires")["oeuvres"][0]
+        lignes = (ensemble["repertoire"][0], fiche["formations"][0], cherchee["formations"][0])
+        return [ligne.get("archive_pour_moi", False) for ligne in lignes] + [
+            self.outil("lister_ensembles")["formations"][0]["archives_pour_moi"]
+        ]
+
+    def test_archiver_et_changer_le_statut_a_la_fois(self):
+        fait = self.outil(
+            "modifier_repertoire", ensemble="Harmonie municipale", oeuvre=str(self.valse.uuid), statut="a_travailler", archive_pour_moi=True
+        )["fait"]
+        self.assertIn("ajoutée au répertoire", fait)
+        self.assertIn("archivée pour camille", fait)
+
+    def test_archiver_refuse(self):
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.valse.uuid)}
+        self.assertIn("n'est pas au répertoire", self.erreur("modifier_repertoire", archive_pour_moi=True, **arguments))
+        self.assertIn("l'un ou l'autre", self.erreur("modifier_repertoire", archive_pour_moi=True, statut="retirer", **arguments))
+        self.assertIn("Donner « statut »", self.erreur("modifier_repertoire", **arguments))
+        self.assertFalse(self.lignes_claude().exists())
 
 
 # ---------------------------------------------------------------------------
@@ -955,6 +1025,71 @@ class SetlistExistanteTests(BibliothequeDEssai, TestCase):
         self.assertIn("pause « Entracte »", resultat["fait"])
         self.assertIn("partition reçue « Africa (reçue) »", resultat["fait"])
         self.assertNotIn("Marche", resultat["fait"])
+
+
+class SetlistQuiEnTroueUneAutreTests(BibliothequeDEssai, TestCase):
+    """
+    « Valse lente » n'est à aucun répertoire : la vieille setlist de Camille, administratrice, la montre à l'harmonie, et
+    Dominique l'a reprise dans la sienne, à venir (architecture §4.7).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(self.dominique, self.harmonie)
+        elements = [{"cle": "m", "type": "oeuvre", "oeuvre": str(self.marche.uuid)}, {"cle": "v", "type": "oeuvre", "oeuvre": str(self.valse.uuid)}]
+        self.vieille = self.setlist("Concert d'hiver", jours=-60, elements=elements)
+        self.demain = self.setlist("Répétition", jours=1, elements=elements)
+        self.demain.proprietaire = self.dominique
+        self.demain.save()
+
+    def enregistrer(self, **valeurs):
+        vue = self.outil("voir_setlist", uuid=str(self.vieille.uuid))
+        return self.outil("enregistrer_setlist", uuid=str(self.vieille.uuid), revision=vue["revision"], **valeurs)
+
+    def test_demande_l_accord(self):
+        autre = creer_ensemble("Quintette")
+        for cas, valeurs in (
+            ("éléments", {"elements": self.vieille.elements[:1]}),
+            ("œuvres", {"oeuvres": [str(self.marche.uuid)]}),
+            ("formation", {"ensemble": autre.nom}),
+        ):
+            with self.subTest(cas):
+                reponse = self.enregistrer(**valeurs)
+                self.assertTrue(reponse["a_confirmer"])
+                self.assertEqual(reponse["fait"], "Rien n'a été fait.")
+                self.assertIn("rappeler enregistrer_setlist avec les mêmes valeurs et confirmer=true", reponse["consigne"])
+                self.assertEqual(
+                    reponse["setlists_a_venir"],
+                    [{
+                        "titre": "Répétition", "date": self.demain.date.isoformat(), "formation": "Harmonie municipale",
+                        "consequence": "« Valse lente » ne sera plus visible pour dominique.",
+                    }],
+                )  # fmt: skip
+                self.assertEqual(Setlist.objects.get(pk=self.vieille.pk).revision, self.vieille.revision)
+        reponse = self.enregistrer(elements=self.vieille.elements[:1], confirmer=True)
+        self.assertIn("Retirés de la liste : morceau « Valse lente »", reponse["fait"])
+        self.assertEqual(len(Setlist.objects.get(pk=self.vieille.pk).elements), 1)
+
+    def test_sans_perte_aucune_question(self):
+        self.assertIn("modifiée", self.enregistrer(elements=self.vieille.elements[1:])["fait"])  # au répertoire
+        self.assertIn("modifiée", self.enregistrer(lieu="Kiosque")["fait"])
+        # La setlist à venir elle-même : retirer un morceau est le geste demandé.
+        reponse = self.outil(
+            "enregistrer_setlist", uuid=str(self.demain.uuid), revision=self.demain.revision, elements=self.demain.elements[:1]
+        )
+        self.assertIn("modifiée", reponse["fait"])
+
+    def test_setlist_a_confirmer_annoncee(self):
+        """Rendue par la tablette de Dominique au nom de Camille : l'enregistrer la confirme, Claude le dit avant (§4.7)."""
+        self.assertNotIn("remarque", self.outil("voir_setlist", uuid=str(self.vieille.uuid)))
+        self.vieille.deposee_par = self.dominique
+        self.vieille.save()
+        remarque = self.outil("voir_setlist", uuid=str(self.vieille.uuid))["remarque"]
+        self.assertIn("à confirmer : rendue au NAS par une tablette de dominique", remarque)
+        self.assertNotIn("remarque", self.enregistrer(titre=self.vieille.titre)["setlist"])
+        self.vieille.refresh_from_db()
+        self.assertIsNone(self.vieille.deposee_par)
 
 
 # ---------------------------------------------------------------------------

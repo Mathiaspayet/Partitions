@@ -3,8 +3,8 @@
 
 Deux fonctions, appelées par l'API v1 (synchro) et par l'API du lecteur web (lecteur) :
 
-- tirer(depuis, limite, complet) : « tout ce qui a changé depuis la révision N », page par page
-  (§6.2). Le tirage n'est jamais filtré par utilisateur ni par périmètre.
+- tirer(depuis, limite, complet, compte=...) : « tout ce qui a changé depuis la révision N », page par page
+  (§6.2), parmi ce que ce compte peut voir (bibliotheque.droits), jamais filtré par périmètre.
 - appliquer_changements(changements, utilisateur=..., appareil=..., via=..., horloge_envoi=...) :
   applique les changements envoyés par une tablette (§6.4), UNE transaction par changement, et
   renvoie {"resultats": [...]} (statut « applique », « conflit » ou « refuse » pour chacun).
@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import corbeille, historique, identifiants, revisions, setlists, taches, transposition
+from . import corbeille, droits, historique, identifiants, pertes, revisions, setlists, taches, transposition
 from .models import (
     MODELES_PAR_TYPE,
     MODELES_SYNCHRONISABLES,
@@ -51,7 +51,9 @@ TAILLE_MAX_JSON = 512 * 1024  # un champ JSON (dessin d'une annotation, minutage
 # Objets qu'une tablette rend au NAS pour un AUTRE compte après une restauration de la base (§6.4.1,
 # exception de la restitution ; §6.5 ; §12.3 règle 8 c) : jamais une setlist (sans propriétaire), une
 # œuvre ou une partie.
-TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture"})
+TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture", "morceau_archive"})
+
+MOTIF_DROITS = "droits"  # réinitialisation parce que ce que le compte peut voir a changé (§6.3)
 
 STATUT_APPLIQUE = "applique"
 STATUT_CONFLIT = "conflit"
@@ -111,6 +113,7 @@ def _donnees_instrument(objet):
     return {
         "nom": objet.nom,
         "famille": objet.famille,
+        "groupe": objet.groupe,
         "transposition_defaut": objet.transposition_defaut,
         "cle_defaut": objet.cle_defaut,
         "synonymes": objet.synonymes,
@@ -194,7 +197,7 @@ def _donnees_lecture(objet):
 
 
 def _donnees_setlist(objet):
-    return {
+    donnees = {
         "titre": objet.titre,
         "ensemble": _ref(objet.ensemble),
         "type": objet.type,
@@ -205,6 +208,11 @@ def _donnees_setlist(objet):
         "elements": objet.elements,
         "proprietaire": _compte(objet.proprietaire),
     }
+    if objet.deposee_par_id is not None:
+        # Rendue par un autre (§6.4.1) : ce champ en plus la distingue de celle qu'a son auteur, dont la tablette la
+        # rend alors à son tour (§12.3 règle 8 b). Elle le garde sans le montrer : une copie jamais confirmée le reste.
+        donnees["deposee_par"] = _compte(objet.deposee_par)
+    return donnees
 
 
 def _donnees_annotation(objet):
@@ -222,6 +230,14 @@ def _donnees_favori(objet):
     return {"utilisateur": _compte(objet.utilisateur), "oeuvre": _ref(objet.oeuvre)}
 
 
+def _donnees_morceau_archive(objet):
+    return {
+        "utilisateur": _compte(objet.utilisateur),
+        "ensemble": _ref(objet.ensemble),
+        "oeuvre": _ref(objet.oeuvre),
+    }
+
+
 SERIALISEURS = {
     "utilisateur": _donnees_profil,
     "instrument": _donnees_instrument,
@@ -235,6 +251,7 @@ SERIALISEURS = {
     "setlist": _donnees_setlist,
     "annotation": _donnees_annotation,
     "favori": _donnees_favori,
+    "morceau_archive": _donnees_morceau_archive,
 }
 
 # Relations chargées d'avance (select_related) pour sérialiser sans une requête par objet.
@@ -248,9 +265,10 @@ LIENS = {
     "partie": ("oeuvre", "instrument", "remplacee_par", "fichier"),
     "choix_partie": ("utilisateur__profil", "oeuvre", "ensemble", "partie"),
     "lecture": ("utilisateur__profil", "partie"),
-    "setlist": ("ensemble", "proprietaire__profil"),
+    "setlist": ("ensemble", "proprietaire__profil", "deposee_par__profil"),
     "annotation": ("utilisateur__profil", "partie"),
     "favori": ("utilisateur__profil", "oeuvre"),
+    "morceau_archive": ("utilisateur__profil", "ensemble", "oeuvre"),
 }
 
 
@@ -269,6 +287,18 @@ def serialiser(objet):
         "modifie_le_contenu": texte_date_heure(objet.modifie_le_contenu),
         "donnees": donnees(objet),
     }
+
+
+def serialiser_pour(regard, objet):
+    """L'objet tel qu'il part vers ce compte (droits.elements_a_garder pour la setlist d'un autre)."""
+    serialise = serialiser(objet)
+    if isinstance(objet, Setlist):
+        serialise["donnees"]["elements"] = droits.elements_a_garder(regard, objet)
+        if objet.deposee_par_id is not None and objet.modifie_le_contenu and droits.peut_modifier_setlist(regard, objet):
+            # Rendue par un autre avec la date qu'elle avait : un rien plus ancienne pour qui peut la confirmer, sa
+            # tablette, qui l'a à la même date, la rend alors aussi (§12.3 règle 8 b), et cela suffit.
+            serialise["modifie_le_contenu"] = texte_date_heure(objet.modifie_le_contenu - datetime.timedelta(milliseconds=1))
+    return serialise
 
 
 def relire(modele, **filtre):
@@ -294,25 +324,64 @@ def borner_limite(limite):
     return max(1, min(LIMITE_MAX, limite))
 
 
-def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
-    """
-    Une page du tirage (§6.2), au format de la réponse de GET /api/v1/synchro.
+def nue(objet):
+    """Une pierre tombale sans contenu : l'objet est à retirer, son titre ou ses notes ne regardent pas ce compte."""
+    return {
+        "type": objet.TYPE_SYNCHRO,
+        "uuid": str(objet.uuid),
+        "revision": objet.revision,
+        "supprime": True,
+        "modifie_le_contenu": None,
+        "donnees": {},
+    }
 
-    1. Sauf en mode complet : un curseur sous le seuil des pierres tombales effacées, ou au-delà du
-       compteur, demande une réinitialisation (§6.3) : reinitialiser=true, aucun objet.
+
+def seuil_de(compte):
+    """
+    (révision sous laquelle une tablette de ce compte refait un tirage complet, celle du dernier changement de ses
+    droits) : pierres tombales effacées (§6.3), ou formation ouverte ou fermée, rôle ou partage changés (§4.4).
+    """
+    seuil = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    droits_changes = droits.revision_des_droits(compte)
+    return max(seuil, droits_changes), droits_changes
+
+
+def _a_tirer(modele, regard, depuis, plafond, limite, *, sans_pierres):
+    """Les limite+1 premiers objets d'un type pour ce compte : [(objet, faut-il l'envoyer nu)]."""
+    fenetre = {"revision__gt": depuis, "revision__lte": plafond}
+    if sans_pierres:
+        fenetre["supprime"] = False
+    vus = regard.visibles(modele).filter(**fenetre).select_related(*LIENS[modele.TYPE_SYNCHRO]).order_by("revision")
+    objets = [(objet, False) for objet in vus[: limite + 1]]
+    if not sans_pierres:
+        pierres = regard.pierres_tombales(modele).filter(**fenetre).order_by("revision")
+        objets += [(objet, True) for objet in pierres[: limite + 1]]
+    return objets
+
+
+def tirer(depuis, limite=LIMITE_DEFAUT, complet=False, *, compte, deja_vu=0):
+    """
+    Une page du tirage (§6.2) pour une tablette de « compte », au format de la réponse de GET /api/v1/synchro.
+    deja_vu : la dernière révision donnée à cette tablette (Appareil.revision_vue).
+
+    1. Sauf en mode complet : un curseur sous le seuil (pierres tombales effacées, ou droits du compte
+       changés : seuil_de), ou au-delà du compteur, demande une réinitialisation (§6.3) :
+       reinitialiser=true, aucun objet. « motif » vaut « droits » si ce que le compte peut voir a changé
+       depuis : la tablette retire alors sans attendre ce qu'il ne voit plus.
     2. plafond = compteur lu AVANT les objets : toute révision ≤ plafond est déjà visible (§4.0.1).
-    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond]. En mode
-       complet, la première page (depuis=0) ne prend que les objets non supprimés ; les pages
-       suivantes prennent aussi les pierres tombales : un objet livré par une page déjà tirée puis
+    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond] que ce compte voit
+       (bibliotheque.droits). Un objet mis à la corbeille qu'il ne voit pas, ou plus, part comme pierre
+       tombale nue. En mode complet, la première page (depuis=0) ne prend que les objets non supprimés ;
+       les pages suivantes prennent aussi les pierres tombales : un objet livré par une page déjà tirée puis
        mis à la corbeille avant la fin (réinitialisation interrompue puis reprise) doit être retiré.
     4. Fusion triée par révision, au plus « limite » objets et 2 Mo (au moins un objet).
     5. Objets écartés : encore=true, revision = celle du dernier objet gardé ; sinon encore=false,
        revision = plafond. La tablette prend TOUJOURS « revision » comme prochain « depuis ».
     6. Le seuil est relu après les requêtes : la corbeille a pu être vidée entre-temps (par le
-       worker, sans transaction de lecture commune). Le nouveau seuil est toujours renvoyé ; hors
-       mode complet, un curseur passé sous ce seuil demande une réinitialisation ; en mode complet,
-       la tablette voit le seuil changer et recommence à 0 (§6.3 étape 4). Pas de transaction de
-       lecture : avec transaction_mode IMMEDIATE, elle bloquerait le worker.
+       worker, sans transaction de lecture commune), ou une formation ouverte ou fermée. Le nouveau seuil est
+       toujours renvoyé ; hors mode complet, un curseur passé sous ce seuil demande une réinitialisation ; en
+       mode complet, la tablette voit le seuil changer et recommence à 0 (§6.3 étape 4). Pas de transaction
+       de lecture : avec transaction_mode IMMEDIATE, elle bloquerait le worker.
     """
     try:
         depuis = max(0, int(depuis or 0))
@@ -320,7 +389,7 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         depuis = 0
     limite = borner_limite(limite)
     plafond = revisions.valeur_actuelle()
-    seuil = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    seuil, droits_changes = seuil_de(compte)
     reponse = {
         "revision": plafond,
         "revision_serveur": plafond,
@@ -331,20 +400,25 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         "reinitialiser": False,
         "objets": [],
     }
-    if not complet and (0 < depuis < seuil or depuis > plafond):
+
+    def reinitialiser():
         reponse.update(revision=0, reinitialiser=True)
+        if 0 < depuis < droits_changes:
+            reponse["motif"] = MOTIF_DROITS
         return reponse
 
+    if not complet and (0 < depuis < seuil or depuis > plafond):
+        return reinitialiser()
+    if complet and depuis == 0 and 0 < deja_vu < droits_changes:
+        reponse["motif"] = MOTIF_DROITS  # tirage complet commencé pour une autre raison (mise à jour de l'appli...)
+
+    regard = droits.Regard(compte, tablette=True)
     candidats = []
     for modele in MODELES_SYNCHRONISABLES:
-        requete = modele.objects.filter(revision__gt=depuis, revision__lte=plafond)
-        if complet and depuis == 0:
-            requete = requete.filter(supprime=False)
-        requete = requete.select_related(*LIENS[modele.TYPE_SYNCHRO]).order_by("revision")
-        candidats.extend(requete[: limite + 1])
-    candidats.sort(key=lambda objet: objet.revision)
+        candidats.extend(_a_tirer(modele, regard, depuis, plafond, limite, sans_pierres=complet and depuis == 0))
+    candidats.sort(key=lambda candidat: candidat[0].revision)
 
-    seuil_apres = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    seuil_apres, droits_changes = seuil_de(compte)
     if seuil_apres != seuil:
         # Corbeille vidée pendant la lecture : des pierres tombales que la tablette n'a pas vues ont
         # pu disparaître. La réponse ne doit pas faire passer son curseur au-dessus du nouveau seuil.
@@ -353,15 +427,14 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         # croire à une première page que le NAS est vide.
         reponse["seuil"] = seuil_apres
         if not complet and 0 < depuis < seuil_apres:
-            reponse.update(revision=0, reinitialiser=True)
-            return reponse
+            return reinitialiser()
 
     objets, taille, ecartes = [], 200, False  # 200 octets : l'enveloppe de la réponse
-    for objet in candidats:
+    for objet, sans_contenu in candidats:
         if len(objets) >= limite:
             ecartes = True
             break
-        serialise = serialiser(objet)
+        serialise = nue(objet) if sans_contenu else serialiser_pour(regard, objet)
         taille_objet = _taille(serialise)
         if objets and taille + taille_objet > TAILLE_MAX_TIRAGE:
             ecartes = True
@@ -432,6 +505,7 @@ class Compte(Sorte):
     """Une personne, désignée par l'uuid de son Profil."""
 
     nullable: bool = False
+    souple: bool = False  # compte inconnu du NAS -> null au lieu d'un refus
 
     def _normaliser(self, valeur, nom):
         return _uuid(valeur, f"« {nom} »")
@@ -635,6 +709,14 @@ SPECS = {
         proprietaire="utilisateur",
         uuid_deterministe=lambda v: identifiants.uuid_favori(v["utilisateur"], v["oeuvre"]),
     ),
+    # « Archivé pour moi dans cette formation » (§4.1) : mêmes règles qu'un favori.
+    "morceau_archive": Spec(
+        champs={"utilisateur": Compte(), "ensemble": Ref(Ensemble), "oeuvre": Ref(Oeuvre)},
+        obligatoires=("utilisateur", "ensemble", "oeuvre"),
+        identite=("utilisateur", "ensemble", "oeuvre"),
+        proprietaire="utilisateur",
+        uuid_deterministe=lambda v: identifiants.uuid_morceau_archive(v["utilisateur"], v["ensemble"], v["oeuvre"]),
+    ),
     "choix_partie": Spec(
         champs={
             "utilisateur": Compte(),
@@ -669,7 +751,8 @@ SPECS = {
             "lieu": Texte(200),
             "notes": Texte(10_000),
             "elements": Elements(),
-            "proprietaire": Compte(nullable=True),
+            "proprietaire": Compte(nullable=True),  # à la création seulement (_creer, _modifier)
+            "deposee_par": Compte(nullable=True, souple=True),  # reçu tel quel du NAS (_donnees_setlist), jamais choisi
         },
         obligatoires=("titre",),
     ),
@@ -786,6 +869,11 @@ class Contexte:
     reportees: int = 0  # corrections faites sur une feuille double coupée depuis, reportées sur ses pages
 
     @property
+    def regard(self):
+        """Ce que voit ce compte (relu : seuls un refus et la setlist d'un autre le demandent)."""
+        return droits.Regard(self.utilisateur, tablette=self.appareil is not None)
+
+    @property
     def nom_source(self):
         """Nom de l'appareil (« version de … »), ou « <compte>, site web » pour le lecteur web (setlists.nom_source)."""
         return setlists.nom_source(appareil=self.appareil, via=self.via, par=self.utilisateur)
@@ -816,6 +904,8 @@ class Issue:
     ecrit: bool = False  # une écriture a eu lieu (nouvelle révision)
     contenu: bool = False  # le contenu ou l'état « supprimé » a changé
     cree: bool = False
+    pertes: list = field(default_factory=list)  # ce que des comptes ne voient plus dans d'autres setlists à venir
+    remplacee: dict = None  # la version de la sauvegarde, remplacée par celle qu'une tablette rend après une restauration
 
 
 def _message_contrat(code):
@@ -840,8 +930,8 @@ def _resoudre_compte(profil_uuid):
 def _resoudre(changement, spec, ctx, *, restitution=False):
     """
     Remplace chaque référence reçue par l'objet désigné (dans la transaction). Lève Refus :
-    « proprietaire » si la personne n'est pas celle du jeton (sauf restitution : un autre compte
-    existant est accepté), « parent_efface » si un parent a été effacé (purgé) ; une référence
+    « proprietaire » si la personne n'est pas celle du jeton (sauf restitution : un autre compte de son
+    cercle est accepté, sa tablette n'a jamais rien reçu des autres), « parent_efface » si un parent a été effacé (purgé) ; une référence
     « souple » absente devient None.
     """
     resolus = {}
@@ -852,9 +942,10 @@ def _resoudre(changement, spec, ctx, *, restitution=False):
         if isinstance(sorte, Compte):
             compte = _resoudre_compte(valeur)
             if nom == spec.proprietaire:
-                if compte is None or (compte.pk != ctx.utilisateur.pk and not restitution):
+                permis = compte is not None and (compte.pk == ctx.utilisateur.pk or restitution and compte.pk in ctx.regard.cercle)
+                if not permis:
                     raise Refus("proprietaire", "cet élément appartient à un autre compte")
-            elif compte is None:
+            elif compte is None and not sorte.souple:
                 raise _invalide(f"« {nom} » : compte inconnu")
             resolus[nom] = compte
         else:
@@ -1019,6 +1110,8 @@ def _creer(changement, spec, ctx, date):
         setattr(ligne, nom, _valeur_modele(nom, valeur, resolus, spec.champs[nom]))
     if changement.type == "choix_partie":
         _verifier_choix(ligne, resolus)
+    if changement.type == "setlist":
+        _donner_un_proprietaire(ligne, ctx)
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
     rendue = restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk
@@ -1034,11 +1127,31 @@ def _creer(changement, spec, ctx, date):
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
 
 
+def _donner_un_proprietaire(setlist, ctx):
+    """
+    Par défaut le compte du jeton. Après une restauration du NAS, la tablette d'un simple utilisateur rend aussi la
+    setlist d'un autre, qu'elle avait reçue : elle reste à son auteur, mais ce compte a pu l'écrire lui-même. Notée
+    déposée par lui, elle n'ouvre que ce qu'il voit, jusqu'à ce que l'auteur ou un administrateur la rende ou
+    l'enregistre (§4.7). Celle qu'il ne pouvait pas avoir est à lui.
+    """
+    moi = ctx.utilisateur
+    if setlist.proprietaire is None:
+        setlist.proprietaire = moi
+    if setlist.proprietaire != moi and not droits.est_administrateur(moi):
+        if droits.recoit_une_setlist(moi, setlist.ensemble, setlist.proprietaire):
+            setlist.deposee_par = moi
+        else:
+            setlist.proprietaire, setlist.deposee_par = moi, None
+    elif setlist.deposee_par == setlist.proprietaire:
+        setlist.deposee_par = None
+
+
 NOMS_RESTITUES = {
     "annotation": "Annotation de « {compte} » restituée",
     "favori": "Favori de « {compte} » restitué",
     "choix_partie": "Choix de partie de « {compte} » restitué",
     "lecture": "Position de lecture de « {compte} » restituée",
+    "morceau_archive": "Morceau archivé de « {compte} » restitué",
 }
 
 
@@ -1079,6 +1192,17 @@ def _plus_recent(date, ligne):
 
 
 def _modifier(ligne, changement, spec, ctx, date):
+    a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne)
+    confirmee = titre_retrouve = False
+    if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
+        # Rendue ou modifiée par son auteur ou un administrateur : confirmée, sauf si sa copie dit elle-même qu'un
+        # autre l'a déposée (jamais confirmée avant une seconde restauration).
+        jamais_confirmee = changement.donnees.get("deposee_par") is not None
+        confirmee = ligne.deposee_par_id is not None and not (a_un_autre or jamais_confirmee or changement.supprime)
+        for valeurs in (changement.donnees, changement.base):
+            valeurs.pop("proprietaire", None)
+            valeurs.pop("deposee_par", None)
+        titre_retrouve = _reprendre_les_titres(changement, ligne, ctx, a_un_autre)
     serveur = donnees(ligne)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
     # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
@@ -1095,7 +1219,24 @@ def _modifier(ligne, changement, spec, ctx, date):
     # Étape 4 : rien de neuf (une suppression reçue n'égale qu'une suppression directe).
     meme_etat = changement.supprime == ligne.supprime and (not changement.supprime or etat == "directe")
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
-        return Issue(STATUT_APPLIQUE, ligne)
+        if not (confirmee or titre_retrouve):
+            return Issue(STATUT_APPLIQUE, ligne)
+        # Révision neuve : elle-même, et ce qu'elle ouvre de nouveau (signaux.py), repartent vers les tablettes.
+        ligne.dernier_changement = changement.id_changement
+        if confirmee:
+            ligne.deposee_par = None
+            _tracer_la_confirmation(ligne, ctx)
+        ligne.save(contenu=False)
+        return Issue(STATUT_APPLIQUE, ligne, ecrit=True)
+
+    if a_un_autre and _rendue_apres_une_restauration(ligne, changement, unites, resolus, spec, ctx, date):
+        for unite in unites:
+            _appliquer_unite(ligne, unite, spec, resolus)
+        ligne.deposee_par, ligne.dernier_changement = ctx.utilisateur, changement.id_changement
+        ligne.save(contenu=date)
+        return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, remplacee=serveur)
+    if a_un_autre:
+        return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
 
     # Étape 5 : personne n'a modifié l'objet depuis la version de base de la tablette.
     conflit = ligne.revision > changement.base_revision
@@ -1109,7 +1250,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     serveur_perdant = False  # la suppression reçue l'emporte sur une modification du serveur
     if changement.supprime:
         if etat == "actif":
-            if not conflit or type_objet in ("annotation", "favori"):
+            if not conflit or type_objet in ("annotation", "favori", "morceau_archive"):
                 nouvel_etat = "directe"
                 serveur_perdant = conflit and type_objet == "annotation"
             elif type_objet == "setlist":
@@ -1129,7 +1270,7 @@ def _modifier(ligne, changement, spec, ctx, date):
             # La modification est fusionnée sur la ligne supprimée, comme pour une cascade ; seule
             # corbeille.restaurer() rend la partie, avec tout son lot (§4.0.5).
             pass
-        elif not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture"):
+        elif not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture", "morceau_archive"):
             nouvel_etat = "actif"
             restauree = True
         else:  # annotation effacée pendant qu'on la modifiait : la suppression gagne
@@ -1138,7 +1279,9 @@ def _modifier(ligne, changement, spec, ctx, date):
     # Fusion des champs.
     appliquees, perdues, gagnees = [], [], []
     if not suppression_refusee and not perte_totale:
-        recu_s_applique = not conflit or (restauree and type_objet in ("favori", "choix_partie", "lecture"))
+        recu_s_applique = not conflit or (
+            restauree and type_objet in ("favori", "choix_partie", "lecture", "morceau_archive")
+        )
         for unite in unites:
             if recu_s_applique or (unite.a_base and unite.serveur == unite.base):
                 if unite.recu != unite.serveur:
@@ -1173,8 +1316,12 @@ def _modifier(ligne, changement, spec, ctx, date):
             ligne.suppression_directe = False
             _ranger_si_parent_a_la_corbeille(ligne, ctx)
 
+    confirmee = confirmee and not est_conflit  # sa version a perdu : personne n'a relu celle qui reste
+    if confirmee:
+        ligne.deposee_par = None
     contenu_change = bool(appliquees) or nouvel_etat != etat
     ligne.dernier_changement = changement.id_changement
+    avant_pertes = _avant_les_pertes(ligne, instantane) if type_objet == "setlist" and etat == "actif" else None
     if contenu_change:
         ancienne = ligne.modifie_le_contenu
         ligne.save(contenu=max(ancienne, date) if ancienne else date)
@@ -1184,7 +1331,11 @@ def _modifier(ligne, changement, spec, ctx, date):
         ligne.save(contenu=False)
 
     issue = Issue(STATUT_CONFLIT if est_conflit else STATUT_APPLIQUE, ligne, ecrit=True, contenu=contenu_change)
+    if avant_pertes is not None:
+        issue.pertes = avant_pertes.pertes()
 
+    if confirmee:
+        _tracer_la_confirmation(ligne, ctx)
     # Traces : le perdant est toujours noté (§6.4.3, étape 6).
     if restauree and type_objet == "setlist":
         historique.tracer(
@@ -1205,7 +1356,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     if not issue.message and appliquees and ligne.supprime and not changement.supprime:
         # Modification gardée sur une ligne à la corbeille (partie, ou dépendant d'un parent supprimé).
         issue.message = (
-            f"{corbeille.nom_objet(ligne, majuscule=True)} est à la corbeille : la modification est gardée "
+            f"{_nom_pour(ligne, ctx, majuscule=True)} est à la corbeille : la modification est gardée "
             "avec elle et reviendra si on la restaure."
         )
     return issue
@@ -1243,6 +1394,7 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
         version,
         source=source,
         origine=ligne,
+        nom_origine=_nom_pour(ligne, ctx),
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
@@ -1250,8 +1402,101 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
     )
 
 
+def _reprendre_les_titres(changement, ligne, ctx, a_un_autre):
+    """
+    « Pas dans vos groupes », ce qu'une tablette a reçu à la place du titre d'une partition cachée (serialiser_pour),
+    n'est jamais une saisie : le titre du NAS y revient avant de comparer, quel que soit le compte (il a pu devenir
+    administrateur depuis). De même, dans la setlist d'un autre, pour un titre reçu avant d'être caché. À l'inverse, si
+    c'est le NAS qui n'a que « Pas dans vos groupes » (setlist rendue par qui ne voyait pas la partition), le vrai titre y
+    est remis, et la réponse est True.
+    """
+    def recues(elements):
+        return [e for e in elements or [] if e["type"] == "fichier"]
+
+    recus, retrouve = changement.donnees.get("elements"), False
+    if not a_un_autre:
+        connus = {e["import"]: e["titre"] for e in recues(recus) if e.get("titre") not in (None, droits.TITRE_CACHEE)}
+        ligne.elements = copy.deepcopy(ligne.elements)
+        for element in recues(ligne.elements):
+            if element.get("titre") == droits.TITRE_CACHEE and element["import"] in connus:
+                element["titre"], retrouve = connus[element["import"]], True
+    masque = {"titre": droits.TITRE_CACHEE}
+    du_nas = {e["import"]: {"titre": e["titre"]} if "titre" in e else {} for e in recues(ligne.elements)}
+    for elements in (recus, changement.base.get("elements")):
+        lisibles = ctx.regard.elements_lisibles(elements) if a_un_autre else elements
+        for element, lisible in zip(recues(elements), recues(lisibles)):
+            if lisible.get("titre") == droits.TITRE_CACHEE or (a_un_autre and du_nas.get(element["import"]) == masque):
+                element.pop("titre", None)
+                element.update(du_nas.get(element["import"], masque))
+    return retrouve
+
+
+def _rendue_apres_une_restauration(ligne, changement, unites, resolus, spec, ctx, date):
+    """
+    La tablette d'un simple utilisateur rend-elle la setlist d'un autre, telle que le NAS la lui avait donnée après la
+    sauvegarde restaurée (§12.3 règle 8 b) ? Ce n'est pas une modification de sa part : pas de copie à son nom, la setlist
+    retrouve cette version, déposée par lui comme une setlist absente de la sauvegarde (§4.7). On la reconnaît à sa date,
+    donnée par le NAS (ni « age_ms » ni « horloge_envoi »), au plus tôt celle de la version du NAS, que personne n'a relue
+    ni changée depuis la restauration.
+    """
+    if ctx.appareil is None or changement.supprime or ligne.supprime:
+        return False
+    if changement.modifie_le is None or changement.age_ms is not None or ctx.horloge_envoi is not None:
+        return False
+    if ligne.deposee_par_id is None and ligne.revision > int(Reglage.lire(Reglage.REVISION_RESTAURATION) or 0):
+        return False
+    if ligne.modifie_le_contenu is not None and date < ligne.modifie_le_contenu:
+        return False
+    ensembles = {ligne.ensemble}
+    ensembles.update(_valeur_modele(u.champ, u.recu, resolus, spec.champs[u.champ]) for u in unites if u.champ == "ensemble")
+    return all(droits.recoit_une_setlist(ctx.utilisateur, ensemble, ligne.proprietaire) for ensemble in ensembles)
+
+
+def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
+    """
+    Un simple utilisateur a changé ou supprimé, sur sa tablette, la setlist de quelqu'un d'autre (§4.7) : elle
+    reste comme elle est (« conflit », jamais « refuse » : la tablette reprend la version du NAS), et ce qu'il
+    a écrit n'est pas perdu : sa version devient une setlist à lui, « <titre> (version de <source>) ».
+    """
+    if changement.supprime and ligne.supprime:
+        return Issue(STATUT_APPLIQUE, ligne)  # déjà à la corbeille : ce qu'il demandait
+    avant = {"donnees": serveur, "supprime": ligne.supprime}
+    perdues = [] if changement.supprime else [unite for unite in unites if unite.recu != unite.serveur]
+    copie = None
+    if perdues:
+        modele = ligne
+        if ligne.revision > changement.base_revision and not ctx.regard.est_visible(ligne):
+            modele = Setlist()  # changée depuis qu'il ne la voit plus : sa version n'a que ce qu'il a écrit
+        regard, version = ctx.regard, _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur, "deposee_par": None}
+        version["elements"] = regard.elements_lisibles(version["elements"])
+        for unite in unites:
+            if unite.champ == "elements":
+                unite.recu = regard.elements_lisibles(unite.recu)
+        copie = _copier_setlist_perdante(ligne, version, unites, resolus, spec, perdues, changement, ctx, None)
+        message = (
+            "Cette setlist est celle d'une autre personne : elle n'a pas changé. Votre version est gardée dans la "
+            f"setlist « {copie.titre} », qui est à vous."
+        )
+    elif changement.supprime:
+        message = "Cette setlist est celle d'une autre personne : elle n'a pas été supprimée."
+    else:
+        message = "Cette setlist est celle d'une autre personne, qui l'a mise à la corbeille."
+    # La setlist n'est pas touchée, pas même sa révision : après une restauration, la tablette de l'auteur doit encore la
+    # trouver telle que dans la sauvegarde (§12.3 règle 8 b). Le renvoi du même changement se lit dans la trace (_deja_trace).
+    _tracer_conflit(ligne, changement, ctx, date, avant, perdues, [], changement.supprime, False, copie)
+    return Issue(STATUT_CONFLIT, ligne, message=message, ecrit=True)
+
+
+def _nom_pour(ligne, ctx, *, majuscule=False):
+    """L'objet, nommé dans un message ou une trace que cette personne lira : sans titre si elle ne le voit pas (plus)."""
+    if ctx.regard.est_visible(ligne):
+        return corbeille.nom_objet(ligne, majuscule=majuscule)
+    singulier, _pluriel, genre = corbeille.NOMS[ligne.TYPE_SYNCHRO]
+    return f"{'U' if majuscule else 'u'}n{'e' if genre == 'f' else ''} {singulier} d'un groupe que ce compte ne voit pas"
+
+
 def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie):
-    nom = corbeille.nom_objet(ligne)
+    nom = _nom_pour(ligne, ctx)
     if perdues or suppression_refusee or perte_totale:
         gagnant = "serveur"
         phrase = f"la version du NAS a été gardée ; celle de « {ctx.nom_source} » est notée dans le détail"
@@ -1356,13 +1601,24 @@ def _traiter(brut, ctx, bilan):
         resultat["revision"] = ligne.revision
     resultat["message"] = issue.message
     if ligne is not None:
-        resultat["objet"] = serialiser(ligne)
+        a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.regard, ligne)
+        resultat["objet"] = _version_du_nas(ligne, ctx) if a_un_autre else serialiser(ligne)
     if issue.ecrit:
         bilan.setdefault(changement.type, 0)
         bilan[changement.type] += 1
     if issue.statut == STATUT_CONFLIT:
         bilan["_conflits"] = bilan.get("_conflits", 0) + 1
     return resultat
+
+
+def _version_du_nas(ligne, ctx):
+    """
+    La version du NAS jointe à un changement qui n'a pas été pris : une pierre tombale nue si ce compte ne voit pas
+    (ou plus) l'objet. Un changement ACCEPTÉ rend toujours l'objet entier, même caché depuis : une tablette retouchée
+    pendant l'aller-retour repart de cette réponse, et un objet vide lui ferait perdre les autres champs.
+    """
+    regard = ctx.regard
+    return serialiser_pour(regard, ligne) if regard.est_visible(ligne) else nue(ligne)
 
 
 def _deja_trace(ligne, changement):
@@ -1372,8 +1628,12 @@ def _deja_trace(ligne, changement):
 
 def _tracer_setlist(issue, changement, ctx):
     """Chaque écriture d'une setlist par une tablette a sa ligne d'historique (avec son id)."""
-    ligne = issue.ligne
-    if issue.cree:
+    ligne, suite = issue.ligne, ""
+    if ligne.deposee_par_id is not None and (issue.cree or issue.remplacee is not None):
+        action = "creer" if issue.cree else "modifier"
+        quoi = f"de {setlists.nom_du_compte(ligne.proprietaire)} rendue au NAS"
+        suite = setlists.CE_QU_OUVRE_UNE_DEPOSEE.format(deposant=setlists.nom_du_compte(ligne.deposee_par))
+    elif issue.cree:
         action, quoi = "creer", "créée"
     elif ligne.supprime:
         action, quoi = "corbeille", "mise à la corbeille"
@@ -1385,9 +1645,47 @@ def _tracer_setlist(issue, changement, ctx):
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
-        resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».",
-        details={"id_changement": changement.id_changement, "champs": sorted(changement.donnees)},
+        resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».{suite}",
+        details={
+            "id_changement": changement.id_changement,
+            "champs": sorted(changement.donnees),
+            **({"avant": issue.remplacee} if issue.remplacee is not None else {}),
+        },
     )
+    if issue.pertes:
+        _tracer_les_pertes(issue, ctx)
+
+
+def _avant_les_pertes(ligne, instantane):
+    """
+    À lire avant d'enregistrer une setlist changée (« instantane » : ce qu'elle était) : elle montrait peut-être un
+    morceau d'une AUTRE setlist à venir (§4.7). Une tablette ne peut rien demander, l'historique le dira.
+    """
+    meme_formation = not ligne.supprime and ligne.ensemble == instantane["ensemble"]
+    quittent = pertes.qui_quittent(instantane["elements"], ligne.elements if meme_formation else ())
+    return pertes.Avant(None, quittent, ligne)
+
+
+def _tracer_les_pertes(issue, ctx):
+    """Une ligne à part, sans compte : elle nomme des morceaux et des personnes, seul un administrateur la lit (§4.7)."""
+    ligne = issue.ligne
+    quoi = "mise à la corbeille" if ligne.supprime else "modifiée"
+    ailleurs = "d'une autre setlist" if len(issue.pertes) == 1 else f"de {len(issue.pertes)} autres setlists"
+    historique.tracer(
+        "perte",
+        ligne,
+        par=None,
+        via=ctx.via,
+        appareil=ctx.appareil,
+        resume=f"La setlist « {ligne.titre} », {quoi} depuis « {ctx.nom_source} », montrait des morceaux {ailleurs} à "
+        f"venir. {pertes.pour_l_historique(issue.pertes)} Pour rendre ce qui manque, mettez-le au répertoire de la "
+        "formation concernée.",
+        details={"setlists_a_venir": [pertes.en_clair(perte) for perte in issue.pertes]},
+    )
+
+
+def _tracer_la_confirmation(ligne, ctx):
+    setlists.tracer_la_confirmation(ligne, par=ctx.utilisateur, via=ctx.via, appareil=ctx.appareil)
 
 
 def _refuser(refus, uuid_recu, id_recu, modele, brut, ctx, bilan, tracer=True):
@@ -1415,7 +1713,7 @@ def _refuser(refus, uuid_recu, id_recu, modele, brut, ctx, bilan, tracer=True):
         ligne = relire(modele, uuid=resultat["uuid"])
     if ligne is not None:
         resultat["revision"] = ligne.revision
-        resultat["objet"] = serialiser(ligne)
+        resultat["objet"] = _version_du_nas(ligne, ctx)
     bilan["_refus"] = bilan.get("_refus", 0) + 1
     if tracer:
         # Les données refusées sont gardées dans l'historique (parent effacé : §6.4.3, étape 3).
@@ -1452,7 +1750,7 @@ def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_en
     restitution : l'envoi porte la marque « restitution » (§6.4, corps de la requête) : une tablette
     rend au NAS, après une restauration de la base, des objets d'un autre compte dont elle a gardé la
     seule copie. Seule exception à la règle du propriétaire (§6.4.1) : création d'une annotation, d'un
-    favori, d'un choix de partie ou d'une lecture d'un autre compte existant, pour un uuid inconnu du
+    favori, d'un choix de partie, d'une lecture ou d'un morceau archivé d'un autre compte existant, pour un uuid inconnu du
     NAS, tracée « creer » dans l'historique. Ignorée sans appareil (lecteur web).
 
     horloge_envoi : l'heure de la tablette au moment de l'envoi (texte ISO ou datetime), qui sert à

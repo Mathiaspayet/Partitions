@@ -30,7 +30,7 @@ Les valeurs qui changent d'un essai à l'autre sont remplacées : uuid → `0000
 | `appairage.json` | `POST /api/v1/appairage` (201) |
 | `identite.json` | `POST /api/v1/identite` (vecteur « jeton 1, défi 1 » de `appairage.json`) |
 | `moi.json`, `moi_modifier.json` | `GET` et `PATCH /api/v1/moi` |
-| `synchro_tirage.json` | `GET /api/v1/synchro`, réduit au premier objet de chaque type (les 12 types) |
+| `synchro_tirage.json` | `GET /api/v1/synchro`, réduit au premier objet de chaque type (les 13 types) |
 | `synchro_envoi.json` | `POST /api/v1/synchro` (une annotation) |
 | `imports_envoi.json`, `imports_etat.json` | `POST` et `GET /api/v1/imports` |
 | `application.json` | `GET /api/v1/application` |

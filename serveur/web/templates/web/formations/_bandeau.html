@@ -1,0 +1,10 @@
+{# Réponse htmx : « … archivé pour vous. [Annuler] » dans #bandeau-annuler. bandeau : web.repertoire.basculer_archive, ou rien. #}
+<div hx-swap-oob="innerHTML:#bandeau-annuler">{% if bandeau %}
+  <div class="bandeau" data-bandeau><span>{{ bandeau.texte }}</span>
+    {% if bandeau.archive is not None %}<form hx-post="{{ adresse }}" hx-target="{{ cible }}">
+      <input type="hidden" name="action" value="archiver_morceau"><input type="hidden" name="annulation" value="1">
+      <input type="hidden" name="oeuvre" value="{{ bandeau.oeuvre.uuid }}"><input type="hidden" name="ensemble" value="{{ bandeau.ensemble.uuid }}">
+      <input type="hidden" name="archive" value="{{ bandeau.archive|yesno:'1,0' }}">
+      <button type="submit" class="bouton secondaire">Annuler</button>
+    </form>{% endif %}</div>{% endif %}
+</div>

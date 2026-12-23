@@ -1,13 +1,13 @@
 """
 Pages de l'application « web » (préfixes '' et 'aide/', architecture §8.1).
 
-Noms réservés de §8.1, plus un nom propre au module : web:telecharger (le PDF d'un livret ou d'un
-export annoté fabriqué par le worker).
+Noms réservés de §8.1, plus des noms propres au module : web:telecharger (le PDF d'un livret ou d'un
+export annoté fabriqué par le worker), web:acces_formation, web:mon_compte, web:mode et web:manifeste (§8.2).
 """
 from django.urls import path
 
 from . import vues_socle
-from .vues import accueil, bibliotheque, divers, exports, formations, setlists
+from .vues import acces, accueil, bibliotheque, divers, exports, formations, presentation, setlists
 
 app_name = "web"
 
@@ -22,11 +22,15 @@ urlpatterns = [
     path("exports/<int:pk>/", exports.telecharger, name="telecharger"),
     path("formations/", formations.ensembles, name="ensembles"),
     path("formations/<uuid:uuid>/", formations.ensemble, name="ensemble"),
+    path("formations/<uuid:uuid>/acces/", acces.acces_formation, name="acces_formation"),
     path("setlists/", setlists.setlists, name="setlists"),
     path("setlists/<uuid:uuid>/", setlists.setlist, name="setlist"),
     path("setlists/<uuid:uuid>/livret/<uuid:utilisateur>/", exports.livret, name="livret"),
     path("setlists/<uuid:uuid>/feuille/", setlists.feuille_setlist, name="feuille_setlist"),
     path("il-me-manque/", divers.manquants, name="manquants"),
+    path("mon-compte/", divers.mon_compte, name="mon_compte"),
+    path("mode/", presentation.changer_mode, name="mode"),
+    path("manifeste.webmanifest", presentation.manifeste, name="manifeste"),
     path("reglages/", divers.reglages, name="reglages"),
     path("corbeille/", divers.page_corbeille, name="corbeille"),
     path("historique/", divers.historique, name="historique"),

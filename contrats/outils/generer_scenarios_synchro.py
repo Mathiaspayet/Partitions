@@ -8,7 +8,7 @@ Un test du serveur vérifie que les fichiers sont à jour avec ce script.
 
 Les uuid sont fixes et lisibles : profils c0…, appareils ad…, formations e0…, œuvres 0e…, parties 9a…,
 setlists 5e…, annotations a0…, id_changement 1d…. Les uuid déterministes (favori, choix de partie,
-lecture) sont calculés comme dans contrats/uuid.json.
+lecture, morceau archivé) sont calculés comme dans contrats/uuid.json.
 """
 import json
 import sys
@@ -18,6 +18,7 @@ from pathlib import Path
 ESPACE_FAVORI = uuid.UUID("8fbeb775-afcd-5c21-86ae-a6909cdb4dc5")
 ESPACE_CHOIX = uuid.UUID("c8acbc03-b999-5585-8926-30ff48da4f85")
 ESPACE_LECTURE = uuid.UUID("636d3fb0-af70-5243-8ce9-9d728ba69333")
+ESPACE_MORCEAU_ARCHIVE = uuid.UUID("a7c104e4-3c50-5ccb-956a-4202a3274acd")
 
 MAINTENANT = "2026-12-22T19:00:00Z"
 P_CAMILLE = "c0000000-0000-4000-8000-000000000001"
@@ -55,6 +56,10 @@ def choix(profil, oeuvre, ensemble=None):
 
 def lecture(profil, partie):
     return str(uuid.uuid5(ESPACE_LECTURE, f"{profil}:{partie}"))
+
+
+def morceau_archive(profil, ensemble, oeuvre):
+    return str(uuid.uuid5(ESPACE_MORCEAU_ARCHIVE, f"{profil}:{ensemble}:{oeuvre}"))
 
 
 COMPTES = [
@@ -310,6 +315,8 @@ TIRAGE = [
 d_lecture = lecture(P_CAMILLE, PA1)
 d_choix = choix(P_CAMILLE, O1, ENS)
 d_favori = favori(P_CAMILLE, O1)
+d_archive = morceau_archive(P_CAMILLE, ENS, O1)
+DONNEES_ARCHIVE = {"utilisateur": P_CAMILLE, "ensemble": ENS, "oeuvre": O1}
 
 ENVOI = [
     scenario(
@@ -699,6 +706,38 @@ ENVOI = [
         {"historique": [{"action": "conflit", "nombre": 0}]},
     ),
     scenario(
+        "morceau_archive_sur_deux_tablettes",
+        "« Archiver pour moi » dans une formation, hors ligne sur deux tablettes : une seule ligne sur le NAS. "
+        "Remis en cours sur la liseuse puis archivé de nouveau sur la tablette avec une base plus ancienne : "
+        "l'état reçu s'applique, sans conflit. Le même morceau dans une autre formation est un autre objet. "
+        "Archiver au nom de l'autre compte est refusé, comme un uuid qui ne vient pas des trois références.",
+        ["§4.0.4", "§4.1", "§6.4.1", "§6.4.3 étape 6"],
+        etat(),
+        [
+            envoyer([changement("morceau_archive", d_archive, ID(1), DONNEES_ARCHIVE)], appareil=LIS,
+                    attendu={"resultats": [res(d_archive, "applique", objet={"supprime": False, "donnees": DONNEES_ARCHIVE})]}),
+            {"action": "marquer", "nom": "base"},
+            envoyer([changement("morceau_archive", d_archive, ID(2), DONNEES_ARCHIVE)],
+                    attendu={"resultats": [res(d_archive, "applique", revision_inchangee=True)]}),
+            envoyer([changement("morceau_archive", d_archive, ID(3), {}, supprime=True, base_revision="marque:base")], appareil=LIS,
+                    attendu={"resultats": [res(d_archive, "applique", objet={"supprime": True})]}),
+            envoyer([changement("morceau_archive", d_archive, ID(4), DONNEES_ARCHIVE, supprime=False, base_revision="marque:base")],
+                    attendu={"resultats": [res(d_archive, "applique", objet={"supprime": False})]}),
+            envoyer([
+                changement("morceau_archive", morceau_archive(P_CAMILLE, ENS2, O1), ID(5), {**DONNEES_ARCHIVE, "ensemble": ENS2}),
+                changement("morceau_archive", morceau_archive(P_SACHA, ENS, O1), ID(6), {**DONNEES_ARCHIVE, "utilisateur": P_SACHA}),
+                changement("morceau_archive", INCONNU, ID(7), DONNEES_ARCHIVE),
+            ], attendu={"resultats": [
+                res(morceau_archive(P_CAMILLE, ENS2, O1), "applique"),
+                res(morceau_archive(P_SACHA, ENS, O1), "refuse", erreur="proprietaire", objet=None),
+                res(INCONNU, "refuse", erreur="changement_invalide", objet=None),
+            ]}),
+        ],
+        {"objets": [{"type": "morceau_archive", "uuid": d_archive, "supprime": False}],
+         "compter": [{"type": "morceau_archive", "nombre": 2}],
+         "historique": [{"action": "conflit", "nombre": 0}]},
+    ),
+    scenario(
         "lecture_la_plus_recente_gagne",
         "Reprise de lecture modifiée sur deux tablettes : la position lue le plus récemment gagne, quelle "
         "que soit l'ordre d'arrivée.",
@@ -825,7 +864,7 @@ ENVOI = [
 CORBEILLE = [
     scenario(
         "oeuvre_restauree_avec_ses_annotations",
-        "Supprimer une œuvre met dans un même lot ses parties, annotations, favoris, choix et lectures ; "
+        "Supprimer une œuvre met dans un même lot ses parties, annotations, favoris, choix, lectures et archivages ; "
         "une annotation déjà gommée garde son propre lot. Pendant que l'œuvre est à la corbeille, une "
         "tablette crée une annotation et en modifie une autre. Restaurer l'œuvre rend tout, y compris ce "
         "qui a été fait hors ligne, mais pas l'annotation gommée.",
@@ -838,6 +877,7 @@ CORBEILLE = [
             {"type": "choix_partie", "uuid": d_choix, "donnees": {"utilisateur": P_CAMILLE, "oeuvre": O1, "ensemble": ENS, "partie": PA1}},
             {"type": "lecture", "uuid": d_lecture, "donnees": {"utilisateur": P_CAMILLE, "partie": PA1, "derniere_position": 1}},
             {"type": "repertoire", "uuid": "7e000000-0000-4000-8000-000000000001", "donnees": {"ensemble": ENS, "oeuvre": O1, "statut": "actuel"}},
+            {"type": "morceau_archive", "uuid": d_archive, "donnees": DONNEES_ARCHIVE},
         ]),
         [
             {"action": "marquer", "nom": "base"},
@@ -851,6 +891,7 @@ CORBEILLE = [
                 {"type": "favori", "uuid": d_favori, "supprime": True},
                 {"type": "choix_partie", "uuid": d_choix, "supprime": True},
                 {"type": "lecture", "uuid": d_lecture, "supprime": True},
+                {"type": "morceau_archive", "uuid": d_archive, "supprime": True, "suppression_directe": False},
                 {"type": "repertoire", "uuid": "7e000000-0000-4000-8000-000000000001", "supprime": True},
                 {"type": "annotation", "uuid": A(4), "supprime": False},
                 {"type": "setlist", "uuid": S1, "supprime": False}]},
@@ -871,6 +912,7 @@ CORBEILLE = [
             {"type": "favori", "uuid": d_favori, "supprime": False},
             {"type": "choix_partie", "uuid": d_choix, "supprime": False},
             {"type": "lecture", "uuid": d_lecture, "supprime": False},
+            {"type": "morceau_archive", "uuid": d_archive, "supprime": False},
             {"type": "repertoire", "uuid": "7e000000-0000-4000-8000-000000000001", "supprime": False}],
          "historique": [{"action": "corbeille", "objet_uuid": O1, "nombre": 1}, {"action": "restaurer", "objet_uuid": O1, "nombre": 1}]},
     ),
@@ -922,14 +964,15 @@ CORBEILLE = [
     ),
     scenario(
         "formation_a_la_corbeille",
-        "Supprimer une formation met à la corbeille ses pupitres, son répertoire et les choix de partie "
-        "faits pour elle, pas ses setlists ; la vider détache ses setlists (formation nulle) sans les effacer.",
+        "Supprimer une formation met à la corbeille ses pupitres, son répertoire, les choix de partie et les "
+        "archivages faits pour elle, pas ses setlists ; la vider détache ses setlists (formation nulle) sans les effacer.",
         ["§4.0.5"],
         etat([
             {"type": "pupitre", "uuid": "b0000000-0000-4000-8000-000000000001",
              "donnees": {"ensemble": ENS, "utilisateur": P_CAMILLE, "instrument": "Trompette", "pupitre": "2", "principal": True}},
             {"type": "repertoire", "uuid": "7e000000-0000-4000-8000-000000000001", "donnees": {"ensemble": ENS, "oeuvre": O1}},
             {"type": "choix_partie", "uuid": d_choix, "donnees": {"utilisateur": P_CAMILLE, "oeuvre": O1, "ensemble": ENS, "partie": PA1}},
+            {"type": "morceau_archive", "uuid": d_archive, "donnees": DONNEES_ARCHIVE},
         ]),
         [
             {"action": "mettre_a_la_corbeille", "type": "ensemble", "uuid": ENS, "compte": "camille"},
@@ -937,13 +980,15 @@ CORBEILLE = [
                 {"type": "pupitre", "uuid": "b0000000-0000-4000-8000-000000000001", "supprime": True},
                 {"type": "repertoire", "uuid": "7e000000-0000-4000-8000-000000000001", "supprime": True},
                 {"type": "choix_partie", "uuid": d_choix, "supprime": True},
+                {"type": "morceau_archive", "uuid": d_archive, "supprime": True},
                 {"type": "setlist", "uuid": S1, "supprime": False, "donnees": {"ensemble": ENS}},
                 {"type": "oeuvre", "uuid": O1, "supprime": False}]},
-            {"action": "vider_corbeille", "compte": "camille", "attendu": {"lignes": {"ensemble": 1, "pupitre": 1, "repertoire": 1, "choix_partie": 1}}},
+            {"action": "vider_corbeille", "compte": "camille", "attendu": {"lignes": {"ensemble": 1, "pupitre": 1, "repertoire": 1, "choix_partie": 1, "morceau_archive": 1}}},
         ],
         {"objets": [{"type": "setlist", "uuid": S1, "supprime": False, "donnees": {"ensemble": None, "titre": "Concert de printemps"}},
                     {"type": "oeuvre", "uuid": O1, "supprime": False}],
-         "absents": [{"type": "ensemble", "uuid": ENS}, {"type": "choix_partie", "uuid": d_choix}]},
+         "absents": [{"type": "ensemble", "uuid": ENS}, {"type": "choix_partie", "uuid": d_choix},
+                     {"type": "morceau_archive", "uuid": d_archive}]},
     ),
     scenario(
         "vider_la_corbeille",

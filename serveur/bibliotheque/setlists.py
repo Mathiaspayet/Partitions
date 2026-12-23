@@ -19,7 +19,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
 
-from . import historique
+from . import droits, historique
 from .models import Ensemble, Historique, Profil, Setlist
 
 CHAMPS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
@@ -260,13 +260,32 @@ def derniere_ecriture(setlist):
     )
 
 
+# Suite de la ligne d'historique d'une setlist rendue au NAS par quelqu'un d'autre que son auteur (Setlist.deposee_par).
+CE_QU_OUVRE_UNE_DEPOSEE = (
+    " Elle ne montre aux autres que les morceaux que {deposant} voit, jusqu'à ce que son auteur ou un administrateur la confirme."
+)
+
+
+def tracer_la_confirmation(setlist, *, par, via, appareil=None):
+    """La setlist qu'un autre avait déposée (Setlist.deposee_par), rendue ou enregistrée à l'identique par qui en répond."""
+    historique.tracer(
+        "confirmer",
+        setlist,
+        par=par,
+        via=via,
+        appareil=appareil,
+        resume=f"Setlist « {setlist.titre} » confirmée : elle montre de nouveau tous ses morceaux à ceux qui la voient.",
+    )
+
+
 def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_attendue=None):
     """
     Crée (sans « uuid ») ou modifie (avec « uuid ») une setlist et la renvoie.
 
     donnees : les champs de §6.2 à écrire, seulement ceux qui changent pour une modification.
     « ensemble » accepte une formation ou son uuid ; « proprietaire » un compte, son Profil ou l'uuid
-    du Profil (à la création, défaut : le compte « par ») ; « date » un jour ou « AAAA-MM-JJ » ;
+    du Profil (à la création, défaut : le compte « par » ; ignoré si « par » n'est pas administrateur : ses
+    setlists sont les siennes, §4.7) ; « date » un jour ou « AAAA-MM-JJ » ;
     « heure » une heure ou « HH:MM ». Lève SetlistInvalide (message en français) si quelque chose ne
     va pas, Setlist.DoesNotExist si l'uuid est inconnu.
 
@@ -283,9 +302,15 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision
     écrit l'a lue (Claude : celle de voir_setlist ; une page web : celle d'où elle a calculé la nouvelle
     liste). Si la setlist a changé depuis, rien n'est écrit : SetlistModifieeEntretemps. La comparaison
     se fait dans la transaction de l'écriture : rien ne peut se glisser entre les deux.
+
+    Enregistrée par son auteur ou un administrateur, même à l'identique, une setlist déposée par un autre après une
+    restauration du NAS (Setlist.deposee_par) est confirmée. Jamais par le système (via « systeme ») : ranger une
+    partition reçue change la setlist sans que personne l'ait relue.
     """
     donnees = dict(donnees)
     identifiant = donnees.pop("uuid", None)
+    if par is not None and not droits.est_administrateur(par):
+        donnees.pop("proprietaire", None)
     copie = None
     with transaction.atomic():
         if identifiant:
@@ -310,9 +335,16 @@ def enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision
         setlist.version_gardee = copie
         appliquer_champs(setlist, donnees)
         apres = {nom: _valeur_affichable(getattr(setlist, nom)) for nom in CHAMPS}
-        if not creation and avant == apres:
-            return setlist  # rien ne change : ni nouvelle révision, ni historique
-        setlist.save()
+        change = creation or avant != apres
+        confirmee = setlist.deposee_par_id is not None and via != Historique.Via.SYSTEME
+        confirmee = confirmee and par is not None and droits.peut_modifier_setlist(par, setlist)
+        if confirmee:
+            setlist.deposee_par = None
+            tracer_la_confirmation(setlist, par=par, via=via, appareil=appareil)
+        if change or confirmee:
+            setlist.save(contenu=change)
+        if not change:
+            return setlist  # rien ne change pour qui la lit : ni nouvelle date, ni « modifiée » dans l'historique
         if creation:
             resume = f"Setlist « {setlist.titre} » créée."
             details = {"apres": apres}
@@ -409,7 +441,7 @@ def _garder_la_version_remplacee(setlist, conflits, donnees, *, par, via, appare
 # Versions gardées après un conflit (§6.4.3, étape 6)
 # ---------------------------------------------------------------------------
 
-ATTRIBUTS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire")
+ATTRIBUTS = ("titre", "ensemble", "type", "date", "heure", "lieu", "notes", "elements", "proprietaire", "deposee_par")
 
 
 def instantane_setlist(setlist):
@@ -453,10 +485,11 @@ def auteur_version(setlist):
     return nom_source(appareil=derniere.appareil, via=derniere.via, par=derniere.utilisateur)
 
 
-def garder_version(version, *, source, origine, par, via, appareil=None, details=None):
+def garder_version(version, *, source, origine, par, via, nom_origine=None, appareil=None, details=None):
     """
     Recrée une version complète d'une setlist (« version » : instantane_setlist) sous un nouvel uuid :
-    « <titre> (version de <source>) », même formation, même date. Trace sa création et la renvoie.
+    « <titre> (version de <source>) », même formation, même date. Trace sa création et la renvoie. « nom_origine » :
+    comment la trace nomme la setlist d'origine, si la personne ne la voit pas.
     """
     suffixe = f" (version de {source})"
     titre = (version["titre"] or "Setlist")[: 200 - len(suffixe)] + suffixe
@@ -468,7 +501,7 @@ def garder_version(version, *, source, origine, par, via, appareil=None, details
         par=par,
         via=via,
         appareil=appareil,
-        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur « {origine.titre} ».",
+        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur {nom_origine or f'« {origine.titre} »'}.",
         details={"origine": str(origine.uuid), **(details or {})},
     )
     return copie

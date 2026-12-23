@@ -184,7 +184,7 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
 - `index-bibliotheque.csv` : UTF-8 avec BOM, séparateur `;`, colonnes
   `titre;compositeur;arrangeur;partie;instrument;pupitre;formations;statut;chemin;sha256;ajoute_le`.
   Une ligne par partie hors corbeille. `formations` : noms séparés par « , », suivis de « (à travailler) »
-  ou « (archivé) » selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
+  selon le répertoire ; `statut` : « à jour », « ancienne version » (partie remplacée),
   « fichier manquant » ou « fichier altéré » (§10.4). Anti-formule : une cellule qui commence par
   `=`, `+`, `-`, `@`, une tabulation ou un retour chariot est préfixée d'une apostrophe
   (`verification.neutraliser_cellule`), pour qu'un tableur l'affiche au lieu de l'évaluer
@@ -451,7 +451,8 @@ créer hors ligne et qui doivent être uniques ont un **uuid déterministe** (ve
 l'identique en Python, Kotlin et JavaScript (constantes et vecteurs dans `contrats/uuid.json`) :
 - `Favori` : `uuid5(ESPACE_FAVORI, "<uuid utilisateur>:<uuid oeuvre>")` ;
 - `ChoixPartie` : `uuid5(ESPACE_CHOIX, "<uuid utilisateur>:<uuid oeuvre>:<uuid ensemble ou ->")` ;
-- `Lecture` : `uuid5(ESPACE_LECTURE, "<uuid utilisateur>:<uuid partie>")`.
+- `Lecture` : `uuid5(ESPACE_LECTURE, "<uuid utilisateur>:<uuid partie>")` ;
+- `MorceauArchive` : `uuid5(ESPACE_MORCEAU_ARCHIVE, "<uuid utilisateur>:<uuid ensemble>:<uuid oeuvre>")`.
 Remettre un favori, c'est renvoyer `supprime=false` sur ce même uuid. Côté serveur, remettre une œuvre
 au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une.
 
@@ -459,10 +460,10 @@ au répertoire réactive la ligne `Repertoire` existante au lieu d'en créer une
 - `mettre_a_la_corbeille(objet)` tire un `lot_suppression` neuf. L'objet reçoit `supprime=True`,
   `suppression_directe=True`. Ses dépendants **non déjà supprimés** reçoivent `supprime=True`,
   `suppression_directe=False` et le même lot :
-  - `Oeuvre` → ses parties, répertoires, favoris, choix de partie, lectures et les annotations de ses
-    parties ;
+  - `Oeuvre` → ses parties, répertoires, favoris, morceaux archivés, choix de partie, lectures et les
+    annotations de ses parties ;
   - `Partie` → ses annotations, choix de partie et lectures ;
-  - `Ensemble` → ses pupitres, répertoires et choix de partie ;
+  - `Ensemble` → ses pupitres, répertoires, choix de partie et morceaux archivés ;
   - `Setlist` → rien.
 - `restaurer(objet)` : toutes les lignes du lot de l'objet repassent à `supprime=False`,
   `lot_suppression=None`, `suppression_directe=False`, avec de nouvelles révisions. Les parents encore
@@ -505,21 +506,32 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | --- | --- |
 | `Compteur` | singleton `valeur` (BigInteger) |
 | `Profil` (Sync.) | `utilisateur` (O2O User), `nom_affiche`, `couleur` (#RRGGBB) — type de synchro `utilisateur` |
-| `Instrument` (Sync.) | `nom` (unique parmi les actifs, ex. « Clarinette »), `famille` (`bois`, `cuivres`, `percussions`, `claviers`, `cordes`, `rythmique`, `voix`, `autre`), `transposition_defaut`, `cle_defaut`, `synonymes` (JSON liste de chaînes normalisées, `contrats/normalisation.json`), `ordre` (ordre de conducteur), `actif`. Liste initiale par migration de données (≥ 60 instruments, révisions attribuées §4.0.1). |
+| `Instrument` (Sync.) | `nom` (unique parmi les actifs, ex. « Clarinette »), `famille` (`bois`, `cuivres`, `percussions`, `claviers`, `cordes`, `rythmique`, `voix`, `autre`), `groupe` (famille de pupitres montrée ensemble, §7.4 : « Saxophones » ; vide : l'instrument forme la sienne), `transposition_defaut`, `cle_defaut`, `synonymes` (JSON liste de chaînes normalisées, `contrats/normalisation.json`), `ordre` (ordre de conducteur), `actif`. Liste initiale par migration de données (≥ 60 instruments, révisions attribuées §4.0.1). |
 | `Ensemble` (Sync.) | `nom`, `type` (`harmonie`, `orchestre`, `big_band`, `pop_rock`, `jazz`, `chorale`, `musique_chambre`, `autre`), `couleur`, `description`, `archive` (bool) |
 | `Pupitre` (Sync.) | `ensemble` FK, `utilisateur` FK User, `instrument` FK, `transposition`, `cle`, `pupitre` (texte : « 1 », « 2 », « 1 & 2 », « solo », vide), `principal` (bool) |
 | `Oeuvre` (Sync.) | `titre`, `sous_titre`, `compositeur`, `arrangeur`, `parolier`, `genre`, `tonalite`, `tempo`, `duree_secondes` (null), `annee` (null), `editeur`, `reference`, `niveau`, `etiquettes` (JSON liste), `notes`, `titre_tri` (titre normalisé, calculé). Une œuvre peut n'avoir aucune partie (liste de titres à numériser). |
-| `Repertoire` (Sync.) | `ensemble` FK, `oeuvre` FK, `statut` (`actuel`, `a_travailler`, `archive`), unique conditionnel (ensemble, oeuvre) |
+| `Repertoire` (Sync.) | `ensemble` FK, `oeuvre` FK, `statut` (`actuel`, `a_travailler`), unique conditionnel (ensemble, oeuvre) |
 | `Fichier` | `sha256` (unique), `chemin` (relatif à la racine, unique), `taille`, `mtime`, `nb_pages`, `etat` (`ok`, `manquant`, `altere`, `corbeille`), `cree_le`, `import_origine` (FK `importation.Import`, null) — non synchronisé seul |
 | `Partie` (Sync.) | `oeuvre` FK, `fichier` FK (PROTECT, **ne change jamais après la création**), `type` (`partie`, `conducteur`, `grille`, `lead_sheet`, `paroles`, `tablature`, `autre`), `instrument` FK null, `transposition`, `cle`, `pupitre`, `tonalite` (texte court, ex. « Sol » ; affiché dans le libellé : « Grille – Sol »), `libelle` (calculé si vide), `ordre`, `pages` (JSON §5.3), `ordre_lecture` (JSON §5.3, null = ordre naturel), `rognage_independant` (bool, défaut faux), `remplacee_par` FK Partie null, `notes` |
 | `ChoixPartie` (Sync.) | `utilisateur` FK, `oeuvre` FK, `ensemble` FK null, `partie` FK null (null = « je ne joue pas ce morceau », tacet) ; unique conditionnel (utilisateur, oeuvre, ensemble) ; uuid déterministe |
 | `Lecture` (Sync.) | `utilisateur` FK, `partie` FK, `derniere_position` (index dans l'ordre de lecture), `minutage` (JSON null : `{"positions": [index de pages], "durees_ms": [...]}`, T5) ; uuid déterministe |
-| `Setlist` (Sync.) | `titre`, `ensemble` FK null, `type` (`concert`, `repetition`, `autre`), `date` (null), `heure` (null), `lieu`, `notes`, `elements` (JSON §5.4), `proprietaire` FK User null |
+| `Setlist` (Sync.) | `titre`, `ensemble` FK null, `type` (`concert`, `repetition`, `autre`), `date` (null), `heure` (null), `lieu`, `notes`, `elements` (JSON §5.4), `proprietaire` FK User null, `deposee_par` FK User null (sur le NAS seulement : le simple utilisateur dont la tablette l'a rendue au nom de son propriétaire, tant que celui-ci ou un administrateur ne l'a pas confirmée, §4.7) |
 | `Annotation` (Sync.) | `utilisateur` FK, `partie` FK, `page` (int, 0 = première), `type` (`trait`, `surligneur`, `texte`, `symbole`, `lien`), `donnees` (JSON §5.5), `cree_le_client` |
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
+| `MorceauArchive` (Sync.) | `utilisateur` FK, `ensemble` FK, `oeuvre` FK : cette personne a archivé ce morceau dans cette formation, **pour elle seule** ; unique conditionnel (les trois) ; uuid déterministe. Le répertoire ne change pas et aucun PDF n'est retiré des tablettes. |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
 | `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`. |
+
+`Oeuvre`, `Partie`, `Ensemble` et `Repertoire` ont aussi `cree_par` (FK User null) : qui l'a ajouté, d'où ce
+qu'un simple utilisateur peut supprimer (§4.7). Posé par les écritures partagées (§9) et par la validation d'un
+import (la personne qui a envoyé le fichier, à défaut celle qui valide), recopié par une nouvelle version d'une
+partie, réécrit quand une ligne de répertoire retirée est remise. Vide : inconnu, donc réservé à
+l'administrateur. Jamais envoyé aux tablettes.
+
+Les migrations 0004 à 0006 ont repris l'existant : `groupe` d'après le nom ou un synonyme ; chaque ligne de
+répertoire « archive » convertie en un `MorceauArchive` par compte ayant un pupitre dans la formation (aucun
+pupitre : par compte), puis passée à « actuel » ; `cree_par` d'après les imports et l'historique.
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
@@ -674,8 +686,25 @@ de `comptes/reseau.py` (repris de `coeur/reseau.py` de triphotos) : `adresse_ip(
 `X-Real-IP` (à défaut, la dernière valeur de `X-Forwarded-For`) que si `REMOTE_ADDR` est privée ;
 `est_reseau_local(request)` est faux dès qu'un en-tête de proxy est présent.
 
-`EtatCompte(utilisateur O2O, mot_de_passe_a_changer)` : vrai après la création du second compte ou une
-réinitialisation (par l'autre compte, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
+`EtatCompte(utilisateur O2O, mot_de_passe_a_changer, administrateur, formations M2M Ensemble, partage_avec M2M
+symétrique, revision_droits)` ; compte sans cette ligne : simple utilisateur sans formation. Rôle, activité,
+formations visibles et partage ne se changent que par `comptes.services.changer_compte(compte, *, par, …)` :
+une transaction, une ligne d'historique, toujours un administrateur actif, jamais son propre rôle ni sa propre
+activité. Rétrograder garde les formations cochées et ajoute celles où la personne a un pupitre ou qu'elle a
+créées. Un compte rétrogradé ou désactivé perd ses accès Claude (`connecteur.acces.fermer_les_acces` : jetons,
+codes, envois, liens Drive en attente). Un compte ne s'efface jamais, il se désactive. Le premier compte est
+administrateur ; à la mise à jour, les comptes déjà là le sont tous, avec toutes les formations et tous en
+partage. Secours : `manage.py reinitialiser_mot_de_passe <identifiant> --administrateur`.
+`revision_droits` : révision du dernier changement qui oblige les tablettes du compte à refaire un tirage
+complet (rôle, formations visibles d'un simple utilisateur, partage : les deux comptes).
+
+`changer_avec_confirmation(demandes, *, par, confirme)` (page Comptes, « Qui voit cette formation ? ») essaie les
+changements et, si quelqu'un, ce compte ou un autre, y perd un morceau d'une setlist **à venir**, n'écrit rien et rend
+ces pertes (`bibliotheque.pertes`, §4.7) : la page demande confirmation (retirer un accès la veille d'un concert viderait
+une tablette).
+
+`mot_de_passe_a_changer` : vrai après la création d'un compte par l'administrateur ou une
+réinitialisation (par un administrateur, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
 vrai, `comptes.middleware.MotDePasseProvisoireMiddleware` renvoie toute page vers
 `comptes:changer_mot_de_passe` (sauf la déconnexion, `/api/`, `/lecteur/api/`, `/fichiers/`,
 `/static/`, `/sante/`, `/mcp`, `/oauth/`, `/.well-known/`).
@@ -689,6 +718,10 @@ code utilisé est **rendu expiré** (jamais effacé à l'échange ; la tâche de
 §3.6 e) ; les enregistrements de clients ne sont jamais effacés automatiquement (seul le retrait d'un
 accès par la personne, page `connecteur:connexions`, efface le jeton et, s'il n'en a plus, son
 client). Seules des empreintes SHA-256 des codes et des jetons sont gardées.
+
+**Réservé aux administrateurs** (Claude lit et change toute la bibliothèque) : le rôle est vérifié à
+l'autorisation (page d'erreur 403), à l'échange et au renouvellement des jetons (`invalid_grant`), et **relu à
+chaque appel** de `/mcp` (401). Les pages `connecteur:*` du site sont à l'administrateur.
 
 **Enregistrement borné.** `POST /oauth/enregistrer/` est ouvert sur Internet sans authentification
 (RFC 7591) : un robot ne doit pas pouvoir remplir la base et ses sauvegardes. Le nom est tronqué à
@@ -715,6 +748,119 @@ connexion en cours) et un bouton les efface à la demande de la personne (trace
 `DemandeRemplacement(import_uuid unique, partie_uuid, oeuvre_uuid, par FK User null, etat (attente,
 validation, terminee, echec), message, cree_le, modifie_le)` : suivi d'un « Remplacer le PDF » (§4.1),
 non synchronisé ; la fiche de l'œuvre affiche les demandes en cours.
+
+### 4.7 Droits (`bibliotheque/droits.py`)
+
+Le seul module qui décide qui voit quoi et qui supprime quoi. Les droits viennent du rôle, jamais d'un bouton
+masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour toute une page ; quand une opération
+interroge plusieurs comptes (morceau qui entre, formation fermée…), leurs `Regard` partagent une `LectureCommune` :
+ce que montrent les setlists de chaque auteur n'est calculé qu'une fois (`test_droits_volume.py`).
+
+**Voir** (`visibles(compte, Modele)` : QuerySet, corbeille comprise ; `est_visible(compte, objet)`) :
+
+| Objets | Administrateur | Utilisateur |
+| --- | --- | --- |
+| `Ensemble`, `Repertoire`, `Pupitre` | tout | formations cochées pour lui |
+| `Oeuvre`, `Partie`, `Fichier` | tout | ce que jouent ses formations (répertoire et setlists), ce que jouent les setlists sans formation des **autres** membres de son cercle, ce qu'il a ajouté |
+| `Setlist` | tout (sur ses tablettes : pas les setlists sans formation des comptes hors de son cercle) | celles de ses formations, les siennes, celles sans formation de son cercle |
+| `Import` | tout | les siens, et ceux que cite une setlist qui lui ouvre ses morceaux (partition reçue, pas encore rangée) |
+| `Historique`, `Appareil` | tout | les siens |
+| `Annotation`, `ChoixPartie`, `Favori`, `Lecture`, `MorceauArchive`, `Profil` | son cercle (les profils : tous, sauf sur ses tablettes) | son cercle |
+| `Instrument` | tout | tout |
+
+Le cercle : soi et les comptes de `partage_avec`. **Ce qu'ouvre une setlist** : la sienne, rien ; celle d'un
+simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur (ses formations, les
+setlists d'un administrateur qu'il reçoit, y compris celle, sans formation, d'un administrateur de son cercle, et ce
+qu'il a ajouté) ; celle d'un administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
+propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'écriture n'est pas refusée : ceux
+qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
+soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
+groupe visible, y compris celui qu'un utilisateur a créé. C'était permis le jour où il l'a ajouté, et
+l'administrateur le voit et peut l'en retirer.
+
+**Setlist déposée au nom d'un autre** (`Setlist.deposee_par`). Après une restauration, la tablette d'un simple utilisateur
+rend au NAS les setlists des autres qu'elle avait reçues (§12.3 règle 8 b) ; le NAS ne peut pas savoir si ce compte les a
+seulement gardées ou écrites lui-même. La setlist reste donc à l'auteur envoyé, `deposee_par` note le compte du jeton, et
+elle n'ouvre que ce que voient **à la fois** son propriétaire et ce déposant (`LectureCommune.ouvertes`, mêmes règles que
+ci-dessus pour chacun) : une requête fabriquée au nom d'un administrateur ne rouvre rien. Conditions : le déposant est un
+compte qui pouvait avoir reçu une setlist de cette formation et de cet auteur (`droits.recoit_une_setlist`), sinon elle est
+à lui ; la tablette d'un administrateur n'est jamais un déposant. Il en va de même d'une setlist que la sauvegarde
+contenait, mais plus ancienne : rendue dans sa version reçue, elle retrouve cette version, déposée (§6.4.3 étape 4 bis).
+`deposee_par` s'efface, et la setlist rouvre tout, dès que
+son propriétaire ou un administrateur la **rend ou l'enregistre, même à l'identique** : depuis sa tablette (§6.4.3 étape 4),
+en la modifiant sur le site ou par Claude, ou par « Confirmer la setlist » sur sa page (`POST action=confirmer`, avec
+l'alerte « Setlist à confirmer. » et le badge « À confirmer » de la liste). Ces écritures prennent une révision neuve, donc
+les morceaux rouverts repartent vers les tablettes (`bibliotheque.signaux`). Une écriture du système
+(`remplacer_fichier_recu`) ne confirme rien ; une copie « (version de …) » de cette setlist garde le déposant.
+
+**Sur une tablette** (`tablette=True`), seulement les profils et pupitres du cercle, attendus par les applis déjà
+installées. Ses propres annotations, favoris, choix, lectures et archivages lui restent toujours, même sur un morceau
+qu'il ne voit plus ; ceux de son cercle, sur ce qu'il voit seulement.
+
+**Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
+miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
+qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes » ; une partition reçue par quelqu'un
+d'autre aussi (`Regard.elements_lisibles` : page, feuille A4, export, lecteur, et ce qui part de la setlist d'un
+autre sur une tablette ou dans une copie, `droits.elements_a_garder`). Seule exception : le titre écrit dans SA
+setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
+(`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
+doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
+titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
+ne la voit pas ; une adresse qui n'est pas dans sa table fait échouer le test.
+
+**Rien ne quitte une setlist à venir sans avertissement.** La règle ci-dessus peut enlever un morceau d'une setlist chez
+quelqu'un qui n'a rien demandé. `bibliotheque.pertes.essayer(geste, *, par, confirme)` fait le geste dans une
+transaction, compare avant et après les couples (setlist datée d'aujourd'hui ou plus tard, morceau visible) de
+**chaque** compte actif, et annule tout s'il y a une perte et que `confirme` est faux. Quand le geste ne peut enlever
+que quelques morceaux, `morceaux=` les donne et seules les setlists à venir qui les citent sont lues. Elle rend des
+`Perte` (titre, date, formation, phrases : « « Marche du soir » ne sera plus visible pour Dominique et Sacha. »). S'en
+servent : `changer_avec_confirmation` (rôle, formations, partage), le retrait d'un morceau du répertoire, la mise à la
+corbeille d'une formation, d'une setlist ou d'un morceau entier (la fenêtre de confirmation du morceau ne nomme aucune
+setlist), le retrait d'un morceau d'une setlist et le changement de sa formation
+(`web.vues.confirmer.confirmer_les_pertes`, page `comptes/confirmer.html`, qui renvoie le même formulaire avec
+`confirme=1` et dit comment faire autrement), et `modifier_repertoire` et `enregistrer_setlist` de Claude
+(`a_confirmer`, puis `confirmer=true`). Sans perte, aucune question. Hors d'un morceau jeté, qui disparaît pour tous, un
+administrateur n'y perd que la setlist personnelle de quelqu'un avec qui il ne partage plus, sur ses tablettes : le site
+lui montre tout. Un simple utilisateur qui retire un morceau lit « Une setlist que vous ne voyez pas » et « une autre
+personne », sans titre, date ni nom, pour ce qui lui est caché. La désactivation d'un compte a sa propre question.
+
+Jeter ou modifier **une setlist** compte aussi, car elle montrait peut-être un morceau d'une **autre** setlist à venir (un
+ancien concert de l'administrateur, repris par un utilisateur). Ce qui se perd dans la setlist que l'on change
+(`setlist=`) est le geste voulu : il ne compte jamais. Retirer un morceau se fait souvent, par htmx : rien d'autre n'est lu
+si aucune autre setlist à venir ne le cite (3 requêtes de plus), ni si toutes celles qui le citent le montrent sans aide,
+par leur auteur administrateur ou par le répertoire de leur formation (`droits.visibles_sans_autre_setlist`, 6 de plus) ;
+chaque compte n'est relu que dans les autres cas. Avec une perte, la question prend la place de la page (`HX-Retarget`,
+`HX-Reselect` et `HX-Reswap` vers `#contenu`), et « Annuler » revient au morceau (`#element-<cle>`). Une **tablette** ne peut
+rien demander : son changement est écrit comme avant, et une ligne d'historique (`action = "perte"`, sans compte, donc lue
+par les seuls administrateurs) dit quels morceaux ne sont plus visibles, pour qui et dans quelle setlist.
+
+**Supprimer** (`refus_de_suppression` → phrase ou `None` ; `verifier_suppression` lève `ActionInterdite`).
+L'administrateur supprime tout sauf les annotations, favoris, lectures et archivages des autres. Un utilisateur :
+son œuvre, si personne d'autre n'y a ajouté de partie, de ligne de répertoire, d'annotation ni de setlist ; sa
+partie, si personne d'autre ne l'a annotée ; sa formation, sa ligne de répertoire (ou toute ligne de sa
+formation), son pupitre, sa setlist. Auteur inconnu : administrateur. **Restaurer** : même règle sur tout ce
+qui reviendrait, parents compris. **Remplacer le PDF** d'une partie (`verifier_remplacement`, à la demande et à la
+validation d'un import) : son auteur ou l'administrateur. **Pupitre** : un utilisateur n'en ajoute qu'à lui-même,
+dans une formation qu'il voit, car recevoir un pupitre ouvre la formation. **Setlist** : la sienne. **Corriger la
+fiche** d'un morceau visible reste permis à tous.
+
+**Formations ouvertes** : `ouvrir_formation` et `fermer_formation` cochent et décochent (créateur, pupitre reçu,
+page Comptes) et relèvent `revision_droits`. Un changement de rôle, de formations ou de partage le relève aussi pour les
+comptes à qui les setlists de ces personnes ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
+formation ou de propriétaire, pour ceux dont les tablettes ne la reçoivent plus (`recevant`, `signaux.py`) : elle y
+resterait sinon, avec son ancienne date. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
+ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
+Une œuvre qui en sort reste sur les tablettes jusqu'au prochain tirage complet.
+
+**Dire non, à un seul endroit** : les fonctions partagées lèvent `droits.ActionInterdite` (phrase en français), les
+pages réservées `AccesReserve` (`@droits.administrateur_requis`), et `web.middleware.RefusMiddleware` les traduit :
+page `403.html` pour une page ouverte ou réservée ; retour à la page du formulaire avec le message ; 403 JSON
+`{"message": …}` pour htmx, le JavaScript et les API du site. Aucune vue ne les attrape. Les pages ne proposent pas
+ce qui serait refusé. **Réservé à l'administrateur** : Comptes, « Qui voit cette formation ? », Réglages (seuil),
+État, Sauvegardes, dossiers du NAS, vider la corbeille, connexions de Claude. **Limité à soi** pour un
+utilisateur : imports à traiter, tablettes, exports annotés, corbeille (ce qu'il peut restaurer), historique.
+`web/tests/test_droits.py` (`ADRESSES`) dit, pour chaque adresse du site, ce qu'un simple utilisateur obtient : une
+adresse ajoutée sans l'y dire fait échouer le test.
 
 ## 5. Formats JSON
 
@@ -1394,7 +1540,8 @@ majuscules acceptée (le lecteur web), empreinte mal formée → 404 `fichier_in
 `servir_fichier(request, sha256)`, `servir_miniature(request, sha256, page)`, et le cœur
 `servir(request, flux, taille, etag, type_contenu)` (aussi pour l'APK) ; `ouvrir_fichier(sha256)` lève
 `FichierIntrouvable`, `FichierIndisponible` ou `FichierAltere`, que `reponse_probleme_fichier(erreur)`
-traduit. Le serveur lit
+traduit. Un PDF qu'aucune partie visible du compte ne porte (§4.7) → 404 `fichier_introuvable`, comme une
+empreinte inconnue. Le serveur lit
 `Fichier.chemin` puis ouvre ; sur `FileNotFoundError`, il relit la ligne et réessaie une fois ; si le
 fichier reste introuvable alors que la ligne existe → 503 `fichier_indisponible` avec
 `Retry-After: 300` et une tâche `verification` ; 404 seulement si aucun `Fichier` n'a cette empreinte.
@@ -1416,7 +1563,7 @@ fichier dans une transaction. Le service n'écrit jamais dans la bibliothèque.
   "epoque": "<uuid>",            // §6.5
   "revision_restauration": 1180, // §6.5 (0 : jamais de restauration)
   "encore": true,
-  "reinitialiser": false,
+  "reinitialiser": false,        // avec "motif": "droits" si ce que le compte peut voir a changé (§6.3)
   "objets": [
     {"type": "oeuvre", "uuid": "…", "revision": 1201, "supprime": false,
      "modifie_le_contenu": "2026-12-21T19:15:03Z", "donnees": { … }}
@@ -1430,7 +1577,7 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 | `type` | `donnees` |
 | --- | --- |
 | `utilisateur` | `nom_affiche`, `couleur` (uuid = uuid du `Profil`) |
-| `instrument` | `nom`, `famille`, `transposition_defaut`, `cle_defaut`, `synonymes`, `ordre`, `actif` |
+| `instrument` | `nom`, `famille`, `groupe`, `transposition_defaut`, `cle_defaut`, `synonymes`, `ordre`, `actif` |
 | `ensemble` | `nom`, `type`, `couleur`, `description`, `archive` |
 | `pupitre` | `ensemble`, `utilisateur`, `instrument`, `transposition`, `cle`, `pupitre`, `principal` |
 | `oeuvre` | tous les champs de §4.1 sauf `titre_tri` |
@@ -1438,17 +1585,32 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 | `partie` | `oeuvre`, `type`, `instrument`, `transposition`, `cle`, `pupitre`, `tonalite`, `libelle`, `ordre`, `pages`, `ordre_lecture`, `rognage_independant`, `remplacee_par`, `notes`, `fichier`: `{"sha256", "taille", "nb_pages"}` |
 | `choix_partie` | `utilisateur`, `oeuvre`, `ensemble`, `partie` |
 | `lecture` | `utilisateur`, `partie`, `derniere_position`, `minutage` |
-| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements`, `proprietaire` |
+| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements` (setlist d'un autre : une partition reçue que le compte ne voit pas s'y intitule « Pas dans vos groupes », §4.7), `proprietaire`, et `deposee_par` tant que la setlist attend d'être confirmée (absent sinon ; une appli qui ne le connaît pas le garde et le renvoie sans s'en servir) |
 | `annotation` | `utilisateur`, `partie`, `page`, `type`, `donnees`, `cree_le_client` |
 | `favori` | `utilisateur`, `oeuvre` |
+| `morceau_archive` | `utilisateur`, `ensemble`, `oeuvre` (une appli d'avant ce type l'ignore, §6.7) |
 
 Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
 
-**Algorithme imposé** (`bibliotheque/echanges.py`, `tirer(depuis, limite, complet)`) :
+Une setlist à confirmer (`deposee_par`, §4.7) part vers son propriétaire et les administrateurs avec un
+`modifie_le_contenu` plus ancien d'**une milliseconde** que sur le NAS. Leur tablette, qui a la même version à la même date,
+la trouve alors plus récente que celle du NAS et la rend (§12.3 règle 8 b), ce qui la confirme : les applis déjà installées
+n'ont rien à changer.
+
+**Seulement ce que voit le compte du jeton** (`droits.Regard(compte, tablette=True)`, §4.7). Un objet à la corbeille
+qu'il ne voit pas, ou plus, part en **pierre tombale nue** (`"supprime": true`, `"donnees": {}`, sans date) : la
+tablette retire sa copie si elle en a une, sinon elle n'en fait rien. Jamais les annotations, favoris, choix,
+lectures et archivages hors du cercle, même ainsi. `seuil` est le plus grand du seuil de la corbeille et de
+`EtatCompte.revision_droits` : ouvrir ou fermer une formation, changer le partage ou le rôle le relève, et les
+tablettes du compte refont un tirage complet, qui retire ce qui n'est plus à elles et apporte le reste.
+
+**Algorithme imposé** (`bibliotheque/echanges.py`, `tirer(depuis, limite, complet, *, compte, deja_vu)`) :
 1. Si `complet` est faux et (`0 < depuis < seuil` ou `depuis > Compteur.valeur`) : répondre
-   `reinitialiser: true`, `objets: []`.
+   `reinitialiser: true`, `objets: []`, avec `"motif": "droits"` si `depuis < revision_droits`. Le même motif
+   accompagne la première page d'un tirage complet demandé pour une autre raison, si la dernière révision donnée à
+   cette tablette (`deja_vu` : `Appareil.revision_vue`) est d'avant ce changement.
 2. Lire d'abord `plafond = Compteur.valeur`.
-3. Pour chaque type : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
+3. Pour chaque type, parmi ce que voit le compte : `filter(revision__gt=depuis, revision__lte=plafond).order_by("revision")[:limite + 1]`
    (en mode `complet`, la **première page** (`depuis=0`) ne prend que les objets non supprimés ; les
    pages suivantes prennent aussi les pierres tombales, car une réinitialisation interrompue (entrée en
    scène, NAS éteint) reprend parfois des heures après : un objet livré par une page déjà tirée puis mis
@@ -1469,7 +1631,7 @@ Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
 
 Pourquoi c'est sûr : la révision et la ligne sont écrites dans la même transaction (§4.0.1), donc toute
 révision ≤ compteur lu est déjà visible ; un objet modifié pendant le tirage reviendra plus loin avec sa
-nouvelle révision. Le tirage n'est **jamais** filtré par périmètre ni par utilisateur : le périmètre
+nouvelle révision. Le tirage n'est **jamais** filtré par périmètre : le périmètre
 (§7.3) choisit seulement les PDF à télécharger. La tablette prend toujours `revision` comme prochain
 `depuis`, jamais `revision_serveur`. Cas de test dans `contrats/synchro/` : 600 annotations puis
 100 œuvres, `limite=500` : les 700 objets arrivent.
@@ -1487,7 +1649,14 @@ transaction que l'effacement (§4.0.5). Quand la tablette reçoit `reinitialiser
    retiré, sauf changement en attente d'envoi, qui part ensuite comme modification).
 3. Seulement quand `encore = false` : elle supprime les objets locaux absents de `vus`, **sauf** ceux qui
    ont un changement en attente d'envoi, puis met `reinit_en_cours = false`.
+   Un objet absent qui attend d'être envoyé perd sa base (il partira comme création) seulement si la
+   tablette sait créer son type (annotation, favori, choix, lecture, morceau archivé, setlist) ; une fiche
+   (partie, œuvre…) garde la sienne et part comme modification, que le NAS accepte ou refuse.
 4. Si `seuil` change pendant le mode complet, elle recommence à `depuis=0`.
+   **Droits changés** : une réponse `reinitialiser` marquée `"motif": "droits"` (ce que la personne peut voir
+   a changé) suit le même chemin, sans le garde-fou du point 5 : le retrait est voulu par
+   l'administrateur. Les PDF, eux, gardent leur délai de 7 jours (§12.4), et ce qui attend d'être envoyé
+   n'est jamais retiré. Un NAS qui n'envoie pas `motif` : garde-fou, comme avant.
 5. Garde-fou : si l'étape 3 retirerait plus de 50 % des parties locales, elle ne retire rien, l'écrit
    au journal et affiche hors scène « Le NAS a beaucoup moins de partitions que la tablette : rien n'a
    été retiré » (`MoteurSynchro.TEXTE_GARDE_FOU`, le seul texte du garde-fou : `MessagesEtat` le reprend
@@ -1532,20 +1701,29 @@ appareil (lecteur web), il est ignoré.
 
 **6.4.1 Ce qu'une tablette peut écrire** (seulement avec le jeton de l'utilisateur concerné) :
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
-`setlist` (toutes : création, modification, suppression), `partie` (seulement `pages`, `ordre_lecture`,
-`rognage_independant`). Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
+`morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
+administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
+`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
+un simple utilisateur qui en envoie une au nom d'un autre la **dépose** seulement : elle garde cet auteur, sans rien ouvrir
+de plus que ce que lui-même voit, ou devient la sienne s'il ne pouvait pas l'avoir reçue, §4.7 ; dans
+`enregistrer_setlist`, celle qu'un simple utilisateur crée est toujours la sienne) ;
+il est ignoré dans une modification, comme `deposee_par`, qu'une tablette ne choisit jamais. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
-`refuse` `proprietaire`.
+`refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
+favori, réglage d'une page…) est **accepté comme avant** : rien ne se perd, tout revient avec l'accès (essai
+`ServeurReelTest`, « accès retiré puis rendu »). Dans une réponse `conflit` ou `refuse`, l'`objet` que le compte ne voit
+pas est une pierre tombale nue.
 
 **Seule exception : la restitution après une restauration de la base** (règle d'or n° 5 ; §6.5 ; §12.3
-règle 8 c). Une tablette garde les annotations, favoris, choix et lectures d'un autre compte qu'elle a
+règle 8 c). Une tablette garde les annotations, favoris, choix, lectures et archivages d'un autre compte qu'elle a
 reçus, même quand le NAS restauré ne les a plus (cas réel : une annotation faite sur le lecteur web de
 l'iPad après la sauvegarde du matin, que seule la tablette de l'autre personne avait tirée). Elle les
 rend au NAS dans un envoi marqué `"restitution": true`. Le serveur (`echanges.appliquer_changements(…,
 restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et seulement alors, la
 **création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
-`choix_partie` ou `lecture` dont le propriétaire est un **autre compte existant**, pour un uuid
-**inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
+`choix_partie`, `lecture` ou `morceau_archive` dont le propriétaire est un **autre compte de son cercle** (§4.7 : sa
+tablette n'a jamais rien reçu des autres ; sinon `refuse` `proprietaire`), pour un uuid **inconnu du NAS** (absent
+même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
 L'objet est créé au nom de son auteur et daté comme la tablette le dit : elle renvoie la date que le NAS
 lui avait donnée (`modifie_le_contenu` du tirage, gardée avec la ligne ; envoi sans `horloge_envoi`, donc
 prise telle quelle, §6.4.4). Jamais daté de la réception : une vieille copie passerait alors pour plus
@@ -1604,8 +1782,31 @@ envoi a une ligne de bilan (`action = "synchro"`).
    (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
    refusée `changement_invalide`.
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
-   révision ni historique. Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
+   révision ni historique. Une exception : une setlist à confirmer (`deposee_par`, §4.7) rendue par son propriétaire ou un
+   administrateur est confirmée, avec une révision neuve et une ligne d'historique (`action = "confirmer"`), sauf si sa
+   copie porte elle-même `deposee_par` (elle n'avait jamais été confirmée). Modifiée par eux, elle l'est aussi, sauf si leur
+   version perd un conflit (étape 6). Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
    sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
+4 bis. Setlist d'un **autre**, changée par un simple utilisateur (§4.7) : elle reste comme elle est et la réponse est
+   `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
+   « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`. Rien n'est
+   écrit dans la setlist, pas même sa révision : la tablette de l'auteur la retrouve telle que dans la sauvegarde.
+   **Exception : la version reçue du NAS, rendue après une restauration** (§12.3 règle 8 b), n'est pas une modification de
+   sa part. Elle remplace celle de la sauvegarde, sans copie ni conflit (`applique`), et la setlist est « déposée » par ce
+   compte jusqu'à ce que son auteur la confirme (§4.7) ; l'historique garde la version remplacée (`details.avant`). Toutes les
+   conditions (`echanges._rendue_apres_une_restauration`) : envoi d'une tablette, daté par le NAS (`modifie_le` sans
+   `horloge_envoi` ni `age_ms`), au plus tôt de la date de la version du NAS ; setlist hors corbeille, déjà déposée ou de
+   révision ≤ `revision_restauration` (personne n'en a répondu depuis) ; compte qui pouvait la recevoir, dans son ancienne
+   formation comme dans la nouvelle. Une requête fabriquée peut remplir ces conditions : elle change alors le contenu d'une
+   setlist que personne n'a touchée depuis la restauration, ce qui se voit (« À confirmer », historique), et n'ouvre rien.
+   Setlist qu'il ne voit plus : `objet` est une pierre tombale nue et l'historique ne la nomme pas ; si elle a changé
+   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé. Le titre « Pas dans vos groupes » que sa
+   tablette rend (ou celui qu'elle avait reçu avant qu'il soit caché) n'est pas un changement : avant de comparer
+   (étape 4), le titre du NAS y revient. Rendre la setlist d'un autre telle qu'on l'a reçue donne donc `applique`,
+   sans écriture ni copie. **« Pas dans vos groupes » n'est jamais une saisie**, quel que soit le compte, dans `donnees`
+   comme dans `base` : un compte devenu administrateur a encore ce titre sur sa tablette. À l'inverse, si le NAS n'a que ce
+   titre-là (setlist rendue après une restauration par qui ne voyait pas la partition), le vrai titre reçu du propriétaire
+   ou d'un administrateur le remplace, même si rien d'autre n'a changé (`echanges._reprendre_les_titres`).
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -1703,6 +1904,15 @@ publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.
 vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
 d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
 en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
+
+**Une setlist ne change pas d'auteur** parce que la tablette de quelqu'un d'autre s'est synchronisée la première : rendue
+par un simple utilisateur, elle garde son propriétaire et attend d'être confirmée (`deposee_par`, §4.7). La tablette du
+propriétaire, ou d'un administrateur, la confirme toute seule à sa synchronisation suivante ; sinon, la page de la setlist
+le propose. L'ordre des tablettes ne change donc rien au résultat (`bibliotheque/tests/test_setlist_deposee.py`, les deux
+ordres, avec un auteur utilisateur puis administrateur). Limites acceptées : si la formation n'a été ouverte à ce compte
+qu'après la sauvegarde, il ne pouvait plus l'avoir reçue aux yeux du NAS restauré, et la setlist devient la sienne ; si
+l'auteur n'a pas de tablette qui la garde, il la confirme sur le site, et le titre d'une partition reçue que le déposant ne
+voyait pas y reste « Pas dans vos groupes ».
 
 **Les objets de l'autre compte ne sont jamais perdus par une restauration.** Une tablette reçoit aussi
 les annotations, favoris, choix et lectures de l'autre compte (le tirage n'est jamais filtré par
@@ -1827,10 +2037,9 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   https absentes du QR n'y changerait rien : ce faux serveur les rendrait par `GET /moi` à la première
   synchro. Pour fermer ce cas, il faudrait que le NAS prouve dans sa réponse qu'il connaît le code à
   distance (HMAC avec son empreinte), donc une évolution du protocole.
-- **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
-  tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
-  n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
-  être coupée par l'autre personne). Chaque action est tracée dans l'historique (`revoquer`,
+- **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : chacun voit, renomme et révoque **ses**
+  tablettes ; un administrateur, toutes (une tablette perdue doit pouvoir être coupée par quelqu'un
+  d'autre). Chaque action est tracée dans l'historique (`revoquer`,
   `modifier`) au nom de qui l'a faite ; quand ce n'est pas le compte de la tablette, le résumé le dit
   (« Tablette « X » de A déconnectée du NAS par B ») et `details.proprietaire` nomme le compte de la
   tablette. Une révocation n'efface rien sur la tablette (§12.3).
@@ -1902,7 +2111,7 @@ E = l'ensemble de la setlist, ou du répertoire qu'on parcourt ; null sinon.
 
 Les **données** (fiches, annotations, setlists…) sont toujours toutes tirées ; seul le téléchargement
 des PDF dépend du périmètre.
-- Œuvres retenues : œuvres au répertoire (statut ≠ `archive`) des ensembles où l'utilisateur a un
+- Œuvres retenues : œuvres au répertoire (archivées par la personne ou non) des ensembles où l'utilisateur a un
   pupitre ; œuvres des setlists retenues ; favoris. Setlists retenues : non supprimées, dont
   l'utilisateur est propriétaire, ou d'un ensemble où il a un pupitre, ou sans ensemble ; et parmi
   elles, celles à venir, sans date, ou datées de moins de 30 jours.
@@ -1910,8 +2119,9 @@ des PDF dépend du périmètre.
 - `tout` : toutes les parties non supprimées.
 - `mes_ensembles` : toutes les parties des œuvres retenues.
 - `mes_parties` : dans les œuvres retenues, les parties résolues (§7.2) dans chaque contexte utile
-  (chaque ensemble concerné, chaque setlist retenue, contexte null) ; toutes les autres parties des
-  mêmes instruments que ses pupitres (tous pupitres, toutes transpositions) ; les grilles, lead sheets et
+  (chaque ensemble concerné, chaque setlist retenue, contexte null) ; toutes les autres parties
+  de la même **famille** que les instruments de ses pupitres (§7.4 : tous les saxophones ; tous pupitres,
+  toutes transpositions), pour que les boutons de l'écran d'une formation s'ouvrent sans réseau ; les grilles, lead sheets et
   paroles ; les parties de ses `ChoixPartie` ; les anciennes versions où il a des annotations ; si
   `inclure_autre_compte` (défaut vrai), la même chose pour l'autre compte. Si rien ne résulte pour une
   œuvre : toutes ses parties.
@@ -1920,6 +2130,20 @@ des PDF dépend du périmètre.
 
 Le périmètre n'est recalculé qu'après un tirage terminé (`encore = false`), jamais pendant une
 réinitialisation ou une réconciliation. Retrait d'un PDF sorti du périmètre : §12.4.
+
+### 7.4 Parties d'une famille d'instruments (`bibliotheque/familles.py`, `noyau`, `contrats/familles.json`)
+
+Sur la page d'une formation, sous chaque morceau : ma partie (§7.2), puis toutes celles de la famille que je
+joue dans cette formation (« tous les saxophones »), puis les grilles, lead sheets et paroles sans instrument. Un
+petit sélecteur propose « Mes instruments », chaque famille présente et « Tous ». Fonctions pures :
+- la famille d'un instrument est son `groupe`, sinon son nom ; rien n'est écrit en dur pour un instrument ;
+- `mes_groupes` : familles de mes pupitres dans la formation ; aucun ici : celles de tous mes pupitres ; aucun
+  pupitre : tout est montré ;
+- `groupes_choisis` traduit le choix retenu sur l'appareil ; une famille disparue vaut « Mes instruments » ;
+- `parties_montrees` : la mienne, puis l'ordre du conducteur, le numéro de pupitre, l'ordre de la partie ;
+  jamais une ancienne version ; le conducteur seulement avec « Tous », en dernier ;
+- libellés courts : dans une seule famille, le mot commun disparaît (« Alto 1 », « Ténor ») ; transposition et
+  clé écrites seulement si elles sortent de l'ordinaire ; deux libellés identiques redeviennent complets.
 
 ## 8. Pages web et lecteur web
 
@@ -1936,7 +2160,9 @@ Noms réservés (chaque module implémente les siens) :
   `web:feuille_setlist` (uuid), `web:manquants`, `web:reglages`, `web:corbeille`,
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
-  `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`) ;
+  `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
+  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:mode`
+  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -1978,6 +2204,37 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 ### 8.2 Règles communes
 
+- **Administration et mode jeu** (`web/mode.py`) : mêmes adresses, deux présentations. L'administration montre tout ;
+  le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
+  court (prochaines setlists et formations : celles où l'on a un pupitre ou qu'on a créées, sinon toutes celles qu'on
+  voit). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
+  par le bouton « Mode jeu » / « Administration » de l'en-tête (dans le menu sur un téléphone), retenu un an, appareil par appareil, par le cookie
+  `mode`. De 1024 à 1370 px de large, le bouton dit « Jeu » / « Admin » (le nom lu reste entier) ; au doigt
+  (`pointer: coarse`), 44 px de haut. En mode jeu, la fiche d'un morceau s'arrête à ce qu'on joue ; tout ce qui la
+  change est replié sous « Modifier ce morceau » (`details#gestion`, ouvert par les adresses qui visent l'une de ses
+  parties), l'import d'un dossier du NAS n'est pas proposé et les pages portent le nom du menu (« Morceaux »,
+  « Ajouter »). **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
+  corbeille et historique ; `web:reglages` y renvoie un simple utilisateur. Icône d'écran d'accueil :
+  `apple-touch-icon` et `web:manifeste` (`display: standalone`), sans service worker : hors réseau, le site ne
+  s'ouvre pas.
+- **Sans pupitre, une seule question** : quand on voit une formation sans y avoir dit ce qu'on joue, l'accueil, la page
+  de la formation et ses setlists proposent « Choisir mon instrument » (`web:formation` avec `?pupitre=1` ouvre le
+  dialogue « Ajouter un pupitre »), à la place d'une alerte « pas de partie » par morceau (`sans_pupitre`,
+  `web/setlists_etat.py`). Un administrateur en administration la voit partout tant qu'il n'a aucun pupitre,
+  puis seulement dans les formations qu'il a créées.
+- **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
+  suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
+  avertissement reste jusqu'à ce qu'on le ferme.
+- **Formulaire refusé** : il revient avec la saisie, dit que rien n'est enregistré (ou que le compte n'est pas créé…)
+  et montre l'erreur sans qu'on la cherche : `montrerErreur` (`partitions.js`) amène le premier champ en rouge à
+  l'écran, sous le message, et y place le curseur, même au bas d'une longue page, sous un volet replié ou dans un
+  dialogue rouvert (`data-ouvrir`). Un formulaire au bas d'une page a une ancre dans son `action`.
+- **Fenêtres** (`dialog.dialogue`) : `.dialogue-actions` reste collée en bas, opaque ; le contenu défile dessous, et une
+  ombre au-dessus d'elle (`reste-a-defiler`, posée par `partitions.js`) dit qu'il en reste. La fenêtre tient dans la partie
+  visible de l'écran, clavier d'un téléphone compris (`visualViewport` → `--hauteur-visible`, `--haut-cache`,
+  `--bas-cache`). Une nouvelle fenêtre n'a rien à faire de plus que mettre ses boutons dans `.dialogue-actions` ; `e2e/roles.spec.js`
+  ouvre toutes celles des pages en 1080x720, 390x664 et 390x320. Dans le lecteur, `.sommaire-entete` reste en haut et
+  `.confirmation-actions` en bas.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
@@ -1990,16 +2247,19 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
   sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
   clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
-  n'existe). `comptes:comptes` ajoute le second compte (identifiant, nom affiché, couleur, mot de passe
-  provisoire à changer à la première connexion) ; deux comptes au maximum, mêmes droits. Mot de passe
-  oublié : l'autre compte le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
+  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, mot de
+  passe provisoire à changer à la première connexion, rôle, groupes visibles, partage des annotations : par défaut
+  simple utilisateur, sans groupe ni partage), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
+  annotations, l'activité. La page envoie ce qu'elle montrait (`vu_…`) : seul ce qui a été coché ou décoché
+  s'écrit. `web:acces_formation` est le même réglage vu d'une formation. Mot de passe
+  oublié : un administrateur le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
   <identifiant>` lancé par le Planificateur de tâches (documenté).
 - **Dépôt web** : la page envoie un fichier par requête (au plus 3 à la fois, en JavaScript), avec la
   case « Ces photos forment une seule partition » (import groupé : `POST import/groupe/` → uuid, puis
   chaque fichier avec `groupe=<uuid>`, puis `POST import/groupe/<uuid>/terminer`). Les adresses de
   l'import appelées en JavaScript (`Accept: application/json`) répondent `{"import": {...}}` (201 à la
   création, 200 pour un envoi rejoué ou ajouté à un groupe) ou `{"message": "…"}` avec le statut (415
-  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe de l'autre compte, 409 groupe fermé,
+  type refusé, 413 + `"erreur": "fichier_trop_gros"`, 403 groupe d'un autre compte, 409 groupe fermé,
   422 proposition refusée) ; sans session, 401 `session_expiree` au lieu d'une redirection. Sans
   JavaScript, le formulaire envoie tous les fichiers dans une seule requête.
 - **Aide intégrée** : source unique `aide/*.md` (18 sujets, dans cet ordre : demarrer, importer,
@@ -2080,7 +2340,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
   jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
   des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
+- **Setlist** (`web:setlist`) : « Lire » seulement s'il y a au moins un élément à montrer
+  (`setlists_etat.se_lit`, sur l'accueil aussi) ; la réponse htmx à un ajout ou à un retrait remet le bouton
+  (`_lire.html`, `hx-swap-oob`). Glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
   depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
@@ -2090,12 +2352,14 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   déplacé les lignes) : pas besoin de recharger la page. Chaque action sur les éléments
   (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
   (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
-  la page, puis recommencez. ») ;
-  pour chacun des deux comptes, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
+  la page, puis recommencez. »). Retirer un morceau qu'une autre setlist à venir ne montrait que grâce à celle-ci, la jeter
+  ou en changer la formation pose d'abord la question (§4.7). Setlist à confirmer (`deposee_par`) : alerte et bouton
+  « Confirmer la setlist » pour son propriétaire et les administrateurs, une phrase pour les autres ;
+  pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`).
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
-  « Dupliquer » (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
+  « Dupliquer », proposé aussi sur la setlist d'un autre, qui se lit sans se changer (§4.7) (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
   saisie) : nouvelle setlist avec les mêmes éléments, mêmes type, heure, lieu et notes, même formation si elle
   n'est pas à la corbeille, par `setlists.enregistrer_setlist`.
   « Ajouter l'œuvre » propose chaque œuvre sous un libellé **unique** (`libelles_distincts`) :
@@ -2104,7 +2368,28 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   l'uuid est vidé à chaque remise à zéro du formulaire (un second clic n'ajoute rien) ; un champ vide ou
   un texte qui ne désigne pas exactement une proposition est refusé par le navigateur, avec un message en
   français (`setCustomValidity`). Dans la liste des morceaux, une œuvre arrangée montre « arr. … ».
-- **Fiche d'une œuvre** (`web:oeuvre`) : l'ordre des parties (champ `Partie.ordre`) se change par les
+- **Page d'une formation** (`web:ensemble`, `web/repertoire.py`), présentée comme dans l'appli : une ligne par
+  morceau, ses parties en boutons (`familles.parties_montrees`, §7.4 : ma partie pleine, puis celles de la famille ;
+  « Toutes (n) » mène à la fiche), l'étoile et « Archiver ». D'abord « En cours », puis, sous un trait épais,
+  « Archivés » (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais contrasté à plus de
+  4,5, jamais une opacité). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
+  htmx le seul contenu de `#repertoire`, sans bouger la page (`overflow-anchor: none`) ; le bandeau `#bandeau-annuler`
+  (hors bande, effacé au bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  Deux touchers rapprochés : la zone elle-même n'est jamais remplacée (sinon la seconde réponse n'aurait plus de
+  cible ; en-tête `HX-Reswap: innerHTML`), et l'en-tête `Partitions-Lu-A` (`vues/outils.fragment`, heure de lecture de la base) fait garder par
+  `morceaux.js` la réponse la plus récente, dans quelque ordre qu'elles arrivent. De même sur la fiche d'un morceau
+  (`#au-repertoire`).
+  Le sélecteur « Parties affichées » (`?instruments=` mes, une famille ou tous) est retenu **par formation, sur
+  l'appareil**, dans le cookie `partitions_instruments` limité à l'adresse de cette formation (un an) ; une valeur
+  inconnue vaut « Mes instruments ». Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié
+  si le contexte `mode_jeu` est vrai) : chaque bouton suit `bibliotheque.droits`, et le serveur revérifie ; un
+  administrateur y lit qui voit la formation, avec un lien vers la page Comptes. Une formation cachée répond 404.
+- **D'où l'on vient** : la fiche d'une œuvre et le lecteur ouverts depuis une formation portent
+  `?formation=<uuid>` ; `repertoire.formation_d_origine` n'accepte que l'uuid d'une formation en service et visible
+  (jamais une adresse). La fiche prend alors la famille jouée dans cette formation et un fil d'Ariane qui y ramène ;
+  « Fermer » du lecteur revient à `/formations/<uuid>/#morceau-<uuid de l'œuvre>`, y compris après « Autres parties ».
+- **Fiche d'une œuvre** (`web:oeuvre`) : en haut, les mêmes boutons de parties (la famille, puis « Autres
+  instruments ») et « Au répertoire de », où l'on archive pour soi (fragment `#au-repertoire`) ; l'ordre des parties (champ `Partie.ordre`) se change par les
   boutons « monter »/« descendre » (`POST action=deplacer_partie`, `partie`, `sens`) ou par
   glisser-déposer (`POST action=ordre_parties`, liste `ordre` des uuid) ; seules les parties dont le
   rang change sont réécrites, et seulement ce champ, par la fonction partagée `parties.modifier_partie`
@@ -2121,7 +2406,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Pas de partie : Titre » ou « Entracte » pour chaque élément sans partie. Rangé dans
   `Exports/Livrets/<date> <titre> - <compte>.pdf` et téléchargeable. Le livret est aussi la solution
   hors ligne de l'iPad et de l'iPhone (ouvert dans Fichiers ou Livres) et la liasse papier de secours.
-  Même bouton sur une œuvre (ma partie de l'œuvre).
+  Même bouton sur une œuvre (ma partie de l'œuvre). Pour un compte hors de son cercle (administrateur seulement), le
+  livret se fabrique sans les annotations ; un export annoté ne se télécharge que dans le cercle de son compte.
   Les pages `web:livret`, `web:livret_oeuvre` et `web:exporter_annote` montrent les dernières
   fabrications (rechargées par htmx tant qu'une tâche avance ; chaque fragment rechargé renvoie aussi
   « hors bande » le bouton `#bouton-fabriquer`, qui se réactive quand le PDF est prêt, sans recharger
@@ -2148,7 +2434,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   au navigateur (rien n'est écrit sur le NAS) ; en `POST` (bouton « Feuille A4 » de la page de la
   setlist, ouvert dans un nouvel onglet), elle est montrée de même et la tâche `feuille_setlist`
   (priorité 3, pas de doublon en attente) en range une copie dans `Exports/Feuilles/<date> <titre>.pdf`
-  (date de la setlist, sinon du jour ; la même pour les deux comptes) ; la page de la setlist donne le
+  (date de la setlist, sinon du jour ; la même pour tous les comptes) ; la page de la setlist donne le
   lien de la dernière (`web:telecharger`). Une
   longue setlist passe sur deux colonnes, puis une ligne par morceau, sans descendre sous 24 pt
   (au-delà : « … et N de plus »).
@@ -2205,8 +2491,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 ### 8.4 Lecteur web
 
 - Lecture en ligne seulement (iPad, ordinateur) : mêmes thèmes, mêmes règles d'affichage (§5.3), ordre
-  de lecture, demi-page, pédale/clavier, annotations des deux comptes affichées, annotation simple au
-  stylet ou à la souris. Le mode hors ligne est assuré par le **livret** (§8.3), pas par un service
+  de lecture, demi-page, pédale/clavier, annotations des deux comptes affichées, et les mêmes outils
+  d'annotation que l'appli, au stylet, au doigt ou à la souris. Le mode hors ligne est assuré par le **livret** (§8.3), pas par un service
   worker (qui exigerait HTTPS et que Safari efface).
 - Lecture des annotations : `GET /lecteur/api/annotations?partie=<uuid>` (objets au format §6.2,
   révision comprise). Écriture : `POST /lecteur/api/synchro` accepte **exactement** le corps et renvoie
@@ -2241,8 +2527,11 @@ Précisions (module lecteur) :
 - **JavaScript** (`lecteur/static/lecteur/`, modules ES sans outil de construction) :
   `geometrie.mjs`, `navigation.mjs`, `ordre_lecture.mjs` (passent les mêmes cas que Python et Kotlin :
   `geometrie_page.json`, `modes_de_page.json`, `setlist.json`, `ordre_lecture.json`), `themes.mjs`,
-  `annotations.mjs`, `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre
-  partie, partitions reçues) : fonctions pures testées ; `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
+  `annotations.mjs`, `outils.mjs` (outils, couleurs, tailles et symboles de l'appli : un test les compare à
+  `Outils.kt`, `Symboles.kt` et `contrats/symboles/`), `selection.mjs` (lasso, déplacement),
+  `historique.mjs` (annuler, rétablir), `modifications.mjs` (changements envoyés, relus et rejoués),
+  `zoom.mjs` (agrandissement), `file_envoi.mjs`, `selecteur.mjs` (choix d'une autre partie, partitions
+  reçues) : fonctions pures testées ; `palette.mjs` (contenu de la palette), `rendu.mjs`, `lecteur.mjs`. Tests `node --test`
   (`lecteur/tests/js/*.test.mjs`, lancés par `lecteur/tests/test_javascript.py`, qui échoue en CI si
   Node manque). pdf.js **6.5.438**, variante legacy (Safari), copié tel quel avec sa licence dans
   `vendor/pdfjs/` (`LISEZMOI.md` : source et empreinte) ; aucun CDN.
@@ -2275,6 +2564,11 @@ Précisions (module lecteur) :
   ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
   bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
   un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
+- **Jamais une page blanche sans texte** : tant que rien n'est prêt, « Préparation de la partition… » et
+  « Fermer » (`#chargement`, écrit dans la page, montré après 0,4 s) ; setlist vide ouverte quand même, ou
+  lecteur qui n'a pas pu démarrer : un avis en grand, quoi faire et « Fermer » (`montrerAvis`), le menu ne
+  gardant que « Fermer ». Un texte de setlist vidé s'appelle « Texte vide ». Morceau hors de vos groupes, à
+  la corbeille, supprimé ou sans partie : la page de l'élément le dit (§12.6).
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite
@@ -2283,11 +2577,29 @@ Précisions (module lecteur) :
   (`invert(1) hue-rotate(180deg)`), pour garder l'encre claire sur fond sombre et les teintes.
 - **Annotations** : texte et symbole restent droits à l'écran quelle que soit la rotation (seul leur
   point d'ancrage suit la page) ; texte en Noto Sans, `taille` = hauteur de ligne = 1,362 corps
-  (ligne de base à 1,069 corps sous le haut, métriques de la police). Outils : stylo, surligneur,
-  gomme (ses propres annotations seulement : sur une annotation de l'autre compte, une annonce
-  brève, sans fenêtre, une fois par geste : « Cette annotation est celle de <nom> : vous ne pouvez
-  gommer que les vôtres. »), texte ; au stylet (Pointer Events, Apple Pencil,
-  pression) ou à la souris ; au doigt tant qu'aucun stylet n'a été vu (case « Dessiner au doigt »).
+  (ligne de base à 1,069 corps sous le haut, métriques de la police). **Outils**, ceux de l'appli :
+  stylo, surligneur, gomme, sélection, texte, symboles, lien ; mêmes couleurs, épaisseurs et tailles
+  (`outils.mjs`), retenues outil par outil (préférence `outils`) ; au stylet (Pointer Events, Apple
+  Pencil, pression ; un surligneur garde la même largeur partout) ou à la souris ; au doigt tant
+  qu'aucun stylet n'a été vu (case « Dessiner au doigt »). **Mes annotations seulement** : toute
+  écriture passe par `ecrivain`, qui refuse celles d'un autre compte ; les toucher avec la gomme, le
+  lasso ou le lien donne une annonce brève, sans fenêtre (« Cette annotation est celle de
+  <nom> : vous ne pouvez gommer que les vôtres. ») ; l'outil texte, lui, en ouvre un nouveau par-dessus,
+  comme l'appli. **Annuler et rétablir** : règles de l'appli — un
+  geste est une action (tout un passage de gomme, toute une sélection), 100 au plus, pour la partie
+  affichée et les gestes faits ici (page tournée à la pédale au milieu d'un geste : un trait se termine sur
+  la sienne, un passage de gomme au changement de morceau) ; une suppression défaite recrée l'annotation
+  sous un nouvel uuid (§6.4.3) ; un geste défait hors de vue est annoncé (« Annulé sur la page 1. »). **Sélection** : un
+  lasso prend un trait dont la moitié des points y sont, le reste par son milieu ; glisser le cadre (au
+  moins 44 px) déplace le tout, sans sortir de la page, et n'écrit qu'au relâcher. **Symbole** : posé au
+  toucher (pas par une main posée plus de 700 ms). **Lien** : un rectangle de plus de 24 × 16 px, puis un
+  formulaire **dans la palette** (page, hauteur d'arrivée, libellé) ; toucher un de ses liens ou de ses
+  textes avec le même outil le modifie, en gardant les champs inconnus. Clavier : Ctrl+Z, Maj+Ctrl+Z ou
+  Ctrl+Y, Suppr (sélection), Échap (formulaire, puis sélection, puis outil). **Ce qui attend** dans la file
+  est rejoué par-dessus toute lecture du serveur (`modifications.fusionnerLecture`) : une réponse
+  partie avant un geste ne le fait pas disparaître de l'écran. Seule la file dit ce qui attend, car une
+  autre page du site peut l'envoyer : un changement parti pendant une lecture fait relire, et un changement
+  déjà reçu n'est jamais rejoué (il effacerait à l'écran ce qu'une tablette a écrit depuis).
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
@@ -2296,12 +2608,19 @@ Précisions (module lecteur) :
   sans rien écrire ni effacer, même si l'un d'eux touche la palette, la pastille ou la ligne de coupure
   (les doigts se comptent sur tout l'écran) : un doigt n'écrit qu'après 10 px de chemin (un petit rond sur
   place compte) ou au relâcher (point) ; un trait né depuis moins de 150 ms et de moins de 40 px quand le
-  second doigt se pose est abandonné au profit du pincement ; un doigt immobile depuis 700 ms est une
+  second doigt se pose est abandonné au profit du pincement, comme tout lasso, déplacement ou rectangle
+  commencé au doigt (rien n'est encore écrit) ; un doigt immobile depuis 700 ms est une
   main posée (il n'écrit pas, et ne pince pas avec le doigt qui écrit). Le stylet levé, quel que soit
   l'outil, les doigts sont ignorés 400 ms, ainsi qu'un second doigt posé dans la foulée. Outil texte :
   la saisie s'ouvre au relâcher du pointeur qui l'a demandée ; Entrée ou toucher ailleurs l'enregistre,
-  Échap l'abandonne (un seul point de sortie). **Palette** : en haut en paysage, en bas en portrait ; le bouton « Mettre la palette en haut / en
-  bas » la déplace, choix retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
+  Échap l'abandonne (un seul point de sortie). **Palette** : deux rangées — les sept outils, annuler et
+  rétablir ; puis les réglages de l'outil choisi, ou la sélection, ou le lien en cours, avec les pages
+  (seulement quand le doigt écrit : il ne les tourne plus), les options et « Terminer ». Sa hauteur ne
+  change pas d'un outil à l'autre, sauf pour les 25 symboles (une rangée de plus couché, deux debout) et
+  le formulaire d'un lien ; cibles de 44 px ; sur un téléphone, les rangées glissent de côté. Les options
+  (« Dessiner au doigt », « Annotations partagées avec vous », « Palette en haut » ou « en bas ») se
+  déplient d'un toucher. Elle est en haut en paysage, en bas en portrait ; le choix de la personne est
+  retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
   `--reserve-palette-bas`, calculées par `majPalette`) et les pages se rangent dans le reste de
   l'écran, quels que soient l'orientation et le mode (une page, deux pages, demi-page, défilement) ;
@@ -2313,11 +2632,15 @@ Précisions (module lecteur) :
   testé par node). Choisir un autre affichage dans le menu suit, lui, la règle commune
   (`changer_mode`, §12.6 : haut de la position, sans demi-page ni « Retour »). Les traits sont simplifiés (Douglas-Peucker,
   0,0004) et arrondis à 5 décimales. Les annotations de l'autre compte sont affichées (case
-  « Annotations de l'autre compte »), jamais modifiables.
+  « Annotations partagées avec vous »), jamais modifiables.
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
   index `compte`), lots d'au plus 200 changements et 900 Kio ; `age_ms` n'est envoyé que s'il a été
   mesuré dans la même page (`performance.now()`), sinon le serveur prend l'heure de réception ;
-  réessai de 5 s à 60 s, et `Retry-After` respecté. Sans IndexedDB (navigation privée), la file
+  réessai de 5 s à 60 s, et `Retry-After` respecté. Jamais deux changements du même objet dans un lot :
+  la suite d'un geste part après l'accusé de son début (sinon, un `erreur_serveur` passager sur une création
+  ferait refuser son déplacement pour de bon, et une réponse perdue ferait croire à un conflit) ; une
+  suppression prend alors la révision que le serveur vient de donner : annuler un trait à peine tracé n'est
+  pas un conflit (`aJour`). Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
   (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; le bandeau dit d'abord « Hors ligne : les
@@ -2330,6 +2653,8 @@ Précisions (module lecteur) :
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
   le lecteur a été fermé, avec un message tant qu'elles attendent (il ne crée jamais la base IndexedDB).
+  Il passe les réponses du serveur aux lecteurs ouverts dans d'autres onglets (`BroadcastChannel` `partitions-lecteur`, `ouvrirCanal`),
+  qui se mettent à jour aussitôt ; sans ce canal (vieux Safari), ils le font en relisant les annotations.
   **« Fermer »** : enregistre la position de lecture, tente un dernier envoi (8 s au plus) ; s'il reste
   des modifications (position de lecture exclue), un dialogue le dit (« 1 modification n'est pas
   encore enregistrée sur le serveur… ») avec « Rester ici » et « Fermer quand même ». `beforeunload`
@@ -2376,7 +2701,7 @@ Précisions (module lecteur) :
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
   identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
-  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
+  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`, page d'une formation dans `e2e/formation.spec.js`, administrateur et utilisateur dans `e2e/roles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)
@@ -2391,8 +2716,8 @@ tete_du_lot(lot) -> objet ou None   # la ligne mise directement à la corbeille 
 # bibliotheque/revisions.py
 prochaine() ; enregistrer_tous(objets)
 # bibliotheque/echanges.py
-tirer(depuis, limite, complet=False) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
-serialiser(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
+tirer(depuis, limite, complet=False, *, compte, deja_vu=0) ; appliquer_changements(changements, *, utilisateur, appareil, via, horloge_envoi)
+serialiser(objet) ; nue(objet) ; relire(modele, **filtre)   # format §6.2 ; RequeteTropGrosse (> 200 changements : 413)
 # bibliotheque/fichiers.py
 ecrire_nouveau(chemin_rel, flux, *, racine=None) -> chemin_rel_final ;
 deplacer(src, dst_rel, *, racine=None, mise_a_jour=None) -> chemin_rel_final ;
@@ -2412,6 +2737,27 @@ planifier(type, parametres, priorite=5)
 @apres_plantage("type")                 # facultatif : fonction(tache, definitif) si la tâche a fait tomber le worker (§10.1)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
+# bibliotheque/droits.py   (§4.7)
+visibles(compte, modele, *, tablette=False) -> QuerySet ; est_visible(compte, objet) ; Regard(compte, *, tablette=False, commun=None)
+LectureCommune()   # partagée par les Regard d'une même opération ; à jeter dès que quelque chose est écrit
+est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle(compte) ; comptes_visibles(compte)
+verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
+verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
+Regard.elements_lisibles(elements) ; elements_a_garder(regard, setlist)   # « Pas dans vos groupes » (TITRE_CACHEE)
+ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
+suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
+# bibliotheque/pertes.py   (§4.7)
+essayer(geste, *, par, confirme, morceaux=None, setlist=None) -> (résultat du geste, [Perte(titre, date, formation, phrases)])   # pertes : rien n'est écrit
+qui_quittent(elements, nouveaux=()) -> {uuid}   # morceaux qu'une setlist ne montrera plus (sans nouveaux : jetée, ou autre formation)
+Avant(None, morceaux, setlist).pertes()         # sans question (tablette) : lu avant d'écrire, comparé après, pour l'historique
+# bibliotheque/familles.py   (§7.4, fonctions pures)
+groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
+# comptes/services.py et connecteur/acces.py   (§4.4)
+changer_compte(compte, *, par, administrateur=None, actif=None, formations=None, partage_avec=None, via="web") -> [phrases]
+changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [Perte])
+fermer_les_acces(compte) -> nombre de connexions de Claude retirées
+# web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
+archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état
 # bibliotheque/fiches.py   (fiches ouvertes depuis un moment, §8.2)
 modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
 trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
@@ -2448,6 +2794,7 @@ traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_v
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
 remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
+message_pour(imp, compte) ; proposition_pour(proposition, compte)         # sans les titres que ce compte ne voit pas (§4.7)
 # importation/indications.py   (§5.2.1)
 verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
 appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp, proposition=None)
@@ -2638,7 +2985,9 @@ accolades ; avec `--forcer`, la base illisible est d'abord copiée octet pour oc
 pas sauvegardée : la sortie le dit, « La base actuelle est vide »), puis **recopie la sauvegarde dans la base par
 l'API de sauvegarde de SQLite** (le fichier n'est ni remplacé ni effacé : SQLite réécrit ses pages et vide
 son `-wal`), vérifie les lignes, écrit un nouveau `Reglage("epoque")` (§6.5) et trace l'opération dans
-l'historique. Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde
+l'historique. Les rôles, groupes visibles et désactivations redeviennent ceux de la sauvegarde : la sortie le dit, et
+`Reglage("comptes_a_verifier")` affiche un bandeau à l'administrateur (accueil et page Comptes) jusqu'à « Les comptes
+sont vérifiés ». Le compte rendu se termine par « RESTAURATION TERMINÉE ». Recette : restaurer la sauvegarde
 du matin ne fait perdre aucune annotation présente sur une tablette (seule limite, sur une retouche faite
 sur le site : fin du §6.4.1).
 
@@ -2919,7 +3268,7 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 - `synchro` : `MoteurSynchro`, `Depot` et `DepotMemoire` ; `MoteurSynchro` est le portage de
   `TabletteSimulee` (banc Python). Les modifications de `Partie.pages` ne portent que sur `rotation`,
   `rognage` et `coupure` (les valeurs `*_auto` sont calculées par le NAS).
-- `perimetre` : `Correspondance`, `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
+- `perimetre` : `Correspondance`, `Familles` (§7.4), `Perimetre` (§7.3, ordre des téléchargements, plan de retrait §12.4 ;
   pour les protections du retrait, une setlist ou un favori de **n'importe quel** compte présent sur la
   tablette protège le fichier) et `LignesPerimetre` (lignes de la synchro → données du périmètre). Avec
   `inclure_autre_compte`, tout le calcul « mes parties » (œuvres retenues comprises) est refait pour
@@ -2939,7 +3288,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
   -Ppython=<python du serveur> [-Pserveur=<dossier serveur/>]` lance `ci/serveur_de_test.sh` (base neuve
   dans un dossier temporaire, migrations, `donnees_demo --forcer`, codes d'appairage connus, `runserver`
   sur un port libre) puis enchaîne appairage, synchro complète, périmètre et téléchargements, annotation
-  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage. Sans
+  créée hors ligne puis envoyée, conflit entre deux tablettes, révocation et ré-appairage, puis un groupe retiré et
+  rendu à un simple utilisateur qui annotait hors ligne (§4.7). Sans
   `-Pintegration`, cet essai est exclu ; avec, il échoue (jamais sauté) si le serveur ne démarre pas.
 
 ### 12.3 Règles du moteur de synchro
@@ -2996,7 +3346,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 8. **Réconciliation** (époque différente ou `revision_serveur` < curseur) : (a) tirage complet (mode
    complet du §6.3) **sans rien supprimer** ; les objets que la tablette ne peut pas écrire (§6.4.1)
    prennent la version reçue quelle que soit sa révision ; (b) pour ceux qu'elle peut écrire et dont
-   l'auteur est l'utilisateur du jeton (setlists : toutes ; parties : `pages` et `ordre_lecture`) :
+   l'auteur est l'utilisateur du jeton (setlists : toutes, celles d'un autre restant à leur auteur,
+   §4.7 ; parties : `pages` et `ordre_lecture`) :
    renvoi comme créations (`base_revision: null`, nouvel `id_changement`) de ceux qui sont absents du
    serveur et non supprimés localement ; pour les autres, **jamais de comparaison entre la
    `revision_base` locale b et la révision reçue r** : une restauration recopie le compteur de la
@@ -3066,7 +3417,8 @@ l'arrête pas). Le repère s'efface quand les fiches sont là ; s'il reste des p
 synchro a échoué, un message passager le dit. Sur liseuse, le repère est un texte fixe, sans animation.
 
 **Messages passagers** (`MessagesPassagers`, posé par `RacinePartitions`) : ils affichent en bas de l'écran,
-quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène.
+quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène. Un `Signalement` peut
+porter une action (« Annuler » après un archivage) : il reste alors 12 s ; un toucher à côté du bouton le retire.
 
 ### 12.4 Stockage local et fichiers
 
@@ -3943,24 +4295,26 @@ module (une classe qui reçoit le Conteneur) ; on n'ajoute au Conteneur que ce q
 modules.
 
 **Données** (`donnees/`) :
-- `BaseLecteur` (Room 3, version 1, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
+- `BaseLecteur` (Room 3, version 2, schéma exporté dans `app/schemas/`, aucune clé étrangère) : une
   table par type synchronisable (`utilisateur`, `instrument`, `ensemble`, `pupitre`, `oeuvre`,
-  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`), chacune avec
+  `repertoire`, `partie`, `choix_partie`, `lecture`, `setlist`, `annotation`, `favori`, `morceau_archive`), chacune avec
   les colonnes de synchro de §12.3 (`ColonnesSynchro`) et quelques colonnes recopiées des données pour
   les requêtes ; plus `objet_local` (index uuid → type), `etat_synchro`, `vu`, `rejet`, `envoi_import`,
-  `fichier_local`, `ouverture_partie`, `journal`.
+  `fichier_local`, `ouverture_partie`, `journal`. **Migration 1 → 2** : crée `morceau_archive` et demande un
+  tirage complet (il apporte ce que l'appli d'avant ignorait : familles des instruments, archivages déjà faits sur
+  le site) ; ni les annotations en attente ni les PDF ne sont touchés.
 - `DepotRoom` : implémentation complète de `Depot` (noyau) ; `transaction {}` est une vraie transaction
   Room (une page tirée et le curseur sont écrits ensemble). Les scénarios du noyau
   (`ScenariosTablettesTest`) sont rejoués dessus.
 - **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
   `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
   `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
-  `modifierOrdreLecture`, `modifierRognageIndependant`), qui applique les règles du `MoteurSynchro` du
-  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix et
-  lectures). Jamais un DAO directement.
+  `modifierOrdreLecture`, `modifierRognageIndependant`, `definirArchive`), qui applique les règles du `MoteurSynchro` du
+  noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix,
+  lectures et morceaux archivés). Jamais un DAO directement.
 - **Lire** pour l'interface : `conteneur.bibliotheque` (`LectureBibliotheque`, des `Flow` : profils,
-  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, partie prête à lire,
-  setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
+  formations, œuvres avec « ma partie » calculée par le noyau, fiche d'œuvre, liste d'une formation
+  (`repertoire(ensemble, choix)` : en cours, archivés, boutons des parties), partie prête à lire, setlists résolues, annotations, favoris, positions, partitions reçues, récentes, rejets).
 - Fichiers : `Dossiers` (`filesDir/fichiers/<sha256>.pdf`, `envois/`, `miniatures/`, `maj/`).
 
 **Réglages** (`reglages/`) : `ReglagesAppareil` (classe typée de tous les réglages de l'appareil, dans
@@ -3978,9 +4332,21 @@ est illisible, rien n'est effacé, la tablette demande un ré-appairage.
 `LocalNuancier` (couleurs de succès, d'attention, de ligne, épaisseur de bordure). Composants :
 `BarreHaut`, `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `BandeauInfo`
 (quatre tons ; en e-ink, fond blanc, gris ou noir), `ListeAdaptee` (défilement en classique, pages avec
-« Précédente / Suivante » en e-ink), `EcranVide` (titre, explication, action), `Chargement` (texte seul
+« Précédente / Suivante » en e-ink), `ListeInegale` (pareil, lignes de hauteurs différentes : une page ne coupe
+jamais une ligne et ne finit jamais sur un titre), `EcranVide` (titre, explication, action), `Chargement` (texte seul
 en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
 e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+
+**Écran d'une formation** (`EcranFormation`, et la rubrique d'une formation de l'accueil) : les morceaux en
+cours, puis un trait épais et « Archivés (n) ». Un morceau archivé est écrit en gris lisible, jamais à demi
+transparent : l'opacité réduite veut dire « pas sur la tablette ». Sous chaque titre, les boutons des parties
+(§7.4) : la mienne pleine et en premier, les autres ouvrables, « pas ici » si le PDF manque, puis « Toutes n › »
+vers la fiche. Sur téléphone ils passent à la ligne sans jamais couper un mot, même en police agrandie ; sur
+liseuse, une seule rangée, le reste sous « +n › ». Toucher le titre ouvre ma partie. Le sélecteur
+(« Mes instruments », chaque famille, « Tous ») est retenu par formation, sur l'appareil.
+**Archiver** et **Remettre en cours** (`changerArchive`), depuis la liste ou la fiche : écrits dans la base tout
+de suite, réseau ou non, annulables d'un toucher, absents en scène. La fiche dit, formation par formation, si le
+morceau est en cours ou archivé, et range ses parties en deux groupes : ma famille, puis les autres.
 
 **Ajouter une table** : écrire l'entité (sans clé étrangère) et son DAO, l'ajouter à `@Database`,
 monter `BaseLecteur.VERSION`, écrire la `Migration(N-1, N)` dans `BaseLecteur.MIGRATIONS` et le test
@@ -4004,7 +4370,7 @@ LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEP
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
 de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
-agrandie (1,3) ; dix captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+agrandie (1,3) ; une quinzaine de captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
@@ -4080,7 +4446,8 @@ suppression qu'on ne peut pas envoyer resterait coincée dans la file).
 **Réglages** (`ui/reglages/EcranReglages`) : un seul écran à rubriques (liste à gauche et rubrique à
 droite à partir de 900 dp de large ; sinon la liste, puis la rubrique en plein écran, « retour » revenant
 à la liste) : Affichage (profil d'écran, thème par défaut, mode de page et avance, nettoyage e-ink),
-Tourne-page, Annotations (stylet seulement, annotations de l'autre compte), Mode scène (ouvre
+Tourne-page, Annotations (stylet seulement, annotations de l'autre compte : au pluriel s'il y en a plusieurs,
+ligne absente si personne ne partage avec ce compte ; `nombreAutresComptes`), Mode scène (ouvre
 `RouteReglagesScene`, module scène), Synchronisation (dernière synchro, état, re-appairage, périmètre,
 exemption de batterie), Tablette, À propos (version, aide, mise à jour). Chaque étape du premier
 lancement (sauf l'appairage) s'y retrouve. `RouteReglagesAffichage` affiche la rubrique Affichage seule.
@@ -4244,7 +4611,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?, confirmer?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. « retirer » répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une setlist à venir (`bibliotheque.pertes`) ; `confirmer=true` après l'accord de la personne. |
 | `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
@@ -4253,10 +4620,10 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `couper_pages_doubles(oeuvre, parties?, confirmer = false)` | Parties rangées dont chaque feuille montre deux pages (§5.6.8) : les coupe en deux. Sans `parties`, celles que `a_couper` propose (`voir_oeuvre` les annonce dans `pages_doubles`, avec l'état de la dernière découpe) ; `parties` : celles-là, même sans feuille reconnue. Au-delà d'une partie, répond d'abord ce qu'elle ferait. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |
-| `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
+| `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier, et une `remarque` si la setlist attend d'être confirmée (§4.7 ; l'enregistrer la confirme). `enregistrer_setlist` répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une **autre** setlist à venir ; `confirmer=true` après l'accord de la personne. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
-| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
+| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, groupe?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`), avec le `groupe` dont les parties se montrent ensemble (§7.4). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
 | `importer_liens(fichiers, ensemble?)`, `lister_liens(etat?, decalage?)` | Fichiers Google Drive partagés par lien, 50 au plus par appel, téléchargés par le worker (§14.1) ; leur état. |
 | `preparer_envoi(nombre, ensemble?)` | Ouvre une adresse d'envoi pour 30 minutes et donne la commande `curl` à lancer (§14.1). |
 
@@ -4387,6 +4754,7 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `symboles/*.svg`, `polices/NotoSans-Regular.ttf` | dessin des annotations |
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
+| `familles.json` | parties montrées dans une formation : familles, sélecteur, ordre, libellés courts (§7.4) |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
 | `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; les deux codes, lien du QR, ordre des essais, preuve d'identité) |
 | `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `appairage_sans_https` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |

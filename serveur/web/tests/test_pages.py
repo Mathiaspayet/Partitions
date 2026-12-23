@@ -34,7 +34,8 @@ class Base(DossiersTemporaires, TestCase):
     def setUp(self):
         super().setUp()
         self.camille = creer_compte("camille")
-        self.sacha = creer_compte("sacha")
+        # Les deux comptes d'aujourd'hui se partagent leurs annotations (§4.7) : sans partage, pas de livret annoté.
+        self.sacha = creer_compte("sacha", partage_avec=[self.camille])
         self.client.force_login(self.camille)
         self.harmonie = creer_ensemble("Harmonie")
         creer_pupitre(self.harmonie, self.camille, "Clarinette", transposition="sib", pupitre="1")
@@ -306,9 +307,13 @@ class FormationsTests(Base):
         page = self.client.get(adresse)
         self.assertContains(page, "Libertango")
         self.assertContains(page, "pas de partie")
+        self.client.post(adresse, {"action": "statut", "ligne": str(ligne.uuid), "statut": "a_travailler"})
+        ligne.refresh_from_db()
+        self.assertEqual(ligne.statut, "a_travailler")
+        # « archive » n'est plus un statut de la formation (chacun archive pour soi) : une vieille page est refusée.
         self.client.post(adresse, {"action": "statut", "ligne": str(ligne.uuid), "statut": "archive"})
         ligne.refresh_from_db()
-        self.assertEqual(ligne.statut, "archive")
+        self.assertEqual(ligne.statut, "a_travailler")
 
     def test_archiver(self):
         adresse = reverse("web:ensemble", args=[self.harmonie.uuid])
@@ -337,6 +342,27 @@ class SetlistsTests(Base):
         self.assertContains(page, "#i-pause")
         self.assertNotContains(page, '<span class="numero">.</span>')
         self.assertNotContains(page, '<span class="numero"></span>')
+
+    def test_lire_seulement_s_il_y_a_quelque_chose_a_montrer(self):
+        """« Lire » sur une setlist vide ouvrait une page blanche ; le bouton suit la liste, sans recharger la page."""
+        vide = {"titre": "Bal", "ensemble": self.harmonie, "date": "2099-07-14", "elements": []}
+        setlist = enregistrer_setlist(vide, par=self.camille, via="web")
+        adresse, lecteur = reverse("web:setlist", args=[setlist.uuid]), reverse("lecteur:setlist", args=[setlist.uuid])
+        self.client.cookies["mode"] = "jeu"
+        pages = [adresse, reverse("web:accueil"), reverse("web:setlists")]
+        for page in pages:
+            self.assertNotContains(self.client.get(page), lecteur)
+        self.assertContains(self.client.get(adresse), 'id="lire-setlist"', count=1)  # la place du bouton est gardée
+        # Un texte à lire en scène suffit ; la réponse remet aussi le bouton du haut de la page.
+        reponse = self.client.post(adresse, {"action": "ajouter", "type": "texte", "texte": "Discours"}, HTTP_HX_REQUEST="true")
+        self.assertContains(reponse, '<span id="lire-setlist" hx-swap-oob="true">', count=1)
+        self.assertContains(reponse, lecteur)
+        for page in pages[:2]:
+            self.assertContains(self.client.get(page), lecteur)
+        setlist.refresh_from_db()
+        reponse = self.client.post(adresse, {"action": "retirer", "cle": setlist.elements[0]["cle"]}, HTTP_HX_REQUEST="true")
+        self.assertContains(reponse, '<span id="lire-setlist" hx-swap-oob="true">', count=1)
+        self.assertNotContains(reponse, lecteur)
 
     def test_ajouter_ordonner_modifier_retirer(self):
         setlist = self.setlist()
@@ -540,8 +566,12 @@ class DiversTests(Base):
         self.assertEqual(self.camille.profil.nom_affiche, "Camille D.")
         self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "85"})
         self.assertEqual(Reglage.lire("seuil_validation_masse"), 0.85)
-        self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "20"})
+        page = self.client.post(reverse("web:reglages"), {"action": "seuil", "seuil": "20"}, follow=True)
         self.assertEqual(Reglage.lire("seuil_validation_masse"), 0.85)
+        self.assertEqual(page.redirect_chain[-1][0], reverse("web:reglages") + "#titre-import")  # le bas de la page, sur un téléphone
+        self.assertContains(page, "Le seuil n&#x27;a pas changé : écrivez un pourcentage entre 50 et 100.")
+        page = self.client.post(reverse("web:reglages"), {"action": "profil", "nom_affiche": "", "couleur": "bleu"})
+        self.assertContains(page, "Rien n'est enregistré : corrigez ce qui est en rouge, puis recommencez.", count=1, status_code=400)
 
     def test_historique_filtre_par_objet(self):
         self.client.post(reverse("web:oeuvre", args=[self.oeuvre.uuid]), {"action": "favori", "favori": "1"})

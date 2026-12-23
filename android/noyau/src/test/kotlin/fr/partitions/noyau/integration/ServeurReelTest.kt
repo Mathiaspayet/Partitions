@@ -8,6 +8,7 @@ import fr.partitions.noyau.modeles.Statuts
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.perimetre.Perimetre
+import fr.partitions.noyau.regles.Identifiants
 import fr.partitions.noyau.reseau.ChoixAdresse
 import fr.partitions.noyau.reseau.ClientApi
 import fr.partitions.noyau.reseau.Telechargeur
@@ -51,7 +52,8 @@ import java.util.concurrent.TimeUnit
  * essai : réglages de pages pendant un envoi, puis vraie sauvegarde et vraie restauration de la base
  * (§10.3, §12.3 règle 8) sans rien perdre de ce que les tablettes avaient écrit. La restauration est
  * celle du vrai `sauvegardes.restaurer()` : le compteur ne recule pas et M (`revision_restauration`)
- * est publié ; l'essai vérifie que les tablettes le lisent et s'en servent (§6.5).
+ * est publié ; l'essai vérifie que les tablettes le lisent et s'en servent (§6.5). Dernier essai : un
+ * groupe retiré puis rendu à un simple utilisateur qui annotait hors ligne (§4.7).
  */
 class ServeurReelTest {
     companion object {
@@ -159,6 +161,17 @@ class ServeurReelTest {
         override fun envoyer(requete: fr.partitions.noyau.modeles.RequeteEnvoi) =
             client().envoyer(requete).also { pendant?.invoke(); pendant = null }
         override fun modifierMoi(requete: fr.partitions.noyau.modeles.RequeteMoi) = client().modifierMoi(requete)
+    }
+
+    /** Un code d'appairage de plus, pour ce compte de la démonstration. */
+    private fun nouveauCode(code: String, compte: String): String {
+        python(
+            "from datetime import timedelta; from django.contrib.auth import get_user_model; from django.utils import timezone; " +
+                "from bibliotheque import appairage; from synchro.models import CodeAppairage; " +
+                "CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')), " +
+                "utilisateur=get_user_model().objects.get(username='$compte'), expire_le=timezone.now() + timedelta(hours=1))",
+        )
+        return code
     }
 
     private fun trait(couleur: String) = Encre.donneesTrait(listOf(PointEncre(0.1, 0.1), PointEncre(0.3, 0.2), PointEncre(0.5, 0.4)), couleur, 0.003)
@@ -404,6 +417,44 @@ class ServeurReelTest {
         }
     }
 
+    /** Archiver est personnel, marche sans réseau, et le même uuid sert aux deux tablettes et au site (§4.1, §6.7). */
+    @Test
+    fun `un morceau archive hors ligne arrive au NAS et sur l'autre tablette, puis revient en cours`() {
+        val e = Tablette("E")
+        e.appairer(nouveauCode("QRST-VWXY", "camille"))
+        assertEquals(IssueSynchro.TERMINEE, e.synchroniser().issue)
+        val ligne = e.depot.lignes().first { it.type == TypesObjet.REPERTOIRE && !it.supprime }.donnees
+        val (ensemble, oeuvre) = listOf("ensemble", "oeuvre").map { ligne[it]!!.jsonPrimitive.content }
+        val uuid = Identifiants.morceauArchive(e.profil, ensemble, oeuvre)
+        val donnees = JsonObject(mapOf("utilisateur" to e.profil, "ensemble" to ensemble, "oeuvre" to oeuvre).mapValues { JsonPrimitive(it.value) })
+        fun surLeNas() = python(
+            "from bibliotheque.models import MorceauArchive; print([(m.utilisateur.username, m.supprime) for m in MorceauArchive.objects.filter(uuid='$uuid')])",
+        ).lines().last()
+
+        e.horsLigne = true
+        e.client = e.nouveauClient()
+        e.moteur.creer(TypesObjet.MORCEAU_ARCHIVE, uuid, donnees)
+        assertEquals(IssueSynchro.NAS_INJOIGNABLE, e.synchroniser().issue)
+        assertEquals("[]", surLeNas())
+        e.horsLigne = false
+        e.client = e.nouveauClient()
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), e.synchroniser().statuts)
+        assertEquals("[('camille', False)]", surLeNas())
+
+        val f = Tablette("F")
+        f.appairer(nouveauCode("RSTV-WXYZ", "camille"))
+        assertEquals(IssueSynchro.TERMINEE, f.synchroniser().issue)
+        assertEquals("l'autre tablette du compte le sait", donnees, f.donnees(uuid))
+        assertTrue("le répertoire de la formation n'a pas bougé", f.depot.lignes().any { it.type == TypesObjet.REPERTOIRE && !it.supprime && it.donnees["oeuvre"] == donnees["oeuvre"] })
+
+        f.moteur.supprimer(uuid)
+        assertEquals(mapOf(Statuts.APPLIQUE to 1), f.synchroniser().statuts)
+        assertEquals("[('camille', True)]", surLeNas())
+        assertEquals(IssueSynchro.TERMINEE, e.synchroniser().issue)
+        assertTrue("de nouveau en cours sur la première", e.depot.ligne(uuid)?.supprime ?: true)
+        assertTrue(e.depot.rejets().isEmpty() && f.depot.rejets().isEmpty())
+    }
+
     /**
      * Constat SC-01 (règle d'or n° 5, §12.3 règle 8 c, §6.5) : Camille annote sur le lecteur web après la
      * sauvegarde ; seule la tablette de Sacha a tiré l'annotation ; le NAS est restauré. La tablette de Sacha
@@ -412,15 +463,8 @@ class ServeurReelTest {
      */
     @Test
     fun `restauration, la tablette de l'autre compte rend l'annotation dont elle a la seule copie`() {
-        val code = "MNPQ-RSTV"
-        python(
-            "from datetime import timedelta; from django.contrib.auth import get_user_model; from django.utils import timezone; " +
-                "from bibliotheque import appairage; from synchro.models import CodeAppairage; " +
-                "CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')), " +
-                "utilisateur=get_user_model().objects.get(username='sacha'), expire_le=timezone.now() + timedelta(hours=1))",
-        )
         val s = Tablette("S")
-        s.appairer(code)
+        s.appairer(nouveauCode("MNPQ-RSTV", "sacha"))
         assertEquals(IssueSynchro.TERMINEE, s.synchroniser().issue)
         val partie = s.depot.lignes().first { it.type == TypesObjet.PARTIE && !it.supprime }.uuid
         val sauvegarde = python("from exploitation import sauvegardes; print(sauvegardes.sauvegarder(raison='essai')['fichier'])").lines().last()
@@ -455,5 +499,165 @@ class ServeurReelTest {
         ).lines().last()
         assertEquals("[\"camille\", false, \"rit.\", true, \"Tablette S\", \"sacha\"]", nas)
         assertEquals("la synchro suivante n'envoie plus rien", 0, s.synchroniser().resultats.size)
+    }
+
+    /**
+     * Accès à un groupe retiré puis rendu (§4.7, §6.4.1) : Noa, simple utilisateur, annote hors ligne pendant que
+     * l'administrateur lui ferme le « Groupe pop ». Ses changements passent quand même, le groupe quitte la tablette
+     * sans emporter une seule de ses annotations, et tout revient avec lui.
+     */
+    @Test
+    fun `accès retiré puis rendu, rien ne se perd de ce qui a été annoté hors ligne`() {
+        val code = "NPRT-VXZ3" // jamais utilisé par un autre essai : une seule base pour tous
+        python(
+            """
+from datetime import timedelta
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from bibliotheque import appairage
+from bibliotheque.models import Ensemble
+from comptes.services import changer_compte
+from synchro.models import CodeAppairage
+comptes = get_user_model().objects
+noa = comptes.create_user('noa', password='essai-noa-123')
+changer_compte(noa, par=None, administrateur=False, formations=Ensemble.objets_actifs.exclude(nom='Big band du jeudi'),
+               partage_avec=[comptes.get(username='camille')], via='systeme')
+CodeAppairage.objects.create(code_empreinte=appairage.empreinte(appairage.normaliser_code('$code')),
+                             utilisateur=noa, expire_le=timezone.now() + timedelta(hours=1))
+            """.trimIndent(),
+        )
+        val n = Tablette("N")
+        n.appairer(code)
+        assertEquals(IssueSynchro.TERMINEE, n.synchroniser().issue)
+        fun formations() = n.depot.lignes().filter { it.type == TypesObjet.ENSEMBLE && !it.supprime }.map { texte(n, it.uuid, "nom") }.toSet()
+        assertEquals("le big band n'arrive jamais", setOf("Harmonie de démonstration", "Groupe pop"), formations())
+        fun oeuvre(titre: String) = n.depot.lignes().firstOrNull { it.type == TypesObjet.OEUVRE && !it.supprime && texte(n, it.uuid, "titre") == titre }?.uuid
+        assertEquals(null, oeuvre("Maple Leaf Rag"))
+        val pop = oeuvre("Greensleeves")!!
+        fun parties(oeuvre: String) = n.depot.lignes().filter { it.type == TypesObjet.PARTIE && !it.supprime && texte(n, it.uuid, "oeuvre") == oeuvre }
+        val partiePop = parties(pop).first().uuid
+        val partieHarmonie = parties(oeuvre("Carmen, prélude")!!).first().uuid
+        val sha = ((n.donnees(partiePop)["fichier"] as JsonObject)["sha256"])!!.jsonPrimitive.content
+        fun codeFichier() = n.client.ouvrir(n.client.cheminMiniature(sha, 0, 200)).use { it.code }
+        assertEquals(200, codeFichier())
+
+        fun annoter(partie: String, couleur: String) = UUID.randomUUID().toString().also {
+            n.moteur.creer(
+                TypesObjet.ANNOTATION, it,
+                JsonObject(
+                    mapOf(
+                        "utilisateur" to JsonPrimitive(n.profil), "partie" to JsonPrimitive(partie), "page" to JsonPrimitive(0),
+                        "type" to JsonPrimitive("trait"), "donnees" to trait(couleur),
+                    ),
+                ),
+            )
+        }
+        fun retoucher(annotation: String, couleur: String) = n.moteur.modifier(annotation, JsonObject(mapOf("donnees" to trait(couleur))))
+
+        /** Les annotations de Noa et celle de Camille, telles que la tablette ou le NAS les a : uuid → couleur. */
+        fun surLaTablette() = n.depot.lignes().filter { it.type == TypesObjet.ANNOTATION && !it.supprime }
+            .associate { it.uuid to (it.donnees["donnees"] as JsonObject)["couleur"]!!.jsonPrimitive.content }
+        fun surLeNas() = (
+            Json.parseToJsonElement(
+                python(
+                    "import json; from bibliotheque.models import Annotation; print(json.dumps({str(a.uuid): a.donnees['couleur'] " +
+                        "for a in Annotation.objets_actifs.filter(utilisateur__username__in=['noa', 'camille'], type='trait')}))",
+                ).lines().last(),
+            ) as JsonObject
+            ).mapValues { it.value.jsonPrimitive.content }
+        fun acces(verbe: String) = python(
+            "from django.contrib.auth import get_user_model; from bibliotheque import droits; from bibliotheque.models import Ensemble; " +
+                "print(droits.$verbe(get_user_model().objects.get(username='noa'), Ensemble.objects.get(nom='Groupe pop')))",
+        ).lines().last().let { assertEquals("True", it) }
+        fun horsLigne(oui: Boolean) {
+            n.horsLigne = oui
+            n.client = n.nouveauClient()
+        }
+
+        // 1. Deux annotations, un favori et une setlist à elle, acquittés ; une annotation de Camille, du même cercle.
+        val retouchee = annoter(partiePop, "#000000")
+        val gommee = annoter(partiePop, "#0000C0")
+        val favori = Identifiants.favori(n.profil, pop)
+        n.moteur.creer(TypesObjet.FAVORI, favori, JsonObject(mapOf("utilisateur" to JsonPrimitive(n.profil), "oeuvre" to JsonPrimitive(pop))))
+        val setlist = UUID.randomUUID().toString()
+        n.moteur.creer(
+            TypesObjet.SETLIST, setlist,
+            JsonObject(
+                mapOf(
+                    "titre" to JsonPrimitive("Travail de Noa"), "type" to JsonPrimitive("autre"),
+                    "elements" to JsonArray(
+                        listOf(JsonObject(mapOf("cle" to JsonPrimitive("e1"), "type" to JsonPrimitive("oeuvre"), "oeuvre" to JsonPrimitive(pop)))),
+                    ),
+                ),
+            ),
+        )
+        val debut = n.synchroniser()
+        assertEquals(debut.resultats.toString(), mapOf(Statuts.APPLIQUE to 4), debut.statuts)
+        val deCamille = python(
+            "from django.contrib.auth import get_user_model; from bibliotheque.models import Annotation, Partie; " +
+                "print(Annotation.objects.create(utilisateur=get_user_model().objects.get(username='camille'), " +
+                "partie=Partie.objects.get(uuid='$partiePop'), page=0, type='trait', donnees={'couleur': '#C00000', 'epaisseur': 0.003, " +
+                "'points': [[0.1, 0.1, 0.5], [0.2, 0.2, 0.5]]}).uuid)",
+        ).lines().last()
+        assertEquals(IssueSynchro.TERMINEE, n.synchroniser().issue)
+        assertEquals("#C00000", surLaTablette()[deCamille])
+
+        // 2. Hors ligne : une annotation nouvelle, une retouchée, une gommée sur le morceau du groupe, une autre sur
+        //    l'harmonie, et le lieu de sa setlist. Pendant ce temps, l'administrateur lui retire le groupe.
+        horsLigne(true)
+        val nouvelle = annoter(partiePop, "#008000")
+        retoucher(retouchee, "#C00000")
+        n.moteur.supprimer(gommee)
+        val ailleurs = annoter(partieHarmonie, "#000000")
+        n.moteur.modifier(setlist, JsonObject(mapOf("lieu" to JsonPrimitive("Maison"))))
+        assertEquals(IssueSynchro.NAS_INJOIGNABLE, n.synchroniser().issue)
+        acces("fermer_formation")
+
+        // 3. Retour du réseau : tout est accepté, puis le groupe quitte la tablette. Les annotations de Noa restent.
+        horsLigne(false)
+        val retrait = n.synchroniser()
+        assertEquals(retrait.message, IssueSynchro.TERMINEE, retrait.issue)
+        assertEquals(mapOf(Statuts.APPLIQUE to 5), retrait.statuts)
+        assertEquals(setOf("Harmonie de démonstration"), formations())
+        assertEquals(null, oeuvre("Greensleeves"))
+        assertTrue("les parties du groupe sont parties", parties(pop).isEmpty())
+        assertEquals("son PDF n'est plus donné", 404, codeFichier())
+        val siennes = mapOf(retouchee to "#C00000", nouvelle to "#008000", ailleurs to "#000000")
+        assertEquals(siennes, surLaTablette())
+        assertEquals(siennes + (deCamille to "#C00000"), surLeNas().filterKeys { it in siennes || it == deCamille || it == gommee })
+        assertFalse("pas de garde-fou", n.depot.etat().gardeFou)
+
+        // 4. Synchro suivante : rien à renvoyer, rien à retirer.
+        assertTrue(n.synchroniser().resultats.isEmpty())
+        assertEquals(siennes, surLaTablette())
+
+        // 5. Accès rendu : le groupe revient avec toutes les annotations, même celle de Camille.
+        acces("ouvrir_formation")
+        assertEquals(IssueSynchro.TERMINEE, n.synchroniser().issue)
+        assertEquals(setOf("Harmonie de démonstration", "Groupe pop"), formations())
+        assertEquals(pop, oeuvre("Greensleeves"))
+        assertTrue(parties(pop).any { it.uuid == partiePop })
+        assertEquals(200, codeFichier())
+        assertEquals(siennes + (deCamille to "#C00000"), surLaTablette())
+        assertEquals("Maison", texte(n, setlist, "lieu"))
+        assertFalse(n.depot.ligne(favori)!!.supprime)
+
+        // 6. Retiré puis rendu sans que la tablette, éteinte, l'apprenne : ses retouches passent aussi.
+        horsLigne(true)
+        retoucher(nouvelle, "#0000C0")
+        val derniere = annoter(partiePop, "#808080")
+        acces("fermer_formation")
+        acces("ouvrir_formation")
+        horsLigne(false)
+        assertEquals(mapOf(Statuts.APPLIQUE to 2), n.synchroniser().statuts)
+        val finales = siennes + mapOf(nouvelle to "#0000C0", derniere to "#808080", deCamille to "#C00000")
+        assertEquals(finales, surLaTablette())
+        assertEquals(finales, surLeNas().filterKeys { it in finales || it == gommee })
+        assertTrue(n.moteur.file().isEmpty())
+        assertTrue("aucun rejet : ${n.depot.rejets()}", n.depot.rejets().isEmpty())
+        assertEquals(
+            "aucun conflit", "0",
+            python("from bibliotheque.models import Historique; print(Historique.objects.filter(action__in=['conflit', 'rejet'], utilisateur__username='noa').count())").lines().last(),
+        )
     }
 }

@@ -7,7 +7,11 @@ Paramètres des tâches :
 - livret_setlist : {"setlist": uuid} ou {"oeuvre": uuid}, plus {"utilisateur": pk, "annotations": bool, "par": pk} ;
 - exporter_annote : {"partie": uuid, "utilisateur": pk, "par": pk} ;
 - feuille_setlist : {"setlist": uuid, "par": pk}.
-Résultat : {"chemin": "Exports/Livrets/....pdf", "sha256": "...", "resume": "..."}.
+Résultat : {"chemin": "Exports/Livrets/....pdf", "sha256": "...", "resume": "...", "oeuvres": [uuid...]}.
+
+Un document ne montre que ce que voit le compte pour qui il est fait (§4.7) : les autres morceaux y gardent
+leur place, sous le titre « Pas dans vos groupes ». « oeuvres » note les morceaux nommés dedans : le PDF ne
+se télécharge que par ceux qui les voient tous (web.vues.exports.peut_ouvrir).
 
 Les exports ne s'empilent pas : quand un document est fabriqué de nouveau (même livret, même export,
 même feuille), la version précédente que l'appli avait fabriquée est effacée si personne ne l'a
@@ -20,7 +24,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from bibliotheque import fichiers
+from bibliotheque import droits, fichiers
 from bibliotheque.models import Annotation, Fichier, Oeuvre, Partie, Setlist, Tache
 
 from . import setlists_etat
@@ -84,9 +88,10 @@ def _texte_special(morceau):
 
 
 def morceaux_setlist(setlist, utilisateur, *, annotations=True):
-    elements = setlist.elements or []
+    regard = droits.Regard(utilisateur)
+    elements = setlists_etat.elements_lisibles(setlist.elements, regard)
     correspondances = Correspondances()
-    oeuvres = setlists_etat.oeuvres_des_elements(elements)
+    oeuvres = setlists_etat.oeuvres_des_elements(elements, regard)
     ensemble = setlist.ensemble if setlist.ensemble_id else None
     resultat = []
     for morceau in setlists_etat.morceaux_pour(
@@ -94,15 +99,22 @@ def morceaux_setlist(setlist, utilisateur, *, annotations=True):
     ):
         champs = {"numero": morceau["numero"], "total": morceau["total"] if morceau["numero"] else None}
         partie = morceau.get("objet_partie")
+        cachee = morceau["titre"] == setlists_etat.TITRE_CACHEE
         if morceau["etat"] == "partie" and partie is not None:
             resultat.append(
                 morceau_partie(partie, utilisateur, titre=morceau["titre"], annotations=annotations, note="", **champs)
             )
         else:
             resultat.append(
-                livret.Morceau(titre=morceau["titre"] or "Pause", special=_texte_special(morceau), note=morceau["note"], **champs)
+                livret.Morceau(titre=morceau["titre"] or "Pause", special=morceau["titre"] if cachee else _texte_special(morceau), note=morceau["note"], **champs)
             )
     return resultat
+
+
+def oeuvres_nommees(setlist, regard):
+    """Les œuvres de la setlist que « regard » voit : celles dont le titre figure dans le document fabriqué pour lui."""
+    oeuvres = setlists_etat.oeuvres_des_elements(setlist.elements or [], regard)
+    return sorted(uuid for uuid, oeuvre in oeuvres.items() if not setlists_etat.est_cachee(oeuvre))
 
 
 def _ecrire(dossier, nom, contenu):
@@ -129,7 +141,8 @@ def livret_setlist(setlist_uuid, utilisateur, *, annotations=True):
     )
     if quand:
         lignes.append(quand)
-    if setlist.ensemble_id:
+    regard = droits.Regard(utilisateur)
+    if setlist.ensemble_id and regard.est_visible(setlist.ensemble):
         lignes.append(setlist.ensemble.nom)
     lignes.append(f"Parties de {compte}")
     contenu = livret.produire(morceaux, sommaire={"titre": setlist.titre, "lignes": lignes}, titre_document=setlist.titre)
@@ -138,6 +151,7 @@ def livret_setlist(setlist_uuid, utilisateur, *, annotations=True):
     nb = sum(1 for m in morceaux if m.chemin)
     return ecrit | {
         "resume": f"Livret de « {setlist.titre} » pour {compte} : {len(morceaux)} élément(s), dont {nb} partition(s).",
+        "oeuvres": oeuvres_nommees(setlist, regard),
     }
 
 
@@ -152,7 +166,7 @@ def livret_oeuvre(oeuvre_uuid, utilisateur, *, annotations=True):
     morceau = morceau_partie(trouvee, utilisateur, titre=oeuvre.titre, annotations=annotations)
     contenu = livret.produire([morceau], titre_document=oeuvre.titre)
     ecrit = _ecrire(DOSSIER_LIVRETS, f"{timezone.localdate().isoformat()} {oeuvre.titre} - {compte}", contenu)
-    return ecrit | {"resume": f"Livret de « {oeuvre.titre} » ({trouvee.libelle_affiche}) pour {compte}."}
+    return ecrit | {"resume": f"Livret de « {oeuvre.titre} » ({trouvee.libelle_affiche}) pour {compte}.", "oeuvres": [str(oeuvre.uuid)]}
 
 
 def exporter_annote(partie_uuid, utilisateur):
@@ -166,17 +180,24 @@ def exporter_annote(partie_uuid, utilisateur):
     contenu = livret.produire([morceau], titre_document=f"{partie.oeuvre.titre} - {partie.libelle_affiche}")
     ecrit = _ecrire(DOSSIER_ANNOTES, f"{partie.oeuvre.titre} - {partie.libelle_affiche} - {compte}", contenu)
     nb = sum(len(v) for v in morceau.annotations.values())
-    return ecrit | {"resume": f"Export annoté de « {partie.oeuvre.titre} » ({partie.libelle_affiche}) : {nb} annotation(s) de {compte}."}
+    return ecrit | {
+        "resume": f"Export annoté de « {partie.oeuvre.titre} » ({partie.libelle_affiche}) : {nb} annotation(s) de {compte}.",
+        "oeuvres": [str(partie.oeuvre.uuid)],
+    }
 
 
-def feuille_setlist(setlist_uuid):
-    """La feuille A4 de la setlist, gardée dans Exports/Feuilles/ (la même pour tous les comptes)."""
+def feuille_setlist(setlist_uuid, par=None):
+    """La feuille A4 de la setlist, gardée dans Exports/Feuilles/ telle que la voit celui qui l'a demandée."""
     setlist = Setlist.objets_actifs.filter(uuid=setlist_uuid).select_related("ensemble").first()
     if setlist is None:
         raise ExportImpossible("Cette setlist n'existe plus ou est à la corbeille.")
     date = (setlist.date or timezone.localdate()).isoformat()
-    ecrit = _ecrire(DOSSIER_FEUILLES, f"{date} {setlist.titre}", feuille.produire(setlist))
-    return ecrit | {"resume": f"Feuille de « {setlist.titre} » rangée dans {DOSSIER_FEUILLES}/."}
+    regard = droits.Regard(par) if par is not None else None
+    ecrit = _ecrire(DOSSIER_FEUILLES, f"{date} {setlist.titre}", feuille.produire(setlist, regard))
+    return ecrit | {
+        "resume": f"Feuille de « {setlist.titre} » rangée dans {DOSSIER_FEUILLES}/.",
+        "oeuvres": oeuvres_nommees(setlist, regard),
+    }
 
 
 # ---------------------------------------------------------------------------

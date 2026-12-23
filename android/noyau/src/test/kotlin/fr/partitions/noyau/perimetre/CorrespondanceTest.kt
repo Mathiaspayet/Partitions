@@ -18,13 +18,14 @@ class CorrespondanceTest {
     companion object {
         fun instrument(o: JsonObject) = Correspondance.Instrument(
             o["uuid"].str!!, o["transposition_defaut"].str ?: "", o["cle_defaut"].str ?: "", o["ordre"].int ?: 0,
+            nom = o["nom"].str ?: "", groupe = o["groupe"].str ?: "", supprime = o["supprime"].bool ?: false,
         )
 
         fun partie(o: JsonObject) = Correspondance.Partie(
             uuid = o["uuid"].str!!, oeuvre = o["oeuvre"].str, type = o["type"].str ?: "partie",
             instrument = o["instrument"].str, transposition = o["transposition"].str ?: "", cle = o["cle"].str ?: "",
             pupitre = o["pupitre"].str ?: "", ordre = o["ordre"].int ?: 0, remplaceePar = o["remplacee_par"].str,
-            supprime = o["supprime"].bool ?: false,
+            supprime = o["supprime"].bool ?: false, libelle = o["libelle"].str ?: "", tonalite = o["tonalite"].str ?: "",
         )
 
         fun pupitre(o: JsonObject) = Correspondance.Pupitre(

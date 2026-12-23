@@ -257,6 +257,21 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
     }
 
     @Test
+    fun `l'autre compte, les autres comptes, ou personne`() {
+        DonneesEssai.remplir(conteneur)
+        capture.afficher {
+            if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglagesPerimetre(navigateur) }
+        }
+        attendre("Garder aussi les parties de l'autre compte")
+        DonneesEssai.compte(conteneur, "noa", "Noa")
+        attendre("Garder aussi les parties des autres comptes")
+        // Plus personne ne partage avec ce compte : la question ne se pose plus.
+        DonneesEssai.retirerCompte(conteneur, "noa")
+        DonneesEssai.retirerCompte(conteneur, "sacha")
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Garder aussi les parties", substring = true).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
     fun `affichage en ecran a part`() {
         capture.afficher {
             if (visible) CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceLibre provides PLACE_LIBRE) { EcranReglagesAffichage(navigateur) }

@@ -29,6 +29,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from bibliotheque import appairage as regles
+from bibliotheque import droits
 from comptes import reseau
 from bibliotheque.models import Historique, Setlist
 
@@ -121,11 +122,16 @@ def _texte_ecart(secondes):
     return f"{texte} d'avance" if secondes < 0 else f"{texte} de retard"
 
 
+def _appareils(compte):
+    """Ses tablettes ; toutes pour un administrateur (une tablette perdue se déconnecte sans attendre), §4.7."""
+    return droits.visibles(compte, Appareil)
+
+
 @login_required
 @require_GET
 def tablettes(request):
     maintenant = timezone.now()
-    appareils = list(Appareil.objects.select_related("utilisateur__profil").order_by("-actif", "nom", "id"))
+    appareils = list(_appareils(request.user).select_related("utilisateur__profil").order_by("-actif", "nom", "id"))
     actifs = [appareil for appareil in appareils if appareil.actif]
     revoques = [appareil for appareil in appareils if not appareil.actif]
     aujourdhui = timezone.localdate()
@@ -229,7 +235,7 @@ def etat_code(request):
 @login_required
 @require_http_methods(["GET", "POST"])
 def revoquer(request, uuid):
-    appareil = get_object_or_404(Appareil.objects.select_related("utilisateur__profil"), uuid=uuid)
+    appareil = get_object_or_404(_appareils(request.user).select_related("utilisateur__profil"), uuid=uuid)
     if request.method == "POST":
         if services.revoquer(appareil, par=request.user):
             messages.success(
@@ -246,7 +252,7 @@ def revoquer(request, uuid):
 @login_required
 @require_POST
 def renommer(request, uuid):
-    appareil = get_object_or_404(Appareil, uuid=uuid, actif=True)
+    appareil = get_object_or_404(_appareils(request.user), uuid=uuid, actif=True)
     try:
         if services.renommer(appareil, request.POST.get("nom", ""), par=request.user):
             messages.success(request, f"La tablette s'appelle maintenant « {appareil.nom} ».")

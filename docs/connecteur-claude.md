@@ -1,7 +1,8 @@
 # Brancher Claude sur Partitions
 
 Ce guide se suit **une seule fois par personne** (chacun branche Claude avec son propre compte
-Partitions). Ensuite, depuis n'importe quelle conversation Claude (site, téléphone, ordinateur), vous
+Partitions). Il est **réservé aux administrateurs** : Claude peut lire et changer toute la bibliothèque. Un compte
+qui n'est plus administrateur, ou désactivé, perd aussitôt son accès. Ensuite, depuis n'importe quelle conversation Claude (site, téléphone, ordinateur), vous
 pouvez demander par exemple :
 
 - « Qu'est-ce qui attend dans Partitions ? »
@@ -167,7 +168,7 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
 | `enregistrer_ensemble` | Crée une formation (nom, type, couleur, description) ou modifie sa fiche ; l'archive ou la ressort des archives. Si une formation porte déjà ce nom (majuscules, accents et espaces mis à part), elle n'est pas créée une seconde fois : Claude vous le dit. Si elle est à la corbeille, il vous dit de la restaurer depuis la page Corbeille. |
 | `enregistrer_pupitre` | Ajoute ce que joue une personne dans une formation (instrument, transposition, clé, pupitre, instrument principal), le modifie ou le retire. La personne doit déjà avoir son compte. Si l'instrument n'est pas précis (« saxophone », « alto »), Claude vous donne les choix au lieu de deviner. |
-| `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler, archivé) ou la retire du répertoire (elle reste dans la bibliothèque ; pour l'y remettre, il suffit de l'ajouter de nouveau). |
+| `modifier_repertoire` | Ajoute une œuvre au répertoire d'une formation, change son statut (actuel, à travailler), l'archive pour vous seulement (« archive ce morceau », et l'inverse) ou la retire du répertoire (elle reste dans la bibliothèque ; pour l'y remettre, il suffit de l'ajouter de nouveau). Si quelqu'un perdait ainsi un morceau d'une setlist à venir, Claude vous le dit d'abord et attend votre accord. |
 | `lister_imports`, `voir_import` | Les fichiers reçus à ranger (50 à la fois, avec ceux reçus depuis une date et la suite d'une longue liste) et le détail de la proposition. |
 | `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
 | `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
@@ -175,10 +176,10 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `valider_imports` | Range les imports vérifiés ; au-delà d'un import, montre d'abord ce qui sera créé ou complété, et demande votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
 | `lister_setlists`, `voir_setlist` | Les setlists (à venir, ou retrouvées par un mot du titre, du lieu ou par dates : « le concert de Noël 2024 »), la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |
-| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. |
+| `enregistrer_setlist` | Crée ou modifie une setlist (titre, formation, date, heure, lieu, morceaux, pauses). Pour modifier une setlist existante, Claude renvoie la liste complète lue par `voir_setlist` : les pauses, les textes, les partitions reçues, les notes et « enchaîner » sont gardés. Si quelqu'un a changé la setlist entre-temps (sur le site ou une tablette), rien n'est écrit : Claude la relit et refait le changement sur la liste à jour, sans rien effacer de ce qui a été ajouté. Sa réponse cite ce qu'il a retiré de la liste. Si quelqu'un perdait ainsi un morceau d'une autre setlist à venir, Claude vous le dit d'abord et attend votre accord. |
 | `manquants` | La liste « Il me manque » d'un compte : les morceaux à numériser ou à demander. |
 | `historique` | Les dernières actions (qui, quand, d'où). |
-| `lister_instruments`, `enregistrer_instrument` | La liste des instruments que Partitions reconnaît ; en ajoute un ou le corrige (nom, synonymes, transposition, clé). Un nom déjà pris est refusé, comme un mot que portent toutes les partitions (« solo », « 1 », « partie »). |
+| `lister_instruments`, `enregistrer_instrument` | La liste des instruments que Partitions reconnaît ; en ajoute un ou le corrige (nom, synonymes, transposition, clé, groupe comme « Saxophones »). Un nom déjà pris est refusé, comme un mot que portent toutes les partitions (« solo », « 1 », « partie »). |
 | `importer_liens`, `lister_liens` | Fait télécharger par le NAS des fichiers Google Drive partagés par lien (50 par appel), puis dit où ils en sont : en attente, reçu, refusé et pourquoi. Le même lien donné deux fois n'est importé qu'une fois. |
 | `preparer_envoi` | Ouvre pour 30 minutes l'adresse où Claude envoie les fichiers qu'il a dans la conversation (100 au plus). |
 

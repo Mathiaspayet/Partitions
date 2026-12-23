@@ -43,7 +43,18 @@ export function pointsDe(donnees) {
   return points.filter((p) => Array.isArray(p) && p.length >= 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]));
 }
 
-/** Rectangle d'écran [x0, y0, x1, y1] d'une annotation (pour la gomme et les liens). */
+const policeTexte = (corps) => `${corps}px "${POLICE_TEXTE}", "Noto Sans", sans-serif`;
+let regle = null; // contexte de canevas qui mesure les textes
+
+/** Largeur d'une ligne de texte haute de « hauteur » pixels ; une estimation sans navigateur (tests node). */
+export function largeurLigne(ligne, hauteur) {
+  if (!globalThis.document) return ligne.length * hauteur * 0.45;
+  regle ??= document.createElement("canvas").getContext("2d");
+  regle.font = policeTexte(hauteur / HAUTEUR_LIGNE);
+  return regle.measureText(ligne).width;
+}
+
+/** Rectangle d'écran [x0, y0, x1, y1] d'une annotation (gomme, liens, sélection). */
 export function boiteEcran(annotation, morceau, rotation, taille) {
   const d = annotation.donnees || {};
   const type = annotation.type;
@@ -69,7 +80,7 @@ export function boiteEcran(annotation, morceau, rotation, taille) {
     const hauteur = tailleAnnotation(nombre(d.taille, 0.025), taille[0], morceau.echelle);
     if (type === "symbole") return [ax - hauteur / 2, ay - hauteur / 2, ax + hauteur / 2, ay + hauteur / 2];
     const lignes = String(d.texte || "").split("\n");
-    const largeur = Math.max(...lignes.map((ligne) => ligne.length)) * hauteur * 0.45 + 1;
+    const largeur = Math.max(...lignes.map((ligne) => largeurLigne(ligne, hauteur)));
     return [ax, ay, ax + largeur, ay + hauteur * lignes.length];
   } else {
     return null;
@@ -218,7 +229,7 @@ function dessinerTexte(ctx, d, morceau, rotation, taille) {
   const corps = hauteur / HAUTEUR_LIGNE;
   ctx.save();
   ctx.fillStyle = couleurValide(d.couleur);
-  ctx.font = `${corps}px "${POLICE_TEXTE}", "Noto Sans", sans-serif`;
+  ctx.font = policeTexte(corps);
   ctx.textBaseline = "alphabetic";
   texte.split("\n").forEach((ligne, numero) => ctx.fillText(ligne, ax, ay + numero * hauteur + ASCENDANTE * corps));
   ctx.restore();

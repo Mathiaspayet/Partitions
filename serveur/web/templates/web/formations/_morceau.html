@@ -1,0 +1,24 @@
+{# Un morceau dans la page d'une formation. m : un élément de web.repertoire.morceaux_de_la_formation ; ensemble. #}
+{% url 'web:oeuvre' m.oeuvre.uuid as fiche %}{# ?formation= : la fiche et le lecteur ramènent ici, à ce morceau #}
+{% if m.ma_partie %}{% url 'lecteur:partie' m.ma_partie as lecture %}{% endif %}
+<li class="morceau{% if m.archive %} archive{% endif %}" id="morceau-{{ m.oeuvre.uuid }}">
+  <a class="page-morceau" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}" tabindex="-1" aria-hidden="true">{% if m.vignette %}<img src="{% vignette m.vignette 0 200 %}" alt="" loading="lazy" width="44" height="60">{% else %}{% icone "note" 20 %}{% endif %}</a>
+  <div class="principal">
+    <a class="titre" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}">{{ m.oeuvre.titre }}</a>
+    <span class="meta">{{ m.oeuvre.compositeur }}{% if m.archive %} <span class="badge cadre">Archivé</span>{% endif %}{% if m.ligne.statut == 'a_travailler' %} <span class="badge accent">À travailler</span>{% endif %}{% if m.tacet %} <span class="badge">Vous ne jouez pas ce morceau</span>{% elif not m.ma_partie and morceaux.avec_pupitre %} <span class="badge attention">Pas de partie pour vous</span>{% endif %}</span>
+  </div>
+  <div class="gestes">
+    <form method="post" action="{{ adresse_formation }}" hx-post="{{ adresse_formation }}">{% csrf_token %}
+      <input type="hidden" name="action" value="favori"><input type="hidden" name="oeuvre" value="{{ m.oeuvre.uuid }}"><input type="hidden" name="favori" value="{% if m.favori %}0{% else %}1{% endif %}">
+      <button type="submit" class="bouton-icone favori" id="favori-{{ m.oeuvre.uuid }}" aria-pressed="{{ m.favori|yesno:'true,false' }}" aria-label="Favori : {{ m.oeuvre.titre }}" title="{% if m.favori %}Retirer des favoris{% else %}Ajouter aux favoris{% endif %}">{% icone "etoile" 22 %}</button>
+    </form>
+    <form method="post" action="{{ adresse_formation }}" hx-post="{{ adresse_formation }}">{% csrf_token %}
+      <input type="hidden" name="action" value="archiver_morceau"><input type="hidden" name="oeuvre" value="{{ m.oeuvre.uuid }}"><input type="hidden" name="archive" value="{% if m.archive %}0{% else %}1{% endif %}">
+      <button type="submit" class="bouton secondaire" id="archiver-{{ m.oeuvre.uuid }}">{% if m.archive %}Remettre en cours{% else %}{% icone "dossier" 18 %}Archiver{% endif %}<span class="visuellement-cache"> « {{ m.oeuvre.titre }} »</span></button>
+    </form>
+  </div>
+  <div class="boutons-parties">
+    {% for partie in m.parties %}<a class="bouton {% if partie.mienne %}mienne{% else %}secondaire{% endif %}" href="{% url 'lecteur:partie' partie.uuid %}?formation={{ ensemble.uuid }}">{{ partie.libelle }}{% if partie.mienne %}<span class="visuellement-cache"> (ma partie)</span>{% endif %}</a>
+    {% endfor %}<a class="bouton discret" href="{{ fiche }}?formation={{ ensemble.uuid }}">{% if m.total > m.parties|length %}Toutes ({{ m.total }}){% else %}Fiche{% endif %}<span class="visuellement-cache"> : « {{ m.oeuvre.titre }} »</span>{% icone "chevron_droite" 16 %}</a>
+  </div>
+</li>

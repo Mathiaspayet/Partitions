@@ -346,6 +346,14 @@ class CalqueAnnotationsTest {
     }
 
     @Test
+    fun `le bouton nomme l'autre compte, et dit « des autres » s'il y en a plusieurs`() {
+        afficherBarre(conteneur)
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Annotations de Sacha").fetchSemanticsNodes().isNotEmpty() }
+        DonneesEssai.compte(conteneur, "noa", "Noa")
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Annotations des autres").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun `une tablette pas reliee le dit dans la barre, une fois la base lue`() {
         val vide = ConteneurEssai.creer()
         try {

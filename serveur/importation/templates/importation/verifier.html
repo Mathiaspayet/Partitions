@@ -7,7 +7,7 @@
 {% block classe_contenu %}conteneur contenu verification{% if editable %} avec-barre{% endif %}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><a href="{% url 'importation:liste' %}">{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</a></li>
   <li><span aria-current="page">Vérifier</span></li>
 </ol></nav>
 
@@ -66,6 +66,11 @@
       {% if progression.etape == "analyse" and progression.total %}<progress max="{{ progression.total }}" value="{{ progression.fait }}"></progress>{% endif %}
     </div>
   </div>
+{% elif not peut_traiter %}
+  <div class="alerte">
+    {% icone "info" %}<p>Cette partition a été envoyée par quelqu'un d'autre : cette personne ou l'administrateur la vérifie, puis elle entre dans la bibliothèque.</p>
+  </div>
+  <p><a class="bouton secondaire" href="{% url 'importation:liste' %}">{% icone "chevron_gauche" %}Retour aux imports</a></p>
 {% elif not editable %}
   <div class="alerte danger">
     {% icone "erreur" %}
