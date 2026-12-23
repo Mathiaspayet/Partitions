@@ -15,7 +15,7 @@ from bibliotheque import droits
 from bibliotheque.models import Ensemble, Fichier, Oeuvre, Partie, Pupitre, Setlist, Tache
 
 from .correspondances import Correspondances
-from .setlists_etat import etat_setlist, oeuvres_des_elements, setlists_a_venir
+from .setlists_etat import comptes_concernes, etat_setlist, oeuvres_des_elements, setlists_a_venir
 
 JOURS_ALERTE = 7
 AGE_MAX_SAUVEGARDE = datetime.timedelta(hours=36)  # le NAS est éteint la nuit : un jour et demi de marge
@@ -32,13 +32,15 @@ def jour_texte(date, aujourd_hui=None):
     return texte
 
 
-def alertes_setlists(*, aujourd_hui=None):
+def alertes_setlists(*, pour=None, aujourd_hui=None):
     """
-    Pour chaque setlist des 7 prochains jours : les comptes à qui il manque une partie.
+    Pour chaque setlist des 7 prochains jours que voit « pour » (compte ou Regard ; None : toutes) : les
+    comptes concernés à qui il manque une partie. Quelqu'un qui n'y joue pas n'est jamais cité.
     Renvoie [{"setlist", "compte", "nombre", "texte", "adresse"}].
     """
     aujourd_hui = aujourd_hui or timezone.localdate()
-    setlists = list(setlists_a_venir(JOURS_ALERTE, aujourd_hui=aujourd_hui))
+    regard = None if pour is None else droits.regard_de(pour)
+    setlists = list(setlists_a_venir(JOURS_ALERTE, pour=regard, aujourd_hui=aujourd_hui))
     if not setlists:
         return []
     oeuvres = {}
@@ -47,8 +49,11 @@ def alertes_setlists(*, aujourd_hui=None):
     correspondances = Correspondances(oeuvres.values())
     alertes = []
     for setlist in setlists:
-        etat = etat_setlist(setlist, correspondances=correspondances, avec_tablettes=False)
+        concernes = {compte.pk for compte in comptes_concernes(setlist)}
+        etat = etat_setlist(setlist, pour=regard, correspondances=correspondances, avec_tablettes=False)
         for bilan in etat["comptes"]:
+            if bilan["compte"].pk not in concernes:
+                continue
             nombre = bilan["nb_manques"]
             if not nombre:
                 continue
@@ -140,7 +145,7 @@ def donnees_accueil_jeu(utilisateur):
     """L'accueil court du mode jeu : mes setlists à venir, ce qu'il me manque pour elles, et mes formations."""
     aujourd_hui = timezone.localdate()
     regard = droits.Regard(utilisateur)
-    prochaines = list(setlists_a_venir(aujourd_hui=aujourd_hui).filter(pk__in=regard.visibles(Setlist).values("pk"))[:6])
+    prochaines = list(setlists_a_venir(pour=regard, aujourd_hui=aujourd_hui)[:6])
     for setlist in prochaines:
         setlist.jour = jour_texte(setlist.date, aujourd_hui)
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
@@ -151,12 +156,10 @@ def donnees_accueil_jeu(utilisateur):
     for ensemble in formations:
         ensemble.mes_pupitres = pupitres.get(ensemble.pk, [])
     formations.sort(key=lambda ensemble: not ensemble.mes_pupitres)  # celles où je joue d'abord
-    visibles = {setlist.pk for setlist in prochaines}
     return {
         "prochaines_setlists": prochaines,
         "alertes": [
-            alerte for alerte in alertes_setlists(aujourd_hui=aujourd_hui)
-            if alerte["compte"].pk == utilisateur.pk and alerte["setlist"].pk in visibles
+            alerte for alerte in alertes_setlists(pour=regard, aujourd_hui=aujourd_hui) if alerte["compte"].pk == utilisateur.pk
         ],
         "formations": formations,
     }  # fmt: skip

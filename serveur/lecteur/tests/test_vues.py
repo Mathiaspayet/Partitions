@@ -2,7 +2,7 @@
 Pages et API JSON du lecteur web (architecture §8.2, §8.4).
 
 - pages : session obligatoire (redirection vers la connexion), configuration du lecteur ;
-- GET /lecteur/api/annotations : annotations des deux comptes au format §6.2 ;
+- GET /lecteur/api/annotations : mes annotations et celles de qui partage avec moi, au format §6.2 ;
 - POST /lecteur/api/synchro : même corps et même réponse que POST /api/v1/synchro (§6.4), par
   appliquer_changements(via="web", appareil=None) ; 401, 403 CSRF, 413, 400, 503 ;
 - miniatures, symboles et police des annotations ;
@@ -31,6 +31,7 @@ from bibliotheque.tests.outils import (
 )
 from importation.models import Import
 from lecteur import views
+from web import ecritures
 
 
 def config_de(reponse):
@@ -66,7 +67,9 @@ def changement_annotation(profil, partie, **autres):
 class PagesTests(TestCase):
     def setUp(self):
         self.compte = creer_compte()
-        self.autre = creer_compte()
+        # Les annotations d'un autre compte ne se voient que s'il partage avec moi (§4.7).
+        self.autre = creer_compte(partage_avec=[self.compte])
+        self.a_part = creer_compte()
         self.oeuvre = creer_oeuvre("Marche d'essai")
         self.partie = creer_partie(self.oeuvre, "Clarinette", pupitre="1")
         self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
@@ -119,6 +122,9 @@ class PagesTests(TestCase):
         jetee.save()
         lecteur = creer_compte(administrateur=False)
         droits.ouvrir_formation(lecteur, jetee, relever=False)
+        ouverte = creer_ensemble("Harmonie de démonstration")  # celle qui lui montre le morceau
+        ecritures.mettre_au_repertoire(ouverte, self.oeuvre, "actuel", par=self.compte)
+        droits.ouvrir_formation(lecteur, ouverte, relever=False)
         self.client.force_login(lecteur)
         for valeur in ("", "https://exemple.org/", "//exemple.org", str(uuid.uuid4()), str(cachee.uuid), str(jetee.uuid)):
             config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/", {"formation": valeur}))
@@ -232,7 +238,7 @@ class PagesTests(TestCase):
 class ApiAnnotationsTests(TestCase):
     def setUp(self):
         self.compte = creer_compte()
-        self.autre = creer_compte()
+        self.autre = creer_compte(partage_avec=[self.compte])
         self.partie = creer_partie(creer_oeuvre())
         self.client.login(username=self.compte.username, password=MOT_DE_PASSE)
 
@@ -258,9 +264,10 @@ class ApiAnnotationsTests(TestCase):
         self.assertEqual(reponse.status_code, 404)
         self.assertIn("message", reponse.json())
 
-    def test_annotations_des_deux_comptes_sans_les_supprimees(self):
+    def test_annotations_de_ceux_qui_partagent_sans_les_supprimees(self):
         mienne = self.ecrire(self.compte)
         sienne = self.ecrire(self.autre)
+        self.ecrire(creer_compte())  # un compte qui ne partage rien : pas même pour un administrateur
         effacee = self.ecrire(self.compte)
         echanges.appliquer_changements(
             [{"type": "annotation", "uuid": effacee["uuid"], "id_changement": str(uuid.uuid4()), "supprime": True,

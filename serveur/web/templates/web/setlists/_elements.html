@@ -25,8 +25,9 @@
         {% else %}<span class="titre">{{ el.titre }}</span>{% endif %}
         <span class="meta">
           {% if el.oeuvre_etat == "corbeille" %}<span class="badge attention">À la corbeille</span> {% elif el.oeuvre_etat == "supprimee" %}<span class="badge danger">Supprimée</span> {% endif %}
+          {% if el.oeuvre_etat == "cachee" %}Demandez à l'administrateur de vous ouvrir le groupe qui le joue{% endif %}
           {% if el.type == "oeuvre" and el.oeuvre.arrangeur %}arr. {{ el.oeuvre.arrangeur }} · {% endif %}{# deux arrangements d'un même morceau se distinguent #}
-          {% if el.type == "oeuvre" %}{% if el.duree %}{{ el.duree|duree }} · cumul {{ el.cumul|duree }}{% else %}durée inconnue{% endif %}{% endif %}
+          {% if el.type == "oeuvre" and el.oeuvre_etat != "cachee" %}{% if el.duree %}{{ el.duree|duree }} · cumul {{ el.cumul|duree }}{% else %}durée inconnue{% endif %}{% endif %}
           {% if el.type == "fichier" %}Partition reçue sur une tablette, pas encore rangée{% endif %}
           {% if el.enchainer %} · <strong>→ enchaîner</strong>{% endif %}
           {% if el.note %} · {{ el.note }}{% endif %}

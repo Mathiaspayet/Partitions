@@ -17,19 +17,22 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits, taches
-from bibliotheque.models import Oeuvre, Repertoire, Setlist, Tache
+from bibliotheque.models import Ensemble, Oeuvre, Repertoire, Setlist, Tache
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
 from .. import setlists_etat
 from ..formulaires import FormulaireSetlist
 from ..pdf import feuille
-from .outils import comptes, erreur, est_htmx, objet_ou_404, retour
+from .exports import peut_ouvrir
+from .outils import comptes, erreur, est_htmx, objet_ou_404, retour, visibles
 
 
 @login_required
 @require_http_methods(["GET", "POST"])
 def setlists(request):
-    formulaire = FormulaireSetlist(request.POST if request.method == "POST" else None, initial={"type": Setlist.Type.CONCERT})
+    formulaire = FormulaireSetlist(
+        request.POST if request.method == "POST" else None, initial={"type": Setlist.Type.CONCERT}, pour=request.user
+    )
     if request.method == "POST" and formulaire.is_valid():
         try:
             setlist = enregistrer_setlist(formulaire.donnees() | {"elements": []}, par=request.user, via="web")
@@ -38,8 +41,10 @@ def setlists(request):
         else:
             return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
     aujourd_hui = timezone.localdate()
-    toutes = list(Setlist.objets_actifs.select_related("ensemble").order_by("date", "heure", "titre"))
+    toutes = list(visibles(request, Setlist).select_related("ensemble").order_by("date", "heure", "titre"))
+    formations = set(visibles(request, Ensemble).values_list("pk", flat=True))
     for setlist in toutes:
+        setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
     a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
     sans_date = [s for s in toutes if not s.date]
@@ -60,12 +65,12 @@ def setlists(request):
     )
 
 
-def derniere_feuille(setlist):
-    """La dernière feuille A4 de cette setlist rangée sur le NAS (tâche terminée), ou None."""
+def derniere_feuille(setlist, compte):
+    """La dernière feuille A4 de cette setlist rangée sur le NAS (tâche terminée) que ce compte peut ouvrir, ou None."""
     for tache in Tache.objects.filter(type="feuille_setlist", etat=Tache.Etat.TERMINEE).order_by("-id")[:200]:
         parametres = tache.parametres if isinstance(tache.parametres, dict) else {}
         resultat = tache.resultat if isinstance(tache.resultat, dict) else {}
-        if parametres.get("setlist") == str(setlist.uuid) and resultat.get("chemin"):
+        if parametres.get("setlist") == str(setlist.uuid) and resultat.get("chemin") and peut_ouvrir(compte, tache):
             tache.chemin = resultat["chemin"]
             return tache
     return None
@@ -77,11 +82,11 @@ def titre_de_copie(titre):
     return titre[: LONGUEURS["titre"] - len(suffixe)].rstrip() + suffixe
 
 
-def libelles_distincts(oeuvres):
+def libelles_distincts(oeuvres, regard):
     """
     Le libellé proposé pour chaque œuvre dans « Ajouter l'œuvre » : « Titre (Compositeur) », précisé
     seulement quand deux œuvres auraient le même (arrangements d'un même morceau) : arrangeur,
-    sous-titre, éditeur, formations qui la jouent, puis un numéro. Chaque libellé est unique : choisir
+    sous-titre, éditeur, formations (visibles) qui la jouent, puis un numéro. Chaque libellé est unique : choisir
     une proposition désigne une seule œuvre. Renvoie {pk: libellé}.
     """
     libelles = {o.pk: f"{o.titre} ({o.compositeur})" if o.compositeur else o.titre for o in oeuvres}
@@ -100,7 +105,8 @@ def libelles_distincts(oeuvres):
 
     def formations(doublons):
         noms = {}
-        lignes = Repertoire.objets_actifs.filter(oeuvre__in=doublons, ensemble__supprime=False).order_by("ensemble__nom")
+        lignes = regard.visibles(Repertoire).filter(supprime=False, oeuvre__in=doublons, ensemble__supprime=False)
+        lignes = lignes.order_by("ensemble__nom")
         for oeuvre_id, nom in lignes.values_list("oeuvre_id", "ensemble__nom"):
             noms.setdefault(oeuvre_id, []).append(nom)
         return {pk: "répertoire de " + ", ".join(liste) for pk, liste in noms.items()}
@@ -116,27 +122,30 @@ def libelles_distincts(oeuvres):
 
 
 def _contexte(request, setlist, *, formulaire=None):
-    etat = setlists_etat.etat_setlist(setlist)
+    regard = droits.Regard(request.user)
+    etat = setlists_etat.etat_setlist(setlist, pour=regard)
     deja = {e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre"}
     oeuvres = list(
-        Oeuvre.objets_actifs.order_by("titre_tri", "pk").only("uuid", "titre", "sous_titre", "compositeur", "arrangeur", "editeur")
+        regard.visibles(Oeuvre).filter(supprime=False).order_by("titre_tri", "pk")
+        .only("uuid", "titre", "sous_titre", "compositeur", "arrangeur", "editeur")
     )
-    libelles = libelles_distincts(oeuvres)
+    libelles = libelles_distincts(oeuvres, regard)
     for oeuvre in oeuvres:
         oeuvre.deja = str(oeuvre.uuid) in deja
         oeuvre.libelle = libelles[oeuvre.pk]
     return {
         "setlist": setlist,
+        "formation": setlist.ensemble if setlist.ensemble_id and regard.est_visible(setlist.ensemble) else None,
         # L'ordre que la page affiche, renvoyé avec un glisser-déposer (§8.3 : refus si le NAS a changé).
         "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
         "etat": etat,
         "oeuvres": oeuvres,
         "comptes": comptes(request.user),
-        "formulaire": formulaire or FormulaireSetlist(instance=setlist),
-        "feuille_nas": derniere_feuille(setlist),
+        "formulaire": formulaire or FormulaireSetlist(instance=setlist, pour=request.user),
+        "feuille_nas": derniere_feuille(setlist, request.user),
         "titre_copie": titre_de_copie(setlist.titre),
         # La setlist d'une autre personne se lit et se duplique, sans se changer (§4.7).
-        "peut_modifier": droits.peut_modifier_setlist(request.user, setlist),
+        "peut_modifier": droits.peut_modifier_setlist(regard, setlist),
         "rubrique": "setlists",
         "sujet_aide": "setlists",
     }
@@ -145,7 +154,7 @@ def _contexte(request, setlist, *, formulaire=None):
 @login_required
 @require_http_methods(["GET", "POST"])
 def setlist(request, uuid):
-    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    objet = get_object_or_404(visibles(request, Setlist).select_related("ensemble"), uuid=uuid)
     adresse = reverse("web:setlist", args=[objet.uuid])
     if request.method == "POST":
         try:
@@ -197,7 +206,7 @@ def _action(request, objet, adresse):
     par_cle = {e["cle"]: e for e in elements}
 
     if action == "modifier":
-        formulaire = FormulaireSetlist(request.POST, instance=Setlist.objets_actifs.get(pk=objet.pk))
+        formulaire = FormulaireSetlist(request.POST, instance=Setlist.objets_actifs.get(pk=objet.pk), pour=request.user)
         if not formulaire.is_valid():
             contexte = _contexte(request, objet, formulaire=formulaire)
             contexte["ouvrir_fiche"] = True
@@ -247,7 +256,7 @@ def _action(request, objet, adresse):
         nature = request.POST.get("type")
         if nature == "oeuvre":
             try:
-                oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+                oeuvre = objet_ou_404(visibles(request, Oeuvre), request.POST.get("oeuvre"))
             except Http404:
                 raise SetlistInvalide("Choisissez une œuvre dans la liste proposée.") from None
             nouvel = {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
@@ -293,13 +302,15 @@ def _action(request, objet, adresse):
         return None
 
     if action == "dupliquer":
+        # Une copie sans formation n'ouvre rien : ses morceaux restent lisibles tant que leurs groupes le sont.
+        garder_formation = objet.ensemble_id and visibles(request, Ensemble).filter(pk=objet.ensemble_id).exists()
         donnees = {
             nom: getattr(objet, nom)
             for nom in ("type", "heure", "lieu", "notes")
         } | {
             "titre": (request.POST.get("titre") or "").strip() or titre_de_copie(objet.titre),
             "date": request.POST.get("date") or None,
-            "ensemble": objet.ensemble if objet.ensemble_id and not objet.ensemble.supprime else None,
+            "ensemble": objet.ensemble if garder_formation else None,
             "elements": [dict(e) for e in objet.elements or []],
         }
         copie = enregistrer_setlist(donnees, par=request.user, via="web")
@@ -323,7 +334,7 @@ def feuille_setlist(request, uuid):
     feuille_setlist ; la précédente de cette setlist est alors effacée, §3.6 g). En GET, rien n'est
     écrit sur le NAS.
     """
-    objet = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    objet = get_object_or_404(visibles(request, Setlist).select_related("ensemble"), uuid=uuid)
     if request.method == "POST":
         en_attente = any(
             (t.parametres or {}).get("setlist") == str(objet.uuid)
@@ -331,7 +342,7 @@ def feuille_setlist(request, uuid):
         )
         if not en_attente:
             taches.planifier("feuille_setlist", {"setlist": str(objet.uuid), "par": request.user.pk}, priorite=3)
-    contenu = feuille.produire(objet)
+    contenu = feuille.produire(objet, droits.Regard(request.user))
     reponse = HttpResponse(contenu, content_type="application/pdf")
     nom = feuille.nom_fichier(objet)
     reponse["Content-Disposition"] = f"inline; filename*=UTF-8''{nom}"

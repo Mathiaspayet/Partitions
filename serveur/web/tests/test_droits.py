@@ -108,7 +108,7 @@ ADRESSES = {
     "importation:valider_sures": 405,
     "importation:chercher_oeuvres": 200,
     "importation:parties_oeuvre": 200,
-    "importation:verifier": 200,  # en lecture : une partition reçue peut être dans une setlist partagée
+    "importation:verifier": AUTRE,  # sauf si une setlist qu'il voit la joue (test_droits_imports)
     "importation:page": 404,  # pas de fichier dans cet essai
     "importation:pdf": 404,
     "importation:enregistrer": 405,

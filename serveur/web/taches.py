@@ -37,4 +37,6 @@ def exporter_annote(tache):
 
 @gestionnaire("feuille_setlist")
 def feuille_setlist(tache):
-    return _ranger(tache, exports.feuille_setlist((tache.parametres or {}).get("setlist")))
+    parametres = tache.parametres or {}
+    par = exports.compte(parametres["par"]) if parametres.get("par") else None
+    return _ranger(tache, exports.feuille_setlist(parametres.get("setlist"), par))

@@ -1164,7 +1164,7 @@ def enregistrer_pupitre(
         # Même contrôle que la page Formations : les champs non donnés gardent leur valeur (vide à l'ajout).
         champs = {c: getattr(vise, c) if vise is not None else "" for c in ("transposition", "cle", "pupitre")}
         champs["principal"] = vise.principal if vise is not None else False
-        formulaire = FormulairePupitre({"utilisateur": personne.pk, "instrument": trouve.pk, **champs, **donnes})
+        formulaire = FormulairePupitre({"utilisateur": personne.pk, "instrument": trouve.pk, **champs, **donnes}, pour=utilisateur)
         _verifier_formulaire(formulaire, "Pupitre non enregistré")
         champs = {c: formulaire.cleaned_data[c] for c in champs}
 

@@ -18,7 +18,7 @@ from bibliotheque import droits, fichiers, taches
 from bibliotheque.models import Oeuvre, Partie, Setlist, Tache
 
 from ..correspondances import TACET, Correspondances
-from .outils import compte_du_profil, comptes, est_htmx, nom_compte, retour
+from .outils import compte_du_profil, comptes, est_htmx, nom_compte, retour, visibles
 
 NB_TACHES_AFFICHEES = 5
 
@@ -45,17 +45,38 @@ def _avec_annotations(tache):
     return tache.type == "exporter_annote" or bool((tache.parametres or {}).get("annotations", True))
 
 
-def _peut_ouvrir(compte, tache):
+def _oeuvres_nommees(tache):
+    """Les uuid (texte) des morceaux nommés dans ce PDF ; fabriqué avant que ce soit noté : tous ceux de son objet."""
+    resultat = tache.resultat if isinstance(tache.resultat, dict) else {}
+    if "oeuvres" in resultat:
+        return set(resultat["oeuvres"])
+    parametres = tache.parametres or {}
+    if parametres.get("oeuvre"):
+        return {parametres["oeuvre"]}
+    if parametres.get("partie"):
+        return {str(uuid) for uuid in Partie.objects.filter(uuid=parametres["partie"]).values_list("oeuvre__uuid", flat=True)}
+    setlist = Setlist.objects.filter(uuid=parametres.get("setlist")).first()
+    elements = (setlist.elements or []) if setlist is not None else []
+    return {e["oeuvre"] for e in elements if e.get("type") == "oeuvre" and e.get("oeuvre")}
+
+
+def peut_ouvrir(compte, tache):
     """
     Un PDF d'export se télécharge par ceux qui voient ce qu'il contient (§4.7) : la feuille d'une setlist, par
     ceux qui voient la setlist ; un livret, par le cercle de son compte ; sans annotations, aussi par un
-    administrateur (il voit tout, sauf ce que les autres écrivent).
+    administrateur (il voit tout, sauf ce que les autres écrivent). Et seulement si on voit encore tous les
+    morceaux nommés dedans : une formation refermée depuis reste cachée, même dans un PDF déjà fabriqué.
     """
     regard = droits.Regard(compte)
     parametres = tache.parametres or {}
     if tache.type == "feuille_setlist":
-        return regard.visibles(Setlist).filter(uuid=parametres.get("setlist")).exists()
-    return parametres.get("utilisateur") in regard.cercle or (regard.administrateur and not _avec_annotations(tache))
+        permis = regard.visibles(Setlist).filter(uuid=parametres.get("setlist")).exists()
+    else:
+        permis = parametres.get("utilisateur") in regard.cercle or (regard.administrateur and not _avec_annotations(tache))
+    if not permis or regard.administrateur:
+        return permis
+    nommees = _oeuvres_nommees(tache)
+    return regard.visibles(Oeuvre).filter(uuid__in=nommees).count() == len(nommees)
 
 
 def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit="web/exports/livret.html"):
@@ -70,6 +91,8 @@ def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit=
             taches.planifier(modele_tache, parametres, priorite=3)
         return retour(request, request.path, "C'est parti : le PDF sera prêt dans quelques instants.")
     liste = [t for t in _taches(modele_tache, cle, valeur, utilisateur) if partage or not _avec_annotations(t)]
+    for tache in liste:
+        tache.cachee = tache.etat == Tache.Etat.TERMINEE and not peut_ouvrir(request.user, tache)
     contexte["avec_annotations"] = contexte["avec_annotations"] and partage
     contexte |= {
         "taches": liste,
@@ -88,7 +111,7 @@ def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit=
 @login_required
 @require_http_methods(["GET", "POST"])
 def livret(request, uuid, utilisateur):
-    setlist = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
+    setlist = get_object_or_404(visibles(request, Setlist).select_related("ensemble"), uuid=uuid)
     compte = compte_du_profil(utilisateur, pour=request.user)
     return _page(
         request, modele_tache="livret_setlist", cle="setlist", valeur=str(setlist.uuid), utilisateur=compte,
@@ -102,7 +125,7 @@ def livret(request, uuid, utilisateur):
 @login_required
 @require_http_methods(["GET", "POST"])
 def livret_oeuvre(request, uuid, utilisateur):
-    oeuvre = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    oeuvre = get_object_or_404(visibles(request, Oeuvre), uuid=uuid)
     compte = compte_du_profil(utilisateur, pour=request.user)
     trouvee = Correspondances([oeuvre]).partie(compte, oeuvre)
     return _page(
@@ -118,7 +141,7 @@ def livret_oeuvre(request, uuid, utilisateur):
 @login_required
 @require_http_methods(["GET", "POST"])
 def exporter_annote(request, uuid):
-    partie = get_object_or_404(Partie.objets_actifs.select_related("oeuvre", "fichier", "instrument"), uuid=uuid)
+    partie = get_object_or_404(visibles(request, Partie).select_related("oeuvre", "fichier", "instrument"), uuid=uuid)
     return _page(
         request, modele_tache="exporter_annote", cle="partie", valeur=str(partie.uuid), utilisateur=request.user,
         contexte={
@@ -136,7 +159,7 @@ def telecharger(request, pk):
     tache = get_object_or_404(
         Tache, pk=pk, type__in=("livret_setlist", "exporter_annote", "feuille_setlist"), etat=Tache.Etat.TERMINEE
     )
-    if not _peut_ouvrir(request.user, tache):
+    if not peut_ouvrir(request.user, tache):
         raise Http404("Fichier inconnu.")
     chemin = (tache.resultat or {}).get("chemin") if isinstance(tache.resultat, dict) else None
     if not chemin or not str(chemin).startswith("Exports/"):

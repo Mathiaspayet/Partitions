@@ -238,8 +238,8 @@ class Regard:
         return Oeuvre.objects.filter(self._oeuvres()).values("pk")
 
 
-def _regard(compte):
-    """Un compte, ou un Regard déjà lu (plusieurs questions d'affilée sur une page)."""
+def regard_de(compte):
+    """Le Regard d'un compte, ou celui déjà lu qu'on donne (plusieurs questions d'affilée sur une page)."""
     return compte if isinstance(compte, Regard) else Regard(compte)
 
 
@@ -287,7 +287,7 @@ def refus_de_suppression(compte, objet, *, lot=None):
     None si ce compte peut mettre cet objet à la corbeille, sinon la phrase qui l'explique. « lot » : l'objet
     est déjà à la corbeille dans ce lot, et la question est de le restaurer (même règle).
     """
-    regard = _regard(compte)
+    regard = regard_de(compte)
     moi = regard.moi
     verbe = "restaurer" if lot else "supprimer"
     archiver = "" if lot else " Vous pouvez l'archiver pour vous."
@@ -375,7 +375,7 @@ def refus_de_restauration(compte, objet):
     Même règle que pour supprimer, sur tout ce qui reviendrait : restaurer sa partition ne doit pas faire
     revenir le morceau qu'un administrateur a supprimé.
     """
-    regard = _regard(compte)
+    regard = regard_de(compte)
     for tete in _tetes_a_restaurer(objet):
         refus = refus_de_suppression(regard, tete, lot=tete.lot_suppression)
         if refus:
@@ -405,7 +405,7 @@ def peut_remplacer(compte, partie):
     l'administrateur, à la demande ET à la validation d'un import. La découpe des pages doubles, qui ne perd
     rien (coupee=True), n'est pas concernée.
     """
-    regard = _regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and partie.cree_par_id == regard.moi)
 
 
@@ -424,7 +424,7 @@ def verifier_remplacement(compte, partie):
 
 def peut_modifier_formation(compte, ensemble):
     """Fiche, archivage et membres d'une formation : l'administrateur, ou son créateur tant qu'il la voit."""
-    regard = _regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and _formation_a_moi(regard, ensemble))
 
 
@@ -443,7 +443,7 @@ def peut_ajouter_pupitre(compte, ensemble, utilisateur):
     Recevoir un pupitre ouvre la formation : un simple utilisateur n'en ajoute qu'à lui-même, dans une
     formation qu'il voit déjà.
     """
-    regard = _regard(compte)
+    regard = regard_de(compte)
     if regard.administrateur:
         return True
     return regard.moi is not None and utilisateur.pk == regard.moi and ensemble.pk in regard.formations
@@ -458,7 +458,7 @@ def verifier_pupitre(compte, ensemble, utilisateur):
 
 def peut_modifier_setlist(compte, setlist):
     """Un simple utilisateur lit et duplique la setlist d'un autre, il ne la change pas."""
-    regard = _regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and setlist.proprietaire_id == regard.moi)
 
 
@@ -474,13 +474,13 @@ def peut_traiter_import(compte, imp):
     Corriger, valider, écarter ou reprendre un import : celui qui l'a envoyé, ou l'administrateur. Le voir est
     plus large : une partition reçue, citée par une setlist partagée, se lit avant d'être rangée.
     """
-    regard = _regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and imp.utilisateur_id == regard.moi)
 
 
 def imports_a_traiter(compte):
     """Les imports que ce compte peut corriger, valider, écarter ou reprendre (même règle, en une requête)."""
-    regard = _regard(compte)
+    regard = regard_de(compte)
     imports = apps.get_model("importation", "Import").objects.all()
     return imports if regard.administrateur else imports.filter(utilisateur=regard.moi, utilisateur__isnull=False)
 

@@ -16,11 +16,7 @@ from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Reper
 from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche
-
-
-def _formations_visibles(request):
-    return droits.visibles(request.user, Ensemble).filter(supprime=False)
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche, visibles
 
 
 @login_required
@@ -34,7 +30,7 @@ def ensembles(request):
                 request, reverse("web:ensemble", args=[ensemble.uuid]),
                 f"Formation « {ensemble.nom} » créée. Ajoutez maintenant vos pupitres.",
             )
-    liste = _formations_visibles(request).annotate(
+    liste = visibles(request, Ensemble).annotate(
         nb_oeuvres=Count("repertoire", filter=Q(repertoire__supprime=False), distinct=True),
     ).order_by("archive", "nom")
     pupitres = {}
@@ -91,7 +87,7 @@ def _contexte_morceaux(request, ensemble, lignes, correspondances):
 
 def _formulaire_pupitre(request, donnees=None):
     """Un simple utilisateur n'ajoute de pupitre qu'à lui-même (droits.peut_ajouter_pupitre)."""
-    formulaire = FormulairePupitre(donnees, initial={"utilisateur": request.user.pk})
+    formulaire = FormulairePupitre(donnees, initial={"utilisateur": request.user.pk}, pour=request.user)
     if not droits.est_administrateur(request.user):
         champ = formulaire.fields["utilisateur"]
         champ.queryset = champ.queryset.filter(pk=request.user.pk)
@@ -147,7 +143,7 @@ def _page(request, ensemble, *, status=200, **autres):
 @login_required
 @require_http_methods(["GET", "POST"])
 def ensemble(request, uuid):
-    objet = get_object_or_404(_formations_visibles(request), uuid=uuid)
+    objet = get_object_or_404(visibles(request, Ensemble), uuid=uuid)
     adresse = reverse("web:ensemble", args=[objet.uuid])
     if request.method == "POST":
         try:
@@ -174,14 +170,14 @@ def _action(request, objet, adresse):
     action = request.POST.get("action")
     par = request.user
     if action == "archiver_morceau":  # pour cette personne seulement, dans cette formation
-        oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+        oeuvre = objet_ou_404(visibles(request, Oeuvre), request.POST.get("oeuvre"))
         bandeau = repertoire.basculer_archive(
             par, objet, oeuvre, request.POST.get("archive") == "1", annulation=request.POST.get("annulation") == "1"
         )
         return _reponse_morceaux(request, objet, adresse, oeuvre, bandeau=bandeau, message=bandeau["texte"])
 
     if action == "favori":
-        oeuvre = objet_ou_404(Oeuvre.objets_actifs, request.POST.get("oeuvre"))
+        oeuvre = objet_ou_404(visibles(request, Oeuvre), request.POST.get("oeuvre"))
         favori = ecritures.changer_favori(par, oeuvre, request.POST.get("favori") == "1", par=par)
         message = f"« {oeuvre.titre} » {'ajoutée à' if favori else 'retirée de'} vos favoris."
         return _reponse_morceaux(request, objet, adresse, oeuvre, message=message)
@@ -227,7 +223,7 @@ def _action(request, objet, adresse):
         return retour(request, adresse + "#membres", "Pupitre retiré.")
 
     if action == "ajouter_oeuvre":
-        oeuvre = objet_ou_404(droits.visibles(par, Oeuvre).filter(supprime=False), request.POST.get("oeuvre"))
+        oeuvre = objet_ou_404(visibles(request, Oeuvre), request.POST.get("oeuvre"))
         repertoire.verifier_statut(par, objet, oeuvre)  # déjà au répertoire : ce serait changer son statut
         ecritures.mettre_au_repertoire(objet, oeuvre, request.POST.get("statut") or Repertoire.Statut.ACTUEL, par=par)
         return retour(request, adresse + "#gestion-repertoire", f"« {oeuvre.titre} » ajoutée au répertoire.")

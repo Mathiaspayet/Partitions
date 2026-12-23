@@ -9,7 +9,7 @@
 <div class="entete-page">
   <div>
     <h1>{{ setlist.titre }}</h1>
-    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if setlist.ensemble %} · <a href="{% url 'web:ensemble' setlist.ensemble.uuid %}">{{ setlist.ensemble.nom }}</a>{% endif %}</p>
+    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if formation %} · <a href="{% url 'web:ensemble' formation.uuid %}">{{ formation.nom }}</a>{% endif %}</p>
   </div>
   <div class="actions">
     <a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>

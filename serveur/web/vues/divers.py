@@ -182,18 +182,19 @@ LIENS_OBJETS = {"oeuvre": "web:oeuvre", "ensemble": "web:ensemble", "setlist": "
 MODELES_LIENS = {"oeuvre": Oeuvre, "ensemble": Ensemble, "setlist": Setlist}
 
 
-def _ajouter_liens(lignes):
+def _ajouter_liens(lignes, compte):
     """
     Le lien de chaque ligne vers sa fiche (oeuvre, formation, setlist). Un élément à la corbeille n'a
     plus de fiche : la ligne mène à la corbeille, avec « (à la corbeille) » ; un élément effacé pour de
-    bon n'a pas de lien. Une requête par type, pour les 50 lignes de la page (constat WL-06).
+    bon, ou que ce compte ne voit pas (plus), n'a pas de lien. Une requête par type, pour les 50 lignes de
+    la page (constat WL-06).
     """
-    lignes = list(lignes)
+    lignes, regard = list(lignes), droits.Regard(compte)
     etats = {}
     for type_objet, modele in MODELES_LIENS.items():
         uuids = {ligne.objet_uuid for ligne in lignes if ligne.objet_type == type_objet and ligne.objet_uuid}
         if uuids:
-            etats[type_objet] = dict(modele.objects.filter(uuid__in=uuids).values_list("uuid", "supprime"))
+            etats[type_objet] = dict(regard.visibles(modele).filter(uuid__in=uuids).values_list("uuid", "supprime"))
     for ligne in lignes:
         ligne.lien, ligne.a_la_corbeille = "", False
         nom = LIENS_OBJETS.get(ligne.objet_type)
@@ -227,7 +228,7 @@ def historique(request):
     if filtres["q"]:
         lignes = lignes.filter(resume__icontains=filtres["q"])
     page = Paginator(lignes, 50).get_page(request.GET.get("page"))
-    _ajouter_liens(page.object_list)
+    _ajouter_liens(page.object_list, request.user)
     parametres = request.GET.copy()
     parametres.pop("page", None)
     return render(

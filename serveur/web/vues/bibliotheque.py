@@ -23,7 +23,7 @@ from importation.services import ImportRefuse
 from .. import ecritures, recherche, remplacements, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireNouvelleOeuvre, FormulaireOeuvre, FormulairePartie, FormulaireRemplacement
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche, visibles
 
 
 # ---------------------------------------------------------------------------
@@ -50,7 +50,7 @@ def bibliotheque(request):
         "page": page,
         "nb_resultats": len(resultats),
         "parametres": parametres.urlencode(),
-        "filtres": recherche.choix_des_filtres(),
+        "filtres": recherche.choix_des_filtres(request.user),
         "formulaire_oeuvre": FormulaireNouvelleOeuvre(),
         "rubrique": "bibliotheque",
         "sujet_aide": "importer",
@@ -79,15 +79,16 @@ def _versions(partie):
 def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
     """
     Pour chaque compte dont on peut changer le choix (son cercle, ou tous pour un administrateur) : une ligne
-    « partout » puis une par formation où il a un pupitre, avec la partie trouvée (§7.2) et le choix enregistré
-    (s'il y en a un).
+    « partout » puis une par formation où il a un pupitre (parmi celles que voit la personne qui lit), avec la
+    partie trouvée (§7.2) et le choix enregistré (s'il y en a un).
     """
     choix = {
         (c.utilisateur_id, c.ensemble_id): c
         for c in ChoixPartie.objets_actifs.filter(oeuvre=oeuvre).select_related("partie")
     }
     formations_par_compte = {}
-    for pupitre in Pupitre.objets_actifs.filter(ensemble__supprime=False, ensemble__archive=False).select_related("ensemble"):
+    visibles_ici = droits.visibles(compte_qui_lit, Ensemble).filter(supprime=False, archive=False)
+    for pupitre in Pupitre.objets_actifs.filter(ensemble__in=visibles_ici).select_related("ensemble"):
         formations_par_compte.setdefault(pupitre.utilisateur_id, {})[pupitre.ensemble_id] = pupitre.ensemble
     resultat = []
     for compte in comptes(compte_qui_lit):
@@ -161,7 +162,7 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
     }
     formations = [
         {"ensemble": ensemble, "ligne": ligne, "modifiable": ligne is None or droits.peut_supprimer(regard, ligne)}
-        for ensemble in droits.visibles(request.user, Ensemble).filter(supprime=False).order_by("archive", "nom")
+        for ensemble in visibles(request, Ensemble).order_by("archive", "nom")
         for ligne in [lignes_repertoire.get(ensemble.pk)]
     ]
     return {
@@ -226,7 +227,7 @@ def _favori(utilisateur, oeuvre):
 @login_required
 @require_http_methods(["GET", "POST"])
 def oeuvre(request, uuid):
-    objet = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    objet = get_object_or_404(visibles(request, Oeuvre), uuid=uuid)
     adresse = reverse("web:oeuvre", args=[objet.uuid]) + repertoire.suite_d_origine(repertoire.formation_d_origine(request))
     if request.method == "POST":
         try:
@@ -242,7 +243,7 @@ def oeuvre(request, uuid):
 @require_http_methods(["GET"])
 def oeuvre_decoupe(request, uuid):
     """L'avancement de la découpe des pages doubles, redemandé toutes les 2 secondes par la fiche (htmx)."""
-    objet = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
+    objet = get_object_or_404(visibles(request, Oeuvre), uuid=uuid)
     if not est_htmx(request):
         return redirect("web:oeuvre", uuid=objet.uuid)
     return render(request, "web/bibliotheque/_decoupe.html", {"oeuvre": objet, "decoupe": _suivi_decoupe(objet), "suivi": True})
@@ -338,12 +339,12 @@ def _action_oeuvre(request, objet, adresse):
                       f"« {entiere.libelle_affiche} » montre de nouveau ses feuilles entières. La version coupée est à la corbeille.")
 
     if action == "choix":
-        compte = next((c for c in comptes() if str(c.pk) == request.POST.get("compte")), None)
+        compte = next((c for c in comptes(request.user) if str(c.pk) == request.POST.get("compte")), None)
         if compte is None:
             return HttpResponseBadRequest("Compte inconnu.")
         ensemble = None
         if request.POST.get("ensemble"):
-            ensemble = objet_ou_404(Ensemble.objets_actifs, request.POST["ensemble"])
+            ensemble = objet_ou_404(visibles(request, Ensemble), request.POST["ensemble"])
         valeur = request.POST.get("partie", ecritures.AUTOMATIQUE)
         if valeur == ecritures.AUTOMATIQUE:
             partie = ecritures.AUTOMATIQUE
@@ -359,7 +360,7 @@ def _action_oeuvre(request, objet, adresse):
         return retour(request, adresse, "Ajoutée à vos favoris." if etat else "Retirée de vos favoris.")
 
     if action == "archiver_morceau":  # pour cette personne seulement, dans cette formation
-        ensemble = objet_ou_404(droits.visibles(par, Ensemble).filter(supprime=False), request.POST.get("ensemble"))
+        ensemble = objet_ou_404(visibles(request, Ensemble), request.POST.get("ensemble"))
         bandeau = repertoire.basculer_archive(
             par, ensemble, objet, request.POST.get("archive") == "1", annulation=request.POST.get("annulation") == "1"
         )
@@ -371,7 +372,7 @@ def _action_oeuvre(request, objet, adresse):
         return render(request, "web/bibliotheque/_au_repertoire.html", contexte)
 
     if action == "repertoire":
-        ensemble = objet_ou_404(droits.visibles(par, Ensemble).filter(supprime=False), request.POST.get("ensemble"))
+        ensemble = objet_ou_404(visibles(request, Ensemble), request.POST.get("ensemble"))
         statut = request.POST.get("statut", "")
         if statut == "retirer":
             ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=objet).first()
@@ -404,7 +405,7 @@ def _action_oeuvre(request, objet, adresse):
 @login_required
 @require_http_methods(["GET", "POST"])
 def partie_remplacer(request, uuid):
-    partie = get_object_or_404(Partie.objets_actifs.select_related("oeuvre", "fichier", "instrument"), uuid=uuid)
+    partie = get_object_or_404(visibles(request, Partie).select_related("oeuvre", "fichier", "instrument"), uuid=uuid)
     adresse_oeuvre = reverse("web:oeuvre", args=[partie.oeuvre.uuid])
     if partie.remplacee_par_id:
         return erreur(request, adresse_oeuvre, "Cette version a déjà été remplacée : choisissez la version en cours.")

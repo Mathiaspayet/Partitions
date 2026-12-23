@@ -24,6 +24,11 @@ def compte_du_profil(uuid_profil, *, pour):
     return profil.utilisateur
 
 
+def visibles(request, modele):
+    """Ce que la personne connectée voit de ce modèle, hors corbeille : le point de départ de toutes les pages (§4.7)."""
+    return droits.visibles(request.user, modele).filter(supprime=False)
+
+
 def comptes(pour=None):
     """Tous les comptes actifs, ou ceux que « pour » voit : son cercle, ou tous pour un administrateur."""
     actifs = droits.comptes_visibles(pour) if pour is not None else get_user_model().objects.filter(is_active=True)
