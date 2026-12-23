@@ -413,6 +413,7 @@ body[data-theme="noir"] .bouton-menu {
    menu, elle laisse voir la musique au travers. */
 .pastille-zoom {
   position: fixed;
+  touch-action: none;
   right: calc(max(6px, env(safe-area-inset-right)) + var(--cible) + 4px);
   top: calc(max(4px, env(safe-area-inset-top)) + var(--reserve-palette-haut, 0px));
   display: grid;
@@ -568,6 +569,7 @@ body.agrandie .repere {
 /* Palette des outils d'annotation */
 .palette {
   position: fixed;
+  touch-action: none; /* un doigt posé ici peut pincer la partition avec un autre */
   /* Centrée sur toute la largeur (avec left: 50 %, elle n'avait que la moitié de l'écran et passait
      sur trois ou quatre lignes, cachant d'autant la partition). */
   left: 0;

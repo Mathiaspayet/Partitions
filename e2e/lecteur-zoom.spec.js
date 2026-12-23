@@ -1,7 +1,7 @@
 // Agrandir la partition dans le lecteur web (architecture §8.4) : vrais gestes à deux doigts (événements
 // tactiles envoyés par le protocole de Chromium) sur un iPad émulé, puis Ctrl + molette sur ordinateur.
 const { test, expect, devices } = require("@playwright/test");
-const { annotationsServeur, attendreRendu, boiteAnnotation, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, rendu, touche } = require("./lecteur-outils");
+const { annotationsServeur, attendreRendu, boiteAnnotation, capture, choisirDansMenu, connecter, donnees, etat, ouvrirPartie, ouvrirSetlist, pixelsDeCouleur, rendu, touche } = require("./lecteur-outils");
 
 const { viewport, userAgent } = devices["iPad Pro 11"]; // 834 × 1194, tenu droit
 const [LARGEUR, HAUTEUR] = [viewport.width, viewport.height];
@@ -49,6 +49,18 @@ async function main(page) {
   };
 }
 
+/** Un trait de l'Apple Pencil : posé, glissé puis levé. */
+function stylet(page, points) {
+  return page.evaluate((places) => {
+    const scene = document.querySelector("#scene");
+    const envoyer = (type, [clientX, clientY]) =>
+      scene.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 41, pointerType: "pen", isPrimary: true, pressure: 0.6, clientX, clientY }));
+    envoyer("pointerdown", places[0]);
+    for (const place of places) envoyer("pointermove", place);
+    envoyer("pointerup", places[places.length - 1]);
+  }, points);
+}
+
 /** Attend l'image nette (ou la page entière), puis donne le zoom et ce qui est affiché. */
 async function vue(page) {
   await page.waitForFunction(() => document.body.dataset.net === "1");
@@ -66,6 +78,15 @@ async function vue(page) {
       details: details.map((c) => [c.width, c.height]),
       pageWeb: window.visualViewport.scale,
     };
+  });
+}
+
+/** Le zoom à l'instant même, sans attendre l'image nette (des doigts sont encore posés). */
+async function etatZoom(page) {
+  await page.evaluate(() => new Promise((resoudre) => requestAnimationFrame(() => requestAnimationFrame(resoudre))));
+  return page.evaluate(() => {
+    const { zoom, e } = window.lecteurPartitions.etat;
+    return { ...zoom, position: e.position };
   });
 }
 
@@ -300,6 +321,159 @@ test.describe("iPad", () => {
     await expect.poll(async () => (await surLeServeur(page)).length).toBe(deja + 2);
     nouvelles = (await surLeServeur(page)).slice(deja);
     expect(nouvelles[1].donnees.donnees.points).toHaveLength(1);
+
+    // Un pouce qui bouge un peu de temps en temps reste une main posée.
+    await doigts.poser(1, [40, 700]);
+    for (const x of [44, 40, 44, 40]) {
+      await page.waitForTimeout(750);
+      await doigts.glisser({ 1: [x, 700] }, 1);
+    }
+    await doigts.lever(1);
+    expect(await surLeServeur(page)).toHaveLength(deja + 2);
+  });
+
+  test("petit signe tracé lentement au doigt : il se voit pendant le geste, et il est gardé", async ({ page }) => {
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const deja = (await surLeServeur(page)).length;
+    const doigts = await main(page);
+    // Un rond de 9 pixels en plus d'une seconde : le doigt n'est jamais à plus de 10 pixels de son départ.
+    await doigts.poser(1, [400, 500]);
+    for (let i = 1; i <= 16; i += 1) {
+      const angle = (i * Math.PI) / 8;
+      await doigts.glisser({ 1: [404.5 - 4.5 * Math.cos(angle), 500 + 4.5 * Math.sin(angle)] }, 1);
+      await page.waitForTimeout(60);
+    }
+    expect(await pixelsDeCouleur(page, "#calque-encre", [198, 40, 40])).toBeGreaterThan(20);
+    await doigts.lever(1);
+    const nouvelles = (await surLeServeur(page)).slice(deja);
+    expect(nouvelles).toHaveLength(1);
+    expect(nouvelles[0].donnees.donnees.points.length).toBeGreaterThan(5);
+  });
+
+  test("un doigt sur la partition, l'autre sur la palette ou la pastille : ils agrandissent, sans aucun trait", async ({ page }, testInfo) => {
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const deja = (await surLeServeur(page)).length;
+    const doigts = await main(page);
+    const palette = await page.locator("#palette").boundingBox();
+    const surPalette = [420, palette.y + 6];
+    const surPage = [500, palette.y - 120];
+    for (const [premier, second] of [[surPage, surPalette], [surPalette, surPage]]) {
+      const ecarter = ([x, y]) => (y === surPage[1] ? [580, palette.y - 240] : [360, palette.y + 40]);
+      await doigts.pincer([premier, second], [ecarter(premier), ecarter(second)]);
+      expect((await vue(page)).z).toBeGreaterThan(1.5);
+      await page.click("#pastille-zoom");
+      expect((await vue(page)).z).toBe(1);
+    }
+    expect(await etat(page)).toMatchObject({ outil: "stylo" });
+
+    await doigts.pincer([[350, 500], [450, 500]], [[300, 500], [500, 500]]);
+    const agrandie = await vue(page);
+    const pastille = await page.locator("#pastille-zoom").boundingBox();
+    const dessus = [pastille.x + pastille.width / 2, pastille.y + pastille.height / 2];
+    await doigts.pincer([dessus, [dessus[0] - 80, dessus[1] + 200]], [[dessus[0] + 30, dessus[1]], [dessus[0] - 200, dessus[1] + 320]]);
+    expect((await vue(page)).z).toBeGreaterThan(agrandie.z * 1.3);
+    await capture(page, testInfo, "zoom-pincee-pastille");
+    expect(await surLeServeur(page)).toHaveLength(deja);
+
+    // Le pouce qui tient l'iPad, posé depuis longtemps sur la palette, n'empêche pas d'écrire.
+    await doigts.poser(1, surPalette);
+    await page.waitForTimeout(800);
+    const v = await vue(page);
+    await doigts.poser(2, [300, 600]);
+    await doigts.glisser({ 2: [500, 640] });
+    await doigts.lever(2);
+    await doigts.lever(1);
+    expect(await vue(page)).toMatchObject({ z: v.z, x: v.x, y: v.y });
+    expect(await surLeServeur(page)).toHaveLength(deja + 1);
+    // Et la palette répond toujours.
+    await page.touchscreen.tap(...(await page.locator('[data-outil="surligneur"]').boundingBox().then((b) => [b.x + b.width / 2, b.y + b.height / 2])));
+    expect(await etat(page)).toMatchObject({ outil: "surligneur" });
+  });
+
+  test("demi-page : pincer avec un doigt sur la ligne de coupure agrandit sans la déplacer ; un doigt seul la déplace", async ({ page }) => {
+    await ouvrirPartie(page);
+    await choisirDansMenu(page, "#choix-mode", "demi_page");
+    await touche(page, "PageDown");
+    const coupures = () => page.evaluate(() => JSON.stringify(Array.from(window.lecteurPartitions.etat.parties.values(), ({ pages }) => pages)));
+    const avant = await coupures();
+    const ligne = await page.locator("#coupure").boundingBox();
+    const y = ligne.y + ligne.height / 2;
+    const doigts = await main(page);
+    await doigts.pincer([[400, y - 150], [400, y]], [[400, y - 250], [400, y + 60]]);
+    expect((await vue(page)).z).toBeGreaterThan(1.5);
+    expect(await coupures()).toBe(avant);
+    await page.click("#pastille-zoom");
+    await vue(page);
+    expect((await page.locator("#coupure").boundingBox()).y).toBeCloseTo(ligne.y, 0);
+    // Le pouce posé depuis longtemps sur la page n'empêche pas de la déplacer.
+    await doigts.poser(1, [60, y + 300]);
+    await page.waitForTimeout(800);
+    await doigts.poser(2, [400, y]);
+    await doigts.glisser({ 2: [400, y + 50] });
+    await doigts.lever(2);
+    await doigts.lever(1);
+    expect((await vue(page)).z).toBe(1);
+    expect(await coupures()).not.toBe(avant);
+    await vue(page);
+    await doigts.poser(2, [400, y + 50]); // remise à sa place pour les essais suivants
+    await doigts.glisser({ 2: [400, y] });
+    await doigts.lever(2);
+    await surLeServeur(page);
+    await touche(page, "Home");
+  });
+
+  test("pédale pendant qu'un doigt déplace la page : la page suivante reste en haut, le morceau suivant en page entière", async ({ page }) => {
+    await ouvrirPartie(page);
+    const doigts = await main(page);
+    const agrandir = () => doigts.pincer([[400, 600], [500, 600]], [[350, 600], [550, 600]]);
+    await agrandir();
+    const { z } = await vue(page);
+    await doigts.poser(1, [450, 1000]);
+    await doigts.glisser({ 1: [450, 300] });
+    await touche(page, "PageDown");
+    await doigts.glisser({ 1: [450, 297] }, 2);
+    let v = await etatZoom(page);
+    expect(v.position).toBe(1);
+    expect(v.y).toBeGreaterThan(-4);
+    await doigts.glisser({ 1: [450, 197] }); // le même doigt continue de là
+    v = await etatZoom(page);
+    expect(v.y).toBeLessThan(-90);
+    expect(v.y).toBeGreaterThan(-105);
+    await doigts.lever(1);
+    expect(await vue(page)).toMatchObject({ z, position: 1 });
+
+    // Pareil pendant un pincement.
+    await touche(page, "PageUp");
+    await doigts.poser(1, [400, 900]);
+    await doigts.poser(2, [500, 900]);
+    await doigts.glisser({ 1: [400, 400], 2: [500, 400] });
+    await touche(page, "PageDown");
+    await doigts.glisser({ 1: [400, 397], 2: [500, 397] }, 2);
+    v = await etatZoom(page);
+    expect(v.position).toBe(1);
+    expect(v.z).toBeCloseTo(z, 1);
+    expect(v.y).toBeGreaterThan(-4);
+    await doigts.lever(1);
+    await doigts.lever(2);
+
+    // Autre morceau : page entière, et le doigt resté posé n'y change rien.
+    await ouvrirSetlist(page, donnees.setlist_longue);
+    for (const nombre of [1, 2]) {
+      await agrandir();
+      const { element } = await etat(page);
+      await doigts.poser(1, [450, 1000]);
+      if (nombre === 2) await doigts.poser(2, [550, 1000]);
+      await doigts.glisser(nombre === 1 ? { 1: [450, 800] } : { 1: [450, 800], 2: [580, 800] });
+      await touche(page, "n");
+      expect((await etat(page)).element).not.toBe(element);
+      await doigts.glisser(nombre === 1 ? { 1: [450, 797] } : { 1: [440, 797], 2: [600, 797] }, 2);
+      await doigts.glisser(nombre === 1 ? { 1: [350, 700] } : { 1: [350, 700], 2: [700, 700] });
+      await doigts.lever(1);
+      if (nombre === 2) await doigts.lever(2);
+      expect(await vue(page)).toMatchObject({ z: 1, x: 0, y: 0, position: 0 });
+    }
   });
 
   test("palette et texte, page agrandie : ce qu'on regarde garde sa place et sa taille, le texte se pose sous le doigt", async ({ page }, testInfo) => {
@@ -364,6 +538,33 @@ test.describe("iPad", () => {
     const retour = await vue(page);
     expect([retour.position, retour.z]).toEqual([avant.position, avant.z]);
     expect(retour.y).toBeCloseTo(avant.y, 3);
+
+    // Da capo, touché au bas de la page 2 : on rejoue depuis la page 1, et la page 2 revient par le haut.
+    await touche(page, "PageDown");
+    expect(await vue(page)).toMatchObject({ position: 1, y: 0 });
+    await doigts.poser(1, [450, 1000]);
+    await doigts.glisser({ 1: [450, 300] });
+    await doigts.lever(1);
+    const bas = await vue(page);
+    expect(bas.y).toBeLessThan(-600);
+    const suivreDaCapo = async () => {
+      precedent = await rendu(page);
+      await page.evaluate(() => window.lecteurPartitions.commande({ type: "lien", depuis: 1, cible_page: 0, cible_y: 0 }));
+      await attendreRendu(page, precedent);
+      expect(await vue(page)).toMatchObject({ position: 0, z: avant.z, y: 0 });
+    };
+    await suivreDaCapo();
+    await touche(page, "PageDown");
+    expect(await vue(page)).toMatchObject({ position: 1, z: avant.z, y: 0 });
+    // La pédale « précédente », elle, vaut « Retour » : ce qu'on regardait.
+    await doigts.poser(1, [450, 1000]);
+    await doigts.glisser({ 1: [450, 300] });
+    await doigts.lever(1);
+    await suivreDaCapo();
+    await touche(page, "PageUp");
+    const revenue = await vue(page);
+    expect(revenue.position).toBe(1);
+    expect(revenue.y).toBeCloseTo(bas.y, 3);
   });
 
   test("défilement agrandi : le doigt passe d'une page à l'autre, une pression avance de ce qu'on voit", async ({ page }, testInfo) => {
@@ -458,6 +659,49 @@ test.describe("iPad", () => {
     expect(nouvelles[0].donnees.donnees.points[0][0]).toBeCloseTo(x, 4);
     expect(nouvelles[0].donnees.donnees.points[0][1]).toBeCloseTo(y, 4);
   });
+
+  test("stylet levé, même après la gomme : les doigts pincent et tournent ; juste après, ils ne font rien", async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem("partitions-lecteur:preferences", JSON.stringify({ stylet_vu: true })));
+    await ouvrirPartie(page);
+    await page.touchscreen.tap(LARGEUR / 2, 20);
+    await page.click("#bouton-annoter");
+    await page.click('[data-outil="gomme"]');
+    const doigts = await main(page);
+    const pincer = () => doigts.pincer([[350, 500], [450, 500]], [[300, 500], [500, 500]]);
+    await stylet(page, [[300, 800], [310, 800], [320, 800]]); // rien à effacer là
+    await page.waitForTimeout(600);
+    await pincer();
+    expect((await vue(page)).z).toBeGreaterThan(1.5);
+    const avant = await rendu(page);
+    await page.touchscreen.tap(700, 700);
+    await attendreRendu(page, avant);
+    expect((await vue(page)).position).toBe(1);
+    await page.click("#pastille-zoom");
+    await vue(page);
+
+    // Un doigt posé juste avant la fin du délai qui suit le stylet, l'autre juste après : le second ne se
+    // croit pas seul (il tournerait la page, ou il écrirait).
+    for (const doigt of [false, true]) {
+      await page.locator("#case-doigt").setChecked(doigt);
+      await page.click('[data-outil="stylo"]');
+      const deja = (await surLeServeur(page)).length;
+      await stylet(page, [[300, 900], [350, 920], [400, 900]]);
+      await page.waitForTimeout(300);
+      await doigts.poser(1, [450, 500]);
+      await page.waitForTimeout(150);
+      await doigts.poser(2, [350, 500]);
+      await doigts.glisser({ 1: [550, 500], 2: [250, 500] });
+      await doigts.lever(1);
+      await doigts.lever(2);
+      expect(await vue(page)).toMatchObject({ z: 1, position: 1 });
+      expect(await surLeServeur(page)).toHaveLength(deja + 1); // le trait du stylet
+      await pincer();
+      expect((await vue(page)).z).toBeGreaterThan(1.5);
+      await page.click("#pastille-zoom");
+      await vue(page);
+    }
+    await touche(page, "Home");
+  });
 });
 
 test.describe("ordinateur", () => {
@@ -512,24 +756,61 @@ test.describe("ordinateur", () => {
     await touche(page, "Home");
   });
 
-  test("écran lent (liseuse) : rien ne bouge pendant le geste, une seule image à la fin", async ({ page }) => {
+  test("écran lent (liseuse) : rien ne bouge pendant le geste, une seule image à la fin, déjà nette", async ({ page }) => {
     await page.addInitScript(() => {
       const vraie = window.matchMedia.bind(window);
       window.matchMedia = (requete) => (requete === "(update: slow)" ? { matches: true } : vraie(requete));
     });
     await ouvrirPartie(page);
-    await page.mouse.move(700, 400);
-    const pendant = await page.evaluate(async () => {
-      const scene = document.querySelector("#scene");
-      const vus = new Set();
-      for (let i = 0; i < 5; i += 1) {
-        scene.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -20, clientX: 700, clientY: 400 }));
-        await new Promise((resoudre) => requestAnimationFrame(() => requestAnimationFrame(resoudre)));
-        vus.add(document.querySelector(".couche-pages").style.transform);
-      }
-      return Array.from(vus);
+    for (const mode of ["une_page", "defilement"]) {
+      if (mode === "defilement") await choisirDansMenu(page, "#choix-mode", mode);
+      await page.mouse.move(700, 400);
+      // Tout ce que l'écran montre, image par image, du début du geste à une seconde après la fin.
+      const images = await page.evaluate(async () => {
+        const scene = document.querySelector("#scene");
+        const vues = [];
+        const regarder = () => {
+          const { net } = document.body.dataset;
+          const vue = [document.querySelector(".couche-pages:last-child").style.transform, document.querySelectorAll("#nettete canvas").length, net].join(" | ");
+          if (vues[vues.length - 1] !== vue) vues.push(vue);
+        };
+        const image = () => new Promise((resoudre) => requestAnimationFrame(() => setTimeout(resoudre))); // après les autres
+        for (let i = 0; i < 5; i += 1) {
+          scene.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ctrlKey: true, deltaY: -20, clientX: 700, clientY: 400 }));
+          await image();
+          regarder();
+        }
+        vues.push("fin du geste");
+        const debut = performance.now();
+        while (performance.now() - debut < 1500) {
+          await image();
+          regarder();
+        }
+        return vues;
+      });
+      expect(images).toHaveLength(4);
+      expect(images.slice(0, 3)).toEqual([" | 0 | 1", "fin du geste", " | 0 | 1"]);
+      expect(images[3]).toMatch(/scale\(2\.71.*\) \| [12] \| 1$/);
+      expect((await etat(page)).zoom).toBe("2.72");
+      await page.click("#pastille-zoom");
+      await expect.poll(async () => (await etat(page)).zoom).toBe("1.00");
+    }
+  });
+
+  test("écran lent : si l'image nette tarde ou manque, l'image étirée se montre quand même", async ({ page }) => {
+    await page.addInitScript(() => {
+      const vraie = window.matchMedia.bind(window);
+      window.matchMedia = (requete) => (requete === "(update: slow)" ? { matches: true } : vraie(requete));
     });
-    expect(pendant).toEqual([""]);
-    await expect.poll(async () => (await etat(page)).zoom).toBe("2.72");
+    await ouvrirPartie(page);
+    // Un rendu net qui n'arrive jamais.
+    await page.evaluate(async () => {
+      const { Rendu } = await import(document.querySelector('script[type="module"]').src.replace("lecteur.mjs", "rendu.mjs"));
+      Rendu.prototype.detail = () => ({ canevas: document.createElement("canvas"), pret: new Promise(() => {}), fini: false });
+    });
+    await page.click("#bouton-menu");
+    await page.click("#bouton-agrandir");
+    await expect.poll(async () => (await etat(page)).zoom, { timeout: 5000 }).toBe("1.25");
+    expect((await etat(page)).net).toBe("0");
   });
 });

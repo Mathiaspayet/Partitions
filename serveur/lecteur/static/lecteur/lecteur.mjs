@@ -43,17 +43,23 @@ const DELAI_LECTURE_MS = 4000;
 const ANTI_REBOND_MS = 250;
 /** Un doigt n'écrit (ou ne glisse) qu'après ce chemin ; avant, un second doigt en fait un pincement. */
 const GLISSE_PX = 10;
+/** Le chemin d'un doigt se compte par pas de cette taille : un doigt posé tremble toujours un peu. */
+const TREMBLE_PX = 3;
 /** Deux doigts ne se posent jamais ensemble : un trait plus récent et plus court que cela n'en est pas un. */
 const DEUX_DOIGTS_MS = 150;
 const DEUX_DOIGTS_PX = 40;
 /** Un doigt qui écrit, immobile plus longtemps, est une main posée (comme dans l'appli, §12.8). */
 const DOIGT_POSE_MS = 700;
+/** Le stylet levé, les doigts sont encore ignorés un instant : la main se relève. */
+const APRES_STYLET_MS = 400;
 /** Deux doigts posés n'agrandissent qu'après ce mouvement. */
 const PINCE_PX = 8;
 /** La molette n'a pas de fin de geste : on redessine net après ce silence. */
 const FIN_MOLETTE_MS = 180;
 /** Liseuse (« update: slow ») : pas d'image à chaque mouvement, une seule quand les doigts se lèvent. */
 const ECRAN_LENT = Boolean(window.matchMedia && window.matchMedia("(update: slow)").matches);
+/** Elle attend l'image nette ; après ce délai, l'image étirée se montre quand même. */
+const ATTENTE_NETTE_MS = 1000;
 
 function lirePreferences() {
   // palette : null = selon l'orientation (en bas en portrait, en haut en paysage), ou "haut" / "bas".
@@ -1004,10 +1010,15 @@ function poserVue(vue) {
   etat.zoom = Z.agrandi(vue) ? { z: vue.z, x: vue.x, y } : Z.AUCUN;
 }
 
+/** Le morceau et la partie affichés. */
+function cleMorceau() {
+  const info = infoDe(morceauCourant());
+  return etat.e ? `${etat.e.element}|${info ? info.uuid : ""}` : null;
+}
+
 /** Avant d'afficher : un autre morceau s'ouvre en page entière ; sinon le zoom reste sur le papier. */
 function recalerZoom() {
-  const info = infoDe(morceauCourant());
-  const de = etat.e ? `${etat.e.element}|${info ? info.uuid : ""}` : null;
+  const de = cleMorceau();
   if (etat.zoomDe !== de) etat.zoom = Z.AUCUN;
   etat.zoomDe = de;
   if (!Z.agrandi(etat.zoom)) return;
@@ -1074,6 +1085,11 @@ function finirZoom(vue = vueActuelle()) {
   const papier = papierDe(etat.e);
   if (!papier) return;
   poserVue(Z.terminer(vue, papier, etat.ecran));
+  if (ECRAN_LENT) montrerZoomNet();
+  else montrerZoom();
+}
+
+function montrerZoom() {
   if (contexteDefilement()) {
     afficher(); // redessine aussi le détail
     memoriserLecture();
@@ -1083,6 +1099,28 @@ function finirZoom(vue = vueActuelle()) {
   dessinerAnnotations();
   majCoupure();
   rendreNet();
+}
+
+/**
+ * Écran lent : il ne change qu'une fois, quand l'image nette est prête. D'ici là on voit, et on touche,
+ * la page d'avant. Si elle tarde ou manque, l'image étirée se montre d'abord, comme ailleurs.
+ */
+function montrerZoomNet() {
+  const resultat = Z.agrandi(etat.zoom) ? dessinDe(etat.e) : null;
+  const entrees = resultat ? demanderDetails(basesDe(resultat), etat.zoom).map(({ entree }) => entree) : [];
+  if (entrees.every((entree) => entree.fini)) {
+    montrerZoom();
+    return;
+  }
+  demandeNet += 1;
+  const demande = demandeNet;
+  const { generation } = etat;
+  rendu.annulerDetails(entrees);
+  const delai = new Promise((resoudre) => setTimeout(resoudre, ATTENTE_NETTE_MS));
+  Promise.race([Promise.allSettled(entrees.map((entree) => entree.pret)), delai]).then(() => {
+    // Une autre page est déjà là, ou un autre geste commence : c'est lui qui montrera la suite.
+    if (demande === demandeNet && generation === etat.generation && !gesteDeZoom()) montrerZoom();
+  });
 }
 
 function pageEntiere() {
@@ -1163,6 +1201,7 @@ function rendreNet() {
   };
   if (entrees.every((entree) => entree.fini)) {
     montrer();
+    prerendre();
     return;
   }
   Promise.all(entrees.map((entree) => entree.pret)).then(
@@ -1330,8 +1369,9 @@ let zoomDuRetour = null; // d'où l'on a suivi un lien, agrandi : {e, zoom}
 
 /**
  * Page tournée avec la page agrandie : même agrandissement, même place en largeur, haut de la page
- * (en reculant aussi). Un lien montre l'endroit visé, qui serait sinon hors de l'écran ; « Retour »
- * remet ce qu'on regardait.
+ * (en reculant aussi). Un lien montre l'endroit visé, qui serait sinon hors de l'écran ; « Retour » (ou
+ * « précédente », qui le vaut après un lien) remet ce qu'on regardait. « Suivante », non : après une
+ * reprise, on rejoue la page du lien depuis le haut.
  */
 function arriverAgrandi(c, avant, zoomAvant) {
   if (etat.e.element !== avant.element) return; // autre morceau : page entière (recalerZoom)
@@ -1343,7 +1383,7 @@ function arriverAgrandi(c, avant, zoomAvant) {
     const marge = contexteDefilement() ? 0 : MARGE_LIEN * etat.ecran[1];
     if (c.cible_y === null) etat.zoom.y = -zoomAvant.z * cible.placement.y;
     else etat.zoom.y = marge - zoomAvant.z * (cible.page_y + c.cible_y * cible.page_hauteur);
-  } else if (avant.retour && zoomDuRetour && zoomDuRetour.zoom.z === zoomAvant.z && etat.e.position === zoomDuRetour.e.position) {
+  } else if (c.type !== "suivante" && avant.retour && zoomDuRetour && zoomDuRetour.zoom.z === zoomAvant.z && etat.e.position === zoomDuRetour.e.position) {
     etat.zoom = zoomDuRetour.zoom;
   }
 }
@@ -1456,14 +1496,15 @@ document.addEventListener("keydown", (evenement) => {
 // Toucher : zones, glissements, liens, défilement, dessin
 // ---------------------------------------------------------------------------------------------
 
-const geste = { pointeur: null, x: 0, y: 0, t: 0, decalage: 0, glisse: false, autres: 0, vue: null };
-const doigts = new Map(); // doigts posés sur la scène : pointerId -> {point, t, ecarte, pince}
-let attente = null; // doigt qui va peut-être écrire : {pointeur, affiche, points: [[x, y]], t}
-let pince = null; // deux doigts : {pointeurs: [a, b], depart: [[x, y], [x, y]], vue, papier, engagee}
+const geste = { pointeur: null, x: 0, y: 0, t: 0, decalage: 0, glisse: false, autres: 0, vue: null, vu: null };
+const doigts = new Map(); // doigts posés à l'écran : pointerId -> {point, t, dehors, ecarte, stylet, pince}
+let attente = null; // doigt qui va peut-être écrire : {pointeur, affiche, points: [[x, y]], t, jalon, chemin}
+let pince = null; // deux doigts : {pointeurs: [a, b], depart: [[x, y], [x, y]], vue, papier, engagee, vu}
 let trait = null; // {pointeur, genre, t, morceau, info, points: [[u, v, p]], ecran: [[x, y]]}
 let gommeActive = null; // {pointeur, genre}
 let saisieDemandee = null; // pointeur qui ouvrira une saisie de texte en se relevant
-let styletActif = false;
+let styletActif = false; // posé, ou levé depuis moins de APRES_STYLET_MS
+let minuterieStylet = null;
 
 /** Garde le pointeur sur l'élément pendant le geste (refusé pour un pointeur déjà relâché : sans gravité). */
 function capturer(element, pointeur) {
@@ -1499,34 +1540,44 @@ function pointeurDessine(evenement) {
   return doigtDessine();
 }
 
+/** Sur la partition, et pas sur la palette, la pastille, un bouton ou un texte en cours de saisie. */
+function surLaPartition(evenement) {
+  return scene.contains(evenement.target) && !evenement.target.closest(".saisie-texte, .special button");
+}
+
 /**
- * Un doigt se pose. Renvoie vrai si c'est réglé : il est ignoré, ou il forme un pincement avec celui qui
- * était déjà là. Sinon il commence un geste, ou il attend pour écrire (« attente »).
+ * Un doigt se pose, sur la partition ou à côté (« dehors » : palette, pastille, bouton…). Renvoie vrai si
+ * c'est réglé : il est ignoré, ou il forme un pincement avec celui qui était déjà là. Sinon, sur la
+ * partition, il commence un geste, ou il attend pour écrire (« attente »).
  *
  * Les durées se comptent à l'heure des doigts (timeStamp), pas à celle du traitement : pendant que
  * l'appareil dessine une page, deux doigts posés ensemble peuvent n'être traités que bien après.
  */
-function poserDoigt(evenement, point) {
+function poserDoigt(evenement, point, dehors = false) {
   const id = evenement.pointerId;
   const t = evenement.timeStamp;
+  const dessine = !dehors && pointeurDessine(evenement);
   if (evenement.isPrimary && doigts.size) oublierDoigts(); // seul à l'écran : les autres se sont levés sans le dire
   if (trait && trait.genre === "touch" && naissant(t - trait.t, trait.ecran)) abandonnerTrait(); // rien n'est enregistré
-  if (pointeurDessine(evenement)) {
-    for (const [cle, pose] of doigts) {
-      // Immobile depuis un moment : la main ou le pouce qui tient l'appareil. Le nouveau doigt écrit.
-      if (pose.pince || (trait && trait.pointeur === cle) || t - pose.t <= DOIGT_POSE_MS) continue;
-      pose.ecarte = true;
-      if (attente && attente.pointeur === cle) attente = null;
-    }
+  for (const [cle, pose] of doigts) {
+    // Immobile depuis un moment : la main ou le pouce qui tient l'appareil. Le nouveau doigt écrit, ou sert
+    // au bouton qu'il touche. En lecture, sur la partition, deux doigts agrandissent même si l'un attendait.
+    if (pose.pince || (trait && trait.pointeur === cle) || t - pose.t <= DOIGT_POSE_MS) continue;
+    if (!dessine && !dehors && !pose.dehors) continue;
+    pose.ecarte = true;
+    if (attente && attente.pointeur === cle) attente = null;
   }
+  // Juste après le stylet, un doigt est ignoré (la main se relève) ; celui qui le suit de près aussi : il
+  // ne doit pas se croire seul.
+  const stylet = styletActif || Array.from(doigts.values()).some((pose) => pose.stylet && t - pose.t <= DOIGT_POSE_MS);
   // Un doigt posé pendant que le stylet écrit (la paume), pendant un trait ou un gommage déjà en cours
   // (second doigt) ou pendant un pincement (troisième doigt) : ignoré jusqu'à ce qu'il se lève, même avec
   // « Dessiner au doigt » (§8.4). Le trait en cours continue.
-  const occupe = Boolean(styletActif || trait || gommeActive || pince);
-  const autre = Array.from(doigts.keys()).find((cle) => !doigts.get(cle).ecarte);
-  doigts.set(id, { point, t, ecarte: occupe, pince: false });
+  const occupe = Boolean(stylet || trait || gommeActive || pince);
+  const autre = Array.from(doigts.keys()).find((cle) => !doigts.get(cle).ecarte && !(dehors && doigts.get(cle).dehors));
+  doigts.set(id, { point, t, dehors, ecarte: occupe, stylet, pince: false });
   if (!occupe && autre === undefined) return false;
-  if (pointeurDessine(evenement)) evenement.preventDefault();
+  if (dessine) evenement.preventDefault();
   if (!occupe) commencerPince(autre, id);
   return true;
 }
@@ -1556,10 +1607,21 @@ function commencerPince(a, b) {
   if (geste.pointeur !== null) geste.autres += 1;
   const papier = papierDe(etat.e);
   if (!papier) return; // page plein écran d'une setlist : rien à agrandir
-  capturer(scene, b);
+  if (!doigts.get(b).dehors) capturer(scene, b);
   fermerSaisieTexte();
+  lacherCoupure();
   for (const cle of [a, b]) doigts.get(cle).pince = true;
-  pince = { pointeurs: [a, b], depart: [doigts.get(a).point, doigts.get(b).point], vue: vueActuelle(), papier, engagee: false };
+  pince = { pointeurs: [a, b], depart: [doigts.get(a).point, doigts.get(b).point], vue: vueActuelle(), papier, engagee: false, vu: vueVue() };
+}
+
+/** Ce que montre l'écran après un mouvement des doigts, pour savoir s'il change sans eux. */
+function vueVue() {
+  return { morceau: cleMorceau(), cle: cleVue(), vue: vueActuelle() };
+}
+
+function changeeSansLesDoigts({ cle, vue }) {
+  const { z, x, y } = vueActuelle();
+  return cle !== cleVue() || Math.abs(z - vue.z) > 1e-6 || Math.abs(x - vue.x) > 0.01 || Math.abs(y - vue.y) > 0.01;
 }
 
 /** Un geste reconnu après « pas » pixels part de là, sans rien sauter ni rien perdre : de « a » vers « b ». */
@@ -1568,14 +1630,47 @@ function vers(a, b, pas) {
   return [a[0] + (b[0] - a[0]) * part, a[1] + (b[1] - a[1]) * part];
 }
 
+/**
+ * Deux doigts bougent. La page a pu tourner sous eux (pédale, bouton) : le geste repart alors de ce qu'on
+ * voit. Un autre morceau s'ouvre en page entière : ils n'y font plus rien avant de se lever.
+ */
 function suivrePince() {
   const places = pince.pointeurs.map((cle) => doigts.get(cle).point);
+  if (changeeSansLesDoigts(pince.vu)) {
+    const papier = papierDe(etat.e);
+    if (!papier || pince.vu.morceau !== cleMorceau()) {
+      for (const cle of pince.pointeurs) Object.assign(doigts.get(cle), { pince: false, ecarte: true });
+      pince = null;
+      Object.assign(geste, { pointeur: null, vue: null });
+      afficher();
+      return;
+    }
+    Object.assign(pince, { depart: places, vue: vueActuelle(), papier });
+  }
   if (!pince.engagee) {
     // Deux doigts seulement posés ne bougent rien.
     if (!places.some((p, i) => Math.hypot(p[0] - pince.depart[i][0], p[1] - pince.depart[i][1]) > PINCE_PX)) return;
     Object.assign(pince, { engagee: true, depart: pince.depart.map((p, i) => vers(p, places[i], PINCE_PX)) });
   }
   viser(Z.pincer(pince.vue, pince.depart, places, pince.papier, etat.ecran));
+  pince.vu = vueVue();
+}
+
+/** Un doigt déplace la page agrandie (mêmes règles si la page tourne sous lui). */
+function deplacerPage([x, y]) {
+  const papier = papierDe(etat.e);
+  if (changeeSansLesDoigts(geste.vu)) {
+    if (!papier || geste.vu.morceau !== cleMorceau()) {
+      geste.vue = null;
+      geste.autres += 1; // plus un geste : il ne tournera pas la page non plus
+      afficher();
+      return;
+    }
+    Object.assign(geste, { x, y, vue: vueActuelle() });
+  }
+  if (!papier) return;
+  viser(Z.deplacer(geste.vue, x - geste.x, y - geste.y, papier, etat.ecran));
+  geste.vu = vueVue();
 }
 
 /**
@@ -1588,7 +1683,7 @@ function finirPince(reste = null) {
   finirZoom();
   if (reste !== null && Z.agrandi(etat.zoom) && !(etat.outil && doigtDessine())) {
     const [x, y] = doigts.get(reste).point;
-    Object.assign(geste, { pointeur: reste, x, y, glisse: true, autres: 0, vue: vueActuelle() });
+    Object.assign(geste, { pointeur: reste, x, y, glisse: true, autres: 0, vue: vueActuelle(), vu: vueVue() });
   }
 }
 
@@ -1607,12 +1702,24 @@ function commencerEcriture() {
   dessinerEncre();
 }
 
+/**
+ * Il écrit après GLISSE_PX de chemin, même s'il tourne sur place (petit rond, page agrandie). Le compte
+ * repart de zéro après une pause de DOIGT_POSE_MS : une main posée qui bouge un peu n'écrit pas.
+ */
 function suivreAttente(evenement) {
-  for (const e of evenementsFusionnes(evenement)) attente.points.push(pointDe(e));
+  for (const e of evenementsFusionnes(evenement)) {
+    const point = pointDe(e);
+    attente.points.push(point);
+    const { jalon } = attente;
+    const pas = Math.hypot(point[0] - jalon.point[0], point[1] - jalon.point[1]);
+    if (pas < TREMBLE_PX) continue;
+    attente.chemin = pas + (e.timeStamp - jalon.t > DOIGT_POSE_MS ? 0 : attente.chemin);
+    attente.jalon = { point, t: e.timeStamp };
+  }
   if (etat.outil === "texte") return;
   const [x, y] = attente.points[0];
   const [u, v] = pointDe(evenement);
-  if (Math.hypot(u - x, v - y) <= GLISSE_PX) return;
+  if (Math.hypot(u - x, v - y) <= GLISSE_PX && attente.chemin <= GLISSE_PX) return;
   // Un trait qui devient un pincement s'oublie ; un coup de gomme, non : il attend d'en être un.
   if (etat.outil !== "gomme" || !naissant(evenement.timeStamp - attente.t, attente.points)) commencerEcriture();
 }
@@ -1634,13 +1741,23 @@ function finirAttente(evenement) {
   gommeActive = null;
 }
 
+// Les doigts se comptent sur tout l'écran : si l'un des deux touche la palette ou la pastille, l'autre n'est
+// pas seul pour autant, et il n'écrit pas.
+document.addEventListener(
+  "pointerdown",
+  (evenement) => {
+    if (evenement.pointerType === "touch" && !surLaPartition(evenement)) poserDoigt(evenement, pointDe(evenement), true);
+  },
+  true,
+);
+
 scene.addEventListener("pointerdown", (evenement) => {
   if (evenement.pointerType === "pen" && !prefs.stylet_vu) {
     prefs.stylet_vu = true;
     enregistrerPreferences();
     majOutils();
   }
-  if (evenement.target.closest(".saisie-texte, .special button")) return;
+  if (!surLaPartition(evenement)) return;
   const point = pointDe(evenement);
   const doigt = evenement.pointerType === "touch";
   if (doigt && poserDoigt(evenement, point)) return;
@@ -1649,11 +1766,13 @@ scene.addEventListener("pointerdown", (evenement) => {
     if (doigt) {
       capturer(scene, evenement.pointerId);
       const affiche = affichePour(point);
-      if (affiche) attente = { pointeur: evenement.pointerId, affiche, points: [point], t: evenement.timeStamp };
+      const t = evenement.timeStamp;
+      if (affiche) attente = { pointeur: evenement.pointerId, affiche, points: [point], t, jalon: { point, t }, chemin: 0 };
       return;
     }
     if (evenement.pointerType === "pen") {
       styletActif = true;
+      clearTimeout(minuterieStylet);
       // Les doigts déjà posés sont la main qui tient le stylet : ils ne comptent plus.
       attente = null;
       for (const pose of doigts.values()) pose.ecarte = true;
@@ -1713,7 +1832,8 @@ function evenementsFusionnes(evenement) {
   return evenements.length ? evenements : [evenement];
 }
 
-scene.addEventListener("pointermove", (evenement) => {
+// Sur tout le document : l'un des doigts d'un pincement peut s'être posé sur la palette.
+document.addEventListener("pointermove", (evenement) => {
   const pose = doigts.get(evenement.pointerId);
   if (pose) pose.point = pointDe(evenement);
   if (pince && pince.pointeurs.includes(evenement.pointerId)) {
@@ -1740,12 +1860,11 @@ scene.addEventListener("pointermove", (evenement) => {
     geste.glisse = true;
     if (Z.agrandi(etat.zoom)) {
       [geste.x, geste.y] = vers([geste.x, geste.y], [x, y], GLISSE_PX);
-      geste.vue = vueActuelle();
+      Object.assign(geste, { vue: vueActuelle(), vu: vueVue() });
     }
   }
   if (geste.vue) {
-    const papier = papierDe(etat.e);
-    if (papier) viser(Z.deplacer(geste.vue, x - geste.x, y - geste.y, papier, etat.ecran));
+    deplacerPage([x, y]);
     return;
   }
   if (geste.glisse && prefs.mode === "defilement" && Math.abs(dy) >= Math.abs(dx)) {
@@ -1760,6 +1879,10 @@ scene.addEventListener("pointermove", (evenement) => {
 
 function finGeste(evenement, annule = false) {
   doigts.delete(evenement.pointerId);
+  if (evenement.pointerType === "pen") {
+    clearTimeout(minuterieStylet);
+    minuterieStylet = setTimeout(() => (styletActif = false), APRES_STYLET_MS);
+  }
   if (pince && pince.pointeurs.includes(evenement.pointerId)) {
     finirPince(pince.pointeurs.find((cle) => cle !== evenement.pointerId));
     return;
@@ -1773,7 +1896,6 @@ function finGeste(evenement, annule = false) {
     if (!annule) terminerTrait();
     trait = null;
     effacerEncre();
-    if (evenement.pointerType === "pen") setTimeout(() => (styletActif = false), 400);
     return;
   }
   if (gommeActive && evenement.pointerId === gommeActive.pointeur) {
@@ -1783,10 +1905,8 @@ function finGeste(evenement, annule = false) {
   if (etat.outil === "texte" && saisieDemandee === evenement.pointerId) {
     saisieDemandee = null;
     if (!annule && pointeurDessine(evenement)) ouvrirSaisieTexte(pointDe(evenement));
-    if (evenement.pointerType === "pen") setTimeout(() => (styletActif = false), 400);
     return;
   }
-  if (evenement.pointerType === "pen") setTimeout(() => (styletActif = false), 400);
   if (evenement.pointerId !== geste.pointeur) return;
   geste.pointeur = null;
   if (geste.vue) {
@@ -1813,8 +1933,8 @@ function finGeste(evenement, annule = false) {
   }
 }
 
-scene.addEventListener("pointerup", (evenement) => finGeste(evenement));
-scene.addEventListener("pointercancel", (evenement) => finGeste(evenement, true));
+document.addEventListener("pointerup", (evenement) => finGeste(evenement));
+document.addEventListener("pointercancel", (evenement) => finGeste(evenement, true));
 // Safari : jamais de zoom de la page web (menu, palette…), ni de loupe ; c'est la partition qui s'agrandit.
 for (const nom of ["gesturestart", "gesturechange"]) document.addEventListener(nom, (evenement) => evenement.preventDefault(), { passive: false });
 // Ordinateur : pareil pour Ctrl + molette (et le pincement du pavé tactile, qui arrive sous cette forme).
@@ -2142,6 +2262,7 @@ let coupureGlissee = null;
 $("coupure").addEventListener("pointerdown", (evenement) => {
   evenement.stopPropagation();
   evenement.preventDefault();
+  if (pince) return; // un autre doigt vient de se poser sur la page : à deux, ils l'agrandissent
   if (etat.horsLigne) {
     annoncer("Hors ligne : lecture seule");
     return;
@@ -2157,6 +2278,14 @@ $("coupure").addEventListener("pointermove", (evenement) => {
   coupureGlissee.y = y;
   $("coupure").style.top = `${y}px`;
 });
+
+/** Le doigt posé sur la ligne agrandit la page avec un autre : elle revient à sa place. */
+function lacherCoupure() {
+  if (!coupureGlissee) return;
+  coupureGlissee = null;
+  $("coupure").classList.remove("active");
+  majCoupure();
+}
 
 function finCoupure(evenement) {
   if (!coupureGlissee || evenement.pointerId !== coupureGlissee.pointeur) return;
