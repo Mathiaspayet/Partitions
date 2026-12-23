@@ -2,19 +2,19 @@
 {% block titre %}Historique{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li>{% if mode_jeu %}<a href="{% url 'web:mon_compte' %}">Mon compte</a>{% else %}<a href="{% url 'web:reglages' %}">Réglages</a>{% endif %}</li>
   <li><span aria-current="page">Historique</span></li>
 </ol></nav>
 <div class="entete-page"><div>
   <h1>Historique</h1>
-  <p class="sous-titre">Chaque changement, qui l'a fait, quand et depuis où.</p>
+  <p class="sous-titre">{% if est_administrateur %}Chaque changement, qui l'a fait, quand et depuis où.{% else %}Ce que vous avez changé, quand et depuis où.{% endif %}</p>
 </div></div>
 <form method="get" class="carte filtres">
   <div class="recherche">{% icone "recherche" %}<label class="visuellement-cache" for="historique-q">Chercher</label>
     <input id="historique-q" type="search" name="q" value="{{ filtres.q }}" placeholder="Un titre, un mot…"></div>
   <div class="filtres-champs">
     <label class="filtre"><span>Depuis</span><select name="via"><option value="">Partout</option>{% for valeur, libelle in vias %}<option value="{{ valeur }}"{% if filtres.via == valeur %} selected{% endif %}>{{ libelle }}</option>{% endfor %}</select></label>
-    <label class="filtre"><span>Qui</span><select name="compte"><option value="">Tout le monde</option>{% for c in comptes %}<option value="{{ c.pk }}"{% if filtres.compte == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.profil.nom_affiche|default:c.get_username }}</option>{% endfor %}</select></label>
+    {% if comptes %}<label class="filtre"><span>Qui</span><select name="compte"><option value="">Tout le monde</option>{% for c in comptes %}<option value="{{ c.pk }}"{% if filtres.compte == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.profil.nom_affiche|default:c.get_username }}</option>{% endfor %}</select></label>{% endif %}
     {% if filtres.objet %}<input type="hidden" name="objet" value="{{ filtres.objet }}">{% endif %}
     <button type="submit" class="bouton secondaire">Filtrer</button>
     {% if filtres.objet or filtres.q or filtres.via or filtres.compte %}<a href="{% url 'web:historique' %}">Tout afficher</a>{% endif %}

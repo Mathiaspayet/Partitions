@@ -11,7 +11,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
-from bibliotheque.models import Fichier, Oeuvre, Partie, Setlist, Tache
+from bibliotheque import droits
+from bibliotheque.models import Ensemble, Fichier, Oeuvre, Partie, Pupitre, Setlist, Tache
 
 from .correspondances import Correspondances
 from .setlists_etat import etat_setlist, oeuvres_des_elements, setlists_a_venir
@@ -133,6 +134,32 @@ def donnees_accueil(utilisateur):
         "dernieres_oeuvres": list(Oeuvre.objets_actifs.order_by("-id")[:5]),
         "alerte_disque": _alerte_disque(),
     }
+
+
+def donnees_accueil_jeu(utilisateur):
+    """L'accueil court du mode jeu : mes setlists à venir, ce qu'il me manque pour elles, et mes formations."""
+    aujourd_hui = timezone.localdate()
+    regard = droits.Regard(utilisateur)
+    prochaines = list(setlists_a_venir(aujourd_hui=aujourd_hui).filter(pk__in=regard.visibles(Setlist).values("pk"))[:6])
+    for setlist in prochaines:
+        setlist.jour = jour_texte(setlist.date, aujourd_hui)
+        setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
+    pupitres = {}
+    for pupitre in Pupitre.objets_actifs.filter(utilisateur=utilisateur).select_related("instrument"):
+        pupitres.setdefault(pupitre.ensemble_id, []).append(str(pupitre))
+    formations = list(regard.visibles(Ensemble).filter(supprime=False, archive=False).order_by("nom"))
+    for ensemble in formations:
+        ensemble.mes_pupitres = pupitres.get(ensemble.pk, [])
+    formations.sort(key=lambda ensemble: not ensemble.mes_pupitres)  # celles où je joue d'abord
+    visibles = {setlist.pk for setlist in prochaines}
+    return {
+        "prochaines_setlists": prochaines,
+        "alertes": [
+            alerte for alerte in alertes_setlists(aujourd_hui=aujourd_hui)
+            if alerte["compte"].pk == utilisateur.pk and alerte["setlist"].pk in visibles
+        ],
+        "formations": formations,
+    }  # fmt: skip
 
 
 def _alerte_disque():

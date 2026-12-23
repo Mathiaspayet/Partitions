@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 
+from bibliotheque import droits
 from bibliotheque.models import Profil
 
 from ..ecritures import EcritureRefusee, nom_compte  # noqa: F401 - réexportés pour les vues
@@ -15,14 +16,18 @@ def est_htmx(request):
     return request.headers.get("HX-Request") == "true"
 
 
-def compte_du_profil(uuid_profil):
-    """Le compte dont le Profil a cet uuid (adresses /livret/<uuid utilisateur>/), sinon 404."""
+def compte_du_profil(uuid_profil, *, pour):
+    """Le compte dont le Profil a cet uuid (adresses /livret/<uuid utilisateur>/), si « pour » le voit, sinon 404."""
     profil = get_object_or_404(Profil.objets_actifs.select_related("utilisateur"), uuid=uuid_profil)
+    if not droits.comptes_visibles(pour).filter(pk=profil.utilisateur_id).exists():
+        raise Http404("Ce compte n'existe pas (ou plus).")
     return profil.utilisateur
 
 
-def comptes():
-    return list(get_user_model().objects.filter(is_active=True).select_related("profil").order_by("pk"))
+def comptes(pour=None):
+    """Tous les comptes actifs, ou ceux que « pour » voit : son cercle, ou tous pour un administrateur."""
+    actifs = droits.comptes_visibles(pour) if pour is not None else get_user_model().objects.filter(is_active=True)
+    return list(actifs.select_related("profil").order_by("pk"))
 
 
 def retour(request, adresse, message=None, niveau=messages.SUCCESS):

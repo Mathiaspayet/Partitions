@@ -1,0 +1,16 @@
+{% extends "web/page.html" %}
+{% comment %}
+Page refusée (403) : réservée à l'administrateur, ou à une autre personne (web.middleware.RefusMiddleware).
+Les API et htmx reçoivent la même phrase en JSON.
+{% endcomment %}
+{% block titre %}Accès refusé{% endblock %}
+{% block contenu %}
+<div class="vide section">
+  <span class="medaillon">{% icone "cadenas" %}</span>
+  <h1>Vous n'avez pas accès à cette page</h1>
+  <p>{{ motif|default:"Cette page est réservée à quelqu'un d'autre." }}</p>
+  <div class="actions">
+    <a class="bouton" href="{% url 'web:accueil' %}">Retour à l'accueil</a>
+  </div>
+</div>
+{% endblock %}

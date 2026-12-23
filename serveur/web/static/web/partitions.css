@@ -466,6 +466,47 @@ kbd {
   display: none;
 }
 
+/* « Mode jeu » / « Administration » : le bouton passe avant le prénom, déjà dans la pastille et le menu du
+   compte ; plus étroit, l'icône seule (son nom reste lu et dans l'info-bulle) ; sur un téléphone, le bouton
+   entier est dans le menu. */
+@media (max-width: 1400px) {
+  .compte-resume .nom {
+    display: none;
+  }
+}
+
+@media (min-width: 961px) and (max-width: 1260px) {
+  .bascule-mode .bouton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.menu-mobile .bascule-mode {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .outils-entete > .bascule-mode {
+    display: none;
+  }
+
+  .menu-mobile .bascule-mode {
+    display: block;
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+    border-top: 1px solid var(--ligne);
+  }
+
+  .menu-mobile .bascule-mode .bouton {
+    justify-content: flex-start;
+  }
+}
+
 /* iPad en paysage, petit portable (961 à 1180 px) : tout le menu reste visible, en plus serré. */
 @media (max-width: 1180px) {
   .entete-site .conteneur {

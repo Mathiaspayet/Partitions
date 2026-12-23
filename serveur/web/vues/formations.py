@@ -6,7 +6,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille
+from bibliotheque import corbeille, droits
 from bibliotheque.models import Ensemble, Oeuvre, Pupitre, Repertoire, Transposition
 
 from .. import ecritures
@@ -53,8 +53,9 @@ def ensembles(request):
 
 
 def _contexte(request, ensemble, *, formulaire=None, formulaire_pupitre=None):
+    regard = droits.Regard(request.user)
     lignes = list(
-        Repertoire.objets_actifs.filter(ensemble=ensemble).select_related("oeuvre").order_by("oeuvre__titre_tri")
+        Repertoire.objets_actifs.filter(ensemble=ensemble).select_related("oeuvre", "ensemble").order_by("oeuvre__titre_tri")
     )
     correspondances = Correspondances([ligne.oeuvre for ligne in lignes])
     membres = []
@@ -62,9 +63,12 @@ def _contexte(request, ensemble, *, formulaire=None, formulaire_pupitre=None):
     tous = comptes()
     for compte in tous:
         siens = [p for p in pupitres if p.utilisateur_id == compte.pk]
+        for pupitre in siens:
+            pupitre.peut_retirer = droits.peut_supprimer(regard, pupitre)
         membres.append({"compte": compte, "pupitres": siens})
     groupes = {statut: [] for statut, _ in Repertoire.Statut.choices}
     for ligne in lignes:
+        ligne.peut_retirer = droits.peut_supprimer(regard, ligne)
         ligne.parties = []
         for compte in tous:
             if not any(p.utilisateur_id == compte.pk for p in pupitres):
@@ -75,6 +79,10 @@ def _contexte(request, ensemble, *, formulaire=None, formulaire_pupitre=None):
             )
         groupes.setdefault(ligne.statut, []).append(ligne)
     deja = {ligne.oeuvre_id for ligne in lignes}
+    formulaire_pupitre = formulaire_pupitre or FormulairePupitre(initial={"utilisateur": request.user.pk})
+    if not regard.administrateur:  # un pupitre pour soi seulement (§4.7)
+        champ = formulaire_pupitre.fields["utilisateur"]
+        champ.queryset = champ.queryset.filter(pk=request.user.pk)
     return {
         "ensemble": ensemble,
         "membres": membres,
@@ -82,8 +90,11 @@ def _contexte(request, ensemble, *, formulaire=None, formulaire_pupitre=None):
         "nb_repertoire": len(lignes),
         "oeuvres_a_ajouter": Oeuvre.objets_actifs.exclude(pk__in=deja).order_by("titre_tri"),
         "statuts": Repertoire.Statut.choices,
+        # Droits (§4.7) : fiche et archivage, corbeille ; ce qui est impossible n'est pas proposé.
+        "peut_modifier": droits.peut_modifier_formation(regard, ensemble),
+        "peut_supprimer": droits.peut_supprimer(regard, ensemble),
         "formulaire": formulaire or FormulaireEnsemble(instance=ensemble),
-        "formulaire_pupitre": formulaire_pupitre or FormulairePupitre(initial={"utilisateur": request.user.pk}),
+        "formulaire_pupitre": formulaire_pupitre,
         "rubrique": "formations",
         "sujet_aide": "formations",
     }
@@ -105,6 +116,8 @@ def ensemble(request, uuid):
 def _action(request, objet, adresse):
     action = request.POST.get("action")
     par = request.user
+    if action in ("modifier", "archiver"):
+        droits.verifier_formation(par, objet)
     if action == "modifier":
         formulaire = FormulaireEnsemble(request.POST, instance=Ensemble.objets_actifs.get(pk=objet.pk))
         if not formulaire.is_valid():

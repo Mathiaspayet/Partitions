@@ -2,15 +2,15 @@
 {% block titre %}Corbeille{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
+  <li>{% if mode_jeu %}<a href="{% url 'web:mon_compte' %}">Mon compte</a>{% else %}<a href="{% url 'web:reglages' %}">Réglages</a>{% endif %}</li>
   <li><span aria-current="page">Corbeille</span></li>
 </ol></nav>
 <div class="entete-page">
   <div>
     <h1>Corbeille</h1>
-    <p class="sous-titre">Tout ce qui est supprimé arrive ici et se restaure en un clic, avec ses parties et ses annotations.</p>
+    <p class="sous-titre">{% if est_administrateur %}Tout ce qui est supprimé arrive ici et se restaure en un clic, avec ses parties et ses annotations.{% else %}Ce que vous avez ajouté, puis supprimé : tout se restaure en un clic. Seul l'administrateur peut vider la corbeille.{% endif %}</p>
   </div>
-  {% if lots %}
+  {% if lots and est_administrateur %}
   <div class="actions">
     <form method="post" data-confirmer="Les {{ elements|length }} élément{{ elements|length|pluralize }} de la corbeille seront effacés pour de bon de la base. Les PDF ne sont jamais effacés : ils sont rangés dans le dossier « Corbeille » du NAS, et les fichiers reçus restent dans « Originaux »." data-confirmer-titre="Vider la corbeille ?" data-confirmer-bouton="Vider la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="vider">
@@ -20,7 +20,7 @@
   </div>
   {% endif %}
 </div>
-{% if vidage and vidage.etat != "terminee" %}
+{% if est_administrateur and vidage and vidage.etat != "terminee" %}
 <div class="alerte {% if vidage.etat == 'erreur' %}danger{% else %}info{% endif %} section">{% if vidage.etat == 'erreur' %}{% icone "erreur" %}{% else %}{% icone "info" %}{% endif %}
   <p class="sans-marge">{% if vidage.etat == 'erreur' %}Le dernier vidage a échoué : {{ vidage.message }}{% else %}La corbeille est en train d'être vidée. Rechargez la page dans un instant.{% endif %}</p></div>
 {% endif %}

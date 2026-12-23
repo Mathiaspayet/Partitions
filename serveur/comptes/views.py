@@ -6,25 +6,30 @@ from django.contrib.auth import get_user_model, login, logout, update_session_au
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import LoginView
 from django.db import transaction
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from bibliotheque.models import Profil
+from bibliotheque import droits, historique
+from bibliotheque.models import Ensemble, Profil
 
 from . import creation_compte, reseau, verrouillage
 from .forms import (
     NOMBRE_MAX_COMPTES,
+    TROP_DE_COMPTES,
     FormulaireChangerMotDePasse,
     FormulaireConnexion,
+    FormulaireDroits,
     FormulaireMotDePasseProvisoire,
+    FormulaireNouveauCompte,
     FormulaireNouveauMotDePasse,
     FormulairePremierCompte,
-    FormulaireSecondCompte,
+    comptes_actifs,
 )
 from .models import EtatCompte
-from .services import changer_compte
+from .services import ChangementRefuse, changer_avec_confirmation, changer_compte, nom_compte
 
 logger = logging.getLogger(__name__)
 
@@ -114,48 +119,138 @@ def premiere_connexion(request):
     )
 
 
-@login_required
+def _cartes(request):
+    """Ce que montre la carte de chaque compte (actifs d'abord)."""
+    formations = list(Ensemble.objets_actifs.order_by("archive", "nom"))
+    comptes = list(
+        get_user_model().objects.select_related("profil", "etat_compte").order_by("-is_active", "date_joined", "id")
+    )
+    cartes = []
+    for compte in comptes:
+        etat = getattr(compte, "etat_compte", None) or EtatCompte.de(compte)
+        ouvertes = set(etat.formations.filter(supprime=False).values_list("pk", flat=True))
+        partage = set(etat.partage_avec.values_list("utilisateur_id", flat=True))
+        autres = [autre for autre in comptes if autre.is_active and autre.pk != compte.pk]
+        cartes.append(
+            {
+                "compte": compte,
+                "etat": etat,
+                "formations": [(ensemble, ensemble.pk in ouvertes) for ensemble in formations],
+                "visibles": [ensemble for ensemble in formations if ensemble.pk in ouvertes],
+                "autres": [(autre, autre.pk in partage) for autre in autres],
+                "partage": [autre for autre in autres if autre.pk in partage],
+                "vu_formations": ",".join(str(pk) for pk in sorted(ouvertes)),
+                "vu_partage": ",".join(str(autre.pk) for autre in autres if autre.pk in partage),
+                # Un identifiant de champ par carte : l'étiquette d'un formulaire ne mène jamais à celui d'un autre.
+                "reinitialiser": FormulaireMotDePasseProvisoire(auto_id=f"id_compte_{compte.pk}_%s"),
+            }
+        )
+    return cartes
+
+
+@droits.administrateur_requis
 def comptes(request):
-    """Les deux comptes : ajout du second, réinitialisation du mot de passe de l'autre."""
-    modele = get_user_model()
-    utilisateurs = list(modele.objects.order_by("date_joined", "id").select_related("profil"))
-    peut_ajouter = len(utilisateurs) < NOMBRE_MAX_COMPTES
-    formulaire = FormulaireSecondCompte(request.POST or None) if peut_ajouter else None
+    """Page Comptes de l'administrateur : ajouter, rôle, groupes visibles, partage, désactiver, réactiver."""
+    formulaire = FormulaireNouveauCompte()
     if request.method == "POST":
-        if formulaire is None:
-            messages.error(request, "Partitions accepte deux comptes au plus : les deux existent déjà.")
-            return redirect("comptes:comptes")
+        action = request.POST.get("action", "ajouter")
+        if action != "ajouter":
+            return _changer(request, action)
+        formulaire = FormulaireNouveauCompte(request.POST)
         if formulaire.is_valid():
-            donnees = formulaire.cleaned_data
-            with transaction.atomic():
-                nouveau = modele.objects.create_user(donnees["identifiant"], password=donnees["mot_de_passe"])
-                _modifier_profil(nouveau, nom_affiche=donnees.get("nom_affiche"), couleur=donnees["couleur"])
-                etat = EtatCompte.de(nouveau)
-                etat.mot_de_passe_a_changer = True
-                etat.save()
-            messages.success(
-                request,
-                f"Le compte « {nouveau.get_username()} » est créé. Donnez-lui son mot de passe provisoire : "
-                "il en choisira un autre à sa première connexion.",
-            )
-            return redirect("comptes:comptes")
+            return _ajouter(request, formulaire.cleaned_data)
     return render(
         request,
         "comptes/comptes.html",
         {
-            "utilisateurs": utilisateurs,
+            "cartes": _cartes(request),
             "formulaire": formulaire,
-            "formulaire_reinitialiser": FormulaireMotDePasseProvisoire(),
-            "nombre_max": NOMBRE_MAX_COMPTES,
+            "complet": comptes_actifs().count() >= NOMBRE_MAX_COMPTES,
+            "trop_de_comptes": TROP_DE_COMPTES,
             "sujet_aide": "demarrer",
         },
     )
 
 
-@login_required
+def _ajouter(request, donnees):
+    with transaction.atomic():
+        nouveau = get_user_model().objects.create_user(donnees["identifiant"], password=donnees["mot_de_passe"])
+        _modifier_profil(nouveau, nom_affiche=donnees.get("nom_affiche"), couleur=donnees["couleur"])
+        etat = EtatCompte.de(nouveau)
+        etat.mot_de_passe_a_changer = True
+        etat.save()
+        historique.tracer(
+            "creer_compte", nouveau.profil, par=request.user, via="web", resume=f"Compte de {nom_compte(nouveau)} créé."
+        )
+        changer_compte(nouveau, par=request.user, formations=donnees["formations"])
+    messages.success(
+        request,
+        f"Le compte « {nouveau.get_username()} » est créé. Donnez-lui son mot de passe provisoire : "
+        "il en choisira un autre à sa première connexion.",
+    )
+    return redirect("comptes:comptes")
+
+
+def _changer(request, action):
+    """Rôle, groupes visibles, partage, activité : tout passe par comptes.services.changer_compte."""
+    pk = request.POST.get("compte", "")
+    compte = get_object_or_404(get_user_model().objects.select_related("profil"), pk=pk if pk.isdigit() else None)
+    adresse = f"{reverse('comptes:comptes')}#compte-{compte.pk}"
+    if action == "droits":
+        formulaire = FormulaireDroits(request.POST)
+        if not formulaire.is_valid():
+            messages.error(request, "Un groupe ou un compte de la liste n'existe plus : rechargez la page, puis recommencez.")
+            return redirect(adresse)
+        reglages = formulaire.reglages(EtatCompte.de(compte))
+    elif action == "desactiver":
+        reglages = {"actif": False}
+    elif action == "reactiver":
+        if comptes_actifs().count() >= NOMBRE_MAX_COMPTES:
+            messages.error(request, TROP_DE_COMPTES)
+            return redirect(adresse)
+        reglages = {"actif": True}
+    else:
+        return HttpResponseBadRequest("Action inconnue.")
+    # La désactivation a déjà sa propre question sur la page.
+    confirme = action == "desactiver" or request.POST.get("confirme") == "1"
+    try:
+        changements, pertes = changer_avec_confirmation([(compte, reglages)], par=request.user, confirme=confirme)
+    except ChangementRefuse as refus:
+        messages.error(request, str(refus))
+        return redirect(adresse)
+    if pertes and not confirme:
+        return demander_confirmation(request, pertes, adresse)
+    annoncer(request, changements)
+    if action == "reactiver" and changements:
+        messages.info(
+            request, "Son mot de passe est celui d'avant (réinitialisez-le s'il est oublié), et sa tablette est à relier de nouveau."
+        )
+    return redirect(adresse)
+
+
+def annoncer(request, changements):
+    """Un message par compte changé, ou « Rien n'a changé. »."""
+    for compte, phrases in changements:
+        messages.success(request, f"{nom_compte(compte)} {', '.join(phrases)}.")
+    if not changements:
+        messages.info(request, "Rien n'a changé.")
+
+
+def demander_confirmation(request, pertes, adresse):
+    """Le même formulaire, renvoyé avec « confirme », après la liste des setlists à venir qui disparaîtraient."""
+    champs = [
+        (nom, valeur)
+        for nom, valeurs in request.POST.lists()
+        if nom not in ("csrfmiddlewaretoken", "confirme")
+        for valeur in valeurs
+    ]
+    return render(request, "comptes/confirmer.html", {"pertes": pertes, "champs": champs, "annuler": adresse, "sujet_aide": "demarrer"})
+
+
+@droits.administrateur_requis
 @require_POST
 def reinitialiser(request, pk):
-    """Mot de passe oublié : l'autre compte lui donne un mot de passe provisoire."""
+    """Mot de passe oublié : l'administrateur en donne un provisoire."""
     autre = get_object_or_404(get_user_model(), pk=pk)
     if autre == request.user:
         messages.error(request, "Pour votre propre compte, utilisez « Changer mon mot de passe ».")
@@ -172,6 +267,10 @@ def reinitialiser(request, pk):
         etat.mot_de_passe_a_changer = True
         etat.save()
         verrouillage.effacer(autre.get_username())
+        historique.tracer(
+            "reinitialiser_mot_de_passe", autre.profil, par=request.user, via="web",
+            resume=f"Mot de passe de {nom_compte(autre)} réinitialisé.",
+        )  # fmt: skip
     messages.success(
         request,
         f"Le mot de passe de « {autre.get_username()} » est réinitialisé. Donnez-lui le mot de passe provisoire : "

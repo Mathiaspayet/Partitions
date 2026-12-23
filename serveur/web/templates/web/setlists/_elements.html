@@ -13,10 +13,10 @@
   {% endif %}
   {% endfor %}
   {% if etat.elements %}
-  <ol class="liste liste-setlist" data-triable aria-label="Éléments de la setlist (faites glisser la poignée pour changer l'ordre)">
+  <ol class="liste liste-setlist"{% if peut_modifier %} data-triable aria-label="Éléments de la setlist (faites glisser la poignée pour changer l'ordre)"{% else %} aria-label="Éléments de la setlist"{% endif %}>
     {% for el in etat.elements %}
     <li data-uuid="{{ el.cle }}" class="element-{{ el.type }}">
-      <span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span>
+      {% if peut_modifier %}<span class="poignee" title="Glisser pour déplacer">{% icone "poignee" %}</span>{% endif %}
       {% if el.numero %}<span class="numero">{{ el.numero }}</span>{% elif el.type == "pause" %}<span class="numero sans-numero">{% icone "pause" 18 titre="Pause" %}</span>{% else %}<span class="numero sans-numero">{% icone "texte" 18 titre="Texte" %}</span>{% endif %}
       <div class="principal">
         {% if el.type == "oeuvre" and el.oeuvre %}<a class="titre" href="{% url 'web:oeuvre' el.oeuvre.uuid %}">{{ el.titre }}</a>
@@ -36,7 +36,7 @@
           {% for c in el.comptes %}<span class="badge {{ c.classe }}" title="{{ c.compte.profil.nom_affiche|default:c.compte.get_username }}">{{ c.compte.profil.nom_affiche|default:c.compte.get_username|slice:":1"|upper }} · {% if c.etat == "partie" %}{{ c.libelle }}{% else %}{{ c.motif|default:c.libelle }}{% endif %}</span> {% endfor %}
         </span>
         {% endif %}
-        <details class="aide-repliable">
+        {% if peut_modifier %}<details class="aide-repliable">
           <summary>Modifier</summary>
           <form method="post" class="rangee marge-haut-petite" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}
             <input type="hidden" name="action" value="element"><input type="hidden" name="cle" value="{{ el.cle }}">
@@ -48,20 +48,20 @@
             {% endif %}
             {% if el.type != "fichier" %}<button type="submit" class="bouton secondaire petit">Enregistrer</button>{% endif %}
           </form>
-        </details>
+        </details>{% endif %}
       </div>
-      <div class="actions-element">
+      {% if peut_modifier %}<div class="actions-element">
         <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="monter"><input type="hidden" name="cle" value="{{ el.cle }}">
           <button type="submit" class="bouton-icone" title="Monter"{% if forloop.first %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Monter" classe="retourne" %}</button></form>
         <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="descendre"><input type="hidden" name="cle" value="{{ el.cle }}">
           <button type="submit" class="bouton-icone" title="Descendre"{% if forloop.last %} disabled{% endif %}>{% icone "chevron_bas" 18 titre="Descendre" %}</button></form>
         <form method="post" class="en-ligne" hx-post="{{ request.path }}" hx-target="#elements">{% csrf_token %}<input type="hidden" name="action" value="retirer"><input type="hidden" name="cle" value="{{ el.cle }}">
           <button type="submit" class="bouton-icone" title="Retirer de la setlist">{% icone "fermer" 18 titre="Retirer de la setlist" %}</button></form>
-      </div>
+      </div>{% endif %}
     </li>
     {% endfor %}
   </ol>
   {% else %}
-  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Setlist vide</h3><p>Ajoutez des œuvres, des pauses ou des textes ci-dessous.</p></div>
+  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Setlist vide</h3><p>{% if peut_modifier %}Ajoutez des œuvres, des pauses ou des textes ci-dessous.{% else %}Rien n'y est encore prévu.{% endif %}</p></div>
   {% endif %}
 </section>

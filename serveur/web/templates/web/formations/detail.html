@@ -12,7 +12,8 @@
   </div>
   <div class="actions">
     <a class="bouton secondaire" href="{% url 'web:bibliotheque' %}?formation={{ ensemble.uuid }}">{% icone "bibliotheque" %}Voir dans la bibliothèque</a>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
+    {% if est_administrateur %}<a class="bouton secondaire" href="{% url 'web:acces_formation' ensemble.uuid %}">{% icone "cadenas" %}Qui voit cette formation ?</a>{% endif %}
+    {% if peut_modifier %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>{% endif %}
   </div>
 </div>
 
@@ -29,10 +30,10 @@
         <span class="meta pupitres-membre">
           {% for pupitre in membre.pupitres %}
           <span class="pupitre">{{ pupitre }}{% if pupitre.principal %} <span class="badge accent">principal</span>{% endif %}
-            <form method="post" class="en-ligne" data-confirmer="Retirer le pupitre « {{ pupitre }} » ? La tablette ne saura plus trouver cette partie dans cette formation." data-confirmer-bouton="Retirer">{% csrf_token %}
+            {% if pupitre.peut_retirer %}<form method="post" class="en-ligne" data-confirmer="Retirer le pupitre « {{ pupitre }} » ? La tablette ne saura plus trouver cette partie dans cette formation." data-confirmer-bouton="Retirer">{% csrf_token %}
               <input type="hidden" name="action" value="retirer_pupitre"><input type="hidden" name="pupitre" value="{{ pupitre.uuid }}">
               <button type="submit" class="bouton-icone petit" title="Retirer ce pupitre">{% icone "fermer" 16 titre="Retirer ce pupitre" %}</button>
-            </form></span>
+            </form>{% endif %}</span>
           {% endfor %}
         </span>
         {% else %}<span class="meta">Ne joue pas dans cette formation (aucun pupitre).</span>{% endif %}
@@ -70,7 +71,7 @@
         <label class="visuellement-cache" for="statut-{{ ligne.pk }}">Statut de {{ ligne.oeuvre.titre }}</label>
         <select id="statut-{{ ligne.pk }}" name="statut" onchange="this.form.requestSubmit()">
           {% for valeur, nom in statuts %}<option value="{{ valeur }}"{% if ligne.statut == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}
-          <option value="retirer">Retirer du répertoire</option>
+          {% if ligne.peut_retirer %}<option value="retirer">Retirer du répertoire</option>{% endif %}
         </select>
         <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
       </form>
@@ -82,27 +83,27 @@
   {% if not nb_repertoire %}<div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3><p>Ajoutez les morceaux joués par « {{ ensemble.nom }} » : ils comptent dans « Il me manque ».</p></div>{% endif %}
 </section>
 
-<section class="section carte">
+{% if peut_modifier or peut_supprimer %}<section class="section carte">
   <div class="rangee espace-entre">
-    <form method="post" class="en-ligne">{% csrf_token %}
+    {% if peut_modifier %}<form method="post" class="en-ligne">{% csrf_token %}
       <input type="hidden" name="action" value="archiver"><input type="hidden" name="archive" value="{% if ensemble.archive %}0{% else %}1{% endif %}">
       <button type="submit" class="bouton secondaire">{% icone "dossier" %}{% if ensemble.archive %}Sortir des archives{% else %}Archiver la formation{% endif %}</button>
-    </form>
-    <form method="post" class="en-ligne" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+    </form>{% endif %}
+    {% if peut_supprimer %}<form method="post" class="en-ligne" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="corbeille">
       <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre à la corbeille</button>
-    </form>
+    </form>{% endif %}
   </div>
-</section>
+</section>{% endif %}
 
-<dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
+{% if peut_modifier %}<dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="modifier">
     <div class="dialogue-entete"><h2 id="dialogue-fiche-titre">Modifier la formation</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
     <div class="dialogue-corps formulaire">{% include "web/_formulaire.html" with formulaire=formulaire %}</div>
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Enregistrer</button></div>
   </form>
-</dialog>
+</dialog>{% endif %}
 <dialog class="dialogue" id="dialogue-pupitre" aria-labelledby="dialogue-pupitre-titre"{% if ouvrir_pupitre %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="pupitre">
     <div class="dialogue-entete"><h2 id="dialogue-pupitre-titre">Ajouter un pupitre</h2>

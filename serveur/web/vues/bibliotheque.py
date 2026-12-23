@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille, parties as versions
+from bibliotheque import corbeille, droits, parties as versions
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire, Tache
 from importation import pages_doubles
 from importation.services import ImportRefuse
@@ -76,9 +76,9 @@ def _versions(partie):
         courante = precedente
 
 
-def _choix_par_formation(oeuvre, parties, correspondances):
+def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
     """
-    Pour chaque compte : une ligne « partout » puis une par formation où il a un pupitre, avec la
+    Pour chaque compte dont on peut changer le choix (son cercle, ou tous pour un administrateur) : une ligne « partout » puis une par formation où il a un pupitre, avec la
     partie trouvée (§7.2) et le choix enregistré (s'il y en a un).
     """
     choix = {
@@ -89,7 +89,7 @@ def _choix_par_formation(oeuvre, parties, correspondances):
     for pupitre in Pupitre.objets_actifs.filter(ensemble__supprime=False, ensemble__archive=False).select_related("ensemble"):
         formations_par_compte.setdefault(pupitre.utilisateur_id, {})[pupitre.ensemble_id] = pupitre.ensemble
     resultat = []
-    for compte in comptes():
+    for compte in comptes(compte_qui_lit):
         lignes = []
         for ensemble in [None] + sorted(formations_par_compte.get(compte.pk, {}).values(), key=lambda e: e.nom):
             trouvee = correspondances.partie(compte, oeuvre, ensemble)
@@ -141,6 +141,7 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
     correspondances = Correspondances([oeuvre])
     ma_partie = correspondances.partie(request.user, oeuvre)
     formulaires_parties = formulaires_parties or {}
+    regard = droits.Regard(request.user)
     decoupe = _suivi_decoupe(oeuvre)
     doubles = [] if decoupe and decoupe["active"] else pages_doubles.a_couper(oeuvre, parties)
     for partie in parties:
@@ -149,11 +150,15 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         partie.anciennes = _versions(partie)
         partie.a_reprendre = len(versions.annotations_a_reprendre(partie, request.user)) if partie.anciennes else 0
         partie.feuille_entiere = pages_doubles.feuille_entiere_de(partie) if partie.anciennes else None
+        partie.peut_supprimer = droits.peut_supprimer(regard, partie)  # ce qui est impossible n'est pas proposé (§4.7)
+        partie.peut_remplacer = droits.peut_remplacer(regard, partie)
         partie.est_la_mienne = ma_partie not in (None, TACET) and ma_partie.pk == partie.pk
     repertoire = {
         ligne.ensemble_id: ligne
         for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble")
     }
+    for ligne in repertoire.values():
+        ligne.peut_retirer = droits.peut_supprimer(regard, ligne)
     formations = [
         {"ensemble": ensemble, "ligne": repertoire.get(ensemble.pk)}
         for ensemble in Ensemble.objets_actifs.order_by("archive", "nom")
@@ -163,10 +168,11 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         "parties": parties,
         "ma_partie": None if ma_partie in (None, TACET) else ma_partie,
         "tacet": ma_partie == TACET,
-        "choix": _choix_par_formation(oeuvre, parties, correspondances),
+        "choix": _choix_par_formation(oeuvre, parties, correspondances, request.user),
         "formations": formations,
         "statuts": Repertoire.Statut.choices,
         "favori": _favori(request.user, oeuvre),
+        "peut_supprimer": droits.peut_supprimer(regard, oeuvre),
         "formulaire": formulaire or FormulaireOeuvre(instance=oeuvre),
         "demandes": remplacements.demandes_en_cours(oeuvre),
         "decoupe": decoupe,
@@ -379,6 +385,7 @@ def partie_remplacer(request, uuid):
     adresse_oeuvre = reverse("web:oeuvre", args=[partie.oeuvre.uuid])
     if partie.remplacee_par_id:
         return erreur(request, adresse_oeuvre, "Cette version a déjà été remplacée : choisissez la version en cours.")
+    droits.verifier_remplacement(request.user, partie)
     formulaire = FormulaireRemplacement(*((request.POST, request.FILES) if request.method == "POST" else ()))
     if request.method == "POST" and formulaire.is_valid():
         fichier = formulaire.cleaned_data["fichier"]

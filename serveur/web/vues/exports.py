@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 
-from bibliotheque import fichiers, taches
+from bibliotheque import droits, fichiers, taches
 from bibliotheque.models import Oeuvre, Partie, Setlist, Tache
 
 from ..correspondances import TACET, Correspondances
@@ -40,23 +40,43 @@ def _taches(type_tache, cle, valeur, utilisateur):
     return resultat
 
 
+def _avec_annotations(tache):
+    """Ce PDF montre-t-il les annotations du compte pour qui il est fait ?"""
+    return tache.type == "exporter_annote" or bool((tache.parametres or {}).get("annotations", True))
+
+
+def _peut_ouvrir(compte, tache):
+    """
+    Un PDF d'export se télécharge par ceux qui voient ce qu'il contient (§4.7) : la feuille d'une setlist, par
+    ceux qui voient la setlist ; un livret, par le cercle de son compte ; sans annotations, aussi par un
+    administrateur (il voit tout, sauf ce que les autres écrivent).
+    """
+    regard = droits.Regard(compte)
+    parametres = tache.parametres or {}
+    if tache.type == "feuille_setlist":
+        return regard.visibles(Setlist).filter(uuid=parametres.get("setlist")).exists()
+    return parametres.get("utilisateur") in regard.cercle or (regard.administrateur and not _avec_annotations(tache))
+
+
 def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit="web/exports/livret.html"):
     """GET : la page et ses tâches ; POST : planifie une nouvelle fabrication (sans doublon en attente)."""
+    partage = utilisateur.pk in droits.cercle(request.user)  # sinon : son livret, sans ce qu'il a écrit dessus
     if request.method == "POST":
         en_cours = [t for t in _taches(modele_tache, cle, valeur, utilisateur) if t.etat in (Tache.Etat.ATTENTE, Tache.Etat.EN_COURS)]
         if not en_cours:
             parametres = {cle: valeur, "utilisateur": utilisateur.pk, "par": request.user.pk}
             if modele_tache == "livret_setlist":
-                parametres["annotations"] = request.POST.get("annotations") == "1"
+                parametres["annotations"] = partage and request.POST.get("annotations") == "1"
             taches.planifier(modele_tache, parametres, priorite=3)
         return retour(request, request.path, "C'est parti : le PDF sera prêt dans quelques instants.")
-    liste = _taches(modele_tache, cle, valeur, utilisateur)
+    liste = [t for t in _taches(modele_tache, cle, valeur, utilisateur) if partage or not _avec_annotations(t)]
+    contexte["avec_annotations"] = contexte["avec_annotations"] and partage
     contexte |= {
         "taches": liste,
         "en_cours": any(t.etat in (Tache.Etat.ATTENTE, Tache.Etat.EN_COURS) for t in liste),
         "compte": utilisateur,
         "nom_compte": nom_compte(utilisateur),
-        "autres_comptes": [c for c in comptes() if c.pk != utilisateur.pk],
+        "autres_comptes": [c for c in comptes(request.user) if c.pk != utilisateur.pk],
     }
     if est_htmx(request):
         # La liste rechargée toutes les 2 s remet aussi à jour le bouton (hors bande) : il se réactive
@@ -69,7 +89,7 @@ def _page(request, *, modele_tache, cle, valeur, utilisateur, contexte, gabarit=
 @require_http_methods(["GET", "POST"])
 def livret(request, uuid, utilisateur):
     setlist = get_object_or_404(Setlist.objets_actifs.select_related("ensemble"), uuid=uuid)
-    compte = compte_du_profil(utilisateur)
+    compte = compte_du_profil(utilisateur, pour=request.user)
     return _page(
         request, modele_tache="livret_setlist", cle="setlist", valeur=str(setlist.uuid), utilisateur=compte,
         contexte={
@@ -83,7 +103,7 @@ def livret(request, uuid, utilisateur):
 @require_http_methods(["GET", "POST"])
 def livret_oeuvre(request, uuid, utilisateur):
     oeuvre = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
-    compte = compte_du_profil(utilisateur)
+    compte = compte_du_profil(utilisateur, pour=request.user)
     trouvee = Correspondances([oeuvre]).partie(compte, oeuvre)
     return _page(
         request, modele_tache="livret_setlist", cle="oeuvre", valeur=str(oeuvre.uuid), utilisateur=compte,
@@ -116,6 +136,8 @@ def telecharger(request, pk):
     tache = get_object_or_404(
         Tache, pk=pk, type__in=("livret_setlist", "exporter_annote", "feuille_setlist"), etat=Tache.Etat.TERMINEE
     )
+    if not _peut_ouvrir(request.user, tache):
+        raise Http404("Fichier inconnu.")
     chemin = (tache.resultat or {}).get("chemin") if isinstance(tache.resultat, dict) else None
     if not chemin or not str(chemin).startswith("Exports/"):
         raise Http404("Fichier inconnu.")

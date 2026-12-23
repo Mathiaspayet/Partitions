@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille, taches
+from bibliotheque import corbeille, droits, taches
 from bibliotheque.models import Oeuvre, Repertoire, Setlist, Tache
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
@@ -131,10 +131,12 @@ def _contexte(request, setlist, *, formulaire=None):
         "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
         "etat": etat,
         "oeuvres": oeuvres,
-        "comptes": comptes(),
+        "comptes": comptes(request.user),
         "formulaire": formulaire or FormulaireSetlist(instance=setlist),
         "feuille_nas": derniere_feuille(setlist),
         "titre_copie": titre_de_copie(setlist.titre),
+        # La setlist d'une autre personne se lit et se duplique, sans se changer (§4.7).
+        "peut_modifier": droits.peut_modifier_setlist(request.user, setlist),
         "rubrique": "setlists",
         "sujet_aide": "setlists",
     }
@@ -189,6 +191,8 @@ def _ecrire_elements(request, objet, elements, *, perimee=PAGE_PERIMEE):
 def _action(request, objet, adresse):
     """Applique l'action demandée ; renvoie une réponse, ou None pour réafficher la liste."""
     action = request.POST.get("action")
+    if action != "dupliquer":
+        droits.verifier_setlist(request.user, objet)
     elements = [dict(e) for e in objet.elements or []]
     par_cle = {e["cle"]: e for e in elements}
 

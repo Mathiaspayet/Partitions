@@ -1,11 +1,12 @@
 """
 Informations disponibles dans toutes les pages (processeur de contexte « web.contexte.partitions »).
 
-- rubrique : l'entrée du menu à mettre en valeur (bibliotheque, import, formations, setlists,
-  tablettes, reglages, aide) ;
+- rubrique : l'entrée du menu à mettre en valeur (accueil, bibliotheque, import, formations, setlists,
+  tablettes, reglages, compte, aide) ;
 - sujet_aide : le sujet d'aide du bouton « ? » (une vue peut le fixer elle-même dans son contexte) ;
 - version, version_date : la version installée, sa date et son heure ; profil : le Profil de la personne connectée ;
-- nb_a_verifier : imports qui attendent une vérification (pastille du menu Import).
+- est_administrateur : le rôle ; mode_jeu : la présentation courte (web.mode, jamais un droit) ;
+- nb_a_verifier : imports que cette personne a à vérifier (pastille du menu Import).
 """
 from datetime import datetime
 
@@ -20,6 +21,7 @@ RUBRIQUES = {
     ("web", "setlist"): "setlists",
     ("web", "livret"): "setlists",
     ("web", "feuille_setlist"): "setlists",
+    ("web", "mon_compte"): "compte",
     ("web", "reglages"): "reglages",
     ("web", "corbeille"): "reglages",
     ("web", "historique"): "reglages",
@@ -76,9 +78,15 @@ def partitions(request):
     }
     utilisateur = getattr(request, "user", None)
     if utilisateur is not None and utilisateur.is_authenticated:
-        from bibliotheque.models import Profil  # ici : ce module est chargé avant les modèles
+        from bibliotheque import droits  # ici : ce module est chargé avant les modèles
+        from bibliotheque.models import Profil
         from importation.models import Import
 
+        from . import mode
+
+        regard = droits.Regard(utilisateur)
         contexte["profil"] = Profil.objects.filter(utilisateur=utilisateur).first()
-        contexte["nb_a_verifier"] = Import.objects.filter(etat=Import.Etat.A_VERIFIER).count()
+        contexte["est_administrateur"] = regard.administrateur
+        contexte["mode_jeu"] = mode.est_en_mode_jeu(request, administrateur=regard.administrateur)
+        contexte["nb_a_verifier"] = droits.imports_a_traiter(regard).filter(etat=Import.Etat.A_VERIFIER).count()
     return contexte
