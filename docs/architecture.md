@@ -751,7 +751,9 @@ non synchronisé ; la fiche de l'œuvre affiche les demandes en cours.
 ### 4.7 Droits (`bibliotheque/droits.py`)
 
 Le seul module qui décide qui voit quoi et qui supprime quoi. Les droits viennent du rôle, jamais d'un bouton
-masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour toute une page.
+masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour toute une page ; quand une opération
+interroge plusieurs comptes (morceau qui entre, formation fermée…), leurs `Regard` partagent une `LectureCommune` :
+ce que montrent les setlists de chaque auteur n'est calculé qu'une fois (`test_droits_volume.py`).
 
 **Voir** (`visibles(compte, Modele)` : QuerySet, corbeille comprise ; `est_visible(compte, objet)`) :
 
@@ -2639,7 +2641,8 @@ planifier(type, parametres, priorite=5)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/droits.py   (§4.7)
-visibles(compte, modele, *, tablette=False) -> QuerySet ; est_visible(compte, objet) ; Regard(compte, *, tablette=False)
+visibles(compte, modele, *, tablette=False) -> QuerySet ; est_visible(compte, objet) ; Regard(compte, *, tablette=False, commun=None)
+LectureCommune()   # partagée par les Regard d'une même opération ; à jeter dès que quelque chose est écrit
 est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle(compte) ; comptes_visibles(compte)
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
