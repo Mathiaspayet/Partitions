@@ -611,6 +611,8 @@ suffit pour les points 13 à 15).
 8. **Stylet** : ouvrez une partie, **Annoter**, écrivez. Le trait suit la pointe sans retard visible
    (sur la liseuse Boox aussi) ; la paume posée sur l'écran ne laisse aucune trace. Avec
    **Stylet seulement** activé, le doigt tourne les pages et le stylet écrit.
+   **Sur un téléphone**, au doigt : écrivez dix petits signes, dont deux ou trois en partant du bord de
+   l'écran. Tous s'affichent (un trait pris par le geste « retour » s'écrit au second essai).
 9. **Gomme du stylet** (si le stylet en a une) : retourner le stylet efface.
 10. **Rémanence** sur la liseuse : tournez 20 pages. Les traces de la page précédente disparaissent au
     nettoyage (un bref clignement toutes les 5 pages) ; si elles gênent, réglez **Nettoyage de

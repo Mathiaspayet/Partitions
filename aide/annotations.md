@@ -23,6 +23,17 @@ Les outils :
 Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écrit, le doigt tourne
 les pages, et la main posée sur l'écran est ignorée.
 
+## Écrire au doigt, sur un téléphone
+
+Écrivez directement sur la page ; un trait fin montre où elle s'arrête. Tant que la barre d'outils est
+affichée, le doigt écrit et ne tourne plus les pages :
+
+- touchez **‹** ou **›**, à côté de **Terminer**, pour changer de page sans fermer les outils ;
+- touchez **Terminer** pour revenir à la lecture. Le « retour » du téléphone fait la même chose.
+
+Un trait parti tout au bord de l'écran n'a rien écrit ? Le téléphone l'a pris pour son geste « retour ».
+Refaites-le au même endroit : cette fois, il s'écrit.
+
 ## Les liens de saut (reprises, D.S., coda)
 
 Posez un **lien** sur la partition : en concert, un toucher sur le lien saute à la bonne page et au

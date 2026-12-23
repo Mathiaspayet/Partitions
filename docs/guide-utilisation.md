@@ -542,7 +542,8 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 
 ![La barre du lecteur dans une setlist de concert du jour, avec la proposition de passer en mode scène](images/guide/tablette-barre-lecteur.png)
 
-**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit.
+**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit, au
+milieu de l'écran : la barre ne cache pas le haut de la page.
 Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
 page choisi ; votre choix revient quand vous redressez le téléphone.
 
@@ -582,6 +583,10 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 
 - **Le stylet** : dans **Réglages**, **Annotations**, activez **Stylet seulement**. Le stylet écrit,
   le doigt tourne les pages, et la main posée sur l'écran est ignorée.
+- **Au doigt** (téléphone, ou tablette sans stylet) : écrivez directement sur la page, un trait fin montre où
+  elle s'arrête. Tant que les outils sont ouverts, le doigt ne tourne plus les pages : touchez **‹** ou
+  **›**, à côté de **Terminer**. Le « retour » du téléphone fait comme **Terminer**, sans fermer la
+  partition.
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.
