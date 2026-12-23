@@ -11,6 +11,8 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from bibliotheque import corbeille, droits, pertes, revisions
+from bibliotheque.models import Setlist
+from bibliotheque.setlists import enregistrer_setlist
 from comptes.models import EtatCompte
 from comptes.services import changer_avec_confirmation
 
@@ -180,6 +182,68 @@ class PertesTests(Droits):
         self.a_venir(valse, ensemble=self.harmonie, proprietaire=self.dominique)
         [perte] = self.retirer(ligne, par=self.camille)
         self.assertEqual(perte.phrases, ("« Valse » ne sera plus visible pour Dominique et une autre personne.",))
+
+    def test_une_autre_setlist_le_montrait(self):
+        """
+        Le constat de la relecture : la vieille setlist de l'administrateur ouvre « Swing » à l'harmonie ; Camille l'a
+        reprise dans la sienne, demain. Jeter la vieille, en retirer « Swing » ou la changer de formation la troue.
+        """
+        vieille = self.setlist(self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.admin)
+        self.a_venir(self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.camille)
+        attendu = [("Répétition", ("« Swing » ne sera plus visible pour Camille et Dominique.",))]
+
+        def enregistrer(**champs):
+            return lambda: enregistrer_setlist({"uuid": str(vieille.uuid)} | champs, par=self.admin, via="web")
+
+        restants = vieille.elements[:1]
+        for cas, geste, nouveaux in (
+            ("jetée", lambda: corbeille.mettre_a_la_corbeille(Setlist.objects.get(pk=vieille.pk), par=self.admin, via="web"), ()),
+            ("morceau retiré", enregistrer(elements=restants), restants),
+            ("autre formation", enregistrer(ensemble=self.big_band), ()),
+        ):
+            with self.subTest(cas):
+                quittent = pertes.qui_quittent(vieille.elements, nouveaux)
+                trouvees = pertes.essayer(geste, par=self.admin, confirme=False, morceaux=quittent, setlist=vieille)[1]
+                self.assertEqual([(perte.titre, perte.phrases) for perte in trouvees], attendu)
+                self.assertEqual(Setlist.objects.get(pk=vieille.pk).revision, vieille.revision)
+
+    def test_la_setlist_qu_on_change_ne_compte_pas(self):
+        """Elle est à venir, et la seule à montrer « Swing » : le retirer, ou la jeter, est le geste voulu."""
+        concert = self.a_venir(self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.admin)
+        for restants in (concert.elements[:1], ()):
+            quittent = pertes.qui_quittent(concert.elements, restants)
+            with self.assertNumQueries(3):  # le point de sauvegarde, et les setlists à venir
+                self.assertEqual(pertes.essayer(lambda: None, par=self.admin, confirme=False, morceaux=quittent, setlist=concert), (None, []))
+        with self.assertNumQueries(2):  # rien ne la quitte
+            pertes.essayer(lambda: None, par=self.admin, confirme=False, morceaux=set(), setlist=concert)
+
+    def test_au_repertoire_personne_ne_perd_rien(self):
+        """Le cas de tous les jours : la répétition et le concert ont les mêmes morceaux, au répertoire. Six requêtes."""
+        concert = self.a_venir(self.marche, ensemble=self.harmonie, proprietaire=self.admin)
+        self.a_venir(self.marche, ensemble=self.harmonie, proprietaire=self.camille)
+        self.a_venir(self.marche, ensemble=self.harmonie, proprietaire=self.admin)  # celle-ci le montre à elle seule
+        quittent = pertes.qui_quittent(concert.elements)
+        with self.assertNumQueries(6):
+            pertes.essayer(lambda: None, par=self.admin, confirme=False, morceaux=quittent, setlist=concert)
+
+    def test_l_auteur_ne_voit_plus_la_formation(self):
+        """Sa setlist y est toujours, et le morceau au répertoire : lui seul le perd."""
+        vieille = self.setlist(self.marche, proprietaire=self.admin)
+        self.partager(self.sacha, self.admin)
+        self.a_venir(self.marche, ensemble=self.harmonie, proprietaire=self.sacha)
+        jeter = lambda: corbeille.mettre_a_la_corbeille(vieille, par=self.admin, via="web")  # noqa: E731
+        [perte] = pertes.essayer(
+            jeter, par=self.admin, confirme=False, morceaux=pertes.qui_quittent(vieille.elements), setlist=vieille
+        )[1]
+        self.assertEqual(perte.phrases, ("« Marche » ne sera plus visible pour Sacha.",))
+
+    def test_un_morceau_entier_a_la_corbeille(self):
+        """Il disparaît pour tout le monde, administrateurs compris : même leur site ne le leur ouvre plus."""
+        self.a_venir(self.marche, ensemble=self.harmonie, proprietaire=self.camille)
+        self.a_venir(self.swing, ensemble=self.big_band, proprietaire=self.admin, titre="Bal")
+        jeter = lambda: corbeille.mettre_a_la_corbeille(self.marche, par=self.admin, via="web")  # noqa: E731
+        [perte] = pertes.essayer(jeter, par=self.admin, confirme=False, morceaux={str(self.marche.uuid)})[1]
+        self.assertEqual((perte.titre, perte.phrases), ("Répétition", ("« Marche » ne sera plus visible pour Camille, Dominique et vous.",)))
 
     def test_sans_setlist_a_venir_rien_a_lire(self):
         with CaptureQueriesContext(connection) as seul:

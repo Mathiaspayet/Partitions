@@ -511,6 +511,9 @@ class Setlist(Synchronisable):
     proprietaire = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="setlists"
     )
+    # Le simple utilisateur dont la tablette l'a rendue au nom du propriétaire (§6.4.1) : elle n'ouvre que ce qu'il voit
+    # lui-même, jusqu'à ce que le propriétaire ou un administrateur la rende ou l'enregistre. Jamais écrit par une tablette.
+    deposee_par = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
 
     class Meta:
         ordering = ["date", "titre"]

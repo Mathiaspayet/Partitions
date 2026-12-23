@@ -2011,6 +2011,12 @@ def _fiche_setlist(setlist):
         fiche["formation_uuid"] = str(setlist.ensemble.uuid)
     if setlist.supprime:
         fiche["a_la_corbeille"] = True
+    if setlist.deposee_par_id:
+        fiche["remarque"] = (
+            f"Setlist à confirmer : rendue au NAS par une tablette de {setlists.nom_du_compte(setlist.deposee_par)}, elle ne montre aux "
+            "autres que les morceaux que ce compte voit lui-même. L'enregistrer (enregistrer_setlist) la confirme : le dire à la "
+            "personne avant de la modifier."
+        )
     return fiche
 
 
@@ -2065,6 +2071,9 @@ def _verifier_elements(elements, setlist=None):
     "Pour modifier, « revision » est obligatoire : celle que voir_setlist (ou la dernière écriture) a renvoyée. "
     "Si la setlist a changé depuis (tablette, site, autre compte), rien n'est écrit : la relire avec "
     "voir_setlist, puis refaire le changement sur la liste à jour. La réponse cite les éléments retirés. "
+    "Si le changement fait disparaître un morceau d'une AUTRE setlist à venir pour quelqu'un (il ne le voyait que grâce à "
+    "celle-ci), rien n'est fait et la réponse le dit (a_confirmer) : la montrer à la personne, puis rappeler avec "
+    "confirmer=true seulement après son accord explicite. "
     "Les tablettes reçoivent la setlist à leur prochaine synchronisation.",
     {
         "uuid": {**UUID, "description": "uuid de la setlist à modifier (absent pour en créer une)."},
@@ -2078,11 +2087,12 @@ def _verifier_elements(elements, setlist=None):
         "notes": TEXTE,
         "oeuvres": {"type": "array", "items": {"type": "string"}, "description": "uuid des œuvres, dans l'ordre."},
         "elements": {"type": "array", "items": {"type": "object"}, "description": "Liste complète des éléments (§5.4)."},
+        "confirmer": {**BOOLEEN, "description": "Accord explicite de la personne, demandé seulement si la réponse est a_confirmer."},
     },
 )
 def enregistrer_setlist(
     utilisateur, uuid=None, titre=None, ensemble=None, type=None, date=None, heure=None,  # noqa: A002 - nom du champ
-    lieu=None, notes=None, oeuvres=None, elements=None, revision=None,
+    lieu=None, notes=None, oeuvres=None, elements=None, revision=None, confirmer=False,
 ):
     setlist = None
     donnees = {}
@@ -2112,13 +2122,27 @@ def enregistrer_setlist(
     if setlist is not None and revision is None:
         raise ErreurOutil("Pour modifier une setlist, donner « revision » telle que voir_setlist l'a renvoyée.")
     revision_avant = setlist.revision if setlist else None
+    enregistrer = partial(setlists.enregistrer_setlist, donnees, par=utilisateur, via=VIA, revision_attendue=revision)
     try:
-        enregistree = setlists.enregistrer_setlist(donnees, par=utilisateur, via=VIA, revision_attendue=revision)
+        enregistree, perdues = pertes.essayer(
+            enregistrer, par=utilisateur, confirme=confirmer, morceaux=_morceaux_quittes(setlist, donnees), setlist=setlist
+        )
     except setlists.SetlistModifieeEntretemps as e:
         raise ErreurOutil(
             f"La setlist « {e.setlist.titre} » a été modifiée depuis votre lecture{e.origine()} : rien n'a été "
             "enregistré. La relire avec voir_setlist, puis refaire le changement sur la liste à jour."
         ) from None
+    if perdues:
+        return {
+            "a_confirmer": True,
+            "fait": "Rien n'a été fait.",
+            "consigne": (
+                "Montrer à la personne ce qui ne serait plus visible dans ces autres setlists à venir, et lui dire que mettre "
+                "d'abord ces morceaux au répertoire d'une formation que ces personnes voient l'évite. Après son accord "
+                "explicite seulement, rappeler enregistrer_setlist avec les mêmes valeurs et confirmer=true."
+            ),
+            "setlists_a_venir": [pertes.en_clair(perte) for perte in perdues],
+        }
     enregistree = _setlist(enregistree.uuid)
     if setlist is None:
         fait = f"Setlist « {enregistree.titre} » créée."
@@ -2130,6 +2154,14 @@ def enregistrer_setlist(
         if retires:
             fait += f" Retirés de la liste : {', '.join(retires)}."
     return {"fait": fait, "setlist": _fiche_setlist(enregistree)}
+
+
+def _morceaux_quittes(setlist, donnees):
+    """Les morceaux que cette setlist ne montrerait plus à ceux qui la voyaient (bibliotheque.pertes)."""
+    if setlist is None:
+        return set()
+    meme_formation = donnees.get("ensemble", setlist.ensemble) == setlist.ensemble
+    return pertes.qui_quittent(setlist.elements, donnees.get("elements", setlist.elements) if meme_formation else ())
 
 
 def _elements_retires(avant, envoyes):

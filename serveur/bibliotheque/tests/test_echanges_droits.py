@@ -4,15 +4,18 @@ utilisateur, ce qui revient d'un envoi, et ce qui arrive quand une formation s'o
 
 Camille joue dans l'harmonie, Sacha dans le big band ; tout ce qui est au big band est caché à Camille.
 """
+import datetime
 import json
 import uuid
 from types import SimpleNamespace
 from unittest import mock
 
+from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, droits, echanges, revisions
 from bibliotheque.models import Annotation, ChoixPartie, Favori, Historique, MorceauArchive, Partie, Repertoire, Setlist
+from comptes.services import changer_compte
 from synchro.models import Appareil
 
 from .outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
@@ -222,8 +225,6 @@ class DroitsChangesTests(Base):
         self.assertEqual(page["seuil"], droits.revision_des_droits(self.camille))
 
     def test_partage_ouvert_puis_retire(self):
-        from comptes.services import changer_compte
-
         de_sacha = self.annoter(self.sacha, self.marche_trompette)
         curseur = self.tirer()["revision"]
         changer_compte(self.camille, par=self.admin, partage_avec=[self.sacha])
@@ -482,13 +483,14 @@ class EnvoiTests(Base):
                 }
             )  # fmt: skip
             self.assertEqual(reponse["statut"], "applique", reponse)
-            self.assertEqual(reponse["objet"]["donnees"]["proprietaire"], str(self.camille.profil.uuid))
+            # Elle aurait pu recevoir une telle setlist, donc la rendre après une restauration (test_setlist_deposee).
+            self.assertEqual(reponse["objet"]["donnees"]["proprietaire"], str(proprietaire.profil.uuid))
             for compte in (self.camille, self.sacha):
                 self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(compte, complet=True)))
                 self.assertFalse(droits.est_visible(compte, self.swing))
 
     def test_setlist_que_l_administrateur_cree_pour_un_autre(self):
-        """Lui seul le peut : sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue."""
+        """Sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue : rien à confirmer."""
         reponse = self.envoyer(
             {
                 "type": "setlist", "uuid": str(uuid.uuid4()),
@@ -497,7 +499,8 @@ class EnvoiTests(Base):
             self.admin,
         )  # fmt: skip
         self.assertEqual(reponse["statut"], "applique", reponse)
-        self.assertEqual(Setlist.objects.get().proprietaire, self.camille)
+        setlist = Setlist.objects.get()
+        self.assertEqual((setlist.proprietaire, setlist.deposee_par), (self.camille, None))
 
     def test_setlist_visible_d_un_autre(self):
         """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""
@@ -508,6 +511,65 @@ class EnvoiTests(Base):
         )  # fmt: skip
         self.assertEqual(reponse["statut"], "conflit")
         self.assertEqual(len(reponse["objet"]["donnees"]["elements"]), 1)
+
+
+class PerteDepuisUneTabletteTests(Base):
+    """
+    La vieille setlist de l'administrateur montre « Swing » à l'harmonie ; Camille l'a reprise dans la sienne, demain. Une
+    tablette ne peut rien demander : ce qu'elle a changé est écrit, et l'historique du NAS dit ce qui s'est perdu (§4.7).
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.appareil = Appareil.objects.create(utilisateur=self.admin, nom="Liseuse", jeton_empreinte="cd" * 32)
+        self.vieille = self.setlist(self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.admin)
+        self.demain = self.setlist(
+            self.marche, self.swing, ensemble=self.harmonie, proprietaire=self.camille,
+            date=timezone.localdate() + datetime.timedelta(days=1),
+        )  # fmt: skip
+
+    def changer(self, setlist, donnees=None, **champs):
+        """Renvoie les lignes d'historique que ce changement a écrites."""
+        deja = set(Historique.objects.values_list("pk", flat=True))
+        setlist.refresh_from_db()
+        actuelles = {"titre": setlist.titre, "elements": setlist.elements, "ensemble": str(self.harmonie.uuid)}
+        base = {cle: actuelles[cle] for cle in donnees or {}}
+        changement = {"type": "setlist", "uuid": str(setlist.uuid), "base_revision": setlist.revision, "donnees": donnees or {}, "base": base}
+        reponse = self.envoyer(changement | champs, self.admin)
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        return list(Historique.objects.exclude(pk__in=deja).order_by("pk"))
+
+    def test_note_en_clair(self):
+        sans_swing = self.vieille.elements[:1]
+        for cas, quoi, donnees, champs in (
+            ("morceau retiré", "modifiée", {"elements": sans_swing}, {}),
+            ("autre formation", "modifiée", {"ensemble": str(self.big_band.uuid)}, {}),
+            ("jetée", "mise à la corbeille", None, {"supprime": True}),
+        ):
+            with self.subTest(cas), transaction.atomic():
+                geste, perte, _synchro = self.changer(self.vieille, donnees, **champs)
+                self.assertEqual(geste.utilisateur, self.admin)
+                self.assertEqual((perte.action, perte.appareil, perte.objet_uuid), ("perte", self.appareil, self.vieille.uuid))
+                self.assertIn(f"La setlist « Concert », {quoi} depuis « Liseuse », montrait des morceaux d'une autre setlist à venir.", perte.resume)
+                self.assertIn(
+                    f"« Concert » ({self.demain.date:%d/%m/%Y}) : « Swing » n'est plus visible pour camille.", perte.resume
+                )
+                self.assertIn("au répertoire de la formation concernée", perte.resume)
+                # Elle nomme des morceaux et des personnes : un simple utilisateur ne la lit pas.
+                self.assertFalse(droits.est_visible(self.camille, perte))
+                self.assertTrue(droits.est_visible(self.admin, perte))
+                transaction.set_rollback(True)
+
+    def test_rien_a_noter(self):
+        for cas, setlist, donnees, champs in (
+            ("le morceau est au répertoire", self.vieille, {"elements": self.vieille.elements[1:]}, {}),
+            ("seulement l'ordre", self.vieille, {"elements": self.vieille.elements[::-1]}, {}),
+            ("un autre champ", self.vieille, {"titre": "Vieux concert"}, {}),
+            ("la setlist à venir elle-même", self.demain, None, {"supprime": True}),
+        ):
+            with self.subTest(cas), transaction.atomic():
+                self.assertEqual([ligne.action for ligne in self.changer(setlist, donnees, **champs) if ligne.action == "perte"], [])
+                transaction.set_rollback(True)
 
 
 class TitreDUneRecueTests(Base):
@@ -606,3 +668,55 @@ class TitreDUneRecueTests(Base):
         self.concert.refresh_from_db()
         self.assertEqual((self.concert.titre, self.concert.elements[0]), ("Concert d'été", self.element))
         self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")
+
+    def promue(self):
+        """La tablette de Camille a reçu le titre masqué ; devenue administratrice, elle refait un tirage complet."""
+        tablette = self.tablette(self.camille)
+        tablette.synchroniser()
+        changer_compte(self.camille, par=self.admin, administrateur=True)
+        self.camille = type(self.camille).objects.get(pk=self.camille.pk)
+        tablette.compte = self.camille
+        tablette.synchroniser()
+        ligne = tablette.lignes[str(self.concert.uuid)]
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Pas dans vos groupes")  # même révision : sautée
+        return tablette, ligne
+
+    def test_une_utilisatrice_devenue_administratrice(self):
+        """Elle change l'ordre des morceaux : le titre masqué qu'elle rend n'est pas une saisie, le NAS garde le vrai."""
+        tablette, ligne = self.promue()
+        tablette.modifier(ligne.uuid, {"elements": list(reversed(ligne.donnees["elements"]))})
+        [reponse] = tablette.envoyer()
+        self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+        self.concert.refresh_from_db()
+        self.assertEqual(self.concert.elements[0], self.element)
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")
+
+    def test_devenue_administratrice_avec_un_changement_entre_temps(self):
+        """Seul le titre du NAS diffère de sa base masquée : ni conflit, ni copie."""
+        tablette, ligne = self.promue()
+        self.concert.lieu = "Salle B"
+        self.concert.save()
+        tablette.modifier(ligne.uuid, {"elements": list(reversed(ligne.donnees["elements"]))})
+        [reponse] = tablette.envoyer()
+        self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+        self.concert.refresh_from_db()
+        self.assertEqual((self.concert.elements[0], self.concert.lieu), (self.element, "Salle B"))
+        self.assertEqual(Setlist.objects.count(), 1)
+
+    def test_le_nas_n_a_que_le_titre_masque(self):
+        """La setlist est revenue au NAS par la tablette de Camille : celle de Sacha y remet le vrai titre, sans conflit."""
+        de_sacha, de_camille = self.tablette(self.sacha), self.tablette(self.camille)
+        for tablette in (de_sacha, de_camille):
+            tablette.synchroniser()
+        with revisions.effacement_autorise():
+            self.concert.delete()
+        for tablette in (de_camille, de_sacha):
+            ligne = tablette.lignes[str(self.concert.uuid)]
+            tablette._rejouer(ligne, None if tablette is de_camille else 0, None if tablette is de_camille else ligne.donnees)
+            [reponse] = tablette.envoyer()
+            self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+            retrouvee = Setlist.objects.get()
+            attendu = "Pas dans vos groupes" if tablette is de_camille else "Hymne caché"
+            self.assertEqual((retrouvee.proprietaire, self.titre(retrouvee.elements)), (self.sacha, attendu))
+        self.assertFalse(Historique.objects.filter(action="conflit").exists())
+        self.assertNotIn("Hymne", json.dumps(self.tirer(), ensure_ascii=False))

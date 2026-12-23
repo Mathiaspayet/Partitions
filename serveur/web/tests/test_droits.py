@@ -354,6 +354,39 @@ class SetlistDUnAutreTests(Base):
         self.assertFalse(self.setlist.supprime)
 
 
+class SetlistAConfirmerTests(Base):
+    """Après une restauration du NAS, la tablette de Sacha a rendu la setlist de Camille (Setlist.deposee_par, §4.7)."""
+
+    def setUp(self):
+        super().setUp()
+        self.solo = creer_oeuvre("Solo", cree_par=self.camille)
+        self.setlist.elements = [*self.setlist.elements, {"cle": "s", "type": "oeuvre", "oeuvre": str(self.solo.uuid)}]
+        self.setlist.deposee_par = self.sacha
+        self.setlist.save()
+        self.adresse = reverse("web:setlist", args=[self.setlist.uuid])
+
+    def test_pour_qui_la_lit_seulement(self):
+        page = self.client.get(self.adresse)
+        self.assertContains(page, "elle attend d'être confirmée")
+        self.assertNotContains(page, "Solo")
+        self.assertNotContains(page, 'value="confirmer"')
+        self.assertNotContains(self.client.get(reverse("web:setlists")), "À confirmer")
+        self.envoyer("web:setlist", self.setlist.uuid, action="confirmer")
+        self.assertEqual(Setlist.objects.get().deposee_par, self.sacha)
+
+    def test_son_auteur_la_confirme(self):
+        self.client.force_login(self.camille)
+        self.assertContains(self.client.get(reverse("web:setlists")), "À confirmer")
+        page = self.client.get(self.adresse)
+        self.assertContains(page, "Setlist à confirmer.")
+        self.assertContains(page, "celle que vous aviez faite")
+        reponse = self.client.post(self.adresse, {"action": "confirmer"}, follow=True)
+        self.assertContains(reponse, "Setlist confirmée")
+        self.assertNotContains(reponse, 'value="confirmer"')
+        self.client.force_login(self.sacha)
+        self.assertContains(self.client.get(self.adresse), "Solo")
+
+
 # --------------------------------------------------------------------------- ce qui reste à chacun
 
 

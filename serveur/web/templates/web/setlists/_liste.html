@@ -6,6 +6,7 @@
       <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
       <span class="meta">{% if setlist.date %}{{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% else %}Sans date{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if setlist.formation %} · {{ setlist.formation.nom }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}{% include "web/setlists/_proprietaire.html" %}</span>
     </div>
+    {% if setlist.a_confirmer %}<span class="badge attention">À confirmer</span>{% endif %}
     <span class="badge">{{ setlist.get_type_display }}</span>
   </li>
   {% endfor %}

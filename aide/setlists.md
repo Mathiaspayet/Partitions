@@ -21,6 +21,10 @@ affiche le début du suivant, avec **votre** partie.
 - Sur chaque morceau, cliquez sur **Modifier** pour écrire une **note** (« reprise au signe ») ou
   cocher **Enchaîner avec le suivant** : la tablette l'affichera en bas de la dernière page.
 
+Vous retirez un morceau, changez la formation de la setlist ou la mettez à la corbeille ? Si quelqu'un ne pouvait plus
+voir ce morceau dans une autre setlist à venir, Partitions vous dit d'abord dans laquelle et pour qui, et rien ne
+change avant votre accord. Mettre d'abord le morceau au répertoire de la formation suffit à l'éviter.
+
 ## Reprendre une ancienne setlist
 
 Le même programme revient d'une année sur l'autre ? Ouvrez l'ancienne setlist, cliquez sur
@@ -35,6 +39,10 @@ ce morceau ; demandez-lui. Elle donne la durée totale et la durée cumulée, et
 ou « 2 fichiers manquants ».
 
 Pendant les 7 jours qui précèdent la date, le tableau de bord vous prévient s'il manque une partie.
+
+« Setlist à confirmer » : après une restauration du NAS, elle est revenue par la tablette de quelqu'un d'autre. Elle
+reste à son auteur, mais les autres peuvent ne pas y voir tous les morceaux. Si elle est à vous, relisez-la, puis cliquez
+sur **Confirmer la setlist** ; la synchronisation de votre tablette le fait aussi, si elle a cette setlist.
 
 ## Sur papier ou sur iPad
 

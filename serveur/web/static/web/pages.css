@@ -343,7 +343,7 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .liste-boutons .bouton { width: 100%; justify-content: flex-start; }
 .ajout-element { align-items: flex-end; flex-wrap: wrap; gap: 0.6rem; }
 .liste-setlist { margin-top: 0.75rem; }
-.liste-setlist > li { align-items: flex-start; flex-wrap: nowrap; }
+.liste-setlist > li { align-items: flex-start; flex-wrap: nowrap; scroll-margin-top: 5rem; } /* « Annuler » revient au morceau, avec celui d'avant */
 .liste-setlist .principal { flex: 1; min-width: 0; }
 .liste-setlist .numero,
 .liste-setlist .poignee { margin-top: 0.3rem; }

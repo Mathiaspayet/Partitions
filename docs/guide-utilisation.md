@@ -179,7 +179,7 @@ encore de partie.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
   choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**. Si quelqu'un ne
   pouvait alors plus voir ce morceau dans une setlist à venir, la page vous le dit avant de le faire ; même chose
-  quand vous mettez une formation à la corbeille.
+  quand vous mettez une formation, un morceau ou une setlist à la corbeille.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
 
@@ -440,6 +440,11 @@ Si vous modifiez tous les deux la même setlist avant qu'elle soit synchronisée
 l'une des deux versions devient une setlist à part, nommée d'après la tablette ou le site d'où elle
 vient, par exemple « Concert de Noël (version de Sacha, site web) ». Gardez celle qui vous convient et
 mettez l'autre à la corbeille.
+
+Une setlist montre ses morceaux à ceux qui la voient. Sur le site, si vous en retirez un, si vous changez sa
+formation ou si vous la jetez, et que quelqu'un perdait ainsi un morceau d'une **autre** setlist à venir, la page vous
+le dit d'abord et attend votre accord. Depuis une tablette, le changement se fait sans question :
+l'**Historique** du site (administrateur) dit alors ce qui n'est plus visible, et pour qui.
 
 Détails : [Préparer une setlist](../aide/setlists.md).
 
@@ -953,6 +958,10 @@ Une restauration ne touche pas aux PDF du NAS, et **ne fait perdre aucune annota
 tablette** : elles repartent au NAS à la synchronisation suivante.
 Un seul cas demande un coup d'œil : une annotation **corrigée sur le site ou l'iPad** après la sauvegarde,
 et que votre propre tablette n'avait pas encore reçue, peut revenir telle qu'elle était avant sa correction.
+
+Vos setlists reviennent aussi, à votre nom, même si c'est la tablette de quelqu'un d'autre qui les rend la première.
+Une setlist marquée **À confirmer** attend juste votre tablette, ou un clic sur **Confirmer la setlist** dans sa page :
+d'ici là, les autres peuvent ne pas voir tous ses morceaux.
 
 ### 8.3 Le NAS éteint la nuit
 

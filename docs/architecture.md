@@ -515,7 +515,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Partie` (Sync.) | `oeuvre` FK, `fichier` FK (PROTECT, **ne change jamais après la création**), `type` (`partie`, `conducteur`, `grille`, `lead_sheet`, `paroles`, `tablature`, `autre`), `instrument` FK null, `transposition`, `cle`, `pupitre`, `tonalite` (texte court, ex. « Sol » ; affiché dans le libellé : « Grille – Sol »), `libelle` (calculé si vide), `ordre`, `pages` (JSON §5.3), `ordre_lecture` (JSON §5.3, null = ordre naturel), `rognage_independant` (bool, défaut faux), `remplacee_par` FK Partie null, `notes` |
 | `ChoixPartie` (Sync.) | `utilisateur` FK, `oeuvre` FK, `ensemble` FK null, `partie` FK null (null = « je ne joue pas ce morceau », tacet) ; unique conditionnel (utilisateur, oeuvre, ensemble) ; uuid déterministe |
 | `Lecture` (Sync.) | `utilisateur` FK, `partie` FK, `derniere_position` (index dans l'ordre de lecture), `minutage` (JSON null : `{"positions": [index de pages], "durees_ms": [...]}`, T5) ; uuid déterministe |
-| `Setlist` (Sync.) | `titre`, `ensemble` FK null, `type` (`concert`, `repetition`, `autre`), `date` (null), `heure` (null), `lieu`, `notes`, `elements` (JSON §5.4), `proprietaire` FK User null |
+| `Setlist` (Sync.) | `titre`, `ensemble` FK null, `type` (`concert`, `repetition`, `autre`), `date` (null), `heure` (null), `lieu`, `notes`, `elements` (JSON §5.4), `proprietaire` FK User null, `deposee_par` FK User null (sur le NAS seulement : le simple utilisateur dont la tablette l'a rendue au nom de son propriétaire, tant que celui-ci ou un administrateur ne l'a pas confirmée, §4.7) |
 | `Annotation` (Sync.) | `utilisateur` FK, `partie` FK, `page` (int, 0 = première), `type` (`trait`, `surligneur`, `texte`, `symbole`, `lien`), `donnees` (JSON §5.5), `cree_le_client` |
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `MorceauArchive` (Sync.) | `utilisateur` FK, `ensemble` FK, `oeuvre` FK : cette personne a archivé ce morceau dans cette formation, **pour elle seule** ; unique conditionnel (les trois) ; uuid déterministe. Le répertoire ne change pas et aucun PDF n'est retiré des tablettes. |
@@ -776,10 +776,24 @@ propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'�
 qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
 soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
 groupe visible, y compris celui qu'un utilisateur a créé. C'était permis le jour où il l'a ajouté, et
-l'administrateur le voit et peut l'en retirer. `tablette=True` : ce qui part sur une tablette
-(profils et pupitres du cercle seulement, attendus par les applis déjà installées). Ses propres annotations,
-favoris, choix, lectures et archivages lui restent toujours, même sur un morceau qu'il ne voit plus ; ceux de son
-cercle, sur ce qu'il voit seulement.
+l'administrateur le voit et peut l'en retirer.
+
+**Setlist déposée au nom d'un autre** (`Setlist.deposee_par`). Après une restauration, la tablette d'un simple utilisateur
+rend au NAS les setlists des autres qu'elle avait reçues (§12.3 règle 8 b) ; le NAS ne peut pas savoir si ce compte les a
+seulement gardées ou écrites lui-même. La setlist reste donc à l'auteur envoyé, `deposee_par` note le compte du jeton, et
+elle n'ouvre que ce que voient **à la fois** son propriétaire et ce déposant (`LectureCommune.ouvertes`, mêmes règles que
+ci-dessus pour chacun) : une requête fabriquée au nom d'un administrateur ne rouvre rien. Conditions : le déposant est un
+compte qui pouvait avoir reçu une setlist de cette formation et de cet auteur (`droits.recoit_une_setlist`), sinon elle est
+à lui ; la tablette d'un administrateur n'est jamais un déposant. `deposee_par` s'efface, et la setlist rouvre tout, dès que
+son propriétaire ou un administrateur la **rend ou l'enregistre, même à l'identique** : depuis sa tablette (§6.4.3 étape 4),
+en la modifiant sur le site ou par Claude, ou par « Confirmer la setlist » sur sa page (`POST action=confirmer`, avec
+l'alerte « Setlist à confirmer. » et le badge « À confirmer » de la liste). Ces écritures prennent une révision neuve, donc
+les morceaux rouverts repartent vers les tablettes (`bibliotheque.signaux`). Une écriture du système
+(`remplacer_fichier_recu`) ne confirme rien ; une copie « (version de …) » de cette setlist garde le déposant.
+
+**Sur une tablette** (`tablette=True`), seulement les profils et pupitres du cercle, attendus par les applis déjà
+installées. Ses propres annotations, favoris, choix, lectures et archivages lui restent toujours, même sur un morceau
+qu'il ne voit plus ; ceux de son cercle, sur ce qu'il voit seulement.
 
 **Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
 miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
@@ -793,17 +807,30 @@ titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'
 ne la voit pas ; une adresse qui n'est pas dans sa table fait échouer le test.
 
 **Rien ne quitte une setlist à venir sans avertissement.** La règle ci-dessus peut enlever un morceau d'une setlist chez
-quelqu'un qui n'a rien demandé. `bibliotheque.pertes.essayer(geste, *, par, confirme)` fait le geste dans une transaction,
-compare avant et après les couples (setlist datée d'aujourd'hui ou plus tard, morceau visible) de **chaque** compte actif,
-et annule tout s'il y a une perte et que `confirme` est faux. Elle rend des `Perte` (titre, date, formation, phrases :
-« « Marche du soir » ne sera plus visible pour Dominique et Sacha. »). S'en servent : `changer_avec_confirmation` (rôle,
-formations, partage), le retrait d'un morceau du répertoire et la mise à la corbeille d'une formation
+quelqu'un qui n'a rien demandé. `bibliotheque.pertes.essayer(geste, *, par, confirme)` fait le geste dans une
+transaction, compare avant et après les couples (setlist datée d'aujourd'hui ou plus tard, morceau visible) de
+**chaque** compte actif, et annule tout s'il y a une perte et que `confirme` est faux. Quand le geste ne peut enlever
+que quelques morceaux, `morceaux=` les donne et seules les setlists à venir qui les citent sont lues. Elle rend des
+`Perte` (titre, date, formation, phrases : « « Marche du soir » ne sera plus visible pour Dominique et Sacha. »). S'en
+servent : `changer_avec_confirmation` (rôle, formations, partage), le retrait d'un morceau du répertoire, la mise à la
+corbeille d'une formation, d'une setlist ou d'un morceau entier (la fenêtre de confirmation du morceau ne nomme aucune
+setlist), le retrait d'un morceau d'une setlist et le changement de sa formation
 (`web.vues.confirmer.confirmer_les_pertes`, page `comptes/confirmer.html`, qui renvoie le même formulaire avec
-`confirme=1` et dit comment faire autrement), et `modifier_repertoire` de Claude (`a_confirmer`, puis `confirmer=true`).
-Sans perte, aucune question. Un administrateur n'y perd que la setlist personnelle de quelqu'un avec qui il ne partage
-plus, sur ses tablettes : le site lui montre tout. Un simple utilisateur qui retire un morceau lit « Une setlist que vous
-ne voyez pas » et « une autre personne », sans titre, date ni nom, pour ce qui lui est caché. La désactivation d'un compte
-a sa propre question.
+`confirme=1` et dit comment faire autrement), et `modifier_repertoire` et `enregistrer_setlist` de Claude
+(`a_confirmer`, puis `confirmer=true`). Sans perte, aucune question. Hors d'un morceau jeté, qui disparaît pour tous, un
+administrateur n'y perd que la setlist personnelle de quelqu'un avec qui il ne partage plus, sur ses tablettes : le site
+lui montre tout. Un simple utilisateur qui retire un morceau lit « Une setlist que vous ne voyez pas » et « une autre
+personne », sans titre, date ni nom, pour ce qui lui est caché. La désactivation d'un compte a sa propre question.
+
+Jeter ou modifier **une setlist** compte aussi, car elle montrait peut-être un morceau d'une **autre** setlist à venir (un
+ancien concert de l'administrateur, repris par un utilisateur). Ce qui se perd dans la setlist que l'on change
+(`setlist=`) est le geste voulu : il ne compte jamais. Retirer un morceau se fait souvent, par htmx : rien d'autre n'est lu
+si aucune autre setlist à venir ne le cite (3 requêtes de plus), ni si toutes celles qui le citent le montrent sans aide,
+par leur auteur administrateur ou par le répertoire de leur formation (`droits.visibles_sans_autre_setlist`, 6 de plus) ;
+chaque compte n'est relu que dans les autres cas. Avec une perte, la question prend la place de la page (`HX-Retarget`,
+`HX-Reselect` et `HX-Reswap` vers `#contenu`), et « Annuler » revient au morceau (`#element-<cle>`). Une **tablette** ne peut
+rien demander : son changement est écrit comme avant, et une ligne d'historique (`action = "perte"`, sans compte, donc lue
+par les seuls administrateurs) dit quels morceaux ne sont plus visibles, pour qui et dans quelle setlist.
 
 **Supprimer** (`refus_de_suppression` → phrase ou `None` ; `verifier_suppression` lève `ActionInterdite`).
 L'administrateur supprime tout sauf les annotations, favoris, lectures et archivages des autres. Un utilisateur :
@@ -1556,12 +1583,17 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 | `partie` | `oeuvre`, `type`, `instrument`, `transposition`, `cle`, `pupitre`, `tonalite`, `libelle`, `ordre`, `pages`, `ordre_lecture`, `rognage_independant`, `remplacee_par`, `notes`, `fichier`: `{"sha256", "taille", "nb_pages"}` |
 | `choix_partie` | `utilisateur`, `oeuvre`, `ensemble`, `partie` |
 | `lecture` | `utilisateur`, `partie`, `derniere_position`, `minutage` |
-| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements` (setlist d'un autre : une partition reçue que le compte ne voit pas s'y intitule « Pas dans vos groupes », §4.7), `proprietaire` |
+| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements` (setlist d'un autre : une partition reçue que le compte ne voit pas s'y intitule « Pas dans vos groupes », §4.7), `proprietaire`, et `deposee_par` tant que la setlist attend d'être confirmée (absent sinon ; une appli qui ne le connaît pas le garde et le renvoie sans s'en servir) |
 | `annotation` | `utilisateur`, `partie`, `page`, `type`, `donnees`, `cree_le_client` |
 | `favori` | `utilisateur`, `oeuvre` |
 | `morceau_archive` | `utilisateur`, `ensemble`, `oeuvre` (une appli d'avant ce type l'ignore, §6.7) |
 
 Un objet supprimé est envoyé avec `"supprime": true` et ses `donnees`.
+
+Une setlist à confirmer (`deposee_par`, §4.7) part vers son propriétaire et les administrateurs avec un
+`modifie_le_contenu` plus ancien d'**une milliseconde** que sur le NAS. Leur tablette, qui a la même version à la même date,
+la trouve alors plus récente que celle du NAS et la rend (§12.3 règle 8 b), ce qui la confirme : les applis déjà installées
+n'ont rien à changer.
 
 **Seulement ce que voit le compte du jeton** (`droits.Regard(compte, tablette=True)`, §4.7). Un objet à la corbeille
 qu'il ne voit pas, ou plus, part en **pierre tombale nue** (`"supprime": true`, `"donnees": {}`, sans date) : la
@@ -1670,9 +1702,10 @@ appareil (lecteur web), il est ignoré.
 `morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
 administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
 `rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
-celle que crée un simple utilisateur est toujours la sienne, quel que soit le compte envoyé : au nom de quelqu'un qui
-voit plus de groupes que lui, elle les rouvrirait ; `enregistrer_setlist` suit la même règle) ;
-il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
+un simple utilisateur qui en envoie une au nom d'un autre la **dépose** seulement : elle garde cet auteur, sans rien ouvrir
+de plus que ce que lui-même voit, ou devient la sienne s'il ne pouvait pas l'avoir reçue, §4.7 ; dans
+`enregistrer_setlist`, celle qu'un simple utilisateur crée est toujours la sienne) ;
+il est ignoré dans une modification, comme `deposee_par`, qu'une tablette ne choisit jamais. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
 favori, réglage d'une page…) est **accepté comme avant** : rien ne se perd, tout revient avec l'accès (essai
@@ -1747,7 +1780,10 @@ envoi a une ligne de bilan (`action = "synchro"`).
    (`titre` d'une setlist ; `utilisateur`, `partie`, `page`, `type`, `donnees` d'une annotation…) est
    refusée `changement_invalide`.
 4. Ligne connue, `donnees` et `supprime` reçus égaux à ceux du serveur → `applique`, sans nouvelle
-   révision ni historique. Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
+   révision ni historique. Une exception : une setlist à confirmer (`deposee_par`, §4.7) rendue par son propriétaire ou un
+   administrateur est confirmée, avec une révision neuve et une ligne d'historique (`action = "confirmer"`), sauf si sa
+   copie porte elle-même `deposee_par` (elle n'avait jamais été confirmée). Modifiée par eux, elle l'est aussi, sauf si leur
+   version perd un conflit (étape 6). Une suppression reçue n'est égale qu'à une suppression **directe** : reçue
    sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
 4 bis. Setlist d'un **autre**, changée par un simple utilisateur (§4.7) : elle reste comme elle est et la réponse est
    `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
@@ -1756,7 +1792,10 @@ envoi a une ligne de bilan (`action = "synchro"`).
    depuis `base_revision`, sa version ne contient que ce qu'il a envoyé. Le titre « Pas dans vos groupes » que sa
    tablette rend (ou celui qu'elle avait reçu avant qu'il soit caché) n'est pas un changement : avant de comparer
    (étape 4), le titre du NAS y revient. Rendre la setlist d'un autre telle qu'on l'a reçue donne donc `applique`,
-   sans écriture ni copie.
+   sans écriture ni copie. **« Pas dans vos groupes » n'est jamais une saisie**, quel que soit le compte, dans `donnees`
+   comme dans `base` : un compte devenu administrateur a encore ce titre sur sa tablette. À l'inverse, si le NAS n'a que ce
+   titre-là (setlist rendue après une restauration par qui ne voyait pas la partition), le vrai titre reçu du propriétaire
+   ou d'un administrateur le remplace, même si rien d'autre n'a changé (`echanges._reprendre_les_titres`).
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -1854,6 +1893,15 @@ publie pas : M compte pour 0). Une seule règle, celle du noyau (`MoteurSynchro.
 vérifiée contre le vrai serveur par `exploitation/tests/test_restauration_synchro.py` et par l'essai
 d'intégration du noyau (`ServeurReelTest`). Sans ce critère, la règle « b > r » de la tablette jetait
 en silence, dans le troisième cas, la version qu'elle avait fait acquitter.
+
+**Une setlist ne change pas d'auteur** parce que la tablette de quelqu'un d'autre s'est synchronisée la première : rendue
+par un simple utilisateur, elle garde son propriétaire et attend d'être confirmée (`deposee_par`, §4.7). La tablette du
+propriétaire, ou d'un administrateur, la confirme toute seule à sa synchronisation suivante ; sinon, la page de la setlist
+le propose. L'ordre des tablettes ne change donc rien au résultat (`bibliotheque/tests/test_setlist_deposee.py`, les deux
+ordres, avec un auteur utilisateur puis administrateur). Limites acceptées : si la formation n'a été ouverte à ce compte
+qu'après la sauvegarde, il ne pouvait plus l'avoir reçue aux yeux du NAS restauré, et la setlist devient la sienne ; si
+l'auteur n'a pas de tablette qui la garde, il la confirme sur le site, et le titre d'une partition reçue que le déposant ne
+voyait pas y reste « Pas dans vos groupes ».
 
 **Les objets de l'autre compte ne sont jamais perdus par une restauration.** Une tablette reçoit aussi
 les annotations, favoris, choix et lectures de l'autre compte (le tirage n'est jamais filtré par
@@ -2293,7 +2341,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   déplacé les lignes) : pas besoin de recharger la page. Chaque action sur les éléments
   (ordre, ajout, retrait, note) écrit avec `revision_attendue` = la révision lue au début de la requête
   (§9) : un changement arrivé entre-temps fait refuser l'écriture au lieu d'être remplacé (« … rechargez
-  la page, puis recommencez. ») ;
+  la page, puis recommencez. »). Retirer un morceau qu'une autre setlist à venir ne montrait que grâce à celle-ci, la jeter
+  ou en changer la formation pose d'abord la question (§4.7). Setlist à confirmer (`deposee_par`) : alerte et bouton
+  « Confirmer la setlist » pour son propriétaire et les administrateurs, une phrase pour les autres ;
   pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
   durée cumulée (somme des `duree_secondes`).
@@ -2686,7 +2736,9 @@ Regard.elements_lisibles(elements) ; elements_a_garder(regard, setlist)   # « P
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
 suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
 # bibliotheque/pertes.py   (§4.7)
-essayer(geste, *, par, confirme) -> (résultat du geste, [Perte(titre, date, formation, phrases)])   # pertes : rien n'est écrit
+essayer(geste, *, par, confirme, morceaux=None, setlist=None) -> (résultat du geste, [Perte(titre, date, formation, phrases)])   # pertes : rien n'est écrit
+qui_quittent(elements, nouveaux=()) -> {uuid}   # morceaux qu'une setlist ne montrera plus (sans nouveaux : jetée, ou autre formation)
+Avant(None, morceaux, setlist).pertes()         # sans question (tablette) : lu avant d'écrire, comparé après, pour l'historique
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
@@ -3283,7 +3335,8 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 8. **Réconciliation** (époque différente ou `revision_serveur` < curseur) : (a) tirage complet (mode
    complet du §6.3) **sans rien supprimer** ; les objets que la tablette ne peut pas écrire (§6.4.1)
    prennent la version reçue quelle que soit sa révision ; (b) pour ceux qu'elle peut écrire et dont
-   l'auteur est l'utilisateur du jeton (setlists : toutes ; parties : `pages` et `ordre_lecture`) :
+   l'auteur est l'utilisateur du jeton (setlists : toutes, celles d'un autre restant à leur auteur,
+   §4.7 ; parties : `pages` et `ordre_lecture`) :
    renvoi comme créations (`base_revision: null`, nouvel `id_changement`) de ceux qui sont absents du
    serveur et non supprimés localement ; pour les autres, **jamais de comparaison entre la
    `revision_base` locale b et la révision reçue r** : une restauration recopie le compteur de la
@@ -4556,7 +4609,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
 | `couper_pages_doubles(oeuvre, parties?, confirmer = false)` | Parties rangées dont chaque feuille montre deux pages (§5.6.8) : les coupe en deux. Sans `parties`, celles que `a_couper` propose (`voir_oeuvre` les annonce dans `pages_doubles`, avec l'état de la dernière découpe) ; `parties` : celles-là, même sans feuille reconnue. Au-delà d'une partie, répond d'abord ce qu'elle ferait. |
 | `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |
-| `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
+| `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier, et une `remarque` si la setlist attend d'être confirmée (§4.7 ; l'enregistrer la confirme). `enregistrer_setlist` répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une **autre** setlist à venir ; `confirmer=true` après l'accord de la personne. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
 | `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, groupe?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`), avec le `groupe` dont les parties se montrent ensemble (§7.4). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |

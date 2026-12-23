@@ -21,7 +21,11 @@
   </div>
 </div>
 {% if not peut_modifier %}
-<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Cette setlist est celle de {{ setlist.proprietaire.profil.nom_affiche|default:"quelqu'un d'autre" }} : vous pouvez la lire. Pour la changer, faites-en la vôtre avec « Dupliquer ».</p></div>
+<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Cette setlist est celle de {{ setlist.proprietaire.profil.nom_affiche|default:"quelqu'un d'autre" }} : vous pouvez la lire. Pour la changer, faites-en la vôtre avec « Dupliquer ».{% if setlist.deposee_par_id %} Après une restauration du NAS, elle attend d'être confirmée : d'ici là, des morceaux peuvent manquer.{% endif %}</p></div>
+{% elif setlist.deposee_par_id %}{# §4.7 : rendue par la tablette d'un autre après une restauration #}
+<div class="alerte attention section">{% icone "attention" %}
+  <div class="invitation"><p class="sans-marge"><strong>Setlist à confirmer.</strong> Après une restauration du NAS, elle est revenue de la tablette de {{ setlist.deposee_par.profil.nom_affiche|default:setlist.deposee_par.get_username }}. En attendant, les autres n'y voient que les morceaux que cette personne voit elle-même. Relisez-la : si c'est bien celle que {% if setlist.proprietaire_id == user.pk %}vous aviez{% else %}{{ setlist.proprietaire.profil.nom_affiche|default:setlist.proprietaire.get_username }} avait{% endif %} faite, confirmez-la, et tous ses morceaux reviennent chez ceux qui la voient. La modifier la confirme aussi.</p>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirmer"><button type="submit" class="bouton">Confirmer la setlist</button></form></div></div>
 {% endif %}
 {% if setlist.notes %}<p class="carte notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
 {% if feuille_nas %}<p class="discret petit">Dernière feuille A4 rangée sur le NAS le {{ feuille_nas.fin|default:feuille_nas.cree_le|date:"j F à H:i" }} :
