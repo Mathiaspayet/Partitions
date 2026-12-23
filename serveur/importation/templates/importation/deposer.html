@@ -68,6 +68,7 @@
 <section class="section marge-haut" aria-labelledby="titre-autres">
   <h2 id="titre-autres">Autres façons d'importer</h2>
   <div class="grille">
+    {% if est_administrateur %}
     <div class="carte">
       <h3>{% icone "dossier" %} Le dossier « À importer »</h3>
       <p class="discret">Copiez vos fichiers (ou réglez votre scanner) vers ce dossier du NAS : ils sont importés tout seuls, sous-dossiers compris. Le nom d'un sous-dossier sert de titre si l'en-tête n'en donne pas.</p>
@@ -77,6 +78,7 @@
       <h3>{% icone "bibliotheque" %} Un dossier existant du NAS</h3>
       <p class="discret sans-marge">Choisissez un dossier de vos partages : ses PDF sont copiés, le dossier d'origine reste tel quel.</p>
     </a>
+    {% endif %}
     <div class="carte">
       <h3>{% icone "tablettes" %} Depuis la tablette</h3>
       <p class="discret sans-marge">Scannez une partition ou partagez un PDF vers Partitions : elle se lit tout de suite, et arrive ici à la prochaine synchronisation.</p>

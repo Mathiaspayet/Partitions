@@ -64,7 +64,7 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
     def test_un_instrument_cree_part_aux_tablettes(self):
         avant = revisions.valeur_actuelle()
         self.outil("enregistrer_instrument", nom="Flugabone", famille="cuivres", transposition="sib", cle="sol")
-        page = echanges.tirer(avant)
+        page = echanges.tirer(avant, compte=self.compte)
         self.assertEqual([(o["type"], o["donnees"]["nom"]) for o in page["objets"]], [("instrument", "Flugabone")])
         self.assertGreater(page["objets"][0]["revision"], avant)
         self.assertEqual(page["objets"][0]["donnees"]["transposition_defaut"], "sib")
@@ -123,6 +123,17 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
         cornet.refresh_from_db()
         self.assertEqual(cornet.revision, revision)
         self.assertIn("au moins une valeur", self.erreur("enregistrer_instrument", uuid=str(cornet.uuid)))
+
+    def test_groupe_dont_les_parties_se_montrent_ensemble(self):
+        alto = self.outil("lister_instruments", texte="Saxophone alto")["instruments"][0]
+        self.assertEqual(alto["groupe"], "Saxophones")
+        # Un groupe déjà écrit est repris tel quel, jamais doublé par une majuscule.
+        resultat = self.outil("enregistrer_instrument", nom="Saxello", famille="bois", transposition="sib", groupe="saxophones")
+        self.assertEqual(resultat["instrument"]["groupe"], "Saxophones")
+        uuid = resultat["instrument"]["uuid"]
+        self.assertIn("groupe", self.outil("enregistrer_instrument", uuid=uuid, groupe="")["fait"])
+        self.assertEqual(Instrument.objects.get(uuid=uuid).groupe, "")
+        self.assertIn("50 caractères", self.erreur("enregistrer_instrument", uuid=uuid, groupe="x" * 51))
 
     def test_renommer_garde_l_ancien_nom_et_range_les_fichiers(self):
         cornet = Instrument.objects.get(nom="Cornet")

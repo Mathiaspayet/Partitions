@@ -3,8 +3,8 @@
 
 Deux fonctions, appelées par l'API v1 (synchro) et par l'API du lecteur web (lecteur) :
 
-- tirer(depuis, limite, complet) : « tout ce qui a changé depuis la révision N », page par page
-  (§6.2). Le tirage n'est jamais filtré par utilisateur ni par périmètre.
+- tirer(depuis, limite, complet, compte=...) : « tout ce qui a changé depuis la révision N », page par page
+  (§6.2), parmi ce que ce compte peut voir (bibliotheque.droits), jamais filtré par périmètre.
 - appliquer_changements(changements, utilisateur=..., appareil=..., via=..., horloge_envoi=...) :
   applique les changements envoyés par une tablette (§6.4), UNE transaction par changement, et
   renvoie {"resultats": [...]} (statut « applique », « conflit » ou « refuse » pour chacun).
@@ -24,7 +24,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import corbeille, historique, identifiants, revisions, setlists, taches, transposition
+from . import corbeille, droits, historique, identifiants, revisions, setlists, taches, transposition
 from .models import (
     MODELES_PAR_TYPE,
     MODELES_SYNCHRONISABLES,
@@ -52,6 +52,8 @@ TAILLE_MAX_JSON = 512 * 1024  # un champ JSON (dessin d'une annotation, minutage
 # exception de la restitution ; §6.5 ; §12.3 règle 8 c) : jamais une setlist (sans propriétaire), une
 # œuvre ou une partie.
 TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture", "morceau_archive"})
+
+MOTIF_DROITS = "droits"  # réinitialisation parce que ce que le compte peut voir a changé (§6.3)
 
 STATUT_APPLIQUE = "applique"
 STATUT_CONFLIT = "conflit"
@@ -305,25 +307,64 @@ def borner_limite(limite):
     return max(1, min(LIMITE_MAX, limite))
 
 
-def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
-    """
-    Une page du tirage (§6.2), au format de la réponse de GET /api/v1/synchro.
+def nue(objet):
+    """Une pierre tombale sans contenu : l'objet est à retirer, son titre ou ses notes ne regardent pas ce compte."""
+    return {
+        "type": objet.TYPE_SYNCHRO,
+        "uuid": str(objet.uuid),
+        "revision": objet.revision,
+        "supprime": True,
+        "modifie_le_contenu": None,
+        "donnees": {},
+    }
 
-    1. Sauf en mode complet : un curseur sous le seuil des pierres tombales effacées, ou au-delà du
-       compteur, demande une réinitialisation (§6.3) : reinitialiser=true, aucun objet.
+
+def seuil_de(compte):
+    """
+    (révision sous laquelle une tablette de ce compte refait un tirage complet, celle du dernier changement de ses
+    droits) : pierres tombales effacées (§6.3), ou formation ouverte ou fermée, rôle ou partage changés (§4.4).
+    """
+    seuil = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    droits_changes = droits.revision_des_droits(compte)
+    return max(seuil, droits_changes), droits_changes
+
+
+def _a_tirer(modele, regard, depuis, plafond, limite, *, sans_pierres):
+    """Les limite+1 premiers objets d'un type pour ce compte : [(objet, faut-il l'envoyer nu)]."""
+    fenetre = {"revision__gt": depuis, "revision__lte": plafond}
+    if sans_pierres:
+        fenetre["supprime"] = False
+    vus = regard.visibles(modele).filter(**fenetre).select_related(*LIENS[modele.TYPE_SYNCHRO]).order_by("revision")
+    objets = [(objet, False) for objet in vus[: limite + 1]]
+    if not sans_pierres:
+        pierres = regard.pierres_tombales(modele).filter(**fenetre).order_by("revision")
+        objets += [(objet, True) for objet in pierres[: limite + 1]]
+    return objets
+
+
+def tirer(depuis, limite=LIMITE_DEFAUT, complet=False, *, compte, deja_vu=0):
+    """
+    Une page du tirage (§6.2) pour une tablette de « compte », au format de la réponse de GET /api/v1/synchro.
+    deja_vu : la dernière révision donnée à cette tablette (Appareil.revision_vue).
+
+    1. Sauf en mode complet : un curseur sous le seuil (pierres tombales effacées, ou droits du compte
+       changés : seuil_de), ou au-delà du compteur, demande une réinitialisation (§6.3) :
+       reinitialiser=true, aucun objet. « motif » vaut « droits » si ce que le compte peut voir a changé
+       depuis : la tablette retire alors sans attendre ce qu'il ne voit plus.
     2. plafond = compteur lu AVANT les objets : toute révision ≤ plafond est déjà visible (§4.0.1).
-    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond]. En mode
-       complet, la première page (depuis=0) ne prend que les objets non supprimés ; les pages
-       suivantes prennent aussi les pierres tombales : un objet livré par une page déjà tirée puis
+    3. Pour chaque type, les limite+1 premiers objets de révision dans ]depuis, plafond] que ce compte voit
+       (bibliotheque.droits). Un objet mis à la corbeille qu'il ne voit pas, ou plus, part comme pierre
+       tombale nue. En mode complet, la première page (depuis=0) ne prend que les objets non supprimés ;
+       les pages suivantes prennent aussi les pierres tombales : un objet livré par une page déjà tirée puis
        mis à la corbeille avant la fin (réinitialisation interrompue puis reprise) doit être retiré.
     4. Fusion triée par révision, au plus « limite » objets et 2 Mo (au moins un objet).
     5. Objets écartés : encore=true, revision = celle du dernier objet gardé ; sinon encore=false,
        revision = plafond. La tablette prend TOUJOURS « revision » comme prochain « depuis ».
     6. Le seuil est relu après les requêtes : la corbeille a pu être vidée entre-temps (par le
-       worker, sans transaction de lecture commune). Le nouveau seuil est toujours renvoyé ; hors
-       mode complet, un curseur passé sous ce seuil demande une réinitialisation ; en mode complet,
-       la tablette voit le seuil changer et recommence à 0 (§6.3 étape 4). Pas de transaction de
-       lecture : avec transaction_mode IMMEDIATE, elle bloquerait le worker.
+       worker, sans transaction de lecture commune), ou une formation ouverte ou fermée. Le nouveau seuil est
+       toujours renvoyé ; hors mode complet, un curseur passé sous ce seuil demande une réinitialisation ; en
+       mode complet, la tablette voit le seuil changer et recommence à 0 (§6.3 étape 4). Pas de transaction
+       de lecture : avec transaction_mode IMMEDIATE, elle bloquerait le worker.
     """
     try:
         depuis = max(0, int(depuis or 0))
@@ -331,7 +372,7 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         depuis = 0
     limite = borner_limite(limite)
     plafond = revisions.valeur_actuelle()
-    seuil = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    seuil, droits_changes = seuil_de(compte)
     reponse = {
         "revision": plafond,
         "revision_serveur": plafond,
@@ -342,20 +383,25 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         "reinitialiser": False,
         "objets": [],
     }
-    if not complet and (0 < depuis < seuil or depuis > plafond):
+
+    def reinitialiser():
         reponse.update(revision=0, reinitialiser=True)
+        if 0 < depuis < droits_changes:
+            reponse["motif"] = MOTIF_DROITS
         return reponse
 
+    if not complet and (0 < depuis < seuil or depuis > plafond):
+        return reinitialiser()
+    if complet and depuis == 0 and 0 < deja_vu < droits_changes:
+        reponse["motif"] = MOTIF_DROITS  # tirage complet commencé pour une autre raison (mise à jour de l'appli...)
+
+    regard = droits.Regard(compte, tablette=True)
     candidats = []
     for modele in MODELES_SYNCHRONISABLES:
-        requete = modele.objects.filter(revision__gt=depuis, revision__lte=plafond)
-        if complet and depuis == 0:
-            requete = requete.filter(supprime=False)
-        requete = requete.select_related(*LIENS[modele.TYPE_SYNCHRO]).order_by("revision")
-        candidats.extend(requete[: limite + 1])
-    candidats.sort(key=lambda objet: objet.revision)
+        candidats.extend(_a_tirer(modele, regard, depuis, plafond, limite, sans_pierres=complet and depuis == 0))
+    candidats.sort(key=lambda candidat: candidat[0].revision)
 
-    seuil_apres = int(Reglage.lire(Reglage.PLUS_ANCIENNE_REVISION_CONSERVEE) or 0)
+    seuil_apres, droits_changes = seuil_de(compte)
     if seuil_apres != seuil:
         # Corbeille vidée pendant la lecture : des pierres tombales que la tablette n'a pas vues ont
         # pu disparaître. La réponse ne doit pas faire passer son curseur au-dessus du nouveau seuil.
@@ -364,15 +410,14 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False):
         # croire à une première page que le NAS est vide.
         reponse["seuil"] = seuil_apres
         if not complet and 0 < depuis < seuil_apres:
-            reponse.update(revision=0, reinitialiser=True)
-            return reponse
+            return reinitialiser()
 
     objets, taille, ecartes = [], 200, False  # 200 octets : l'enveloppe de la réponse
-    for objet in candidats:
+    for objet, sans_contenu in candidats:
         if len(objets) >= limite:
             ecartes = True
             break
-        serialise = serialiser(objet)
+        serialise = nue(objet) if sans_contenu else serialiser(objet)
         taille_objet = _taille(serialise)
         if objets and taille + taille_objet > TAILLE_MAX_TIRAGE:
             ecartes = True
@@ -688,7 +733,7 @@ SPECS = {
             "lieu": Texte(200),
             "notes": Texte(10_000),
             "elements": Elements(),
-            "proprietaire": Compte(nullable=True),
+            "proprietaire": Compte(nullable=True),  # à la création seulement (_creer, _modifier)
         },
         obligatoires=("titre",),
     ),
@@ -803,6 +848,11 @@ class Contexte:
     horloge_envoi: datetime.datetime
     restitution: bool = False  # envoi marqué « restitution » par une tablette (§6.4.1, §6.5)
     reportees: int = 0  # corrections faites sur une feuille double coupée depuis, reportées sur ses pages
+
+    @property
+    def regard(self):
+        """Ce que voit ce compte (relu : seuls un refus et la setlist d'un autre le demandent)."""
+        return droits.Regard(self.utilisateur, tablette=self.appareil is not None)
 
     @property
     def nom_source(self):
@@ -1038,6 +1088,8 @@ def _creer(changement, spec, ctx, date):
         setattr(ligne, nom, _valeur_modele(nom, valeur, resolus, spec.champs[nom]))
     if changement.type == "choix_partie":
         _verifier_choix(ligne, resolus)
+    if changement.type == "setlist" and ligne.proprietaire is None:
+        ligne.proprietaire = ctx.utilisateur  # sans propriétaire, seul l'administrateur pourrait la changer
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
     rendue = restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk
@@ -1100,6 +1152,9 @@ def _plus_recent(date, ligne):
 
 def _modifier(ligne, changement, spec, ctx, date):
     serveur = donnees(ligne)
+    if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
+        changement.donnees.pop("proprietaire", None)
+        changement.base.pop("proprietaire", None)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
     # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
     auteur_serveur = setlists.auteur_version(ligne) if changement.type == "setlist" else None
@@ -1116,6 +1171,9 @@ def _modifier(ligne, changement, spec, ctx, date):
     meme_etat = changement.supprime == ligne.supprime and (not changement.supprime or etat == "directe")
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
         return Issue(STATUT_APPLIQUE, ligne)
+
+    if changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne):
+        return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
 
     # Étape 5 : personne n'a modifié l'objet depuis la version de base de la tablette.
     conflit = ligne.revision > changement.base_revision
@@ -1227,7 +1285,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     if not issue.message and appliquees and ligne.supprime and not changement.supprime:
         # Modification gardée sur une ligne à la corbeille (partie, ou dépendant d'un parent supprimé).
         issue.message = (
-            f"{corbeille.nom_objet(ligne, majuscule=True)} est à la corbeille : la modification est gardée "
+            f"{_nom_pour(ligne, ctx, majuscule=True)} est à la corbeille : la modification est gardée "
             "avec elle et reviendra si on la restaure."
         )
     return issue
@@ -1265,6 +1323,7 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
         version,
         source=source,
         origine=ligne,
+        nom_origine=_nom_pour(ligne, ctx),
         par=ctx.utilisateur,
         via=ctx.via,
         appareil=ctx.appareil,
@@ -1272,8 +1331,47 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
     )
 
 
+def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
+    """
+    Un simple utilisateur a changé ou supprimé, sur sa tablette, la setlist de quelqu'un d'autre (§4.7) : elle
+    reste comme elle est (« conflit », jamais « refuse » : la tablette reprend la version du NAS), et ce qu'il
+    a écrit n'est pas perdu : sa version devient une setlist à lui, « <titre> (version de <source>) ».
+    """
+    if changement.supprime and ligne.supprime:
+        return Issue(STATUT_APPLIQUE, ligne)  # déjà à la corbeille : ce qu'il demandait
+    avant = {"donnees": serveur, "supprime": ligne.supprime}
+    perdues = [] if changement.supprime else [unite for unite in unites if unite.recu != unite.serveur]
+    copie = None
+    if perdues:
+        modele = ligne
+        if ligne.revision > changement.base_revision and not ctx.regard.est_visible(ligne):
+            modele = Setlist()  # changée depuis qu'il ne la voit plus : sa version n'a que ce qu'il a écrit
+        version = _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur}
+        copie = _copier_setlist_perdante(ligne, version, unites, resolus, spec, perdues, changement, ctx, None)
+        message = (
+            "Cette setlist est celle d'une autre personne : elle n'a pas changé. Votre version est gardée dans la "
+            f"setlist « {copie.titre} », qui est à vous."
+        )
+    elif changement.supprime:
+        message = "Cette setlist est celle d'une autre personne : elle n'a pas été supprimée."
+    else:
+        message = "Cette setlist est celle d'une autre personne, qui l'a mise à la corbeille."
+    ligne.dernier_changement = changement.id_changement
+    ligne.save(contenu=False)
+    _tracer_conflit(ligne, changement, ctx, date, avant, perdues, [], changement.supprime, False, copie)
+    return Issue(STATUT_CONFLIT, ligne, message=message, ecrit=True)
+
+
+def _nom_pour(ligne, ctx, *, majuscule=False):
+    """L'objet, nommé dans un message ou une trace que cette personne lira : sans titre si elle ne le voit pas (plus)."""
+    if ctx.regard.est_visible(ligne):
+        return corbeille.nom_objet(ligne, majuscule=majuscule)
+    singulier, _pluriel, genre = corbeille.NOMS[ligne.TYPE_SYNCHRO]
+    return f"{'U' if majuscule else 'u'}n{'e' if genre == 'f' else ''} {singulier} d'un groupe que ce compte ne voit pas"
+
+
 def _tracer_conflit(ligne, changement, ctx, date, avant, perdues, gagnees, suppression_refusee, perte_totale, copie):
-    nom = corbeille.nom_objet(ligne)
+    nom = _nom_pour(ligne, ctx)
     if perdues or suppression_refusee or perte_totale:
         gagnant = "serveur"
         phrase = f"la version du NAS a été gardée ; celle de « {ctx.nom_source} » est notée dans le détail"
@@ -1378,13 +1476,23 @@ def _traiter(brut, ctx, bilan):
         resultat["revision"] = ligne.revision
     resultat["message"] = issue.message
     if ligne is not None:
-        resultat["objet"] = serialiser(ligne)
+        a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.regard, ligne)
+        resultat["objet"] = _version_du_nas(ligne, ctx) if a_un_autre else serialiser(ligne)
     if issue.ecrit:
         bilan.setdefault(changement.type, 0)
         bilan[changement.type] += 1
     if issue.statut == STATUT_CONFLIT:
         bilan["_conflits"] = bilan.get("_conflits", 0) + 1
     return resultat
+
+
+def _version_du_nas(ligne, ctx):
+    """
+    La version du NAS jointe à un changement qui n'a pas été pris : une pierre tombale nue si ce compte ne voit pas
+    (ou plus) l'objet. Un changement ACCEPTÉ rend toujours l'objet entier, même caché depuis : une tablette retouchée
+    pendant l'aller-retour repart de cette réponse, et un objet vide lui ferait perdre les autres champs.
+    """
+    return serialiser(ligne) if ctx.regard.est_visible(ligne) else nue(ligne)
 
 
 def _deja_trace(ligne, changement):
@@ -1437,7 +1545,7 @@ def _refuser(refus, uuid_recu, id_recu, modele, brut, ctx, bilan, tracer=True):
         ligne = relire(modele, uuid=resultat["uuid"])
     if ligne is not None:
         resultat["revision"] = ligne.revision
-        resultat["objet"] = serialiser(ligne)
+        resultat["objet"] = _version_du_nas(ligne, ctx)
     bilan["_refus"] = bilan.get("_refus", 0) + 1
     if tracer:
         # Les données refusées sont gardées dans l'historique (parent effacé : §6.4.3, étape 3).

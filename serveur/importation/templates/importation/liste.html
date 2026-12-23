@@ -10,7 +10,7 @@
   </div>
   <div class="actions">
     <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
-    <a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>
+    {% if est_administrateur %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
   </div>
 </div>
 {% include "exploitation/_alerte_disque.html" with marge=True %}

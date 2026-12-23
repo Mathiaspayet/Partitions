@@ -37,6 +37,9 @@ En cas de grosse erreur, on peut remettre la base dans l'état d'une sauvegarde.
    restaure la base, puis redémarre tout : rien à faire dans Container Manager. Attendez 2 minutes,
    puis rouvrez Partitions.
 6. Une fois la restauration réussie, supprimez la tâche du Planificateur.
+7. Ouvrez **Réglages**, puis **Comptes** : les rôles et les groupes visibles de chacun sont ceux du jour
+   de la sauvegarde. Refermez ce que vous aviez fermé depuis, puis cliquez sur
+   **Les comptes sont vérifiés**. L'accueil vous le rappelle jusque-là.
 
 La page **Sauvegardes** redonne ces étapes en détail, avec l'endroit où lire le compte rendu.
 

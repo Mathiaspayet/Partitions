@@ -28,12 +28,17 @@ essais passent l'un après l'autre (une seule base).
   fabriqués par le worker, corbeille, petits écrans, ajout d'un téléphone par l'adresse en https). Il utilise
   `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
   JavaScript.
+- `formation.spec.js` : page d'une formation et haut de la fiche d'un morceau, sur iPad (debout et couché), ordinateur et
+  téléphone (parties de la famille, sélecteur, archiver et annuler, lire puis « Fermer » au même morceau).
 - `import-verification.spec.js` : page de vérification d'un import (une partie à remplacer n'est
   jamais gardée en cachette quand on crée plutôt une nouvelle œuvre), avec les identifiants fixes de
   `import-donnees.json` (données créées par `import_donnees.py`).
 - `pages-doubles.spec.js` : feuilles A3 coupées en deux pages, à l'import (case de la page de vérification) et pour un
   morceau déjà rangé (bouton de sa fiche, avancement, annotation transposée dans le lecteur, retour en arrière), avec
   `pages-doubles-donnees.json` et `pages_doubles_donnees.py`.
+- `roles.spec.js` : un administrateur (ordinateur, iPad, téléphone) crée un compte, choisit ses groupes visibles, passe en
+  mode jeu et retire un accès, puis le rend ; ce compte, sur un iPad, choisit son mot de passe, duplique la setlist d'un
+  autre, crée et supprime sa formation, et ne trouve plus trace du groupe retiré. Les captures vont dans le dossier `E2E_CAPTURES`, s'il est donné.
 - `lecteur.spec.js`, `lecteur-ipad.spec.js` : lecteur web sur ordinateur et en émulation d'iPad, avec
   les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
   par `lecteur_donnees.py`, dont une grille d'accords pour « Autres parties » et une partition reçue

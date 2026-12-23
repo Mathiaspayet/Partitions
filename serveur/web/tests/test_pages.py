@@ -34,7 +34,8 @@ class Base(DossiersTemporaires, TestCase):
     def setUp(self):
         super().setUp()
         self.camille = creer_compte("camille")
-        self.sacha = creer_compte("sacha")
+        # Les deux comptes d'aujourd'hui se partagent leurs annotations (§4.7) : sans partage, pas de livret annoté.
+        self.sacha = creer_compte("sacha", partage_avec=[self.camille])
         self.client.force_login(self.camille)
         self.harmonie = creer_ensemble("Harmonie")
         creer_pupitre(self.harmonie, self.camille, "Clarinette", transposition="sib", pupitre="1")

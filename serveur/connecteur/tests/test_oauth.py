@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from bibliotheque.models import Historique
 from bibliotheque.tests.outils import creer_compte
+from comptes.models import EtatCompte
 
 from .. import oauth
 from ..models import ClientOAuth, CodeOAuth, JetonOAuth
@@ -378,3 +379,43 @@ class JetonTests(ConnexionClaude, TestCase):
         )
         self.assertEqual(reponse.json()["error"], "invalid_grant")
 
+
+class ReserveAuxAdministrateursTests(ConnexionClaude, TestCase):
+    """
+    Claude lit et change toute la bibliothèque : seul un administrateur le relie (§4.5, §4.7). Le rôle est relu
+    à chaque étape, même s'il a été retiré sans passer par comptes.services (qui ferme déjà les accès).
+    """
+
+    def setUp(self):
+        self.sacha = creer_compte("sacha", administrateur=False)
+        self.camille = creer_compte("camille")
+
+    def retrograder(self, compte):
+        EtatCompte.objects.filter(utilisateur=compte).update(administrateur=False)
+
+    def test_un_utilisateur_ne_peut_pas_l_autoriser(self):
+        self.client.force_login(self.sacha)
+        parametres = self.parametres(self.enregistrer(), secrets.token_urlsafe(48))
+        for reponse in (
+            self.client.get("/oauth/autoriser/", parametres),
+            self.client.post("/oauth/autoriser/", {**parametres, "decision": "autoriser"}),
+        ):
+            self.assertContains(reponse, "réservé à l&#x27;administrateur", status_code=403)
+        self.assertFalse(CodeOAuth.objects.exists())
+
+    def test_role_retire_entre_l_accord_et_l_echange(self):
+        navigateur = Client()
+        navigateur.force_login(self.camille)
+        client_id, verificateur = self.enregistrer(), secrets.token_urlsafe(48)
+        code = self.obtenir_code(navigateur, client_id, verificateur)
+        self.retrograder(self.camille)
+        self.assertEqual(self.echanger(client_id, code, verificateur).json()["error"], "invalid_grant")
+        self.assertFalse(JetonOAuth.objects.exists())
+
+    def test_role_retire_ensuite(self):
+        jetons, _ = self.connecter_claude(self.camille)
+        self.assertEqual(self.rpc(jetons["access_token"], "ping").status_code, 200)
+        self.retrograder(self.camille)
+        self.assertEqual(self.rpc(jetons["access_token"], "ping").status_code, 401)
+        reponse = self.client.post("/oauth/jeton/", {"grant_type": "refresh_token", "refresh_token": jetons["refresh_token"]})
+        self.assertEqual(reponse.json()["error"], "invalid_grant")

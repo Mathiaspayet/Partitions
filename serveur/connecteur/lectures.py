@@ -8,9 +8,8 @@ Rien n'est écrit ici. Les règles métier viennent des fonctions partagées :
 - ordre de lecture : bibliotheque.ordre_lecture (« 1-3, 1-2, 4 ») ;
 - imports : importation.services (est_sur, progression, nom_affiche...).
 
-Les comptes « concernés » par une setlist : les membres de sa formation (un pupitre actif) ; sans
-formation, son propriétaire ; sans propriétaire, tous les comptes. L'autre compte, qui ne joue pas
-dans cette formation, n'est jamais compté comme « sans partie ».
+Les comptes « concernés » par une setlist sont ceux de web.setlists_etat : quelqu'un qui ne joue pas
+dans sa formation n'est jamais compté comme « sans partie ».
 """
 import datetime
 
@@ -18,7 +17,8 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 
 from bibliotheque import correspondance, libelles, normalisation, ordre_lecture
-from bibliotheque.models import Instrument, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
+from bibliotheque.models import Instrument, MorceauArchive, Oeuvre, Partie, Pupitre, Repertoire, Setlist, Transposition
+from web.setlists_etat import comptes_concernes
 
 # Statuts de répertoire qui comptent pour « Il me manque » : le répertoire joué ou en cours d'étude.
 STATUTS_ACTIFS = (Repertoire.Statut.ACTUEL, Repertoire.Statut.A_TRAVAILLER)
@@ -64,7 +64,7 @@ def aujourdhui():
 
 
 def comptes():
-    """Les comptes actifs (deux au plus), dans l'ordre de création."""
+    """Les comptes actifs, dans l'ordre de création : le connecteur est réservé aux administrateurs, qui les voient tous."""
     return list(get_user_model().objects.filter(is_active=True).select_related("profil").order_by("pk"))
 
 
@@ -97,19 +97,6 @@ def comptes_designes(texte, en_plus=()):
 def trouver_compte(texte):
     """Le premier compte désigné ainsi (comptes_designes), ou None."""
     return next(iter(comptes_designes(texte)), None)
-
-
-def comptes_concernes(setlist):
-    """Comptes dont on cherche la partie pour cette setlist (voir l'en-tête du module)."""
-    tous = comptes()
-    if setlist.ensemble_id:
-        membres = set(
-            Pupitre.objets_actifs.filter(ensemble_id=setlist.ensemble_id).values_list("utilisateur_id", flat=True)
-        )
-        return [compte for compte in tous if compte.pk in membres]
-    if setlist.proprietaire_id:
-        return [compte for compte in tous if compte.pk == setlist.proprietaire_id]
-    return tous
 
 
 # ---------------------------------------------------------------------------
@@ -231,9 +218,24 @@ def ma_partie_par_compte(oeuvre):
     return resultat
 
 
-def formations_de(oeuvre):
+def archives_de(utilisateur, ensemble):
+    """pk des œuvres au répertoire de cette formation que cette personne a archivées pour elle."""
+    siennes = MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, ensemble=ensemble).values("oeuvre")
+    lignes = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre__supprime=False, oeuvre__in=siennes)
+    return set(lignes.values_list("oeuvre_id", flat=True))
+
+
+def formations_de(oeuvre, utilisateur):
+    archives = set(
+        MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, oeuvre=oeuvre).values_list("ensemble_id", flat=True)
+    )
     return [
-        {"uuid": str(ligne.ensemble.uuid), "nom": ligne.ensemble.nom, "statut": ligne.statut}
+        {
+            "uuid": str(ligne.ensemble.uuid),
+            "nom": ligne.ensemble.nom,
+            "statut": ligne.statut,
+            **({"archive_pour_moi": True} if ligne.ensemble_id in archives else {}),
+        }
         for ligne in Repertoire.objets_actifs.filter(oeuvre=oeuvre).select_related("ensemble").order_by("ensemble__nom")
         if not ligne.ensemble.supprime
     ]

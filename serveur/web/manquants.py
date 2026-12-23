@@ -7,7 +7,7 @@ de la formation ou de la setlist). Un « je ne joue pas ce morceau » (tacet) n'
 
 C'est LA liste de numérisation : l'outil « manquants » de Claude (connecteur.lectures.manquants_de)
 la reprend telle quelle et ne fait que la mettre en forme. Règles :
-  - formations : celles où la personne a un pupitre, sauf archivées ou à la corbeille ;
+  - formations : celles où la personne a un pupitre et qu'elle voit (§4.7), sauf archivées ou à la corbeille ;
   - un morceau qu'elle a archivé pour elle dans une formation n'y compte plus, sauf s'il est dans une
     setlist à venir : un vrai manque ne se cache pas avant un concert ;
   - setlists à venir (date d'aujourd'hui ou plus tard) et sans date, comme lister_setlists ;
@@ -17,7 +17,8 @@ la reprend telle quelle et ne fait que la mettre en forme. Règles :
 from django.db.models import F, Q
 from django.utils import timezone
 
-from bibliotheque.models import MorceauArchive, Oeuvre, Pupitre, Repertoire, Setlist
+from bibliotheque import droits
+from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Repertoire, Setlist
 
 from .correspondances import Correspondances
 
@@ -30,8 +31,11 @@ def oeuvres_manquantes(utilisateur, *, aujourd_hui=None):
     de setlist (les plus proches d'abord), puis par titre.
     """
     aujourd_hui = aujourd_hui or timezone.localdate()
+    regard = droits.Regard(utilisateur)
     pupitres = list(
-        Pupitre.objets_actifs.filter(utilisateur=utilisateur, ensemble__supprime=False).select_related("ensemble", "instrument")
+        Pupitre.objets_actifs.filter(
+            utilisateur=utilisateur, ensemble__in=regard.visibles(Ensemble).filter(supprime=False)
+        ).select_related("ensemble", "instrument")
     )
     ensembles = {pupitre.ensemble_id: pupitre.ensemble for pupitre in pupitres if not pupitre.ensemble.archive}
 
@@ -62,7 +66,7 @@ def oeuvres_manquantes(utilisateur, *, aujourd_hui=None):
             continue  # setlist personnelle d'un autre compte
         retenues.append(setlist)
         uuids.update(e.get("oeuvre") for e in setlist.elements or [] if e.get("type") == "oeuvre" and e.get("oeuvre"))
-    oeuvres = {str(o.uuid): o for o in Oeuvre.objets_actifs.filter(uuid__in=uuids)}
+    oeuvres = {str(o.uuid): o for o in regard.visibles(Oeuvre).filter(supprime=False, uuid__in=uuids)}
     for setlist in retenues:
         for element in setlist.elements or []:
             oeuvre = oeuvres.get(element.get("oeuvre")) if element.get("type") == "oeuvre" else None

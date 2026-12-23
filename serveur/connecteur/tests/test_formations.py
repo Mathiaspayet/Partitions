@@ -603,7 +603,7 @@ class TablettesTests(AvecTablette, Base):
         self.outil("enregistrer_ensemble", uuid=formation, type="jazz", couleur="#8E2C48")
         self.outil("enregistrer_pupitre", ensemble=formation, compte="Camille", instrument="Contrebasse")
         self.assertEqual(revisions.valeur_actuelle(), avant + 3)
-        objets = echanges.tirer(avant)["objets"]
+        objets = echanges.tirer(avant, compte=self.compte)["objets"]
         self.assertEqual([(o["type"], o["revision"]) for o in objets], [("ensemble", avant + 2), ("pupitre", avant + 3)])
 
 

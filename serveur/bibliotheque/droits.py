@@ -42,8 +42,15 @@ from .models import (
     Setlist,
 )
 
-# À chacun : visibles dans le cercle de partage seulement, même pour un administrateur.
-PERSONNELS = (Annotation, ChoixPartie, Favori, Lecture, MorceauArchive)
+# À chacun : visibles dans le cercle de partage seulement, même pour un administrateur. Chacun avec ce qu'il désigne.
+CIBLES = {
+    Annotation: {"partie": Partie},
+    ChoixPartie: {"oeuvre": Oeuvre, "ensemble": Ensemble},
+    Favori: {"oeuvre": Oeuvre},
+    Lecture: {"partie": Partie},
+    MorceauArchive: {"ensemble": Ensemble, "oeuvre": Oeuvre},
+}
+PERSONNELS = tuple(CIBLES)
 
 
 class ActionInterdite(PermissionDenied):
@@ -116,10 +123,10 @@ class Regard:
     administrateur n'y reçoit pas les setlists personnelles des comptes hors de son cercle.
     """
 
-    def __init__(self, compte, *, tablette=False):
+    def __init__(self, compte, *, tablette=False, etat=None):
         self.compte = compte
         self.tablette = tablette
-        self.etat = _etat(compte)
+        self.etat = etat or _etat(compte)
         self.moi = compte.pk if self.etat is not None else None
         self.administrateur = self.etat is not None and self.etat.administrateur
 
@@ -164,8 +171,8 @@ class Regard:
         return objet.pk is not None and self.visibles(type(objet)).filter(pk=objet.pk).exists()
 
     def _condition(self, modele):
-        if modele in PERSONNELS:
-            return Q(utilisateur__in=self.cercle)
+        if modele in CIBLES:
+            return self._personnels(modele)
         if modele is Instrument:
             return Q()
         if modele is Profil:
@@ -197,6 +204,28 @@ class Regard:
             raise TypeError(f"{modele.__name__} n'a pas de règle de visibilité : l'ajouter dans bibliotheque.droits.")
         return Q() if self.administrateur else autres[modele]()
 
+    def _personnels(self, modele):
+        """Les miens, toujours ; ceux de mon cercle, sur ce que je vois (une annotation dirait qu'une partie existe)."""
+        if self.administrateur or self.cercle == {self.moi}:
+            return Q(utilisateur__in=self.cercle)
+        partages = Q(utilisateur__in=self.cercle)
+        for champ, cible in CIBLES[modele].items():
+            visible = Q(**{f"{champ}__in": cible.objects.filter(self._condition(cible)).values("pk")})
+            if modele._meta.get_field(champ).null:
+                visible |= Q(**{f"{champ}__isnull": True})
+            partages &= visible
+        return Q(utilisateur=self.moi) | partages
+
+    def pierres_tombales(self, modele):
+        """
+        Les objets à la corbeille que ce compte ne voit pas (ou plus) : sa tablette en a peut-être une copie à
+        retirer. À envoyer NUS, sans leur contenu. Jamais les objets personnels des autres.
+        """
+        pierres = modele.objects.filter(supprime=True)
+        if modele in CIBLES:
+            pierres = pierres.filter(utilisateur__in=self.cercle)
+        return pierres.exclude(pk__in=self.visibles(modele).values("pk"))
+
     def _oeuvres(self):
         return (
             Q(pk__in=Repertoire.objets_actifs.filter(ensemble__in=self.formations).values("oeuvre"))
@@ -207,6 +236,11 @@ class Regard:
 
     def _requete_oeuvres(self):
         return Oeuvre.objects.filter(self._oeuvres()).values("pk")
+
+
+def regard_de(compte):
+    """Le Regard d'un compte, ou celui déjà lu qu'on donne (plusieurs questions d'affilée sur une page)."""
+    return compte if isinstance(compte, Regard) else Regard(compte)
 
 
 def visibles(compte, modele, *, tablette=False):
@@ -253,7 +287,7 @@ def refus_de_suppression(compte, objet, *, lot=None):
     None si ce compte peut mettre cet objet à la corbeille, sinon la phrase qui l'explique. « lot » : l'objet
     est déjà à la corbeille dans ce lot, et la question est de le restaurer (même règle).
     """
-    regard = compte if isinstance(compte, Regard) else Regard(compte)
+    regard = regard_de(compte)
     moi = regard.moi
     verbe = "restaurer" if lot else "supprimer"
     archiver = "" if lot else " Vous pouvez l'archiver pour vous."
@@ -341,7 +375,7 @@ def refus_de_restauration(compte, objet):
     Même règle que pour supprimer, sur tout ce qui reviendrait : restaurer sa partition ne doit pas faire
     revenir le morceau qu'un administrateur a supprimé.
     """
-    regard = compte if isinstance(compte, Regard) else Regard(compte)
+    regard = regard_de(compte)
     for tete in _tetes_a_restaurer(objet):
         refus = refus_de_suppression(regard, tete, lot=tete.lot_suppression)
         if refus:
@@ -371,7 +405,7 @@ def peut_remplacer(compte, partie):
     l'administrateur, à la demande ET à la validation d'un import. La découpe des pages doubles, qui ne perd
     rien (coupee=True), n'est pas concernée.
     """
-    regard = Regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and partie.cree_par_id == regard.moi)
 
 
@@ -390,8 +424,18 @@ def verifier_remplacement(compte, partie):
 
 def peut_modifier_formation(compte, ensemble):
     """Fiche, archivage et membres d'une formation : l'administrateur, ou son créateur tant qu'il la voit."""
-    regard = Regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and _formation_a_moi(regard, ensemble))
+
+
+def verifier_formation(compte, ensemble):
+    if not peut_modifier_formation(compte, ensemble):
+        raise ActionInterdite(
+            "Cette formation a été créée par quelqu'un d'autre : seul l'administrateur peut modifier sa fiche ou l'archiver."
+        )
+
+
+PUPITRE_POUR_SOI = "Vous pouvez ajouter un pupitre pour vous seulement : pour quelqu'un d'autre, demandez à l'administrateur."
 
 
 def peut_ajouter_pupitre(compte, ensemble, utilisateur):
@@ -399,7 +443,7 @@ def peut_ajouter_pupitre(compte, ensemble, utilisateur):
     Recevoir un pupitre ouvre la formation : un simple utilisateur n'en ajoute qu'à lui-même, dans une
     formation qu'il voit déjà.
     """
-    regard = Regard(compte)
+    regard = regard_de(compte)
     if regard.administrateur:
         return True
     return regard.moi is not None and utilisateur.pk == regard.moi and ensemble.pk in regard.formations
@@ -409,15 +453,20 @@ def verifier_pupitre(compte, ensemble, utilisateur):
     if not peut_ajouter_pupitre(compte, ensemble, utilisateur):
         if utilisateur.pk == compte.pk:
             raise ActionInterdite("Cette formation n'est pas ouverte pour vous : demandez à l'administrateur de vous l'ouvrir.")
-        raise ActionInterdite(
-            "Vous pouvez ajouter un pupitre pour vous seulement : pour quelqu'un d'autre, demandez à l'administrateur."
-        )
+        raise ActionInterdite(PUPITRE_POUR_SOI)
 
 
 def peut_modifier_setlist(compte, setlist):
     """Un simple utilisateur lit et duplique la setlist d'un autre, il ne la change pas."""
-    regard = Regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and setlist.proprietaire_id == regard.moi)
+
+
+def verifier_setlist(compte, setlist):
+    if not peut_modifier_setlist(compte, setlist):
+        raise ActionInterdite(
+            "Cette setlist est celle d'une autre personne : vous pouvez la lire, ou la dupliquer pour en faire la vôtre."
+        )
 
 
 def peut_traiter_import(compte, imp):
@@ -425,8 +474,20 @@ def peut_traiter_import(compte, imp):
     Corriger, valider, écarter ou reprendre un import : celui qui l'a envoyé, ou l'administrateur. Le voir est
     plus large : une partition reçue, citée par une setlist partagée, se lit avant d'être rangée.
     """
-    regard = Regard(compte)
+    regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and imp.utilisateur_id == regard.moi)
+
+
+def imports_a_traiter(compte):
+    """Les imports que ce compte peut corriger, valider, écarter ou reprendre (même règle, en une requête)."""
+    regard = regard_de(compte)
+    imports = apps.get_model("importation", "Import").objects.all()
+    return imports if regard.administrateur else imports.filter(utilisateur=regard.moi, utilisateur__isnull=False)
+
+
+def verifier_import(compte, imp):
+    if not peut_traiter_import(compte, imp):
+        raise ActionInterdite("Cet import a été envoyé par quelqu'un d'autre : seul l'administrateur peut le traiter.")
 
 
 # ---------------------------------------------------------------------------
@@ -439,6 +500,12 @@ def relever_les_droits(etat):
     with transaction.atomic():
         etat.revision_droits = revisions.prochaine()
         etat.save(update_fields=["revision_droits"])
+
+
+def revision_des_droits(compte):
+    """La révision du dernier changement de ce que ce compte peut voir (0 : aucun)."""
+    EtatCompte = apps.get_model("comptes", "EtatCompte")
+    return EtatCompte.objects.filter(utilisateur_id=compte.pk).values_list("revision_droits", flat=True).first() or 0
 
 
 def ouvrir_formation(compte, ensemble, *, relever=True):
@@ -469,13 +536,64 @@ def _basculer(compte, ensemble, *, ouverte, relever):
     return True
 
 
+def _simples_utilisateurs():
+    """Actifs ou non : un compte réactivé garde le curseur de sa tablette."""
+    return apps.get_model("comptes", "EtatCompte").objects.filter(administrateur=False).select_related("utilisateur")
+
+
+def _ouverts_par_une_setlist(setlist):
+    """Les simples utilisateurs à qui cette setlist ouvre ce qu'elle joue (même règle que Regard._ouvertures)."""
+    if setlist.ensemble_id is not None:
+        return _simples_utilisateurs().filter(formations=setlist.ensemble_id)
+    if setlist.proprietaire_id is None:
+        return _simples_utilisateurs().none()
+    return _simples_utilisateurs().filter(partage_avec__utilisateur=setlist.proprietaire_id)
+
+
+def _entrantes(oeuvres, etats):
+    """Parmi ces œuvres (QuerySet), celles qu'un de ces comptes au moins ne voit pas encore."""
+    entrantes = set()
+    for etat in etats:
+        vues = Regard(etat.utilisateur, etat=etat).visibles(Oeuvre).values("pk")
+        entrantes.update(oeuvres.exclude(pk__in=vues))
+    return entrantes
+
+
+def oeuvres_qui_entrent(objet):
+    """
+    À demander AVANT d'enregistrer une ligne de répertoire, une setlist ou une partie : les œuvres qu'elle fait
+    entrer dans ce que voit un simple utilisateur qui ne les voyait pas, à passer ensuite à faire_entrer().
+    Branché une fois pour toutes les écritures (site, imports, tablettes, Claude, corbeille) : signaux.py.
+    """
+    if objet.supprime:
+        return set()
+    if isinstance(objet, Repertoire):
+        oeuvres = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id)
+        return _entrantes(oeuvres, _simples_utilisateurs().filter(formations=objet.ensemble_id))
+    if isinstance(objet, Setlist):
+        citees = {str(e["oeuvre"]) for e in objet.elements or [] if e.get("type") == "oeuvre" and e.get("oeuvre")}
+        return _entrantes(Oeuvre.objets_actifs.filter(uuid__in=citees), _ouverts_par_une_setlist(objet)) if citees else set()
+    if isinstance(objet, Partie) and objet.cree_par_id is not None and objet.oeuvre.cree_par_id != objet.cree_par_id:
+        oeuvres = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id)
+        return _entrantes(oeuvres, _simples_utilisateurs().filter(utilisateur=objet.cree_par_id))
+    return set()
+
+
 def faire_entrer(oeuvres):
     """
-    Une œuvre ENTRE dans ce que joue une formation (répertoire, setlist) : révision neuve sur l'œuvre et ses
-    parties, sans changer leur contenu, pour qu'elles arrivent par le tirage normal sur les tablettes de ceux
-    qui ne la voyaient pas. Une œuvre qui en sort reste sur les tablettes jusqu'au prochain tirage complet.
+    Une œuvre ENTRE dans ce que joue une formation (répertoire, setlist) : révision neuve, sans changement de
+    contenu, sur l'œuvre, ses parties, et ce qu'y ont écrit ceux qui partagent avec un simple utilisateur. Tout
+    arrive par le tirage normal sur les tablettes de ceux qui ne la voyaient pas. Une œuvre qui en sort reste sur
+    les tablettes jusqu'au prochain tirage complet.
     """
     pks = {oeuvre.pk for oeuvre in oeuvres}
+    if not pks:
+        return
+    partageurs = _simples_utilisateurs().values("partage_avec__utilisateur")
     with transaction.atomic():
-        for objet in (*Oeuvre.objets_actifs.filter(pk__in=pks), *Partie.objets_actifs.filter(oeuvre__in=pks)):
+        entrants = [*Oeuvre.objets_actifs.filter(pk__in=pks), *Partie.objets_actifs.filter(oeuvre__in=pks)]
+        for modele, cibles in CIBLES.items():
+            chemin = "oeuvre__in" if "oeuvre" in cibles else "partie__oeuvre__in"
+            entrants.extend(modele.objets_actifs.filter(**{chemin: pks}, utilisateur__in=partageurs))
+        for objet in entrants:
             objet.save(contenu=False, update_fields=())

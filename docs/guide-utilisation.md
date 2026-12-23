@@ -13,7 +13,7 @@ Quelques conventions :
   les verrez à l'écran. Les textes entre « guillemets » sont des messages affichés par Partitions.
 - « Le site » désigne Partitions ouvert dans un navigateur (ordinateur, iPad, téléphone). « L'appli »
   désigne l'appli Android installée sur les tablettes.
-- Dans les exemples, les deux comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
+- Dans les exemples, les comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
 - L'aide est aussi dans l'appli et sur le site : sur le site, l'icône **?** en haut de chaque page
   ouvre l'aide de cette page ; dans l'appli, touchez **Aide** dans la colonne de gauche de la
   bibliothèque. Les mêmes
@@ -100,17 +100,37 @@ elle retrouve le Wi-Fi et que le NAS est allumé.
 Le premier compte a été créé pendant l'installation (étape 6). Il reste cinq étapes ; l'aide du site
 (**Bien démarrer**) les résume aussi.
 
-### 2.1 Le second compte
+### 2.1 Les comptes
 
-Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Les deux comptes
-ont les mêmes droits. Il ne peut y en avoir que deux.
+Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablettes. Il y a deux rôles :
 
-1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**.
-2. Dans **Ajouter le second compte**, remplissez **Identifiant**, **Nom affiché** (le prénom montré
-   sur les tablettes), **Couleur** (celle de ses annotations) et **Mot de passe provisoire**.
+| | Administrateur | Utilisateur |
+| --- | --- | --- |
+| Voit | tout, sauf les annotations de qui ne partage pas avec lui | les groupes cochés pour lui, et ce qu'il ajoute |
+| Ajoute partitions, formations, setlists | oui | oui |
+| Supprime, remplace un PDF | tout | ce qu'il a ajouté |
+| Comptes, réglages, sauvegardes, Claude, vider la corbeille | oui | non |
+
+1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**, puis sur **Ajouter un utilisateur**.
+2. Remplissez **Identifiant**, **Nom affiché** (le prénom montré sur les tablettes), **Couleur** (celle de ses
+   annotations) et **Mot de passe provisoire**, et cochez ses **Groupes visibles**.
 3. Cliquez sur **Créer le compte**.
-4. Donnez l'identifiant et le mot de passe provisoire à l'autre personne : elle en choisira un nouveau
-   à sa première connexion.
+4. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un nouveau à sa première
+   connexion.
+
+Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
+aussi partir d'une formation, avec **Qui voit cette formation ?**. Si la personne ne verrait plus une setlist à venir,
+la page le dit et demande confirmation. Le groupe retiré quitte le site et ses tablettes à la synchronisation
+suivante ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
+d'abord synchroniser sa tablette. 12 comptes actifs au plus.
+
+**Partage des annotations** : un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
+voient les annotations, les favoris et les choix de partie l'un de l'autre.
+
+**Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (sur un téléphone, en bas du menu), et revient avec
+**Administration** ; chaque appareil garde son choix. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
+[Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
 Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc ou dans le menu qui
@@ -133,15 +153,15 @@ elle sort des listes, sans rien effacer.
 Le **pupitre**, c'est ce que vous jouez dans une formation : « Trompette en Si♭, 2 ». C'est grâce à
 lui que Partitions ouvre directement **votre** partie, sur la tablette comme sur le site.
 
-1. Ouvrez la formation, puis cliquez sur **Ajouter un pupitre**.
-2. Choisissez **Qui** (votre compte ou l'autre), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
+1. Ouvrez la formation, cliquez sur **Gérer la formation**, puis sur **Ajouter un pupitre**.
+2. Choisissez **Qui** (un utilisateur n'ajoute que lui-même), l'**Instrument**, la **Transposition** (Si♭, Mi♭,
    Ut…), éventuellement la **Clé**, et le **Pupitre** (« 2 » pour la deuxième trompette, « solo »…).
 3. Vous jouez de plusieurs instruments dans cette formation (flûte et piccolo) ? Ajoutez un pupitre
    pour chacun, et cochez **Instrument principal dans cette formation** pour celui que vous jouez le
    plus souvent.
 4. Cliquez sur **Ajouter**.
 
-Faites-le pour vous deux, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
+Faites-le pour chacun, dans chaque formation. Sans pupitre, la tablette ne sait pas quelle partie
 vous ouvrir. Voir aussi [Formations et pupitres](../aide/formations.md).
 
 ### 2.4 Le répertoire
@@ -150,12 +170,18 @@ Le répertoire d'une formation, ce sont les morceaux qu'elle joue. Il sert à de
 copie les morceaux du répertoire, et la page **Il me manque** vous dit pour lesquels vous n'avez pas
 encore de partie.
 
-- Depuis la formation : dans **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
+- Depuis la formation : dans **Gérer la formation**, sous **Répertoire**, choisissez un morceau dans **Ajouter une œuvre**, un
   **Statut**, puis cliquez sur **Ajouter**.
 - Depuis la fiche d'un morceau (**Bibliothèque**, puis le titre) : dans **Répertoire des formations**,
   choisissez **Actuel** ou **À travailler** en face de la formation, ou **Retirer du répertoire**.
 - Pendant la vérification d'un import (partie 3), la case **Ajouter au répertoire de** le fait en
   même temps.
+
+**Jouer depuis la formation.** Sa page montre d'abord les morceaux en cours : un bouton par partie, la vôtre
+en premier, puis celles des instruments de la même famille (tous les saxophones). **Parties affichées**
+permet d'en voir d'autres, et ce choix est retenu pour chaque formation, sur chaque appareil. Un morceau que
+vous ne jouez plus : **Archiver** (ici ou sur sa fiche) le range sous les autres, pour vous seulement ;
+**Annuler** ou **Remettre en cours** le ramène.
 
 ### 2.5 « Ma partie »
 
@@ -933,7 +959,7 @@ Le NAS s'éteint de 20 h à 8 h. Pendant ce temps :
 | Un import reste « En cours » longtemps | [En cas de problème](../aide/probleme.md), puis **Réglages**, **État du serveur** |
 | Le tableau de bord signale une alerte | [En cas de problème](../aide/probleme.md), partie « Le tableau de bord signale une alerte » |
 | Qui a changé quoi ? | **Réglages**, **Historique** |
-| Mot de passe oublié | L'autre compte : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
+| Mot de passe oublié | Un administrateur : **Réglages**, **Comptes**, **Réinitialiser le mot de passe** ; sinon [`installation-nas.md`](installation-nas.md), « Mot de passe oublié » |
 | Le disque du NAS a lâché | [Sauvegardes](../aide/sauvegardes.md), partie « Après une panne de disque » |
 
 La page **Réglages**, **État du serveur** résume la santé de l'ensemble : le worker (le programme qui

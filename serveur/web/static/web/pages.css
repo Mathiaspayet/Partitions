@@ -216,6 +216,107 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .pupitre .bouton-icone { width: 2rem; height: 2rem; min-height: 2rem; }
 .ajout-repertoire { align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
 
+/* Morceaux d'une formation, boutons des parties (page d'une formation et fiche d'un morceau) --- */
+
+.barre-morceaux {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 1.25rem;
+}
+.choix-instruments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+.choix-instruments label { font-weight: 600; }
+.choix-instruments select { width: auto; max-width: 100%; min-height: var(--cible); }
+.titre-morceaux { margin: 0 0 0.75rem; font-size: 1.3rem; }
+.liste > li.morceau { gap: 0.5rem 0.9rem; scroll-margin-top: 1rem; }
+.page-morceau {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 60px;
+  overflow: hidden;
+  border: 1px solid var(--ligne-forte);
+  border-radius: 3px;
+  background: var(--page-pdf);
+  color: var(--ligne-forte);
+}
+.page-morceau img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.morceau .principal { flex: 1 1 10rem; }
+.morceau .titre { font-size: 1.1rem; }
+.morceau .gestes { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.favori[aria-pressed="true"] { color: var(--attention); }
+.favori[aria-pressed="true"] .icone { fill: currentColor; }
+.badge.cadre { border: 1px solid currentColor; background: transparent; }
+.boutons-parties { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.morceau .boutons-parties { flex: 1 0 100%; }
+.boutons-parties .bouton { min-width: var(--cible); padding: 0 0.95rem; }
+@media (max-width: 600px) {
+  /* Téléphone : l'étoile et « Archiver » finissent la ligne de « Toutes », au lieu d'en prendre une. */
+  #repertoire .morceau { gap: 0.5rem; }
+  #repertoire .morceau .principal { flex-basis: calc(100% - 44px - 0.5rem); }
+  #repertoire .boutons-parties { display: contents; }
+  #repertoire .morceau .bouton { padding: 0 0.75rem; }
+  #repertoire .morceau .gestes { order: 1; gap: 0; }
+  #repertoire .morceau .gestes .bouton .icone { display: none; }
+}
+.autres-parties { margin-top: 1rem; }
+.autres-parties .boutons-parties { margin-top: 0.6rem; }
+
+/* Archivés : un trait épais, puis un texte estompé qui reste lisible sur une liseuse en noir et blanc. */
+.separation-archives {
+  margin: 2rem 0 0.75rem;
+  padding-top: 1.1rem;
+  border-top: 3px solid var(--encre-2);
+  scroll-margin-top: 0.5rem;
+}
+.separation-archives .titre-morceaux { margin-bottom: 0.2rem; color: var(--encre-2); }
+.liste.archives { background: var(--surface-2); }
+.liste .morceau.archive .titre { color: var(--discret); font-weight: 500; }
+.morceau.archive .bouton.mienne { border-color: var(--accent); background: var(--surface); color: var(--accent); }
+
+/* « … archivé pour vous. [Annuler] » : en bas de l'écran, là où est le pouce, sans déplacer la liste. */
+.bandeau-annuler:empty { display: none; }
+.bandeau-annuler {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem calc(1rem + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.bandeau {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 100%;
+  padding: 0.6rem 0.6rem 0.6rem 1.1rem;
+  border: 2px solid var(--encre-2);
+  border-radius: var(--rayon);
+  background: var(--surface);
+  box-shadow: var(--ombre-2);
+  pointer-events: auto;
+}
+.bandeau > span { overflow-wrap: anywhere; }
+
+.gestion > summary {
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--ligne-forte);
+  cursor: pointer;
+}
+.gestion > summary h2 { display: inline; font-size: 1.3rem; }
+.gestion > .carte { margin-top: 1rem; }
+
 /* Setlists ---------------------------------------------------------------------------------- */
 
 .notes-setlist { color: var(--encre-2); }
@@ -358,3 +459,45 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
   text-align: left;
   padding-block: 0.45rem;
 }
+
+/* Page Comptes et « Qui voit cette formation ? » : une carte par compte, des cases à cocher. */
+.tete-compte { display: flex; align-items: center; gap: 0.9rem; }
+.tete-compte .principal { min-width: 0; }
+.tete-compte h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.tete-compte .badge { font-family: var(--police-texte, inherit); vertical-align: 0.15em; }
+.tete-compte + .fiche { margin-block: 0.9rem 0.5rem; }
+.carte-compte { scroll-margin-top: 5rem; }
+.carte-compte.desactive .tete-compte .avatar { filter: grayscale(1); }
+.carte-compte > .aide-repliable[open] + .actions { margin-top: 1.2rem; }
+.carte-compte > .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.cases-choix { margin: 0; padding: 0; border: 0; min-width: 0; }
+.cases-choix legend { padding: 0; font-weight: 600; }
+.cases-choix .case { font-size: 1rem; }
+.cases-choix .case + .case { margin-top: 0; }
+.cases-choix .aide-champ { margin: 0.15rem 0 0.25rem; }
+/* Un administrateur voit tout : ses cases ne servent à rien tant qu'il l'est. */
+.droits-compte:has(input[name="role"][value="administrateur"]:checked) .groupes-visibles { display: none; }
+.liste-acces .case { flex: 1; align-items: center; }
+
+/* Accueil du mode jeu. */
+.liste-jeu .titre { font-size: 1.1rem; }
+.formations-jeu {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.formations-jeu .carte {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+.formations-jeu .carte:hover { border-color: var(--accent); }
+.formations-jeu .principal { flex: 1; min-width: 0; }
+.formations-jeu .titre { display: block; font-weight: 600; overflow-wrap: anywhere; }
+.formations-jeu .meta { display: block; color: var(--discret); font-size: 0.9rem; }

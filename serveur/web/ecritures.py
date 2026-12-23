@@ -69,6 +69,8 @@ def choisir_partie(utilisateur, oeuvre, ensemble, partie, *, par, via="web"):
     pour revenir aux règles (le choix existant va à la corbeille, comme une gomme).
     Renvoie le ChoixPartie (ou None après un retour à l'automatique).
     """
+    if par is not None:  # le sien, celui d'un compte qui partage avec lui, ou tous pour l'administrateur
+        droits.verifier_suppression(par, ChoixPartie(utilisateur=utilisateur, oeuvre=oeuvre, ensemble=ensemble))
     uuid_choix = ChoixPartie.uuid_pour(utilisateur, oeuvre, ensemble)
     lieu = f"dans « {ensemble.nom} »" if ensemble is not None else "partout"
     with transaction.atomic():
@@ -226,7 +228,9 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):
-    """Ajoute un pupitre, et ouvre la formation à la personne qui le reçoit."""
+    """Ajoute un pupitre, et ouvre la formation à la personne qui le reçoit (d'où le contrôle de droit)."""
+    if par is not None:
+        droits.verifier_pupitre(par, ensemble, utilisateur)
     objet = Pupitre(
         ensemble=ensemble,
         utilisateur=utilisateur,

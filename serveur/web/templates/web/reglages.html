@@ -20,7 +20,7 @@
   <section class="carte" aria-labelledby="titre-liens">
     <div class="carte-entete"><h2 id="titre-liens">Gérer</h2></div>
     <ul class="liste sans-cadre">
-      <li>{% icone "utilisateur" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'comptes:comptes' %}">Comptes</a><span class="meta">{% for c in comptes %}{{ c.profil.nom_affiche|default:c.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %} · deux comptes au plus</span></div></li>
+      <li>{% icone "utilisateur" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'comptes:comptes' %}">Comptes</a><span class="meta">{% for c in comptes %}{{ c.profil.nom_affiche|default:c.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div></li>
       <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'synchro:tablettes' %}">Tablettes</a><span class="meta">Relier, suivre ou révoquer une tablette</span></div></li>
       <li>{% icone "lien" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'connecteur:connexions' %}">Connexions de Claude</a><span class="meta">Les accès donnés à Claude, et leur révocation</span></div></li>
       <li>{% icone "historique" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'exploitation:sauvegardes' %}">Sauvegardes</a><span class="meta">Liste des sauvegardes et restauration</span></div></li>

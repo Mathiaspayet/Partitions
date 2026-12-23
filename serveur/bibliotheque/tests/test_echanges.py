@@ -16,7 +16,7 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from bibliotheque import corbeille, echanges, identifiants, setlists
+from bibliotheque import corbeille, droits, echanges, identifiants, setlists
 from bibliotheque.models import (
     Annotation,
     ChoixPartie,
@@ -184,7 +184,7 @@ class TirageTests(TestCase):
 
     def test_reponse_complete(self):
         Reglage.ecrire(Reglage.EPOQUE, "epoque-des-essais")
-        reponse = echanges.tirer(0)
+        reponse = echanges.tirer(0, compte=self.camille)
         self.assertEqual(
             set(reponse),
             {"revision", "revision_serveur", "seuil", "epoque", "revision_restauration", "encore", "reinitialiser", "objets"},
@@ -198,33 +198,33 @@ class TirageTests(TestCase):
         self.assertIn(str(self.camille.profil.uuid), uuids)
 
     def test_depuis_illisible_ou_negatif(self):
-        self.assertEqual(echanges.tirer("n'importe quoi")["objets"], echanges.tirer(0)["objets"])
-        self.assertEqual(echanges.tirer(-5)["objets"], echanges.tirer(0)["objets"])
+        self.assertEqual(echanges.tirer("n'importe quoi", compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
+        self.assertEqual(echanges.tirer(-5, compte=self.camille)["objets"], echanges.tirer(0, compte=self.camille)["objets"])
 
     def test_curseur_au_dela_du_compteur(self):
-        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1)
+        reponse = echanges.tirer(echanges.revisions.valeur_actuelle() + 1, compte=self.camille)
         self.assertTrue(reponse["reinitialiser"])
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         # En mode complet, jamais de réinitialisation.
-        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True)["reinitialiser"])
+        self.assertFalse(echanges.tirer(echanges.revisions.valeur_actuelle() + 1, complet=True, compte=self.camille)["reinitialiser"])
 
     def test_page_exacte_sans_encore(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(3)
-        reponse = echanges.tirer(debut, 3)
+        reponse = echanges.tirer(debut, 3, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 3)
         self.assertFalse(reponse["encore"])
-        reponse = echanges.tirer(debut, 2)
+        reponse = echanges.tirer(debut, 2, compte=self.camille)
         self.assertTrue(reponse["encore"])
         self.assertEqual(reponse["revision"], reponse["objets"][-1]["revision"])
 
     def test_un_objet_plus_gros_que_la_limite_passe_seul(self):
         debut = echanges.revisions.valeur_actuelle()
         self.annoter(2, bourrage="x" * (echanges.TAILLE_MAX_TIRAGE + 10))
-        reponse = echanges.tirer(debut, 1000)
+        reponse = echanges.tirer(debut, 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertTrue(reponse["encore"])
-        reponse = echanges.tirer(reponse["revision"], 1000)
+        reponse = echanges.tirer(reponse["revision"], 1000, compte=self.camille)
         self.assertEqual(len(reponse["objets"]), 1)
         self.assertFalse(reponse["encore"])
 
@@ -232,10 +232,10 @@ class TirageTests(TestCase):
         """Les relations sont chargées d'avance : pas une requête par objet."""
         self.annoter(3)
         with CaptureQueriesContext(connection) as peu:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.annoter(40)
         with CaptureQueriesContext(connection) as beaucoup:
-            echanges.tirer(0)
+            echanges.tirer(0, compte=self.camille)
         self.assertEqual(len(peu), len(beaucoup))
 
 
@@ -268,7 +268,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
             return valeur
 
         with mock.patch.object(Reglage, "lire", side_effect=lire_puis_vider):
-            reponse = echanges.tirer(depuis, **options)
+            reponse = echanges.tirer(depuis, **options, compte=self.camille)
         self.assertTrue(deja, "la corbeille a bien été vidée pendant le tirage")
         return reponse
 
@@ -282,7 +282,7 @@ class CorbeilleVideePendantUnTirageTests(TestCase):
         self.assertEqual((reponse["revision"], reponse["objets"]), (0, []))
         self.assertEqual(reponse["seuil"], self.seuil())
         # Sans course, le tirage suivant redemande aussi la réinitialisation.
-        self.assertTrue(echanges.tirer(self.curseur)["reinitialiser"])
+        self.assertTrue(echanges.tirer(self.curseur, compte=self.camille)["reinitialiser"])
 
     def test_mode_complet_renvoie_le_nouveau_seuil_avec_la_page(self):
         reponse = self.tirer_en_videant_la_corbeille(0, complet=True)
@@ -697,7 +697,8 @@ class EnvoiTests(TestCase):
         }
         resultat = self.envoyer(creation)[0]
         self.assertEqual(resultat["statut"], "applique")
-        self.assertEqual(resultat["objet"]["donnees"]["proprietaire"], None)
+        # Sans propriétaire annoncé, elle est au compte de la tablette (avant les rôles : à personne).
+        self.assertEqual(resultat["objet"]["donnees"]["proprietaire"], self.profil)
         ligne = Historique.objects.get(action="creer", objet_uuid=identifiant)
         self.assertEqual(ligne.details["id_changement"], creation["id_changement"])
         self.assertIn("Tablette de Camille", ligne.resume)
@@ -914,6 +915,80 @@ class NomDeLaCopieVenueDuWebTests(TestCase):
         self.assertEqual(setlists.nom_source(appareil=None, via="claude", par=self.sacha), "Claude")
         self.assertEqual(setlists.nom_source(appareil=None, via="web", par=self.sacha), "Sacha, site web")
         self.assertEqual(setlists.nom_source(appareil=None, via="web", par=None), "site web")
+
+
+class SetlistDUnAutreTests(TestCase):
+    """
+    Un simple utilisateur lit la setlist d'un autre, il ne la change pas (§4.7). Depuis une tablette, c'est un
+    « conflit », jamais un refus : la tablette reprend la version du NAS et rien de ce qu'il a écrit ne se perd.
+    """
+
+    def setUp(self):
+        self.camille = creer_compte("camille_setlist")
+        self.sacha = creer_compte("sacha_setlist", administrateur=False)
+        self.tablette = creer_appareil(self.sacha, "Tablette de Sacha")
+        self.harmonie = creer_ensemble("Harmonie")
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        self.elements = [{"cle": "e1", "type": "pause"}, {"cle": "e2", "type": "texte", "texte": "Discours"}]
+        self.setlist = setlists.enregistrer_setlist(
+            {"titre": "Concert", "ensemble": self.harmonie, "elements": self.elements}, par=self.camille, via="web"
+        )
+
+    def envoyer(self, *, compte=None, setlist=None, supprime=False, id_changement=None, **donnees):
+        setlist = setlist or self.setlist
+        setlist.refresh_from_db()
+        return echanges.appliquer_changements(
+            [{"type": "setlist", "uuid": str(setlist.uuid), "id_changement": id_changement or nouvel_id(), "age_ms": 0,
+              "supprime": supprime, "base_revision": setlist.revision, "donnees": donnees}],
+            utilisateur=compte or self.sacha, appareil=self.tablette, via="tablette", horloge_envoi=None,
+        )["resultats"][0]
+
+    def test_vider_la_setlist_d_un_autre(self):
+        identifiant = nouvel_id()
+        resultat = self.envoyer(elements=[], id_changement=identifiant)
+        self.assertEqual(resultat["statut"], "conflit", resultat)
+        self.assertEqual(resultat["objet"]["donnees"]["elements"], self.elements)  # la tablette reprend la version du NAS
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.elements, self.setlist.proprietaire), (self.elements, self.camille))
+        copie = Setlist.objects.get(titre="Concert (version de Tablette de Sacha)")
+        self.assertEqual((copie.elements, copie.proprietaire, copie.ensemble), ([], self.sacha, self.harmonie))
+        self.assertIn(f"« {copie.titre} », qui est à vous", resultat["message"])
+        # Réponse perdue, envoi refait : ni second conflit, ni seconde copie.
+        self.assertEqual(self.envoyer(elements=[], id_changement=identifiant)["statut"], "applique")
+        self.assertEqual(Setlist.objects.filter(titre__contains="(version de").count(), 1)
+        self.assertEqual(Historique.objects.filter(action="conflit", objet_uuid=self.setlist.uuid).count(), 1)
+        # Sa copie est à lui : il la change comme il veut.
+        self.assertEqual(self.envoyer(setlist=copie, lieu="Salle B")["statut"], "applique")
+
+    def test_supprimer_la_setlist_d_un_autre(self):
+        resultat = self.envoyer(supprime=True)
+        self.assertEqual((resultat["statut"], resultat["objet"]["supprime"]), ("conflit", False), resultat)
+        self.assertIn("elle n'a pas été supprimée", resultat["message"])
+        self.assertFalse(Setlist.objects.filter(titre__contains="(version de").exists())
+        self.assertFalse(Historique.objects.filter(action="rejet").exists())
+
+    def test_setlist_que_son_proprietaire_a_mise_a_la_corbeille(self):
+        corbeille.mettre_a_la_corbeille(self.setlist, par=self.camille, via="web")
+        self.assertEqual(self.envoyer(supprime=True)["statut"], "applique")  # il la voulait supprimée : elle l'est
+        resultat = self.envoyer(lieu="Salle B")
+        self.assertEqual((resultat["statut"], resultat["objet"]["supprime"]), ("conflit", True), resultat)
+        self.assertTrue(Setlist.objects.filter(titre__contains="(version de", supprime=False, lieu="Salle B").exists())
+
+    def test_l_administrateur_et_le_proprietaire_changent_la_leur(self):
+        self.assertEqual(self.envoyer(compte=self.camille, lieu="Salle B")["statut"], "applique")
+        sienne = setlists.enregistrer_setlist({"titre": "Répétition"}, par=self.sacha, via="web")
+        self.assertEqual(self.envoyer(setlist=sienne, lieu="Salle C")["statut"], "applique")
+        self.assertEqual(self.envoyer(compte=self.camille, setlist=sienne, lieu="Salle D")["statut"], "applique")
+        self.assertTrue(self.envoyer(setlist=sienne, supprime=True)["objet"]["supprime"])
+
+    def test_le_proprietaire_ne_change_jamais_depuis_une_tablette(self):
+        """Se dire propriétaire donnerait le droit de la vider : le champ est ignoré, le reste s'applique."""
+        profil = str(self.sacha.profil.uuid)
+        self.assertEqual(self.envoyer(proprietaire=profil)["statut"], "applique")
+        resultat = self.envoyer(compte=self.camille, proprietaire=profil, lieu="Salle B")
+        self.assertEqual(resultat["statut"], "applique")
+        self.setlist.refresh_from_db()
+        self.assertEqual((self.setlist.proprietaire, self.setlist.lieu), (self.camille, "Salle B"))
 
 
 class RestitutionApresRestaurationTests(TestCase):

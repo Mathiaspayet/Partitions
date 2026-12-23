@@ -103,7 +103,7 @@
   {
    "code": "proprietaire",
    "statut_http": null,
-   "message": "Cet élément appartient à l'autre compte.",
+   "message": "Cet élément appartient à un autre compte.",
    "action": "Seul ce compte peut le modifier."
   },
   {

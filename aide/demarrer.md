@@ -6,21 +6,35 @@ scène. Cinq étapes suffisent pour être prêt.
 > Partitions ne modifie jamais un fichier que vous lui donnez : il en garde toujours une copie intacte
 > dans le dossier **Originaux** du NAS.
 
-## 1. Ajouter le second compte
+## 1. Ajouter les autres comptes
 
-Chacun a son compte : ses parties, ses annotations et ses réglages restent à lui. Les deux comptes
-ont les mêmes droits.
+Chacun a son compte : ses parties, ses annotations et ses réglages restent à lui. Il y a deux sortes de
+comptes :
 
-1. Cliquez sur **Réglages**, puis sur **Comptes**.
-2. Choisissez un identifiant et un mot de passe provisoire, puis validez.
-3. Donnez ce mot de passe à l'autre personne : elle le changera à sa première connexion.
+- l'**administrateur** voit et gère tout : comptes, sauvegardes, réglages du NAS ;
+- l'**utilisateur** voit les groupes que l'administrateur lui a ouverts. Il ajoute des partitions, crée ses
+  formations et ses setlists, et ne supprime que ce qu'il a ajouté.
+
+Si vous êtes administrateur :
+
+1. Cliquez sur **Réglages**, puis sur **Comptes**, puis sur **Ajouter un utilisateur**.
+2. Choisissez un identifiant et un mot de passe provisoire, cochez ses **Groupes visibles**, puis cliquez sur
+   **Créer le compte**.
+3. Donnez l'identifiant et ce mot de passe à la personne : elle en choisira un autre à sa première connexion.
+
+Sur la même page, vous changez plus tard son rôle, ses groupes visibles et les comptes avec qui elle partage
+ses annotations. Un compte ne s'efface pas : **Désactiver le compte** l'empêche de se connecter et garde tout ce
+qu'il a ajouté ; **Réactiver le compte** le remet en service.
+
+Un utilisateur a un menu plus court : **Morceaux** (la bibliothèque), **Ajouter** (l'import) et **Mon compte**
+(mot de passe, tablettes, corbeille).
 
 ## 2. Créer vos formations et vos pupitres
 
 1. Cliquez sur **Formations**, puis sur **Nouvelle formation** (harmonie, big band, groupe pop…).
 2. Dans la formation, ajoutez votre **pupitre** : l'instrument que vous y jouez, par exemple
    « Trompette en Si♭, 2 ».
-3. Faites de même pour l'autre compte.
+3. Chacun ajoute le sien ; l'administrateur peut le faire pour tout le monde.
 
 Sans pupitre, Partitions ne sait pas quelle partie ouvrir pour vous. Voir
 [Formations et pupitres](formations.md).

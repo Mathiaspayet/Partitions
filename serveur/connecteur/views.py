@@ -1,6 +1,7 @@
 """
 Page de réglages « Connexions de Claude » (connecteur:connexions) : les applis Claude autorisées à
-utiliser le connecteur, l'adresse à donner à Claude, et le bouton pour retirer un accès.
+utiliser le connecteur, l'adresse à donner à Claude, et le bouton pour retirer un accès. Réservée à
+l'administrateur, comme le connecteur (§4.7).
 
 Retirer un accès est une action humaine explicite : le jeton est effacé (Claude devra se reconnecter)
 et l'enregistrement de l'appli aussi quand il ne sert plus à aucun jeton. Rien d'autre n'est touché.
@@ -12,13 +13,12 @@ et un bouton les efface, sur demande de la personne (§4.5).
 import datetime
 
 from django.contrib import messages
-from django.contrib.auth.decorators import login_required
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from bibliotheque import historique
+from bibliotheque import droits, historique
 
 from . import envois, oauth
 from .models import ClientOAuth, Envoi, JetonOAuth
@@ -32,7 +32,7 @@ def _nom_compte(utilisateur):
     return (profil.nom_affiche if profil is not None else "") or utilisateur.get_username()
 
 
-@login_required
+@droits.administrateur_requis
 def connexions(request):
     maintenant = timezone.now()
     lignes = []
@@ -67,7 +67,7 @@ def _inutilises():
     return ClientOAuth.objects.filter(jetons__isnull=True, cree_le__lt=timezone.now() - AGE_MIN_INUTILISE)
 
 
-@login_required
+@droits.administrateur_requis
 @require_POST
 def effacer_inutilises(request):
     with transaction.atomic():
@@ -90,7 +90,7 @@ def effacer_inutilises(request):
     return redirect("connecteur:connexions")
 
 
-@login_required
+@droits.administrateur_requis
 @require_POST
 def fermer_envoi(request, pk):
     """Ferme une adresse d'envoi ouverte par Claude (connecteur/envois.py) : plus aucun fichier n'y entre."""
@@ -101,7 +101,7 @@ def fermer_envoi(request, pk):
     return redirect("connecteur:connexions")
 
 
-@login_required
+@droits.administrateur_requis
 @require_POST
 def retirer(request, pk):
     jeton = get_object_or_404(JetonOAuth.objects.select_related("client", "utilisateur__profil"), pk=pk)

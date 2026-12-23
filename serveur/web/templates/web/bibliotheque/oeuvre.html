@@ -1,9 +1,12 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}{{ oeuvre.titre }}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
-  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
+  {% if origine %}<li><a href="{% url 'web:ensembles' %}">Formations</a></li>
+  <li><a href="{{ adresse_origine }}">{{ origine.nom }}</a></li>
+  {% else %}<li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
+  {% endif %}  <li><span aria-current="page">{{ oeuvre.titre }}</span></li>
 </ol></nav>
 
 <div class="entete-page">
@@ -12,7 +15,7 @@
     <p class="sous-titre">{% if oeuvre.sous_titre %}{{ oeuvre.sous_titre }} · {% endif %}{{ oeuvre.compositeur|default:"Compositeur inconnu" }}{% if oeuvre.arrangeur %} · arr. {{ oeuvre.arrangeur }}{% endif %}{% if oeuvre.genre %} · {{ oeuvre.genre }}{% endif %}{% if oeuvre.tonalite %} · {{ oeuvre.tonalite }}{% endif %}{% if oeuvre.duree_secondes %} · {{ oeuvre.duree_secondes|duree }}{% endif %}</p>
   </div>
   <div class="actions">
-    {% if ma_partie %}<a class="bouton" href="{% url 'lecteur:partie' ma_partie.uuid %}">{% icone "lire" %}Lire ma partie</a>{% endif %}
+    {% if ma_partie %}<a class="bouton" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}">{% icone "lire" %}Lire ma partie</a>{% endif %}
     {% if ma_partie and profil_uuid %}<a class="bouton secondaire" href="{% url 'web:livret_oeuvre' oeuvre.uuid profil_uuid %}">{% icone "telecharger" %}Livret PDF</a>{% endif %}
     <form method="post" class="en-ligne">{% csrf_token %}
       <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
@@ -48,6 +51,8 @@
 </div>
 {% endif %}
 
+{% include "web/bibliotheque/_jouer.html" %}
+
 <section class="section" aria-labelledby="titre-parties">
   <div class="carte-entete"><h2 id="titre-parties">Parties ({{ parties|length }})</h2>
     <a class="bouton secondaire petit" href="{% url 'importation:deposer' %}">{% icone "import" 18 %}Ajouter des parties</a></div>
@@ -64,7 +69,7 @@
         <div class="actions marge-haut-petite">
           <a class="bouton secondaire petit" href="{% url 'lecteur:partie' partie.uuid %}">{% icone "lire" 18 %}Lire</a>
           <a class="bouton discret petit" href="{% url 'web:exporter_annote' partie.uuid %}">{% icone "imprimer" 18 %}Export annoté</a>
-          <a class="bouton discret petit" href="{% url 'web:partie_remplacer' partie.uuid %}">{% icone "televerser" 18 %}Remplacer le PDF</a>
+          {% if partie.peut_remplacer %}<a class="bouton discret petit" href="{% url 'web:partie_remplacer' partie.uuid %}">{% icone "televerser" 18 %}Remplacer le PDF</a>{% endif %}
           {% if parties|length > 1 %}
           <span class="ordre-partie">
             <form method="post" class="en-ligne">{% csrf_token %}<input type="hidden" name="action" value="deplacer_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}"><input type="hidden" name="sens" value="monter">
@@ -87,10 +92,10 @@
             <button type="submit" class="bouton discret petit">{% icone "couper" 18 %}Couper ses pages doubles en deux</button>
           </form>
           {% endif %}
-          <form method="post" class="marge-haut-petite" data-confirmer="La partie « {{ partie.libelle_affiche }} » ira à la corbeille, avec ses annotations. Vous pourrez la restaurer." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+          {% if partie.peut_supprimer %}<form method="post" class="marge-haut-petite" data-confirmer="La partie « {{ partie.libelle_affiche }} » ira à la corbeille, avec ses annotations. Vous pourrez la restaurer." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
             <input type="hidden" name="action" value="corbeille_partie"><input type="hidden" name="partie" value="{{ partie.uuid }}">
             <button type="submit" class="bouton discret petit texte-danger">{% icone "corbeille" 18 %}Mettre cette partie à la corbeille</button>
-          </form>
+          </form>{% endif %}
         </details>
         {% if partie.a_reprendre %}
         <form method="post" class="reprendre-annotations">{% csrf_token %}
@@ -107,7 +112,7 @@
             <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">Version du {{ ancienne.fichier.cree_le|date:"j F Y" }}</a><span class="meta">{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }} · ses annotations restent attachées à cette version</span></div></li>
             {% endfor %}
           </ul>
-          {% if partie.feuille_entiere %}
+          {% if partie.feuille_entiere and partie.peut_remplacer and partie.peut_supprimer %}
           <form method="post" class="marge-haut-petite" data-confirmer="La partie montrera de nouveau ses feuilles entières. Les pages coupées iront à la corbeille, avec les annotations écrites dessus depuis la découpe." data-confirmer-titre="Revenir aux feuilles entières ?" data-confirmer-bouton="Revenir aux feuilles entières">{% csrf_token %}
             <input type="hidden" name="action" value="feuille_entiere"><input type="hidden" name="partie" value="{{ partie.uuid }}">
             <button type="submit" class="bouton discret petit">Revenir aux feuilles entières (avant la découpe)</button>
@@ -172,7 +177,7 @@
         <span class="pastille-couleur" style="--couleur: {{ f.ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
         <div class="principal"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
           <span class="meta">{% if f.ligne %}{{ f.ligne.get_statut_display }}{% else %}Pas au répertoire{% endif %}</span></div>
-        <form method="post" class="en-ligne">{% csrf_token %}
+        {% if f.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
           <input type="hidden" name="action" value="repertoire"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}">
           <label class="visuellement-cache" for="statut-{{ f.ensemble.pk }}">Statut dans {{ f.ensemble.nom }}</label>
           <select id="statut-{{ f.ensemble.pk }}" name="statut" onchange="this.form.requestSubmit()">
@@ -181,7 +186,7 @@
             {% if f.ligne %}<option value="retirer">Retirer du répertoire</option>{% endif %}
           </select>
           <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-        </form>
+        </form>{% endif %}
       </li>
       {% endfor %}
     </ul>
@@ -200,10 +205,10 @@
       {% if oeuvre.notes %}<dt>Notes</dt><dd>{{ oeuvre.notes|linebreaksbr }}</dd>{% endif %}
       <dt>Historique</dt><dd><a href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">Voir les changements</a></dd>
     </dl>
-    <form method="post" class="marge-haut" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+    {% if peut_supprimer %}<form method="post" class="marge-haut" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="corbeille">
       <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre l'œuvre à la corbeille</button>
-    </form>
+    </form>{% endif %}
   </section>
 </div>
 
@@ -222,3 +227,4 @@
   </form>
 </dialog>
 {% endblock %}
+{% block scripts %}<script src="{% static 'web/morceaux.js' %}" defer></script>{% endblock %}

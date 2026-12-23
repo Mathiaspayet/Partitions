@@ -1,0 +1,35 @@
+{% extends "web/page.html" %}
+{% block titre %}Mon compte{% endblock %}
+{% block contenu %}
+<div class="entete-page"><div>
+  <h1>Mon compte</h1>
+  <p class="sous-titre">Votre profil, vos tablettes, et ce que vous avez supprimé ou changé.</p>
+</div></div>
+
+<div class="grille deux">
+  {% if formulaire %}
+  <section class="carte" aria-labelledby="titre-profil">
+    <div class="carte-entete"><h2 id="titre-profil">Mon profil</h2></div>
+    <form method="post" class="formulaire">{% csrf_token %}<input type="hidden" name="action" value="profil">
+      {% include "web/_formulaire.html" with formulaire=formulaire %}
+      <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
+    </form>
+  </section>
+  {% endif %}
+
+  <section class="carte" aria-labelledby="titre-liens">
+    <div class="carte-entete"><h2 id="titre-liens">À moi</h2></div>
+    <ul class="liste sans-cadre">
+      <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'synchro:tablettes' %}">Tablettes</a><span class="meta">Installer l'appli, relier ou déconnecter une tablette ou un téléphone</span></div></li>
+      <li>{% icone "attention" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:manquants' %}">Il me manque</a><span class="meta">Les morceaux sans partie pour vos pupitres</span></div></li>
+      <li>{% icone "corbeille" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:corbeille' %}">Corbeille</a><span class="meta">Restaurer ce que vous avez supprimé</span></div></li>
+      <li>{% icone "calendrier" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:historique' %}">Historique</a><span class="meta">Ce que vous avez changé, et quand</span></div></li>
+      <li>{% icone "cadenas" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'comptes:changer_mot_de_passe' %}">Changer mon mot de passe</a><span class="meta">Au moins 10 caractères</span></div></li>
+      <li>{% icone "aide" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:aide' %}">Aide</a><span class="meta">Guides pas à pas</span></div></li>
+    </ul>
+    <form method="post" action="{% url 'comptes:deconnexion' %}" class="marge-haut">{% csrf_token %}
+      <button type="submit" class="bouton secondaire">{% icone "deconnexion" %}Se déconnecter</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

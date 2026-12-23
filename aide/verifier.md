@@ -95,7 +95,7 @@ Un morceau a été rangé au format A3, avec deux pages par feuille ? Ouvrez sa 
 doubles en deux** le fait pour toutes ses parties d'un coup. Pour une seule partie, ouvrez **Modifier cette partie**,
 puis **Couper ses pages doubles en deux**.
 
-- Vos annotations, celles de l'autre compte et l'ordre de lecture passent sur les nouvelles pages.
+- Les annotations de chacun et l'ordre de lecture passent sur les nouvelles pages.
 - Une moitié de feuille toute blanche n'est pas gardée, et le résultat vous dit combien il y en avait. Une page qui ne
   porte qu'un mot (« TACET », « V.S. ») est gardée.
 - Une feuille dont la musique traverse le milieu reste entière.

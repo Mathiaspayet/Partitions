@@ -21,7 +21,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError
 from django.utils import timezone
 
-from . import fichiers, historique, revisions
+from . import droits, fichiers, historique, revisions
 from .taches import gestionnaire, planifier_rangement
 from .models import (
     MODELES_SYNCHRONISABLES,
@@ -260,11 +260,16 @@ def mettre_a_la_corbeille(objet, *, par, via, appareil=None):
     - Setlist et petits objets : rien d'autre.
     Les dépendants déjà à la corbeille gardent leur propre lot. Un objet déjà à la corbeille n'est
     pas touché (son lot est renvoyé).
+
+    « par » doit en avoir le droit (droits.verifier_suppression), sinon ActionInterdite et rien n'est écrit ;
+    par=None : l'appli elle-même.
     """
     with transaction.atomic():
         objet = type(objet).objects.get(pk=objet.pk)
         if objet.supprime:
             return objet.lot_suppression
+        if par is not None:
+            droits.verifier_suppression(par, objet)
         lot, nombres = deplacer_dans_la_corbeille(objet)
         avec = compter(nombres)
         resume = f"{nom_objet(objet, majuscule=True)} {accord(objet, 'mis', 'mise')} à la corbeille"
@@ -347,11 +352,14 @@ def restaurer(objet, *, par, via, appareil=None):
     """
     Sort un objet de la corbeille avec tout son lot (§4.0.5) : œuvre, parties, annotations (même
     celles faites hors ligne entre-temps, rangées dans le lot). Renvoie le nombre de lignes restaurées.
+    Même droit que pour supprimer, parents rappelés compris (droits.verifier_restauration), sinon ActionInterdite.
     """
     with transaction.atomic():
         objet = type(objet).objects.get(pk=objet.pk)
         if not objet.supprime:
             return 0
+        if par is not None:
+            droits.verifier_restauration(par, objet)
         nombres = restaurer_lot(objet)
         total = sum(nombres.values())
         autres = dict(nombres)
@@ -553,7 +561,10 @@ def vider_corbeille(*, par, lots=None):
 
     À appeler là où la bibliothèque est accessible en écriture : le worker, par la tâche
     « vider_corbeille » (ci-dessous) ; le conteneur « app » voit la bibliothèque en lecture seule.
+    Réservé à un administrateur (relu ici : la tâche a pu attendre dans la file).
     """
+    if par is not None and not droits.est_administrateur(par):
+        raise droits.ActionInterdite("Seul l'administrateur peut vider la corbeille.")
     choisis = None if lots is None else {uuid.UUID(str(lot)) for lot in lots}
     lots, sans_lot = _lots_affiches(choisis)
     purge, _detacher, _rediriger = _a_purger(lots, sans_lot)

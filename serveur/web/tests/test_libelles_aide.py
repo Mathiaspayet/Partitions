@@ -34,7 +34,7 @@ HORS_CODE = {
         "PDF sans partie", "Adresse refusée", "Appli trop ancienne",
     },
     "Android": {"Paramètres", "Bluetooth", "Autoriser cette source", "Installer", "Partager"},
-    "iPad et iPhone": {"Réglages > Luminosité et affichage > Verrouillage automatique", "Livres"},
+    "iPad et iPhone": {"Réglages > Luminosité et affichage > Verrouillage automatique", "Livres", "Sur l'écran d'accueil"},
     "DSM et guide d'installation": {"File Station", "Dossiers", "Après une panne de disque", "Nettoyer"},
 }
 

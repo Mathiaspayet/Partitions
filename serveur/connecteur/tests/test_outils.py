@@ -408,6 +408,45 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
             "inconnue", self.erreur("modifier_repertoire", ensemble="Fanfare", oeuvre=str(self.valse.uuid), statut="actuel")
         )
 
+    def test_archiver_pour_la_personne_connectee(self):
+        """« archive_pour_moi » : comme le bouton Archiver du site, pour elle seule ; le statut ne bouge pas."""
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.marche.uuid)}
+        self.assertIn("archivée pour camille", self.outil("modifier_repertoire", archive_pour_moi=True, **arguments)["fait"])
+        self.assertEqual(Repertoire.objets_actifs.get(oeuvre=self.marche).statut, "actuel")
+        self.assertEqual(self.lignes_claude("archiver_morceau").get().utilisateur, self.camille)
+        self.assertEqual(self.archivee(), [True, True, True, 1])
+        self.assertIn("Rien n'a changé", self.outil("modifier_repertoire", archive_pour_moi=True, **arguments)["fait"])
+        self.assertEqual(self.lignes_claude("archiver_morceau").count(), 1)
+        self.compte = self.sacha
+        self.assertEqual(self.archivee(), [False, False, False, 0])
+        self.compte = self.camille
+        self.assertIn("en cours pour camille", self.outil("modifier_repertoire", archive_pour_moi=False, **arguments)["fait"])
+        self.assertEqual(self.archivee(), [False, False, False, 0])
+
+    def archivee(self):
+        """Ce que disent les quatre outils de lecture, pour le compte connecté."""
+        ensemble = self.outil("voir_ensemble", uuid=str(self.harmonie.uuid))
+        fiche = self.outil("voir_oeuvre", uuid=str(self.marche.uuid))
+        cherchee = self.outil("chercher_oeuvres", texte="Volontaires")["oeuvres"][0]
+        lignes = (ensemble["repertoire"][0], fiche["formations"][0], cherchee["formations"][0])
+        return [ligne.get("archive_pour_moi", False) for ligne in lignes] + [
+            self.outil("lister_ensembles")["formations"][0]["archives_pour_moi"]
+        ]
+
+    def test_archiver_et_changer_le_statut_a_la_fois(self):
+        fait = self.outil(
+            "modifier_repertoire", ensemble="Harmonie municipale", oeuvre=str(self.valse.uuid), statut="a_travailler", archive_pour_moi=True
+        )["fait"]
+        self.assertIn("ajoutée au répertoire", fait)
+        self.assertIn("archivée pour camille", fait)
+
+    def test_archiver_refuse(self):
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.valse.uuid)}
+        self.assertIn("n'est pas au répertoire", self.erreur("modifier_repertoire", archive_pour_moi=True, **arguments))
+        self.assertIn("l'un ou l'autre", self.erreur("modifier_repertoire", archive_pour_moi=True, statut="retirer", **arguments))
+        self.assertIn("Donner « statut »", self.erreur("modifier_repertoire", **arguments))
+        self.assertFalse(self.lignes_claude().exists())
+
 
 # ---------------------------------------------------------------------------
 # Imports

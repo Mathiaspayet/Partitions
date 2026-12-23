@@ -453,10 +453,11 @@ def auteur_version(setlist):
     return nom_source(appareil=derniere.appareil, via=derniere.via, par=derniere.utilisateur)
 
 
-def garder_version(version, *, source, origine, par, via, appareil=None, details=None):
+def garder_version(version, *, source, origine, par, via, nom_origine=None, appareil=None, details=None):
     """
     Recrée une version complète d'une setlist (« version » : instantane_setlist) sous un nouvel uuid :
-    « <titre> (version de <source>) », même formation, même date. Trace sa création et la renvoie.
+    « <titre> (version de <source>) », même formation, même date. Trace sa création et la renvoie. « nom_origine » :
+    comment la trace nomme la setlist d'origine, si la personne ne la voit pas.
     """
     suffixe = f" (version de {source})"
     titre = (version["titre"] or "Setlist")[: 200 - len(suffixe)] + suffixe
@@ -468,7 +469,7 @@ def garder_version(version, *, source, origine, par, via, appareil=None, details
         par=par,
         via=via,
         appareil=appareil,
-        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur « {origine.titre} ».",
+        resume=f"Setlist « {copie.titre} » créée pour garder la version perdante d'un conflit sur {nom_origine or f'« {origine.titre} »'}.",
         details={"origine": str(origine.uuid), **(details or {})},
     )
     return copie

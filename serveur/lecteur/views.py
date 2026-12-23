@@ -41,12 +41,13 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET
 
-from bibliotheque import correspondance, echanges, revisions
+from bibliotheque import correspondance, droits, echanges, revisions
 from bibliotheque import fichiers as fichiers_nas
 from bibliotheque.models import Annotation, Fichier, Lecture, Oeuvre, Partie, Profil, Pupitre, Setlist
 from importation.models import Import
 from synchro import erreurs as erreurs_api
 from synchro import fichiers as service_fichiers
+from web import repertoire, setlists_etat
 
 journal = logging.getLogger("partitions.lecteur")
 
@@ -135,18 +136,20 @@ def api_session(*methodes):
 
 @api_session("GET")
 def api_annotations(request):
-    """Les annotations (non supprimées) d'une partie, des deux comptes, au format §6.2."""
+    """Les annotations (non supprimées) d'une partie, de mon cercle de partage, au format §6.2."""
     try:
         valeur = uuidlib.UUID(request.GET.get("partie", ""))
     except ValueError:
         return _message(400, "Indiquez la partie : ?partie=<uuid>.")
-    partie = Partie.objects.filter(uuid=valeur).first()
+    regard = droits.Regard(request.user)
+    partie = regard.visibles(Partie).filter(uuid=valeur).first()
     if partie is None:
         return _message(404, "Cette partie n'existe pas (ou plus) sur le serveur.")
     # La révision est lue AVANT les objets : tout objet de révision inférieure est déjà visible (§4.0.1).
     revision = revisions.valeur_actuelle()
     annotations = (
-        Annotation.objects.select_related(*echanges.LIENS["annotation"])
+        regard.visibles(Annotation)
+        .select_related(*echanges.LIENS["annotation"])
         .filter(partie=partie, supprime=False)
         .order_by("revision", "id")
     )
@@ -195,7 +198,7 @@ def api_synchro(request):
 @api_session("GET", "HEAD")
 def fichier_pdf(request, sha256):
     """Le PDF (même service Range que l'API des tablettes, §6.1)."""
-    return service_fichiers.servir_fichier(request, sha256)
+    return service_fichiers.servir_fichier(request, sha256, pour=request.user)
 
 
 def _pdf_recu(imp):
@@ -212,7 +215,7 @@ def _pdf_recu(imp):
 @api_session("GET", "HEAD")
 def import_pdf(request, uuid):
     """Le PDF d'une partition reçue pas encore rangée (élément « fichier » d'une setlist), avec Range."""
-    chemin = _pdf_recu(Import.objects.filter(uuid=uuid).first())
+    chemin = _pdf_recu(droits.visibles(request.user, Import).filter(uuid=uuid).first())
     if chemin is None:
         return erreurs_api.reponse_erreur("fichier_introuvable", cause=f"import {uuid} sans PDF sur le disque")
     flux = open(chemin, "rb")
@@ -224,7 +227,7 @@ def import_pdf(request, uuid):
 @api_session("GET", "HEAD")
 def miniature_page(request, sha256, page):
     """Miniature JPEG d'une page (0 = première), ?largeur= 200, 400, 800 ou 1600 (400 par défaut)."""
-    return service_fichiers.servir_miniature(request, sha256, page)
+    return service_fichiers.servir_miniature(request, sha256, page, pour=request.user)
 
 
 # ---------------------------------------------------------------------------
@@ -268,10 +271,11 @@ def _profil(utilisateur):
     return Profil.objects.filter(utilisateur=utilisateur).first()
 
 
-def _comptes():
+def _comptes(utilisateur):
+    """Ceux dont je vois les annotations (mon cercle), pour les afficher ou les masquer une personne à la fois."""
     return {
         str(profil.uuid): {"nom": profil.nom_affiche, "couleur": profil.couleur}
-        for profil in Profil.objects.filter(supprime=False).order_by("id")
+        for profil in droits.visibles(utilisateur, Profil, tablette=True).filter(supprime=False).order_by("id")
     }
 
 
@@ -358,7 +362,7 @@ def _config_commune(request):
             "nom": profil.nom_affiche if profil else request.user.get_username(),
             "couleur": profil.couleur if profil else "#1F3A5F",
         },
-        "comptes": _comptes(),
+        "comptes": _comptes(request.user),
         "erreurs": _erreurs(),
         "adresses": {
             "annotations": reverse("lecteur:api_annotations"),
@@ -384,7 +388,8 @@ def _config_commune(request):
 
 @login_required
 def partie(request, uuid):
-    ligne = Partie.objects.select_related("oeuvre", "fichier", "instrument").filter(uuid=uuid, supprime=False).first()
+    parties = droits.visibles(request.user, Partie).select_related("oeuvre", "fichier", "instrument")
+    ligne = parties.filter(uuid=uuid, supprime=False).first()
     if ligne is None:
         raise Http404("Cette partie n'existe pas ou est à la corbeille.")
     config = _config_commune(request)
@@ -397,6 +402,10 @@ def partie(request, uuid):
             "retour": reverse("web:oeuvre", args=[ligne.oeuvre.uuid]),
         }
     )
+    origine = repertoire.formation_d_origine(request)
+    if origine is not None:  # « Fermer » ramène à la page de la formation, et « Autres parties » garde ce retour
+        config["retour"] = repertoire.adresse_du_morceau(origine, ligne.oeuvre)
+        config["adresses"]["partie"] += repertoire.suite_d_origine(origine)
     titre = f"{ligne.oeuvre.titre} – {ligne.libelle_affiche}"
     return render(request, "lecteur/lecteur.html", {"config": config, "titre": titre})
 
@@ -408,8 +417,10 @@ def preparation_setlist(utilisateur, setlist):
     les partitions reçues sur une tablette et pas encore rangées dont le PDF est sur le NAS
     (« recues », lues par /fichiers/imports/<uuid>.pdf), et pour chaque œuvre les autres parties
     proposées par le sélecteur (« autres », leurs détails dans « infos_autres », chargés seulement
-    si on les choisit).
+    si on les choisit). Un morceau que ce compte ne voit pas (ma setlist, d'une formation refermée
+    depuis) est annoncé « Pas dans vos groupes », sans son titre.
     """
+    regard = droits.Regard(utilisateur)
     elements = setlist.elements if isinstance(setlist.elements, list) else []
     identifiants, imports = set(), {}
     for element in elements:
@@ -427,7 +438,10 @@ def preparation_setlist(utilisateur, setlist):
     parties = {}
     autres = {}
     infos_autres = {}
-    for oeuvre in Oeuvre.objects.filter(uuid__in=identifiants):
+    citees, cachees = setlists_etat.trier(Oeuvre.objects.filter(uuid__in=identifiants), regard)
+    for cachee in cachees:
+        oeuvres[str(cachee.uuid)] = {"titre": setlists_etat.TITRE_CACHEE, "supprime": False}
+    for oeuvre in citees:
         cle = str(oeuvre.uuid)
         oeuvres[cle] = {"titre": oeuvre.titre, "supprime": oeuvre.supprime}
         if oeuvre.supprime:
@@ -447,7 +461,7 @@ def preparation_setlist(utilisateur, setlist):
             if entree["uuid"] not in parties:
                 infos_autres[entree["uuid"]] = partie_lecteur(entree["partie"])
     recues = {}
-    for imp in Import.objects.filter(uuid__in=imports):
+    for imp in regard.visibles(Import).filter(uuid__in=imports):
         if _pdf_recu(imp) is None or not imp.nb_pages:
             continue
         cle = f"import:{imp.uuid}"
@@ -479,7 +493,7 @@ def preparation_setlist(utilisateur, setlist):
 
 @login_required
 def setlist(request, uuid):
-    ligne = Setlist.objects.select_related("ensemble").filter(uuid=uuid, supprime=False).first()
+    ligne = droits.visibles(request.user, Setlist).select_related("ensemble").filter(uuid=uuid, supprime=False).first()
     if ligne is None:
         raise Http404("Cette setlist n'existe pas ou est à la corbeille.")
     config = _config_commune(request)

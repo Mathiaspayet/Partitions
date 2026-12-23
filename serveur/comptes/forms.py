@@ -1,4 +1,4 @@
-"""Formulaires des comptes : connexion (avec verrouillage), premier et second compte, mots de passe."""
+"""Formulaires des comptes : connexion (avec verrouillage), premier compte, ajout d'un utilisateur, mots de passe."""
 import re
 
 from django import forms
@@ -6,9 +6,14 @@ from django.contrib.auth import get_user_model, password_validation
 from django.contrib.auth.forms import AuthenticationForm, SetPasswordForm, UserCreationForm
 from django.core.exceptions import ValidationError
 
+from bibliotheque.models import COULEURS_PROFIL, Ensemble, Profil
+
 from . import creation_compte, reseau, verrouillage
 
-NOMBRE_MAX_COMPTES = 2  # deux comptes au plus, mêmes droits (§8.2)
+NOMBRE_MAX_COMPTES = 12  # comptes actifs (§8.2) : un compte ne s'efface pas, il se désactive
+TROP_DE_COMPTES = (
+    f"Partitions accepte {NOMBRE_MAX_COMPTES} comptes actifs au plus : désactivez d'abord un compte qui ne sert plus."
+)
 COULEUR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
@@ -18,7 +23,7 @@ class FormulaireConnexion(AuthenticationForm):
         "invalid_login": "Identifiant ou mot de passe incorrect. Vérifiez la saisie (majuscules comprises), puis réessayez.",
         "verrouille": (
             "Trop d'essais ratés : la connexion est bloquée pour %(minutes)s minute(s). "
-            "Réessayez ensuite, ou demandez à l'autre compte de réinitialiser votre mot de passe."
+            "Réessayez ensuite, ou demandez à l'administrateur de réinitialiser votre mot de passe."
         ),
     }
 
@@ -94,8 +99,20 @@ class FormulairePremierCompte(UserCreationForm):
         return saisi
 
 
-class FormulaireSecondCompte(forms.Form):
-    """Ajout du second compte par le premier (page Comptes)."""
+def comptes_actifs():
+    return get_user_model().objects.filter(is_active=True)
+
+
+def couleur_libre():
+    """La première couleur de la palette qu'aucun compte ne porte (ses annotations se reconnaissent)."""
+    prises = {couleur.upper() for couleur in Profil.objects.values_list("couleur", flat=True)}
+    return next((couleur for couleur in COULEURS_PROFIL if couleur.upper() not in prises), COULEURS_PROFIL[0])
+
+
+class FormulaireNouveauCompte(forms.Form):
+    """Ajout d'un utilisateur par l'administrateur (page Comptes)."""
+
+    compte_desactive = None  # l'identifiant demandé est celui d'un compte désactivé : la page propose de le réactiver
 
     identifiant = forms.CharField(
         label="Identifiant",
@@ -105,7 +122,7 @@ class FormulaireSecondCompte(forms.Form):
     nom_affiche = _ChampsCompte.base_fields["nom_affiche"]
     couleur = forms.CharField(
         label="Couleur",
-        initial="#8E2C48",
+        initial=couleur_libre,
         max_length=7,
         widget=forms.TextInput(attrs={"type": "color"}),
         help_text="Couleur de ses annotations et de son nom sur les tablettes.",
@@ -116,6 +133,12 @@ class FormulaireSecondCompte(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text="À communiquer à la personne : elle devra en choisir un autre à sa première connexion.",
     )
+    formations = forms.ModelMultipleChoiceField(
+        label="Groupes visibles",
+        queryset=Ensemble.objets_actifs.order_by("archive", "nom"),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
 
     def clean_identifiant(self):
         identifiant = self.cleaned_data["identifiant"].strip()
@@ -123,7 +146,13 @@ class FormulaireSecondCompte(forms.Form):
         champ = modele._meta.get_field(modele.USERNAME_FIELD)
         for validateur in champ.validators:
             validateur(identifiant)
-        if modele.objects.filter(**{f"{modele.USERNAME_FIELD}__iexact": identifiant}).exists():
+        existant = modele.objects.filter(**{f"{modele.USERNAME_FIELD}__iexact": identifiant}).first()
+        if existant is not None and not existant.is_active:
+            self.compte_desactive = existant
+            raise ValidationError(
+                "Un compte désactivé porte déjà cet identifiant. Réactivez-le (bouton ci-dessous), ou choisissez-en un autre."
+            )
+        if existant is not None:
             raise ValidationError("Cet identifiant est déjà pris. Choisissez-en un autre.")
         return identifiant
 
@@ -135,8 +164,8 @@ class FormulaireSecondCompte(forms.Form):
 
     def clean(self):
         donnees = super().clean()
-        if get_user_model().objects.count() >= NOMBRE_MAX_COMPTES:
-            raise ValidationError("Partitions accepte deux comptes au plus : les deux existent déjà.")
+        if comptes_actifs().count() >= NOMBRE_MAX_COMPTES:
+            raise ValidationError(TROP_DE_COMPTES)
         mot_de_passe = donnees.get("mot_de_passe")
         if mot_de_passe:
             utilisateur = get_user_model()(username=donnees.get("identifiant") or "")
@@ -148,7 +177,7 @@ class FormulaireSecondCompte(forms.Form):
 
 
 class FormulaireMotDePasseProvisoire(forms.Form):
-    """Réinitialisation du mot de passe de l'autre compte (mot de passe oublié)."""
+    """Réinitialisation du mot de passe de quelqu'un par l'administrateur (mot de passe oublié)."""
 
     mot_de_passe = forms.CharField(
         label="Nouveau mot de passe provisoire",
@@ -165,6 +194,44 @@ class FormulaireMotDePasseProvisoire(forms.Form):
         mot_de_passe = self.cleaned_data["mot_de_passe"]
         password_validation.validate_password(mot_de_passe, self.utilisateur)
         return mot_de_passe
+
+
+class FormulaireDroits(forms.Form):
+    """
+    Rôle, groupes visibles et partage des annotations d'un compte (sa carte, page Comptes).
+
+    Les champs « vu_… » disent ce que la page montrait à son ouverture : seul ce que la personne a changé est
+    écrit. Une formation créée ou ouverte ailleurs entre-temps reste, et rétrograder un administrateur sans
+    toucher aux cases garde ses formations (comptes.services.changer_compte).
+    """
+
+    ROLES = (("utilisateur", "Utilisateur"), ("administrateur", "Administrateur"))
+
+    role = forms.ChoiceField(choices=ROLES, required=False)
+    formations = forms.ModelMultipleChoiceField(queryset=Ensemble.objets_actifs.all(), required=False)
+    partage_avec = forms.ModelMultipleChoiceField(queryset=get_user_model().objects.all(), required=False)
+    vu_role = forms.ChoiceField(choices=ROLES, required=False)
+    vu_formations = forms.CharField(required=False)
+    vu_partage = forms.CharField(required=False)
+
+    def _voulus(self, champ, vus, actuels):
+        """Ce qui est coché maintenant, plus ce que la personne a coché, moins ce qu'elle a décoché. None : rien changé."""
+        coches = {objet.pk for objet in self.cleaned_data[champ]}
+        vus = {int(pk) for pk in self.cleaned_data[vus].split(",") if pk.isdigit()}
+        return None if coches == vus else (set(actuels) | (coches - vus)) - (vus - coches)
+
+    def reglages(self, etat):
+        """Les arguments de changer_compte, pour ce qui a changé seulement."""
+        role, reglages = self.cleaned_data["role"], {}
+        if role and role != self.cleaned_data["vu_role"]:
+            reglages["administrateur"] = role == "administrateur"
+        formations = self._voulus("formations", "vu_formations", etat.formations.filter(supprime=False).values_list("pk", flat=True))
+        if formations is not None:
+            reglages["formations"] = list(Ensemble.objets_actifs.filter(pk__in=formations))
+        partage = self._voulus("partage_avec", "vu_partage", etat.partage_avec.values_list("utilisateur_id", flat=True))
+        if partage is not None:
+            reglages["partage_avec"] = list(get_user_model().objects.filter(pk__in=partage).exclude(pk=etat.utilisateur_id))
+        return reglages
 
 
 class FormulaireNouveauMotDePasse(SetPasswordForm):

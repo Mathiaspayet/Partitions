@@ -1,0 +1,413 @@
+"""
+Les groupes visibles dans la synchronisation (§4.7, §6.2, §6.3) : ce qui part sur la tablette d'un simple
+utilisateur, ce qui revient d'un envoi, et ce qui arrive quand une formation s'ouvre, se ferme ou gagne un morceau.
+
+Camille joue dans l'harmonie, Sacha dans le big band ; tout ce qui est au big band est caché à Camille.
+"""
+import json
+import uuid
+from unittest import mock
+
+from bibliotheque import corbeille, droits, echanges, revisions
+from bibliotheque.models import Annotation, ChoixPartie, Favori, MorceauArchive, Partie, Repertoire, Setlist
+from synchro.models import Appareil
+
+from .outils import creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from .test_droits import Droits
+
+
+class Base(Droits):
+    def setUp(self):
+        super().setUp()
+        self.appareil = Appareil.objects.create(utilisateur=self.camille, nom="Tablette", jeton_empreinte="ab" * 32)
+
+    def annoter(self, compte, partie, texte="Doucement"):
+        annotation = Annotation(utilisateur=compte, partie=partie, page=0, type="texte", donnees={"texte": texte})
+        annotation.save()
+        return annotation
+
+    def tirer(self, compte=None, depuis=0, **options):
+        return echanges.tirer(depuis, compte=compte or self.camille, **options)
+
+    def recus(self, page):
+        return {objet["uuid"]: objet for objet in page["objets"]}
+
+    def envoyer(self, changement, compte=None):
+        complet = {
+            "id_changement": str(uuid.uuid4()), "supprime": False, "base_revision": 0, "age_ms": 0, "donnees": {}, "base": {},
+        } | changement  # fmt: skip
+        reponse = echanges.appliquer_changements(
+            [complet], utilisateur=compte or self.camille, appareil=self.appareil, via="tablette", horloge_envoi=None
+        )
+        return reponse["resultats"][0]
+
+    def assertNu(self, objet, ligne):
+        self.assertEqual(
+            objet,
+            {
+                "type": ligne.TYPE_SYNCHRO, "uuid": str(ligne.uuid), "revision": objet["revision"], "supprime": True,
+                "modifie_le_contenu": None, "donnees": {},
+            },
+        )  # fmt: skip
+
+
+class TirageFiltreTests(Base):
+    def test_seulement_ses_groupes(self):
+        self.swing.notes = "Secret du big band"
+        self.swing.save()
+        self.setlist(self.swing, ensemble=self.big_band, proprietaire=self.sacha)
+        de_sacha = creer_pupitre(self.big_band, self.sacha, "Trompette")
+        for objets in (self.tirer()["objets"], self.tirer(complet=True)["objets"]):
+            recus = {objet["uuid"] for objet in objets}
+            for attendu in (self.harmonie, self.marche, self.marche_trompette, self.ligne_marche, self.camille.profil):
+                self.assertIn(str(attendu.uuid), recus)
+            texte = json.dumps(objets, ensure_ascii=False)
+            caches = (self.big_band, self.swing, self.swing_trompette, self.ligne_swing, self.sacha.profil, de_sacha)
+            for cache in (*(str(objet.uuid) for objet in caches), "Swing", "Big band", "Secret", self.swing_trompette.fichier.sha256):
+                self.assertNotIn(cache, texte)
+
+    def test_l_administrateur_recoit_toutes_les_formations(self):
+        recus = self.recus(self.tirer(self.admin))
+        for objet in (self.harmonie, self.big_band, self.marche, self.swing, self.swing_trompette):
+            self.assertIn(str(objet.uuid), recus)
+        # Mais ni les profils ni les pupitres des autres : « Copier aussi les partitions de… » n'en liste pas dix.
+        self.assertNotIn(str(self.camille.profil.uuid), recus)
+
+    def test_annotations_du_cercle_seulement(self):
+        la_mienne, la_sienne = self.annoter(self.camille, self.marche_trompette), self.annoter(self.sacha, self.marche_trompette)
+        effacee = self.annoter(self.sacha, self.marche_trompette)
+        corbeille.mettre_a_la_corbeille(effacee, par=self.sacha, via="web")
+        recus = self.recus(self.tirer())
+        self.assertIn(str(la_mienne.uuid), recus)
+        self.assertNotIn(str(la_sienne.uuid), recus)
+        self.assertNotIn(str(effacee.uuid), recus)  # pas même une pierre tombale
+        self.assertNotIn(str(la_mienne.uuid), self.recus(self.tirer(self.admin)))  # l'administrateur non plus
+        self.partager(self.camille, self.sacha)
+        self.assertIn(str(la_sienne.uuid), self.recus(self.tirer()))
+
+    def test_annotation_partagee_sur_une_partie_cachee(self):
+        """Partager ses annotations n'ouvre pas ses groupes : rien ne dit que cette partie existe."""
+        self.partager(self.camille, self.sacha)
+        cachee, choix = self.annoter(self.sacha, self.swing_trompette), ChoixPartie(utilisateur=self.sacha, oeuvre=self.swing)
+        choix.save()
+        archive = MorceauArchive(utilisateur=self.sacha, ensemble=self.big_band, oeuvre=self.swing)
+        archive.save()
+        partout = ChoixPartie(utilisateur=self.sacha, oeuvre=self.marche)
+        partout.save()
+        recus = self.recus(self.tirer())
+        for objet in (cachee, choix, archive):
+            self.assertNotIn(str(objet.uuid), recus)
+        self.assertIn(str(partout.uuid), recus)
+
+    def test_mes_annotations_partout(self):
+        """Celles d'une formation fermée depuis me restent : elles reviennent avec elle."""
+        la_mienne = self.annoter(self.camille, self.swing_trompette)
+        self.assertIn(str(la_mienne.uuid), self.recus(self.tirer()))
+
+    def test_page_par_page(self):
+        """Un objet caché ne compte pas dans une page : la tablette ne reçoit jamais de page vide pour rien."""
+        for _ in range(6):
+            self.annoter(self.sacha, self.swing_trompette)
+        self.annoter(self.camille, self.marche_trompette)
+        depuis, vus, pages = 0, [], 0
+        while True:
+            page = self.tirer(depuis=depuis, limite=4, complet=True)
+            pages += 1
+            vus += [objet["uuid"] for objet in page["objets"]]
+            self.assertTrue(page["objets"] or not page["encore"])
+            depuis = page["revision"]
+            if not page["encore"]:
+                break
+        self.assertEqual(sorted(vus), sorted(self.recus(self.tirer(complet=True))))
+        self.assertEqual(len(vus), len(set(vus)))
+        self.assertEqual(depuis, revisions.valeur_actuelle())
+        self.assertGreater(pages, 1)
+
+
+class PierresTombalesTests(Base):
+    def test_nue_si_je_ne_vois_pas_l_objet(self):
+        depuis = revisions.valeur_actuelle()
+        corbeille.mettre_a_la_corbeille(self.swing, par=self.admin, via="web")
+        recus = self.recus(self.tirer(depuis=depuis))
+        self.assertNu(recus[str(self.swing.uuid)], self.swing)
+        self.assertNu(recus[str(self.swing_trompette.uuid)], self.swing_trompette)
+        self.assertNotIn("Swing", json.dumps(recus))
+        # L'administrateur, qui la voyait, la reçoit en entier, comme avant.
+        self.assertEqual(self.recus(self.tirer(self.admin, depuis))[str(self.swing.uuid)]["donnees"]["titre"], "Swing")
+
+    def test_morceau_sorti_puis_jete(self):
+        """Resté sur la tablette quand il a quitté le répertoire, il en part le jour où il est jeté."""
+        depuis = revisions.valeur_actuelle()
+        corbeille.mettre_a_la_corbeille(self.ligne_marche, par=self.admin, via="web")
+        page = self.tirer(depuis=depuis)
+        self.assertEqual([objet["type"] for objet in page["objets"]], ["repertoire"])
+        self.assertFalse(page["reinitialiser"])
+        corbeille.mettre_a_la_corbeille(self.marche, par=self.admin, via="web")
+        recus = self.recus(self.tirer(depuis=page["revision"]))
+        self.assertNu(recus[str(self.marche.uuid)], self.marche)
+        self.assertNu(recus[str(self.marche_trompette.uuid)], self.marche_trompette)
+
+    def test_absentes_de_la_premiere_page_d_un_tirage_complet(self):
+        corbeille.mettre_a_la_corbeille(self.swing, par=self.admin, via="web")
+        self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(complet=True)))
+        self.assertIn(str(self.swing.uuid), self.recus(self.tirer(depuis=1, complet=True)))
+
+
+class DroitsChangesTests(Base):
+    """Une formation ouverte ou fermée : la tablette refait un tirage complet, et sait pourquoi."""
+
+    def test_reinitialisation_avec_son_motif(self):
+        curseur = self.tirer()["revision"]
+        self.assertFalse(self.tirer(depuis=curseur)["reinitialiser"])
+        droits.fermer_formation(self.camille, self.harmonie)
+        page = self.tirer(depuis=curseur)
+        self.assertEqual((page["reinitialiser"], page["motif"], page["objets"], page["revision"]), (True, "droits", [], 0))
+        self.assertEqual(page["seuil"], droits.revision_des_droits(self.camille))
+        complet = self.tirer(complet=True)
+        self.assertFalse(complet["reinitialiser"])
+        self.assertNotIn("motif", complet)
+        self.assertNotIn(str(self.marche.uuid), self.recus(complet))
+        # Le tirage complet fini, plus rien à refaire.
+        self.assertFalse(self.tirer(depuis=complet["revision"])["reinitialiser"])
+        self.assertFalse(self.tirer(self.sacha, depuis=curseur)["reinitialiser"])  # les autres comptes ne refont rien
+
+    def test_corbeille_videe_sans_motif(self):
+        """Le garde-fou des 50 % reste armé : ce n'est pas l'administrateur qui a fermé une formation."""
+        curseur = self.tirer()["revision"]
+        corbeille.mettre_a_la_corbeille(self.marche, par=self.admin, via="web")
+        corbeille.vider_corbeille(par=self.admin)
+        page = self.tirer(depuis=curseur)
+        self.assertTrue(page["reinitialiser"])
+        self.assertNotIn("motif", page)
+
+    def test_tirage_complet_commence_pour_une_autre_raison(self):
+        """Mise à jour de l'appli, puis formation fermée : la première page du tirage complet donne aussi le motif."""
+        curseur = self.tirer()["revision"]
+        self.assertNotIn("motif", self.tirer(complet=True, deja_vu=curseur))
+        droits.fermer_formation(self.camille, self.harmonie)
+        self.assertEqual(self.tirer(complet=True, deja_vu=curseur)["motif"], "droits")
+        self.assertNotIn("motif", self.tirer(complet=True, deja_vu=0))  # première synchro : rien à retirer
+        self.assertNotIn("motif", self.tirer(depuis=1, complet=True, deja_vu=curseur))
+
+    def tirer_en_fermant(self, depuis, **options):
+        """tirer(), l'harmonie étant fermée juste après la première lecture des droits."""
+        lire, deja = droits.revision_des_droits, []
+
+        def lire_puis_fermer(compte):
+            valeur = lire(compte)
+            if not deja:
+                deja.append(True)
+                droits.fermer_formation(self.camille, self.harmonie)
+            return valeur
+
+        with mock.patch.object(droits, "revision_des_droits", side_effect=lire_puis_fermer):
+            return self.tirer(depuis=depuis, **options)
+
+    def test_fermee_pendant_un_tirage(self):
+        curseur = self.tirer()["revision"]
+        self.marche.save()
+        page = self.tirer_en_fermant(curseur)
+        self.assertEqual((page["reinitialiser"], page["motif"], page["objets"]), (True, "droits", []))
+
+    def test_fermee_pendant_un_tirage_complet(self):
+        """La page est gardée ; le seuil a changé, la tablette recommence à 0 (§6.3 étape 4)."""
+        avant = droits.revision_des_droits(self.camille)
+        page = self.tirer_en_fermant(0, complet=True)
+        self.assertFalse(page["reinitialiser"])
+        self.assertGreater(page["seuil"], avant)
+        self.assertEqual(page["seuil"], droits.revision_des_droits(self.camille))
+
+    def test_partage_ouvert_puis_retire(self):
+        from comptes.services import changer_compte
+
+        de_sacha = self.annoter(self.sacha, self.marche_trompette)
+        curseur = self.tirer()["revision"]
+        changer_compte(self.camille, par=self.admin, partage_avec=[self.sacha])
+        self.assertEqual(self.tirer(depuis=curseur)["motif"], "droits")
+        complet = self.tirer(complet=True)
+        self.assertIn(str(de_sacha.uuid), self.recus(complet))
+        self.assertIn(str(self.sacha.profil.uuid), self.recus(complet))
+        changer_compte(self.camille, par=self.admin, partage_avec=[])
+        self.assertEqual(self.tirer(depuis=complet["revision"])["motif"], "droits")
+        self.assertNotIn(str(de_sacha.uuid), self.recus(self.tirer(complet=True)))
+
+
+class EntreesTests(Base):
+    """Une œuvre qui entre dans ce que joue une formation arrive par le tirage normal, sans tout refaire (C1)."""
+
+    def setUp(self):
+        super().setUp()
+        self.ancienne = creer_oeuvre("Ancienne marche", cree_par=self.admin)
+        self.ancienne_trompette = creer_partie(self.ancienne, "Trompette", cree_par=self.admin)
+        self.curseur = self.tirer()["revision"]
+
+    def assertArrive(self, *objets, depuis=None):
+        page = self.tirer(depuis=self.curseur if depuis is None else depuis)
+        self.assertFalse(page["reinitialiser"])
+        recus = self.recus(page)
+        for objet in objets:
+            self.assertFalse(recus[str(objet.uuid)]["supprime"])
+        return recus
+
+    def test_mise_au_repertoire(self):
+        from web import ecritures
+
+        ecritures.mettre_au_repertoire(self.harmonie, self.ancienne, "actuel", par=self.admin)
+        self.assertArrive(self.ancienne, self.ancienne_trompette)
+        # Remise après un retrait : la ligne d'avant ressert, l'œuvre revient aussi.
+        ligne = Repertoire.objets_actifs.get(oeuvre=self.ancienne)
+        ecritures.retirer_du_repertoire(ligne, par=self.admin)
+        depuis = revisions.valeur_actuelle()
+        ecritures.mettre_au_repertoire(self.harmonie, self.ancienne, "actuel", par=self.admin)
+        self.assertArrive(self.ancienne, self.ancienne_trompette, depuis=depuis)
+
+    def test_formation_que_personne_d_autre_ne_voit(self):
+        """Rien ne bouge quand personne ne découvre l'œuvre (la plupart des écritures)."""
+        fanfare = creer_ensemble("Fanfare")
+        avant = revisions.valeur_actuelle()
+        self.jouer(fanfare, self.ancienne)  # ouverte à aucun simple utilisateur
+        self.jouer(self.big_band, self.marche, cree_par=self.admin)  # nouvelle pour Sacha
+        self.ligne_marche.statut = Repertoire.Statut.A_TRAVAILLER
+        self.ligne_marche.save()
+        self.assertEqual(revisions.valeur_actuelle(), avant + 1 + 3 + 1)
+
+    def test_setlist_de_la_formation(self):
+        setlist = self.setlist(ensemble=self.harmonie, proprietaire=self.admin)
+        depuis = self.tirer()["revision"]
+        setlist.elements = [{"cle": "a", "type": "oeuvre", "oeuvre": str(self.ancienne.uuid)}]
+        setlist.save()
+        self.assertArrive(setlist, self.ancienne, self.ancienne_trompette, depuis=depuis)
+        # Déplacée de la formation cachée à la visible : ses morceaux arrivent aussi.
+        cachee = self.setlist(self.swing, ensemble=self.big_band, proprietaire=self.admin)
+        depuis = self.tirer()["revision"]
+        cachee.ensemble = self.harmonie
+        cachee.save()
+        self.assertArrive(cachee, self.swing, self.swing_trompette, depuis=depuis)
+
+    def test_ma_propre_setlist_n_ouvre_rien(self):
+        """Sinon une copie garderait ouvert un groupe que l'administrateur vient de fermer (A5)."""
+        mienne = self.setlist(self.ancienne, ensemble=None, proprietaire=self.camille)
+        recus = self.recus(self.tirer(depuis=self.curseur))
+        self.assertIn(str(mienne.uuid), recus)
+        self.assertNotIn(str(self.ancienne.uuid), recus)
+
+    def test_setlist_partagee_sans_formation(self):
+        self.partager(self.camille, self.sacha)
+        setlist = self.setlist(self.ancienne, ensemble=None, proprietaire=self.sacha)
+        self.assertArrive(setlist, self.ancienne, self.ancienne_trompette)
+
+    def test_ce_qu_y_a_ecrit_mon_cercle(self):
+        self.partager(self.camille, self.sacha)
+        annotation = self.annoter(self.sacha, self.ancienne_trompette)
+        favori = Favori(utilisateur=self.sacha, oeuvre=self.ancienne)
+        favori.save()
+        de_l_admin = self.annoter(self.admin, self.ancienne_trompette)
+        depuis = self.tirer()["revision"]
+        self.jouer(self.harmonie, self.ancienne)
+        recus = self.assertArrive(annotation, favori, depuis=depuis)
+        self.assertNotIn(str(de_l_admin.uuid), recus)
+
+    def test_ma_partition_rangee_dans_le_morceau_d_un_autre(self):
+        """L'administrateur valide l'import de Camille dans une œuvre qu'elle ne voyait pas : tout le morceau arrive."""
+        mienne = creer_partie(self.ancienne, "Clarinette", cree_par=self.camille)
+        self.assertArrive(self.ancienne, self.ancienne_trompette, mienne)
+
+    def test_compte_desactive(self):
+        """Sa tablette garde son curseur : ce qui est entré pendant ce temps doit l'attendre, sans boucle sans fin."""
+        mienne = creer_partie(self.ancienne, "Clarinette", cree_par=self.camille)
+        depuis = self.tirer()["revision"]
+        autre = creer_oeuvre("Autre marche")
+        type(self.camille).objects.filter(pk=self.camille.pk).update(is_active=False)
+        self.jouer(self.harmonie, autre)
+        creer_partie(self.ancienne, "Tuba", cree_par=self.camille)
+        mienne.save()
+        type(self.camille).objects.filter(pk=self.camille.pk).update(is_active=True)
+        self.assertArrive(autre, mienne, depuis=depuis)
+
+    def test_restauration(self):
+        depuis = self.tirer()["revision"]
+        corbeille.mettre_a_la_corbeille(self.ligne_marche, par=self.admin, via="web")
+        suite = self.tirer(depuis=depuis)["revision"]
+        self.ligne_marche.refresh_from_db()
+        corbeille.restaurer(self.ligne_marche, par=self.admin, via="web")
+        self.assertArrive(self.ligne_marche, self.marche, self.marche_trompette, depuis=suite)
+
+
+class EnvoiTests(Base):
+    def test_annotation_faite_hors_ligne_sur_une_formation_fermee(self):
+        """Gardée, et rendue en entier : la tablette retouchée pendant l'envoi repart de cette réponse (C3)."""
+        droits.fermer_formation(self.camille, self.harmonie)
+        identifiant = str(uuid.uuid4())
+        reponse = self.envoyer(
+            {
+                "type": "annotation", "uuid": identifiant,
+                "donnees": {
+                    "utilisateur": str(self.camille.profil.uuid), "partie": str(self.marche_trompette.uuid), "page": 0,
+                    "type": "texte", "donnees": {"texte": "Doucement", "x": 0.1, "y": 0.1, "couleur": "#000000", "taille": 0.02},
+                },
+            }
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertEqual(reponse["objet"]["donnees"]["donnees"]["texte"], "Doucement")
+        self.assertIn(identifiant, self.recus(self.tirer(complet=True)))  # elle me suit, sans la partie
+        droits.ouvrir_formation(self.camille, self.harmonie)
+        self.assertTrue({identifiant, str(self.marche_trompette.uuid)} <= set(self.recus(self.tirer(complet=True))))
+
+    def test_reglage_d_une_partie_fermee(self):
+        droits.fermer_formation(self.camille, self.harmonie)
+        reponse = self.envoyer(
+            {
+                "type": "partie", "uuid": str(self.marche_trompette.uuid), "base_revision": self.marche_trompette.revision,
+                "donnees": {"pages": {"0": {"rotation": 90}}}, "base": {"pages": {"0": {"rotation": 0}}},
+            }
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertEqual(reponse["objet"]["donnees"]["fichier"]["nb_pages"], 1)
+        self.assertEqual(Partie.objects.get(pk=self.marche_trompette.pk).pages[0]["rotation"], 90)
+
+    def test_refus_sans_montrer_ce_qui_est_cache(self):
+        """L'annotation d'un autre, hors du cercle : refusée, sans son contenu."""
+        de_sacha = self.annoter(self.sacha, self.swing_trompette, texte="Secret du big band")
+        reponse = self.envoyer(
+            {
+                "type": "annotation", "uuid": str(de_sacha.uuid), "base_revision": de_sacha.revision,
+                "donnees": {"page": 1}, "base": {"page": 0},
+            }
+        )  # fmt: skip
+        self.assertEqual((reponse["statut"], reponse["erreur"]), ("refuse", "proprietaire"))
+        self.assertNu(reponse["objet"], de_sacha)
+        # Dans le cercle et sur un morceau visible, la version du NAS est jointe comme avant.
+        self.partager(self.camille, self.sacha)
+        visible = self.annoter(self.sacha, self.marche_trompette, texte="Respirer")
+        reponse = self.envoyer({"type": "annotation", "uuid": str(visible.uuid), "supprime": True, "base_revision": visible.revision})
+        self.assertEqual(reponse["statut"], "refuse")
+        self.assertEqual(reponse["objet"]["donnees"]["donnees"]["texte"], "Respirer")
+
+    def test_setlist_d_une_formation_fermee_entre_temps(self):
+        """Modifiée hors ligne alors que la formation se fermait : ma version devient une setlist à moi, l'autre se retire."""
+        setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.admin, notes="Rendez-vous à 19 h")
+        droits.fermer_formation(self.camille, self.harmonie)
+        reponse = self.envoyer(
+            {
+                "type": "setlist", "uuid": str(setlist.uuid), "base_revision": setlist.revision,
+                "donnees": {"lieu": "Salle des fêtes"}, "base": {"lieu": ""},
+            }
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "conflit", reponse)
+        self.assertNu(reponse["objet"], setlist)
+        copie = Setlist.objets_actifs.get(proprietaire=self.camille)
+        self.assertEqual((copie.lieu, len(copie.elements)), ("Salle des fêtes", 1))
+        recus = self.recus(self.tirer(complet=True))
+        self.assertIn(str(copie.uuid), recus)
+        self.assertNotIn(str(setlist.uuid), recus)
+        self.assertNotIn(str(self.marche.uuid), recus)
+
+    def test_setlist_visible_d_un_autre(self):
+        """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""
+        setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.admin)
+        reponse = self.envoyer(
+            {"type": "setlist", "uuid": str(setlist.uuid), "base_revision": setlist.revision, "donnees": {"elements": []},
+             "base": {"elements": setlist.elements}}
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "conflit")
+        self.assertEqual(len(reponse["objet"]["donnees"]["elements"]), 1)

@@ -466,7 +466,7 @@ class TabletteSimulee:
 
     def _tirer_page(self, depuis, complet=False):
         with self.banc.horloge.active():
-            return aller_retour_json(echanges.tirer(depuis, self.limite, complet))
+            return aller_retour_json(echanges.tirer(depuis, self.limite, complet, compte=self.compte))
 
     def _prendre(self, objet, *, forcer=False):
         """Une ligne tirée (§12.3, règle 5)."""
@@ -912,6 +912,10 @@ class Banc:
     def _depuis(self, valeur):
         return self.resoudre_symboles(valeur)
 
+    def compte_de(self, etape):
+        """Le compte qui tire : celui de l'étape, sinon le premier du scénario (ils voient tous tout)."""
+        return self.comptes[etape["compte"]] if etape.get("compte") else next(iter(self.comptes.values()))
+
     def executer_etape(self, etape):
         action = etape["action"]
         if "tablette" in etape:
@@ -926,7 +930,10 @@ class Banc:
         elif action == "tirer":
             with self.horloge.active():
                 reponse = aller_retour_json(
-                    echanges.tirer(self._depuis(etape.get("depuis", 0)), etape.get("limite", 500), etape.get("complet", False))
+                    echanges.tirer(
+                        self._depuis(etape.get("depuis", 0)), etape.get("limite", 500), etape.get("complet", False),
+                        compte=self.compte_de(etape),
+                    )  # fmt: skip
                 )
             self.dernier_tirage = reponse
             self.verifier_tirage(reponse, etape.get("attendu", {}))
@@ -1102,7 +1109,9 @@ class Banc:
         objets, pages, uuids = [], 0, []
         while True:
             with self.horloge.active():
-                page = aller_retour_json(echanges.tirer(depuis, etape.get("limite", 500), etape.get("complet", False)))
+                page = aller_retour_json(
+                    echanges.tirer(depuis, etape.get("limite", 500), etape.get("complet", False), compte=self.compte_de(etape))
+                )
             pages += 1
             self.cas.assertFalse(page["reinitialiser"])
             self.cas.assertGreaterEqual(page["revision"], depuis, "le curseur n'avance jamais à reculons")

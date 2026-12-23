@@ -1,0 +1,23 @@
+{# Haut de la fiche d'un morceau : ouvrir une partie d'un toucher, l'archiver pour soi. boutons : web.repertoire.parties_de_la_fiche. #}
+<div class="grille deux section jouer">
+  {% if boutons.miennes or boutons.autres %}
+  <div>
+    <h2 class="titre-morceaux">{{ boutons.titre }}</h2>
+    {% if boutons.miennes %}<div class="boutons-parties">
+      {% for partie in boutons.miennes %}<a class="bouton {% if partie.mienne %}mienne{% else %}secondaire{% endif %}" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}{% if partie.mienne %}<span class="visuellement-cache"> (ma partie)</span>{% endif %}</a>
+      {% endfor %}
+    </div>{% else %}<p class="discret sans-marge">Aucune partie de cette famille pour ce morceau.</p>{% endif %}
+    {% if boutons.autres %}
+    <details class="aide-repliable autres-parties"{% if not boutons.miennes %} open{% endif %}>
+      <summary>Autres instruments ({{ boutons.autres|length }})</summary>
+      <div class="boutons-parties">
+        {% for partie in boutons.autres %}<a class="bouton secondaire" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}</a>
+        {% endfor %}
+      </div>
+    </details>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if au_repertoire %}{% include "web/bibliotheque/_au_repertoire.html" %}{% endif %}
+</div>
+<div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>

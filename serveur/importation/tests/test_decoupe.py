@@ -256,14 +256,14 @@ class ImportAvecPagesDoublesTests(ImportsDEssai, TestCase):
     def test_la_page_de_verification_connait_les_feuilles_en_paysage(self):
         """Même sans page double reconnue (la page 1 est à droite d'un blanc) : la case est proposée, décochée."""
         imp = self.import_double(((None, 1), 7), doubles=())
-        pages = views.donnees_verification(imp)["pages"]
+        pages = views.donnees_verification(imp, self.camille)["pages"]
         self.assertEqual([(page["double"], page["paysage"]) for page in pages], [(False, True), (False, False)])
         # Dans le sens de la lecture : un scan posé de côté, que l'analyse a remis droit.
         imp.analyse["pages"][0]["rotation"] = imp.analyse["pages"][1]["rotation"] = 90
-        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp)["pages"]], [False, True])
+        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp, self.camille)["pages"]], [False, True])
         fichiers.chemin_absolu(imp.chemin_pdf).unlink()  # PDF absent : la page s'ouvre quand même
         pages_doubles._tailles.cache_clear()
-        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp)["pages"]], [False, False])
+        self.assertEqual([page["paysage"] for page in views.donnees_verification(imp, self.camille)["pages"]], [False, False])
 
     def test_ou_le_demander_quand_l_analyse_n_a_rien_vu(self):
         self.assertEqual(self.montre(self.rangees(self.import_double(doubles=()))[0]), [[1, 2], [3, 4]])

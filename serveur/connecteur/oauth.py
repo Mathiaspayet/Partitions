@@ -46,7 +46,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from bibliotheque import historique
+from bibliotheque import droits, historique
 from comptes.reseau import adresse_ip
 
 from .models import ClientOAuth, CodeOAuth, JetonOAuth
@@ -364,6 +364,12 @@ def autoriser(request):
 
     if not request.user.is_authenticated:
         return redirect_to_login(request.get_full_path())
+    if not droits.est_administrateur(request.user):  # Claude voit et change toute la bibliothèque (§4.7)
+        return _page_erreur(
+            request,
+            "Relier Claude à Partitions est réservé à l'administrateur. Demandez-lui de le faire depuis son compte.",
+            403,
+        )
 
     if request.method == "POST":
         if p.get("decision") != "autoriser":
@@ -472,7 +478,7 @@ def jeton(request):
             str(p.get("redirect_uri") or "") != code.redirect_uri
             or not _verificateur_valable(verificateur)
             or not secrets.compare_digest(_pkce(verificateur), code.code_challenge)
-            or not code.utilisateur.is_active
+            or not droits.est_administrateur(code.utilisateur)
         ):
             return _erreur("invalid_grant", "Code expiré ou invalide.")
         return _emettre(None, client, code.utilisateur)
@@ -488,7 +494,7 @@ def jeton(request):
                 not j
                 or (client and j.client_id != client.id)
                 or j.rafraichissement_expire_le < maintenant
-                or not j.utilisateur.is_active
+                or not droits.est_administrateur(j.utilisateur)
             ):
                 return _erreur("invalid_grant", "Jeton de renouvellement invalide : reconnectez le connecteur.")
             return _emettre(j, j.client, j.utilisateur)
@@ -506,7 +512,8 @@ def utilisateur_du_jeton(request):
         return None, False
     j = JetonOAuth.objects.select_related("utilisateur").filter(acces_hash=empreinte(entete[7:].strip())).first()
     maintenant = timezone.now()
-    if not j or j.acces_expire_le < maintenant or not j.utilisateur.is_active:
+    # Rôle relu à chaque appel : un compte désactivé ou qui n'est plus administrateur perd l'accès aussitôt.
+    if not j or j.acces_expire_le < maintenant or not droits.est_administrateur(j.utilisateur):
         return None, True
     if not j.utilise_le or maintenant - j.utilise_le > datetime.timedelta(minutes=5):
         # JetonOAuth n'est pas un modèle synchronisable : une mise à jour directe est permise.

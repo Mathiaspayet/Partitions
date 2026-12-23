@@ -29,8 +29,9 @@ pauses, les notes et l'ordre. L'ancienne ne change pas.
 
 ## Vérifier avant le concert
 
-La page de la setlist montre, pour chacun de vous deux, la partie trouvée pour chaque morceau et ce
-qui manque. Elle donne la durée totale et la durée cumulée, et l'état de chaque tablette : « prête »
+La page de la setlist montre, pour vous et ceux qui partagent avec vous, la partie trouvée pour chaque
+morceau et ce qui manque. « Pas dans vos groupes » : l'administrateur ne vous a pas ouvert le groupe qui joue
+ce morceau ; demandez-lui. Elle donne la durée totale et la durée cumulée, et l'état de chaque tablette : « prête »
 ou « 2 fichiers manquants ».
 
 Pendant les 7 jours qui précèdent la date, le tableau de bord vous prévient s'il manque une partie.

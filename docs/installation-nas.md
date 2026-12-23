@@ -421,15 +421,17 @@ alors en plus un **code de création**, qui prouve que vous êtes bien l'adminis
    code.
 3. Recopiez-le dans la page avec votre identifiant et votre mot de passe, puis **Créer mon compte**.
 
-### Le second compte
+### Les autres comptes
+
+Le premier compte est **administrateur** : il ajoute les autres.
 
 1. Dans l'appli, cliquez sur votre nom (en haut à droite), puis **Comptes**.
-2. Partie **Ajouter le second compte** : identifiant, couleur des annotations, **mot de passe
-   provisoire**, puis **Créer le compte**.
+2. Partie **Ajouter un utilisateur** : identifiant, couleur des annotations, **mot de passe
+   provisoire**, **groupes visibles**, puis **Créer le compte**.
 3. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un autre à sa
    première connexion.
 
-Deux comptes au plus, avec les mêmes droits. Après 5 mots de passe faux, la connexion est bloquée
+Douze comptes actifs au plus. Après 5 mots de passe faux, la connexion est bloquée
 15 minutes pour cet identifiant et pour l'appareil qui s'est trompé.
 
 Ensuite, le sujet **Bien démarrer** de l'aide vous guide : formations et pupitres, premier import,
@@ -661,7 +663,7 @@ aide beaucoup), et transmettez-le à Claude.
 ## Et maintenant ? Lisez le guide
 
 L'installation est finie. Pour la suite, ouvrez le [guide d'utilisation](guide-utilisation.md) : les
-premiers pas (second compte, formations, pupitres), l'import des partitions, les setlists, la
+premiers pas (comptes, formations, pupitres), l'import des partitions, les setlists, la
 tablette (pédale, annotations, mode scène), l'iPad, Claude, les sauvegardes et des conseils pour
 choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide détaillée.
 
@@ -707,8 +709,8 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
 
 ### Mot de passe oublié
 
-L'autre compte peut le réinitialiser : nom en haut à droite, puis **Comptes**, puis
-**Réinitialiser**. Si personne ne peut se connecter :
+Un administrateur peut le réinitialiser : nom en haut à droite, puis **Comptes**, puis
+**Réinitialiser le mot de passe**. Si aucun administrateur ne peut se connecter :
 
 1. **Panneau de configuration**, puis **Planificateur de tâches**, puis **Créer**, puis **Tâche
    planifiée**, puis **Script défini par l'utilisateur**.
@@ -746,6 +748,8 @@ n'en avez pas besoin.
 3. Le compte rendu est dans `docker/partitions/restauration.log` : il doit contenir « RESTAURATION
    TERMINÉE » (suivi des lignes du redémarrage des conteneurs). La base d'avant a d'abord été
    sauvegardée : on peut revenir en arrière de la même façon.
+4. Ouvrez **Réglages**, **Comptes** : chacun a retrouvé le rôle et les groupes visibles qu'il avait le jour de
+   la sauvegarde. Corrigez au besoin, puis **Les comptes sont vérifiés**.
 
 **Si `restauration.log` dit que la base actuelle est abîmée** (« La base actuelle n'a pas pu être
 sauvegardée … Rien n'a été changé »), c'est souvent la raison même de la restauration. Le compte rendu

@@ -9,17 +9,20 @@
 <div class="entete-page">
   <div>
     <h1>{{ setlist.titre }}</h1>
-    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if setlist.ensemble %} · <a href="{% url 'web:ensemble' setlist.ensemble.uuid %}">{{ setlist.ensemble.nom }}</a>{% endif %}</p>
+    <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if formation %} · <a href="{% url 'web:ensemble' formation.uuid %}">{{ formation.nom }}</a>{% endif %}</p>
   </div>
   <div class="actions">
     <a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>
     <form method="post" action="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" class="en-ligne">{% csrf_token %}
       <button type="submit" class="bouton secondaire" title="Ouvre la feuille et en range une copie dans Exports/Feuilles sur le NAS">{% icone "imprimer" %}Feuille A4</button>
     </form>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
-    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-dupliquer">{% icone "plus" %}Dupliquer</button>
+    {% if peut_modifier %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier</button>
+    {% endif %}    <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-dupliquer">{% icone "plus" %}Dupliquer</button>
   </div>
 </div>
+{% if not peut_modifier %}
+<div class="alerte info section">{% icone "info" %}<p class="sans-marge">Cette setlist est celle de {{ setlist.proprietaire.profil.nom_affiche|default:"quelqu'un d'autre" }} : vous pouvez la lire. Pour la changer, faites-en la vôtre avec « Dupliquer ».</p></div>
+{% endif %}
 {% if setlist.notes %}<p class="carte notes-setlist">{{ setlist.notes|linebreaksbr }}</p>{% endif %}
 {% if feuille_nas %}<p class="discret petit">Dernière feuille A4 rangée sur le NAS le {{ feuille_nas.fin|default:feuille_nas.cree_le|date:"j F à H:i" }} :
   <a href="{% url 'web:telecharger' feuille_nas.pk %}">{{ feuille_nas.chemin }}</a>.</p>{% endif %}
@@ -27,7 +30,7 @@
 <div class="mise-en-page-setlist section">
   <div class="colonne-principale">
     {% include "web/setlists/_elements.html" %}
-    <section class="carte section" aria-labelledby="titre-ajouter">
+    {% if peut_modifier %}<section class="carte section" aria-labelledby="titre-ajouter">
       <h2 id="titre-ajouter" class="petit-titre sans-marge">Ajouter</h2>
       <form method="post" class="rangee ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="oeuvre">
@@ -50,7 +53,7 @@
           <button type="submit" class="bouton secondaire">{% icone "plus" 18 %}Texte</button>
         </form>
       </div>
-    </section>
+    </section>{% endif %}
   </div>
 
   <aside class="colonne-laterale">
@@ -70,12 +73,12 @@
         {% empty %}<li><span class="discret petit">Aucune tablette reliée. <a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette ou un téléphone</a></span></li>{% endfor %}
       </ul>
     </section>
-    <section class="carte">
+    {% if peut_modifier %}<section class="carte">
       <form method="post" data-confirmer="La setlist « {{ setlist.titre }} » ira à la corbeille. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
         <input type="hidden" name="action" value="corbeille">
         <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre la setlist à la corbeille</button>
       </form>
-    </section>
+    </section>{% endif %}
   </aside>
 </div>
 
@@ -95,14 +98,14 @@
   </form>
 </dialog>
 
-<dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
+{% if peut_modifier %}<dialog class="dialogue" id="dialogue-fiche" aria-labelledby="dialogue-fiche-titre"{% if ouvrir_fiche %} data-ouvrir{% endif %}>
   <form method="post">{% csrf_token %}<input type="hidden" name="action" value="modifier">
     <div class="dialogue-entete"><h2 id="dialogue-fiche-titre">Modifier la setlist</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
     <div class="dialogue-corps formulaire">{% include "web/_formulaire.html" with formulaire=formulaire %}</div>
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Enregistrer</button></div>
   </form>
-</dialog>
+</dialog>{% endif %}
 {% endblock %}
 {% block scripts %}
 <script src="{% static 'web/vendor/sortable/Sortable.min.js' %}" defer></script>
