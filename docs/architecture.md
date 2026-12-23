@@ -2292,11 +2292,13 @@ Précisions (module lecteur) :
   Pencil, pression ; un surligneur garde la même largeur partout) ou à la souris ; au doigt tant
   qu'aucun stylet n'a été vu (case « Dessiner au doigt »). **Mes annotations seulement** : toute
   écriture passe par `ecrivain`, qui refuse celles d'un autre compte ; les toucher avec la gomme, le
-  lasso, le texte ou le lien donne une annonce brève, sans fenêtre (« Cette annotation est celle de
-  <nom> : vous ne pouvez gommer que les vôtres. »). **Annuler et rétablir** : règles de l'appli — un
+  lasso ou le lien donne une annonce brève, sans fenêtre (« Cette annotation est celle de
+  <nom> : vous ne pouvez gommer que les vôtres. ») ; l'outil texte, lui, en ouvre un nouveau par-dessus,
+  comme l'appli. **Annuler et rétablir** : règles de l'appli — un
   geste est une action (tout un passage de gomme, toute une sélection), 100 au plus, pour la partie
-  affichée et les gestes faits ici ; une suppression défaite recrée l'annotation sous un nouvel uuid
-  (§6.4.3) ; un geste défait hors de vue est annoncé (« Annulé sur la page 1. »). **Sélection** : un
+  affichée et les gestes faits ici (page tournée à la pédale au milieu d'un geste : un trait se termine sur
+  la sienne, un passage de gomme au changement de morceau) ; une suppression défaite recrée l'annotation
+  sous un nouvel uuid (§6.4.3) ; un geste défait hors de vue est annoncé (« Annulé sur la page 1. »). **Sélection** : un
   lasso prend un trait dont la moitié des points y sont, le reste par son milieu ; glisser le cadre (au
   moins 44 px) déplace le tout, sans sortir de la page, et n'écrit qu'au relâcher. **Symbole** : posé au
   toucher (pas par une main posée plus de 700 ms). **Lien** : un rectangle de plus de 24 × 16 px, puis un
@@ -2304,7 +2306,9 @@ Précisions (module lecteur) :
   textes avec le même outil le modifie, en gardant les champs inconnus. Clavier : Ctrl+Z, Maj+Ctrl+Z ou
   Ctrl+Y, Suppr (sélection), Échap (formulaire, puis sélection, puis outil). **Ce qui attend** dans la file
   est rejoué par-dessus toute lecture du serveur (`modifications.fusionnerLecture`) : une réponse
-  partie avant un geste ne le fait pas disparaître de l'écran.
+  partie avant un geste ne le fait pas disparaître de l'écran. Seule la file dit ce qui attend, car une
+  autre page du site peut l'envoyer : un changement parti pendant une lecture fait relire, et un changement
+  déjà reçu n'est jamais rejoué (il effacerait à l'écran ce qu'une tablette a écrit depuis).
   **Paume et second doigt** : un doigt posé pendant qu'un stylet écrit, ou pendant un trait ou un
   gommage déjà commencé, est ignoré (même case cochée) et le trait en cours continue ; la main posée
   juste avant le stylet commence un trait au doigt qui est abandonné, sans être enregistré, dès que le
@@ -2341,9 +2345,11 @@ Précisions (module lecteur) :
 - **File d'envoi** : IndexedDB `partitions-lecteur`, magasin `changements` (clé `id_changement`,
   index `compte`), lots d'au plus 200 changements et 900 Kio ; `age_ms` n'est envoyé que s'il a été
   mesuré dans la même page (`performance.now()`), sinon le serveur prend l'heure de réception ;
-  réessai de 5 s à 60 s, et `Retry-After` respecté. Supprimer ce qu'on vient d'écrire part dans le lot
-  suivant, avec la révision que le serveur vient de donner : annuler un trait à peine tracé n'est pas un
-  conflit (`aJour`). Sans IndexedDB (navigation privée), la file
+  réessai de 5 s à 60 s, et `Retry-After` respecté. Jamais deux changements du même objet dans un lot :
+  la suite d'un geste part après l'accusé de son début (sinon, un `erreur_serveur` passager sur une création
+  ferait refuser son déplacement pour de bon, et une réponse perdue ferait croire à un conflit) ; une
+  suppression prend alors la révision que le serveur vient de donner : annuler un trait à peine tracé n'est
+  pas un conflit (`aJour`). Sans IndexedDB (navigation privée), la file
   reste en mémoire et le bandeau demande de garder la page ouverte jusqu'à l'envoi. Les uuid sont
   tirés par `crypto.getRandomValues` (pas de `randomUUID` hors HTTPS, à la maison). Hors ligne
   (échec réseau, y compris d'un PDF), sondage toutes les 15 s ; le bandeau dit d'abord « Hors ligne : les
@@ -2356,6 +2362,8 @@ Précisions (module lecteur) :
   `envoi_differe.mjs` : ce module, chargé par le gabarit de base pour une personne connectée (uuid du
   Profil), envoie depuis **n'importe quelle page du site** les modifications restées en attente quand
   le lecteur a été fermé, avec un message tant qu'elles attendent (il ne crée jamais la base IndexedDB).
+  Il passe les réponses du serveur aux lecteurs ouverts dans d'autres onglets (`BroadcastChannel` `partitions-lecteur`, `ouvrirCanal`),
+  qui se mettent à jour aussitôt ; sans ce canal (vieux Safari), ils le font en relisant les annotations.
   **« Fermer »** : enregistre la position de lecture, tente un dernier envoi (8 s au plus) ; s'il reste
   des modifications (position de lecture exclue), un dialogue le dit (« 1 modification n'est pas
   encore enregistrée sur le serveur… ») avec « Rester ici » et « Fermer quand même ». `beforeunload`

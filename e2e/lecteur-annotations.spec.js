@@ -9,6 +9,7 @@ const {
   capture,
   connecter,
   donnees,
+  ecrireAilleurs,
   effacerMesAnnotations,
   etat,
   main,
@@ -45,7 +46,7 @@ test.afterEach(async ({ page }) => {
 
 /** Mes annotations sur le serveur, une fois la file d'envoi vide. */
 async function miennes(page, partie = donnees.partie_essai) {
-  await expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(0);
+  await attendreFile(page, 0);
   const autres = Object.values(donnees.annotations_autre);
   return (await annotationsServeur(page, partie)).filter((a) => !autres.includes(a.uuid)).map((a) => ({ uuid: a.uuid, revision: a.revision, ...a.donnees }));
 }
@@ -60,6 +61,23 @@ const aLEcran = (page) =>
         .map(({ uuid, type, donnees: d }) => ({ uuid, type, donnees: d })),
     );
   });
+
+const SYNCHRO = "**/lecteur/api/synchro";
+/** Le serveur ne répond plus aux envois de cette page (NAS qui redémarre) ; les autres pages, si. */
+const couperEnvois = (page) => page.route(SYNCHRO, (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" }));
+
+/** Ce que la page a en attente d'envoi, en nombre. */
+const attendreFile = (page, nombre) => expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(nombre);
+
+/** Retour sur l'onglet du lecteur : il relit les annotations de la partie. */
+const revenir = (page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+
+/** L'écran montre exactement mes annotations du serveur ; les renvoie. */
+async function memesQueLeServeur(page) {
+  const surLeServeur = (await miennes(page)).map(({ uuid, type, donnees: d }) => ({ uuid, type, donnees: d }));
+  await expect.poll(() => aLEcran(page)).toEqual(surLeServeur);
+  return surLeServeur;
+}
 
 async function ouvrirPalette(page, outil = "stylo") {
   await page.click("#bouton-menu");
@@ -446,6 +464,17 @@ test.describe("iPad", () => {
     await zone.fill("");
     await zone.press("Enter");
     expect(await miennes(page)).toEqual([]);
+
+    // Sur un texte de Sacha : on en écrit un nouveau, le sien ne bouge pas et rien ne dit non (comme dans l'appli).
+    const deSacha = async () => (await annotationsServeur(page)).find((a) => a.uuid === donnees.annotations_autre.texte);
+    const avant = await deSacha();
+    await page.touchscreen.tap(...milieu(await boiteAnnotation(page, avant.uuid)));
+    await expect(zone).toHaveValue("");
+    expect(await page.locator("#annonce").isVisible()).toBe(false);
+    await zone.fill("poco");
+    await zone.press("Enter");
+    expect((await miennes(page)).map((a) => a.donnees.texte)).toEqual(["poco"]);
+    expect(await deSacha()).toEqual(avant);
   });
 
   test("page tournée d'un quart de tour, puis agrandie : tout tombe sous le doigt", async ({ page }, testInfo) => {
@@ -544,7 +573,7 @@ test.describe("iPad", () => {
   });
 
   test("réseau capricieux : créer, déplacer, annuler s'affichent tout de suite, survivent au rechargement et partent dans l'ordre", async ({ page }) => {
-    await page.route("**/lecteur/api/synchro", (route) => route.fulfill({ status: 502, contentType: "text/html", body: "<html>502</html>" }));
+    await couperEnvois(page);
     await ouvrirPartie(page);
     await ouvrirPalette(page, "symbole");
     await page.touchscreen.tap(300, 452);
@@ -565,16 +594,201 @@ test.describe("iPad", () => {
     expect(await aLEcran(page)).toEqual(reste);
 
     // Rien n'est parti : après rechargement, l'écran montre la même chose, relue de la file.
-    await expect.poll(() => page.evaluate(() => window.lecteurPartitions.enAttente())).toBe(4);
+    await attendreFile(page, 4);
     await rechargerPartie(page);
     await expect.poll(() => aLEcran(page)).toEqual(reste);
-    await page.unroute("**/lecteur/api/synchro");
+    await page.unroute(SYNCHRO);
     const surLeServeur = await miennes(page);
     expect(surLeServeur.map(({ uuid, type, donnees: d }) => ({ uuid, type, donnees: d }))).toEqual(reste);
     await expect.poll(() => aLEcran(page)).toEqual(reste);
     // Personne d'autre n'y a touché : l'historique du site ne parle d'aucun conflit.
     await page.goto("/historique/");
     await expect(page.locator("main")).not.toContainText("Conflit de synchronisation");
+  });
+
+  test("envoyée par une autre page du site : le lecteur reste d'accord avec le serveur et n'écrase pas la tablette", async ({ page }) => {
+    await couperEnvois(page);
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const doigts = await main(page);
+    for (const y of [440, 520, 600]) await tracer(doigts, [[250, y], [400, y + 20]]);
+    await attendreFile(page, 3);
+    await revenir(page);
+    const autre = await page.context().newPage();
+    await autre.goto("/bibliotheque/"); // elle envoie ce qui attend dans la file commune
+    await attendreFile(page, 0);
+    await expect(page.locator("#etat-envoi")).toBeHidden({ timeout: 3000 }); // dit aussitôt, sans attendre le prochain essai
+    await autre.close();
+    await page.unroute(SYNCHRO);
+    const [un, deux, trois] = await memesQueLeServeur(page);
+
+    // Gommée ici : partie de la version que l'autre page a fait enregistrer, ce n'est pas un conflit.
+    await page.click('button[data-outil="gomme"]');
+    await tracer(doigts, [[325, 590], [325, 625]]);
+    expect(await memesQueLeServeur(page)).toEqual([un, deux]);
+
+    // Déplacée ici : elle reste où on l'a posée, puis gommée, elle ne revient pas.
+    await page.click('button[data-outil="selection"]');
+    const glisserVers = async (uuid, dy) => {
+      const place = await autour(page, [uuid]);
+      await tour(doigts, place);
+      await doigts.poser(1, milieu(place));
+      await doigts.glisser({ 1: [milieu(place)[0], milieu(place)[1] + dy] });
+      await doigts.lever(1);
+    };
+    await glisserVers(deux.uuid, 150);
+    const deplacee = (await memesQueLeServeur(page)).find((a) => a.uuid === deux.uuid);
+    expect(deplacee.donnees.points[0][1]).toBeGreaterThan(deux.donnees.points[0][1] + 0.1);
+    await page.click('button[data-outil="gomme"]');
+    await tracer(doigts, [[325, 660], [325, 700]]);
+    expect(await memesQueLeServeur(page)).toEqual([un]);
+    await revenir(page);
+    await page.waitForTimeout(300);
+    expect(await memesQueLeServeur(page)).toEqual([un]);
+
+    // La tablette la déplace et la passe en rouge : c'est ce dessin-là que le lecteur montre et déplace.
+    const [{ revision }] = await miennes(page);
+    const rouge = { ...un.donnees, couleur: "#9B2C2C", points: un.donnees.points.map(([x, y, p]) => [x, y + 0.2, p]) };
+    await ecrireAilleurs(page, [{ uuid: un.uuid, base_revision: revision, donnees: { donnees: rouge }, base: { donnees: un.donnees } }]);
+    await revenir(page);
+    expect(await memesQueLeServeur(page)).toEqual([{ ...un, donnees: rouge }]);
+    await page.click('button[data-outil="selection"]');
+    await glisserVers(un.uuid, 20);
+    const [fin] = await memesQueLeServeur(page);
+    expect(fin.donnees.couleur).toBe("#9B2C2C");
+    expect(fin.donnees.points[0][1]).toBeGreaterThan(rouge.points[0][1]);
+    expect(trois.uuid).not.toBe(un.uuid);
+    await page.goto("/historique/");
+    await expect(page.locator("main")).not.toContainText("Conflit de synchronisation");
+  });
+
+  test("lecture partie avant un geste ou un envoi, arrivée après : rien ne disparaît de l'écran", async ({ page }) => {
+    await page.addInitScript(() => delete window.BroadcastChannel); // vieux Safari : les pages du site ne se parlent pas
+    await couperEnvois(page);
+    await ouvrirPartie(page);
+    await ouvrirPalette(page);
+    const doigts = await main(page);
+    // Le serveur répond à la lecture, mais sa réponse n'arrive que quand l'essai la laisse passer.
+    const lectures = [];
+    const retenir = async () => {
+      await page.route("**/lecteur/api/annotations*", async (route) => lectures.push({ route, response: await route.fetch() }), { times: 1 });
+      await revenir(page);
+      await expect.poll(() => lectures.length).toBe(1);
+      return async () => {
+        const { route, response } = lectures.pop();
+        await route.fulfill({ response });
+        await page.waitForTimeout(400);
+      };
+    };
+    // 1. Un trait dessiné entre-temps, que le navigateur n'a pas encore fini de ranger.
+    let lacher = await retenir();
+    await page.evaluate(() => {
+      const { file } = window.lecteurPartitions;
+      const ranger = file.ajouter;
+      file.ajouter = async (enregistrement) => {
+        await new Promise((suite) => setTimeout(suite, 1500));
+        file.ajouter = ranger;
+        await file.ajouter(enregistrement);
+      };
+    });
+    await tracer(doigts, [[250, 440], [400, 460]]);
+    await lacher();
+    expect(await aLEcran(page)).toHaveLength(1);
+    await attendreFile(page, 1);
+    expect(await aLEcran(page)).toHaveLength(1);
+    // 2. Il part par une autre page du site pendant une lecture qui ne le connaît pas.
+    lacher = await retenir();
+    const autre = await page.context().newPage();
+    await autre.goto("/bibliotheque/");
+    await attendreFile(page, 0);
+    await autre.close();
+    await lacher();
+    expect(await memesQueLeServeur(page)).toHaveLength(1);
+  });
+
+  test("créée puis déplacée avant tout envoi : ni geste perdu, ni faux message, quand le serveur flanche", async ({ page }) => {
+    const annonces = [];
+    await page.exposeFunction("noterAnnonce", (texte) => annonces.push(texte));
+    for (const panne of ["refus passager", "réponse perdue"]) {
+      await couperEnvois(page);
+      await ouvrirPartie(page);
+      await page.evaluate(() => new MutationObserver(() => window.noterAnnonce(document.querySelector("#annonce").textContent)).observe(document.querySelector("#annonce"), { childList: true }));
+      await ouvrirPalette(page, "symbole");
+      const doigts = await main(page);
+      await page.touchscreen.tap(300, 452);
+      await page.click('button[data-outil="selection"]');
+      const place = await autour(page, [(await aLEcran(page))[0].uuid]);
+      await tour(doigts, place);
+      await doigts.poser(1, milieu(place));
+      await doigts.glisser({ 1: [milieu(place)[0], milieu(place)[1] + 110] });
+      await doigts.lever(1);
+      const voulu = await aLEcran(page);
+      await attendreFile(page, 2);
+      await page.unroute(SYNCHRO);
+      // Le premier envoi se passe mal, les suivants bien.
+      await page.route(SYNCHRO, async (route) => {
+        if (panne === "réponse perdue") {
+          await route.fetch();
+          await route.abort("connectionreset");
+          return;
+        }
+        const { horloge_envoi, changements } = route.request().postDataJSON();
+        const [creation, ...suite] = changements;
+        const reponse = await route.fetch({ postData: { horloge_envoi, changements: suite } });
+        const refus = { uuid: creation.uuid, id_changement: creation.id_changement, statut: "refuse", erreur: "erreur_serveur", message: "" };
+        await route.fulfill({ json: { resultats: [refus, ...((await reponse.json()).resultats || [])] } });
+      }, { times: 1 });
+      await page.evaluate(() => window.lecteurPartitions.envoyer());
+      if (panne === "refus passager") await page.evaluate(() => window.lecteurPartitions.envoyer()); // sans attendre 30 s
+      await page.evaluate(() => window.dispatchEvent(new Event("online")));
+      expect(await memesQueLeServeur(page), panne).toEqual(voulu);
+      expect(annonces, panne).toEqual([]);
+      await effacerMesAnnotations(page);
+    }
+  });
+
+  test("morceau suivant à la pédale au milieu d'un geste : il se termine sur le sien, sans toucher à l'autre", async ({ page }) => {
+    await ouvrirSetlist(page, donnees.setlist_longue);
+    await touche(page, "Home");
+    const parties = await page.evaluate(() => window.lecteurPartitions.etat.setlist.morceaux.slice(0, 2).map((m) => m.partie));
+    try {
+      await ouvrirPalette(page);
+      const doigts = await main(page);
+      const trait = [[250, 440], [400, 460]];
+      await touche(page, "n");
+      await tracer(doigts, trait);
+      await touche(page, "PageUp"); // dernière page du premier morceau
+      await tracer(doigts, trait);
+      const [premiere, seconde] = [await miennes(page, parties[0]), await miennes(page, parties[1])];
+      expect([premiere.length, seconde.length]).toEqual([1, 1]);
+
+      await page.click('button[data-outil="gomme"]');
+      await doigts.poser(1, [325, 410]);
+      await doigts.glisser({ 1: [325, 480] });
+      await touche(page, "PageDown");
+      await doigts.glisser({ 1: [325, 410] });
+      await doigts.lever(1);
+      expect(await miennes(page, parties[0])).toEqual([]);
+      expect(await miennes(page, parties[1])).toEqual(seconde);
+      await expect(page.locator("#bouton-annuler")).toBeDisabled(); // l'historique est celui du morceau affiché
+
+      // Le stylo : ce qui est écrit avant de tourner reste dans le premier morceau, le reste ne s'y ajoute pas.
+      await page.click('button[data-outil="stylo"]');
+      await touche(page, "PageUp");
+      await doigts.poser(1, [250, 440]);
+      await doigts.glisser({ 1: [330, 440] });
+      await touche(page, "PageDown");
+      await doigts.glisser({ 1: [500, 700] });
+      await doigts.lever(1);
+      const [ecrit, ...reste] = await miennes(page, parties[0]);
+      expect(reste).toEqual([]);
+      expect(ecrit.page).toBe(premiere[0].page);
+      expect(Math.max(...ecrit.donnees.points.map(([, y]) => y))).toBeLessThan(Math.max(...premiere[0].donnees.points.map(([, y]) => y)));
+      expect(await miennes(page, parties[1])).toEqual(seconde);
+      await expect(page.locator("#bouton-annuler")).toBeDisabled();
+    } finally {
+      for (const partie of parties) await effacerMesAnnotations(page, partie);
+    }
   });
 
   for (const [nom, ecran] of Object.entries({ debout: DEBOUT, couche: COUCHE, mini: { width: 744, height: 1133 }, telephone: { width: 390, height: 844 } })) {

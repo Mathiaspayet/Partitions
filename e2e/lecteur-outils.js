@@ -78,29 +78,26 @@ async function annotationsServeur(page, partie = donnees.partie_essai) {
   return (await reponse.json()).objets;
 }
 
-/** Efface du serveur les annotations de Camille laissées par un essai ; celles de Sacha restent. */
-async function effacerMesAnnotations(page, partie = donnees.partie_essai) {
-  const autres = Object.values(donnees.annotations_autre);
-  const miennes = (await annotationsServeur(page, partie)).filter((a) => !autres.includes(a.uuid));
-  if (!miennes.length) return;
+/** Écrit sur le serveur comme un autre appareil de Camille : des changements « annotation » (§6.4.2). */
+async function ecrireAilleurs(page, changements) {
   const maintenant = new Date().toISOString();
   const jeton = (await page.context().cookies()).find((c) => c.name === "partitions_csrftoken").value;
   const reponse = await page.request.post("/lecteur/api/synchro", {
     headers: { "X-CSRFToken": jeton },
     data: {
       horloge_envoi: maintenant,
-      changements: miennes.map(({ uuid, revision }) => ({
-        type: "annotation",
-        uuid,
-        id_changement: randomUUID(),
-        supprime: true,
-        base_revision: revision,
-        modifie_le: maintenant,
-      })),
+      changements: changements.map((c) => ({ type: "annotation", id_changement: randomUUID(), modifie_le: maintenant, ...c })),
     },
   });
   expect(reponse.status()).toBe(200);
   for (const resultat of (await reponse.json()).resultats) expect(resultat.statut).toBe("applique");
+}
+
+/** Efface du serveur les annotations de Camille laissées par un essai ; celles de Sacha restent. */
+async function effacerMesAnnotations(page, partie = donnees.partie_essai) {
+  const autres = Object.values(donnees.annotations_autre);
+  const miennes = (await annotationsServeur(page, partie)).filter((a) => !autres.includes(a.uuid));
+  if (miennes.length) await ecrireAilleurs(page, miennes.map(({ uuid, revision }) => ({ uuid, supprime: true, base_revision: revision })));
 }
 
 /** Nombre de pixels d'un canevas proches d'une couleur (dans un rectangle facultatif). */
@@ -270,6 +267,7 @@ module.exports = {
   choisirDansMenu,
   connecter,
   donnees,
+  ecrireAilleurs,
   effacerMesAnnotations,
   etat,
   main,

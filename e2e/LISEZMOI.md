@@ -40,7 +40,8 @@ essais passent l'un après l'autre (une seule base).
   pas encore rangée, lue dans une setlist).
 - `lecteur-annotations.spec.js` : les outils d'annotation de l'appli dans le lecteur web, au doigt, sur un
   iPad émulé (debout, couché, mini) : annuler, symboles, lasso, liens, couleurs, page agrandie ou tournée,
-  palette. Il efface ses annotations avant et après chaque essai (`effacerMesAnnotations`).
+  palette ; file envoyée par une autre page du site, serveur qui flanche, pédale au milieu d'un geste.
+  Il efface ses annotations avant et après chaque essai (`effacerMesAnnotations`).
 - `lecteur-zoom.spec.js` : agrandir la partition, avec de vrais gestes à deux doigts (protocole de
   Chromium, `Input.dispatchTouchEvent`) sur un iPad émulé, puis Ctrl + molette sur ordinateur. Safari n'est
   pas essayé ici.
