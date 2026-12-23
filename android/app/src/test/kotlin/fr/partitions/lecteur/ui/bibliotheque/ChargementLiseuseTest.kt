@@ -187,7 +187,7 @@ class ChargementLiseuseTest {
                 image++
             }
             val ou = "ouverture $essaiNo, image $image"
-            assertTrue("$ou : « Au répertoire de » dès la première image", texte("Au répertoire de : Harmonie de démonstration"))
+            assertTrue("$ou : « Au répertoire de » dès la première image", present("repertoire:${DonneesEssai.HARMONIE}"))
             assertTrue("$ou : « Ces choix valent pour Harmonie… » dès la première image", texte("Ces choix valent pour Harmonie de démonstration."))
             assertTrue("$ou : jamais « toutes vos formations » en venant d'une formation", !texte("toutes vos formations"))
         }

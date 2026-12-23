@@ -31,16 +31,18 @@ import java.time.ZoneId
 /** Un pupitre de la personne de la tablette (« Clarinette en Si♭ 1 » à l'harmonie). */
 data class MonPupitre(val uuid: String, val ensemble: String?, val libelle: String, val principal: Boolean)
 
-/** Une formation sur l'écran d'accueil, avec la taille de son répertoire et mes pupitres. */
-data class FormationAccueil(val formation: Formation, val nbOeuvres: Int, val mesPupitres: List<MonPupitre>) {
+/** Une formation sur l'écran d'accueil : la taille de son répertoire (dont ce que j'ai archivé) et mes pupitres. */
+data class FormationAccueil(val formation: Formation, val nbOeuvres: Int, val mesPupitres: List<MonPupitre>, val nbArchives: Int = 0) {
+    val nbEnCours: Int get() = nbOeuvres - nbArchives
+
     /** Je joue dans cette formation (j'y ai au moins un pupitre). */
     val mienne: Boolean get() = mesPupitres.isNotEmpty()
 }
 
-/** Une partie ouverte récemment sur cette tablette, avec le titre de son œuvre. */
 /** Les œuvres et toutes les parties, lues ENSEMBLE (pas de libellé « Ma partie » provisoire à l'affichage). */
 data class Catalogue(val oeuvres: List<OeuvreResume>, val parties: Map<String, PartieResume>)
 
+/** Une partie ouverte récemment sur cette tablette, avec le titre de son œuvre. */
 data class Recente(val partie: PartieResume, val titreOeuvre: String, val derniere: Instant)
 
 /**
@@ -122,11 +124,15 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
         base.repertoires().fluxActives(),
         base.oeuvres().fluxActives(),
         mesPupitres(),
-    ) { formations, repertoires, oeuvres, pupitres ->
+        lecture.archives(),
+    ) { formations, repertoires, oeuvres, pupitres, archives ->
         val visibles = oeuvres.map { it.uuid }.toSet()
-        val compte = repertoires.filter { it.oeuvre in visibles && it.ensemble != null }
-            .groupBy { it.ensemble!! }.mapValues { (_, lignes) -> lignes.mapNotNull { it.oeuvre }.toSet().size }
-        formations.map { f -> FormationAccueil(f, compte[f.uuid] ?: 0, pupitres.filter { it.ensemble == f.uuid }) }
+        val morceaux = repertoires.filter { it.oeuvre in visibles && it.ensemble != null }
+            .groupBy { it.ensemble!! }.mapValues { (_, lignes) -> lignes.mapNotNull { it.oeuvre }.toSet() }
+        formations.map { f ->
+            val siens = morceaux[f.uuid].orEmpty()
+            FormationAccueil(f, siens.size, pupitres.filter { it.ensemble == f.uuid }, nbArchives = siens.count { f.uuid in archives[it].orEmpty() })
+        }
             .sortedWith(compareBy({ !it.mienne }, { it.formation.nom.lowercase() }))
     }
 

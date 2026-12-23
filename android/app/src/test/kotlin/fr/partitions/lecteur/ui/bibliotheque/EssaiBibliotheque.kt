@@ -181,6 +181,12 @@ object EssaiBibliotheque {
         }
     }
 
+    /** Met aussi un morceau de [saxophones] au répertoire du big band, où il est en cours. */
+    fun auBigBand(conteneur: Conteneur, cle: String) {
+        val rep = buildJsonObject { put("ensemble", DonneesEssai.BIG_BAND); put("oeuvre", oeuvreSax(cle)); put("statut", "actuel") }
+        conteneur.depot.ecrire(LigneLocale(TypesObjet.REPERTOIRE, uuid("repertoire:big-band:$cle"), rep, revisionBase = 6000L, donneesBase = rep))
+    }
+
     /** Une annotation de Camille pas envoyée au NAS depuis deux jours (bandeau de l'accueil). */
     fun annotationAncienne(conteneur: Conteneur) {
         conteneur.depot.ecrire(

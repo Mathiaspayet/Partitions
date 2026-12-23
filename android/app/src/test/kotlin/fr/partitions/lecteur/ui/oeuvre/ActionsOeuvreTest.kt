@@ -12,6 +12,9 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_TROMPETTE
 import fr.partitions.lecteur.essai.DonneesEssai.uuid
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.oeuvreSax
 import fr.partitions.noyau.regles.Identifiants
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -76,5 +79,17 @@ class ActionsOeuvreTest {
         val fiche = lecture.ficheOeuvre(RADETZKY, HARMONIE).first()!!
         val ordre = partiesOrdonnees(fiche).map { it.libelle }
         assertEquals(listOf("Trompette en Si♭ 2", "Clarinette en Si♭ 1", "Conducteur"), ordre)
+    }
+
+    @Test
+    fun `les parties de ma famille d'abord, puis les autres instruments`() = runBlocking {
+        EssaiBibliotheque.saxophones(essai.conteneur)
+        val groupes = groupesDeParties(lecture.ficheOeuvre(oeuvreSax("jupiter"), HARMONIE_SAX).first()!!)
+        assertEquals(listOf("Saxophones", null), groupes.map { it.famille })
+        assertEquals(listOf("Saxophone alto en Mi♭ 1", "Saxophone alto en Mi♭ 2", "Saxophone ténor en Si♭ 1", "Saxophone baryton en Mi♭"), groupes[0].parties.map { it.libelle })
+        assertEquals("rien ne manque", 11, groupes.sumOf { it.parties.size })
+        // Une seule partie dans ma famille : la couper du reste n'apporterait rien.
+        val clarinette = groupesDeParties(lecture.ficheOeuvre(RADETZKY, HARMONIE).first()!!)
+        assertEquals(listOf(3), clarinette.map { it.parties.size })
     }
 }

@@ -98,16 +98,14 @@ class LectureBibliotheque(
         }
     }
 
-    /** Ce que la personne a rangé pour elle : ses favoris, et ses morceaux archivés (œuvre -> formations). */
-    private class Rangement(val favoris: Set<String>, val archives: Map<String, Set<String>>)
+    /** Ce que la personne de la tablette a archivé : œuvre -> les formations où elle l'est. */
+    fun archives(): Flow<Map<String, Set<String>>> = combine(moi(), base.morceauxArchives().fluxActives()) { moi, lignes ->
+        lignes.filter { it.utilisateur == moi && it.oeuvre != null && it.ensemble != null }
+            .groupBy({ it.oeuvre!! }, { it.ensemble!! }).mapValues { it.value.toSet() }
+    }.distinctUntilChanged()
 
-    private fun rangement(): Flow<Rangement> = combine(moi(), base.favoris().fluxActives(), base.morceauxArchives().fluxActives()) { moi, favoris, archives ->
-        Rangement(
-            favoris = favoris.filter { it.utilisateur == moi }.mapNotNull { it.oeuvre }.toSet(),
-            archives = archives.filter { it.utilisateur == moi && it.oeuvre != null && it.ensemble != null }
-                .groupBy({ it.oeuvre!! }, { it.ensemble!! }).mapValues { it.value.toSet() },
-        )
-    }
+    /** Ce que la personne a rangé pour elle : ses favoris et ses morceaux archivés. */
+    private class Rangement(val favoris: Set<String>, val archives: Map<String, Set<String>>)
 
     private class Contexte(
         val moi: String?,
@@ -120,7 +118,7 @@ class LectureBibliotheque(
     private fun contexte(): Flow<Contexte> = combine(
         moi(),
         correspondance(),
-        rangement(),
+        combine(favoris(), archives(), ::Rangement),
         partiesResumees(),
         base.repertoires().fluxActives(),
     ) { moi, correspondance, rangement, parties, repertoires ->

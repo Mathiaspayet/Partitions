@@ -88,11 +88,48 @@
         <item quantity="many">%1$d œuvres</item>
         <item quantity="other">%1$d œuvres</item>
     </plurals>
+    <string name="bibliotheque_nb_en_cours">%1$d en cours</string>
+    <plurals name="bibliotheque_nb_archives">
+        <item quantity="one">%1$d archivé</item>
+        <item quantity="many">%1$d archivés</item>
+        <item quantity="other">%1$d archivés</item>
+    </plurals>
     <plurals name="bibliotheque_mon_pupitre">
         <item quantity="one">Mon pupitre : %1$s</item>
         <item quantity="many">Mes pupitres : %1$s</item>
         <item quantity="other">Mes pupitres : %1$s</item>
     </plurals>
+
+    <!-- Liste d'une formation : en cours, puis archivés -->
+    <string name="bibliotheque_en_cours">En cours (%1$d)</string>
+    <string name="bibliotheque_parties_montrees">Parties montrées</string>
+    <string name="bibliotheque_archives">Archivés (%1$d)</string>
+    <string name="bibliotheque_archives_explication">Rangés ici pour vous seulement. Ils restent sur la tablette.</string>
+    <string name="bibliotheque_aucun_en_cours">Aucun morceau en cours : vous les avez tous archivés. Remettez en cours ceux que vous rejouez.</string>
+    <string name="bibliotheque_aucun_en_cours_recherche">Aucun morceau en cours ne correspond ; en voici parmi vos archivés.</string>
+    <string name="bibliotheque_archive">Archivé</string>
+    <string name="bibliotheque_archiver">Archiver</string>
+    <string name="bibliotheque_archiver_titre">Archiver « %1$s »</string>
+    <string name="bibliotheque_remettre">Remettre en cours</string>
+    <string name="bibliotheque_archive_fait">« %1$s » est archivé pour %2$s. Vous le retrouvez en bas de la liste.</string>
+    <string name="bibliotheque_remis_fait">« %1$s » est de nouveau en cours pour %2$s.</string>
+    <string name="bibliotheque_annuler">Annuler</string>
+    <string name="bibliotheque_archive_echec">« %1$s » n\'a pas changé de place : %2$s Réessayez plus tard.</string>
+    <string name="bibliotheque_erreur_inconnue">erreur inconnue.</string>
+
+    <!-- Boutons des parties -->
+    <string name="bibliotheque_partie_absente">%1$s · pas ici</string>
+    <string name="bibliotheque_toutes_parties">Toutes %1$d ›</string>
+    <string name="bibliotheque_autres_parties">+%1$d ›</string>
+    <string name="bibliotheque_fiche">Fiche ›</string>
+
+    <!-- Sélecteur d'instruments -->
+    <string name="bibliotheque_mes_instruments">Mes instruments</string>
+    <string name="bibliotheque_mes_instruments_detail">Mes instruments (%1$s)</string>
+    <string name="bibliotheque_tous_instruments">Tous les instruments</string>
+    <string name="bibliotheque_instruments_explication">Quelles parties montrer sous chaque morceau ? Ce choix vaut pour cette formation, sur cet appareil.</string>
+    <string name="bibliotheque_choix_ouvert">Choix ouvert</string>
+    <string name="bibliotheque_choix_ferme">Toucher pour changer</string>
 
     <!-- Recherche -->
     <string name="bibliotheque_recherche_indication">Rechercher une œuvre, un compositeur…</string>
