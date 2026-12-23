@@ -480,15 +480,17 @@ test.describe("annotations", () => {
     await page.mouse.move(trait[0] + 60, trait[1] + 20, { steps: 8 });
     await page.mouse.up();
     await expect(page.locator("#annonce")).toHaveText("Cette annotation est celle de Sacha : vous ne pouvez gommer que les vôtres.");
-    // Gommer sur mon trait.
-    reponse = page.waitForResponse((r) => r.url().includes("/lecteur/api/synchro"));
+    // Gommer sur mon trait. Un trait laissé par un essai précédent a pu partir juste avant, avec celui de Sacha : on
+    // attend la réponse qui parle du mien.
+    reponse = page.waitForResponse(async (r) => r.url().includes("/lecteur/api/synchro") && (await r.text()).includes(cree));
     await page.mouse.move(550, 670);
     await page.mouse.down();
     await page.mouse.move(550, 730, { steps: 8 });
     await page.mouse.up();
     const corps = await (await reponse).json();
-    expect(corps.resultats[0]).toMatchObject({ uuid: cree, statut: "applique" });
-    expect(corps.resultats[0].objet.supprime).toBe(true);
+    const resultat = corps.resultats.find((r) => r.uuid === cree);
+    expect(resultat).toMatchObject({ uuid: cree, statut: "applique" });
+    expect(resultat.objet.supprime).toBe(true);
     const restants = (await annotationsServeur(page)).map((a) => a.uuid);
     expect(restants).not.toContain(cree);
     expect(restants).toContain(donnees.annotations_autre.trait);
