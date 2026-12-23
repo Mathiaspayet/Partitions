@@ -519,7 +519,7 @@ Valeurs de transposition (communes à `Partie` et `Pupitre`) : `""`, `ut`, `sib`
 | `Favori` (Sync.) | `utilisateur` FK, `oeuvre` FK ; uuid déterministe |
 | `Historique` | `quand`, `utilisateur` FK null, `via` (`web`, `tablette`, `claude`, `depot`, `systeme`), `appareil` FK null, `action`, `objet_type`, `objet_uuid`, `resume` (phrase en français), `details` (JSON) |
 | `Tache` | `type`, `parametres` (JSON), `etat` (`attente`, `en_cours`, `terminee`, `erreur`), `priorite` (la plus grande passe en premier, défaut 5), `tentatives`, `pas_avant` (null ; heure du prochain essai après un échec, §10.1), `cree_le`, `debut`, `fin`, `message`, `resultat` (JSON) |
-| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`, `demarrage_hyper_backup` (date ISO à laquelle la personne a coché l'étape « Hyper Backup » du tableau de bord, §8.3). |
+| `Reglage` | `cle` (unique), `valeur` (JSON). Clés réservées : `plus_ancienne_revision_conservee` (seuil, §6.3), `epoque` (§6.5), `revision_restauration` (compteur de la dernière sauvegarde restaurée, 0 par défaut, §6.5), `seuil_validation_masse` (0.9), `version_app_minimale`. |
 
 Le `Profil` est créé avec le compte (signal `post_save`, couleur tirée de `COULEURS_PROFIL`). La
 migration `0003_donnees_initiales` crée 64 instruments ; un nom d'instrument ne porte pas sa
