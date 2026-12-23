@@ -163,6 +163,7 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. Pour une œuvre mise à la corbeille, Claude vous dit de la restaurer depuis la page Corbeille plutôt que de la scanner de nouveau. |
 | `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
 | `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
+| `couper_pages_doubles` | Pour des partitions A3 avec deux pages par feuille : en fait des pages A4, pour tout un morceau ou quelques parties. Au-delà d'une partie, montre d'abord ce qui sera coupé et demande votre accord. Les annotations suivent, l'ancienne version reste. |
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
 | `enregistrer_ensemble` | Crée une formation (nom, type, couleur, description) ou modifie sa fiche ; l'archive ou la ressort des archives. Si une formation porte déjà ce nom (majuscules, accents et espaces mis à part), elle n'est pas créée une seconde fois : Claude vous le dit. Si elle est à la corbeille, il vous dit de la restaurer depuis la page Corbeille. |
 | `enregistrer_pupitre` | Ajoute ce que joue une personne dans une formation (instrument, transposition, clé, pupitre, instrument principal), le modifie ou le retire. La personne doit déjà avoir son compte. Si l'instrument n'est pas précis (« saxophone », « alto »), Claude vous donne les choix au lieu de deviner. |
@@ -170,7 +171,7 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `lister_imports`, `voir_import` | Les fichiers reçus à ranger (50 à la fois, avec ceux reçus depuis une date et la suite d'une longue liste) et le détail de la proposition. |
 | `voir_entetes` | Images réduites des bandes d'en-tête (12 au plus par appel). |
 | `voir_page`, `lire_texte_page` | Une page entière réduite ; le texte d'une page (OCR à la demande). |
-| `corriger_import` | Enregistre une proposition corrigée (rien n'est encore rangé). |
+| `corriger_import` | Enregistre une proposition corrigée (rien n'est encore rangé), y compris « couper en deux les pages doubles ». |
 | `valider_imports` | Range les imports vérifiés ; au-delà d'un import, montre d'abord ce qui sera créé ou complété, et demande votre accord. |
 | `ecarter_import` | Écarte un import (le fichier reçu reste gardé ; l'import se reprend dans l'appli). |
 | `lister_setlists`, `voir_setlist` | Les setlists (à venir, ou retrouvées par un mot du titre, du lieu ou par dates : « le concert de Noël 2024 »), la partie de chacun pour chaque morceau, les durées, l'état des tablettes. |

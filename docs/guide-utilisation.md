@@ -269,6 +269,8 @@ le cadre. Pour un scanner réseau, 300 ppp en noir et blanc ou en niveaux de gri
    cette page (C)**. Une coupure en trop ? Cliquez sur le bouton « ✂ Coupure entre les pages 4 et 5 ·
    Réunir » placé entre les deux parties, ou ouvrez la première page de la seconde partie et cliquez
    sur **Réunir avec la page précédente (C)**.
+   Des feuilles A3 avec deux pages côte à côte ? La case **Couper les pages doubles en deux** est déjà cochée :
+   elles seront rangées en pages A4. Décochez-la pour les garder entières.
 4. Une page en trop (page de garde, liste des instruments) ? Cliquez sur **Écarter** sur cette
    partie : ses pages ne seront pas rangées.
 5. Le morceau existe déjà dans la bibliothèque ? Partitions le propose (**Déjà dans la
@@ -306,6 +308,12 @@ Sur la fiche d'un morceau, chaque partie a ses boutons :
 - les flèches **Placer avant** et **Placer après** changent l'ordre des parties.
 
 **Modifier la fiche** corrige le titre, le compositeur, la durée, les étiquettes…
+
+**Un morceau rangé au format A3, deux pages par feuille ?** En haut de sa fiche, le bouton **Couper les pages doubles
+en deux** traite toutes ses parties d'un coup (quelques dizaines de secondes pour une harmonie entière) ; l'avancement
+s'affiche sur la fiche. Les annotations de chacun et l'ordre de lecture suivent, une moitié blanche n'est pas gardée, et
+les feuilles entières restent dans **Versions précédentes**, d'où l'on peut revenir en arrière. Les tablettes reçoivent
+les pages coupées à la synchronisation suivante.
 
 ### 3.7 Les partitions reçues
 

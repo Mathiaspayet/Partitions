@@ -16,6 +16,8 @@ bibliothèque tant que vous n'avez pas validé.
    côte (page double). Une page ne se range que dans une partie : vérifiez que c'est la vôtre qui est proposée.
    Dans un recueil, chaque grand titre commence un morceau : si c'est un mouvement du morceau d'avant, réunissez
    les deux.
+   Deux pages côte à côte sur chaque feuille (une partition au format A3) ? La case **Couper les pages doubles en
+   deux** est déjà cochée : vous obtiendrez des pages A4, dans l'ordre. Décochez-la pour garder les feuilles entières.
 5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
    Une page que Partitions n'a pas su lire vous est proposée quand même, à vérifier, plutôt que laissée de côté
    sans rien dire.
@@ -85,3 +87,18 @@ reprises (« 1-3, 2, 4 »). Vous pouvez aussi **remplacer son PDF** par une meil
 L'ancienne version est gardée avec ses annotations, et un bouton vous propose de **reprendre vos
 annotations** sur la nouvelle. Sur le NAS, la nouvelle version prend le nom habituel du fichier ;
 l'ancienne est rangée dans le sous-dossier **Anciennes versions** du morceau.
+
+## Couper en deux des pages doubles déjà rangées
+
+Un morceau a été rangé au format A3, avec deux pages par feuille ? Ouvrez sa fiche : le bouton **Couper les pages
+doubles en deux** le fait pour toutes ses parties d'un coup. Pour une seule partie, ouvrez **Modifier cette partie**,
+puis **Couper ses pages doubles en deux**.
+
+- Vos annotations, celles de l'autre compte et l'ordre de lecture passent sur les nouvelles pages.
+- Une moitié de feuille toute blanche n'est pas gardée.
+- Rien n'est perdu : la feuille entière reste dans **Versions précédentes**, avec le bouton **Revenir aux feuilles
+  entières (avant la découpe)**. Ce que vous aurez écrit sur les pages coupées ira alors à la corbeille avec elles.
+- La tablette reçoit les pages coupées à la synchronisation suivante.
+
+Le bouton n'apparaît que si Partitions a reconnu des pages doubles : un petit carnet en largeur, d'une seule page,
+n'est jamais coupé.
