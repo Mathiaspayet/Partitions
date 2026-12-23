@@ -134,6 +134,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.fill("dialog[open] input[name=nom]", "Trio de Dominique");
     await page.getByRole("button", { name: "Créer la formation" }).click();
     await expect(page.locator("h1")).toContainText("Trio de Dominique");
+    await page.getByRole("link", { name: "Gérer la formation" }).click();
     const supprimer = page.getByRole("button", { name: /corbeille/i });
     await expect(supprimer).toHaveCount(1);
     await capture(page, "formation_a_lui_ipad");
@@ -146,7 +147,9 @@ test.describe.serial("administrateur et utilisateur", () => {
 
     await page.goto("/formations/");
     await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
-    await expect(page.getByRole("button", { name: /corbeille|Archiver/i })).toHaveCount(0);
+    await page.getByRole("link", { name: "Gérer la formation" }).click();
+    await expect(page.locator("#gestion-repertoire")).toBeVisible();
+    await expect(page.getByRole("button", { name: /corbeille|^Archiver la formation/i })).toHaveCount(0);
     await expect(page.getByText("Qui voit cette formation ?")).toHaveCount(0);
     await capture(page, "formation_d_un_autre_ipad");
     await contexte.close();
@@ -192,5 +195,56 @@ test.describe.serial("administrateur et utilisateur", () => {
       await sansDebordement(page);
       await capture(page, `telephone${new URL(page.url()).pathname.replace(/[^a-z]+/g, "_")}`);
     }
+  });
+
+  test("un groupe retiré quitte le site de l'utilisateur, puis revient tel quel", async ({ page, browser }) => {
+    const contexte = await browser.newContext(IPAD);
+    const iPad = await contexte.newPage();
+    await connecterDominique(iPad);
+    await iPad.goto("/formations/");
+    await expect(iPad.locator(".carte-formation")).toHaveCount(1); // l'harmonie, sans le big band ni le groupe pop
+    const harmonie = await iPad.locator(".carte-formation a, a.carte-formation").first().getAttribute("href");
+    await iPad.goto("/bibliotheque/");
+    const morceau = await iPad.locator('main a[href^="/oeuvres/"]').filter({ hasText: "Marche de Radetzky" }).first().getAttribute("href");
+    await expect(iPad.locator("main")).not.toContainText("Maple Leaf Rag");
+
+    // Camille retire l'harmonie à Dominique, confirme, puis la lui rend : « donner » coche ou décoche sa case.
+    await connecter(page);
+    const donner = async (oui) => {
+      await page.goto(harmonie);
+      await page.getByRole("link", { name: "Qui voit cette formation ?" }).click();
+      await page.locator("label.case").filter({ hasText: "Dominique" }).locator("input").setChecked(oui);
+      await page.getByRole("button", { name: "Enregistrer" }).click();
+      if (!oui) await page.getByRole("button", { name: "Retirer l'accès" }).click();
+      await expect(page.locator(".messages, .message").first()).toContainText("Dominique");
+    };
+    await donner(false);
+    for (const adresse of [harmonie, morceau]) expect((await iPad.goto(adresse)).status(), adresse).toBe(404);
+    await capture(iPad, "groupe_retire_404_ipad");
+    for (const adresse of ["/", "/formations/", "/bibliotheque/"]) {
+      await iPad.goto(adresse);
+      await expect(iPad.locator("main")).not.toContainText(/Harmonie de démonstration|Marche de Radetzky/);
+      await sansDebordement(iPad);
+      await capture(iPad, `groupe_retire${adresse.replace(/[^a-z]+/g, "_")}ipad`);
+    }
+    // Sa copie de la setlist lui reste, sans les titres qu'il ne voit plus.
+    await iPad.goto("/setlists/");
+    await expect(iPad.locator("main")).not.toContainText("Concert de printemps");
+    await iPad.locator("a.titre").filter({ hasText: "Concert de Dominique" }).first().click();
+    await expect(iPad.locator("#elements")).toContainText("Pas dans vos groupes");
+    await expect(iPad.locator("#elements")).not.toContainText("Marche de Radetzky");
+    await capture(iPad, "groupe_retire_setlist_ipad");
+    const setlist = iPad.url();
+    await iPad.setViewportSize({ width: 375, height: 812 });
+    await sansDebordement(iPad);
+    await capture(iPad, "groupe_retire_setlist_telephone");
+    await iPad.setViewportSize(IPAD.viewport);
+
+    await donner(true);
+    await iPad.goto(setlist);
+    await expect(iPad.locator("#elements")).toContainText("Marche de Radetzky");
+    await expect(iPad.locator("#elements")).not.toContainText("Pas dans vos groupes");
+    expect((await iPad.goto(morceau)).status()).toBe(200);
+    await contexte.close();
   });
 });
