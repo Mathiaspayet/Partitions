@@ -115,18 +115,29 @@ async function premiere(page, liste, texte = "") {
   return page.locator(`main a[href^="${liste === "/bibliotheque/" ? "/oeuvres/" : liste}"]`).filter({ hasText: texte }).first().getAttribute("href");
 }
 
+/** Le lecteur dessine à l'image suivante (requestAnimationFrame) : lire l'écran avant montrerait encore l'élément précédent. */
+async function allerA(page, cle) {
+  await page.evaluate((element) => window.lecteurPartitions.commande({ type: "aller_a", element }), cle);
+  await expect(page.locator("body")).toHaveAttribute("data-element", cle);
+}
+
 /** Le lecteur sur cette setlist, un élément après l'autre : ce que chacun dit quand il n'a pas de partition à montrer. */
 async function pagesDuLecteur(page, setlist) {
   await page.goto(`/lecteur${new URL(setlist, "http://x").pathname}`);
-  await page.waitForFunction(() => window.lecteurPartitions && window.lecteurPartitions.etat.morceaux.length);
+  await expect(page.locator("body")).toHaveAttribute("data-element", /./); // le premier est dessiné : les commandes sont prises
   const elements = await page.evaluate(() => window.lecteurPartitions.etat.morceaux.map((morceau) => morceau.cle));
   const textes = [];
   for (const element of elements) {
-    await page.evaluate((cle) => window.lecteurPartitions.commande({ type: "aller_a", element: cle }), element);
-    const special = await page.locator("#special").isVisible();
-    if (special) await expect(page.locator("#special-titre")).not.toBeEmpty();
-    else await expect(page.locator("#scene canvas").first()).toBeVisible();
-    textes.push(special ? await page.locator("#special").innerText() : "partition");
+    await allerA(page, element);
+    // Pas d'isVisible() pour choisir : il n'attend rien et répond « non » à la moindre erreur. Une page qui dit pourquoi il n'y
+    // a pas de partition, ou une partition dessinée : jamais un écran vide.
+    const texte = await page.evaluate(() => {
+      const special = document.getElementById("special");
+      return special.hidden ? null : special.innerText;
+    });
+    if (texte === null) await expect(page.locator("#pages canvas").first()).toBeVisible();
+    else await expect(page.locator("#special-titre")).toHaveText(/\S/);
+    textes.push(texte ?? "partition");
   }
   return textes;
 }
@@ -144,6 +155,10 @@ async function ajouterSeVoit(page, qui, formation) {
 }
 
 test.describe.serial("administrateur et utilisateur", () => {
+  // Chaque essai part de ce que les précédents ont créé (le compte de Dominique, ses setlists) : recommencer le groupe sur
+  // le même serveur échoue toujours au premier, et cache la vraie raison.
+  test.describe.configure({ retries: 0 });
+
   test("un compte refusé : le message, le champ en rouge et sa raison sont à l'écran", async ({ page }) => {
     await connecter(page);
     for (const [nom, viewport] of Object.entries({ ordinateur: { width: 1280, height: 720 }, ipad: IPAD.viewport, telephone: { width: 390, height: 664 } })) {
@@ -562,7 +577,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     expect(caches.filter((texte) => texte.includes("Pas dans vos groupes")).length).toBeGreaterThan(2);
     expect(caches).not.toContain("partition");
     expect(caches.join()).not.toContain("Radetzky");
-    await iPad.evaluate(() => window.lecteurPartitions.commande({ type: "aller_a", element: window.lecteurPartitions.etat.morceaux[0].cle }));
+    await allerA(iPad, await iPad.evaluate(() => window.lecteurPartitions.etat.morceaux[0].cle));
     await capture(iPad, "groupe_retire_lecteur_ipad", {});
 
     await donner(true);
