@@ -189,10 +189,13 @@ class Regard:
     def _sans_setlist_d_utilisateur(self, oeuvres, imports):
         """
         Parmi ces uuid, ceux que ce simple utilisateur voit sans l'aide d'une setlist d'utilisateur, la sienne ou
-        celle d'un autre : par ses formations (répertoire, setlists d'un administrateur) et par ce qu'il a ajouté.
+        celle d'un autre : par ses formations (répertoire, setlists d'un administrateur), par la setlist sans
+        formation d'un administrateur de son cercle, et par ce qu'il a ajouté.
         """
-        des_administrateurs = Setlist.objets_actifs.filter(ensemble__in=self.formations).filter(
-            Q(proprietaire__isnull=True) | Q(proprietaire__etat_compte__administrateur=True)
+        d_un_administrateur = Q(proprietaire__etat_compte__administrateur=True)
+        des_administrateurs = Setlist.objets_actifs.filter(
+            Q(ensemble__in=self.formations) & (Q(proprietaire__isnull=True) | d_un_administrateur)
+            | Q(ensemble__isnull=True, proprietaire__in=self.cercle) & d_un_administrateur
         )
         ouvertes, recues = _cites(des_administrateurs.values_list("elements", flat=True))
         vues = Oeuvre.objects.filter(self._oeuvres(ouvertes), uuid__in=oeuvres).values_list("uuid", flat=True)
@@ -576,17 +579,19 @@ def _basculer(compte, ensemble, *, ouverte, relever):
 
 
 @contextmanager
-def suivre_ses_setlists(etat):
+def suivre_ses_setlists(etat, partage=()):
     """
-    À mettre autour d'un changement de rôle ou de formations : les setlists de ce compte n'ouvrent que ce qu'il
-    voit, les autres gagnent ou perdent donc des morceaux avec lui. Leurs tablettes feront aussi un tirage complet.
+    À mettre autour d'un changement de rôle, de formations ou de partage (« partage » : les pk des comptes avec qui
+    il change) : les setlists de ces comptes n'ouvrent que ce qu'ils voient, les autres gagnent ou perdent donc des
+    morceaux avec eux. Leurs tablettes feront aussi un tirage complet.
     """
+    changes = {etat.utilisateur_id, *partage}
 
     def vues():
-        autres = _simples_utilisateurs().exclude(pk=etat.pk)
+        autres = _simples_utilisateurs().exclude(utilisateur__in=changes)
         return {autre: set(Regard(autre.utilisateur, etat=autre).visibles(Oeuvre).values_list("pk", flat=True)) for autre in autres}
 
-    avec_setlist = Setlist.objets_actifs.filter(proprietaire=etat.utilisateur_id).exists()
+    avec_setlist = Setlist.objets_actifs.filter(proprietaire__in=changes).exists()
     avant = vues() if avec_setlist else {}
     yield
     for autre, oeuvres in (vues() if avec_setlist else {}).items():

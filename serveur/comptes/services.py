@@ -59,7 +59,8 @@ def changer_compte(compte, *, par, administrateur=None, actif=None, formations=N
                     "Vous ne pouvez pas désactiver votre propre compte : demandez-le à un autre administrateur."
                 )
         phrases = []
-        with droits.suivre_ses_setlists(etat):
+        gagnes, perdus = [], []
+        with droits.suivre_ses_setlists(etat, _partage_qui_change(etat, partage_avec)):
             if change_role:
                 etat.administrateur = bool(administrateur)
                 etat.save(update_fields=["administrateur"])
@@ -76,9 +77,10 @@ def changer_compte(compte, *, par, administrateur=None, actif=None, formations=N
                 )
 
             ouvertes, fermees = _changer_les_formations(etat, formations) if formations is not None else ([], [])
+            if partage_avec is not None:
+                gagnes, perdus = _changer_le_partage(etat, partage_avec)
         phrases += [f"voit la formation « {ensemble.nom} »" for ensemble in ouvertes]
         phrases += [f"ne voit plus la formation « {ensemble.nom} »" for ensemble in fermees]
-        gagnes, perdus = _changer_le_partage(etat, partage_avec) if partage_avec is not None else ([], [])
         phrases += [f"partage ses annotations avec {nom_compte(autre.utilisateur)}" for autre in gagnes]
         phrases += [f"ne partage plus ses annotations avec {nom_compte(autre.utilisateur)}" for autre in perdus]
         if not phrases:
@@ -152,6 +154,14 @@ def _changer_les_formations(etat, formations):
         [ensemble for pk, ensemble in par_pk.items() if pk in voulues],
         [ensemble for pk, ensemble in par_pk.items() if pk in actuelles],
     )
+
+
+def _partage_qui_change(etat, comptes):
+    """Les comptes (pk) ajoutés au partage de celui-ci, ou retirés ; aucun si comptes vaut None (ne pas y toucher)."""
+    if comptes is None:
+        return set()
+    voulus = {compte.pk for compte in comptes if compte.pk != etat.utilisateur_id}
+    return voulus ^ set(etat.partage_avec.values_list("utilisateur_id", flat=True))
 
 
 def _changer_le_partage(etat, comptes):

@@ -766,8 +766,9 @@ masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour tou
 | `Instrument` | tout | tout |
 
 Le cercle : soi et les comptes de `partage_avec`. **Ce qu'ouvre une setlist** : la sienne, rien ; celle d'un
-simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur ; celle d'un
-administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
+simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur (ses formations, les
+setlists d'un administrateur qu'il reçoit, y compris celle, sans formation, d'un administrateur de son cercle, et ce
+qu'il a ajouté) ; celle d'un administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
 propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'écriture n'est pas refusée : ceux
 qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
 soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
@@ -798,8 +799,8 @@ dans une formation qu'il voit, car recevoir un pupitre ouvre la formation. **Set
 fiche** d'un morceau visible reste permis à tous.
 
 **Formations ouvertes** : `ouvrir_formation` et `fermer_formation` cochent et décochent (créateur, pupitre reçu,
-page Comptes) et relèvent `revision_droits`. Un changement de rôle ou de formations le relève aussi pour les comptes
-à qui les setlists de cette personne ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
+page Comptes) et relèvent `revision_droits`. Un changement de rôle, de formations ou de partage le relève aussi pour les
+comptes à qui les setlists de ces personnes ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
 formation ou de propriétaire, pour ceux dont les tablettes ne la reçoivent plus (`recevant`, `signaux.py`) : elle y
 resterait sinon, avec son ancienne date. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
 ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
@@ -2643,7 +2644,7 @@ est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
-suivre_ses_setlists(etat)   # « with », autour d'un changement de rôle ou de formations ; recevant(setlist) -> {EtatCompte}
+suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
