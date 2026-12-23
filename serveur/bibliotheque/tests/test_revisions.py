@@ -167,11 +167,14 @@ class DeuxProcessusTests(TestCase):
                 import json, os, django
                 os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
                 django.setup()
-                from bibliotheque.models import Compteur, MODELES_SYNCHRONISABLES
+                from bibliotheque.models import Compteur, Instrument, MODELES_SYNCHRONISABLES
                 valeurs = []
                 for modele in MODELES_SYNCHRONISABLES:
                     valeurs += list(modele.objects.values_list("revision", flat=True))
-                print(json.dumps({"valeurs": valeurs, "compteur": Compteur.objects.get(pk=1).valeur}))
+                migrations = max(Instrument.objects.values_list("revision", flat=True))
+                print(json.dumps(
+                    {"valeurs": valeurs, "compteur": Compteur.objects.get(pk=1).valeur, "migrations": migrations}
+                ))
                 """
             ),
         )
@@ -182,5 +185,8 @@ class DeuxProcessusTests(TestCase):
         self.assertEqual(len(valeurs), len(set(valeurs)))
         self.assertNotIn(0, valeurs)
         self.assertEqual(resultat["compteur"], max(valeurs))
-        # Rien n'a été perdu : de 1 à la plus haute, chaque révision a servi exactement une fois.
-        self.assertEqual(sorted(valeurs), list(range(1, max(valeurs) + 1)))
+        # Rien n'a été perdu : après la dernière révision des migrations (qui réécrivent des instruments, donc
+        # laissent des trous), chaque révision a servi exactement une fois.
+        debut = resultat["migrations"]
+        self.assertEqual(sorted(v for v in valeurs if v > debut), list(range(debut + 1, max(valeurs) + 1)))
+        self.assertGreaterEqual(max(valeurs) - debut, 2 * self.NOMBRE)

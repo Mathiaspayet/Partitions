@@ -23,6 +23,7 @@ from bibliotheque.models import (
     Favori,
     Historique,
     Lecture,
+    MorceauArchive,
     Partie,
     Reglage,
     Repertoire,
@@ -98,6 +99,8 @@ class SerialisationTests(TestCase):
         lecture.save()
         favori = Favori(utilisateur=self.camille, oeuvre=self.oeuvre)
         favori.save()
+        morceau_archive = MorceauArchive(utilisateur=self.camille, ensemble=self.ensemble, oeuvre=self.oeuvre)
+        morceau_archive.save()
         setlist = setlists.enregistrer_setlist(
             {"titre": "Concert", "ensemble": self.ensemble, "date": "2027-04-10", "heure": "20:30"},
             par=self.camille,
@@ -125,6 +128,7 @@ class SerialisationTests(TestCase):
             "setlist": setlist,
             "annotation": annotation,
             "favori": favori,
+            "morceau_archive": morceau_archive,
         }
         self.assertEqual(set(objets), set(echanges.SERIALISEURS))
         for type_objet, objet in objets.items():
@@ -135,6 +139,14 @@ class SerialisationTests(TestCase):
                 json.dumps(serialise)  # tout est transportable en JSON
 
         self.assertEqual(echanges.donnees(pupitre)["utilisateur"], self.profil)
+        self.assertEqual(
+            echanges.donnees(morceau_archive),
+            {"utilisateur": self.profil, "ensemble": str(self.ensemble.uuid), "oeuvre": str(self.oeuvre.uuid)},
+        )
+        self.assertEqual(echanges.donnees(self.partie.instrument)["groupe"], self.partie.instrument.groupe)
+        # « Ajouté par » décide des droits sur le NAS : les tablettes n'en savent rien.
+        for objet in (self.oeuvre, self.partie, self.ensemble, repertoire):
+            self.assertNotIn("cree_par", echanges.donnees(objet))
         self.assertEqual(echanges.donnees(pupitre)["instrument"], str(self.partie.instrument.uuid))
         donnees_partie = echanges.donnees(self.partie)
         self.assertEqual(
@@ -907,7 +919,7 @@ class NomDeLaCopieVenueDuWebTests(TestCase):
 class RestitutionApresRestaurationTests(TestCase):
     """
     Exception étroite à §6.4.1 (§6.5, §12.3 règle 8 c) : après une restauration de la base, une tablette
-    rend au NAS les annotations, favoris, choix et lectures d'un AUTRE compte dont elle a la seule copie.
+    rend au NAS les annotations, favoris, choix, lectures et archivages d'un AUTRE compte dont elle a la seule copie.
     Seulement avec la marque « restitution » d'une tablette, et seulement pour un uuid inconnu du NAS.
     """
 
@@ -981,7 +993,9 @@ class RestitutionApresRestaurationTests(TestCase):
         resultat = self.correction_de_l_auteur(changement, age_ms=3 * 3_600_000)
         self.assertEqual((resultat["statut"], resultat["objet"]["donnees"]["donnees"]["texte"]), ("applique", "rit. molto"))
 
-    def test_favori_choix_et_lecture_aussi(self):
+    def test_favori_choix_lecture_et_archivage_aussi(self):
+        ensemble = creer_ensemble("Harmonie")
+        archive = {"utilisateur": self.profil_camille, "ensemble": str(ensemble.uuid), "oeuvre": str(self.oeuvre.uuid)}
         favori = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid)}
         lecture = {"utilisateur": self.profil_camille, "partie": str(self.partie.uuid), "derniere_position": 1}
         choix = {"utilisateur": self.profil_camille, "oeuvre": str(self.oeuvre.uuid), "ensemble": None, "partie": str(self.partie.uuid)}
@@ -990,12 +1004,17 @@ class RestitutionApresRestaurationTests(TestCase):
             {"type": "lecture", "uuid": str(identifiants.uuid_lecture(self.profil_camille, self.partie.uuid)), "donnees": lecture},
             {"type": "choix_partie", "uuid": str(identifiants.uuid_choix_partie(self.profil_camille, self.oeuvre.uuid, None)),
              "donnees": choix},
+            {"type": "morceau_archive",
+             "uuid": str(identifiants.uuid_morceau_archive(self.profil_camille, ensemble.uuid, self.oeuvre.uuid)), "donnees": archive},
         ]
         for changement in changements:
             changement.update({"id_changement": nouvel_id(), "supprime": False, "base_revision": None, "modifie_le": None, "age_ms": None})
         resultats = self.envoyer(*changements)
-        self.assertEqual([r["statut"] for r in resultats], ["applique"] * 3, resultats)
+        self.assertEqual([r["statut"] for r in resultats], ["applique"] * 4, resultats)
         self.assertEqual(Favori.objects.get().utilisateur, self.camille)
+        self.assertEqual(MorceauArchive.objects.get().utilisateur, self.camille)
+        trace = Historique.objects.get(action="creer", objet_type="morceau_archive")
+        self.assertTrue(trace.resume.startswith("Morceau archivé de « camille_restitution » restitué"), trace.resume)
         self.assertEqual(Lecture.objects.get().utilisateur, self.camille)
         self.assertEqual(ChoixPartie.objects.get().utilisateur, self.camille)
 

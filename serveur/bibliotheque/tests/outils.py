@@ -4,6 +4,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import override_settings
 
@@ -20,9 +21,17 @@ def suivant():
     return _numero
 
 
-def creer_compte(identifiant=None, mot_de_passe=MOT_DE_PASSE):
-    """Un compte (son Profil est créé tout seul)."""
-    return get_user_model().objects.create_user(identifiant or f"compte{suivant()}", password=mot_de_passe)
+def creer_compte(identifiant=None, mot_de_passe=MOT_DE_PASSE, *, administrateur=True, partage_avec=()):
+    """
+    Un compte (son Profil est créé tout seul), administrateur par défaut : la plupart des tests ne parlent
+    pas des droits. administrateur=False : simple utilisateur, sans aucune formation ouverte
+    (droits.ouvrir_formation). partage_avec : les comptes qui voient ses annotations, et lui les leurs.
+    """
+    compte = get_user_model().objects.create_user(identifiant or f"compte{suivant()}", password=mot_de_passe)
+    EtatCompte = apps.get_model("comptes", "EtatCompte")
+    etat = EtatCompte.objects.create(utilisateur=compte, administrateur=administrateur)
+    etat.partage_avec.set([EtatCompte.objects.get_or_create(utilisateur=autre)[0] for autre in partage_avec])
+    return compte
 
 
 def instrument(nom):

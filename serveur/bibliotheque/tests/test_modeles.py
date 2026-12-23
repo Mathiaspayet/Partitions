@@ -14,6 +14,7 @@ from bibliotheque.models import (
     Favori,
     Instrument,
     Lecture,
+    MorceauArchive,
     Oeuvre,
     Profil,
     Reglage,
@@ -231,6 +232,18 @@ class UuidDeterministesTests(TestCase):
         lecture = Lecture(utilisateur=self.compte, partie=partie)
         lecture.save()
         self.assertEqual(lecture.uuid, identifiants.uuid_lecture(self.profil, partie.uuid))
+
+    def test_morceau_archive(self):
+        harmonie, big_band = creer_ensemble(), creer_ensemble()
+        archive = MorceauArchive(utilisateur=self.compte, ensemble=harmonie, oeuvre=self.oeuvre)
+        archive.save()
+        self.assertEqual(archive.uuid, identifiants.uuid_morceau_archive(self.profil, harmonie.uuid, self.oeuvre.uuid))
+        MorceauArchive(utilisateur=self.compte, ensemble=big_band, oeuvre=self.oeuvre).save()  # une autre formation
+        MorceauArchive(utilisateur=creer_compte(), ensemble=harmonie, oeuvre=self.oeuvre).save()  # une autre personne
+        doublon = MorceauArchive(utilisateur=self.compte, ensemble=harmonie, oeuvre=self.oeuvre)
+        doublon.preparer_creation = lambda: None
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            doublon.save()
 
     def test_uuid_garde_apres_modification(self):
         lecture = Lecture(utilisateur=self.compte, partie=creer_partie(self.oeuvre))

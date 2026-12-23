@@ -4,12 +4,14 @@
  "espaces": {
   "favori": "8fbeb775-afcd-5c21-86ae-a6909cdb4dc5",
   "choix_partie": "c8acbc03-b999-5585-8926-30ff48da4f85",
-  "lecture": "636d3fb0-af70-5243-8ce9-9d728ba69333"
+  "lecture": "636d3fb0-af70-5243-8ce9-9d728ba69333",
+  "morceau_archive": "a7c104e4-3c50-5ccb-956a-4202a3274acd"
  },
  "textes": {
   "favori": "<utilisateur>:<oeuvre>",
   "choix_partie": "<utilisateur>:<oeuvre>:<ensemble ou ->",
-  "lecture": "<utilisateur>:<partie>"
+  "lecture": "<utilisateur>:<partie>",
+  "morceau_archive": "<utilisateur>:<ensemble>:<oeuvre>"
  },
  "vecteurs": [
   {
@@ -76,6 +78,36 @@
    },
    "texte": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42:5e4d3c2b-1a09-4f8e-9d7c-6b5a49382716",
    "uuid": "81f698f2-77ef-5240-b2c7-458621fbce9f"
+  },
+  {
+   "espace": "morceau_archive",
+   "entree": {
+    "utilisateur": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11",
+    "ensemble": "9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "4375e527-96ae-561a-82b2-94e784ae1f6d"
+  },
+  {
+   "espace": "morceau_archive",
+   "entree": {
+    "utilisateur": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42",
+    "ensemble": "9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09",
+    "oeuvre": "3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23"
+   },
+   "texte": "0b5f9a3c-1d2e-4f60-8a7b-9c0d1e2f3a42:9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "b65cf5dc-e392-56a3-bce5-978767c7f11f"
+  },
+  {
+   "espace": "morceau_archive",
+   "entree": {
+    "utilisateur": "6F1C1F9E-6A59-4D0E-9A39-2B8A6B1F0C11",
+    "ensemble": "9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09",
+    "oeuvre": "3D6E2A10-8C4F-4B9A-B2E1-7F5C9D0A1B23"
+   },
+   "texte": "6f1c1f9e-6a59-4d0e-9a39-2b8a6b1f0c11:9c2b7d54-0e1f-4a3b-8c6d-5e4f3a2b1c09:3d6e2a10-8c4f-4b9a-b2e1-7f5c9d0a1b23",
+   "uuid": "4375e527-96ae-561a-82b2-94e784ae1f6d"
   }
  ]
 }

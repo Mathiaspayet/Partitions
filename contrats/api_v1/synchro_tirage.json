@@ -11,8 +11,8 @@
  },
  "statut": 200,
  "reponse": {
-  "revision": 75,
-  "revision_serveur": 75,
+  "revision": 122,
+  "revision_serveur": 122,
   "seuil": 0,
   "epoque": "00000000-0000-4000-8000-000000000003",
   "revision_restauration": 0,
@@ -22,7 +22,7 @@
    {
     "type": "annotation",
     "uuid": "a0000000-0000-4000-8000-0000000000a1",
-    "revision": 75,
+    "revision": 122,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -53,7 +53,7 @@
    {
     "type": "choix_partie",
     "uuid": "00000000-0000-4000-8000-000000000006",
-    "revision": 71,
+    "revision": 117,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -66,7 +66,7 @@
    {
     "type": "ensemble",
     "uuid": "00000000-0000-4000-8000-000000000008",
-    "revision": 66,
+    "revision": 112,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -80,7 +80,7 @@
    {
     "type": "favori",
     "uuid": "00000000-0000-4000-8000-000000000009",
-    "revision": 74,
+    "revision": 120,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -91,33 +91,37 @@
    {
     "type": "instrument",
     "uuid": "00000000-0000-4000-8000-000000000010",
-    "revision": 1,
+    "revision": 23,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
-     "nom": "Piccolo",
-     "famille": "bois",
-     "transposition_defaut": "ut",
+     "nom": "Cor",
+     "famille": "cuivres",
+     "groupe": "",
+     "transposition_defaut": "fa",
      "cle_defaut": "sol",
      "synonymes": [
-      "flautin",
-      "flautino",
-      "kleine flote",
-      "ottavino",
-      "petite flute",
-      "pic",
-      "picc",
-      "piccolo",
-      "piccolo flute"
+      "cor",
+      "cor d harmonie",
+      "corni",
+      "corno",
+      "cors",
+      "french horn",
+      "hn",
+      "horn",
+      "horns",
+      "trompa",
+      "trompas",
+      "waldhorn"
      ],
-     "ordre": 10,
+     "ordre": 230,
      "actif": true
     }
    },
    {
     "type": "lecture",
     "uuid": "00000000-0000-4000-8000-000000000011",
-    "revision": 72,
+    "revision": 118,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -128,9 +132,21 @@
     }
    },
    {
+    "type": "morceau_archive",
+    "uuid": "00000000-0000-4000-8000-000000000012",
+    "revision": 121,
+    "supprime": false,
+    "modifie_le_contenu": "2026-12-21T19:00:00Z",
+    "donnees": {
+     "utilisateur": "00000000-0000-4000-8000-000000000002",
+     "ensemble": "00000000-0000-4000-8000-000000000008",
+     "oeuvre": "00000000-0000-4000-8000-000000000007"
+    }
+   },
+   {
     "type": "oeuvre",
     "uuid": "00000000-0000-4000-8000-000000000007",
-    "revision": 68,
+    "revision": 114,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -154,13 +170,13 @@
    {
     "type": "partie",
     "uuid": "00000000-0000-4000-8000-000000000005",
-    "revision": 70,
+    "revision": 116,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
      "oeuvre": "00000000-0000-4000-8000-000000000007",
      "type": "partie",
-     "instrument": "00000000-0000-4000-8000-000000000012",
+     "instrument": "00000000-0000-4000-8000-000000000013",
      "transposition": "",
      "cle": "",
      "pupitre": "1",
@@ -181,14 +197,14 @@
    },
    {
     "type": "pupitre",
-    "uuid": "00000000-0000-4000-8000-000000000013",
-    "revision": 67,
+    "uuid": "00000000-0000-4000-8000-000000000014",
+    "revision": 113,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
      "ensemble": "00000000-0000-4000-8000-000000000008",
      "utilisateur": "00000000-0000-4000-8000-000000000002",
-     "instrument": "00000000-0000-4000-8000-000000000012",
+     "instrument": "00000000-0000-4000-8000-000000000013",
      "transposition": "",
      "cle": "",
      "pupitre": "1",
@@ -197,8 +213,8 @@
    },
    {
     "type": "repertoire",
-    "uuid": "00000000-0000-4000-8000-000000000014",
-    "revision": 69,
+    "uuid": "00000000-0000-4000-8000-000000000015",
+    "revision": 115,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -209,8 +225,8 @@
    },
    {
     "type": "setlist",
-    "uuid": "00000000-0000-4000-8000-000000000015",
-    "revision": 73,
+    "uuid": "00000000-0000-4000-8000-000000000016",
+    "revision": 119,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {
@@ -241,7 +257,7 @@
    {
     "type": "utilisateur",
     "uuid": "00000000-0000-4000-8000-000000000002",
-    "revision": 65,
+    "revision": 111,
     "supprime": false,
     "modifie_le_contenu": "2026-12-21T19:00:00Z",
     "donnees": {

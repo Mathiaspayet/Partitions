@@ -2,7 +2,7 @@
 Modèles partagés de la bibliothèque (architecture §4.0 et §4.1).
 
 Les modèles « synchronisables » (Profil, Instrument, Ensemble, Pupitre, Oeuvre, Repertoire, Partie,
-ChoixPartie, Lecture, Setlist, Annotation, Favori) sont copiés sur les tablettes. Leurs règles :
+ChoixPartie, Lecture, Setlist, Annotation, Favori, MorceauArchive) sont copiés sur les tablettes. Leurs règles :
 - chaque écriture reçoit une révision neuve dans la même transaction (Synchronisable.save) ;
 - jamais de QuerySet.update(), bulk_create(), bulk_update() ni delete() (ils lèvent
   NotImplementedError) : un save() par objet, ou revisions.enregistrer_tous() ;
@@ -52,7 +52,22 @@ class Cle(models.TextChoices):
     TABLATURE = "tablature", "Tablature"
 
 
-COULEURS_PROFIL = ("#1F4E79", "#8E2C48")
+# Une couleur par compte (douze au plus) : distinctes, et assez foncées pour se lire sur du blanc.
+COULEURS_PROFIL = (
+    "#1F4E79", "#8E2C48", "#2E6B3A", "#7A4B12", "#5B3A8C", "#0E6B6B",
+    "#A3480F", "#3F51B5", "#66661A", "#9C2F7A", "#4A4A4A", "#B02A2A",
+)  # fmt: skip
+
+
+def champ_cree_par():
+    """
+    Le compte qui a ajouté l'objet (§4.7) : un simple utilisateur ne supprime que ce qu'il a ajouté. Vide :
+    inconnu, seul un administrateur peut le supprimer. Jamais envoyé aux tablettes. Posé par les écritures
+    partagées (web.ecritures, importation.services, connecteur), recopié par une nouvelle version d'une partie.
+    """
+    return models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name="+", editable=False
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -181,6 +196,9 @@ class Instrument(Synchronisable):
 
     nom = models.CharField(max_length=100)
     famille = models.CharField(max_length=20, choices=Famille.choices, default=Famille.AUTRE)
+    # Famille de pupitres (« Saxophones ») : les instruments montrés ensemble dans une formation
+    # (bibliotheque.familles, contrats/familles.json). Vide : l'instrument forme son propre groupe.
+    groupe = models.CharField(max_length=50, blank=True, default="")
     transposition_defaut = models.CharField(max_length=10, choices=Transposition.choices, blank=True, default="")
     cle_defaut = models.CharField(max_length=12, choices=Cle.choices, blank=True, default="")
     # Formes normalisées (contrats/normalisation.json) : « cl », « clarinet », « klarinette »...
@@ -217,7 +235,8 @@ class Ensemble(Synchronisable):
     type = models.CharField(max_length=20, choices=Type.choices, default=Type.AUTRE)
     couleur = models.CharField(max_length=7, default="#1F4E79")
     description = models.TextField(blank=True)
-    archive = models.BooleanField(default=False)
+    archive = models.BooleanField(default=False)  # toute la formation ; un morceau : MorceauArchive
+    cree_par = champ_cree_par()
 
     class Meta:
         ordering = ["nom"]
@@ -271,6 +290,7 @@ class Oeuvre(Synchronisable):
     etiquettes = models.JSONField(default=list, blank=True)
     notes = models.TextField(blank=True)
     titre_tri = models.CharField(max_length=300, blank=True, db_index=True, editable=False)
+    cree_par = champ_cree_par()
 
     champs_calcules = ("titre_tri",)
 
@@ -286,16 +306,18 @@ class Oeuvre(Synchronisable):
 
 
 class Repertoire(Synchronisable):
+    """Une œuvre au répertoire d'une formation. Archiver un morceau est personnel : voir MorceauArchive."""
+
     TYPE_SYNCHRO = "repertoire"
 
     class Statut(models.TextChoices):
         ACTUEL = "actuel", "Actuel"
         A_TRAVAILLER = "a_travailler", "À travailler"
-        ARCHIVE = "archive", "Archivé"
 
     ensemble = models.ForeignKey(Ensemble, on_delete=models.PROTECT, related_name="repertoire")
     oeuvre = models.ForeignKey(Oeuvre, on_delete=models.PROTECT, related_name="repertoires")
     statut = models.CharField(max_length=20, choices=Statut.choices, default=Statut.ACTUEL)
+    cree_par = champ_cree_par()
 
     class Meta:
         verbose_name = "répertoire"
@@ -369,6 +391,7 @@ class Partie(Synchronisable):
         "self", on_delete=models.PROTECT, null=True, blank=True, related_name="versions_precedentes"
     )
     notes = models.TextField(blank=True)
+    cree_par = champ_cree_par()
 
     class Meta:
         ordering = ["ordre", "id"]
@@ -528,9 +551,42 @@ class Favori(Synchronisable):
         self.uuid = self.uuid_pour(self.utilisateur, self.oeuvre)
 
 
+class MorceauArchive(Synchronisable):
+    """
+    « Pour moi, ce morceau n'est plus en cours dans cette formation » : personnel, comme un favori. Actif :
+    archivé ; à la corbeille : remis en cours. Le morceau reste au répertoire, et ses PDF sur la tablette.
+    """
+
+    TYPE_SYNCHRO = "morceau_archive"
+
+    utilisateur = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="morceaux_archives"
+    )
+    ensemble = models.ForeignKey(Ensemble, on_delete=models.PROTECT, related_name="morceaux_archives")
+    oeuvre = models.ForeignKey(Oeuvre, on_delete=models.PROTECT, related_name="morceaux_archives")
+
+    class Meta:
+        verbose_name = "morceau archivé"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["utilisateur", "ensemble", "oeuvre"],
+                condition=Q(supprime=False),
+                name="morceau_archive_unique",
+            ),
+        ]
+
+    @staticmethod
+    def uuid_pour(utilisateur, ensemble, oeuvre):
+        return identifiants.uuid_morceau_archive(_profil_uuid(utilisateur), ensemble.uuid, oeuvre.uuid)
+
+    def preparer_creation(self):
+        self.uuid = self.uuid_pour(self.utilisateur, self.ensemble, self.oeuvre)
+
+
 # Tous les modèles synchronisables, dans l'ordre des dépendances (parents d'abord).
 MODELES_SYNCHRONISABLES = (
     Profil, Instrument, Ensemble, Pupitre, Oeuvre, Repertoire, Partie, ChoixPartie, Lecture, Setlist, Annotation, Favori,
+    MorceauArchive,
 )
 MODELES_PAR_TYPE = {modele.TYPE_SYNCHRO: modele for modele in MODELES_SYNCHRONISABLES}
 

@@ -51,7 +51,7 @@ TAILLE_MAX_JSON = 512 * 1024  # un champ JSON (dessin d'une annotation, minutage
 # Objets qu'une tablette rend au NAS pour un AUTRE compte après une restauration de la base (§6.4.1,
 # exception de la restitution ; §6.5 ; §12.3 règle 8 c) : jamais une setlist (sans propriétaire), une
 # œuvre ou une partie.
-TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture"})
+TYPES_RESTITUABLES = frozenset({"annotation", "favori", "choix_partie", "lecture", "morceau_archive"})
 
 STATUT_APPLIQUE = "applique"
 STATUT_CONFLIT = "conflit"
@@ -111,6 +111,7 @@ def _donnees_instrument(objet):
     return {
         "nom": objet.nom,
         "famille": objet.famille,
+        "groupe": objet.groupe,
         "transposition_defaut": objet.transposition_defaut,
         "cle_defaut": objet.cle_defaut,
         "synonymes": objet.synonymes,
@@ -222,6 +223,14 @@ def _donnees_favori(objet):
     return {"utilisateur": _compte(objet.utilisateur), "oeuvre": _ref(objet.oeuvre)}
 
 
+def _donnees_morceau_archive(objet):
+    return {
+        "utilisateur": _compte(objet.utilisateur),
+        "ensemble": _ref(objet.ensemble),
+        "oeuvre": _ref(objet.oeuvre),
+    }
+
+
 SERIALISEURS = {
     "utilisateur": _donnees_profil,
     "instrument": _donnees_instrument,
@@ -235,6 +244,7 @@ SERIALISEURS = {
     "setlist": _donnees_setlist,
     "annotation": _donnees_annotation,
     "favori": _donnees_favori,
+    "morceau_archive": _donnees_morceau_archive,
 }
 
 # Relations chargées d'avance (select_related) pour sérialiser sans une requête par objet.
@@ -251,6 +261,7 @@ LIENS = {
     "setlist": ("ensemble", "proprietaire__profil"),
     "annotation": ("utilisateur__profil", "partie"),
     "favori": ("utilisateur__profil", "oeuvre"),
+    "morceau_archive": ("utilisateur__profil", "ensemble", "oeuvre"),
 }
 
 
@@ -634,6 +645,14 @@ SPECS = {
         identite=("utilisateur", "oeuvre"),
         proprietaire="utilisateur",
         uuid_deterministe=lambda v: identifiants.uuid_favori(v["utilisateur"], v["oeuvre"]),
+    ),
+    # « Archivé pour moi dans cette formation » (§4.1) : mêmes règles qu'un favori.
+    "morceau_archive": Spec(
+        champs={"utilisateur": Compte(), "ensemble": Ref(Ensemble), "oeuvre": Ref(Oeuvre)},
+        obligatoires=("utilisateur", "ensemble", "oeuvre"),
+        identite=("utilisateur", "ensemble", "oeuvre"),
+        proprietaire="utilisateur",
+        uuid_deterministe=lambda v: identifiants.uuid_morceau_archive(v["utilisateur"], v["ensemble"], v["oeuvre"]),
     ),
     "choix_partie": Spec(
         champs={
@@ -1039,6 +1058,7 @@ NOMS_RESTITUES = {
     "favori": "Favori de « {compte} » restitué",
     "choix_partie": "Choix de partie de « {compte} » restitué",
     "lecture": "Position de lecture de « {compte} » restituée",
+    "morceau_archive": "Morceau archivé de « {compte} » restitué",
 }
 
 
@@ -1109,7 +1129,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     serveur_perdant = False  # la suppression reçue l'emporte sur une modification du serveur
     if changement.supprime:
         if etat == "actif":
-            if not conflit or type_objet in ("annotation", "favori"):
+            if not conflit or type_objet in ("annotation", "favori", "morceau_archive"):
                 nouvel_etat = "directe"
                 serveur_perdant = conflit and type_objet == "annotation"
             elif type_objet == "setlist":
@@ -1129,7 +1149,7 @@ def _modifier(ligne, changement, spec, ctx, date):
             # La modification est fusionnée sur la ligne supprimée, comme pour une cascade ; seule
             # corbeille.restaurer() rend la partie, avec tout son lot (§4.0.5).
             pass
-        elif not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture"):
+        elif not conflit or type_objet in ("setlist", "favori", "choix_partie", "lecture", "morceau_archive"):
             nouvel_etat = "actif"
             restauree = True
         else:  # annotation effacée pendant qu'on la modifiait : la suppression gagne
@@ -1138,7 +1158,9 @@ def _modifier(ligne, changement, spec, ctx, date):
     # Fusion des champs.
     appliquees, perdues, gagnees = [], [], []
     if not suppression_refusee and not perte_totale:
-        recu_s_applique = not conflit or (restauree and type_objet in ("favori", "choix_partie", "lecture"))
+        recu_s_applique = not conflit or (
+            restauree and type_objet in ("favori", "choix_partie", "lecture", "morceau_archive")
+        )
         for unite in unites:
             if recu_s_applique or (unite.a_base and unite.serveur == unite.base):
                 if unite.recu != unite.serveur:
@@ -1452,7 +1474,7 @@ def appliquer_changements(changements, *, utilisateur, appareil, via, horloge_en
     restitution : l'envoi porte la marque « restitution » (§6.4, corps de la requête) : une tablette
     rend au NAS, après une restauration de la base, des objets d'un autre compte dont elle a gardé la
     seule copie. Seule exception à la règle du propriétaire (§6.4.1) : création d'une annotation, d'un
-    favori, d'un choix de partie ou d'une lecture d'un autre compte existant, pour un uuid inconnu du
+    favori, d'un choix de partie, d'une lecture ou d'un morceau archivé d'un autre compte existant, pour un uuid inconnu du
     NAS, tracée « creer » dans l'historique. Ignorée sans appareil (lecteur web).
 
     horloge_envoi : l'heure de la tablette au moment de l'envoi (texte ISO ou datetime), qui sert à

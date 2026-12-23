@@ -54,12 +54,12 @@
     "uuid": "a0000000-0000-4000-8000-0000000000a1",
     "id_changement": "a0000000-0000-4000-8000-0000000000c1",
     "statut": "applique",
-    "revision": 75,
+    "revision": 122,
     "message": "",
     "objet": {
      "type": "annotation",
      "uuid": "a0000000-0000-4000-8000-0000000000a1",
-     "revision": 75,
+     "revision": 122,
      "supprime": false,
      "modifie_le_contenu": "2026-12-21T19:00:00Z",
      "donnees": {
