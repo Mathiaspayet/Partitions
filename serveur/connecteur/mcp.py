@@ -10,13 +10,14 @@ Chaque requête doit porter un jeton obtenu par la connexion OAuth (oauth.py) : 
 (mcp_outils.py) agissent alors au nom de la personne qui a autorisé Claude. /mcp est exempté du
 contrôle CSRF : il n'accepte que ce jeton, jamais la session du navigateur.
 """
-import json
 import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+
+from bibliotheque import textes
 
 from . import mcp_outils, oauth
 
@@ -54,11 +55,31 @@ INSTRUCTIONS = (
     "Au-delà d'un import, valider_imports répond d'abord ce qu'il ferait (a_confirmer) : le résumer à la "
     "personne, puis redemander avec confirmer=true seulement après son accord explicite. La validation est faite "
     "par le worker en quelques secondes : relire avec lister_imports ou voir_import. "
+    "Faire entrer des fichiers dans Import, jamais directement dans la bibliothèque. Un dossier Google Drive partagé : "
+    "lister toi-même ses sous-dossiers et ses fichiers (ton accès à Google Drive ; sinon, demander les liens), puis "
+    "importer_liens avec le lien de chaque fichier, 50 au plus par appel ; le NAS les télécharge, donc ils doivent être "
+    "partagés par lien (« Tous les utilisateurs disposant du lien »). Suivre avec lister_liens ; dire à la personne ceux "
+    "qui sont refusés et pourquoi. Des fichiers que tu as dans ton espace de travail (pièces jointes d'un e-mail) : "
+    "preparer_envoi, puis lancer la commande curl qu'il donne, une fois par fichier. Dans les deux cas : le même "
+    "« dossier » pour toutes les parties d'un morceau, et des « indications » lues dans les noms (« 123-TITRE-"
+    "COMPOSITEUR », « TITRE-SAX ALTO 1.pdf » : titre, compositeur, instrument, pupitre), sans rien deviner. Si tu peux "
+    "ouvrir un fichier avant de l'envoyer, regarder l'image de sa première page et donner ce qu'elle dit, avec "
+    "verifie=true : la personne n'aura pas à corriger une lecture fausse. Jamais verifie=true d'après le seul nom du "
+    "fichier. une_partie=true quand tout le fichier est une seule partie. Un "
+    "instrument inconnu : lister_instruments, puis demander à la personne avant de l'ajouter avec "
+    "enregistrer_instrument. Puis vérifier les imports comme les autres : si la page et les indications ne disent pas la "
+    "même chose, regarder l'image et montrer les deux (« propose » dit laquelle est dans la proposition actuelle) ; ne rien "
+    "valider sans accord. "
     "Listes longues : chaque liste donne « total » ; si elle est coupée, la remarque dit comment voir la suite "
     "(decalage) ; ne jamais conclure qu'un objet n'existe pas sans avoir tout parcouru ou cherché par texte. "
     "Fiches : modifier_oeuvre, modifier_partie (type, instrument, transposition, clé, pupitre, tonalité, "
     "libellé, ordre de lecture « 1-3, 1-2, 4 » pour les reprises) et modifier_repertoire ; ne jamais deviner un "
     "titre, un compositeur ou un instrument : le lire sur l'image ou le demander. "
+    "Formations (« crée le groupe ... ») : enregistrer_ensemble la crée avec le nom que la personne donne, ou en "
+    "change la fiche ou l'archive (avec uuid) ; si elle existe déjà, la réponse donne son uuid. Puis "
+    "enregistrer_pupitre dit ce que joue chaque personne (un compte existant) : demander l'instrument et le pupitre "
+    "s'ils n'ont pas été donnés, jamais les deviner ; il modifie ou retire aussi un pupitre (son uuid est dans "
+    "voir_ensemble). "
     "Setlists : lister_setlists (à venir ; une ancienne : texte=« Noël 2024 » ou depuis/jusqu_a), voir_setlist "
     "(la partie trouvée pour chaque compte et ce qui manque), "
     "enregistrer_setlist pour créer ou modifier (« prépare la setlist du concert de samedi ») ; pour modifier, "
@@ -67,7 +88,8 @@ INSTRUCTIONS = (
     "la liste « Il me manque » (morceaux sans partie pour les pupitres d'une personne). historique montre les "
     "dernières actions. "
     "Jamais possible par ce connecteur : effacer une partition, vider la corbeille, toucher aux fichiers "
-    "d'origine, gérer les comptes ou les tablettes (seulement dans l'appli web). Dates au format AAAA-MM-JJ, "
+    "d'origine, mettre une formation à la corbeille, gérer les comptes ou les tablettes (seulement dans l'appli "
+    "web). Dates au format AAAA-MM-JJ, "
     "heures HH:MM. Annoncer clairement chaque modification faite (chaque outil d'écriture renvoie « fait ») : "
     "elle est notée dans l'historique de l'appli avec la mention Claude."
 )
@@ -172,8 +194,8 @@ def point_mcp(request):
     if len(request.body) > TAILLE_MAX_REQUETE:
         return _json(_erreur(None, -32600, "Requête trop grosse."), 413)
     try:
-        message = json.loads(request.body)
-    except (json.JSONDecodeError, UnicodeDecodeError):
+        message = textes.lire_json(request.body)
+    except ValueError:
         return _json(_erreur(None, -32700, "JSON illisible."), 400)
 
     if isinstance(message, list):  # lot de messages (version 2025-03-26)

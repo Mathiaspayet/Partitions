@@ -47,7 +47,8 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from bibliotheque import fichiers, historique, normalisation
+from bibliotheque import fichiers, historique, normalisation, textes
+from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -62,6 +63,8 @@ from bibliotheque.models import (
 )
 from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
 
+from . import actualisation
+from . import indications as module_indications
 from .models import Import
 
 logger = logging.getLogger(__name__)
@@ -73,6 +76,10 @@ logger = logging.getLogger(__name__)
 EXTENSIONS_PDF = (".pdf",)
 EXTENSIONS_IMAGES = (".jpg", ".jpeg", ".png", ".heic", ".heif")
 EXTENSIONS_ACCEPTEES = EXTENSIONS_PDF + EXTENSIONS_IMAGES
+# Au-delà, un fichier occuperait le worker pendant des heures, ou plus de mémoire qu'il n'en a (1,5 Go,
+# §11.2) : il est refusé tout de suite, avec un message. Une page A3 à 600 ppp fait 70 millions de pixels.
+PAGES_MAX = 2000
+PIXELS_A_DECODER_MAX = 100_000_000  # photo à décoder en entier (HEIC, PNG avec transparence)
 
 # Priorités des tâches du worker (la plus grande passe en premier) : une validation demandée par la
 # personne ne doit pas attendre la fin d'une longue file d'analyses.
@@ -255,7 +262,9 @@ def _lier_arrivee(temporaire, dossier, nom, *, suffixer):
     raise ImportRefuse("Trop de fichiers portent ce nom dans cet envoi.")  # pragma: no cover
 
 
-def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None):
+def recevoir(
+    flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None
+):  # fmt: skip
     """
     Reçoit un fichier envoyé (web, tablette, Claude) : il est écrit dans <DONNEES>/arrivees/<uuid>/,
     l'Import est créé (état « recu ») et le worker est prévenu (tâche « recevoir_arrivee »).
@@ -264,6 +273,8 @@ def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie
       copie (un envoi rejoué ne crée jamais de doublon). L'Import renvoyé a alors deja_recu = True.
     - groupe : uuid d'un import groupé ouvert par creer_groupe() (photos qui forment une seule
       partition) ; le fichier s'y ajoute et rien n'est planifié avant terminer_groupe().
+    - dossier : nom du dossier d'où vient le fichier (envoi de Claude), gardé dans nom_origine comme pour
+      un sous-dossier de « À importer » ; indications : contenu de Import.indications (indications.a_garder()).
     Lève ImportRefuse (format non pris en charge, fichier trop gros, groupe inconnu ou fermé).
     """
     if source not in Import.Source.values:
@@ -321,8 +332,9 @@ def recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie
                 uuid=uuid,
                 utilisateur=utilisateur if getattr(utilisateur, "is_authenticated", False) else None,
                 source=source,
-                nom_origine=nom,
+                nom_origine=f"{fichiers.nom_de_fichier(dossier)}/{nom}" if dossier else nom,
                 uuid_partie=uuid_partie,
+                indications=indications or {},
                 etat=Import.Etat.RECU,
             )
             planifier("recevoir_arrivee", {"import": str(imp.uuid)}, priorite=PRIORITE_RECEPTION)
@@ -576,7 +588,7 @@ def verifier_lisible(chemin):
     Ouvre le fichier une fois (PDF par pypdfium2, photo par Pillow) et renvoie son nombre de pages.
     Un PDF est aussi lu par pypdf, qui copiera ses pages à la validation (extraire_pages) : un PDF que
     pypdf ne sait pas copier est signalé dès la réception, pas au moment de valider.
-    Lève FichierIllisible avec un message clair : vide, abîmé, protégé par un mot de passe.
+    Lève FichierIllisible avec un message clair : vide, abîmé, protégé par un mot de passe, trop de pages.
     """
     chemin = Path(chemin)
     nom = chemin.name
@@ -587,6 +599,12 @@ def verifier_lisible(chemin):
         )
     if extension(nom) in EXTENSIONS_PDF:
         nombre = _pages_pdf(chemin, nom)
+        if nombre > PAGES_MAX:
+            raise FichierIllisible(
+                f"« {nom} » a {nombre} pages, c'est trop pour un seul import ({PAGES_MAX} au plus) : l'analyse "
+                "occuperait le NAS pendant des heures. Coupez-le en plusieurs PDF (un par recueil ou par morceau), "
+                "puis déposez-les."
+            )
         _copiable_par_pypdf(chemin, nom)
         return nombre
     _ouvrir_photo(chemin, nom)
@@ -666,6 +684,16 @@ def _ouvrir_photo(chemin, nom):
         ) from None
 
 
+def _decodable(image, nom):
+    """L'image, si le worker a assez de mémoire pour la décoder en entier. Lève FichierIllisible."""
+    if image.width * image.height > PIXELS_A_DECODER_MAX:
+        raise FichierIllisible(
+            f"La photo « {nom} » est trop grande pour la mémoire du NAS ({image.width} × {image.height} pixels). "
+            "Réduisez-la, ou enregistrez-la en JPEG, puis déposez-la de nouveau."
+        )
+    return image
+
+
 def _octets_pour_pdf(chemin):
     """
     Les octets d'une photo, prêts pour img2pdf (§3.5) :
@@ -683,13 +711,14 @@ def _octets_pour_pdf(chemin):
             # pillow-heif applique déjà la rotation enregistrée dans la photo (irot) : pas d'EXIF ici,
             # sinon img2pdf tournerait la page une seconde fois.
             tampon = io.BytesIO()
-            image.convert("RGB").save(tampon, "JPEG", quality=92)
+            _decodable(image, chemin.name).convert("RGB").save(tampon, "JPEG", quality=92)
             return tampon.getvalue()
     if ext == ".png":
         with Image.open(chemin) as image:
             transparente = image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info)
             if transparente:
-                rgba = image.convert("RGBA")
+                _decodable(image, chemin.name)
+                rgba = image if image.mode == "RGBA" else image.convert("RGBA")  # jamais une copie inutile
                 fond = Image.new("RGB", rgba.size, (255, 255, 255))
                 fond.paste(rgba, mask=rgba.getchannel("A"))
                 tampon = io.BytesIO()
@@ -870,6 +899,7 @@ def description_doublon(doublon, *, remis=False):
     return (
         f"Ce fichier a déjà été reçu le {quand} (import « {nom_affiche(autre)} ») : "
         "il n'a pas été importé une seconde fois."
+        + (" Cet import est en erreur : ouvrez-le pour savoir pourquoi." if autre.etat == Import.Etat.ERREUR else "")
     )
 
 
@@ -1073,7 +1103,7 @@ def analyser(imp, *, tache=None):
         imp.analyse_le = timezone.now()
         imp.etat = Import.Etat.A_VERIFIER
         imp.message = ""
-        imp.save(update_fields=["analyse", "proposition", "nb_pages", "analyse_le", "etat", "message"])
+        imp.save(update_fields=["analyse", "proposition", "nb_pages", "analyse_le", "etat", "message", "indications"])
     # Miniatures préparées tout de suite : la page de vérification s'affiche d'un coup.
     preparer_miniatures(imp)
     return {
@@ -1116,12 +1146,19 @@ def proposition_minimale(imp):
     }
 
 
+def proposition_de_secours(imp):
+    """La proposition minimale, complétée (dossier, indications) : ce que montre la page après une analyse impossible."""
+    return completer_proposition(imp, proposition_minimale(imp), imp.analyse)
+
+
 def completer_proposition(imp, proposition, analyse=None):
     """
     Complète la proposition du découpage : clés manquantes, titre tiré du sous-dossier du dépôt quand
-    l'en-tête n'en donne pas (§3.4), candidats parmi les œuvres existantes s'il n'y en a pas (B7).
+    l'en-tête n'en donne pas (§3.4), candidats parmi les œuvres existantes s'il n'y en a pas (B7), puis
+    indications jointes au fichier (indications.appliquer).
     """
-    proposition = dict(proposition or {})
+    lue = proposition or {}
+    proposition = dict(lue)
     oeuvres = []
     for numero, oeuvre in enumerate(proposition.get("oeuvres") or [], start=1):
         complete = _oeuvre_vide(oeuvre.get("cle") or f"o{numero}")
@@ -1180,7 +1217,7 @@ def completer_proposition(imp, proposition, analyse=None):
         if not proposition["oeuvres"]:
             proposition["oeuvres"] = minimale["oeuvres"]
         proposition["segments"] = [_segment_vide(0, imp.nb_pages - 1, proposition["oeuvres"][0]["cle"])]
-    return proposition
+    return module_indications.appliquer(imp, proposition, lue=lue, analyse=analyse)
 
 
 def _toutes_pages_vides(analyse):
@@ -1243,8 +1280,8 @@ def chercher_oeuvres(texte, *, limite=8):
 
 
 def _instruments_par_nom():
-    """Nom normalisé -> Instrument actif."""
-    return {normalisation.normaliser(instrument.nom): instrument for instrument in Instrument.objets_actifs.filter(actif=True)}
+    """Nom ou synonyme normalisé -> Instrument actif (l'ancien nom d'un instrument renommé est un synonyme)."""
+    return module_instruments.par_forme()
 
 
 def verifier_proposition(proposition, nb_pages):
@@ -1254,6 +1291,7 @@ def verifier_proposition(proposition, nb_pages):
     """
     if not isinstance(proposition, dict):
         raise PropositionInvalide("La proposition reçue n'est pas lisible : rechargez la page, puis recommencez.")
+    proposition = textes.sans_demi_caracteres(proposition)
     nb_pages = int(nb_pages or 0)
     oeuvres = proposition.get("oeuvres")
     segments = proposition.get("segments")
@@ -1288,6 +1326,7 @@ def verifier_proposition(proposition, nb_pages):
                     "L'œuvre existante choisie n'est plus dans la bibliothèque (corbeille ?) : choisissez-en une autre."
                 )
             propre["existante"] = existante
+        actualisation.reporter_marque(oeuvre, propre, actualisation.MARQUE_OEUVRE)
         oeuvres_propres.append(propre)
 
     instruments = _instruments_par_nom()
@@ -1354,6 +1393,7 @@ def verifier_proposition(proposition, nb_pages):
                     "choisissez de nouveau « Nouvelle version d'une partie existante ? »."
                 )
             propre["remplace"] = remplace
+        actualisation.reporter_marque(segment, propre, actualisation.MARQUE_PARTIE)
         segments_propres.append(propre)
 
     segments_propres.sort(key=lambda segment: (segment["debut"], segment["fin"]))
@@ -1408,10 +1448,20 @@ def enregistrer_proposition(imp, proposition, *, par, via):
     if not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il n'y a rien à corriger.")
     propre = verifier_proposition(proposition, imp.nb_pages)
+    _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
-        imp.save(update_fields=["proposition"])
+        imp.save(update_fields=["proposition", "indications"])
     return propre
+
+
+def _noter_les_indications(imp):
+    """
+    Après une analyse impossible, la proposition de secours n'est écrite que corrigée : ce qu'elle doit aux
+    indications se note avec elle (à enregistrer par l'appelant), sinon l'import, repris, passerait pour sûr.
+    """
+    if imp.indications and not imp.proposition and "completes" not in imp.indications:
+        proposition_de_secours(imp)
 
 
 def validation_en_cours(imp):
@@ -1432,13 +1482,14 @@ def demander_validation(imp, proposition, *, par, via):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut plus être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il ne peut pas être validé.")
-    propre = verifier_proposition(proposition if proposition is not None else imp.proposition, imp.nb_pages)
+    propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     if not any(not segment["ecarte"] for segment in propre["segments"]):
         raise PropositionInvalide("Aucune partie à ranger : toutes sont écartées. Écartez plutôt l'import entier.")
+    _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
         imp.message = ""
-        imp.save(update_fields=["proposition", "message"])
+        imp.save(update_fields=["proposition", "message", "indications"])
         if validation_en_cours(imp):
             return Tache.objects.filter(type="valider_import", parametres__import=str(imp.uuid)).order_by("-id").first()
         return planifier(
@@ -1446,6 +1497,20 @@ def demander_validation(imp, proposition, *, par, via):
             {"import": str(imp.uuid), "par": getattr(par, "pk", None), "via": via},
             priorite=PRIORITE_VALIDATION,
         )
+
+
+def _verifiee_et_a_jour(imp, proposition):
+    """
+    La proposition contrôlée, puis mise à jour de ce qui a changé dans la bibliothèque depuis l'analyse
+    (actualisation.actualiser). Lève PropositionInvalide, aussi quand une partie rangée entre-temps demande un
+    choix que la personne n'a pas pu voir.
+    """
+    propre = verifier_proposition(proposition, imp.nb_pages)
+    a_jour = actualisation.actualiser(imp, propre)
+    message = actualisation.a_choisir(propre, a_jour)
+    if message:
+        raise PropositionInvalide(message)
+    return a_jour
 
 
 def confiance_segments(proposition):
@@ -1465,18 +1530,21 @@ def est_sur(imp, seuil=None):
     Vrai si l'import peut être validé en masse : à vérifier, une proposition dont chaque partie a une
     confiance ≥ seuil (0,9 par défaut, réglable) et chaque œuvre un titre sûr ou une œuvre existante.
     Un import qui remplacerait une partie existante (« nouvelle version de… ») n'est jamais sûr : ce
-    choix se confirme à l'œil, sur la page de vérification (I8).
+    choix se confirme à l'œil, sur la page de vérification (I8). Pas plus qu'un import complété, ou
+    contredit, par une indication de Claude (indications.a_confirmer).
     """
     seuil = seuil_validation_masse() if seuil is None else seuil
-    if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id:
+    if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id or module_indications.a_confirmer(imp):
         return False
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
         return False
-    if any(segment.get("remplace") and not segment.get("ecarte") for segment in imp.proposition.get("segments") or []):
+    proposition = actualisation.actualiser(imp, imp.proposition)
+    gardes = [segment for segment in proposition["segments"] if not segment.get("ecarte")]
+    if any(segment.get("remplace") for segment in gardes) or actualisation.instruments_inconnus(proposition):
         return False
-    utilisees = {segment.get("oeuvre") for segment in imp.proposition.get("segments") or [] if not segment.get("ecarte")}
-    for oeuvre in imp.proposition.get("oeuvres") or []:
+    utilisees = {segment.get("oeuvre") for segment in gardes}
+    for oeuvre in proposition.get("oeuvres") or []:
         if oeuvre.get("cle") not in utilisees or oeuvre.get("existante"):
             continue
         if not oeuvre.get("titre") or float((oeuvre.get("confiance") or {}).get("titre", 1) or 0) < seuil:
@@ -1838,7 +1906,7 @@ def valider(imp, proposition, *, par, via):
         raise ValidationImpossible(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut pas être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise ValidationImpossible("Le fichier de cet import n'a pas pu être lu : il ne peut pas être validé.")
-    proposition = verifier_proposition(proposition if proposition is not None else imp.proposition, imp.nb_pages)
+    proposition = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
     a_creer = [segment for segment in proposition["segments"] if not segment["ecarte"]]
     if not a_creer:
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")

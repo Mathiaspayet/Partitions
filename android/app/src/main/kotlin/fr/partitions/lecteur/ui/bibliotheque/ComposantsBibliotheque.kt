@@ -50,6 +50,7 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import java.io.File
 
@@ -221,7 +222,10 @@ fun LigneSimple(
     estompee: Boolean = false,
     debut: (@Composable () -> Unit)? = null,
     fin: (@Composable () -> Unit)? = null,
+    /** `fin` est une étiquette : sur un écran étroit, elle passe sous le texte (le titre garde sa place). */
+    finDessous: Boolean = false,
 ) {
+    val dessous = finDessous && ecranEtroit
     Row(
         modifier
             .fillMaxWidth()
@@ -233,12 +237,13 @@ fun LigneSimple(
     ) {
         debut?.invoke()
         Column(Modifier.weight(1f).alpha(if (estompee) OPACITE_ABSENTE else 1f)) {
-            Text(titre, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(titre, style = MaterialTheme.typography.titleMedium, maxLines = if (ecranEtroit) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
                 Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
+            if (dessous && fin != null) Box(Modifier.padding(top = 4.dp)) { fin() }
         }
-        fin?.invoke()
+        if (!dessous) fin?.invoke()
     }
 }
 

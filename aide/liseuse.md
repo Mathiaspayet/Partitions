@@ -32,6 +32,7 @@ toutes les 5 pages (un bref clignement noir puis blanc).
 - Les boutons de page de la liseuse s'apprennent comme une pédale : voir
   [Utiliser une pédale tourne-page](pedale.md).
 - Beaucoup de liseuses n'ont pas d'appareil photo : pour relier la tablette, tapez l'adresse et le
-  code au lieu de scanner le QR code.
+  code au lieu de scanner le QR code. À la maison, prenez ceux du cadre **À la maison** : le code est
+  plus court.
 - Sur une Boox, le stylet écrit sans délai. Activez **Stylet seulement** (voir
   [Annoter une partition](annotations.md)) : le doigt tourne les pages, le stylet écrit.

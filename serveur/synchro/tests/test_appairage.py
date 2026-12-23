@@ -1,7 +1,8 @@
 """
 Appairage (architecture §6.6) : codes (alphabet, normalisation, 10 minutes, une seule fois, un nouveau
 code annule l'ancien), limites d'essais (5 par adresse et 10 minutes -> 429 ; 20 toutes adresses ->
-codes annulés et « appairage_bloque »), preuve d'identité (vecteurs de contrats/appairage.json).
+codes annulés et « appairage_bloque »), code à distance (16 caractères, seulement en https), preuve
+d'identité (vecteurs de contrats/appairage.json).
 """
 import json
 from datetime import timedelta
@@ -282,7 +283,7 @@ class AppairageALaMaisonTests(Silencieux, TestCase):
                 self.assertEqual(reponse.status_code, 403)
                 corps = reponse.json()
                 self.assertEqual(corps["erreur"], "appairage_hors_maison")
-                self.assertEqual(corps["message"], "Une tablette se relie au NAS seulement depuis la maison.")
+                self.assertEqual(corps["message"], "Ce code court ne marche qu'avec l'adresse locale du NAS, à la maison.")
                 self.assertNotIn("jeton", corps)
         objet.refresh_from_db()
         self.assertFalse(objet.utilise)
@@ -299,6 +300,200 @@ class AppairageALaMaisonTests(Silencieux, TestCase):
             with self.subTest(adresse=adresse):
                 code, _objet = services.creer_code(self.camille)
                 self.assertEqual(appairer(self.client, code, ip=adresse).status_code, 201)
+
+
+# Une demande arrivée par le proxy inversé de DSM, en https, depuis Internet.
+PAR_HTTPS = {
+    "REMOTE_ADDR": "172.17.0.1",
+    "HTTP_X_REAL_IP": "203.0.113.7",
+    "HTTP_X_FORWARDED_FOR": "203.0.113.7",
+    "HTTP_X_FORWARDED_PROTO": "https",
+}
+
+
+@override_settings(PARTITIONS_ADRESSES=["https://partitions.exemple.fr", "http://192.168.1.10:8050"])
+class CodeADistanceTests(Silencieux, TestCase):
+    """
+    §6.6 : hors de la maison, un second secret, long (16 caractères, 80 bits), accepté seulement en https.
+    Le code court reste réservé à la maison ; les deux appartiennent au même CodeAppairage.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.camille = creer_compte("camille")
+
+    def par_https(self, code, ip="203.0.113.7", **champs):
+        entetes = {**PAR_HTTPS, "HTTP_X_REAL_IP": ip, "HTTP_X_FORWARDED_FOR": ip}
+        return self.client.post(reverse("api:appairage"), {"code": code, **champs}, content_type="application/json", **entetes)
+
+    def test_un_code_a_distance_accompagne_le_code_de_la_maison(self):
+        codes = services.creer_codes(self.camille)
+        self.assertEqual(len(codes.maison), 8)
+        self.assertEqual(len(codes.distant), 16)
+        self.assertTrue(set(codes.distant) <= set(regles.ALPHABET))
+        objet = CodeAppairage.objects.get()
+        self.assertEqual(objet, codes.objet)
+        self.assertEqual(objet.code_empreinte, regles.empreinte(codes.maison))
+        self.assertEqual(objet.code_distant_empreinte, regles.empreinte(codes.distant))
+        en_base = json.dumps(list(CodeAppairage.objects.values()), default=str)
+        self.assertNotIn(codes.maison, en_base)
+        self.assertNotIn(codes.distant, en_base, "Aucun des deux codes n'est gardé en clair.")
+        self.assertAlmostEqual((objet.expire_le - timezone.now()).total_seconds(), 600, delta=5)
+
+    def test_sans_adresse_https_pas_de_code_a_distance(self):
+        for adresses in (["http://192.168.1.10:8050"], [], ["https://partitions exemple.fr", "http://192.168.1.10:8050"]):
+            with self.subTest(adresses=adresses), override_settings(PARTITIONS_ADRESSES=adresses):
+                codes = services.creer_codes(self.camille)
+                self.assertIsNone(codes.distant)
+                self.assertIsNone(codes.objet.code_distant_empreinte)
+                self.assertEqual(appairer(self.client, codes.maison).status_code, 201, "Tout reste comme avant à la maison.")
+
+    def test_relier_hors_de_la_maison(self):
+        codes = services.creer_codes(self.camille)
+        reponse = self.par_https(regles.afficher_code(codes.distant).lower(), nom="Téléphone de Camille", version_app="60")
+        self.assertEqual(reponse.status_code, 201, reponse.content)
+        donnees = reponse.json()
+        self.assertTrue(donnees["jeton"])
+        self.assertEqual(donnees["adresses"], ["https://partitions.exemple.fr", "http://192.168.1.10:8050"])
+        appareil = Appareil.objects.get()
+        self.assertEqual((appareil.nom, appareil.utilisateur), ("Téléphone de Camille", self.camille))
+        trace = Historique.objects.get(action="appairer")
+        self.assertIn("par l'adresse en https", trace.resume)
+        self.assertTrue(trace.details["a_distance"])
+        essai = EssaiAppairage.objects.get()
+        self.assertEqual((essai.ip, essai.reussi, essai.distant), ("203.0.113.7", True, True))
+
+    def test_a_la_maison_la_trace_ne_parle_pas_de_distance(self):
+        self.assertEqual(appairer(self.client, services.creer_codes(self.camille).maison).status_code, 201)
+        trace = Historique.objects.get(action="appairer")
+        self.assertNotIn("https", trace.resume)
+        self.assertFalse(trace.details["a_distance"])
+
+    def test_se_servir_de_l_un_consomme_les_deux(self):
+        codes = services.creer_codes(self.camille)
+        self.assertEqual(self.par_https(codes.distant).status_code, 201)
+        self.assertEqual(appairer(self.client, codes.maison).json()["erreur"], "code_expire")
+        codes = services.creer_codes(self.camille)
+        self.assertEqual(appairer(self.client, codes.maison, ip="192.168.1.31").status_code, 201)
+        self.assertEqual(self.par_https(codes.distant).json()["erreur"], "code_expire")
+        self.assertEqual(Appareil.objects.count(), 2)
+
+    def test_un_nouveau_code_annule_les_deux_anciens(self):
+        premiers = services.creer_codes(self.camille)
+        seconds = services.creer_codes(self.camille)
+        self.assertEqual(self.par_https(premiers.distant).json()["erreur"], "code_expire")
+        self.assertEqual(appairer(self.client, premiers.maison).json()["erreur"], "code_expire")
+        self.assertEqual(self.par_https(seconds.distant).status_code, 201)
+
+    def test_meme_duree_que_le_code_de_la_maison(self):
+        codes = services.creer_codes(self.camille)
+        CodeAppairage.objects.update(expire_le=timezone.now() - timedelta(seconds=1))
+        reponse = self.par_https(codes.distant)
+        self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (422, "code_expire"))
+        self.assertFalse(Appareil.objects.exists())
+
+    def test_compte_desactive(self):
+        codes = services.creer_codes(self.camille)
+        self.camille.is_active = False
+        self.camille.save()
+        self.assertEqual(self.par_https(codes.distant).json()["erreur"], "code_expire")
+
+    def test_en_http_le_code_long_est_refuse_sans_etre_consomme(self):
+        codes = services.creer_codes(self.camille)
+        for nom, entetes in (
+            ("à la maison, en direct", {"REMOTE_ADDR": "192.168.1.30"}),
+            ("proxy en http", {**PAR_HTTPS, "HTTP_X_FORWARDED_PROTO": "http"}),
+            ("proxy qui ne dit pas https", {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7"}),
+            ("adresse publique directe", {"REMOTE_ADDR": "203.0.113.7"}),
+        ):
+            with self.subTest(nom):
+                reponse = self.client.post(
+                    reverse("api:appairage"), {"code": codes.distant}, content_type="application/json", **entetes
+                )
+                self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (403, "appairage_sans_https"))
+                self.assertIn("https://", reponse.json()["message"])
+                self.assertNotIn("jeton", reponse.json())
+        self.assertFalse(EssaiAppairage.objects.exists(), "Ce n'est pas un essai de code : rien n'est compté.")
+        codes.objet.refresh_from_db()
+        self.assertFalse(codes.objet.utilise)
+        self.assertEqual(self.par_https(codes.distant).status_code, 201, "Le code sert toujours, en https.")
+
+    def test_le_code_court_reste_refuse_en_https(self):
+        codes = services.creer_codes(self.camille)
+        reponse = self.par_https(codes.maison)
+        self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (403, "appairage_hors_maison"))
+        self.assertFalse(EssaiAppairage.objects.exists())
+        self.assertEqual(appairer(self.client, codes.maison).status_code, 201)
+
+    def test_les_deux_empreintes_ne_se_confondent_pas(self):
+        """Le code long d'un compte ne se cherche que parmi les codes longs, le court que parmi les courts."""
+        codes = services.creer_codes(self.camille)
+        CodeAppairage.objects.update(code_empreinte=regles.empreinte(codes.distant), code_distant_empreinte=regles.empreinte(codes.maison))
+        self.assertEqual(self.par_https(codes.distant).json()["erreur"], "code_invalide")
+        self.assertEqual(appairer(self.client, codes.maison).json()["erreur"], "code_invalide")
+
+    def test_code_mal_forme_depuis_internet(self):
+        for saisi in ("", None, "ABCD-EFGH-JKMN", "x" * 5000, 42):
+            with self.subTest(saisi=str(saisi)[:20]):
+                reponse = self.par_https(saisi, ip="203.0.113.9")
+                self.assertEqual((reponse.status_code, reponse.json()["erreur"]), (422, "code_invalide"))
+        self.assertFalse(EssaiAppairage.objects.filter(distant=False).exists())
+
+    def test_deux_appareils_les_deux_codes_en_meme_temps(self):
+        """L'un avec le code long, l'autre avec le court, presque en même temps : un seul l'emporte."""
+        codes = services.creer_codes(self.camille)
+        with mock.patch.object(services, "etat_code", side_effect=lambda o: "valable"):
+            self.assertEqual(self.par_https(codes.distant).status_code, 201)
+            second = appairer(self.client, codes.maison)
+        self.assertEqual(second.json()["erreur"], "code_expire")
+        self.assertEqual(Appareil.objects.count(), 1)
+
+    def test_essais_rates_limites_par_adresse_reelle(self):
+        codes = services.creer_codes(self.camille)
+        for _numero in range(5):
+            self.assertEqual(self.par_https("AAAA-AAAA-AAAA-AAAA").json()["erreur"], "code_invalide")
+        bloque = self.par_https(codes.distant)
+        self.assertEqual((bloque.status_code, bloque.json()["erreur"]), (429, "trop_d_essais"))
+        self.assertTrue(1 <= int(bloque["Retry-After"]) <= 601)
+        self.assertEqual(EssaiAppairage.objects.count(), 5, "Pendant le blocage, rien n'est plus noté.")
+        self.assertEqual(self.par_https(codes.distant, ip="203.0.113.8").status_code, 201, "Une autre adresse n'est pas gênée.")
+
+    def test_internet_n_annule_jamais_les_codes_en_cours(self):
+        """N'importe qui sur Internet peut envoyer des codes faux : cela n'empêche personne d'ajouter une tablette."""
+        codes = services.creer_codes(self.camille)
+        for numero in range(60):
+            self.assertEqual(self.par_https("AAAA-AAAA-AAAA-AAAA", ip=f"203.0.113.{numero}").status_code, 422)
+        self.assertFalse(Historique.objects.filter(action="appairage_bloque").exists())
+        codes.objet.refresh_from_db()
+        self.assertEqual(services.etat_code(codes.objet), "valable")
+        # À la maison, 19 essais ratés de plus n'atteignent pas la limite de 20 : ceux d'Internet n'y comptent pas.
+        for numero in range(19):
+            appairer(self.client, "AAAA-AAAA", ip=f"10.1.{numero}.1")
+        self.assertFalse(Historique.objects.filter(action="appairage_bloque").exists())
+        self.assertEqual(appairer(self.client, codes.maison, ip="10.2.0.1").status_code, 201)
+
+    def test_internet_ne_bloque_jamais_un_appairage_a_la_maison(self):
+        """Même adresse des deux côtés (box qui revient sur sa propre adresse publique) : deux comptes séparés."""
+        codes = services.creer_codes(self.camille)
+        for _numero in range(6):
+            self.par_https("AAAA-AAAA-AAAA-AAAA", ip="192.168.1.30")
+        self.assertEqual(self.par_https(codes.distant, ip="192.168.1.30").status_code, 429)
+        self.assertEqual(appairer(self.client, codes.maison, ip="192.168.1.30").status_code, 201)
+        # Et dans l'autre sens : cinq fautes de frappe à la maison n'empêchent pas de passer par l'https.
+        codes = services.creer_codes(self.camille)
+        for _numero in range(5):
+            appairer(self.client, "AAAA-AAAA", ip="192.168.1.40")
+        self.assertEqual(appairer(self.client, codes.maison, ip="192.168.1.40").status_code, 429)
+        self.assertEqual(self.par_https(codes.distant, ip="192.168.1.40").status_code, 201)
+
+    def test_un_robot_ne_remplit_pas_la_base(self):
+        """Au-delà d'un nombre d'essais ratés venus d'Internet en 10 minutes, on répond sans plus rien écrire."""
+        with mock.patch.object(services, "ESSAIS_DISTANTS_GARDES", 12):
+            for numero in range(20):
+                self.assertEqual(self.par_https("AAAA-AAAA-AAAA-AAAA", ip=f"198.51.100.{numero}").json()["erreur"], "code_invalide")
+            self.assertEqual(EssaiAppairage.objects.count(), 12)
+            codes = services.creer_codes(self.camille)
+            self.assertEqual(self.par_https(codes.distant).status_code, 201, "Le bon code passe toujours.")
 
 
 @override_settings(PARTITIONS_ADRESSES=["192.168.1.10:8050", "HTTPS://Partitions.Exemple.org/", "http://192.168.1.10:8050/", "ftp://x"])
@@ -351,3 +546,13 @@ class AdressesTests(Silencieux, TestCase):
     def test_adresse_locale_a_defaut_de_http(self):
         self.assertEqual(services.adresse_locale(["https://partitions.exemple.org"]), "https://partitions.exemple.org")
         self.assertEqual(services.adresse_locale([]), "")
+
+    def test_adresse_distante_la_premiere_en_https(self):
+        self.assertEqual(services.adresse_distante(), "https://partitions.exemple.org")
+        self.assertEqual(services.adresse_distante(["http://192.168.1.10:8050", "https://b.exemple.fr", "https://a.exemple.fr"]), "https://b.exemple.fr")
+        self.assertEqual(services.adresse_distante(["http://192.168.1.10:8050"]), "")
+
+    def test_sans_https_le_bilan_dit_que_l_ajout_ne_marche_qu_a_la_maison(self):
+        with override_settings(PARTITIONS_ADRESSES=["http://192.168.1.10:8050"]):
+            (probleme,) = services.bilan_adresses()["problemes"]
+        self.assertIn("ne se relient et ne se synchronisent qu'à la maison", probleme)

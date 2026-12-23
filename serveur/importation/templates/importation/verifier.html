@@ -89,6 +89,31 @@
   </div>
   {% endif %}
 
+  {% if indications.ecarts %}
+  <div class="alerte attention">
+    {% icone "attention" %}
+    <div>
+      <p>{% if indications.verifie %}<strong>Claude a regardé la page et n'y a pas lu la même chose que Partitions.</strong>{% elif indications.une_partie %}<strong>Partitions et Claude ne sont pas d'accord sur ce fichier</strong>.{% else %}<strong>La page ne dit pas la même chose que ce qu'a indiqué Claude</strong> (lu dans le nom du dossier ou du fichier).{% endif %}
+        {% if indications.propose == "lu" %}La valeur lue sur la page est proposée ; corrigez-la si c'est l'autre qui est juste.
+        {% elif indications.propose == "indique" %}Ce qu'a indiqué Claude est proposé ; comparez avec l'image, et corrigez si c'est l'autre qui est juste.
+        {% else %}La valeur proposée est marquée « proposé » ; comparez avec l'image, et corrigez si c'est l'autre qui est juste.{% endif %}</p>
+      <ul class="sans-marge">
+        {% for ecart in indications.ecarts %}<li>{{ ecart.champ }}{% if ecart.pages %} ({{ ecart.pages }}){% endif %} : {% if ecart.lu %}<strong>« {{ ecart.lu }} »</strong> {% if ecart.champ == "Découpage" %}d'après la lecture automatique{% else %}lu sur la page{% endif %}{% else %}rien lu sur la page{% endif %}{% if indications.propose == "selon_le_champ" and ecart.propose == "lu" %} (proposé){% endif %}, {% if ecart.indique %}<strong>« {{ ecart.indique }} »</strong> indiqué par Claude{% else %}rien d'après Claude{% endif %}{% if indications.propose == "selon_le_champ" and ecart.propose == "indique" %} (proposé){% endif %}.{% if ecart.propose == "autre" %} Proposé : {% if ecart.actuel %}<strong>« {{ ecart.actuel }} »</strong>{% else %}rien{% endif %}.{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+  {% endif %}
+  {% if indications.completes %}
+  <div class="alerte">
+    {% icone "info" %}<p><strong>Complété d'après ce qu'a indiqué Claude</strong>, à vérifier sur la page : {% for complete in indications.completes %}{{ complete.champ }}{% if complete.valeur %} « {{ complete.valeur }} »{% endif %}{% if complete.corrige %} (corrigé depuis){% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+  </div>
+  {% endif %}
+
+  {% if dossier_de_claude %}
+  <p class="discret">Dossier « {{ dossier_de_claude }} » : les fichiers envoyés de ce dossier qui portent le même titre sont rangés dans une seule œuvre.</p>
+  {% endif %}
+
   <div id="verification" data-verification>
     <noscript><div class="alerte danger">{% icone "erreur" %}<p>La vérification a besoin de JavaScript : activez-le dans votre navigateur, puis rechargez la page.</p></div></noscript>
     <p class="discret chargement"><span class="indicateur visible" aria-hidden="true"></span> Préparation des pages…</p>

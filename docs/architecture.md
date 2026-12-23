@@ -42,7 +42,7 @@ Partitions/
                              essai de l'appli publiée sur émulateur (§12.12)
   e2e/                       tests Playwright de l'interface web (§8.4) : serveur d'essai jetable
                              serveur_essai.py, données de chaque module dans <module>_donnees.py
-  Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier)
+  Dockerfile, .dockerignore, requirements.txt, .github/workflows/ci.yml (ne jamais renommer ce fichier) et documentation.yml
   .gitignore, .env.exemple   modèle du .env (aucune vraie valeur)
 ```
 
@@ -123,8 +123,11 @@ FILE_UPLOAD_TEMP_DIR = DONNEES / "tmp"
   déconnecterait Partitions. Le JavaScript lit le jeton CSRF dans `<meta name="csrf-token">`, et à
   défaut dans le cookie `partitions_csrftoken`. Le changement de nom (décembre 2026) déconnecte chacun
   une fois, à la mise à jour.
-- Journalisation : jamais l'en-tête `Authorization`, un jeton, un code d'appairage, ni les `code` et
-  `refresh_token` OAuth (filtre de journal commun, testé).
+- Journalisation : jamais l'en-tête `Authorization`, un jeton (y compris celui du lien d'installation,
+  §8.1), un code d'appairage (court ou à distance), ni les `code` et `refresh_token` OAuth (filtre de
+  journal commun, testé). Le journal des accès de gunicorn (adresse complète et page d'origine de chaque
+  demande) a sa propre sortie, hors de `LOGGING` : `config/wsgi.py` y pose le même filtre
+  (`journal.proteger_journaux_des_acces()`).
 - Autres réglages du socle : `MODE_DEVELOPPEMENT` (vrai sans `PARTITIONS_DONNEES` : tout va dans
   `serveur/.local/`, dont les dossiers bibliothèque et sauvegardes sont créés au démarrage) ;
   `PARTITIONS_CONTRATS` et `PARTITIONS_AIDE` (dossiers `contrats/` et `aide/`, cherchés à côté de
@@ -246,6 +249,13 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   déjà notée dans `Import.originaux` (même empreinte, copie intacte) : elle efface simplement l'arrivée,
   sans deuxième copie « (2) » ni page en double ; `Import.originaux` n'a jamais deux entrées de même
   empreinte.
+- **Fichiers apportés par Claude** (§14.1) : par un lien Google Drive que le worker télécharge, ou par une
+  adresse d'envoi temporaire. Dans les deux cas `connecteur/reception.py` reconnaît le type à la
+  signature du fichier (`importation/signatures.py` : PDF, JPEG, PNG, HEIC ; ni le nom ni le type annoncé ne
+  comptent, et l'extension du nom est corrigée au besoin), signale un fichier déjà reçu (même empreinte,
+  §4.2) sans créer d'import, puis appelle `services.recevoir(source="claude", dossier=…, indications=…)` :
+  la suite est exactement celle d'un envoi du site. `nom_origine` vaut « dossier/nom », comme pour un
+  sous-dossier du dépôt ; le dossier sert de titre de secours.
 - Un fichier de 0 octet, illisible, corrompu ou protégé par un mot de passe d'ouverture va dans
   `À importer/_erreurs/` (ou, pour un envoi, l'import passe en `erreur`) avec un `.txt` qui dit ce qui
   s'est passé puis ce que la personne peut faire. Un PDF qui s'ouvre est aussi essayé dès la réception
@@ -256,7 +266,11 @@ dossier du NAS s'en sert pour sauter la bibliothèque de Partitions, §3.4).
   179 millions de pixels : mode 200 Mpx de certains téléphones) n'est jamais décodée :
   `services._ouvrir_photo`, par où passe toute photo, en fait une `FichierIllisible` (« trop grande…
   reprenez-la en 12 ou 50 Mpx »), donc un import en erreur ou un fichier dans `_erreurs/`, jamais une
-  tâche qui échoue en boucle. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
+  tâche qui échoue en boucle. Pour la même raison (mémoire du worker, §11.2), une image à décoder en entier
+  (HEIC, PNG avec transparence) a au plus 100 millions de pixels (`PIXELS_A_DECODER_MAX`) et un PDF au plus
+  2000 pages (`PAGES_MAX`). Si une réception fait quand même tomber le worker, l'import le dit, puis passe en
+  erreur au dernier essai (`importation/taches.reception_plantee`, §10.1) : il ne reste jamais « reçu » sans
+  explication. Les PDF chiffrés en AES avec un simple mot de passe propriétaire (fréquents chez les
   éditeurs) sont lus grâce à `cryptography`, épinglé dans `requirements.txt` pour pypdf.
 - Mise en œuvre (`importation/depot.py`, `importation/dossier.py`, `importation/services.py`) :
   - le worker appelle `importation.depot.examiner_depot()` toutes les 10 s (mémoire des mesures dans
@@ -348,7 +362,9 @@ sauvegardes « avant restauration » et à la demande ne poussent rien dehors) ;
 (b) `<DONNEES>/cache/**` et `<DONNEES>/tmp/**` ; (c) `<DONNEES>/arrivees/<uuid>` une fois sa copie vérifiée
 dans `Originaux/` ; (d) ses propres fichiers `*.partitions-partiel` ; (e) en base seulement : journaux
 des tablettes de plus de 30 jours, codes d'appairage et codes OAuth expirés, échecs de connexion et
-essais d'appairage (`EssaiAppairage`) de plus d'un jour ; (f) un dossier de `Bibliothèque/` resté
+essais d'appairage (`EssaiAppairage`) ou d'envoi (`EssaiEnvoi`) de plus d'un jour, adresses d'envoi de
+Claude (`Envoi`) fermées ou périmées depuis plus d'un jour, liens Google Drive (`LienDrive`) reçus ou refusés
+depuis plus de 30 jours (jamais un lien en attente ; l'import, lui, reste) ; (f) un dossier de `Bibliothèque/` resté
 **vide** après un rangement (tâche `renommer_fichiers`, §10.1) ou après le vidage de la corbeille (son
 dernier PDF parti dans `Corbeille/`, `corbeille._ranger_fichiers`), puis ses parents devenus vides, jamais
 `Bibliothèque/` elle-même (`os.rmdir` refuse un dossier qui contient quoi que ce soit, même un fichier
@@ -536,7 +552,7 @@ l'import reste visible dans la page Import.
 
 | Modèle | Champs |
 | --- | --- |
-| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `indications` (JSON §5.2.1, `{}` le plus souvent), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
 non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
@@ -612,8 +628,8 @@ Compléments (module import) :
 | Modèle | Champs |
 | --- | --- |
 | `Appareil` | `uuid`, `utilisateur` FK, `nom`, `modele`, `jeton_empreinte` (SHA-256 hexadécimal du jeton, unique), `cree_le`, `vu_le`, `version_app`, `perimetre` (`tout`, `mes_ensembles`, `mes_parties`, `aucun`), `inclure_autre_compte` (bool, défaut vrai), `revision_vue`, `etat` (JSON, envoyé par la tablette : §6.1 `PATCH /moi`), `decalage_horloge_s` (int), `derniere_synchro_reussie`, `actif` |
-| `CodeAppairage` | `code_empreinte` (SHA-256), `utilisateur` FK, `expire_le` (10 min), `utilise` |
-| `EssaiAppairage` | `ip`, `quand`, `reussi` |
+| `CodeAppairage` | `code_empreinte` (SHA-256 du code de la maison), `code_distant_empreinte` (SHA-256 du code à distance ; null sans adresse https), `utilisateur` FK, `expire_le` (10 min), `utilise` (commun aux deux codes) |
+| `EssaiAppairage` | `ip`, `quand`, `reussi`, `distant` (arrivé par Internet : compté à part, §6.6) |
 | `JournalAppareil` | `appareil` FK, `quand`, `niveau`, `message` (≤ 2 000 caractères), `details` (JSON ≤ 8 Ko), `recu_le` ; purgé après 30 jours |
 
 ### 4.4 `comptes`
@@ -652,6 +668,14 @@ d'office (ce cas n'est pas dans la liste fermée du §3.6) : la page `connecteur
 connexion en cours) et un bouton les efface à la demande de la personne (trace
 `effacer_enregistrements_claude`).
 
+**Fichiers apportés par Claude** (§14.1), non synchronisés :
+
+| Modèle | Champs |
+| --- | --- |
+| `LienDrive` | `uuid`, `identifiant` unique (celui du fichier chez Google), `cle_ressource`, `utilisateur` FK, `nom`, `dossier`, `indications` (JSON §5.2.1), `etat` (`en_attente`, `recu`, `refuse`), `message`, `essais`, `prochain_essai`, `demande_le`, `fini_le`, `import_recu` FK null |
+| `Envoi` | `jeton` FK `JetonOAuth` (en cascade : retirer la connexion ferme l'adresse), `utilisateur` FK, `secret_hash` unique (SHA-256 ; le secret n'est gardé nulle part), `ensemble` FK null, `ouvert_le`, `expire_le`, `ferme_le`, `nombre_max`, `taille_max`, `nombre_recus`, `taille_recue` |
+| `EssaiEnvoi` | `ip`, `quand` (essais ratés d'une adresse d'envoi) |
+
 ### 4.6 `web`
 
 `DemandeRemplacement(import_uuid unique, partie_uuid, oeuvre_uuid, par FK User null, etat (attente,
@@ -688,12 +712,15 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
       "rognage": [0.04, 0.03, 0.97, 0.95], // §5.6.7, ou null
       "coupure": 0.53,                     // milieu de la bande blanche entre systèmes la plus proche de 0,5, ou null
       "page_double": false,                // §5.6.8
+      "seconde_partie": null,              // en-tête d'une autre partie au milieu de la page (§5.6.5, point 9) :
+                                           // mêmes champs que « instrument », plus « titre »
       "debut_probable": 0.85,              // score de début de partie (§5.6.5)
       "instrument": {"nom": "Clarinette", "transposition": "sib", "pupitre": "1", "cle": "sol",
                      "texte": "Clarinette en Sib 1", "confiance": 0.92},   // ou null
       "type": "partie",                    // partie | conducteur | grille | lead_sheet | paroles | tablature | garde | vide
       "titre": "Marche des Volontaires",   // ou null
-      "compositeur": "Louis Ganne",        // bloc aligné à droite, ou null
+      "compositeur": "Louis Ganne",        // crédit écrit (« Musique : … »), sinon nom aligné à droite, ou null
+      "parolier": null,                    // crédit écrit (« Paroles : … », « Words & Music by … »), ou null
       "arrangeur": null,                   // nom lu après « arr. », « bearb. »…, ou null
       "numero_page": 1,                    // numéro imprimé lu, ou null
       "accords": 0.0,                      // part des lignes d'accords (§5.6.6)
@@ -728,7 +755,12 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - La validation crée une œuvre par `cle` (ou complète `existante`) et une partie par segment non écarté.
   Un segment peut être rattaché à une autre œuvre ou à une nouvelle à la vérification.
 - `copie_de` : index d'un segment identique (exemplaire en double) ; proposé `ecarte: true`.
-- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il n'a de sens que
+- `remplace` : uuid d'une partie dont ce segment est la nouvelle version (§4.1). Il est proposé quand une seule
+  partie de l'œuvre a les mêmes type, instrument, transposition et pupitre
+  (`proposition.parties_pareilles`), et pas une autre clé : l'euphonium en clé de sol et celui en clé de fa sont
+  deux parties, pas deux versions (une clé inconnue ne distingue rien). Sans pupitre, un segment qui a son propre `libelle` ne remplace qu'une partie
+  du même nom (deux feuilles de percussions ne sont pas deux versions) ; avec le même pupitre, un libellé écrit
+  autrement ne cache pas la même partie. Il n'a de sens que
   si l'œuvre du segment est rattachée à une œuvre existante, et la partie doit appartenir à **cette**
   œuvre. `verifier_proposition` oublie un `remplace` sur un segment dont l'œuvre n'a pas d'`existante`
   (reste d'un rattachement abandonné : « Créer plutôt une nouvelle œuvre ») et refuse (422, message
@@ -736,8 +768,87 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   (`verification.js`) efface d'elle-même ces choix quand on crée une nouvelle œuvre ou qu'on change
   l'œuvre rattachée (`oublierRemplacements`), et n'envoie jamais de `remplace` pour une œuvre sans
   `existante` (essai de bout en bout `e2e/import-verification.spec.js`).
+- `existante_proposee` (œuvre) et `remplace_propose` (segment), facultatifs : l'uuid déjà proposé à la
+  personne, gardé à côté de son choix. Avec `existante` ou `remplace` à `null`, il veut dire « vu, et refusé » :
+  la question n'est plus reposée. Sans lui, `null` veut seulement dire que rien n'était à proposer. La page et
+  Claude les renvoient tels quels ; `verifier_proposition` les garde.
+- **Une proposition vieillit** : plusieurs fichiers sont souvent analysés avant la première validation.
+  `importation/actualisation.py` (`actualiser`) la remet à jour partout où elle est montrée ou utilisée (page
+  de vérification, `voir_import`, `est_sur`, demande de validation, worker), pour que le résultat ne dépende
+  pas de l'ordre :
+  - un instrument renommé porte son nom actuel (l'ancien nom reste un synonyme) ; un instrument désactivé
+    est à choisir de nouveau, et l'import n'est plus « sûr » ;
+  - **un dossier, une œuvre** : les fichiers d'un morceau proposent chacun de créer la même œuvre. Une
+    « nouvelle » œuvre rejoint celle de même titre, et de compositeur et d'arrangeur compatibles, créée
+    **entre-temps** par un autre fichier du même dossier. Seulement pour la source `claude` avec un dossier,
+    et jamais une œuvre que la personne a détachée ; la page de vérification le dit ;
+  - la même partie rangée **depuis l'analyse** par un autre fichier devient `remplace` (« nouvelle version
+    de… »), et l'import n'est plus « sûr ».
+  Un remplacement que la personne n'a pas pu voir (page ouverte trop tôt, plusieurs validations à la suite)
+  n'est jamais fait en silence, ni une seconde partie identique : `demander_validation` et `valider`
+  s'arrêtent (`a_choisir`), rien n'est rangé, et l'import attend sa réponse.
 - Si l'import vient d'une tablette avec `uuid_partie`, et que la validation produit **exactement une**
   partie couvrant toutes les pages, cette partie reçoit l'uuid `uuid_partie` (§12.11).
+
+#### 5.2.1 `Import.indications` (ce que Claude a lu dans les noms, ou sur la page)
+
+```json
+{"valeurs": {"titre": "Africa", "compositeur": "Toto", "instrument": "Saxophone alto", "pupitre": "1"},
+ "ensemble": null,                          // uuid de la formation donnée pour tout l'envoi, ou null
+ "verifie": true, "une_partie": true,       // absents s'ils sont faux
+ "completes": ["titre", "pupitre"],         // champs pris dans les indications, à l'analyse
+ "ecarts": [{"champ": "instrument", "lu": "Clarinette", "indique": "Saxophone alto",
+             "debut": 0, "fin": 1}]}        // null pour la seule œuvre du fichier
+```
+
+- Champs permis : `titre`, `compositeur`, `arrangeur`, `type`, `instrument`, `transposition`, `cle`,
+  `pupitre`, `libelle` (textes), `verifie` et `une_partie` (booléens, faux par défaut). Contrôlés à la réception
+  (`importation/indications.py`, `verifier`) ; un instrument absent du dictionnaire est refusé avec les choix
+  proches. Une valeur vide est ignorée, sauf avec `verifie`.
+- Un écart sur l'œuvre a aussi `oeuvre` (sa `cle`), celui du découpage `coupes` (les pages des parties trouvées par
+  l'appli, `[[0, 0], [1, 1]]`). **Laquelle des deux valeurs est proposée n'est pas gardé** : la proposition se corrige
+  après l'analyse. `pour_affichage(imp, proposition)` le lit dans la proposition actuelle : `propose` vaut `lu`,
+  `indique`, ou `autre` (`actuel` donne alors la valeur) ; pour une œuvre rattachée, ce sont le titre et les noms de
+  l'œuvre de la bibliothèque qui comptent. Une valeur complétée puis changée porte `corrige`.
+- Appliquées en **un seul endroit**, `indications.appliquer()`, à la fin de `services.completer_proposition()`
+  (donc aussi quand l'analyse est relancée) : la page n'a rien donné, ou sa confiance est ≤ 0,6 →
+  l'indication complète la proposition (confiance 0,6) ; la page a été lue avec confiance et dit autre
+  chose → sa lecture reste proposée et l'écart est noté. Un fichier à plusieurs parties, ou à plusieurs
+  œuvres, n'est jamais complété, seulement comparé. Un instrument ou un pupitre indiqués veulent dire « une
+  partie » : sur une page lue avec confiance comme un conducteur ou des paroles, rien n'est complété et
+  l'écart est montré. Un conducteur indiqué, lui, retire l'instrument mal lu.
+- Un écart, ou **une seule valeur** (même le compositeur) venue d'une indication, et l'import n'est **jamais
+  « sûr »** (`indications.a_confirmer`, lu par `services.est_sur` : ni « Valider les imports sûrs », ni
+  « sur » pour Claude). Cela vaut aussi quand l'analyse a échoué : la proposition de secours n'est écrite que
+  corrigée (`enregistrer_proposition`, `demander_validation`), et ce qu'elle doit aux indications est noté avec elle.
+  Une indication que la page confirme ne change rien, sauf l'écriture d'un titre ou d'un nom imprimé tout en
+  capitales : mêmes lettres, il prend la casse et les accents indiqués. La page de vérification et `voir_import`
+  montrent les deux valeurs, et laquelle est proposée. Une indication ne valide rien.
+- **`verifie`** : « ces valeurs ont été vérifiées en regardant la page », jamais d'après le seul nom du fichier. Pour
+  un fichier d'une seule partie (ou d'une seule œuvre, pour le titre et les noms), chaque champ donné remplace
+  alors la lecture, **même confiante** ; un champ donné vide (`""`) veut dire « rien » et efface une valeur
+  mal lue (refusé pour `titre` et `type`) ; un champ absent garde la lecture. Toute valeur changée est notée (écart,
+  ou `completes` si rien de sûr n'avait été lu), donc l'import n'est jamais « sûr ». La comparaison se fait avec ce que
+  la page a donné, pas avec la proposition : un titre lu qui est aussi le nom du fichier y a déjà cédé la place au
+  nom du dossier (§3.4), et l'écart se note quand même.
+  Si l'instrument change, la tonalité et la clé non données suivent le nouvel instrument, sauf quand la page en disait
+  d'autres que celles d'office de l'instrument mal lu (« Trompette en Ut »). L'œuvre et la partie existantes sont
+  cherchées de nouveau avec les valeurs vérifiées. Fichier à plusieurs parties ou à plusieurs œuvres, ou instrument
+  désactivé depuis l'envoi : rien n'est changé, mais tout ce qui diffère est noté, partie par partie, **même là où la
+  page n'a rien donné** (`lu` vide). Aucune partie trouvée (pages lues comme vides) : si une valeur au moins n'est
+  pas vide, le fichier entier est proposé comme une partie, comme avec `une_partie`.
+- **`une_partie`** : « tout le fichier est une seule partie », avec ou sans `verifie`. La proposition devient une
+  œuvre (la première dont une page dit le titre, avec son rattachement ; à défaut la première) et un segment de la
+  première à la dernière page, pages blanches et exemplaires écartés compris. Type : le plus répandu en pages (à
+  égalité, le premier) ; instrument : le premier de ce type lu avec confiance, à défaut le premier lu. Un découpage
+  automatique différent est décrit dans un écart `decoupage`, qui nomme les œuvres et les parties quand elles
+  n'étaient pas les mêmes ; déjà identique, rien ne change. Appliqué avant les autres
+  champs, qui portent donc sur la partie entière. `Import.analyse` n'est pas touchée : rotations, rognages et signaux
+  de chaque page restent. La partie couvre toutes les pages : `uuid_partie` lui est donné comme d'habitude.
+- **`libelle`** : le nom affiché de la partie, quand le libellé automatique ne suffit pas (« Percussions (cymbales,
+  triangle) ») ; 200 caractères au plus. Il n'est jamais lu sur la page, donc il est pris tel quel (dans `completes`),
+  sauf s'il dit la même chose que le libellé automatique : gardé, il resterait faux une fois l'instrument corrigé.
+  Fichier à plusieurs parties : donné à aucune, et signalé.
 
 ### 5.3 `Partie.pages`, `Partie.ordre_lecture` et affichage
 
@@ -835,7 +946,7 @@ un surligneur en gris ; l'annotation garde sa couleur. *Écart connu* : l'export
 texte avec la page ; il devra s'aligner sur ces règles (la gomme et la sélection mesurent le texte
 avec elles).
 
-### 5.6 Analyse et découpage (`importation/analyse.py`, `etiquettes.py`, `decoupage.py`)
+### 5.6 Analyse et découpage (`importation/analyse.py`, `credits.py`, `etiquettes.py`, `titres.py`, `decoupage.py`)
 
 Rendu gris d'environ 100 à 150 ppp, binarisé par Otsu (numpy, scipy épinglés ; pas d'OpenCV), seuil
 relevé vers le fond du papier pour garder les traits pâles d'un scan flou : seuil = max(Otsu + ½ (fond −
@@ -859,15 +970,44 @@ déduit jamais du rapport largeur/hauteur (cartes « format marche », conducteu
 
 **5.6.2 Zones et blocs.** Zone d'en-tête = bande au-dessus de la 1re portée, moins 0,5 interligne,
 au plus 30 % de la page (20 % s'il n'y a aucune portée) ; zone de pied = bande sous la dernière portée ;
-pages de conducteur : en plus, la marge gauche des systèmes. Lecture : titre = bloc centré le plus
-haut en taille ; compositeur et arrangeur = blocs alignés à droite (« arr. », « bearb. »,
-« arrangement ») ; instrument = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; numéro de page
-= nombre seul dans un coin, ou centré en pied. OCR des bandes : `tesseract stdin stdout --psm 6
---dpi 300 tsv` (jamais `--psm 11`), langues `fra+eng+deu+ita+spa` (celles qui sont installées) ; texte
-vertical ignoré. Avant l'OCR, cadres et soulignés sont effacés (composantes presque vides, traits
-horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés aux lettres. Un titre lu
-par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un conducteur, des nuances mal
-lues feraient un titre).
+pages de conducteur : en plus, la marge gauche des systèmes. Une ligne est coupée en blocs aux grands
+blancs (2,5 fois sa hauteur ; dans une ligne d'au moins 6 mots, un blanc 4 fois plus large que les autres
+suffit). Lecture :
+- **mentions légales** (licence, copyright, clé, commande d'œuvre, exemplaire accordé à quelqu'un, une copie
+  et une interdiction dans la même ligne ; fr, en, de, it, es ; `credits.est_mention_legale`) : écartées
+  d'abord, elles ne sont ni un titre, ni un nom. « Tout droit devant », « La commande de la reine » sont des
+  titres : il faut une tournure de contrat ;
+- **crédits** (`credits.lire_credit`, fr, en, de, it, es) : « Music by », « Paroles & Musique : »,
+  « Arrgt : », « arr. for band by », « Ada Fontaine / Arrgt Jean Duroc »… donnent compositeur, parolier et
+  arrangeur où qu'ils soient dans l'en-tête, avec le nom à la ligne suivante s'il le faut ; « Performed
+  by », « From the motion picture » sont reconnus pour n'en faire ni un titre ni un nom. Une ligne qui
+  commence par un rôle n'est jamais prise entière pour un nom. Ce qui précède le crédit dans le même bloc est
+  lu à part (« Clarinette en Sib 1 (arr. J. Duroc) ») ;
+- **titre** = bloc centré le plus haut en taille, qui n'est ni un crédit, ni une étiquette, ni un numéro
+  (un bloc large de 40 % de la page et bien centré est « centré » même s'il commence près de la marge). Un
+  crédit qui peut être un titre (« Selections from Harbour Story », « Musique du film Le Phare », « Music by
+  Moonlight ») en est un s'il est écrit plus gros que tout le reste du centre. Une parenthèse n'est retirée du
+  titre que si c'est un plan de grille (« (Plan : AABA) ») ;
+- **compositeur** sans crédit écrit = premier nom aligné à droite (dates ôtées ; « van der Linden »,
+  « d'Arvor », « traditionnel » compris) ; jamais un numéro de voix, une section, un tempo, une formation, ni un
+  nom de groupe (« Les… », « The… ») : mieux vaut un champ vide qu'un compositeur faux. Seule exception, un
+  groupe sur une grille, des paroles, une tablature ou une lead sheet : c'est l'auteur du morceau ;
+- **instrument** = bloc aligné à gauche de l'en-tête (à défaut, du pied) ; deux blocs l'un sous l'autre et
+  alignés à gauche n'en font qu'un si, réunis, ils se lisent comme une étiquette plus complète
+  (« Saxophone » puis « baryton ») ;
+- **numéro de page** = nombre seul dans un coin ou centré, à moins de 5 % de la page du haut de l'en-tête
+  (plus bas, c'est un numéro de mesure), ou n'importe où en pied. Sur une page de suite sans titre et en
+  pied, « Clarinette 2 - 3 » est le pupitre 2, page 3, sauf si un autre numéro est lu ailleurs ; sans espace
+  avant le tiret, « Cor en Fa 1-2 » est toujours un pupitre double.
+
+OCR des bandes : `tesseract stdin stdout --psm 6 --dpi 300 tsv` (jamais `--psm 11`), langues
+`fra+eng+deu+ita+spa` (celles qui sont installées) ; texte vertical ignoré. Un en-tête où une ligne
+de texte a visiblement été sautée (au moins 5 signes alignés hors des mots lus) ou dont deux lignes
+sont mêlées est relu une fois avec `--psm 4`, et les deux lectures sont réunies ; toujours lire avec
+`--psm 4` ferait reculer le jeu d'essai. Avant l'OCR, cadres et soulignés sont effacés (composantes
+presque vides, traits horizontaux d'au moins 8 mm et côtés des cadres qu'ils forment), même collés
+aux lettres. Un titre lu par OCR doit avoir une confiance d'au moins 0,75 (sinon, au-dessus d'un
+conducteur, des nuances mal lues feraient un titre).
 
 **5.6.3 Texte des PDF.** (1) Pour chaque caractère, lire police et taille (`FPDFText_GetFontInfo`,
 `FPDFText_GetFontSize`, `get_charbox` de pypdfium2). (2) Police « musicale » si son nom contient (casse
@@ -879,6 +1019,15 @@ U+266F et U+E262 deviennent « # ». (4) Retirer les caractères sous U+0020 et 
 privée. (5) `qualite_texte_pdf` = part des caractères non blancs qui sont lettres, chiffres ou
 ponctuation courante ; il faut aussi au moins un mot de 3 lettres ou plus du lexique dans l'en-tête.
 (6) Qualité < 0,7 ou en-tête vide : OCR des bandes (`source_texte: "ocr"`), même si le PDF a du texte.
+Les mentions légales ne comptent pas comme texte d'en-tête, ni les filigranes (point 9) : un scan dont le
+seul texte est une licence passe à l'OCR. (7) Taille d'un caractère = taille de police × agrandissement de sa matrice
+(`FPDFText_GetMatrix`) : certains logiciels écrivent tout en taille 1. (8) Un saut de ligne de PDFium ne
+coupe un mot que s'il y a un écart d'au moins 0,12 cadratin (une capitale accentuée le déclenche au milieu
+d'un mot). (9) Filigrane : avant de faire l'image à lire par OCR, les lignes de 8 points au plus qui
+traversent la moitié de la page en haut, en bas ou dans une marge et dont le texte est une mention légale
+(ou est illisible, avec 6,5 points au plus et 70 % de la page) sont retirées de la page ouverte en mémoire,
+jamais du fichier. Sur un scan (une image couvre au moins 80 % de la page), tout texte est ajouté par-dessus :
+une ligne de cette taille, longue d'un tiers de la page, est un filigrane quels que soient ses mots.
 
 **5.6.4 Étiquettes** (`importation/etiquettes.py`, `lire_etiquette(texte) -> {instrument,
 transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
@@ -890,10 +1039,16 @@ transposition, pupitre, cle, confiance, reste}`), dans cet ordre :
    « saxophone alto » avant « alto », « contrebasse » avant « basse »). À défaut : un jeton collé par
    l'OCR (« HorninF1 ») est découpé en mots connus (un mot d'instrument, puis en/in, notes, pupitres),
    confiance × 0,9 ; sinon un mot à 86 % au moins (rapidfuzz) d'un synonyme d'un seul mot, confiance
-   × 0,85.
+   × 0,85. Avant cette recherche, un mot de la famille sax (« sax », « saxo », « saxofono »…) à côté
+   d'un mot de tessiture (« bariton », « baritono », « bar. », « tenore »…), dans les deux ordres et
+   même séparés par la tonalité ou le numéro, est remplacé par un seul jeton, le nom du saxophone : une règle du
+   code, pas des synonymes, donc une base déjà en service en profite sans migration. Un mot du nom
+   retenu (« baryton » dans « saxophone baryton ») ne compte jamais comme un second instrument.
 4. Transposition : « in / en » + note (fr, en ; de avec B = sib, Es = mib, As = lab, Des = reb,
    H = si) ou note collée (Sib, Bb, Mib) ; « (C) », « Ut », « in C » → `ut`. Sinon
-   `transposition_defaut`, confiance × 0,8.
+   `transposition_defaut`, confiance × 0,8 (× 0,95 pour un saxophone écrit avec sa tessiture : il n'existe
+   que dans une tonalité, ce n'est pas une supposition ; « Alto » ou « Ténor » seuls gardent × 0,8, rien n'y
+   dit « sax »).
 5. Pupitre : chiffres arabes ou romains de 1 à 4 ; ordinaux 1st, 2nd, 3rd, 1., 1er, 1re, 2e, 2ème,
    prima ; combinaisons par &, +, /, -, et, and, und, normalisées en « 1 & 2 ». Ne sont pas des
    pupitres : un nombre entre parenthèses suivi de mots, ou un nombre seul en fin de ligne.
@@ -911,7 +1066,13 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
 3. `debut_probable` = somme de : retrait du 1er système sur les autres > 3 % de la largeur (0,35) ;
    `y_premiere` > médiane des pages + 0,04 (0,25) ; bloc titre présent (0,2) ; numéro imprimé absent
    ou égal à 1 (0,1) ; étiquette différente de la page précédente (0,3 × confiance) ; titre différent
-   de la page précédente (0,3 × confiance). Coupure si ≥ 0,5.
+   de la page précédente (0,3 ; 0,15 à quelques lettres près : pas de coupure, mais une confiance réduite ; 0
+   s'ils ne diffèrent que par les espaces). Coupure si ≥ 0,5. Un en-tête courant (« Titre - Instrument[ -
+   Éditeur - référence] » sur une seule ligne) donne le titre et l'étiquette ; « Clarinette en Sib - 2ème » est
+   une étiquette entière, et un nom d'instrument sans tonalité ni pupitre reste au titre si une autre étiquette
+   est écrite sur la page (« Danse provençale - Tambourin »). Avec un numéro de page à partir de 2, la page
+   continue la partie précédente (score 0,2 au plus ; 0,4 si le titre n'est que voisin), sauf si son titre ou
+   son étiquette est nettement autre : un carnet paginé d'un bout à l'autre a un morceau par page.
 4. Si le PDF a des signets (`signets`), ils servent de première proposition de coupures et de titres.
 5. Une page de suite sans étiquette reste dans le segment en cours. Coupent aussi : une page identique
    à la 1re page du segment (exemplaire en double) ; une étiquette nette (≥ 0,8) d'un autre instrument
@@ -919,18 +1080,39 @@ sorties OCR bruitées), à 100 %, sans Tesseract.
    plus sur ses pages (somme des confiances, 1re page comptée double), puis sa lecture la plus sûre ;
    un pupitre manquant est repris d'une autre page du même instrument (confiance ≥ 0,8).
 6. Un changement de titre crée une nouvelle œuvre dans `oeuvres` (classeur scanné, recueil, Real Book) ;
-   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par leurs
-   numéros (« n° 5 », « n° 6 ») sont deux œuvres.
+   un titre déjà vu dans l'import rejoint son œuvre ; deux titres qui ne diffèrent que par un numéro (« n° 5 »
+   et « n° 6 », « Menuet I » et « Menuet II ») ou une tonalité (« en la mineur », « en ré mineur ») sont deux
+   œuvres.
 7. Deux segments consécutifs de même étiquette, même nombre de pages et vignettes identiques (hachage
    perceptuel 64 bits, distance ≤ 5) : le second reçoit `copie_de`.
 8. Confiance d'un segment = la plus faible de : lecture de l'étiquette, netteté du début, netteté de la
    fin. Début : changement de structure 1 ; signet 0,95 ; titre 0,95 (texte du PDF) ou 0,85 (OCR) ;
    copie 0,9 ; étiquette 0,75 ; score ≥ 0,8 → 1, ≥ 0,65 → 0,93, sinon 0,8. Fin : le début du segment
    suivant ; une page intérieure de score ≥ 0,35 → 0,7 au plus ; une autre étiquette sûre sur une page
-   → 0,6 (0,85 si seul le pupitre manque d'un côté). Lecture : conducteur 0,95 ; grille et paroles 0,9
-   (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet, tablature 0,85) ; étiquette lue seulement
-   sur une page de suite × 0,85. Titre d'œuvre : texte du PDF 0,95, signet 0,85, OCR 0,8 (0,85 relu
-   sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
+   → 0,6 (0,85 si seul le pupitre manque d'un côté) ; deux parties sur une page → 0,5. Lecture :
+   conducteur 0,95 ; grille et paroles 0,9 (0,8 par OCR) ; partie sans étiquette 0,3 (lead sheet,
+   tablature 0,85) ; étiquette lue seulement sur une page de suite × 0,85. Titre d'œuvre : texte du PDF
+   0,95, signet 0,85, OCR 0,8 (0,85 relu sur 2 pages, 0,9 sur 3), nom du fichier 0,4.
+9. **Deux parties sur une page** (deux demi-pages, chacune avec son en-tête) : un grand blanc entre
+   deux portées (1,6 fois l'écart médian), entre 30 % et 70 % de la page, est lu comme un en-tête (sur
+   15 % de la page au plus, juste au-dessus de la portée) ; avec un titre et une étiquette nette d'une
+   autre partie, il donne `seconde_partie` ; pas « TRIO » suivi d'une réplique (« Cornet solo », ou un nom
+   d'instrument écrit bien plus petit que l'étiquette du haut). Une page n'est toujours que dans un seul segment
+   (`verifier_proposition`) : celui de la partie que nomme le fichier, sinon celle du haut, avec 0,5 de
+   confiance au plus. Signalé sur la vignette (« Deux parties ? ») et dans `voir_import`.
+10. **Nom du fichier** (`titres.py`) : `lire_nom_de_fichier` y sépare le titre de l'étiquette (la plus
+    longue suite de mots qui se lit comme un instrument sans rien de trop, à une extrémité de
+    préférence ; un instrument lié à la phrase, « Concerto pour trompette », reste au titre ; « (2) »,
+    « - Copie » et un numéro d'ordre sont ignorés, jamais pris pour un pupitre). C'est un appui, pas
+    une preuve. Un seul mot d'instrument, sans tonalité ni vraie séparation (« Jingle Bells », « Ma vieille
+    guitare »), peut être au titre : le titre proposé garde le nom entier, et le mot ne contredit rien tant que
+    le titre lu sur la page ne dit pas le contraire :
+    - il complète une étiquette ou un titre qui n'ont pas été lus, et remet les espaces d'un titre dont
+      les lettres sont exactement les mêmes (« Ph are ») ; il ne corrige jamais une lettre ;
+    - pour un fichier d'une seule œuvre, il plafonne la confiance quand il contredit la page : autre
+      instrument, ou titre du fichier trouvé sur une autre ligne de l'en-tête → 0,6 ; titre à quelques
+      lettres près, tout autre titre à côté d'une étiquette d'instrument, autre pupitre ou autre
+      tonalité → 0,85. Un nom qui ne dit rien (« scan001 », « Repertoire 2031 ») ne change rien.
 
 **5.6.6 Type de page.** Un jeton est un accord s'il correspond, casse comprise, à
 `^(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?(?:m|min|maj|M|dim|aug|°|ø|Δ|\+|-|sus|add|alt)?\d{0,2}(?:\(?(?:[#b♯♭+-]?\d{1,2}|sus[24]?|add\d+)\)?)*(?:/(?:[A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)(?:#|b|♯|♭)?)?$`.
@@ -984,7 +1166,7 @@ Précisions (module `synchro` : `authentification.py`, `erreurs.py`, `vues_api.p
 
 | Méthode et chemin | Rôle |
 | --- | --- |
-| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. Refus : 403 `appairage_hors_maison` (demande qui ne vient pas directement du réseau de la maison, §6.6 : vérifiée avant tout le reste, le code n'est pas consommé et aucun essai n'est compté), 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
+| `POST /api/v1/appairage` | Corps `{"code", "nom", "modele", "version_app"}` (16 Ko au plus) → 201 `{"jeton", "appareil": {"uuid", "nom", "perimetre"}, "utilisateur": {"uuid", "nom_affiche"}, "adresses": [...], "epoque", "revision_restauration"}` (§6.6). Nom vide : « Tablette de <nom affiché> » ; nom, modèle et version coupés à 100, 200 et 50 caractères. « code » : 8 caractères (code de la maison) ou 16 (code à distance). Refus : 403 `appairage_hors_maison` (8 caractères, demande qui ne vient pas directement du réseau de la maison) et 403 `appairage_sans_https` (16 caractères, demande qui n'arrive pas en https), vérifiés avant tout le reste : le code n'est pas consommé et aucun essai n'est compté (§6.6) ; 422 `code_invalide` (mal formé ou inconnu), 422 `code_expire` (déjà utilisé, plus de 10 minutes, annulé, ou compte désactivé), 429 `trop_d_essais` avec `Retry-After`. |
 | `POST /api/v1/identite` | Sans jeton : `{"appareil": "<uuid>", "defi": "<32 octets base64>"}` → `{"preuve": HMAC-SHA256(clé = jeton_empreinte en hexadécimal, message = les 32 octets du défi décodé), en hexadécimal minuscule}` ; 404 si l'appareil est inconnu ou révoqué, ou si la demande ne vient pas directement du réseau de la maison (à travers le proxy de DSM) ; défi mal formé : 400 (§6.6, `bibliotheque/appairage.py`). |
 | `GET /api/v1/moi` | `{"utilisateur", "appareil", "serveur": {"version", "revision", "seuil", "epoque", "revision_restauration", "version_app_minimale"}, "adresses"}` ; la tablette remplace sa liste d'adresses à chaque appel. |
 | `PATCH /api/v1/moi` | `{"nom"?, "perimetre"?, "inclure_autre_compte"?, "version_app"?, "etat"?}` ; `etat` = `{"setlists": [{"uuid", "manquants": n}], "fichiers_manquants", "place_libre", "en_attente", "rejets"}`, calculé par la tablette après chaque synchro, stocké dans `Appareil.etat` (64 Ko au plus) ; l'envoi de `etat` termine une synchro réussie : `derniere_synchro_reussie` prend l'heure du serveur. Tout est vérifié avant d'écrire (un champ faux : 400, rien n'est écrit) ; clés inconnues ignorées ; un changement de nom, de périmètre ou de `inclure_autre_compte` est tracé (`modifier`, via `tablette`). Réponse : celle de `GET /moi`. |
@@ -1341,34 +1523,58 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
 - Fonctions pures de référence (politique des adresses, normalisation, code, lien du QR, preuve
   d'identité) : `bibliotheque/appairage.py`, utilisées par le module `synchro` et par la validation de
   `PARTITIONS_ADRESSES` ; mêmes règles dans le noyau Kotlin.
-- **Code** : 8 caractères Crockford base32 (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), tirés par
-  `secrets.choice`, affichés `ABCD-EFGH`. À la saisie : lettres ASCII mises en majuscules, retrait de la
-  liste fermée des espaces et tirets (espace, tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013,
-  U+2014, U+2212 : ceux qu'un clavier ou un correcteur automatique produit), O → 0, I et L → 1 ; il doit
-  rester exactement 8 caractères de l'alphabet. Seul son SHA-256 (hexadécimal minuscule de la forme
-  normalisée) est gardé. Valable 10 minutes, une seule fois ; un nouveau code annule les codes non
+- **Deux codes** : « Afficher un code » crée **un** `CodeAppairage` avec le **code de la maison** (8
+  caractères) et, s'il existe une adresse https acceptée, le **code à distance** (16 caractères : 80
+  bits). Tirés par `secrets.choice` dans l'alphabet Crockford base32
+  (`0123456789ABCDEFGHJKMNPQRSTVWXYZ`), affichés `ABCD-EFGH` et `ABCD-EFGH-JKMN-PQRS`. À la saisie :
+  lettres ASCII mises en majuscules, retrait de la liste fermée des espaces et tirets (espace,
+  tabulation, U+00A0, U+202F, `-`, U+2010, U+2011, U+2013, U+2014, U+2212 : ceux qu'un clavier ou un
+  correcteur automatique produit), O → 0, I et L → 1 ; il doit rester exactement 8 (ou 16) caractères de
+  l'alphabet. Seuls leurs SHA-256 (hexadécimal minuscule de la forme normalisée) sont gardés. Valables
+  10 minutes ; **se servir de l'un consomme les deux**, et un nouveau code annule les deux codes non
   utilisés du même compte (leur `expire_le` passe à maintenant). Deux tablettes qui envoient le même
-  code en même temps : une seule l'emporte (mise à jour conditionnelle de `utilise`).
+  code (ou l'une le court et l'autre le long) en même temps : une seule l'emporte (mise à jour
+  conditionnelle de `utilise`).
+- **Qui accepte quoi** (`synchro/vues_api.appairage`) : 8 caractères, seulement une demande directe du
+  réseau de la maison (`est_reseau_local`), sinon 403 `appairage_hors_maison` ; 16 caractères, seulement
+  une demande arrivée en https (`request.is_secure()` : `X-Forwarded-Proto` posé par le proxy de DSM),
+  sinon 403 `appairage_sans_https`. Ces deux refus passent avant tout le reste : le code n'est pas
+  consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
 - **Limites** : 5 essais ratés par adresse réelle (`comptes/reseau.py`) et par 10 minutes → 429
-  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés) ; après 20
-  échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés (`expire_le` =
-  maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas une par
-  échec).
+  `trop_d_essais` avec `Retry-After` (pendant le blocage, les essais ne sont plus notés). Les essais venus
+  d'Internet (`EssaiAppairage.distant`) et ceux de la maison sont **deux comptes séparés**. À la maison,
+  après 20 échecs en 10 minutes toutes adresses confondues, tous les codes en cours sont annulés
+  (`expire_le` = maintenant) et une ligne `Historique` `appairage_bloque` est écrite (une par vague, pas
+  une par échec). Les essais venus d'Internet n'annulent **jamais** rien et ne bloquent jamais un
+  appairage à la maison : sinon n'importe qui empêcherait d'ajouter une tablette, alors que 80 bits ne se
+  devinent pas. Au plus 200 essais ratés venus d'Internet sont gardés par fenêtre de 10 minutes
+  (`ESSAIS_DISTANTS_GARDES`) : au-delà, le refus est le même mais rien n'est écrit en base.
 - **Jeton** : `secrets.token_urlsafe(32)`, renvoyé une seule fois ; seul son SHA-256 est gardé.
-- **QR** : `partitions://appairer?v=1&code=ABCDEFGH&adresse=<url encodée>&adresse=<…>` (toutes les
-  adresses de `PARTITIONS_ADRESSES`, dans l'ordre), produit côté serveur en SVG inséré dans la page
-  (bibliothèque `qrcode`, déjà épinglée dans `requirements.txt`, sortie `SvgPathImage`, correction M),
-  jamais par une URL qui contient le code. Le code n'est créé que par un POST (bouton « Afficher un
-  code ») ; la session ne garde que la clé du `CodeAppairage`, jamais le code. La page
-  `synchro:ajouter_tablette` affiche aussi en gros l'adresse locale (la première en `http`) et le
-  code, et un bouton « Ouvrir dans l'appli Partitions » (même lien) pour appairer l'appareil sur lequel
-  elle est ouverte ; elle suit l'appairage en rechargeant `synchro:etat_code` toutes les 3 s (htmx), qui
-  répond 286 (fin du suivi) dès que le code est utilisé ou n'est plus valable. Adresses encodées en pourcent
-  (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`, hexadécimal majuscule). À la lecture : préfixe
-  `partitions://appairer` sans casse (sinon `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`,
-  premier `code` invalide → `code_invalide`, paramètres inconnus ignorés, adresses normalisées, sans
-  doublon, celles que la politique refuse écartées (aucune adresse valable : saisie manuelle). Vecteurs
-  dans `contrats/appairage.json` (format du QR, normalisation du code, calcul de la preuve d'identité).
+- **QR** : `partitions://appairer?v=1&code=ABCDEFGH&code_distant=<16 caractères>&adresse=<url
+  encodée>&adresse=<…>` (codes sans tiret ; `code_distant` absent sans adresse https ; toutes les
+  adresses de `PARTITIONS_ADRESSES`, dans l'ordre). Une appli qui ne connaît pas `code_distant`
+  l'ignore. Produit côté serveur en SVG inséré dans la page (bibliothèque `qrcode`, déjà épinglée dans
+  `requirements.txt`, sortie `SvgPathImage`, correction M), jamais par une URL qui contient le code. Le
+  code n'est créé que par un POST (bouton « Afficher un code ») ; la session ne garde que la clé du
+  `CodeAppairage`, jamais les codes ; la page n'est pas gardée en cache. La page
+  `synchro:ajouter_tablette` (« Ajouter une tablette ou un téléphone ») montre **un seul QR**, qui
+  marche partout, puis pour la saisie à la main deux cadres : « Ailleurs qu'à la maison » (la première
+  adresse `https` et le code à distance) et « À la maison » (la première adresse `http` et le code
+  court). Un bouton « Ouvrir dans l'appli Partitions » (même lien) appaire l'appareil sur lequel elle
+  est ouverte. Sans adresse https : pas de code à distance, et la page dit que l'ajout à distance
+  demande l'accès extérieur (guide d'installation, étape 7) ou, si le site s'ouvre déjà en https, de
+  déclarer cette adresse (étape 5f). Une appli d'avant le code à distance, pas encore reliée, ne reçoit
+  aucune mise à jour (elles passent par la synchro) et refuse toujours hors de la maison avec ses propres
+  textes : la page, l'aide et le guide disent d'installer d'abord la dernière version par-dessus. Elle suit
+  l'appairage en rechargeant
+  `synchro:etat_code` toutes les 3 s (htmx), qui répond 286 (fin du suivi) dès que le code est utilisé
+  ou n'est plus valable. Adresses encodées en pourcent (RFC 3986 : tout sauf `A-Z a-z 0-9 - . _ ~`,
+  hexadécimal majuscule). À la lecture : préfixe `partitions://appairer` sans casse (sinon
+  `lien_invalide`), premier `v` ≠ `1` → `version_inconnue`, premier `code` invalide → `code_invalide`,
+  premier `code_distant` illisible → ignoré (le reste du lien sert), paramètres inconnus ignorés,
+  adresses normalisées, sans doublon, celles que la politique refuse écartées (aucune adresse valable :
+  saisie manuelle). Vecteurs dans `contrats/appairage.json` (format du QR, normalisation des deux codes,
+  ordre des essais, calcul de la preuve d'identité).
 - **Politique des adresses** (`noyau`, `PolitiqueAdresses.estAutorisee(url)`) : `https` toujours ;
   `http` seulement si l'hôte est une IPv4 littérale de 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 ou
   169.254.0.0/16, ou un nom en `.local`. L'adresse est analysée à la main, sans bibliothèque d'URL (elles
@@ -1399,22 +1605,28 @@ que seul le contrôle final « aucune annotation perdue » des bancs voit), le t
   un appareil inconnu. La preuve ne sert qu'aux adresses `http://`, toujours locales : rendue à
   travers le proxy de DSM, elle se relaierait (un faux NAS sur un Wi-Fi étranger demanderait la preuve
   au vrai NAS par https, la rendrait à la tablette, puis recevrait son jeton en clair).
-- **`/appairage` ne répond qu'au réseau de la maison** (même règle que `/identite`) : sinon 403
-  `appairage_hors_maison` (« Une tablette se relie au NAS seulement depuis la maison. »), vérifié avant
-  tout le reste : le code n'est pas consommé, aucun `EssaiAppairage` n'est écrit, aucun `Appareil` créé.
-  Le code est un secret court qui peut circuler en clair en http ; racheté à travers le proxy de DSM,
-  il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger reçoit le code en http, l'envoie
-  au vrai NAS par https et garde le jeton). Une preuve tirée du code (HMAC) n'y changerait rien : le
-  jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors ligne ; il faudrait un PAKE,
-  disproportionné ici. Appairer à distance n'est donc pas possible ; si un jour il le fallait : un
-  second secret long, présent seulement dans le QR et accepté seulement en https. Côté tablette
-  (`ServiceAppairage`) : les adresses `http://` (de la maison) sont essayées avant les `https://`, quel
-  que soit l'ordre du QR (il met https en premier) ; un NAS muet ou un refus `appairage_hors_maison`
-  fait passer à l'adresse suivante, et si rien ne marche ce refus l'emporte sur « le NAS ne répond
-  pas ». Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
-  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la
-  première synchro. La page `synchro:ajouter_tablette` le rappelle (« Pour relier une tablette, soyez à
-  la maison, sur le même Wi-Fi que le NAS. ») quand elle est ouverte à travers le proxy.
+- **Pourquoi deux codes** : le code de la maison est un secret court qui peut circuler en clair en http ;
+  racheté à travers le proxy de DSM, il se relaierait comme la preuve (un faux NAS sur un Wi-Fi étranger
+  reçoit le code en http, l'envoie au vrai NAS par https et garde le jeton). Une preuve tirée du code
+  (HMAC) n'y changerait rien : le jeton repartirait en clair, et 8 caractères (2^40) se retrouvent hors
+  ligne ; il faudrait un PAKE, disproportionné ici. Il reste donc réservé à la maison. Le code à distance
+  prend l'autre chemin : il n'est envoyé qu'en https, où le certificat prouve à la tablette qu'elle parle
+  au bon NAS, et le NAS le refuse s'il arrive en http. Les deux chemins ne se croisent jamais.
+- **Ordre des essais, côté tablette** (`essais_appairage` dans `bibliotheque/appairage.py`, vecteurs
+  « essais ») : avec un code à distance, d'abord les adresses `https://` avec ce code (délai de connexion
+  court), puis les adresses `http://` de la maison avec le code court (une box ne sait pas toujours
+  revenir sur sa propre adresse publique) ; sans code à distance, la maison d'abord. Le code à distance
+  n'est **jamais** envoyé en http ; le code court n'est jamais envoyé en https quand il existe un code à
+  distance. Des adresses rendues par l'appairage, seules les `https://` et celle qui vient de servir sont
+  gardées (défense en profondeur) ; les autres adresses locales reviennent avec `GET /moi` à la première
+  synchro.
+- **Limite connue du repli en http** : une réponse en http n'a pas de certificat. Quelqu'un qui tient le
+  Wi-Fi, y bloque le https et fait tourner un faux serveur Partitions à l'adresse de la maison ne peut pas
+  relayer les codes au vrai NAS, mais il peut accepter lui-même le code court : la tablette se croit reliée,
+  et ne se synchronise plus avec le vrai NAS tant qu'on ne la relie pas de nouveau. Écarter les adresses
+  https absentes du QR n'y changerait rien : ce faux serveur les rendrait par `GET /moi` à la première
+  synchro. Pour fermer ce cas, il faudrait que le NAS prouve dans sa réponse qu'il connaît le code à
+  distance (HMAC avec son empreinte), donc une évolution du protocole.
 - **Renommer, révoquer** (`synchro:renommer`, `synchro:revoquer`) : la page Tablettes montre les
   tablettes **des deux comptes**, et n'importe quel compte connecté peut renommer ou révoquer
   n'importe laquelle (les deux comptes ont les mêmes droits, CDC W6 ; une tablette perdue doit pouvoir
@@ -1541,11 +1753,18 @@ Noms réservés (chaque module implémente les siens) :
   **les seules pages ouvertes sans connexion**, et seulement depuis le réseau de la maison
   (`comptes/reseau.est_reseau_local`) : la tablette neuve télécharge l'APK sans avoir de compte sur le
   NAS ; la page publique ne montre que le bouton de téléchargement et les étapes d'installation (ni
-  tablettes, ni code, ni lien vers le reste). Depuis Internet, sans session : page de connexion,
-  comme partout ;
+  tablettes, ni code). Depuis Internet, sans session : page de connexion, comme partout, **sauf avec le
+  lien du QR** de la page « Installer l'appli » : `https://…/tablettes/installer/?jeton=<jeton>`, un jeton
+  signé (`synchro/installation.py`, `TimestampSigner` avec son propre sel) valable 30 minutes, qui ouvre
+  cette page publique et l'APK, et rien d'autre (aucune session, aucune API). La page ouverte ainsi n'a ni
+  en-tête, ni pied de page, ni lien vers le site ; `Referrer-Policy: no-referrer`, jamais gardée en cache,
+  jeton masqué dans tous les journaux (§2.2). Jeton périmé ou faux : message clair et page de connexion
+  (le jeton ne passe pas dans `next`). Sans adresse https, le QR donne l'adresse de la maison ; avec, un
+  second QR replié donne celle de la maison (box qui ne revient pas sur sa propre adresse publique) ;
 - `lecteur:partie` (uuid), `lecteur:setlist` (uuid) ;
 - `connecteur:connexions` ; ajoutés par le connecteur : `connecteur:retirer` (pk du jeton, POST),
-  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
+  `connecteur:effacer_inutilises` (POST, enregistrements sans jeton, §4.5), `connecteur:fermer_envoi` (pk de
+  l'envoi, POST), `connecteur:envois` (`oauth/envois/`, POST sans session, secret temporaire, §14.1), `connecteur:mcp`, `connecteur:ressource`, `connecteur:serveur`, `connecteur:enregistrer`,
   `connecteur:autoriser`, `connecteur:jeton` ;
 - `exploitation:etat`, `exploitation:sante`, `exploitation:sauvegardes`.
 
@@ -1658,11 +1877,12 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 ### 8.3 Pages particulières
 
 - **Tableau de bord** (`web:accueil`) : carte « Pour bien démarrer », calculée et cachée quand tout est
-  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la tablette
-  ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette ;
-  5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines setlists, alertes
-  (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7 jours qui précèdent
-  la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et des sauvegardes.
+  fait : 1) créer le second compte ; 2) créer vos formations et vos pupitres (« sans pupitre, la
+  tablette ne sait pas quelle est votre partie ») ; 3) importer un premier PDF ; 4) ajouter une tablette
+  ou un téléphone ; 5) ajouter le dossier à Hyper Backup. Plus : imports à vérifier, prochaines
+  setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
+  jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
+  des sauvegardes.
 - **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
@@ -1985,7 +2205,7 @@ version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [An
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
 # importation/services.py
-recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None)
+recevoir(flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None)
 valider(imp, proposition, *, par, via) ; ecarter(imp, *, par, via)
 creer_groupe(*, source, utilisateur) ; terminer_groupe(imp, *, par)       # import groupé de photos
 enregistrer_proposition(imp, proposition, *, par, via)                     # vérification (web, Claude)
@@ -1995,6 +2215,22 @@ traiter_arrivee(imp) ; preparer(imp) ; analyser(imp, *, tache=None) ; executer_v
 planifier_reception(imp) -> Tache ; clore_reception(tache) ; reprendre_receptions_interrompues() -> int   # §3.4
 remettre_depuis_original(fichier, original_rel, *, via, raison, altere=False) -> chemin | None   # worker, §4.2 et §10.4
 parties_du_doublon(imp) -> [uuid]                                         # doublon_parties, §6.1
+# importation/indications.py   (§5.2.1)
+verifier(valeurs) ; a_garder(valeurs, ensemble=None) -> contenu de Import.indications   # lèvent IndicationRefusee
+appliquer(imp, proposition, *, lue, analyse=None) ; a_confirmer(imp) ; pour_affichage(imp, proposition=None)
+# importation/proposition.py   (§5.2)
+partie_remplacee(oeuvre_uuid, segment) -> uuid | None ; parties_pareilles(oeuvre_uuid, segment) -> [uuid]
+# importation/actualisation.py   (§5.2)
+actualiser(imp, proposition) -> proposition ; a_choisir(avant, apres) -> message | None ; instruments_inconnus(proposition)
+# connecteur/reception.py, liens.py, envois.py   (fichiers apportés par Claude, §14.1)
+recevoir(contenu, nom, *, empreinte, utilisateur, dossier="", indications=None) -> Recu (« recu », « deja_recu »)
+liens.demander(identifiant, cle, *, utilisateur, …) -> (LienDrive, nouveau) ; liens.telecharger(lien)   # worker
+envois.ouvrir(jeton, *, nombre, ensemble=None) -> (Envoi, secret) ; envois.ouverts() ; envois.fermer(envoi, *, par)
+# bibliotheque/instruments.py
+chercher(texte) ; proches(texte) ; par_forme() -> {forme normalisée: Instrument} ; mot_d_etiquette(forme)
+enregistrer(instrument=None, *, par, via, **valeurs) -> (instrument, changés)   # lève InstrumentRefuse
+# bibliotheque/textes.py   (textes venus d'un JSON : un emoji coupé en deux ne s'écrit ni en base ni en réponse)
+sans_demi_caracteres(valeur) ; lire_json(contenu)   # lève ValueError, aussi pour un JSON trop imbriqué
 # importation/depot.py et importation/dossier.py (worker)
 examiner_depot() ; reprendre_apres_arret(plantage) ; explorer(chemin) ; reponse_explorer(chemin) -> (statut, json) ;
 planifier_import(chemin, *, utilisateur) ; importer(chemin, *, utilisateur=None, tache=None)
@@ -2026,8 +2262,9 @@ connecteur et le worker n'écrivent que par elles.
   à 8 h 45, vérification de la bibliothèque et index CSV à 13 h, nettoyage (§3.6) à 13 h 30.
 - Types : `recevoir_arrivee`, `analyser_import`, `valider_import`, `importer_dossier`, `miniatures`,
   `renommer_fichiers`, `exporter_annote`, `livret_setlist`, `feuille_setlist`, `sauvegarde`,
-  `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), et `vider_corbeille` (gestionnaire
-  déclaré dans `bibliotheque/corbeille.py`, §4.0.5).
+  `verification`, `nettoyage` (`bibliotheque.taches.TYPES_PREVUS`), `vider_corbeille` (gestionnaire
+  déclaré dans `bibliotheque/corbeille.py`, §4.0.5) et `importer_lien` (`connecteur/taches.py`, §14.1 : un
+  fichier de Google Drive ; ses échecs passagers replanifient une tâche datée au lieu d'échouer).
 - `renommer_fichiers` (`exploitation/rangement.py`) remet à sa place standard (`chemin_partie`, §3.1)
   chaque fichier d'état `ok` utilisé par une partie active (ni à la corbeille, ni remplacée) d'une
   œuvre active ; un fichier qui ne sert plus qu'à d'**anciennes versions** (parties remplacées, hors
@@ -2318,6 +2555,42 @@ restauration par la ligne exacte de la page, index CSV, secrets conservés à la
 panne de disque du guide (base perdue, réinstallation sans démarrage, restauration : le compte revient
 et aucune sauvegarde vide n'est créée).
 
+### 11.5 Contrôle complet ou contrôle rapide (CI)
+
+- `ci.yml` : le contrôle complet (serveur, interface, appli, émulateurs, image, faux NAS), environ
+  40 minutes. Sur `main`, il publie l'image.
+- **Un contrôle n'est refait que si ce qu'il vérifie a changé.** Le job « tri » lance d'abord
+  `ci/deja_controle.py`, qui répond « oui » (à faire) ou « non » (déjà fait) pour deux groupes :
+  - `tests` (serveur, site, essais contre le vrai serveur, import dans l'image) : refait dès qu'un fichier
+    change, sauf la documentation ;
+  - `appli` (tests de l'appli, captures, émulateurs) : refait si `android/`, `aide/`, `contrats/`, `ci/`,
+    `ci.yml` ou `serveur/web/aide.py` a changé.
+
+  Après une fusion, `main` ne refait donc pas ce que la branche vient de réussir ; un changement du serveur
+  seul ne relance pas les émulateurs ; le correctif d'un test rouge ne refait pas les autres groupes.
+- La preuve exigée pour « non », contrôle par contrôle : la dernière fois qu'il a **vraiment tourné** sur
+  exactement les mêmes fichiers (`git diff`), sur n'importe quelle branche, il a réussi, et c'était il y a
+  moins de 14 jours (API `jobs`, toutes tentatives comprises, passages en cours compris). Un contrôle sauté ne
+  prouve rien ; un échec plus récent annule la preuve. Dans le doute (API muette, commit introuvable, « Run
+  workflow », « Re-run all jobs »), tout est contrôlé. « Re-run failed jobs » reprend la réponse d'avant : au
+  delà de la date `limite` donnée par le tri, le job « image » refuse de publier.
+- Dans le job « android », les étapes de l'appli passent avant les essais contre le serveur : un défaut du
+  serveur ne fait pas perdre la preuve de l'appli, donc son correctif ne relance pas les émulateurs.
+- Jamais sautés : la construction de l'APK, les contrôles de l'APK et de son certificat, la construction de
+  l'image, l'essai sur le faux NAS, et les tests qui comparent la documentation au code (une fusion peut
+  réunir un guide et un code qui n'ont jamais été contrôlés ensemble).
+- Une étape ajoutée à `ci.yml` avec une condition du tri doit être ajoutée aux `controles` de
+  `ci/deja_controle.py` : `test_deja_controle.py` le vérifie, et essaie le script dans un vrai dépôt git avec
+  un faux `gh`.
+- `documentation.yml` : une minute. Il ne lance que les tests qui lisent la documentation. Quand un envoi
+  ne touche **que** `docs/`, `README.md` ou `CLAUDE.md`, il tourne seul : ces fichiers n'entrent ni dans
+  l'image ni dans l'appli, donc rien n'est publié et ni le NAS ni les tablettes ne se mettent à jour.
+- `aide/` et `contrats/` ne sont pas de la documentation au sens de la CI : ils sont livrés dans l'image et
+  dans l'appli, donc `ci.yml`. Un envoi mélangé (code et documentation) aussi.
+- Les deux workflows ont des groupes séparés : un envoi de documentation n'annule jamais un contrôle
+  complet en cours ou en attente. `test_ci.py` (`DocumentationSeuleTests`) garde les deux listes égales,
+  refuse d'y mettre un dossier livré et vérifie que tout test qui lit la documentation est bien relancé.
+
 ## 12. Appli Android
 
 ### 12.1 Identité, versions, structure (définitives)
@@ -2370,6 +2643,17 @@ et aucune sauvegarde vide n'est créée).
   Bluetooth ne recrée rien). La `SessionLecture` (MoteurPdf, caches, position) vit dans le scope de
   l'application. Aucun `android:screenOrientation` : le mode deux pages se choisit selon la largeur. Bord
   à bord : barres d'outils dans `WindowInsets.safeDrawing`.
+- **Téléphone pris en charge** : même appli, même APK, mêmes écrans ; ce sont les dispositions qui
+  s'adaptent à la fenêtre, jamais au type d'appareil (une tablette en écran partagé étroit en profite
+  aussi). Deux seuils, lus dans la configuration d'Android par `ui/theme/TailleEcran.kt` :
+  `ecranEtroit` (moins de 600 dp de large : téléphone tenu droit) et `ecranBas` (moins de 480 dp de haut :
+  téléphone couché). La taille de la fenêtre, pas la place restante : le clavier qui s'ouvre ne change
+  donc rien. Aucune tablette ni liseuse de 7 pouces ou plus n'est concernée en plein écran. Règles : sur
+  un écran étroit, ce qui était à droite d'un texte passe dessous, les boutons se replient sur plusieurs
+  lignes, un titre a droit à deux lignes ; sur un écran bas, tout ce qui n'est pas une liste défile. Cible
+  tactile de 48 dp partout, y compris avec la taille de texte d'Android à 1,3. Rien dans le manifeste
+  n'écarte un téléphone : aucun matériel exigé (caméras `required="false"`), pas de `supports-screens`
+  (`ManifesteTest`).
 - `res/xml/network_security_config.xml` = `<network-security-config><base-config
   cleartextTrafficPermitted="true"><trust-anchors><certificates src="system"/></trust-anchors>
   </base-config></network-security-config>`, référencé par `android:networkSecurityConfig` ; la sécurité
@@ -2537,7 +2821,8 @@ scène ; le bouton « Synchroniser » ; en plus `enqueueUniquePeriodicWork("sync
 ExistingPeriodicWorkPolicy.UPDATE, 15 min, NetworkType.CONNECTED)` (un bonus : les liseuses gèlent
 souvent les applis en arrière-plan). Jamais de travail expedited, jamais de `setForeground`, aucune
 notification. Le premier remplissage se fait dans un écran « Première synchronisation » au premier plan
-(`FLAG_KEEP_SCREEN_ON`, progression).
+(`FLAG_KEEP_SCREEN_ON`, progression). Ces déclencheurs sont les mêmes en données mobiles : ce qui change
+alors, c'est ce que la synchro télécharge (§12.4).
 
 ### 12.4 Stockage local et fichiers
 
@@ -2552,6 +2837,19 @@ notification. Le premier remplissage se fait dans un écran « Première synchro
   l'erreur visible « Place insuffisante : il manque X Go ».
 - Ordre des téléchargements : setlists à venir (par date, ma partie d'abord), puis ma partie du
   répertoire, puis le reste.
+- **Données mobiles** : jamais de partition téléchargée en silence sur un forfait. Le réseau en cours est
+  « facturé » s'il n'a pas la capacité Android `NET_CAPABILITY_NOT_METERED` (`ReseauActuel.facture()` :
+  données mobiles, partage de connexion, Wi-Fi déclaré facturé à l'usage) ; c'est relu avant chaque
+  fichier. Sur un tel réseau, la synchro va quand même au bout : fiches, setlists et annotations passent
+  dans les deux sens (quelques Ko), les partitions reçues partent (la personne vient de les ajouter, elles
+  ne sont nulle part ailleurs) ; les PDF et les vignettes attendent le Wi-Fi. `ResultatSynchro.attenteWifi`
+  dit combien et quelle taille, et l'appli l'affiche : « Données mobiles : 128 partitions (312 Mo)
+  attendent le Wi-Fi. » (bandeau de la bibliothèque, dernier en priorité ; « Première synchronisation », qui
+  ne dit alors pas « C'est prêt » ; état de la synchro). Trois demandes explicites passent outre, pour
+  cette fois seulement : « Télécharger maintenant (312 Mo) » (`synchroniser(memeFacture = true)`), « Tout
+  télécharger maintenant » d'une setlist (ses partitions seulement) et, pour l'APK d'une mise à jour, le
+  « Télécharger maintenant » de son écran (sinon elle attend aussi le Wi-Fi, `MiseAJour.enAttenteDeWifi`).
+  Pas de réglage permanent. Sans réseau, ou si Android ne dit rien, rien n'est considéré comme facturé.
 - **Retrait** d'un PDF sorti du périmètre : colonne `hors_perimetre_depuis` ; le fichier n'est supprimé
   que si elle date de plus de 7 jours, que la partie n'est pas ouverte, que l'appli n'est pas en mode
   scène, que la partie n'appartient à aucune setlist datée d'aujourd'hui ou plus tard, n'est pas un
@@ -2709,6 +3007,13 @@ des contrats font foi pour les cas limites résumés ici).
   l'ouverture est notée dans `ouverture_partie` (parties récentes, périmètre).
 - Le défilement avance par pressions (zones, pédale), comme ci-dessus ; pas de glissement continu au
   doigt.
+- **Téléphone couché** (`ecranBas`, §12.1) : une page entière n'y prendrait qu'un tiers de la largeur,
+  illisible. Quel que soit le mode choisi, la partition prend toute la largeur et avance comme en
+  défilement (`SessionLecture.dimensionner(…, ecranBas)`). Le choix n'est pas modifié : il revient en
+  redressant l'appareil, à la page qu'on lisait ; le panneau « Affichage » le dit.
+- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne, les boutons de la barre dessous,
+  repliés si besoin ; les panneaux s'ouvrent sous la barre, à sa hauteur mesurée ; le bandeau « Ensuite »
+  met « → enchaîner » sous le titre du morceau.
 
 ### 12.7 Tourne-page
 
@@ -2844,9 +3149,11 @@ des contrats font foi pour les cas limites résumés ici).
     ciblePage, cibleY, libelle)` (le dernier dessiné l'emporte) ; `Liens.dePage(…)` les liste.
   - Barre d'outils : affichée par le calque le plus à gauche (outil fermé : un bouton « Annoter »),
     sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
-    bas », réglage de module `annotations.barre`), et à l'opposé d'un formulaire de texte ou de lien
-    ouvert. Ces formulaires vivent dans la barre : aucune fenêtre surgissante. Rien en scène, où
-    l'outil revient à « aucun ».
+    bas », réglage de module `annotations.barre` ; sans choix : en haut, mais en bas sur un téléphone tenu
+    droit, où la page laisse libre le bas de l'écran), et à l'opposé d'un formulaire de texte ou de lien
+    ouvert. Sur un écran étroit ou bas, elle est compacte : les outils, puis les couleurs et tailles, sur
+    des lignes qui glissent du doigt, « Terminer » toujours visible. Ces formulaires vivent dans la barre :
+    aucune fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
   - Annuler / Rétablir : 100 pas, pour la partie affichée (vidé quand elle ne l'est plus) ; annuler une
     suppression recrée l'annotation sous un **nouvel** uuid (une suppression peut déjà être partie au
     NAS, où l'uuid est à la corbeille). Toute écriture passe par
@@ -2957,9 +3264,13 @@ des contrats font foi pour les cas limites résumés ici).
   première synchronisation avec progression. Chaque étape (sauf l'appairage) se retrouve dans les
   réglages.
 - **Appairage** : champ « Adresse du NAS » (pré-rempli `http://`, clavier URL ; `192.168.1.10:8050` est
-  complété en `http://192.168.1.10:8050`) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
+  complété en `http://192.168.1.10:8050` ; une adresse complète tapée ou collée à la suite du `http://`
+  pré-rempli le remplace) et champ « Code » ; le bouton « Scanner le QR code » n'apparaît
   que si `FEATURE_CAMERA_ANY` (ML Kit `barcode-scanning` embarqué et CameraX) ; le lien
-  `partitions://appairer?…` ouvre directement l'écran pré-rempli.
+  `partitions://appairer?…` ouvre directement l'écran pré-rempli. Deux codes, deux chemins (§6.6) : à la
+  main, l'adresse en `https://` va avec le code de 16 caractères, l'adresse locale avec celui de 8 ; un
+  mélange donne un message qui dit quoi corriger, sans rien envoyer. Avec le QR, l'appli essaie d'abord
+  l'https avec le code à distance, puis la maison avec le code court.
 - **Recevoir une partition** : filtres d'intent `ACTION_SEND` et `ACTION_SEND_MULTIPLE` pour
   `application/pdf`, `image/jpeg`, `image/png`, `image/heic` ; bouton « Importer des fichiers »
   (`ActivityResultContracts.OpenMultipleDocuments`, PDF et images) ; bouton « Scanner » seulement si
@@ -3015,10 +3326,26 @@ des contrats font foi pour les cas limites résumés ici).
     où le lecteur donne les parties ouvertes (jamais retirées) ; `BandeauEtat()` et `BandeauMiseAJour()`
     se posent en haut de la Bibliothèque (ils ne montrent rien en scène).
   - **Appairage** : le QR code scanné relie aussitôt la tablette (le code est dedans) ; le lien
-    `partitions://appairer` ne fait que **pré-remplir** le formulaire (une personne confirme). L'adresse
-    tapée est essayée d'abord, puis les autres adresses du lien. Un jeton n'est enregistré (coffre, puis
-    `apresAppairage` du noyau) qu'après la réponse du NAS ; la preuve d'identité des adresses `http` est
-    celle du noyau.
+    `partitions://appairer` ne fait que **pré-remplir** le formulaire (une personne confirme) avec le
+    premier essai de `Appairage.essais` (§6.6) : l'adresse https et le code long, ou l'adresse de la maison
+    et le code court. Tant que le code du formulaire est un de ceux du lien, tout le lien sert : chaque
+    adresse reçoit son code, l'adresse tapée passe avant les autres de son groupe. Un jeton n'est enregistré
+    (coffre, puis `apresAppairage` du noyau) qu'après la réponse du NAS ; la preuve d'identité des adresses
+    `http` est celle du noyau.
+  - **Le code à distance ne part jamais en http**, avec deux barrières : l'ordre des essais, puis
+    `ClientApi.appairer`, qui refuse 16 caractères vers une adresse `http` quoi que demande l'appelant.
+  - **Quand un essai échoue** : un code refusé par le NAS (`code_invalide`, `code_expire`) arrête tout,
+    car les deux codes n'en font qu'un ; tout autre échec fait passer à l'adresse suivante, et le message
+    affiché est celui de l'essai qui en dit le plus (réponse perdue, puis autre refus du NAS, proxy mal
+    réglé, mauvais chemin, réponse étrangère en https, NAS muet, réponse étrangère en http). Une réponse
+    sans code d'erreur de Partitions (`ErreurApi.duNas` faux : proxy sans l'appli derrière lui, box, autre
+    appareil sur un Wi-Fi étranger) n'est jamais prise pour celle du NAS. Délai de connexion en https :
+    5 s pendant l'appairage (10 s pour la synchro).
+  - **Réponse perdue** (`NasInjoignable.demandePartie`) : la demande est partie, la connexion s'est coupée
+    avant la réponse ; le NAS a peut-être accepté le code. L'appli dit d'en afficher un nouveau, et rien n'a
+    bougé sur la tablette. La demande d'appairage n'est jamais renvoyée toute seule (OkHttp le ferait après
+    une coupure : le second envoi ferait croire à un code périmé). Il peut rester sur la page Tablettes un
+    appareil jamais synchronisé, à révoquer.
   - **Premier lancement** : juste après l'appairage, une synchro « données seulement » (fiches, sans
     PDF) donne l'estimation de taille de chaque périmètre ; la première synchronisation complète vient à la
     dernière étape. L'accès « Ne pas déranger » et l'exemption de batterie se demandent ici, jamais en
@@ -3126,7 +3453,9 @@ des contrats font foi pour les cas limites résumés ici).
   l'écran par `uiautomator dump` et agit par `input`.
   - Chaque attente est une condition avec un délai ; un toucher resté sans effet pendant 8 s est refait, où
     que soit alors le bouton ; la fenêtre d'erreur d'une autre appli de l'émulateur (« System UI isn't
-    responding ») est écartée ; un adb qui ne répond pas n'est pas pris pour une appli arrêtée. Après
+    responding ») est écartée ; un adb qui ne répond pas n'est pas pris pour une appli arrêtée ; si le
+    serveur n'a reçu aucune demande à la liaison, le Wi-Fi de l'émulateur est relancé une fois, avec un
+    avertissement (vu une fois : l'émulateur démarre sans réseau). Après
     chaque étape : le processus vit, et logcat ne contient ni plantage, ni ANR, ni exception de compactage venue de l'appli (`ClassNotFoundException`, `NoSuchMethodError`,
     `SerializationException`…, y compris sous le nom que R8 lui a donné, lu dans `mapping.txt`). Seules
     sont tolérées, et affichées, les classes d'Android absentes de l'appareil (liste fermée). Les erreurs
@@ -3151,8 +3480,8 @@ des contrats font foi pour les cas limites résumés ici).
   10 minutes pour rien. Le script échoue tout de suite, avec un message clair, sous 15 Go libres, et refuse
   de se lancer hors de GitHub Actions.
 - L'image embarque l'APK : le job « image » attend donc aussi ces deux tâches (`needs`), et sur `main` ne
-  publie que si « android-appareil » a réussi (ou a été sautée faute d'appli) et si « appli-publiee » a
-  réussi ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,
+  publie que si « android-appareil » et « appli-publiee » ont réussi, ou si le tri a la preuve qu'ils ont déjà
+  réussi avec la même appli (§11.5) ; sur les autres branches, l'image est quand même construite et essayée dès que serveur,
   interface et appli sont verts (condition `!cancelled()` explicite, jamais `always()`). Testé par
   `serveur/exploitation/tests/test_ci.py`.
 - Essais d'intégration contre un vrai serveur Django (`ci/serveur_de_test.sh`), seulement avec
@@ -3160,6 +3489,12 @@ des contrats font foi pour les cas limites résumés ici).
   `:app:testDebugUnitTest` (paquet `integration/` : appairage par le formulaire, synchro dans Room, PDF
   vérifiés par SHA-256, vignettes, annotation créée par `EcrituresLocales` puis envoyée). Sans cette
   option, les tests `integration/` sont écartés.
+- Relier hors de la maison (`integration/AppairageDistanceReelTest`, même commande) : le vrai serveur
+  derrière `ProxyInverse`, qui joue le proxy inversé de DSM (vrai HTTPS, certificat jetable fait par
+  `keytool`, en-têtes `X-Forwarded-Proto: https` et `X-Real-IP`). Les codes et le lien du QR sont ceux du
+  serveur (`PARTITIONS_ADRESSES` réglable par la variable `ADRESSES` de `ci/serveur_de_test.sh`). Le QR relie
+  par https ; la première synchro, PDF compris, n'a que cette adresse, puis `GET /moi` rend celle de la
+  maison ; avec un certificat refusé, la maison prend le relais et le code à distance n'est jamais parti.
 - Essai de bout en bout (`integration/ParcoursMusicienTest`, même commande, même job de CI) : la vraie
   appli (`ActivitePrincipale`, Compose, Room, PDFium) face au vrai serveur **et à son worker**
   (`serveur_de_test.sh --worker`). Étapes : import d'une partition d'harmonie du jeu d'essai par le site
@@ -3322,7 +3657,13 @@ temporaire, clé du jeton logicielle, `MoteurPdfImages`, horloges figées au 21 
 `DonneesEssai.remplir(conteneur)` (2 comptes, Camille et Sacha ; 3 formations dont une harmonie ;
 12 œuvres avec les PDF de `contrats/pdf` ; 4 setlists dont une le jour même ; annotations des deux
 comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE classique paysage,
-LISEUSE e-ink portrait) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEPHONE_COUCHE, pour
+`EcransTelephoneTest` seulement) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
+`ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
+de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
+contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
+agrandie (1,3) ; neuf captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection
 pool has been closed » quand un écran est encore affiché). Sur émulateur (androidTest) :
@@ -3536,6 +3877,11 @@ Les modules ont été écrits en parallèle (§12.13), puis branchés entre eux.
 - **Calibration** : sur toutes les variantes, au moins 98 % des segments de confiance ≥
   `seuil_validation_masse` (0,9) sont entièrement justes. Si le test échoue, on corrige la formule de
   confiance, pas le seuil du test.
+- **En-têtes difficiles** (`importation/tests/test_entetes.py`, `test_credits.py`, `test_titres.py`) : la
+  forme de ce qui trompait l'analyse sur de vraies partitions (crédits autour du titre, licence imprimée
+  par-dessus l'en-tête, étiquette sur deux lignes, en-tête courant, deux parties sur une page, nom de
+  fichier contradictoire), refaite par le test avec des titres et des noms inventés. Aucune vraie
+  partition sous droits, ni son texte, n'entre dans le dépôt.
 - **Durées** (tests marqués `@tag("lent")`) : un scan de 40 pages s'analyse en 90 s au plus sur le
   runner ; un scan de 2 pages passe de son arrivée dans `À importer/` à l'état `a_verifier` en 60 s au
   plus.
@@ -3556,15 +3902,20 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres, répertoire. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. |
+| `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
+| `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |
 | `voir_entetes(uuid, pages = "debuts" | [..])` | Par défaut les débuts de segments et les pages dont la confiance d'étiquette est < 0,6 : image JPEG de la bande d'en-tête (1000 px de large, niveaux de gris, qualité 70 ou moins, 60 Ko au plus, gardée dans `cache/entetes/<sha256>/<page>-r<rotation>-h<hauteur en %>.jpg`, la rotation et la hauteur de bande venant de l'analyse) et blocs déjà lus. 12 images au plus par appel. |
 | `voir_page(uuid, page, largeur = 800)`, `lire_texte_page(uuid, page, forcer_ocr?)` | Image réduite d'une page d'un import ou d'une partie (300 Ko au plus) ; texte de la page : celui du PDF s'il est fiable, sinon OCR pleine page à la demande (`source_texte: "ocr_page"`, gardé dans `cache/textes/<sha256>/<page>-r<rotation>.json`). |
 | `corriger_import(uuid, proposition)` | Même format que §5.2. |
-| `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait ; `confirmer=true` seulement après l'accord explicite de la personne. |
+| `valider_imports(uuids, confirmer = false)`, `ecarter_import(uuid)` | Validation : au-delà d'un import, répond d'abord ce qu'elle ferait, dans l'ordre et en tenant compte des fichiers précédents (`connecteur/apercu.py` : « complète l'œuvre créée par… », `a_choisir` pour la même partie deux fois, totaux `en_tout`) ; `confirmer=true` seulement après l'accord explicite de la personne. |
 | `lister_setlists(a_venir?, texte?, depuis?, jusqu_a?, decalage?)`, `voir_setlist(uuid)`, `enregistrer_setlist(uuid?, revision?, ...)` | Setlists, avec l'état « ma partie » de chaque compte. `lister_setlists` : 50 par appel avec `total` et une remarque quand la liste est coupée ; par défaut celles à venir, sauf si `texte` (mots du titre, du lieu, de la formation ou de la date, normalisés), `depuis` ou `jusqu_a` est donné (alors toutes, les plus récentes d'abord). `voir_setlist` donne la `revision`, que `enregistrer_setlist` exige pour modifier. |
 | `manquants(utilisateur?)` | La liste « Il me manque », calculée une seule fois pour la page et l'outil (`web.manquants.oeuvres_manquantes`, que `connecteur.lectures.manquants_de` met en forme) : répertoire actuel ou à travailler des formations où le compte a un pupitre (sauf archivées), et setlists à venir ou sans date qui le concernent (d'une de ces formations ; sans formation : son propriétaire, ou tout le monde si elle n'en a pas). |
 | `historique(depuis?, limite?, objet?)` | Historique (30 lignes par défaut, 200 au plus ; `objet` : uuid). |
+| `lister_instruments(texte?, desactives?)`, `enregistrer_instrument(uuid?, nom?, famille?, transposition?, cle?, synonymes?, ordre?, actif?)` | Le dictionnaire des instruments (`bibliotheque/instruments.py`). Création ou modification ; un nom ou un synonyme déjà pris (forme normalisée, §15) est refusé en nommant l'instrument qui l'a ; un mot que portent toutes les étiquettes (« solo », « 1 », « sib », « partie », « conducteur ») aussi. Renommer garde toujours l'ancien nom en synonyme. La réponse dit si une écriture ne serait pas reconnue à l'import. |
+| `importer_liens(fichiers, ensemble?)`, `lister_liens(etat?, decalage?)` | Fichiers Google Drive partagés par lien, 50 au plus par appel, téléchargés par le worker (§14.1) ; leur état. |
+| `preparer_envoi(nombre, ensemble?)` | Ouvre une adresse d'envoi pour 30 minutes et donne la commande `curl` à lancer (§14.1). |
 
 Règles communes (`connecteur/mcp_outils.py`) : les pages sont numérotées à partir de 0 (comme
 `debut`/`fin` des segments), **sauf** `ordre_lecture` (`voir_oeuvre`, `modifier_partie`), écrit comme
@@ -3587,8 +3938,36 @@ la setlist. Si elle a changé, rien n'est écrit et l'outil répond « La setlis
 depuis votre lecture (par <compte>, <d'où>, le <date>) : rien n'a été enregistré. La relire avec
 voir_setlist, puis refaire le changement sur la liste à jour. » (verrou optimiste plutôt que fusion :
 Claude relit et refait, rien ne se perd). Sans `revision` : « Pour modifier une setlist, donner
-« revision » telle que voir_setlist l'a renvoyée. ». Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a
-la sienne, par les fonctions partagées (§9) ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
+« revision » telle que voir_setlist l'a renvoyée. ».
+
+**Formations et pupitres** : `enregistrer_ensemble` et `enregistrer_pupitre` passent par les formulaires de la page
+Formations (`web.formulaires.FormulaireEnsemble`, `FormulairePupitre` : mêmes contrôles, mêmes valeurs par défaut)
+et par ses fonctions d'écriture (`web.ecritures.creer_ensemble`, `modifier`, `ajouter_pupitre`, `retirer_pupitre`,
+avec `via="claude"`) ; l'écriture et sa révision (§4.0.1) sont dans une seule transaction, que les tablettes tirent
+comme le reste (§6.2). Ce que les outils ajoutent, parce que Claude peut redemander ou se tromper de mot :
+- une formation active (archivée comprise) qui porte déjà ce nom, sans tenir compte des majuscules, des accents ni
+  des espaces, n'est pas créée une seconde fois : la réponse donne son uuid. La ponctuation et les symboles comptent
+  (« 1+1 » n'est pas « 11 ») ; l'apostrophe courbe vaut la droite. À la corbeille : refus, qui renvoie à la
+  page Corbeille. La recherche et la création sont dans la même transaction. Renommer une formation comme une
+  autre reste permis, comme sur le site ; la réponse le signale ;
+- la couleur s'écrit « #RRGGBB », ce que produit le choix de couleur du site ;
+- le compte se désigne par son nom affiché ou son identifiant ; aucun n'est créé ; un nom porté par deux comptes est
+  refusé, avec l'uuid de profil de chacun, que l'outil accepte aussi ;
+- l'instrument se désigne par son nom, sinon par un synonyme du dictionnaire ; inconnu, synonyme de plusieurs
+  instruments, ou synonyme de l'un et mot du nom d'un autre (« alto » : saxophone alto, alto à cordes, clarinette
+  alto... ; « basse ») : refus, avec les choix proches. Un synonyme accepté est annoncé dans « remarque » ;
+- sans `uuid`, un pupitre identique à un autre de la même personne (même instrument, même transposition effective,
+  même clé, même pupitre au sens de §7.1) n'est pas ajouté ; seul « principal », s'il est donné, est mis à jour. Un
+  second pupitre du même instrument est ajouté, comme sur le site, et la réponse donne l'uuid de l'autre au cas où
+  ce serait un remplacement. Pour changer d'instrument : retirer, puis ajouter ;
+- `retirer=true` sans `uuid` : refus s'il y a plusieurs candidats, avec leurs uuid. Comme sur le site, un pupitre se
+  retire même si son compte ou son instrument a été désactivé depuis ;
+- les réponses complètent le libellé du pupitre (§15) par ce qu'il ne montre pas (transposition « ut » ou « autre »,
+  clé habituelle de l'instrument, « principal ») : la phrase d'une modification montre toujours ce qui a changé.
+Rien d'autre n'est contrôlé : plusieurs pupitres « principal » restent possibles, comme sur le site.
+
+Aucune transaction n'entoure un outil (§4.0.2) : chaque écriture a la sienne, par les fonctions partagées (§9)
+ou `Synchronisable.save()` + `historique.tracer(via="claude")`.
 Une modification de titre ou de libellé planifie `renommer_fichiers` par la même fonction que le web
 (`bibliotheque.taches.planifier_rangement`) : une seule tâche en attente à la fois, puisqu'elle range tout.
 Les adresses absolues (découverte OAuth, `WWW-Authenticate`) viennent de la première adresse `https://`
@@ -3596,6 +3975,58 @@ de `PARTITIONS_ADRESSES` ; sans elle, en production, la découverte répond 503 
 développement, l'adresse de la requête sert aux essais). `/mcp` refuse (403) une requête dont l'en-tête
 `Origin` n'est ni une adresse de `PARTITIONS_ADRESSES` ni une appli Claude. Mode d'emploi :
 [`connecteur-claude.md`](connecteur-claude.md) ; essai de bout en bout : `connecteur/tests/faux_claude.py`.
+
+### 14.1 Fichiers apportés par Claude
+
+Deux chemins, une seule porte : tout entre dans Import par `connecteur/reception.py` (§3.4), y attend la
+vérification, et **rien n'est validé d'office**. Chaque fichier peut porter des indications (§5.2.1). Les descriptions
+des outils et les consignes MCP disent à Claude de ne donner `verifie: true` qu'après avoir regardé l'image de la
+page ; la commande `curl` de `preparer_envoi` ne le contient pas, pour qu'il ne soit jamais recopié d'office.
+
+**Liens Google Drive** (`importer_liens`, `connecteur/drive.py`, `connecteur/liens.py`). Le serveur ne suit
+jamais une adresse reçue (demande détournée, « SSRF ») :
+- liens acceptés : `https://drive.google.com/file/d/ID…`, `/open?id=ID`, `/uc?id=ID`, avec `resourcekey` au
+  besoin. Le serveur en tire l'identifiant, contrôle sa forme et construit **lui-même**
+  `https://drive.usercontent.google.com/download?id=…&export=download&confirm=t`. Tout autre hôte est refusé.
+  Un lien de dossier aussi : lister le dossier est le travail de Claude, qui donne ensuite les liens des fichiers ;
+- redirections suivies une par une (5 au plus), chacune contrôlée avant : https, port 443,
+  `drive.google.com`, `drive.usercontent.google.com` ou `doc-…-docs.googleusercontent.com` ;
+- l'hôte est résolu au moment de se connecter et la connexion est ouverte vers l'adresse vérifiée : jamais une
+  adresse du réseau local, de la machine ou réservée. Certificat contrôlé ; ni cookie, ni identifiant, ni proxy ;
+- 15 s pour se connecter, 30 s sans réponse, 15 min en tout, en-têtes et redirections compris ;
+  `PARTITIONS_TAILLE_MAX_FICHIER` appliquée pendant la lecture ; contenu reconnu à sa signature. Une page web
+  à la place du fichier : fichier non partagé par lien (refusé), ou limite de téléchargement de Google
+  (retenté). La page « êtes-vous un robot ? » (`…google.com/sorry/`) compte comme une limite ; elle n'est
+  jamais demandée ;
+- une ligne `LienDrive` par fichier Google et une tâche `importer_lien` par demande. Le même lien redemandé :
+  en attente, il n'est pas doublé (nom, dossier et indications sont mis à jour, même pendant le
+  téléchargement) ; reçu, il renvoie son import, avec une remarque si les nouvelles indications arrivent trop
+  tard ; il est téléchargé de nouveau si cet import a été écarté, effacé ou est en erreur ; refusé, il est retenté. Un échec passager est retenté après 1 min, 10 min, 1 h
+  et 6 h, puis refusé : la tâche suivante porte sa date, donc rien ne se perd quand le NAS s'éteint ;
+- la page Import montre les fichiers attendus et les refus de moins de 7 jours ; `lister_imports` les compte.
+- Le réseau est derrière `drive.RESEAU` : les essais le remplacent par un faux Google local en https
+  (`connecteur/tests/faux_google.py`), sans réglage de production qui permettrait de le détourner.
+
+**Adresse d'envoi** (`preparer_envoi`, `connecteur/envois.py`), pour ce que Claude a dans son espace de
+travail. `POST /oauth/envois/` (multipart : `fichier`, `dossier?`, `indications?` en JSON), un fichier par
+demande, et rien d'autre : ni lecture, ni autre écriture.
+- Ouverte seulement si une adresse `https://` est déclarée ; refusée hors https (sauf poste de développement).
+- Secret de 256 bits montré une seule fois, dans l'en-tête `Authorization: Bearer` de la commande `curl`,
+  jamais dans l'adresse (que les journaux d'accès gardent) ; seule son empreinte est gardée ; ni
+  l'historique ni les journaux ne le contiennent.
+- 30 minutes, 100 fichiers et 1 Go au plus. Une nouvelle adresse ferme la précédente de la même connexion.
+- Rattachée au jeton OAuth de la connexion qui l'a ouverte : la retirer, désactiver le compte, laisser
+  expirer la connexion ou appuyer sur **Fermer** (page « Connexions de Claude ») la ferme aussitôt.
+- Secret faux, périmé ou fermé : même réponse 403. Après 10 essais ratés en 10 minutes depuis une adresse
+  réelle (`comptes.reseau.adresse_ip`) : 429. Secret, taille annoncée et nombre sont contrôlés avant de garder
+  le fichier. Un envoi refusé est lu jusqu'au bout sans rien garder (20 Mo au plus sans bon secret, 60 s) :
+  fermer la connexion plus tôt donnerait une coupure au lieu du message. Au bout des 60 s, la lecture est
+  coupée même si l'envoi arrive au compte-gouttes : il n'occupe pas un fil du serveur plus longtemps.
+- Réponse : `{"etat": "recu" | "deja_recu" | "refuse", "message", "fichier"?, "import"?, "encore_possibles"?}` ;
+  201 reçu, 200 déjà reçu, 400/409/413/415/422 refusé, avec la raison et ce qu'on peut faire.
+
+Ce que ces outils ne permettent pas : suivre un lien autre que Google Drive, lister un dossier Drive,
+lire ou effacer un fichier du NAS, choisir où un fichier est rangé, valider.
 
 ## 15. Contrats partagés (`contrats/`)
 
@@ -3614,8 +4045,8 @@ est passé par tous les côtés qui l'utilisent (Python, Kotlin, JavaScript).
 | `normalisation.json` | normalisation des textes (recherche, synonymes, `titre_tri`) |
 | `libelles.json` | libellé automatique d'une partie (« Clarinette en Si♭ 1 », « Grille – Sol ») |
 | `uuid.json` | espaces uuid5 et vecteurs (§4.0.4) |
-| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; code, lien du QR, preuve d'identité) |
-| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
+| `adresses.json`, `appairage.json` | §6.6 (politique et normalisation des adresses ; les deux codes, lien du QR, ordre des essais, preuve d'identité) |
+| `erreurs.json` | liste fermée `{code, statut_http, message, action}` : `jeton_invalide` (401), `session_expiree` (401), `csrf_invalide` (403), `code_invalide` (422), `code_expire` (422), `appairage_hors_maison` (403), `appairage_sans_https` (403), `trop_d_essais` (429), `fichier_introuvable` (404), `fichier_altere` (409), `fichier_trop_gros` (413), `requete_trop_grosse` (413), `fichier_indisponible` (503), `serveur_occupe` (503), `version_trop_ancienne` (426) ; codes par changement : `changement_invalide`, `proprietaire`, `parent_efface`, `objet_efface`, `erreur_serveur` |
 | `synchro/*.json` | scénarios de synchro (§6.2 à §6.5, §12.3) |
 | `api_v1/*.json` | réponses de référence (§6.7) |
 

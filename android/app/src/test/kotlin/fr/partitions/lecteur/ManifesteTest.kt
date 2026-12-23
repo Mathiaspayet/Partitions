@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.ApplicationInfo
+import android.content.pm.FeatureInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
@@ -29,6 +31,19 @@ class ManifesteTest {
         for (p in listOf("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "SYSTEM_ALERT_WINDOW", "DUMP", "CHANGE_WIFI_STATE", "BLUETOOTH")) {
             assertFalse(p, "android.permission.$p" in permissions)
         }
+    }
+
+    @Test
+    fun `rien n'empeche l'installation sur un telephone`() {
+        // Un matériel exigé (stylet, grand écran…) ferait refuser l'appli par les appareils qui ne l'ont pas.
+        val exiges = pm.getPackageInfo(contexte.packageName, PackageManager.GET_CONFIGURATIONS).reqFeatures.orEmpty()
+            .filter { it.flags and FeatureInfo.FLAG_REQUIRED != 0 && it.name != null }
+            .map { it.name }
+        assertEquals(emptyList<String>(), exiges)
+        // Aucune taille d'écran écartée (pas de `supports-screens` restrictif).
+        val tailles = ApplicationInfo.FLAG_SUPPORTS_SMALL_SCREENS or ApplicationInfo.FLAG_SUPPORTS_NORMAL_SCREENS or
+            ApplicationInfo.FLAG_SUPPORTS_LARGE_SCREENS or ApplicationInfo.FLAG_SUPPORTS_XLARGE_SCREENS
+        assertEquals(tailles, contexte.applicationInfo.flags and tailles)
     }
 
     @Test

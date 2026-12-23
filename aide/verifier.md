@@ -12,6 +12,8 @@ bibliothèque tant que vous n'avez pas validé.
    pupitre. Corrigez ce qui est faux.
 4. Si une coupure est mal placée, choisissez la page et cliquez sur **Couper avant cette page**
    (touche C), ou réunissez deux parties.
+   Une vignette marquée **Deux parties ?** porte deux parties l'une sous l'autre (deux demi-pages). Une
+   page ne se range que dans une partie : vérifiez que c'est la vôtre qui est proposée.
 5. Une partie en trop (page de garde, liste des instruments) ? Écartez-la : ses pages ne seront pas rangées.
 6. Quand tout est juste, cliquez sur **Valider**. Les parties sont rangées dans la bibliothèque.
 
@@ -19,12 +21,33 @@ Si le morceau existe déjà dans la bibliothèque, Partitions vous le propose : 
 ce morceau plutôt que d'en créer un second. Un arrangeur différent de celui du morceau connu n'est
 jamais rattaché tout seul : Partitions vous laisse choisir.
 
+## Un fichier envoyé par Claude
+
+Claude peut joindre à un fichier ce qu'il en sait : le titre, l'instrument, le pupitre… Un encadré en haut de la page
+vous le dit :
+
+- **Complété d'après ce qu'a indiqué Claude** : la page ne le disait pas, ou elle était mal lisible.
+- **La page ne dit pas la même chose que ce qu'a indiqué Claude** : il s'est fié au nom du fichier. C'est ce qui est lu
+  sur la page qui est proposé.
+- **Partitions et Claude ne sont pas d'accord sur ce fichier** : Claude a indiqué que tout le fichier est une seule
+  partie, alors que Partitions l'avait découpé. Il n'y a qu'une partie dans ce qui est proposé ; l'encadré rappelle le
+  découpage que Partitions avait fait.
+- **Claude a regardé la page et n'y a pas lu la même chose que Partitions.** C'est ce qu'il a vu qui est proposé, sauf
+  si le fichier contient plusieurs parties.
+
+Quand Partitions et Claude ne disent pas la même chose, les deux valeurs sont montrées : comparez avec l'image,
+corrigez s'il le faut, puis validez. Quand vous rouvrez la page, l'encadré tient compte de vos corrections. Un tel import
+n'est jamais rangé d'un coup avec les imports sûrs.
+
 ## Nouvelle version d'une partie
 
 S'il s'agit d'une nouvelle édition d'une partie que vous avez déjà, choisissez-la dans
 **Nouvelle version d'une partie existante ?** : l'ancienne reste lisible. Si c'est en fait un autre
 arrangement du même morceau, cliquez sur **Créer plutôt une nouvelle œuvre** : les parties
 existantes ne sont alors pas touchées.
+
+Deux fichiers contiennent la même partie ? Le premier validé est rangé. Pour le second, Partitions vous
+propose de remplacer la première : pour garder les deux, choisissez **Non : une partie de plus**.
 
 ## Aller plus vite au clavier
 
@@ -34,10 +57,11 @@ partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import
 ## Valider plusieurs imports d'un coup
 
 Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
-ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Un import qui
-remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais validé d'un
-coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est plus long,
-mais rien ne vous échappe.
+ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Avec le seuil
+habituel, un fichier dont le nom contredit la page (autre instrument, autre titre) reste à vérifier.
+Un import qui remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais
+validé d'un coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est
+plus long, mais rien ne vous échappe.
 
 ## Un import ne vous convient pas
 

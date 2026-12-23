@@ -1,5 +1,5 @@
 {% extends "web/base.html" %}
-{% load static %}
+{% load static synchro_affichage %}
 {% block titre %}Installer l'appli{% endblock %}
 {% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
 {% block contenu %}
@@ -10,7 +10,7 @@
 <div class="entete-page">
   <div>
     <h1>Installer l'appli Partitions</h1>
-    <p class="sous-titre">Pour les tablettes et liseuses Android. Une seule installation : les mises à jour arrivent ensuite depuis le NAS.</p>
+    <p class="sous-titre">Pour les tablettes, liseuses et téléphones Android. Ensuite, quand l'appareil est relié au NAS, les mises à jour arrivent toutes seules.</p>
   </div>
 </div>
 
@@ -27,34 +27,34 @@
 
 <div class="grille deux section">
   <section class="carte" aria-labelledby="titre-installation">
-    <h2 id="titre-installation">Sur la tablette</h2>
+    <h2 id="titre-installation">Sur la tablette ou le téléphone</h2>
     <ol class="etapes">
       <li>
         <span class="repere" aria-hidden="true">1</span>
         <div class="principal">
-          <span class="titre">Ouvrir ce site dans le navigateur de la tablette</span>
-          <span class="meta">{% if adresse_page %}Tapez <code>{{ adresse_page }}</code> ou scannez le QR code ci-contre.{% else %}Tapez l'adresse du NAS dans le navigateur, puis ouvrez la page Tablettes.{% endif %}</span>
+          <span class="titre">Ouvrir la page de téléchargement</span>
+          <span class="meta">{% if qr %}Scannez le QR code de cette page avec l'appareil photo, ou tapez l'adresse écrite dessous dans le navigateur.{% else %}Tapez l'adresse du NAS dans le navigateur, puis ouvrez la page Tablettes.{% endif %}</span>
         </div>
       </li>
       <li>
         <span class="repere" aria-hidden="true">2</span>
         <div class="principal">
           <span class="titre">Toucher « Télécharger l'appli »</span>
-          <span class="meta">À la maison, sur le Wi-Fi du NAS, la page s'ouvre sans se connecter. Depuis l'extérieur, connectez-vous d'abord avec votre identifiant habituel.</span>
+          <span class="meta">Avec le QR code, la page s'ouvre sans se connecter au site.</span>
         </div>
       </li>
       <li>
         <span class="repere" aria-hidden="true">3</span>
         <div class="principal">
           <span class="titre">Ouvrir le fichier téléchargé</span>
-          <span class="meta">Android demande d'autoriser l'installation depuis le navigateur (« sources inconnues ») : acceptez, une seule fois.</span>
+          <span class="meta">Android demande d'autoriser l'installation depuis le navigateur («&nbsp;sources inconnues&nbsp;») : acceptez, une seule fois.</span>
         </div>
       </li>
       <li>
         <span class="repere" aria-hidden="true">4</span>
         <div class="principal">
-          <a class="titre" href="{% url 'synchro:ajouter_tablette' %}">Relier la tablette au NAS</a>
-          <span class="meta">Ouvrez Partitions, puis affichez un code depuis « Ajouter une tablette ».</span>
+          <a class="titre" href="{% url 'synchro:ajouter_tablette' %}">Relier l'appareil au NAS</a>
+          <span class="meta">Ouvrez Partitions, puis affichez un code depuis « Ajouter une tablette ou un téléphone ».</span>
         </div>
       </li>
     </ol>
@@ -66,14 +66,37 @@
   </section>
 
   <section class="carte centre" aria-labelledby="titre-qr-page">
-    <h2 id="titre-qr-page">Ouvrir cette page sur la tablette</h2>
+    <h2 id="titre-qr-page">QR code de téléchargement</h2>
     {% if qr %}
+    {% if adresse_distante %}<p class="discret">Il marche à la maison comme ailleurs (4G, autre Wi-Fi).</p>
+    {% else %}<p class="discret">L'appareil doit être à la maison, sur le même Wi-Fi que le NAS.</p>{% endif %}
     <div class="qr">{{ qr }}</div>
-    <p class="petit discret">Scannez ce QR code avec l'appareil photo de la tablette, si elle en a un.</p>
-    {% else %}
-    <p class="discret">Aucune adresse du NAS n'est enregistrée : tapez l'adresse à la main dans le navigateur de la tablette.</p>
+    {% if lien_expire_le %}<p class="petit discret">Valable jusqu'à {{ lien_expire_le|time:"H \h i" }} (30 minutes). Il n'ouvre que le téléchargement
+      de l'appli, rien d'autre du site. Rechargez cette page pour en afficher un nouveau.</p>{% endif %}
+    <div class="adresses-a-taper">
+      <h3>Ou taper l'adresse</h3>
+      <dl class="saisie">
+        {% if adresse_maison %}<div>
+          <dt>À la maison (sans se connecter)</dt>
+          <dd><code>{{ adresse_maison|adresse_coupable }}</code></dd>
+        </div>{% endif %}
+        {% if adresse_distante %}<div>
+          <dt>Ailleurs (avec votre identifiant habituel)</dt>
+          <dd><code>{{ adresse_distante|adresse_coupable }}</code></dd>
+        </div>{% endif %}
+      </dl>
+    </div>
+    {% if qr_maison %}
+    <details class="aide-repliable">
+      <summary>À la maison, le QR code n'ouvre rien ?</summary>
+      <p>Certaines box ne savent pas revenir vers le NAS par l'adresse extérieure. Scannez plutôt celui-ci : il donne
+        l'adresse de la maison.</p>
+      <div class="qr">{{ qr_maison }}</div>
+    </details>
     {% endif %}
-    <p class="petit discret">Sur une liseuse sans appareil photo, tapez l'adresse : c'est court.</p>
+    {% else %}
+    <p class="discret">Aucune adresse du NAS n'est enregistrée : tapez l'adresse à la main dans le navigateur de l'appareil.</p>
+    {% endif %}
   </section>
 </div>
 {% endblock %}

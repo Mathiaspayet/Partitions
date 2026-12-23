@@ -438,8 +438,8 @@ import, première tablette.
 ## Étape 7 — Accès depuis l'extérieur : proxy inversé et certificat
 
 Pour ouvrir l'appli à l'adresse `https://partitions.<votre domaine>`, depuis la maison comme de
-l'extérieur (et pour que les tablettes se synchronisent hors de la maison). C'est aussi l'adresse du
-connecteur Claude.
+l'extérieur. Grâce à elle, on ajoute une tablette ou un téléphone de n'importe où (4G, autre Wi-Fi), et
+les tablettes se synchronisent aussi hors de la maison. C'est aussi l'adresse du connecteur Claude.
 
 1. **Panneau de configuration**, puis **Portail de connexion**, onglet **Avancé**, puis **Proxy
    inversé**, puis **Créer**.
@@ -464,6 +464,10 @@ connecteur Claude.
    jamais le port 8050** sur Internet : sans HTTPS, les mots de passe circuleraient en clair.
 6. Ouvrez `https://partitions.<votre domaine>` : la page de connexion s'affiche avec le cadenas du
    navigateur.
+7. Vérifiez que Partitions connaît cette adresse : elle doit être dans `--adresses` (étape 5a), car c'est
+   elle que le QR code donne aux tablettes et aux téléphones. Dans l'appli, ouvrez **Réglages**, puis
+   **État du serveur** : elle est dans la liste « Adresses de l'appli », avec « depuis partout ». Sinon,
+   ajoutez-la comme à l'étape 5f.
 
 Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez que l'adresse en
 `https://` de `--adresses` est exactement celle-ci ; sinon, corrigez-la comme à l'étape 5f.
@@ -563,7 +567,9 @@ le rappelle.
 Ce qui n'a pas pu se faire à l'heure (NAS éteint) se fait dès le démarrage du NAS.
 
 L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
-**Tablettes**, puis **Ajouter une tablette**.
+**Tablettes**, puis **Installer l'appli** : un QR code à scanner avec la tablette ou le téléphone. Puis
+**Ajouter une tablette ou un téléphone** pour relier l'appareil au NAS. Avec l'accès depuis l'extérieur
+(étape 7), les deux marchent aussi hors de la maison.
 
 ## Étape 11 — Essai sur appareils réels
 
@@ -579,9 +585,10 @@ suffit pour les points 13 à 15).
 
 1. **Installer l'appli** sur chaque tablette (aide de l'appli : « Relier une tablette », partie 1).
    Elle s'installe sans message d'erreur.
-2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette** sur l'ordinateur) : une
-   fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le code sur la
-   liseuse.
+2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette ou un téléphone** sur
+   l'ordinateur) : une fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le
+   code du cadre « À la maison » sur la liseuse. Si vous avez un téléphone Android, coupez son Wi-Fi et
+   reliez-le en 4G avec le QR code : c'est l'essai de l'accès depuis l'extérieur.
 3. Au premier lancement, à l'étape **Synchroniser aussi en arrière-plan ?**, touchez **Autoriser en
    arrière-plan** et acceptez. Puis dans les **Paramètres** d'Android : **Applications**,
    **Partitions**, **Batterie**, choisissez **Non restreinte** (le nom varie un peu selon la marque).
@@ -685,6 +692,15 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
   seul à la vérification suivante (bouton **Vérifier maintenant**). Un fichier abîmé se remplace par
   son original, toujours intact dans `Originaux/`.
 - **Place insuffisante** : libérez de la place sur le volume (la page État dit combien il reste).
+- **Un téléphone se relie à la maison, mais pas en 4G** : ouvrez `https://partitions.<votre domaine>` dans
+  son navigateur, Wi-Fi coupé. Si la page ne s'ouvre pas, reprenez l'étape 7. Si elle s'ouvre, mais que
+  la page « Ajouter une tablette ou un téléphone » dit que l'appareil doit être à la maison, l'adresse
+  manque dans `--adresses` : ajoutez-la (étape 5f). Sinon, c'est l'appli qui dit quoi corriger :
+  - « Une tablette se relie au NAS seulement depuis la maison » : c'est une ancienne version de l'appli.
+    Installez la dernière par-dessus (page **Tablettes**, puis **Installer l'appli**).
+  - « Ce code long ne marche qu'avec l'adresse du NAS en https:// » : le proxy inversé ne dit pas à
+    Partitions que la demande est en HTTPS. À l'étape 7, dans **En-tête personnalisé**, ajoutez
+    `X-Forwarded-Proto` avec la valeur `https`, puis enregistrez.
 
 ### Mot de passe oublié
 
@@ -821,5 +837,12 @@ toute seule au redémarrage, rien ne se perd. Les tablettes téléchargent la no
 Android à leur synchronisation suivante et l'annoncent par un bandeau discret dans l'écran
 Bibliothèque, jamais en mode scène.
 
-Le numéro de version, en bas de chaque page de l'appli, correspond au début du numéro du dernier
-commit de `main` sur GitHub.
+GitHub ne refait que les tests dont les fichiers ont changé : une fusion déjà testée est publiée en une
+dizaine de minutes, au lieu de quarante. Pour tout refaire quand même : onglet **Actions**, **CI**, puis
+**Run workflow**.
+
+Quand seule la documentation change (ce guide, par exemple), GitHub ne fait qu'un contrôle d'une minute
+et ne publie rien : ni le NAS ni les tablettes ne se mettent à jour, puisque l'appli est la même.
+
+Le numéro de version, en bas de chaque page de l'appli, correspond au début du numéro du dernier commit
+de `main` qui a changé l'appli.

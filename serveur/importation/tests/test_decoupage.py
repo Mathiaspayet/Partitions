@@ -6,7 +6,8 @@ Les analyses sont écrites à la main au format §5.1 : ces tests ne lisent aucu
 from django.test import TestCase
 
 from importation import decoupage
-from importation.decoupage import choisir_etiquette, proposer, titres_pareils
+from importation.decoupage import choisir_etiquette, proposer
+from importation.titres import titre_du_fichier, titres_pareils
 
 from bibliotheque.tests.outils import creer_oeuvre, creer_partie
 
@@ -233,6 +234,141 @@ class TypesTests(TestCase):
         self.assertLess(segment["confiance"], 0.9)  # un nom de fichier se vérifie
 
 
+class NomDuFichierTests(TestCase):
+    """Le nom du fichier : un appui quand la page se tait, un doute quand il la contredit (§5.6.5)."""
+
+    BARYTON = etiquette("Saxophone baryton", "mib")
+
+    def proposer_une_page(self, nom_fichier, entete="", **options):
+        options = {"instrument": self.BARYTON, "titre": "Danse du phare", "debut": 0.95, **options}
+        return proposer(analyse(dict(page(**options), entete=entete)), nom_fichier)
+
+    def confiance(self, nom_fichier, **options):
+        return self.proposer_une_page(nom_fichier, **options)["segments"][0]["confiance"]
+
+    def test_nom_d_accord_ou_sans_rapport(self):
+        for nom in ("Danse du phare - Sax baryton.pdf", "Danse du phare.pdf", "Sax bariton.pdf", "DANSE SAX BARITON.pdf",
+                    "scan001.pdf", "IMG_20310112.pdf", "marche.pdf", "Repertoire 2031 Sax baryton.pdf",
+                    "Danse du phare Sax baryton (2).pdf"):
+            self.assertGreaterEqual(self.confiance(nom), 0.9, nom)
+
+    def test_autre_instrument(self):
+        for nom in ("Danse du phare - Clarinette.pdf", "Danse du phare Sax alto.pdf", "Trompette 1.pdf"):
+            self.assertLess(self.confiance(nom), 0.7, nom)
+        # « Baryton » lu sur la page (le cuivre), « Sax baryton » dans le nom : l'un des deux est faux.
+        self.assertLess(self.confiance("Danse du phare - Sax baryton.pdf", instrument=etiquette("Baryton", "sib")), 0.7)
+
+    def test_instrument_dit_moins_precisement(self):
+        self.assertGreaterEqual(self.confiance("Danse du phare - Baryton.pdf"), 0.9)
+
+    def test_instrument_dans_le_titre(self):
+        self.assertGreaterEqual(self.confiance("Danse du tambour.pdf", titre="Danse du tambour"), 0.9)
+        self.assertGreaterEqual(self.confiance("Tambour battant.pdf", titre="Tambour battant"), 0.9)
+
+    def test_titre_qui_finit_par_un_instrument(self):
+        # Le nom entier du fichier est le titre lu : rien ne se contredit.
+        clarinette = etiquette("Clarinette", "sib", "1")
+        for titre in ("Les trois cloches", "Ma vieille guitare", "Jingle Bells"):
+            self.assertGreaterEqual(self.confiance(f"{titre}.pdf", titre=titre, instrument=clarinette), 0.9, titre)
+            # Titre non lu : le nom entier est repris.
+            proposition = self.proposer_une_page(f"{titre}.pdf", titre=None, instrument=clarinette)
+            self.assertEqual(proposition["oeuvres"][0]["titre"], titre)
+            self.assertGreaterEqual(proposition["segments"][0]["confiance"], 0.9)
+        # Même avec une séparation, si la page dit que le mot est au titre.
+        self.assertGreaterEqual(self.confiance("Les trois - cloches.pdf", titre="Les trois cloches",
+                                               instrument=clarinette), 0.9)
+        # « Danse du phare » est le titre lu : le mot qui reste désigne bien l'instrument du fichier.
+        self.assertLess(self.confiance("Danse du phare clarinette.pdf"), 0.7)
+
+    def test_autre_titre(self):
+        proposition = self.proposer_une_page("Paper boats - Sax baryton.pdf", titre="The Harbour Lights")
+        self.assertLess(proposition["segments"][0]["confiance"], 0.9)
+        self.assertLess(proposition["oeuvres"][0]["confiance"]["titre"], 0.9)
+        # Le titre du nom de fichier est écrit ailleurs dans l'en-tête : ce n'est pas la bonne ligne qui
+        # a été prise pour le titre.
+        self.assertLess(self.confiance("Paper boats.pdf", titre="The Harbour Lights",
+                                       entete="The Harbour Lights | PAPER BOATS | Eb Baritone Sax"), 0.7)
+
+    def test_titre_a_une_lettre_pres(self):
+        proposition = self.proposer_une_page("Tarambouska Sax baryton.pdf", titre="Taramb ska", source="ocr")
+        self.assertLess(proposition["segments"][0]["confiance"], 0.9)
+        self.assertEqual(proposition["oeuvres"][0]["titre"], "Taramb ska")  # rien n'est deviné
+
+    def test_autre_pupitre_ou_autre_tonalite(self):
+        self.assertLess(self.confiance("Danse du phare Clarinette Sib 2.pdf", instrument=CLARINETTE_1), 0.9)
+        self.assertLess(self.confiance("Danse du phare Clarinette Sib 2.pdf",
+                                       instrument=etiquette("Clarinette", "sib")), 0.9)
+        self.assertLess(self.confiance("Danse du phare Euphonium en Ut.pdf",
+                                       instrument=etiquette("Euphonium", "sib")), 0.9)
+
+    def test_classeur_non_concerne(self):
+        # Plusieurs œuvres ou plusieurs parties : le nom du fichier ne parle pas de chacune.
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, titre="Marche", debut=0.95),
+            page(instrument=TROMPETTE_2, titre="Marche", debut=0.95),
+        ), "Marche - Clarinette et trompette.pdf")
+        self.assertTrue(all(s["confiance"] >= 0.9 for s in resultat["segments"]))
+        resultat = proposer(analyse(
+            page(instrument=CLARINETTE_1, titre="Marche", debut=0.95),
+            page(instrument=CLARINETTE_1, titre="Valse", debut=0.95),
+        ), "Paper boats - Clarinette 1.pdf")
+        self.assertTrue(all(s["confiance"] >= 0.9 for s in resultat["segments"]))
+
+    def test_titre_repris_du_nom(self):
+        proposition = self.proposer_une_page("Danse_du_phare-Sax_baryton (2).pdf", titre=None)
+        self.assertEqual(proposition["oeuvres"][0]["titre"], "Danse du phare")
+        self.assertLess(proposition["oeuvres"][0]["confiance"]["titre"], 0.9)
+
+    def test_pupitre_jamais_pris_a_un_numero_de_copie(self):
+        for nom in ("Danse du phare Sax baryton (2).pdf", "02 - Danse du phare Sax baryton.pdf", "Valse 2 Sax baryton.pdf"):
+            segment = self.proposer_une_page(nom, instrument=None)["segments"][0]
+            self.assertEqual((segment["instrument"], segment["pupitre"]), ("Saxophone baryton", ""), nom)
+
+    def test_espaces_du_titre_reparees(self):
+        self.assertEqual(self.proposer_une_page("Phare Sax baryton.pdf", titre="Ph are")["oeuvres"][0]["titre"], "Phare")
+        # Sans nom de fichier utile, l'en-tête courant des pages suivantes sert d'appui.
+        resultat = proposer(analyse(
+            page(instrument=self.BARYTON, titre="Ph are", debut=0.95, source="ocr"),
+            page(instrument=self.BARYTON, titre="Phare", numero=2, source="ocr"),
+            page(instrument=self.BARYTON, titre="Phare", numero=3, source="ocr"),
+        ), "scan001.pdf")
+        self.assertEqual(resultat["oeuvres"][0]["titre"], "Phare")
+        self.assertEqual(len(resultat["segments"]), 1)
+
+    def test_parolier(self):
+        une_page = dict(page(instrument=self.BARYTON, titre="Danse", compositeur="Ada Fontaine", debut=0.95),
+                        parolier="Paul Rivière")
+        self.assertEqual(proposer(analyse(une_page), "lot.pdf")["oeuvres"][0]["parolier"], "Paul Rivière")
+
+
+class DeuxPartiesSurUnePageTests(TestCase):
+    """Deux demi-pages, chacune avec son en-tête (§5.6.5, point 9) : une page n'est qu'à une partie."""
+
+    def proposer_page(self, nom_fichier, **seconde):
+        une_page = page(instrument=etiquette("Saxophone alto", "mib"), titre="Danse du phare", debut=0.95)
+        une_page["seconde_partie"] = {**etiquette("Saxophone baryton", "mib"), "titre": "Danse du phare", **seconde}
+        return proposer(analyse(une_page), nom_fichier)
+
+    def test_celle_du_nom_de_fichier(self):
+        segment = self.proposer_page("Danse du phare Sax baryton.pdf")["segments"][0]
+        self.assertEqual((segment["instrument"], segment["debut"], segment["fin"]), ("Saxophone baryton", 0, 0))
+        self.assertLess(segment["confiance"], 0.6)
+
+    def test_celle_du_haut_sans_indication(self):
+        for nom in ("scan001.pdf", "Danse du phare Sax alto.pdf", "Danse du phare Clarinette.pdf"):
+            segment = self.proposer_page(nom)["segments"][0]
+            self.assertEqual(segment["instrument"], "Saxophone alto", nom)
+            self.assertLess(segment["confiance"], 0.6, nom)
+
+    def test_titre_de_la_partie_choisie(self):
+        proposition = self.proposer_page("Sax baryton.pdf", titre="Paper Boats")
+        self.assertEqual(proposition["oeuvres"][0]["titre"], "Paper Boats")
+        # Le même titre, moins bien lu en bas de page : celui du haut est gardé.
+        proposition = self.proposer_page("Sax baryton.pdf", titre="Danse du phar")
+        self.assertEqual(proposition["oeuvres"][0]["titre"], "Danse du phare")
+        self.assertEqual(self.proposer_page("scan.pdf", titre="Valse")["oeuvres"][0]["titre"], "Danse du phare")
+
+
 class EtiquettesTests(TestCase):
     def test_choisir_etiquette(self):
         self.assertIsNone(choisir_etiquette([None, None]))
@@ -353,5 +489,5 @@ class OutilsTests(TestCase):
         self.assertEqual(decoupage.distance_empreintes(None, "fe"), 64)
 
     def test_titre_du_fichier(self):
-        self.assertEqual(decoupage._titre_du_fichier("marche_des-volontaires.pdf"), "Marche des volontaires")
-        self.assertEqual(decoupage._titre_du_fichier(""), "")
+        self.assertEqual(titre_du_fichier("marche_des-volontaires.pdf"), "Marche des volontaires")
+        self.assertEqual(titre_du_fichier(""), "")

@@ -6,12 +6,15 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Appairage (architecture §6.6) : code saisi, lien du QR code, preuve d'identité du NAS.
+ * Appairage (architecture §6.6) : codes saisis, lien du QR code, ordre des essais, preuve d'identité du NAS.
  * Mêmes règles que `bibliotheque/appairage.py` ; cas dans contrats/appairage.json.
  */
 object Appairage {
     const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ" // Crockford base32 : ni I, ni L, ni O, ni U
+    /** Le code de la maison : seulement vers l'adresse locale du NAS. */
     const val LONGUEUR_CODE = 8
+    /** Le code à distance (80 bits) : seulement vers une adresse https. */
+    const val LONGUEUR_CODE_DISTANT = 16
     const val SEPARATEURS = " \t\u00a0\u202f-\u2010\u2011\u2013\u2014\u2212"
     private val CONFUSIONS = mapOf('O' to '0', 'I' to '1', 'L' to '1')
 
@@ -22,8 +25,13 @@ object Appairage {
     const val TAILLE_DEFI = 32
     private val BASE64 = Regex("^[A-Za-z0-9+/]{43}=$")
 
-    /** Code saisi → 8 caractères de l'alphabet, ou null (aucun appel au serveur alors). */
-    fun normaliserCode(texte: String?): String? {
+    /** Code de la maison saisi → 8 caractères de l'alphabet, ou null (aucun appel au serveur alors). */
+    fun normaliserCode(texte: String?): String? = normaliser(texte, LONGUEUR_CODE)
+
+    /** Code à distance saisi → 16 caractères de l'alphabet, ou null (mêmes règles de saisie). */
+    fun normaliserCodeDistant(texte: String?): String? = normaliser(texte, LONGUEUR_CODE_DISTANT)
+
+    private fun normaliser(texte: String?, longueur: Int): String? {
         if (texte == null) return null
         val code = StringBuilder()
         for (c in texte) {
@@ -32,12 +40,12 @@ object Appairage {
             code.append(CONFUSIONS[majuscule] ?: majuscule)
         }
         val resultat = code.toString()
-        if (resultat.length != LONGUEUR_CODE || resultat.any { it !in ALPHABET }) return null
+        if (resultat.length != longueur || resultat.any { it !in ALPHABET }) return null
         return resultat
     }
 
-    /** « ABCDEFGH » → « ABCD-EFGH ». */
-    fun afficherCode(code: String): String = "${code.substring(0, 4)}-${code.substring(4)}"
+    /** Par groupes de quatre : « ABCDEFGH » → « ABCD-EFGH », de même pour les 16 caractères du code à distance. */
+    fun afficherCode(code: String): String = code.chunked(4).joinToString("-")
 
     /** SHA-256 en hexadécimal minuscule (code normalisé ou jeton). */
     fun empreinte(texte: String): String = hex(MessageDigest.getInstance("SHA-256").digest(texte.toByteArray(Charsets.US_ASCII)))
@@ -83,14 +91,21 @@ object Appairage {
         }
     }
 
-    fun lienQr(code: String, adresses: List<String>): String {
-        val parametres = listOf("v=$VERSION_LIEN", "code=$code") + adresses.map { "adresse=${encoder(it)}" }
+    fun lienQr(code: String, adresses: List<String>, codeDistant: String? = null): String {
+        val parametres = listOf("v=$VERSION_LIEN", "code=$code") + listOfNotNull(codeDistant?.let { "code_distant=$it" }) +
+            adresses.map { "adresse=${encoder(it)}" }
         return "$PREFIXE_LIEN?" + parametres.joinToString("&")
     }
 
     /** Résultat de la lecture d'un lien partitions://appairer… */
     sealed interface LectureLien {
-        data class Valide(val code: String, val adresses: List<String>, val refusees: List<String>) : LectureLien
+        /** [codeDistant] : null s'il est absent (NAS sans adresse https) ou illisible ; le reste du lien sert quand même. */
+        data class Valide(
+            val code: String,
+            val codeDistant: String?,
+            val adresses: List<String>,
+            val refusees: List<String>,
+        ) : LectureLien
         /** erreur : lien_invalide, version_inconnue ou code_invalide. */
         data class Invalide(val erreur: String) : LectureLien
     }
@@ -119,6 +134,8 @@ object Appairage {
         val codes = parametres.filter { it.first == "code" }.map { it.second }
         val code = if (codes.isNotEmpty()) normaliserCode(codes[0]) else null
         if (code == null) return LectureLien.Invalide("code_invalide")
+        // Le premier compte, même illisible (comme pour v et code).
+        val codeDistant = normaliserCodeDistant(parametres.firstOrNull { it.first == "code_distant" }?.second)
         val adresses = ArrayList<String>()
         val refusees = ArrayList<String>()
         for ((nom, valeur) in parametres) {
@@ -127,7 +144,29 @@ object Appairage {
             if (adresse == null || !PolitiqueAdresses.estAutorisee(adresse)) refusees.add(valeur)
             else if (adresse !in adresses) adresses.add(adresse)
         }
-        return LectureLien.Valide(code, adresses, refusees)
+        return LectureLien.Valide(code, codeDistant, adresses, refusees)
+    }
+
+    // --- Ordre des essais ---
+
+    /** Un essai d'appairage : l'adresse, et le code à y envoyer. */
+    data class Essai(val adresse: String, val code: String)
+
+    /**
+     * Ce que la tablette essaie, dans l'ordre. Avec un code à distance : d'abord les adresses https avec ce
+     * code, puis celles de la maison (http) avec le code court (une box ne sait pas toujours revenir sur sa
+     * propre adresse publique). Sans code à distance, la maison d'abord. L'ordre donné est gardé dans
+     * chaque groupe.
+     *
+     * Le code à distance n'est JAMAIS envoyé en http : il y circulerait en clair, et un faux NAS sur un Wi-Fi
+     * étranger n'aurait plus qu'à l'envoyer au vrai par https. Le code court n'est jamais envoyé en https
+     * quand il existe un code à distance : le NAS le refuserait.
+     */
+    fun essais(code: String?, codeDistant: String?, adresses: List<String>): List<Essai> {
+        val (enHttps, aLaMaison) = adresses.partition { PolitiqueAdresses.estHttps(it) }
+        fun avec(liste: List<String>, secret: String?) = if (secret == null) emptyList() else liste.map { Essai(it, secret) }
+        if (codeDistant == null) return avec(aLaMaison + enHttps, code)
+        return avec(enHttps, codeDistant) + avec(aLaMaison, code)
     }
 
     // --- Preuve d'identité (POST /api/v1/identite) ---

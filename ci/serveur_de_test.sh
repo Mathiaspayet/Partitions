@@ -32,6 +32,9 @@
 #   PYTHON   l'interpréteur qui a les dépendances du serveur (par défaut python3).
 #   SERVEUR  le dossier serveur/ à lancer (par défaut celui de ce dépôt).
 #   COMPTE   le compte de démonstration à qui donner les codes (par défaut camille).
+#   ADRESSES les adresses du NAS données aux tablettes (PARTITIONS_ADRESSES, séparées par des virgules ;
+#            aucune par défaut), par exemple celle d'un proxy en https pour relier une tablette hors de la
+#            maison (§6.6). À donner aussi à --python, --manage et --relancer.
 #
 # Les codes sont donnés en clair sur la ligne de commande : ce sont des codes d'essai, valables une
 # heure, dans une base jetable. Ce script n'est jamais lancé sur le NAS.
@@ -53,7 +56,7 @@ preparer_environnement() {
   export PARTITIONS_DONNEES="$DOSSIER/donnees"
   export PARTITIONS_BIBLIOTHEQUE="$DOSSIER/bibliotheque"
   export PARTITIONS_SAUVEGARDES="$DOSSIER/sauvegardes"
-  export PARTITIONS_ADRESSES=""
+  export PARTITIONS_ADRESSES="${ADRESSES:-}"
   export PYTHONDONTWRITEBYTECODE=1
   # Clé propre à ce dossier jetable (jamais commitée : elle vit dans DOSSIER).
   if [ ! -s "$DOSSIER/cle" ]; then

@@ -21,7 +21,8 @@ des PDF dispersés, et veulent passer au numérique.
    demi-page, ordre de lecture avec reprises, gestes, tourne-page minuté), annotations au stylet,
    modes répétition et scène.
 4. **Supporter deux familles de tablettes** : liseuses e-ink Android (Boox…), en noir et blanc et à
-   rafraîchissement lent, et tablettes Android classiques. Un **iPad** doit pouvoir dépanner : en
+   rafraîchissement lent, et tablettes Android classiques. Un **téléphone Android** reçoit la même appli
+   complète, pour consulter, travailler ou dépanner. Un **iPad** doit pouvoir dépanner : en
    ligne par le lecteur web, hors ligne par le livret PDF.
 5. **Préparer les programmes** (setlists) de chaque formation et les retrouver enchaînés sur la
    tablette, y compris les changements de dernière minute faits le soir, hors ligne.
@@ -130,10 +131,11 @@ Ces règles priment sur toute fonctionnalité ; une évolution qui en viole une 
 
 | Réf | Besoin | Ce qui est attendu |
 | --- | --- | --- |
-| S1 | Appairage | Dans l'appli web, « Ajouter une tablette » affiche l'adresse locale du NAS, un code de 8 caractères et un QR code (qui contient les deux). Sur la tablette, on tape l'adresse et le code (les liseuses n'ont souvent pas de caméra) ou on scanne le QR ; un bouton permet d'appairer l'appareil sur lequel la page est ouverte. L'appairage se fait à la maison, sur le Wi-Fi de la maison : le NAS le refuse depuis un autre réseau, pour que le code ne puisse pas être intercepté. |
+| S1 | Appairage | Dans l'appli web, « Ajouter une tablette ou un téléphone » affiche un QR code qui marche partout : à la maison, sur un autre Wi-Fi ou en 4G. Pour les appareils sans caméra (beaucoup de liseuses), on tape une adresse et un code : ailleurs, l'adresse extérieure en `https://` et un code long (16 caractères) ; à la maison, l'adresse locale et un code court (8 caractères). Un bouton permet d'appairer l'appareil sur lequel la page est ouverte. Le code court ne marche qu'à la maison et le code long seulement en https, pour qu'aucun des deux ne puisse être intercepté. Sans accès extérieur, l'ajout se fait à la maison. |
 | S2 | Synchro automatique | Dès que le NAS est joignable (à la maison ou par l'adresse extérieure) : à l'ouverture de l'appli, toutes les 15 minutes tant qu'elle est ouverte, à la sortie du mode scène, et sur demande ; en arrière-plan quand le système le permet. Jamais pendant le mode scène. |
 | S3 | Périmètre | Par tablette : tout, mes formations, mes parties (avec les autres parties de mon instrument, les grilles, lead sheets et paroles, et par défaut celles de l'autre compte, pour dépanner si une tablette tombe en panne), ou aucun (téléphone qui sert seulement à scanner). |
 | S4 | Téléchargements sûrs | Reprise après coupure, empreinte vérifiée, place disponible contrôlée, priorité aux setlists à venir. |
+| S4 bis | Données mobiles | Hors du Wi-Fi, un forfait n'est jamais consommé en silence : les fiches, les setlists et les annotations se synchronisent, les partitions (PDF) et les mises à jour de l'appli attendent le Wi-Fi. L'appli dit combien attendent et leur taille, et un bouton permet de les télécharger quand même ; « Tout télécharger maintenant » d'une setlist marche aussi. |
 | S5 | État visible | Dernière synchro, éléments en attente (annotations non envoyées depuis plus de 24 h signalées), erreurs, place utilisée, état de chaque setlist à venir. NAS injoignable le soir = état normal, jamais affiché comme une erreur. |
 | S6 | Mise à jour de l'appli | Le NAS fournit la dernière version de l'appli ; la tablette la propose dans la bibliothèque (jamais dans le lecteur ni en scène) et envoie d'abord ses changements en attente. |
 | S7 | Tablette perdue ou révoquée | Une tablette révoquée continue de lire hors ligne et n'efface rien ; on la ré-appaire. Une tablette cassée se remplace : on appaire la nouvelle et tout revient, sauf ce qui n'avait pas été synchronisé. Une restauration de sauvegarde du NAS ne fait perdre aucune annotation présente sur une tablette. |
@@ -160,10 +162,15 @@ jargon.
 
 Même principe que les connecteurs déjà en place (gestion locative, Menus famille, triphotos) :
 adresse `https://<domaine>/mcp`, connexion OAuth 2.1 avec le compte de la personne. Outils en
-français : état de la bibliothèque, recherche et fiches d'œuvres, formations et répertoires, imports
-à vérifier (avec images réduites des en-têtes et des pages à la demande), correction et validation des
-imports, setlists, liste « il me manque », historique. Toute validation en masse demande d'abord ce
-qu'elle ferait, puis l'accord explicite.
+français : état de la bibliothèque, recherche et fiches d'œuvres, formations (créer, modifier),
+pupitres et répertoires, imports à vérifier (avec images réduites des en-têtes et des pages à la
+demande), correction et validation des imports, setlists, liste « il me manque », historique. Toute
+validation en masse demande d'abord ce qu'elle ferait, puis l'accord explicite.
+
+Claude peut aussi apporter les fichiers lui-même : ceux d'un dossier Google Drive partagé par lien (le NAS les
+télécharge) et ceux qu'il a dans la conversation (adresse d'envoi temporaire). Il joint ce qu'il a lu dans
+leurs noms (titre, instrument, pupitre…) et complète au besoin la liste des instruments. Tout attend la
+vérification dans Import : rien n'est rangé sans la personne.
 
 ### 3.9 Exploitation
 
@@ -181,9 +188,11 @@ qu'elle ferait, puis l'accord explicite.
   Identifiant + mot de passe, verrouillage 15 minutes après 5 essais ratés (par identifiant et par
   adresse, l'adresse réelle étant lue derrière le proxy de DSM). Création du premier compte libre
   depuis la maison, avec un code lu dans le journal du conteneur depuis l'extérieur.
-- **Appli Android** « Partitions » : installée une fois depuis l'appli web (page Tablettes, avec la
-  session web), puis mise à jour depuis le NAS. Fonctionne sur tablette e-ink, tablette classique et
-  téléphone (le téléphone sert surtout à scanner).
+- **Appli Android** « Partitions » : installée une fois depuis l'appli web (page « Installer l'appli » :
+  un QR code valable 30 minutes, qui marche aussi hors de la maison et n'ouvre que le téléchargement),
+  puis mise à jour depuis le NAS. Fonctionne sur tablette e-ink, tablette classique et
+  téléphone : tous les écrans s'adaptent, droit ou couché (couché, la partition prend toute la largeur et
+  avance par écran). Pour jouer, une tablette reste bien plus confortable.
 - **Connecteur Claude** : `https://partitions.<domaine>/mcp`.
 
 ## 5. Architecture, en bref

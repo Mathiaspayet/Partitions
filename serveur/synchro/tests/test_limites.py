@@ -412,6 +412,7 @@ class JournalDuConteneurTests(AvecTablette, TestCase):
         camille = creer_compte("camille")
         code, _objet = services.creer_code(camille)
         faux = "ZZZZ-ZZZZ"
+        proxy = {"REMOTE_ADDR": "172.17.0.1", "HTTP_X_REAL_IP": "203.0.113.7", "HTTP_X_FORWARDED_PROTO": "https"}
         with self.assertLogs("partitions", level="DEBUG") as captures:
             self.client.post(reverse("api:appairage"), {"code": faux}, content_type="application/json")
             reponse = self.client.post(reverse("api:appairage"), {"code": code}, content_type="application/json")
@@ -420,6 +421,11 @@ class JournalDuConteneurTests(AvecTablette, TestCase):
             with mock.patch.object(vues_api, "_moi", side_effect=RuntimeError("panne")):
                 self.client.get(reverse("api:moi"), HTTP_AUTHORIZATION=f"Bearer {jeton}")
             self.client.post(reverse("api:appairage"), {"code": code}, content_type="application/json")
+            with override_settings(PARTITIONS_ADRESSES=["https://partitions.exemple.fr"]):
+                distant = services.creer_codes(camille).distant
+            for corps, entetes in (({"code": distant}, {}), ({"code": "Y" * 16}, proxy), ({"code": distant}, proxy), ({"code": distant}, proxy)):
+                derniere = self.client.post(reverse("api:appairage"), corps, content_type="application/json", **entetes)
+            self.assertEqual(derniere.json()["erreur"], "code_expire", "Le code à distance a servi, puis a été refusé.")
         texte = "\n".join(captures.output)
-        for secret in (jeton, code, faux, "ZZZZZZZZ", "Bearer"):
+        for secret in (jeton, code, faux, "ZZZZZZZZ", "Bearer", distant, "Y" * 16):
             self.assertNotIn(secret, texte)

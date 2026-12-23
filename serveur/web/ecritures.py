@@ -142,10 +142,13 @@ def mettre_au_repertoire(ensemble, oeuvre, statut, *, par, via="web"):
     """
     if statut not in Repertoire.Statut.values:
         raise EcritureRefusee("Statut de répertoire inconnu.")
-    if ensemble.supprime or oeuvre.supprime:
-        raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
     libelle = Repertoire.Statut(statut).label.lower()
     with transaction.atomic():
+        # Relues au moment d'écrire : l'autre compte a pu les mettre à la corbeille depuis leur lecture.
+        if not (
+            Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
+        ):
+            raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
         ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=oeuvre).first()
         if ligne is not None:
             modifier(
@@ -191,8 +194,6 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):
-    if ensemble.supprime:
-        raise EcritureRefusee("Cette formation est à la corbeille : restaurez-la d'abord.")
     objet = Pupitre(
         ensemble=ensemble,
         utilisateur=utilisateur,
@@ -203,6 +204,9 @@ def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle=
         principal=principal,
     )
     with transaction.atomic():
+        # Relue au moment d'écrire : l'autre compte a pu la mettre à la corbeille depuis sa lecture.
+        if not Ensemble.objets_actifs.filter(pk=ensemble.pk).exists():
+            raise EcritureRefusee("Cette formation est à la corbeille : restaurez-la d'abord.")
         objet.save()
         historique.tracer(
             "pupitre",

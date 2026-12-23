@@ -511,6 +511,8 @@ def utilisateur_du_jeton(request):
     if not j.utilise_le or maintenant - j.utilise_le > datetime.timedelta(minutes=5):
         # JetonOAuth n'est pas un modèle synchronisable : une mise à jour directe est permise.
         JetonOAuth.objects.filter(pk=j.pk).update(utilise_le=maintenant)
+    # La connexion qui parle : preparer_envoi y rattache l'adresse d'envoi (connecteur/envois.py).
+    j.utilisateur.jeton_claude = j
     return j.utilisateur, True
 
 

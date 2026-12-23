@@ -64,7 +64,7 @@ def etapes_demarrage():
         },
         {
             "cle": "tablette",
-            "titre": "Ajouter une tablette",
+            "titre": "Ajouter une tablette ou un téléphone",
             "texte": "Vos partitions vous suivent, même sans réseau, jusque sur scène.",
             "fait": Appareil.objects.exists(),
             "adresse": reverse("synchro:ajouter_tablette"),

@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.etat
 
+import fr.partitions.lecteur.synchro.AttenteWifi
 import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.ResultatSynchro
 import fr.partitions.lecteur.ui.composants.TonBandeau
@@ -64,6 +65,17 @@ class MessagesEtatTest {
         assertEquals("NAS éteint ou hors de portée : tout est disponible hors ligne.", eteint.texte)
         assertEquals(TonBandeau.INFO, eteint.ton)
         assertNull(eteint.action)
+    }
+
+    @Test
+    fun `donnees mobiles, ce qui attend le Wi-Fi, apres tout le reste`() {
+        val dernier = ResultatSynchro(IssueSynchro.TERMINEE, maintenant, attenteWifi = AttenteWifi(128, 312_000_000))
+        val m = principal(dernier = dernier)!!
+        assertEquals("Données mobiles : 128 partitions (312 Mo) attendent le Wi-Fi.", m.texte)
+        assertEquals(TonBandeau.INFO, m.ton)
+        assertEquals(RouteEtatSynchro, m.route)
+        assertEquals("Données mobiles : 1 partition (2 Mo) attend le Wi-Fi.", MessagesEtat.attenteWifi(AttenteWifi(1, 2_000_000)))
+        assertEquals("1 modification refusée par le NAS : elle reste gardée sur la tablette.", principal(dernier = dernier, rejets = 1)!!.texte)
     }
 
     @Test

@@ -5,8 +5,10 @@ Appareils et appairage (architecture §4.3 et §6.6) : le « métier » derrièr
   filtrées par la politique des adresses, dans l'ordre d'essai).
 - bilan_adresses() / signaler_adresses() : PARTITIONS_ADRESSES relue au démarrage de l'appli (message
   clair au journal) et sur la page État (§6.6).
-- creer_code(utilisateur) : un code de 8 caractères (Crockford base32), valable 10 minutes, une seule
-  fois ; seul son SHA-256 est gardé ; un nouveau code annule les codes non utilisés du même compte.
+- creer_codes(utilisateur) : un code de 8 caractères (Crockford base32) pour la maison et, si le NAS a
+  une adresse https, un code de 16 caractères pour ailleurs ; valables 10 minutes, l'un ou l'autre une
+  seule fois ; seuls leurs SHA-256 sont gardés ; un nouveau code annule les codes non utilisés du même
+  compte. creer_code(utilisateur) : le même, pour qui n'a besoin que du code de la maison.
 - appairer(...) : vérifie un code saisi sur une tablette (avec les limites d'essais) et crée l'Appareil
   avec son jeton (renvoyé une seule fois, seul son SHA-256 est gardé).
 - revoquer(), renommer(), modifier_depuis_la_tablette() : changements d'un appareil, tracés dans
@@ -37,7 +39,8 @@ journal = logging.getLogger("partitions.appairage")
 DUREE_CODE = timedelta(minutes=10)
 FENETRE_ESSAIS = timedelta(minutes=10)
 ESSAIS_RATES_PAR_ADRESSE = 5  # au-delà : 429 « trop_d_essais » pour cette adresse
-ESSAIS_RATES_TOUTES_ADRESSES = 20  # au-delà : tous les codes en cours sont annulés
+ESSAIS_RATES_TOUTES_ADRESSES = 20  # à la maison seulement ; au-delà : tous les codes en cours sont annulés
+ESSAIS_DISTANTS_GARDES = 200  # venus d'Internet, par fenêtre : au-delà, on refuse sans plus rien écrire en base
 VU_LE_TOUTES_LES = timedelta(minutes=5)  # Appareil.vu_le réécrit au plus toutes les 5 minutes (§4.0.2)
 
 LONGUEUR_NOM = 100
@@ -115,7 +118,7 @@ def bilan_adresses():
     if not any(adresse.startswith("https://") for adresse in acceptees):
         problemes.append(
             "Aucune adresse en https n'est déclarée : le connecteur Claude est indisponible et les tablettes "
-            "ne se synchronisent qu'à la maison. Pour y remédier, ajoutez https://partitions.votre-domaine "
+            "ne se relient et ne se synchronisent qu'à la maison. Pour y remédier, ajoutez https://partitions.votre-domaine "
             "à PARTITIONS_ADRESSES (guide d'installation, accès depuis l'extérieur)."
         )
     if not any(adresse.startswith("http://") for adresse in acceptees):
@@ -145,24 +148,48 @@ def adresse_locale(adresses=None):
     return adresses[0] if adresses else ""
 
 
+def adresse_distante(adresses=None):
+    """L'adresse qui marche de partout : la première en https, ou « » si l'accès extérieur n'est pas en place."""
+    adresses = adresses_tablettes() if adresses is None else adresses
+    return next((adresse for adresse in adresses if adresse.startswith("https://")), "")
+
+
 # ---------------------------------------------------------------------------
 # Codes d'appairage
 # ---------------------------------------------------------------------------
 
 
-def tirer_code():
-    """8 caractères de l'alphabet Crockford, tirés par secrets.choice."""
-    return "".join(secrets.choice(regles.ALPHABET) for _ in range(regles.LONGUEUR_CODE))
+@dataclass
+class Codes:
+    """Les codes d'une demande, en clair : montrés une seule fois, jamais gardés. « distant » : None sans adresse https."""
+
+    maison: str
+    distant: str | None
+    objet: CodeAppairage
+
+
+def tirer_code(longueur=regles.LONGUEUR_CODE):
+    """8 caractères de l'alphabet Crockford (16 pour le code à distance), tirés par secrets.choice."""
+    return "".join(secrets.choice(regles.ALPHABET) for _ in range(longueur))
 
 
 def creer_code(utilisateur):
+    """(code de la maison en clair, CodeAppairage) : voir creer_codes()."""
+    codes = creer_codes(utilisateur)
+    return codes.maison, codes.objet
+
+
+def creer_codes(utilisateur):
     """
-    Nouveau code pour ce compte ; les codes non utilisés du même compte sont annulés (leur validité
-    s'arrête maintenant). Renvoie (code en clair, CodeAppairage) : le code en clair n'est jamais gardé.
+    Nouveaux codes pour ce compte : celui de la maison et, si une adresse https est déclarée, celui qui
+    sert ailleurs (§6.6). Les codes non utilisés du même compte sont annulés, les deux à la fois (leur
+    validité s'arrête maintenant). Les codes en clair sont seulement dans la réponse.
     """
     maintenant = timezone.now()
+    a_distance = bool(adresse_distante())
     for _essai in range(5):
         code = tirer_code()
+        distant = tirer_code(regles.LONGUEUR_CODE_DISTANT) if a_distance else None
         try:
             with transaction.atomic():
                 CodeAppairage.objects.filter(utilisateur=utilisateur, utilise=False, expire_le__gt=maintenant).update(
@@ -170,12 +197,13 @@ def creer_code(utilisateur):
                 )
                 objet = CodeAppairage.objects.create(
                     code_empreinte=regles.empreinte(code),
+                    code_distant_empreinte=regles.empreinte(distant) if distant else None,
                     utilisateur=utilisateur,
                     expire_le=maintenant + DUREE_CODE,
                 )
         except IntegrityError:  # pragma: no cover - deux codes identiques : une chance sur 10^12
             continue
-        return code, objet
+        return Codes(code, distant, objet)
     raise RuntimeError("Impossible de tirer un code d'appairage libre.")  # pragma: no cover
 
 
@@ -215,17 +243,19 @@ def _texte(valeur, longueur, defaut=""):
     return valeur[:longueur] or defaut
 
 
-def _echecs_recents(maintenant, ip=None, toutes_adresses=False):
-    requete = EssaiAppairage.objects.filter(reussi=False, quand__gt=maintenant - FENETRE_ESSAIS)
-    if not toutes_adresses:
-        requete = requete.filter(ip=ip)
-    return requete
+def _echecs_recents(maintenant, *, distant):
+    """
+    Les essais ratés des 10 dernières minutes, à la maison ou venus d'Internet : deux comptes séparés.
+    N'importe qui peut envoyer des codes faux depuis Internet ; cela ne doit ni annuler les codes en
+    cours, ni bloquer une tablette à la maison (§6.6).
+    """
+    return EssaiAppairage.objects.filter(reussi=False, distant=distant, quand__gt=maintenant - FENETRE_ESSAIS)
 
 
-def attente_avant_essai(ip, maintenant=None):
+def attente_avant_essai(ip, maintenant=None, *, distant=False):
     """0 si cette adresse peut essayer un code, sinon le nombre de secondes à attendre (429)."""
     maintenant = maintenant or timezone.now()
-    echecs = _echecs_recents(maintenant, ip).order_by("quand")
+    echecs = _echecs_recents(maintenant, distant=distant).filter(ip=ip).order_by("quand")
     nombre = echecs.count()
     if nombre < ESSAIS_RATES_PAR_ADRESSE:
         return 0
@@ -234,11 +264,21 @@ def attente_avant_essai(ip, maintenant=None):
     return max(1, int((plus_ancien + FENETRE_ESSAIS - maintenant).total_seconds()) + 1)
 
 
-def _noter_echec(ip, maintenant):
-    """Un essai raté ; après 20 échecs en 10 minutes (toutes adresses), tous les codes en cours sont annulés."""
+def _noter_echec(ip, maintenant, *, distant=False):
+    """
+    Un essai raté. À la maison, après 20 échecs en 10 minutes (toutes adresses), tous les codes en cours
+    sont annulés : 8 caractères finiraient par se deviner. Jamais pour ceux d'Internet : les 16 caractères
+    du code à distance (80 bits) ne se devinent pas, et l'annulation donnerait à n'importe qui le moyen
+    d'empêcher l'ajout d'une tablette. On en garde au plus ESSAIS_DISTANTS_GARDES par fenêtre, pour qu'un
+    robot ne remplisse pas la base.
+    """
+    if distant:
+        if _echecs_recents(maintenant, distant=True).count() < ESSAIS_DISTANTS_GARDES:
+            EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=False, distant=True)
+        return
     with transaction.atomic():
         EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=False)
-        echecs = _echecs_recents(maintenant, toutes_adresses=True).count()
+        echecs = _echecs_recents(maintenant, distant=False).count()
         if echecs < ESSAIS_RATES_TOUTES_ADRESSES:
             return
         annules = CodeAppairage.objects.filter(utilise=False, expire_le__gt=maintenant).update(expire_le=maintenant)
@@ -257,37 +297,43 @@ def _noter_echec(ip, maintenant):
     journal.warning("Appairage refusé (adresse %s)", ip or "inconnue")
 
 
-def appairer(code_saisi, *, nom, modele, version_app, ip):
+def appairer(code_saisi, *, nom, modele, version_app, ip, distant=False):
     """
-    Vérifie le code saisi sur la tablette et crée l'Appareil. Renvoie Appairage(appareil, jeton) ou
-    Refus(code) : « trop_d_essais » (5 échecs pour cette adresse en 10 minutes), « code_invalide »
-    (code mal formé ou inconnu), « code_expire » (plus de 10 minutes, déjà utilisé, ou annulé).
+    Vérifie le code saisi sur la tablette et crée l'Appareil. « distant » : la demande est arrivée en
+    https, avec un code de 16 caractères ; sinon c'est le code de 8 caractères de la maison (l'appelant a
+    vérifié d'où elle vient, vues_api.appairage). Renvoie Appairage(appareil, jeton) ou Refus(code) :
+    « trop_d_essais » (5 échecs pour cette adresse en 10 minutes), « code_invalide » (code mal formé ou
+    inconnu), « code_expire » (plus de 10 minutes, déjà utilisé, ou annulé).
     """
     maintenant = timezone.now()
-    attente = attente_avant_essai(ip, maintenant)
+    attente = attente_avant_essai(ip, maintenant, distant=distant)
     if attente:
         # Pendant le blocage, les essais ne sont plus notés : la table ne grossit pas sous une attaque.
         return Refus("trop_d_essais", attente)
 
-    code = regles.normaliser_code(code_saisi)
+    if distant:
+        code, champ = regles.normaliser_code_distant(code_saisi), "code_distant_empreinte"
+    else:
+        code, champ = regles.normaliser_code(code_saisi), "code_empreinte"
     objet = None
     if code is not None:
-        objet = CodeAppairage.objects.select_related("utilisateur").filter(code_empreinte=regles.empreinte(code)).first()
+        objet = CodeAppairage.objects.select_related("utilisateur").filter(**{champ: regles.empreinte(code)}).first()
     if objet is None:
-        _noter_echec(ip, maintenant)
+        _noter_echec(ip, maintenant, distant=distant)
         return Refus("code_invalide")
     if etat_code(objet) != "valable" or not objet.utilisateur.is_active:
-        _noter_echec(ip, maintenant)
+        _noter_echec(ip, maintenant, distant=distant)
         return Refus("code_expire")
 
     utilisateur = objet.utilisateur
     jeton = secrets.token_urlsafe(32)
     nom = _texte(nom, LONGUEUR_NOM) or f"Tablette de {utilisateur.profil.nom_affiche}"
     with transaction.atomic():
-        # Une seule fois : si deux tablettes envoient le même code en même temps, une seule l'emporte.
+        # Une seule fois : si deux tablettes envoient le même code en même temps (ou l'une le court et
+        # l'autre le long), une seule l'emporte.
         pris = CodeAppairage.objects.filter(pk=objet.pk, utilise=False, expire_le__gt=maintenant).update(utilise=True)
         if not pris:
-            EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=False)
+            EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=False, distant=distant)
             return Refus("code_expire")
         appareil = Appareil.objects.create(
             utilisateur=utilisateur,
@@ -297,15 +343,18 @@ def appairer(code_saisi, *, nom, modele, version_app, ip):
             jeton_empreinte=regles.empreinte(jeton),
             vu_le=maintenant,
         )
-        EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=True)
+        EssaiAppairage.objects.create(ip=ip, quand=maintenant, reussi=True, distant=distant)
         historique.tracer(
             "appairer",
             appareil,
             par=utilisateur,
             via="tablette",
             appareil=appareil,
-            resume=f"Tablette « {appareil.nom} » ajoutée pour {utilisateur.profil.nom_affiche}.",
-            details={"modele": appareil.modele, "version_app": appareil.version_app},
+            resume=(
+                f"Tablette « {appareil.nom} » ajoutée pour {utilisateur.profil.nom_affiche}"
+                + (", par l'adresse en https." if distant else ".")
+            ),
+            details={"modele": appareil.modele, "version_app": appareil.version_app, "a_distance": distant},
         )
     return Appairage(appareil, jeton)
 

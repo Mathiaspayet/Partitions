@@ -72,7 +72,10 @@ travailler en parallèle sans se marcher dessus.
 - **Déploiement** : push sur `main` → GitHub Actions (tests, APK, image) → `ghcr.io/mathiaspayet/partitions`
   → le **Watchtower partagé** (portée `gestion-locative`, étiquette
   `com.centurylinklabs.watchtower.scope=gestion-locative`) l'installe en 5 minutes environ. Ne jamais
-  créer de second Watchtower.
+  créer de second Watchtower. Un envoi qui ne touche que `docs/`, `README.md` ou `CLAUDE.md` ne passe
+  qu'un contrôle d'une minute et ne publie rien (architecture §11.5) : l'envoyer seul, sans code.
+  Le reste ne refait que ce qui a changé depuis un contrôle réussi (`ci/deja_controle.py`) : regrouper les
+  commits en un seul envoi, et ne fusionner dans `main` qu'une branche verte, pour ne rien refaire deux fois.
 - **Ports déjà pris** : 3001, 8000, 8010, 8020, 8040, 8080, 8081, 8095, 8100, 8930.
   **Port de Partitions : 8050.**
 - Accès extérieur prévu : `partitions.<domaine DDNS Synology>` par le proxy inversé de DSM

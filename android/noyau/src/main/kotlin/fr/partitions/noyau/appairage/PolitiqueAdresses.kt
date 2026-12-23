@@ -115,6 +115,9 @@ object PolitiqueAdresses {
         return "${adresse.schema}://$hote$port${adresse.chemin}"
     }
 
+    /** Une adresse https bien formée : la seule où le code à distance peut partir (§6.6). */
+    fun estHttps(texte: String?): Boolean = analyser(texte)?.estHttps == true
+
     /** Une adresse en clair sur le réseau local (http) : délai de connexion court, preuve d'identité. */
     fun estLocale(texte: String): Boolean = analyser(texte)?.schema == "http"
 }

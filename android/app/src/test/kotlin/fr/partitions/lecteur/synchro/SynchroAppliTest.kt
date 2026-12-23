@@ -117,6 +117,40 @@ class SynchroAppliTest {
     }
 
     @Test
+    fun `relie hors de la maison, la premiere synchro passe par https puis l adresse de la maison revient`() {
+        nas.remplir(aujourdHui)
+        val https = "https://partitions.exemple.fr"
+        nas.adresseHttps = https
+        nas.codeDistant = "ABCDEFGHJKMNPQRS"
+        nas.maisonHorsDePortee = true
+        assertTrue(appairer(https, "ABCD-EFGH-JKMN-PQRS") is ServiceAppairage.Resultat.Reussi)
+        assertEquals("une seule adresse après l'appairage", listOf(https), c.depot.etat().adresses)
+
+        // Première synchro, PDF compris, par la seule adresse https : aucune preuve d'identité à demander.
+        val premiere = synchroniser()
+        assertEquals(premiere.message, IssueSynchro.TERMINEE, premiere.issue)
+        assertEquals(0, premiere.fichiersManquants)
+        for (n in 1..5) assertTrue(present(FauxNas.partie(n, "clarinette")))
+        assertEquals(setOf("https://partitions.exemple.fr:443"), nas.essais.toSet())
+        assertFalse("/identite" in nas.chemins())
+        assertEquals("GET /moi a rendu l'adresse de la maison", listOf(nas.adresse(), https), c.depot.etat().adresses)
+
+        // De retour à la maison (un quart d'heure plus tard, ou sur un autre réseau) : l'adresse locale sert la première,
+        // après la preuve d'identité du NAS.
+        nas.maisonHorsDePortee = false
+        nas.brancher(c) // client neuf : comme après un changement de réseau, plus d'adresse active
+        val avant = nas.essais.size
+        val demandes = nas.requetes.size
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+        assertEquals(setOf(nas.adresse()), nas.essais.drop(avant).toSet())
+        assertEquals("/api/v1/identite", nas.requetes[demandes].url.encodedPath)
+
+        // Et de nouveau dehors : l'adresse locale ne répond plus, l'https prend le relais.
+        nas.maisonHorsDePortee = true
+        assertEquals(IssueSynchro.TERMINEE, synchroniser().issue)
+    }
+
+    @Test
     fun `une panne imprevue ne ferme pas l appli - notee au NAS, dite a l ecran, reprise ensuite`() {
         nas.remplir(aujourdHui)
         appairer()

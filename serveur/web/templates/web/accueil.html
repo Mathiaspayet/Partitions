@@ -121,7 +121,7 @@
         {% if ligne.manquants %}<span class="badge attention">{{ ligne.manquants }} fichier{{ ligne.manquants|pluralize }} manquant{{ ligne.manquants|pluralize }}</span>{% else %}<span class="badge succes point">Prête</span>{% endif %}
       </li>
       {% empty %}
-      <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><span class="titre">Aucune tablette reliée</span><span class="meta"><a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette</a></span></div></li>
+      <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><span class="titre">Aucune tablette reliée</span><span class="meta"><a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette ou un téléphone</a></span></div></li>
       {% endfor %}
       <li>
         {% icone "historique" 20 classe="discret" %}

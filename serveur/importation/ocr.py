@@ -3,7 +3,8 @@ Reconnaissance de texte (OCR) par Tesseract, en sous-processus (architecture §5
 
 Tesseract tourne sur le NAS, hors ligne : rien n'est envoyé dehors. Règles :
 - appel `tesseract stdin stdout --psm 6 --dpi 300 tsv` (jamais `--psm 11`), langues
-  fra+eng+deu+ita+spa (celles qui sont installées) ;
+  fra+eng+deu+ita+spa (celles qui sont installées) ; un en-tête mal lu (ligne sautée, lignes mêlées)
+  est relu une fois avec `--psm 4` ;
 - `OMP_THREAD_LIMIT=1` et priorité basse (`nice 10`) : l'appli web reste fluide pendant l'analyse ;
 - au plus 30 secondes par appel ; au-delà, l'appel est abandonné (None) et la page est marquée
   « aucun texte » par l'analyse.
@@ -147,15 +148,17 @@ def _lire_tsv(texte, nb_images):
     return resultat
 
 
-def lire_images(images):
+def lire_images(images, *, colonne=False):
     """
     OCR de plusieurs images (bandes à 300 ppp, niveaux de gris) en un seul appel.
+    colonne : lire des lignes de tailles différentes (`--psm 4`) au lieu d'un bloc uniforme (`--psm 6`) ;
+    sert à relire un en-tête dont une ligne a été sautée.
     Renvoie une liste (une entrée par image) de listes de lignes, ou None pour toutes les images si
     l'appel a échoué ou dépassé le délai.
     """
     if not images:
         return []
-    arguments = ["tesseract", "stdin", "stdout", "--psm", "6", "--dpi", str(PPP_OCR), "-l", _langues(), "tsv"]
+    arguments = ["tesseract", "stdin", "stdout", "--psm", "4" if colonne else "6", "--dpi", str(PPP_OCR), "-l", _langues(), "tsv"]
     sortie = _executer(arguments, _tiff(images))
     if sortie is None:
         return None

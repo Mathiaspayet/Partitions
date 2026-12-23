@@ -3,30 +3,36 @@ Pages « Tablettes » (préfixe /tablettes/, architecture §8.1 et cahier des ch
 
 - synchro:tablettes          les tablettes reliées : dernière synchro réussie, annotations reçues, état
                              des setlists, écart d'horloge ; renommer, déconnecter (révoquer)
-- synchro:ajouter_tablette   affiche un code de 8 caractères, l'adresse locale et le QR code (POST :
-                             le code n'est jamais dans une adresse) ; synchro:etat_code suit l'appairage
+- synchro:ajouter_tablette   affiche un QR code qui marche partout et, pour la saisie à la main,
+                             l'adresse en https avec le code long (ailleurs) et l'adresse locale avec le
+                             code court (à la maison) (POST : aucun code n'est jamais dans une adresse) ;
+                             synchro:etat_code suit l'appairage
 - synchro:revoquer           confirmation puis révocation (la tablette garde tout, §12.3 règle 9)
 - synchro:renommer           nouveau nom (POST)
 - synchro:installer_appli    installer l'appli Android ; synchro:telecharger_appli sert l'APK. Sans
                              session, les deux ne répondent qu'à un appareil du réseau de la maison
-                             (pas à travers le proxy inversé) : la tablette télécharge l'appli sans
-                             qu'on s'y connecte au site ; depuis Internet, la connexion reste exigée.
+                             (pas à travers le proxy inversé), ou à celui qui a scanné le QR code de la
+                             page (jeton signé de 30 minutes, installation.py) : l'appareil neuf
+                             télécharge l'appli sans qu'on s'y connecte au site ; sinon, depuis
+                             Internet, la connexion reste exigée.
 """
 from datetime import timedelta
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.views import redirect_to_login
+from django.http import QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from bibliotheque import appairage as regles
 from comptes import reseau
 from bibliotheque.models import Historique, Setlist
 
-from . import fichiers, qr, services
+from . import fichiers, installation, qr, services
 from .models import Appareil, CodeAppairage
 
 CLE_SESSION_CODE = "synchro_code_appairage"  # pk du dernier code affiché (jamais le code lui-même)
@@ -141,14 +147,21 @@ def tablettes(request):
             "jours_activite": JOURS_ACTIVITE,
             "apk": fichiers.version_apk(),
             "adresse_installation": _adresse_installation(),
+            "adresse_distante": services.adresse_distante(),
         },
     )
 
 
 def _adresse_installation():
     """L'adresse à taper dans le navigateur de la tablette, à la maison, pour télécharger l'appli."""
-    adresse = services.adresse_locale()
-    return f"{adresse}{reverse('synchro:installer_appli')}" if adresse.startswith("http://") else ""
+    adresse = _adresse_maison(services.adresses_tablettes())
+    return f"{adresse}{reverse('synchro:installer_appli')}" if adresse else ""
+
+
+def _adresse_maison(adresses):
+    """L'adresse du réseau de la maison (en http), ou « » s'il n'y en a pas."""
+    adresse = services.adresse_locale(adresses)
+    return adresse if adresse.startswith("http://") else ""
 
 
 # ---------------------------------------------------------------------------
@@ -157,24 +170,28 @@ def _adresse_installation():
 
 
 @login_required
+@never_cache  # la page montre des codes : jamais gardée par le navigateur
 @require_http_methods(["GET", "POST"])
 def ajouter_tablette(request):
-    """GET : explications et bouton « Afficher un code » ; POST : un nouveau code, l'adresse et le QR."""
+    """
+    GET : explications et bouton « Afficher un code ». POST : un nouveau code, son QR code et, pour la
+    saisie à la main, chaque code avec l'adresse qui va avec (§6.6).
+    """
     adresses = services.adresses_tablettes()
     contexte = {
         "adresses": adresses,
-        "adresse_locale": services.adresse_locale(adresses),
+        "adresse_maison": _adresse_maison(adresses),
+        "adresse_distante": services.adresse_distante(adresses),
         "apk": fichiers.version_apk(),
-        # Le NAS ne relie une tablette que depuis la maison (§6.6) : rappel si la page vient du proxy.
-        "hors_maison": not reseau.est_reseau_local(request),
     }
     if request.method == "POST":
-        code, objet = services.creer_code(request.user)
-        request.session[CLE_SESSION_CODE] = objet.pk
-        lien = regles.lien_qr(code, adresses)
+        codes = services.creer_codes(request.user)
+        request.session[CLE_SESSION_CODE] = codes.objet.pk
+        lien = regles.lien_qr(codes.maison, adresses, codes.distant)
         contexte.update(
-            code=regles.afficher_code(code),
-            objet_code=objet,
+            code=regles.afficher_code(codes.maison),
+            code_distant=regles.afficher_code(codes.distant) if codes.distant else None,
+            objet_code=codes.objet,
             lien=lien,
             qr=qr.svg(lien, titre="QR code à scanner avec l'appli Partitions"),
         )
@@ -243,27 +260,83 @@ def renommer(request, uuid):
 # ---------------------------------------------------------------------------
 
 
-def _appli_ouverte(request):
-    """L'APK se télécharge avec une session, ou sans depuis le réseau de la maison (§6.6, §8.1)."""
-    return request.user.is_authenticated or reseau.est_reseau_local(request)
+CLE_JETON = "jeton"  # paramètre du lien du QR code (masqué dans les journaux, config/journal.py)
 
 
+def _entree(request):
+    """
+    Comment cette demande a le droit de voir l'installation (§8.1) : « session », « maison » (sans session,
+    en direct sur le réseau de la maison), « lien » (jeton du QR code encore valable), ou None.
+    """
+    if request.user.is_authenticated:
+        return "session"
+    if reseau.est_reseau_local(request):
+        return "maison"
+    if installation.jeton_valable(request.GET.get(CLE_JETON)):
+        return "lien"
+    return None
+
+
+def _demander_la_connexion(request):
+    """La page de connexion ; un lien d'installation périmé est expliqué, et n'est pas gardé dans l'adresse."""
+    if CLE_JETON in request.GET:
+        messages.warning(
+            request,
+            "Ce lien d'installation ne marche plus (il dure 30 minutes). Affichez un nouveau QR code sur la page "
+            "« Installer l'appli » du site, ou connectez-vous ici.",
+        )
+        return redirect_to_login(reverse("synchro:installer_appli"))
+    return redirect_to_login(request.get_full_path())
+
+
+def _avec_jeton(adresse, jeton):
+    requete = QueryDict(mutable=True)
+    requete[CLE_JETON] = jeton
+    return f"{adresse}?{requete.urlencode()}"
+
+
+@never_cache  # le QR code et le lien de téléchargement portent un jeton
 @require_GET
 def installer_appli(request):
-    if not _appli_ouverte(request):
-        return redirect_to_login(request.get_full_path())
-    if not request.user.is_authenticated:
-        # Sur la tablette, à la maison : seulement le téléchargement, sans rien d'autre du site.
-        return render(request, "synchro/installer_public.html", {"apk": fichiers.version_apk(), "sans_navigation": True})
-    adresse = services.adresse_locale()
-    adresse_page = f"{adresse}{reverse('synchro:installer_appli')}" if adresse else ""
+    entree = _entree(request)
+    if entree is None:
+        return _demander_la_connexion(request)
+    if entree != "session":
+        # L'appareil neuf : seulement le téléchargement, sans rien d'autre du site.
+        telechargement = reverse("synchro:telecharger_appli")
+        if entree == "lien":
+            telechargement = _avec_jeton(telechargement, request.GET[CLE_JETON])
+        reponse = render(
+            request,
+            "synchro/installer_public.html",
+            {
+                "apk": fichiers.version_apk(),
+                "sans_navigation": True,
+                "par_lien": entree == "lien",
+                "telechargement": telechargement,
+            },
+        )
+        if entree == "lien":
+            reponse["Referrer-Policy"] = "no-referrer"  # l'adresse de la page porte le jeton
+        return reponse
+    adresses = services.adresses_tablettes()
+    page = reverse("synchro:installer_appli")
+    maison, distante = _adresse_maison(adresses), services.adresse_distante(adresses)
+    adresse_maison = f"{maison}{page}" if maison else ""
+    adresse_distante = f"{distante}{page}" if distante else ""
+    # Un QR code qui marche partout : l'adresse en https, avec le droit d'entrer pendant 30 minutes.
+    lien = _avec_jeton(adresse_distante, installation.creer_jeton()) if distante else adresse_maison
     return render(
         request,
         "synchro/installer.html",
         {
             "apk": fichiers.version_apk(),
-            "adresse_page": adresse_page,
-            "qr": qr.svg(adresse_page, titre="QR code de cette page") if adresse_page else "",
+            "adresse_maison": adresse_maison,
+            "adresse_distante": adresse_distante,
+            "lien_installation": lien,
+            "lien_expire_le": timezone.now() + installation.DUREE_JETON if distante else None,
+            "qr": qr.svg(lien, titre="QR code qui ouvre la page de téléchargement de l'appli") if lien else "",
+            "qr_maison": qr.svg(adresse_maison, titre="QR code de l'adresse de la maison") if distante and maison else "",
         },
     )
 
@@ -271,16 +344,20 @@ def installer_appli(request):
 @require_http_methods(["GET", "HEAD"])
 def telecharger_appli(request):
     """
-    L'APK pour la première installation (session web, ou réseau de la maison sans session) ; les
-    mises à jour passent ensuite par l'API, avec le jeton de la tablette.
+    L'APK pour la première installation (session web, réseau de la maison sans session, ou lien du QR
+    code encore valable) ; les mises à jour passent ensuite par l'API, avec le jeton de la tablette.
     """
-    if not _appli_ouverte(request):
-        return redirect_to_login(request.get_full_path())
+    entree = _entree(request)
+    if entree is None:
+        return _demander_la_connexion(request)
     if fichiers.version_apk() is None:
+        page = reverse("synchro:installer_appli")
+        if entree == "lien":
+            return redirect(_avec_jeton(page, request.GET[CLE_JETON]))  # la page dit déjà ce qui manque
         messages.error(
             request,
             "L'appli n'est pas encore disponible sur ce NAS. Elle arrive avec la prochaine mise à jour du "
             "serveur ; rechargez cette page plus tard.",
         )
-        return redirect("synchro:installer_appli")
+        return redirect(page)
     return fichiers.servir_apk(request)

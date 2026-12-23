@@ -67,7 +67,7 @@
         {% for ligne in etat.tablettes %}
         <li><div class="principal"><span class="titre">{{ ligne.appareil.nom }}</span><span class="meta">{{ ligne.appareil.utilisateur.profil.nom_affiche|default:ligne.appareil.utilisateur.get_username }}</span></div>
           <span class="badge {% if ligne.statut == 'prete' %}succes point{% elif ligne.statut == 'manquants' %}attention{% endif %}">{{ ligne.texte }}</span></li>
-        {% empty %}<li><span class="discret petit">Aucune tablette reliée. <a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette</a></span></li>{% endfor %}
+        {% empty %}<li><span class="discret petit">Aucune tablette reliée. <a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette ou un téléphone</a></span></li>{% endfor %}
       </ul>
     </section>
     <section class="carte">

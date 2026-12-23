@@ -18,7 +18,7 @@ from django.utils import timezone
 from bibliotheque import appairage as regles
 from bibliotheque import echanges, revisions
 from bibliotheque.models import Reglage
-from comptes.reseau import est_reseau_local
+from comptes.reseau import adresse_ip, est_reseau_local
 from importation import services as imports
 from importation.models import Import
 
@@ -128,23 +128,37 @@ def appairage(request):
     {"code", "nom", "modele", "version_app"}
     -> 201 {"jeton", "appareil", "utilisateur", "adresses", "epoque", "revision_restauration"}.
 
-    Seulement pour une demande venue directement du réseau de la maison (§6.6, même règle que
-    /identite) : le code est un secret court qui peut circuler en clair en http. Racheté à travers le
-    proxy de DSM, il se relaierait : un faux NAS sur un Wi-Fi étranger le recevrait de la tablette en
-    http, l'enverrait au vrai NAS par https et garderait le jeton. Refus 403 « appairage_hors_maison »
-    avant tout le reste : le code n'est pas consommé et aucun essai n'est compté.
-    """
-    from comptes.reseau import adresse_ip
+    Deux codes, deux chemins qui ne se croisent jamais (§6.6) :
 
-    if not est_reseau_local(request):
-        return reponse_erreur("appairage_hors_maison", cause="appairage demandé hors du réseau de la maison")
+    - 8 caractères : seulement pour une demande venue directement du réseau de la maison (même règle que
+      /identite). C'est un secret court qui peut circuler en clair en http. Racheté à travers le proxy de
+      DSM, il se relaierait : un faux NAS sur un Wi-Fi étranger le recevrait de la tablette en http,
+      l'enverrait au vrai NAS par https et garderait le jeton. Sinon 403 « appairage_hors_maison ».
+    - 16 caractères : seulement en https (par le proxy), où le certificat prouve que c'est le bon NAS.
+      Sinon 403 « appairage_sans_https ».
+
+    Ces deux refus passent avant tout le reste : le code n'est pas consommé, aucun essai n'est compté.
+    """
     donnees = request.donnees
+    code = donnees.get("code")
+    a_la_maison = est_reseau_local(request)
+    code_long = regles.normaliser_code_distant(code) is not None
+    if code_long:
+        if not request.is_secure():
+            return reponse_erreur(
+                "appairage_sans_https",
+                cause="code à distance reçu sans https (le proxy inversé doit envoyer X-Forwarded-Proto : https)",
+            )
+    elif regles.normaliser_code(code) is not None and not a_la_maison:
+        return reponse_erreur("appairage_hors_maison", cause="code de la maison reçu hors du réseau de la maison")
+    # Un code mal formé est un essai raté, compté du côté d'où il vient.
     resultat = services.appairer(
-        donnees.get("code"),
+        code,
         nom=donnees.get("nom"),
         modele=donnees.get("modele"),
         version_app=donnees.get("version_app"),
         ip=adresse_ip(request),
+        distant=code_long or not a_la_maison,
     )
     if isinstance(resultat, services.Refus):
         entetes = {"Retry-After": str(resultat.attente_s)} if resultat.attente_s else None

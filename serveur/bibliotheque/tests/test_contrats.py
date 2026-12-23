@@ -232,6 +232,7 @@ class ErreursContratTests(SimpleTestCase):
         "code_invalide": 422,
         "code_expire": 422,
         "appairage_hors_maison": 403,
+        "appairage_sans_https": 403,
         "trop_d_essais": 429,
         "fichier_introuvable": 404,
         "fichier_altere": 409,
@@ -253,6 +254,19 @@ class ErreursContratTests(SimpleTestCase):
                 self.assertTrue(erreur["message"].endswith((".", "!")))
                 self.assertTrue(erreur["action"].endswith((".", "!")))
                 self.assertNotIn("Exception", erreur["message"] + erreur["action"])
+
+    def test_appairage_le_message_dit_quel_code_va_avec_quelle_adresse(self):
+        """§6.6 : code court à la maison, code long en https. Aucun message ne dit plus que le NAS refuse ailleurs."""
+        contrat = {e["code"]: e for e in charger("erreurs.json")["reponses"]}
+        for code in ("appairage_hors_maison", "appairage_sans_https"):
+            with self.subTest(code=code):
+                texte = contrat[code]["message"] + " " + contrat[code]["action"]
+                self.assertIn("https://", texte)
+                self.assertIn("adresse locale", texte)
+                self.assertIn("page Tablettes", contrat[code]["action"])
+                self.assertNotIn("seulement depuis la maison", texte)
+        self.assertIn("déjà servi", contrat["code_expire"]["message"], "Réponse perdue après un appairage accepté.")
+        self.assertIn("nouveau code", contrat["code_expire"]["action"])
 
     def test_elements_effaces_definitivement(self):
         """

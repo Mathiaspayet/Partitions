@@ -146,12 +146,13 @@ def normaliser_adresse(texte):
 # ---------------------------------------------------------------------------
 
 ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # Crockford base32 : ni I, ni L, ni O, ni U
-LONGUEUR_CODE = 8
+LONGUEUR_CODE = 8  # le code de la maison (40 bits) : seulement en direct, sur le réseau de la maison
+LONGUEUR_CODE_DISTANT = 16  # le code à distance (80 bits) : seulement en https
 SEPARATEURS = " \t\u00a0\u202f-\u2010\u2011\u2013\u2014\u2212"  # espaces et tirets tolérés à la saisie
 CONFUSIONS = {"O": "0", "I": "1", "L": "1"}
 
 
-def normaliser_code(texte):
+def normaliser_code(texte, longueur=LONGUEUR_CODE):
     """
     Code saisi -> 8 caractères de l'alphabet, ou None : lettres ASCII mises en majuscules, espaces et
     tirets de la liste fermée SEPARATEURS retirés, O lu 0, I et L lus 1.
@@ -166,14 +167,19 @@ def normaliser_code(texte):
             caractere = caractere.upper()
         code.append(CONFUSIONS.get(caractere, caractere))
     code = "".join(code)
-    if len(code) != LONGUEUR_CODE or any(caractere not in ALPHABET for caractere in code):
+    if len(code) != longueur or any(caractere not in ALPHABET for caractere in code):
         return None
     return code
 
 
+def normaliser_code_distant(texte):
+    """Code à distance saisi -> 16 caractères de l'alphabet, ou None (mêmes règles de saisie)."""
+    return normaliser_code(texte, LONGUEUR_CODE_DISTANT)
+
+
 def afficher_code(code):
-    """« ABCDEFGH » -> « ABCD-EFGH »."""
-    return f"{code[:4]}-{code[4:]}"
+    """Par groupes de quatre : « ABCDEFGH » -> « ABCD-EFGH », et de même pour les 16 caractères du code à distance."""
+    return "-".join(code[debut:debut + 4] for debut in range(0, len(code), 4))
 
 
 def empreinte(texte):
@@ -220,18 +226,25 @@ def decoder(texte):
         return None
 
 
-def lien_qr(code, adresses):
-    """partitions://appairer?v=1&code=ABCDEFGH&adresse=<encodée>&… (adresses dans l'ordre donné)."""
-    parametres = [f"v={VERSION_LIEN}", f"code={code}"] + [f"adresse={encoder(adresse)}" for adresse in adresses]
+def lien_qr(code, adresses, code_distant=None):
+    """
+    partitions://appairer?v=1&code=ABCDEFGH[&code_distant=<16 caractères>]&adresse=<encodée>&…
+    (adresses dans l'ordre donné). Une appli qui ne connaît pas code_distant l'ignore.
+    """
+    parametres = [f"v={VERSION_LIEN}", f"code={code}"]
+    if code_distant:
+        parametres.append(f"code_distant={code_distant}")
+    parametres += [f"adresse={encoder(adresse)}" for adresse in adresses]
     return PREFIXE_LIEN + "?" + "&".join(parametres)
 
 
 def lire_lien_qr(lien):
     """
-    Lien lu par la caméra -> {"code", "adresses", "refusees"} ou {"erreur": lien_invalide |
-    version_inconnue | code_invalide}. Les adresses sont normalisées, sans doublon, dans l'ordre ;
-    celles que la politique refuse sont rendues telles quelles dans « refusees ». Les paramètres
-    inconnus sont ignorés ; pour v et code, le premier compte.
+    Lien lu par la caméra -> {"code", "code_distant", "adresses", "refusees"} ou {"erreur":
+    lien_invalide | version_inconnue | code_invalide}. « code_distant » vaut None s'il est absent ou
+    illisible (le reste du lien sert quand même). Les adresses sont normalisées, sans doublon, dans
+    l'ordre ; celles que la politique refuse sont rendues telles quelles dans « refusees ». Les
+    paramètres inconnus sont ignorés ; pour v, code et code_distant, le premier compte.
     """
     if not isinstance(lien, str):
         return {"erreur": "lien_invalide"}
@@ -252,6 +265,8 @@ def lire_lien_qr(lien):
     code = normaliser_code(codes[0]) if codes else None
     if code is None:
         return {"erreur": "code_invalide"}
+    codes_distants = [valeur for nom, valeur in parametres if nom == "code_distant"]
+    code_distant = normaliser_code_distant(codes_distants[0]) if codes_distants else None
     adresses, refusees = [], []
     for nom, valeur in parametres:
         if nom != "adresse":
@@ -261,7 +276,27 @@ def lire_lien_qr(lien):
             refusees.append(valeur)
         elif adresse not in adresses:
             adresses.append(adresse)
-    return {"code": code, "adresses": adresses, "refusees": refusees}
+    return {"code": code, "code_distant": code_distant, "adresses": adresses, "refusees": refusees}
+
+
+def essais_appairage(code, code_distant, adresses):
+    """
+    Ce qu'une tablette essaie, dans l'ordre : [(adresse, code à envoyer)]. Avec un code à distance,
+    d'abord les adresses https avec ce code, puis celles de la maison (http) avec le code court (une box
+    ne sait pas toujours revenir sur sa propre adresse publique). Sans code à distance, la maison d'abord.
+
+    Le code à distance n'est JAMAIS envoyé en http : il y circulerait en clair, et un faux NAS sur un
+    Wi-Fi étranger n'aurait plus qu'à l'envoyer au vrai par https. Le code court n'est jamais envoyé en
+    https quand il existe un code à distance : le NAS le refuserait.
+    """
+    en_https = [adresse for adresse in adresses if adresse.startswith("https://")]
+    a_la_maison = [adresse for adresse in adresses if not adresse.startswith("https://")]
+    if code_distant is None:
+        return [(adresse, code) for adresse in a_la_maison + en_https]
+    essais = [(adresse, code_distant) for adresse in en_https]
+    if code is not None:
+        essais += [(adresse, code) for adresse in a_la_maison]
+    return essais
 
 
 # ---------------------------------------------------------------------------

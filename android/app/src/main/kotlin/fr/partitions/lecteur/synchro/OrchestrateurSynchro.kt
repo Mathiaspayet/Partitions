@@ -44,6 +44,7 @@ class OrchestrateurSynchro(
     private val conteneur: Conteneur,
     private val client: () -> ClientApi,
     private val placeLibre: () -> Long,
+    private val reseauFacture: () -> Boolean = { false },
 ) {
     private val verrou = Mutex()
 
@@ -98,11 +99,17 @@ class OrchestrateurSynchro(
      * Une synchro complète. `telecharger = false` : données seulement (fiches, setlists, annotations),
      * pour estimer la taille du périmètre au premier lancement. `arreter` : le `isStopped` du travail en
      * arrière-plan, consulté entre deux fichiers.
+     *
+     * En données mobiles (réseau payé au volume, §12.4), les fiches, les setlists et les annotations passent,
+     * et les partitions reçues ici partent ; les PDF attendent le Wi-Fi ([ResultatSynchro.attenteWifi]),
+     * sauf ceux de `setlistPrioritaire` (demandés) ou si `memeFacture` : « Télécharger maintenant », choisi
+     * par la personne après avoir lu combien de Mo cela représente.
      */
     suspend fun synchroniser(
         telecharger: Boolean = true,
         arreter: () -> Boolean = { false },
         setlistPrioritaire: String? = null,
+        memeFacture: Boolean = false,
     ): ResultatSynchro {
         val debut = conteneur.horloges.maintenant()
         if (conteneur.etatScene.enScene) return ResultatSynchro(IssueSynchro.SCENE, debut)
@@ -111,7 +118,7 @@ class OrchestrateurSynchro(
         }
         if (!verrou.tryLock()) return ResultatSynchro(IssueSynchro.DEJA_EN_COURS, debut)
         try {
-            return synchroniserSousVerrou(telecharger, arreter, setlistPrioritaire)
+            return synchroniserSousVerrou(telecharger, arreter, setlistPrioritaire, memeFacture)
         } finally {
             etatProgression.value = Progression()
             verrou.unlock()
@@ -123,12 +130,13 @@ class OrchestrateurSynchro(
         telecharger: Boolean,
         arreter: () -> Boolean,
         setlistPrioritaire: String?,
+        memeFacture: Boolean = false,
     ): ResultatSynchro {
         avancer(EtapeSynchro.CONNEXION, 0, 0)
         val reglages = conteneur.reglages.actuels()
         val c = client()
         val resultat = sansPlanter("Synchronisation", { ResultatSynchro(IssueSynchro.ERREUR, conteneur.horloges.maintenant(), TEXTE_PANNE) }) {
-            withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire) }
+            withContext(conteneur.io) { cycle(c, reglages.perimetre, reglages.inclureAutreCompte, telecharger, arreter, setlistPrioritaire, memeFacture) }
         }
         if (resultat.issue == IssueSynchro.TERMINEE) {
             conteneur.reglages.ecrireModule(CLE_PLACE_MANQUANTE, resultat.placeManquante?.toString())
@@ -218,6 +226,7 @@ class OrchestrateurSynchro(
         telecharger: Boolean,
         arreter: () -> Boolean,
         setlistPrioritaire: String?,
+        memeFacture: Boolean,
     ): ResultatSynchro {
         var moteur: MoteurSynchro? = null
         val recues = suiviRecues(c)
@@ -226,7 +235,7 @@ class OrchestrateurSynchro(
             perimetre = perimetre, inclureAutreCompte = inclure, placeLibre = placeLibre, telecharger = telecharger,
             partiesOuvertes = { partiesOuvertes() }, enScene = { conteneur.etatScene.enScene }, arreter = arreter,
             enAttente = { moteur?.file()?.size ?: 0 }, avancer = ::avancer, recues = recues,
-            setlistPrioritaire = setlistPrioritaire,
+            setlistPrioritaire = setlistPrioritaire, reseauFacture = reseauFacture, memeFacture = memeFacture,
         )
         moteur = moteur(c, perimetre, inclure, suite, recues)
         val bilan = moteur.synchroniser()
@@ -236,6 +245,7 @@ class OrchestrateurSynchro(
             message = message(bilan, suite.placeManquante),
             fichiersManquants = suite.fichiersManquants,
             placeManquante = suite.placeManquante,
+            attenteWifi = suite.attenteWifi,
         )
     }
 

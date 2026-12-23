@@ -120,6 +120,13 @@ class RecetteVectorielleTests(TestCase):
         self.assertEqual(classeur["bilan"]["nb_oeuvres"], 30)
         self.assertEqual(classeur["bilan"]["segments_par_oeuvre"], [1] * 30)
 
+    def test_groupe_auteur_d_un_morceau_pop(self):
+        # Sur une grille, des paroles ou une tablature, le nom de groupe écrit à droite est celui de l'auteur.
+        for nom, attendus in (("pop-grille", {"Les Vagabonds", "The Boardwalk Band"}), ("pop-paroles", {"Les Lampadaires"}),
+                              ("pop-tablature", {"Les Cordes Sensibles"})):
+            oeuvres = next(r for r in self.liste if r["nom"] == nom)["proposition"]["oeuvres"]
+            self.assertLessEqual(attendus, {o["compositeur"] for o in oeuvres}, nom)
+
     def test_etiquette_illisible_a_verifier(self):
         illisible = next(r for r in self.liste if r["nom"] == "etiquette-illisible")
         segment = illisible["proposition"]["segments"][0]

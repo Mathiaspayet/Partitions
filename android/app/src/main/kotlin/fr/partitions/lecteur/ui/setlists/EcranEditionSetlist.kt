@@ -25,10 +25,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
@@ -45,6 +48,8 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.noyau.modeles.DonneesSetlist
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -402,13 +407,31 @@ private fun MessagesEdition(problemes: List<ProblemeSetlist>, date: Saisie<Strin
 @Composable
 private fun BarreAjouts(nbElements: Int, selection: String?, avecRecues: Boolean, surPanneau: (String) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            BoutonSecondaire(stringResource(R.string.setlists_ajouter_morceau), { surPanneau(Panneaux.MORCEAU) }, Modifier.testTag("ajouter-morceau"))
-            if (avecRecues) BoutonSecondaire(stringResource(R.string.setlists_ajouter_recue), { surPanneau(Panneaux.RECUE) }, Modifier.testTag("ajouter-recue"))
-            BoutonSecondaire(stringResource(R.string.setlists_ajouter_pause), { surPanneau(Panneaux.NOUVELLE_PAUSE) }, Modifier.testTag("ajouter-pause"))
-            BoutonSecondaire(stringResource(R.string.setlists_ajouter_texte), { surPanneau(Panneaux.NOUVEAU_TEXTE) }, Modifier.testTag("ajouter-texte"))
+        // Téléphone : « Ajouter : » une fois, puis des boutons courts (la liste garde la place) ; le nom
+        // complet reste donné au lecteur d'écran.
+        val courts = ecranEtroit || ecranBas
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (courts) Text(stringResource(R.string.setlists_ajouter_suivi), style = MaterialTheme.typography.titleSmall)
+            @Composable
+            fun Ajout(texte: Int, court: Int, panneau: String, repere: String) {
+                val complet = stringResource(texte)
+                BoutonSecondaire(
+                    if (courts) stringResource(court) else complet,
+                    { surPanneau(panneau) },
+                    Modifier.testTag(repere).then(if (courts) Modifier.semantics { contentDescription = complet } else Modifier),
+                )
+            }
+            Ajout(R.string.setlists_ajouter_morceau, R.string.setlists_court_morceau, Panneaux.MORCEAU, "ajouter-morceau")
+            if (avecRecues) Ajout(R.string.setlists_ajouter_recue, R.string.setlists_court_recue, Panneaux.RECUE, "ajouter-recue")
+            Ajout(R.string.setlists_ajouter_pause, R.string.setlists_court_pause, Panneaux.NOUVELLE_PAUSE, "ajouter-pause")
+            Ajout(R.string.setlists_ajouter_texte, R.string.setlists_court_texte, Panneaux.NOUVEAU_TEXTE, "ajouter-texte")
         }
-        Text(
+        // Écran couché : la liste garde la hauteur de cette phrase (sauf si un point d'insertion est choisi).
+        if (!ecranBas || selection != null) Text(
             if (selection != null) stringResource(R.string.setlists_insertion_apres, selection) else if (nbElements > 0) stringResource(R.string.setlists_insertion_fin) else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

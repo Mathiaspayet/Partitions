@@ -19,6 +19,7 @@ est dans le dossier $FAUX_ADB ; « pannes », dans cet état, fait échouer ce q
   plantage: écran        l'appli plante en ouvrant cet écran (« visages » : le lecteur, geste de la tête activé)
   exception_avalee: écran                 une exception écrite dans logcat, sans plantage
   message_liaison: texte                  la liaison au NAS échoue avec ce message
+  wifi_muet: vrai                         le NAS est injoignable tant que le Wi-Fi n'a pas été relancé
   page_vide, camera_muette, frontale_muette, qr_muet: vrai   la page reste blanche, une caméra ou le
                                           lecteur de QR codes ne part pas
   cameras: N                              nombre d'appareils photo d'Android (deux par défaut)
@@ -70,7 +71,7 @@ class Tablette:
             "nas": None, "jeton": None, "termine": False, "pedale": {}, "oeuvres": [], "setlists": {}, "defilement": 0,
             "rubrique": "accueil", "camera": False, "traits": 0, "dumps": 0, "inconnues": [], "pannes": {}, "perdus": [],
             "lecture": None, "camera_permise": False, "retour_lecteur": {}, "tete": False, "lectures": {},
-            "chargement": 0, "fenetre": False, "pidof": 0, "bibliotheques": [],
+            "chargement": 0, "fenetre": False, "pidof": 0, "bibliotheques": [], "wifi_relance": False, "donnees_mobiles": True,
         }
         if self.fichier.is_file():
             self.e.update(json.loads(self.fichier.read_text("utf-8")))
@@ -105,6 +106,9 @@ class Tablette:
     def relier(self, lien: dict) -> bool:
         if self.panne("message_liaison"):
             self.e["message"] = self.panne("message_liaison")
+            return False
+        if self.panne("wifi_muet") and not self.e["wifi_relance"]:
+            self.e["message"] = "Le NAS ne répond pas à cette adresse."
             return False
         self.e["nas"] = lien["adresse"]
         reponse = self.api(
@@ -241,6 +245,8 @@ class Tablette:
         return [(t("tournepage_titre"),), (t("tournepage_assistant_etape", numero),), (t("tournepage_assistant_attente"),)]
 
     def ecran_synchro_finie(self, _):
+        if self.e["donnees_mobiles"]:  # les partitions attendent le Wi-Fi (architecture §12.4)
+            return [(t("synchro_attente_wifi_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
         return [(t("synchro_terminee_titre"),), (t("synchro_ouvrir_bibliotheque"), "bibliotheque")]
 
     def ecran_bibliotheque(self, _):
@@ -540,6 +546,7 @@ class Tablette:
             "pm has-feature android.hardware.camera.front": "true\n",
             "dumpsys media.camera": self.etat_camera(),
             f"dumpsys activity exit-info {PAQUET}": "  reason=4 (APP CRASH(EXCEPTION))\n",
+            "ping -c 2 -W 2 10.0.2.2": "2 packets transmitted, 0 received, 100% packet loss\n",
         }
         if commande in reponses:
             if commande.startswith("pidof "):
@@ -547,7 +554,11 @@ class Tablette:
                 if (n := self.panne("pidof_muet")) and self.e["pidof"] % n == 0:
                     return ""
             return reponses[commande]
-        if m := re.fullmatch(r"input tap (\d+) (\d+)", commande):
+        if commande == "svc wifi disable; sleep 3; svc wifi enable":
+            self.e["wifi_relance"] = True
+        elif commande == "svc data disable":
+            self.e["donnees_mobiles"] = False
+        elif m := re.fullmatch(r"input tap (\d+) (\d+)", commande):
             self.toucher(int(m.group(1)), int(m.group(2)))
         elif m := re.fullmatch(r"input swipe \d+ (\d+) \d+ (\d+) \d+", commande):
             self.glisser(int(m.group(1)), int(m.group(2)))

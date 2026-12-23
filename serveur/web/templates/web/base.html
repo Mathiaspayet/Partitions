@@ -76,12 +76,14 @@
     {% block contenu %}{% endblock %}
   </main>
 
+  {% block pied %}
   <footer class="pied-site">
     <div class="conteneur">
       <span>Partitions{% if version %} · version {{ version }}{% endif %}</span>
       {% if user.is_authenticated and not sans_navigation %}<a href="{% url 'web:aide' %}">Aide</a>{% endif %}
     </div>
   </footer>
+  {% endblock %}
 
   {# Dialogue de confirmation partagé : voir Partitions.confirmer() dans partitions.js. #}
   <dialog class="dialogue" id="dialogue-confirmation" aria-labelledby="dialogue-confirmation-titre">
