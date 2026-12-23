@@ -218,6 +218,18 @@ class SansPupitreTests(Base):
         self.client.cookies["mode"] = "jeu"
         self.assertContains(self.client.get(self.adresse), INVITATION)
 
+    def test_un_administrateur_sans_aucun_pupitre(self):
+        """« … choisira son instrument en ouvrant le groupe » (page Comptes) est vrai aussi pour un administrateur."""
+        lou = creer_compte("lou")
+        self.client.force_login(lou)
+        page = self.client.get(self.adresse)
+        self.assertFalse(page.context["mode_jeu"])
+        self.assertContains(page, INVITATION, count=1)
+        self.assertContains(page, "Choisir mon instrument")
+        # Dès qu'il joue quelque part, il gère les autres groupes sans qu'on le lui redemande.
+        creer_pupitre(self.big_band, lou, "Tuba")
+        self.assertNotContains(self.client.get(self.adresse), INVITATION)
+
     def test_nouvelle_formation(self):
         for compte in (self.dominique, self.camille):
             self.client.force_login(compte)

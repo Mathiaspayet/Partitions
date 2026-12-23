@@ -2139,7 +2139,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Sans pupitre, une seule question** : quand on voit une formation sans y avoir dit ce qu'on joue, l'accueil, la page
   de la formation et ses setlists proposent « Choisir mon instrument » (`web:formation` avec `?pupitre=1` ouvre le
   dialogue « Ajouter un pupitre »), à la place d'une alerte « pas de partie » par morceau (`sans_pupitre`,
-  `web/setlists_etat.py`). Un administrateur en administration ne la voit que dans les formations qu'il a créées.
+  `web/setlists_etat.py`). Un administrateur en administration la voit partout tant qu'il n'a aucun pupitre,
+  puis seulement dans les formations qu'il a créées.
 - **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
   suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
   avertissement reste jusqu'à ce qu'on le ferme.
