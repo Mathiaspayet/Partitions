@@ -153,6 +153,7 @@ def _cartes(request):
 def comptes(request):
     """Page Comptes de l'administrateur : ajouter, rôle, groupes visibles, partage, désactiver, réactiver."""
     formulaire = FormulaireNouveauCompte(par=request.user)
+    complet = comptes_actifs().count() >= NOMBRE_MAX_COMPTES
     if request.method == "POST":
         action = request.POST.get("action", "ajouter")
         if action == "comptes_verifies":
@@ -164,6 +165,12 @@ def comptes(request):
         formulaire = FormulaireNouveauCompte(request.POST, par=request.user)
         if formulaire.is_valid():
             return _ajouter(request, formulaire.cleaned_data)
+        # Le formulaire est au bas d'une longue page : le message le dit, et l'erreur est amenée à l'écran (partitions.js).
+        messages.error(
+            request,
+            f"Le compte n'est pas créé. {TROP_DE_COMPTES}" if complet
+            else "Le compte n'est pas créé : corrigez ce qui est en rouge, puis recommencez.",
+        )
     return render(
         request,
         "comptes/comptes.html",
@@ -171,7 +178,7 @@ def comptes(request):
             "cartes": _cartes(request),
             "restauree_le": parse_date(Reglage.lire(Reglage.COMPTES_A_VERIFIER) or ""),
             "formulaire": formulaire,
-            "complet": comptes_actifs().count() >= NOMBRE_MAX_COMPTES,
+            "complet": complet,
             "trop_de_comptes": TROP_DE_COMPTES,
             "sujet_aide": "demarrer",
         },
@@ -206,18 +213,26 @@ def _ajouter(request, donnees):
             f"{nom} choisira son instrument en ouvrant le groupe. Vous pouvez aussi le faire : ouvrez la formation, puis "
             "« Gérer la formation ».",
         )
-    return redirect("comptes:comptes")
+    return redirect(_adresse_carte(nouveau))
+
+
+def _adresse_carte(compte):
+    """La page Comptes, ouverte à la carte de ce compte : le message la suit (montrerMessages, partitions.js)."""
+    return f"{reverse('comptes:comptes')}#compte-{compte.pk}"
 
 
 def _changer(request, action):
     """Rôle, groupes visibles, partage, activité : tout passe par comptes.services.changer_compte."""
     pk = request.POST.get("compte", "")
     compte = get_object_or_404(get_user_model().objects.select_related("profil"), pk=pk if pk.isdigit() else None)
-    adresse = f"{reverse('comptes:comptes')}#compte-{compte.pk}"
+    adresse = _adresse_carte(compte)
     if action == "droits":
         formulaire = FormulaireDroits(request.POST)
         if not formulaire.is_valid():
-            messages.error(request, "Un groupe ou un compte de la liste n'existe plus : rechargez la page, puis recommencez.")
+            messages.error(
+                request,
+                "Rien n'est enregistré : un groupe ou un compte de la liste n'existe plus. La page est maintenant à jour : recommencez.",
+            )
             return redirect(adresse)
         reglages = formulaire.reglages(EtatCompte.de(compte))
     elif action == "desactiver":
@@ -272,12 +287,12 @@ def reinitialiser(request, pk):
     autre = get_object_or_404(get_user_model(), pk=pk)
     if autre == request.user:
         messages.error(request, "Pour votre propre compte, utilisez « Changer mon mot de passe ».")
-        return redirect("comptes:comptes")
+        return redirect(_adresse_carte(autre))
     formulaire = FormulaireMotDePasseProvisoire(request.POST, utilisateur=autre)
     if not formulaire.is_valid():
-        for erreur in formulaire.errors.get("mot_de_passe", []):
-            messages.error(request, f"Mot de passe refusé : {erreur}")
-        return redirect("comptes:comptes")
+        raisons = " ".join(formulaire.errors.get("mot_de_passe", []))
+        messages.error(request, f"Le mot de passe de « {autre.get_username()} » n'est pas changé. {raisons} Donnez-en un autre.")
+        return redirect(_adresse_carte(autre))
     with transaction.atomic():
         autre.set_password(formulaire.cleaned_data["mot_de_passe"])
         autre.save(update_fields=["password"])
@@ -294,7 +309,7 @@ def reinitialiser(request, pk):
         f"Le mot de passe de « {autre.get_username()} » est réinitialisé. Donnez-lui le mot de passe provisoire : "
         "il en choisira un autre à sa prochaine connexion.",
     )
-    return redirect("comptes:comptes")
+    return redirect(_adresse_carte(autre))
 
 
 @login_required

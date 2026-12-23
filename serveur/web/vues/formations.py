@@ -134,9 +134,11 @@ def _page(request, ensemble, *, status=200, **autres):
     morceaux = _contexte_morceaux(request, ensemble, lignes, correspondances)
     contexte = {
         **morceaux,
-        # En administration, on gère aussi des groupes où l'on ne joue pas : rien à demander, sauf dans le sien.
+        # En administration, on gère aussi des groupes où l'on ne joue pas : rien à demander, sauf dans le sien, ou
+        # tant qu'on n'a dit nulle part ce qu'on joue (la page Comptes le promet au nouveau compte).
         "inviter_pupitre": not morceaux["morceaux"]["avec_pupitre"] and not ensemble.archive
-        and (est_en_mode_jeu(request) or ensemble.cree_par_id == request.user.pk),
+        and (est_en_mode_jeu(request) or ensemble.cree_par_id == request.user.pk
+             or not Pupitre.objets_actifs.filter(utilisateur=request.user).exists()),
         **_contexte_gestion(request, ensemble, lignes, correspondances),
         "formulaire": FormulaireEnsemble(instance=ensemble),
         "formulaire_pupitre": _formulaire_pupitre(request),

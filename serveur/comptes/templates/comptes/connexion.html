@@ -7,7 +7,7 @@
   {% include "comptes/_blason.html" %}
   <form method="post" class="formulaire">
     {% csrf_token %}
-    {% include "web/_formulaire.html" with formulaire=form %}
+    {% include "web/_formulaire.html" with formulaire=form refus="Vous n'êtes pas connecté : corrigez ce qui est en rouge, puis recommencez." %}
     <input type="hidden" name="next" value="{{ next }}">
     <button type="submit" class="bouton large">Se connecter</button>
   </form>

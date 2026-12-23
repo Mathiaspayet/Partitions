@@ -54,7 +54,126 @@ async function connecterDominique(page) {
   await page.waitForURL((adresse) => adresse.pathname === "/");
 }
 
+/** Tout l'élément est à l'écran, sous les messages qui suivent la page. */
+async function seVoit(page, element, quoi) {
+  await expect(element, quoi).toBeInViewport({ ratio: 1 });
+  const bas = await page.locator("#messages").evaluate((zone) => zone.getBoundingClientRect().bottom);
+  const haut = await element.evaluate((e) => e.getBoundingClientRect().top);
+  expect(haut, `${quoi} : caché par le message`).toBeGreaterThanOrEqual(bas);
+}
+
+/** iPad couché avec la barre de Safari, téléphone, puis le même, clavier ouvert. */
+const ECRANS_BAS = { ipad: { width: 1080, height: 720 }, telephone: { width: 390, height: 664 }, clavier: { width: 390, height: 320 } };
+
+/**
+ * Chaque fenêtre de la page, ouverte l'une après l'autre : ses boutons sont à l'écran sans rien faire défiler, un trait dit
+ * qu'il reste quelque chose dessous, et le champ où l'on écrit n'est jamais caché derrière eux.
+ */
+async function fenetresTiennent(page, qui, adresse) {
+  await page.goto(adresse);
+  await page.evaluate(() => document.querySelectorAll("dialog[open]").forEach((fenetre) => fenetre.close()));
+  const fenetres = await page.$$eval("dialog.dialogue", (toutes) => toutes.filter((f) => f.querySelector(".dialogue-actions")).map((f) => f.id));
+  for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
+    await page.setViewportSize(taille);
+    for (const id of fenetres) {
+      const quoi = `${qui}, ${adresse}, #${id}, ${ecran}`;
+      await page.evaluate((i) => document.getElementById(i).showModal(), id);
+      const fenetre = page.locator(`[id="${id}"]`);
+      for (const bouton of await fenetre.locator(".dialogue-actions button:visible").all()) await expect(bouton, quoi).toBeInViewport({ ratio: 1 });
+      const mesurer = () =>
+        fenetre.evaluate((f) => ({
+          reste: f.scrollHeight - f.clientHeight - f.scrollTop > 1,
+          trait: f.classList.contains("reste-a-defiler"),
+          fond: getComputedStyle(f.querySelector(".dialogue-actions")).backgroundColor,
+          ecart: Math.abs(f.getBoundingClientRect().top - (innerHeight - f.getBoundingClientRect().bottom)),
+          boutons: f.querySelector(".dialogue-actions").offsetHeight,
+        }));
+      await expect.poll(async () => { const { reste, trait } = await mesurer(); return trait === reste; }, quoi).toBe(true);
+      const { fond, ecart, boutons } = await mesurer();
+      expect(fond, quoi).toMatch(/^rgb\(/); // opaque : ce qui défile dessous ne se devine pas
+      expect(ecart, `${quoi} : au milieu de l'écran`).toBeLessThan(3);
+      expect(boutons, `${quoi} : les boutons laissent la place au reste`).toBeLessThan(taille.height / 4);
+      const champs = fenetre.locator(".dialogue-corps").locator("input:visible, select:visible, textarea:visible");
+      if (await champs.count()) {
+        await champs.last().focus();
+        const [bas, barre] = await fenetre.evaluate((f) => [
+          document.activeElement.getBoundingClientRect().bottom, f.querySelector(".dialogue-actions").getBoundingClientRect().top,
+        ]);
+        expect(bas, `${quoi} : le dernier champ est sous les boutons`).toBeLessThanOrEqual(barre);
+      }
+      await fenetre.evaluate((f) => f.scrollTo(0, f.scrollHeight));
+      await expect.poll(async () => (await mesurer()).trait, quoi).toBe(false);
+      await fenetre.evaluate((f) => f.close());
+    }
+  }
+  return fenetres;
+}
+
+/** L'adresse de la première page de détail d'une liste (« /formations/ » → « /formations/<uuid>/ »). */
+async function premiere(page, liste, texte = "") {
+  await page.goto(liste);
+  return page.locator(`main a[href^="${liste === "/bibliotheque/" ? "/oeuvres/" : liste}"]`).filter({ hasText: texte }).first().getAttribute("href");
+}
+
+/** Le lecteur sur cette setlist, un élément après l'autre : ce que chacun dit quand il n'a pas de partition à montrer. */
+async function pagesDuLecteur(page, setlist) {
+  await page.goto(`/lecteur${new URL(setlist, "http://x").pathname}`);
+  await page.waitForFunction(() => window.lecteurPartitions && window.lecteurPartitions.etat.morceaux.length);
+  const elements = await page.evaluate(() => window.lecteurPartitions.etat.morceaux.map((morceau) => morceau.cle));
+  const textes = [];
+  for (const element of elements) {
+    await page.evaluate((cle) => window.lecteurPartitions.commande({ type: "aller_a", element: cle }), element);
+    const special = await page.locator("#special").isVisible();
+    if (special) await expect(page.locator("#special-titre")).not.toBeEmpty();
+    else await expect(page.locator("#scene canvas").first()).toBeVisible();
+    textes.push(special ? await page.locator("#special").innerText() : "partition");
+  }
+  return textes;
+}
+
+/** « Choisir mon instrument » : le premier geste demandé. Le bouton se voit, sur une fenêtre coupée en bas comme sur une grande. */
+async function ajouterSeVoit(page, qui, formation) {
+  for (const [ecran, taille] of Object.entries(ECRANS_BAS)) {
+    await page.setViewportSize(taille);
+    await page.goto(`${formation}?pupitre=1`);
+    const dialogue = page.locator("#dialogue-pupitre");
+    await expect(dialogue.getByRole("button", { name: "Ajouter" }), `${qui}, ${ecran}`).toBeInViewport({ ratio: 1 });
+    await expect(dialogue.getByRole("button", { name: "Annuler" }), `${qui}, ${ecran}`).toBeInViewport({ ratio: 1 });
+    await capture(page, `fenetre_pupitre_${qui}_${ecran}`, {});
+  }
+}
+
 test.describe.serial("administrateur et utilisateur", () => {
+  test("un compte refusé : le message, le champ en rouge et sa raison sont à l'écran", async ({ page }) => {
+    await connecter(page);
+    for (const [nom, viewport] of Object.entries({ ordinateur: { width: 1280, height: 720 }, ipad: IPAD.viewport, telephone: { width: 390, height: 664 } })) {
+      await page.setViewportSize(viewport);
+      await page.goto("/comptes/"); // sans passer par le bouton « Ajouter un utilisateur » : l'adresse n'a pas d'ancre
+      const formulaire = page.locator("#ajouter form").last();
+      await formulaire.getByLabel("Identifiant").fill("dominique");
+      await formulaire.getByLabel("Mot de passe provisoire").fill("court");
+      await formulaire.locator("label.case").filter({ hasText: "Harmonie" }).first().click();
+      await page.getByRole("button", { name: "Créer le compte" }).click();
+      const message = page.locator("#messages .message.error");
+      await expect(message).toContainText("Le compte n'est pas créé");
+      await expect(message).toBeInViewport({ ratio: 1 });
+      await seVoit(page, formulaire.locator(".champ.en-erreur"), nom);
+      await expect(formulaire.locator(".erreurs-champ")).toContainText("trop court");
+      await expect(formulaire.getByLabel("Mot de passe provisoire")).toBeFocused();
+      await expect(formulaire.getByLabel("Identifiant")).toHaveValue("dominique");
+      await capture(page, `comptes_refus_${nom}`, {});
+    }
+    // Le mot de passe d'un autre, refusé : la réponse le nomme, et sa carte est là pour recommencer.
+    const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Sacha" }) });
+    await carte.getByRole("button", { name: "Réinitialiser le mot de passe" }).click();
+    await carte.getByLabel("Mot de passe provisoire").fill("court");
+    await carte.getByRole("button", { name: "Réinitialiser", exact: true }).click();
+    await expect(page.locator("#messages .message.error")).toContainText("Le mot de passe de « sacha » n'est pas changé.");
+    await expect(page.locator("#messages .message.error")).toBeInViewport({ ratio: 1 });
+    await seVoit(page, carte.locator(".tete-compte"), "carte de Sacha");
+    await capture(page, "comptes_mot_de_passe_refus_telephone", {});
+  });
+
   test("l'administrateur ajoute un utilisateur et choisit ses groupes visibles", async ({ page }) => {
     await connecter(page);
     await page.goto("/comptes/");
@@ -68,6 +187,8 @@ test.describe.serial("administrateur et utilisateur", () => {
     await capture(page, "comptes_ajouter_ordinateur");
     await page.getByRole("button", { name: "Créer le compte" }).click();
     await expect(page.locator("#messages")).toContainText("Le compte « dominique » est créé. Dominique ne partage ses annotations avec personne.");
+    await expect(page).toHaveURL(/#compte-\d+$/);
+    await seVoit(page, page.locator(".carte-compte .tete-compte").filter({ hasText: "Dominique" }), "le nouveau compte");
     await capture(page, "comptes_cree_ordinateur", {});
     const carte = page.locator(".carte-compte").filter({ has: page.getByRole("heading", { name: "Dominique" }) });
     await expect(carte).toContainText("Utilisateur");
@@ -137,6 +258,78 @@ test.describe.serial("administrateur et utilisateur", () => {
     await capture(page, "refus_ipad");
     await contexte.close();
     expect(erreursJavascript).toEqual([]);
+  });
+
+  test("les boutons d'une fenêtre restent à l'écran, administrateur et utilisateur", async ({ page, browser }) => {
+    test.setTimeout(240_000);
+    await connecter(page);
+    const [oeuvre, setlist] = [await premiere(page, "/bibliotheque/"), await premiere(page, "/setlists/", "Concert de printemps")];
+    const [formation, recue] = [await premiere(page, "/formations/", "Harmonie"), await premiere(page, "/import/", "Vérifier")];
+    await ajouterSeVoit(page, "administrateur", formation);
+    let vues = [];
+    for (const adresse of ["/bibliotheque/", oeuvre, "/setlists/", setlist, "/formations/", formation, "/comptes/", "/tablettes/", "/etat/sauvegardes/", recue, "/aide/styles/"]) {
+      vues = vues.concat(await fenetresTiennent(page, "administrateur", adresse));
+    }
+    for (const id of ["dialogue-oeuvre", "dialogue-fiche", "dialogue-setlist", "dialogue-dupliquer", "dialogue-formation", "dialogue-pupitre", "dialogue-page", "dialogue-confirmation"]) {
+      expect(vues).toContain(id);
+    }
+    for (const debut of ["dialogue-reinitialiser-", "restaurer-"]) expect(vues.some((id) => id.startsWith(debut)), debut).toBe(true);
+
+    const contexte = await browser.newContext({ hasTouch: true, colorScheme: "dark" });
+    const sienne = await contexte.newPage();
+    await connecterDominique(sienne);
+    await ajouterSeVoit(sienne, "utilisateur", formation);
+    for (const adresse of ["/bibliotheque/", oeuvre, "/setlists/", setlist, "/formations/", formation, "/tablettes/"]) {
+      await fenetresTiennent(sienne, "utilisateur", adresse);
+    }
+    await contexte.close();
+  });
+
+  test("clavier d'un téléphone : la fenêtre se tient au-dessus, le champ et les boutons à l'écran", async ({ page }) => {
+    await connecter(page);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto("/setlists/");
+    await page.locator("[data-ouvrir-dialogue=dialogue-setlist]").first().click();
+    const fenetre = page.locator("#dialogue-setlist");
+    const notes = fenetre.locator("textarea[name=notes]");
+    await notes.focus();
+    // Un clavier qui s'ouvre par-dessus la page (Safari, Chrome) : seule la partie visible change de taille.
+    await page.evaluate(() => {
+      Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => 330 });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    const bas = (element) => element.evaluate((e) => e.getBoundingClientRect().bottom);
+    await expect.poll(() => bas(fenetre)).toBeLessThanOrEqual(330);
+    expect(await bas(fenetre.locator(".dialogue-actions"))).toBeLessThanOrEqual(330);
+    await expect.poll(() => bas(notes)).toBeLessThanOrEqual(await fenetre.locator(".dialogue-actions").evaluate((e) => e.getBoundingClientRect().top));
+    expect(await notes.evaluate((e) => e.getBoundingClientRect().top)).toBeGreaterThanOrEqual(0);
+    // Clavier refermé : la fenêtre reprend sa place.
+    await page.evaluate(() => {
+      delete window.visualViewport.height;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(() => bas(fenetre)).toBeGreaterThan(400);
+  });
+
+  test("une fiche refusée se rouvre sur le champ en rouge, boutons à l'écran", async ({ page, erreursJavascript }) => {
+    await connecter(page);
+    await page.setViewportSize(ECRANS_BAS.telephone);
+    await page.goto(await premiere(page, "/bibliotheque/"));
+    await page.locator("[data-ouvrir-dialogue=dialogue-fiche]").first().click();
+    const fenetre = page.locator("#dialogue-fiche");
+    await fenetre.locator("form").evaluate((formulaire) => (formulaire.noValidate = true));
+    await fenetre.locator("input[name=annee]").fill("12");
+    await fenetre.locator("input[name=duree_secondes]").fill("-5");
+    await fenetre.getByRole("button", { name: "Enregistrer" }).click();
+    await expect(page.locator("#dialogue-fiche[open]")).toBeVisible();
+    await expect(fenetre.locator(".erreurs-formulaire")).toContainText("Rien n'est enregistré");
+    const champ = fenetre.locator(".champ.en-erreur").first();
+    await expect(champ).toBeInViewport({ ratio: 1 });
+    await expect(champ.locator("input:visible")).toBeFocused();
+    await expect(fenetre.getByRole("button", { name: "Enregistrer" })).toBeInViewport({ ratio: 1 });
+    await capture(page, "fiche_refusee_telephone", {});
+    // Le formulaire refusé revient avec le statut 400 (voulu) : le navigateur le note dans la console.
+    expect(erreursJavascript.splice(0)).toEqual([expect.stringContaining("status of 400")]);
   });
 
   test("sans pupitre, la page demande l'instrument une seule fois, puis ouvre la bonne partie", async ({ browser }) => {
@@ -361,12 +554,33 @@ test.describe.serial("administrateur et utilisateur", () => {
     await sansDebordement(iPad);
     await capture(iPad, "groupe_retire_setlist_telephone");
     await iPad.setViewportSize(IPAD.viewport);
+    // Tous ses morceaux sont cachés : « Lire » les passe un par un, et chaque page le dit (jamais une page blanche).
+    await expect(iPad.locator("#lire-setlist a")).toBeVisible();
+    const caches = await pagesDuLecteur(iPad, setlist);
+    expect(caches.filter((texte) => texte.includes("Pas dans vos groupes")).length).toBeGreaterThan(2);
+    expect(caches).not.toContain("partition");
+    expect(caches.join()).not.toContain("Radetzky");
+    await iPad.evaluate(() => window.lecteurPartitions.commande({ type: "aller_a", element: window.lecteurPartitions.etat.morceaux[0].cle }));
+    await capture(iPad, "groupe_retire_lecteur_ipad", {});
 
     await donner(true);
     await iPad.goto(setlist);
     await expect(iPad.locator("#elements")).toContainText("Marche de Radetzky");
     await expect(iPad.locator("#elements")).not.toContainText("Pas dans vos groupes");
     expect((await iPad.goto(morceau)).status()).toBe(200);
+
+    // Le morceau part à la corbeille : la setlist le dit à sa place, et l'ancienne adresse de la partie explique.
+    const partie = await iPad.locator('a[href^="/lecteur/parties/"]').first().getAttribute("href");
+    await page.goto(morceau);
+    await page.getByRole("button", { name: "Mettre l'œuvre à la corbeille" }).click();
+    await page.click("#dialogue-confirmation [data-bouton-oui]");
+    await expect(page.locator(".messages")).toContainText("est à la corbeille");
+    expect((await pagesDuLecteur(iPad, setlist)).join()).toContain("À la corbeille");
+    expect((await iPad.goto(partie)).status()).toBe(404);
+    await expect(iPad.locator("main")).toContainText("L'élément a peut-être été mis à la corbeille");
+    await page.goto("/corbeille/");
+    await page.locator("button", { hasText: "Restaurer" }).first().click();
+    await expect(page.locator(".messages")).toContainText("est de retour");
     await contexte.close();
   });
 });

@@ -12,7 +12,7 @@
     <p class="sous-titre">{{ setlist.get_type_display }}{% if setlist.date %} · {{ setlist.date|date:"l j F Y"|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %}{% if formation %} · <a href="{% url 'web:ensemble' formation.uuid %}">{{ formation.nom }}</a>{% endif %}</p>
   </div>
   <div class="actions">
-    <a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>
+    {% include "web/setlists/_lire.html" %}
     <form method="post" action="{% url 'web:feuille_setlist' setlist.uuid %}" target="_blank" class="en-ligne">{% csrf_token %}
       <button type="submit" class="bouton secondaire" title="Ouvre la feuille et en range une copie dans Exports/Feuilles sur le NAS">{% icone "imprimer" %}Feuille A4</button>
     </form>

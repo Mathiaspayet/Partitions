@@ -12,7 +12,7 @@ from bibliotheque.models import Ensemble, Historique, Oeuvre, Profil, Reglage, S
 from .. import aide as aide_textes
 from .. import ecritures, manquants as calcul_manquants
 from ..formulaires import FormulaireProfil
-from .outils import comptes, objet_ou_404, retour
+from .outils import comptes, erreur, objet_ou_404, retour
 
 SEUIL_DEFAUT = 0.9
 
@@ -75,18 +75,19 @@ def _reglages(request):
     seuil = Reglage.lire("seuil_validation_masse", SEUIL_DEFAUT)
     if request.method == "POST":
         if request.POST.get("action") == "seuil":
+            adresse_import = reverse("web:reglages") + "#titre-import"
             try:
                 valeur = round(float(request.POST.get("seuil", "").replace(",", ".")) / 100, 2)
             except ValueError:
                 valeur = None
             if valeur is None or not 0.5 <= valeur <= 1:
-                return retour(request, reverse("web:reglages"), "Le seuil est un pourcentage entre 50 et 100.", 40)
+                return erreur(request, adresse_import, "Le seuil n'a pas changé : écrivez un pourcentage entre 50 et 100.")
             Reglage.ecrire("seuil_validation_masse", valeur)
             from bibliotheque import historique
 
             historique.tracer("reglage", None, par=request.user, via="web",
                               resume=f"Seuil de « Valider les imports sûrs » réglé à {int(valeur * 100)} %.")
-            return retour(request, reverse("web:reglages"), "Seuil enregistré.")
+            return retour(request, adresse_import, "Seuil enregistré.")
     return render(
         request,
         "web/reglages.html",

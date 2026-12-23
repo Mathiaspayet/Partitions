@@ -19,7 +19,7 @@ from django.db import OperationalError
 from django.test import Client, TestCase
 
 from bibliotheque import droits, echanges
-from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Lecture, Partie, Setlist
+from bibliotheque.models import Annotation, ChoixPartie, Ensemble, Fichier, Historique, Lecture, Partie, Setlist
 from bibliotheque.tests.outils import (
     MOT_DE_PASSE,
     DossiersTemporaires,
@@ -226,6 +226,21 @@ class PagesTests(TestCase):
         self.client.login(username=self.autre.username, password=MOT_DE_PASSE)
         config = config_de(self.client.get(f"/lecteur/parties/{self.partie.uuid}/"))
         self.assertEqual([p["correspond"] for p in config["autres"]], [False, False, False, False])
+
+    def test_setlist_vide(self):
+        """Ouverte quand même (lien gardé, setlist vidée ailleurs) : le lecteur dit quoi faire selon ce qu'on peut."""
+        utilisateur = creer_compte(administrateur=False)
+        setlist = Setlist(titre="Bal", elements=[], proprietaire=self.compte)
+        setlist.save()
+        config = config_de(self.client.get(f"/lecteur/setlists/{setlist.uuid}/"))
+        self.assertEqual((config["setlist"]["elements"], config["setlist"]["peut_modifier"]), ([], True))
+        droits.ouvrir_formation(utilisateur, creer_ensemble())
+        setlist.ensemble = droits.visibles(utilisateur, Ensemble).get()
+        setlist.save()
+        self.client.force_login(utilisateur)
+        page = self.client.get(f"/lecteur/setlists/{setlist.uuid}/")
+        self.assertFalse(config_de(page)["setlist"]["peut_modifier"])
+        self.assertContains(page, 'id="special-fermer"', count=1)
 
     def test_setlist_a_la_corbeille(self):
         setlist = Setlist(titre="Ancienne", elements=[])

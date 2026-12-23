@@ -222,7 +222,14 @@ body[data-theme="noir"] .special {
   font-size: 1.1rem;
   color: inherit;
   background: none;
+  text-decoration: none;
   cursor: pointer;
+}
+
+/* Rien à lire (setlist vide, lecteur qui n'a pas démarré) : dans le menu, seul « Fermer » a un sens. */
+body[data-avis] .barre-reglages,
+body[data-avis] .barre-aide {
+  display: none;
 }
 
 /* Repère discret en haut à gauche : « 3/14 · Titre – Trompette · p. 1/2 ». */
@@ -915,21 +922,43 @@ body.agrandie .repere {
   text-align: center;
 }
 
+/* Le fond suit le thème (lecteur.mjs). Une partition déjà là s'ouvre sans que ce texte ait le temps de clignoter. */
 .chargement {
   position: fixed;
   inset: 0;
-  display: grid;
-  place-items: center;
-  background: rgba(255, 253, 248, 0.92);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #1d1b17;
+  background: #fffdf8;
   font-size: 1.2rem;
+  animation: chargement-tardif 0s linear 0.4s both;
+}
+
+body[data-theme="anthracite"] .chargement,
+body[data-theme="noir"] .chargement {
+  color: #e2e2e2;
+}
+
+.chargement p {
+  margin: 0;
+}
+
+@keyframes chargement-tardif {
+  from {
+    visibility: hidden;
+  }
 }
 
 .sommaire {
   width: min(36rem, calc(100vw - 24px));
   max-height: calc(100vh - 48px);
+  max-height: calc(100dvh - 24px);
   padding: 0;
   border: 0;
   border-radius: var(--rayon);
+  background: #ffffff;
   box-shadow: var(--ombre);
 }
 
@@ -937,7 +966,12 @@ body.agrandie .repere {
   background: rgba(29, 24, 16, 0.45);
 }
 
+/* « Fermer » en haut, boutons de réponse en bas : ils restent à l'écran, la liste défile entre les deux. */
 .sommaire-entete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1012,11 +1046,14 @@ body.agrandie .repere {
 }
 
 .confirmation-actions {
+  position: sticky;
+  bottom: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   padding: 8px 14px 14px;
+  background: #ffffff;
 }
 
 .sans-javascript {

@@ -27,7 +27,7 @@
 <div class="carte">
   <form method="post" class="formulaire">
     {% csrf_token %}
-    {% include "web/_formulaire.html" with formulaire=form %}
+    {% include "web/_formulaire.html" with formulaire=form refus="Votre mot de passe n'a pas changé : corrigez ce qui est en rouge, puis recommencez." %}
     <div class="actions-formulaire">
       <button type="submit" class="bouton">Enregistrer le mot de passe</button>
       {% if oblige %}

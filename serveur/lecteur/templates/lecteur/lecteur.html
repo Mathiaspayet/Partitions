@@ -36,6 +36,7 @@
       <p id="special-motif" class="special-motif"></p>
       <p id="special-note" class="special-note"></p>
       <button id="special-parties" class="bouton-special" type="button" hidden>{% icone "partition" 20 %}Voir les parties de ce morceau</button>
+      <a id="special-fermer" class="bouton-special" href="{{ config.retour }}" hidden>{% icone "chevron_gauche" 20 %}Fermer</a>
     </section>
   </main>
 
@@ -136,8 +137,10 @@
   </div>
   <div id="annonce" class="annonce" hidden role="status" aria-live="assertive"></div>
 
-  <div id="chargement" class="chargement" hidden>
-    <p id="chargement-texte">Préparation des partitions…</p>
+  {# Affiché d'office : si les partitions tardent (ou le lecteur lui-même), la page n'est jamais blanche. #}
+  <div id="chargement" class="chargement">
+    <p id="chargement-texte">Préparation {% if config.mode == "setlist" %}des partitions{% else %}de la partition{% endif %}…</p>
+    <a class="bouton-special" href="{{ config.retour }}">{% icone "chevron_gauche" 20 %}Fermer</a>
   </div>
 
   <dialog id="sommaire" class="sommaire" aria-labelledby="sommaire-titre">
@@ -169,7 +172,7 @@
     </form>
   </dialog>
 
-  <noscript><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>
+  <noscript><style>.chargement { display: none; }</style><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>
   <script type="module" src="{% static 'lecteur/lecteur.mjs' %}"></script>
 </body>
 </html>

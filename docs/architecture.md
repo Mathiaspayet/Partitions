@@ -2139,10 +2139,21 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Sans pupitre, une seule question** : quand on voit une formation sans y avoir dit ce qu'on joue, l'accueil, la page
   de la formation et ses setlists proposent « Choisir mon instrument » (`web:formation` avec `?pupitre=1` ouvre le
   dialogue « Ajouter un pupitre »), à la place d'une alerte « pas de partie » par morceau (`sans_pupitre`,
-  `web/setlists_etat.py`). Un administrateur en administration ne la voit que dans les formations qu'il a créées.
+  `web/setlists_etat.py`). Un administrateur en administration la voit partout tant qu'il n'a aucun pupitre,
+  puis seulement dans les formations qu'il a créées.
 - **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
   suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
   avertissement reste jusqu'à ce qu'on le ferme.
+- **Formulaire refusé** : il revient avec la saisie, dit que rien n'est enregistré (ou que le compte n'est pas créé…)
+  et montre l'erreur sans qu'on la cherche : `montrerErreur` (`partitions.js`) amène le premier champ en rouge à
+  l'écran, sous le message, et y place le curseur, même au bas d'une longue page, sous un volet replié ou dans un
+  dialogue rouvert (`data-ouvrir`). Un formulaire au bas d'une page a une ancre dans son `action`.
+- **Fenêtres** (`dialog.dialogue`) : `.dialogue-actions` reste collée en bas, opaque ; le contenu défile dessous, et une
+  ombre au-dessus d'elle (`reste-a-defiler`, posée par `partitions.js`) dit qu'il en reste. La fenêtre tient dans la partie
+  visible de l'écran, clavier d'un téléphone compris (`visualViewport` → `--hauteur-visible`, `--haut-cache`,
+  `--bas-cache`). Une nouvelle fenêtre n'a rien à faire de plus que mettre ses boutons dans `.dialogue-actions` ; `e2e/roles.spec.js`
+  ouvre toutes celles des pages en 1080x720, 390x664 et 390x320. Dans le lecteur, `.sommaire-entete` reste en haut et
+  `.confirmation-actions` en bas.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
@@ -2248,7 +2259,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   setlists, alertes (« Concert de samedi : pas de partie pour <compte> sur 2 morceaux », pendant les 7
   jours qui précèdent la date), tâches en erreur, fichiers altérés ou manquants, état des tablettes et
   des sauvegardes.
-- **Setlist** (`web:setlist`) : glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
+- **Setlist** (`web:setlist`) : « Lire » seulement s'il y a au moins un élément à montrer
+  (`setlists_etat.se_lit`, sur l'accueil aussi) ; la réponse htmx à un ajout ou à un retrait remet le bouton
+  (`_lire.html`, `hx-swap-oob`). Glisser-déposer pour l'ordre. La liste rendue porte l'ordre qu'elle
   affiche (`data-ordre-affiche` de `#elements`, clés des éléments) ; le déplacement l'envoie avec le
   nouvel ordre (`POST action=ordre, ordre=[clés], avant=[clés affichées]`). Si la liste a changé ailleurs
   depuis l'ouverture de la page (élément ajouté, retiré **ou déplacé**), ou si `avant` manque, rien n'est
@@ -2468,6 +2481,11 @@ Précisions (module lecteur) :
   ne se montre que si la nette tarde plus d'une seconde. Si la page change sous les doigts (pédale,
   bouton), le geste repart de ce qu'on voit ; un autre morceau l'arrête jusqu'à ce qu'ils se lèvent. Après
   un lien, « Retour » et « précédente » remettent ce qu'on regardait ; « suivante » arrive en haut.
+- **Jamais une page blanche sans texte** : tant que rien n'est prêt, « Préparation de la partition… » et
+  « Fermer » (`#chargement`, écrit dans la page, montré après 0,4 s) ; setlist vide ouverte quand même, ou
+  lecteur qui n'a pas pu démarrer : un avis en grand, quoi faire et « Fermer » (`montrerAvis`), le menu ne
+  gardant que « Fermer ». Un texte de setlist vidé s'appelle « Texte vide ». Morceau hors de vos groupes, à
+  la corbeille, supprimé ou sans partie : la page de l'élément le dit (§12.6).
 - **Thèmes** : mêmes six thèmes que l'appli, par matrice de couleurs appliquée aux pixels après le
   rendu (comme `ColorMatrix`, §12.5) : le blanc devient le « papier » et le noir l'« encre » —
   sépia (244, 236, 216) / (59, 47, 37), gris clair (218, 218, 218) / (20, 20, 20), anthracite

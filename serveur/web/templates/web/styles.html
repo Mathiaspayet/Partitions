@@ -140,7 +140,7 @@
         <input id="demo-compositeur" type="text" value="{{ exemple.compositeur }}" aria-describedby="demo-compositeur-aide">
         <p class="aide-champ" id="demo-compositeur-aide">Tel qu'il est écrit sur la partition.</p>
       </div>
-      <div class="champ en-erreur">
+      <div class="champ en-erreur" data-exemple>
         <label for="demo-ordre">Ordre de lecture</label>
         <input id="demo-ordre" type="text" value="1-5" aria-invalid="true" aria-describedby="demo-ordre-erreur">
         <ul class="erreurs-champ" id="demo-ordre-erreur"><li>La page 5 n'existe pas : cette partie a 4 pages.</li></ul>
@@ -249,7 +249,8 @@
   <p class="discret">Élément <code>&lt;dialog class="dialogue"&gt;</code>, ouvert par un bouton
      <code>data-ouvrir-dialogue="id"</code>. Pour confirmer un envoi : <code>data-confirmer="Texte"</code>
      sur le formulaire (avec <code>data-danger</code> pour une action destructrice), ou
-     <code>await Partitions.confirmer(…)</code>.</p>
+     <code>await Partitions.confirmer(…)</code>. Les boutons vont dans <code>.dialogue-actions</code> : ils
+     restent à l'écran, même quand la fenêtre est plus haute que lui.</p>
   <div class="carte rangee">
     <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-demo">Ouvrir un dialogue</button>
     <form method="get" action="#dialogues" data-confirmer="La setlist « Concert de printemps » ira à la corbeille. Vous pourrez la restaurer pendant 30 jours." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>

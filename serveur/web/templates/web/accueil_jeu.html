@@ -26,7 +26,7 @@
         <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
         <span class="meta">{{ setlist.jour|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}</span>
       </div>
-      {% if setlist.nb_morceaux %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>{% endif %}
+      {% if setlist.se_lit %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>{% endif %}
     </li>
     {% endfor %}
   </ul>
