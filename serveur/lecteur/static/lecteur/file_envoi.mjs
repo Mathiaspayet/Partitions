@@ -36,21 +36,23 @@ export function nouvelUuid(hasard = null) {
   return `${hexa.slice(0, 8)}-${hexa.slice(8, 12)}-${hexa.slice(12, 16)}-${hexa.slice(16, 20)}-${hexa.slice(20)}`;
 }
 
-let compteurOrdre = 0;
+let dernierOrdre = 0;
 
 /**
  * L'enregistrement rangé dans IndexedDB pour un changement (§6.4.2, sans « age_ms ») :
  * {id_changement, compte, partie, session, t_perf, ordre, changement}.
  */
 export function enregistrementPour(changement, { compte, partie = null, maintenant = Date.now(), tPerf = null, session = SESSION_PAGE }) {
-  compteurOrdre += 1;
+  // Toujours croissant, même pour cent modifications faites d'un geste ou si l'horloge recule : le
+  // serveur doit recevoir une annotation avant sa modification.
+  dernierOrdre = Math.max(dernierOrdre + 1, maintenant * 1000);
   return {
     id_changement: changement.id_changement,
     compte,
     partie,
     session,
     t_perf: tPerf ?? (globalThis.performance ? performance.now() : null),
-    ordre: maintenant * 1000 + (compteurOrdre % 1000),
+    ordre: dernierOrdre,
     changement,
   };
 }

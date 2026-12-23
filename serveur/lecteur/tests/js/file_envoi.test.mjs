@@ -23,6 +23,13 @@ describe("file d'envoi", () => {
     assert.match(file.SESSION_PAGE, FORME_UUID4);
   });
 
+  test("l'ordre reste celui des gestes : beaucoup dans la même milliseconde, ou l'horloge qui recule", () => {
+    const ordres = Array.from({ length: 2500 }, (_, i) =>
+      file.enregistrementPour({ id_changement: `x${i}` }, { compte: "moi", maintenant: 1_900_000_000_000 - (i > 2000 ? 60_000 : 0) }).ordre,
+    );
+    assert.ok(ordres.every((ordre, i) => i === 0 || ordre > ordres[i - 1]));
+  });
+
   test("enregistrement rangé, dans l'ordre des modifications", () => {
     const changement = { id_changement: "c1", type: "annotation", age_ms: 5 };
     const a = file.enregistrementPour(changement, { compte: "moi", partie: "p", maintenant: 1000, tPerf: 50, session: "s" });
@@ -74,13 +81,13 @@ describe("file d'envoi", () => {
   test("stockage de repli en mémoire (sans IndexedDB)", async () => {
     const stock = await new file.FileEnvoi().ouvrir();
     assert.ok(stock.memoire);
-    const a = file.enregistrementPour({ id_changement: "a" }, { compte: "moi", maintenant: 2 });
-    const b = file.enregistrementPour({ id_changement: "b" }, { compte: "moi", maintenant: 1 });
-    const c = file.enregistrementPour({ id_changement: "c" }, { compte: "autre", maintenant: 1 });
-    for (const e of [a, b, c]) await stock.ajouter(e);
-    assert.deepEqual((await stock.lister("moi")).map((e) => e.id_changement), ["b", "a"]);
-    await stock.retirer(["b"]);
-    assert.deepEqual((await stock.lister("moi")).map((e) => e.id_changement), ["a"]);
+    const a = file.enregistrementPour({ id_changement: "a" }, { compte: "moi" });
+    const b = file.enregistrementPour({ id_changement: "b" }, { compte: "moi" });
+    const c = file.enregistrementPour({ id_changement: "c" }, { compte: "autre" });
+    for (const e of [c, b, a]) await stock.ajouter(e);
+    assert.deepEqual((await stock.lister("moi")).map((e) => e.id_changement), ["a", "b"]);
+    await stock.retirer(["a"]);
+    assert.deepEqual((await stock.lister("moi")).map((e) => e.id_changement), ["b"]);
     assert.deepEqual((await stock.lister("autre")).map((e) => e.id_changement), ["c"]);
   });
 });
