@@ -45,7 +45,6 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
@@ -67,7 +66,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.annotations.CalqueAnnotations
-import fr.partitions.lecteur.annotations.SaisieParCouche
 import fr.partitions.lecteur.annotations.ServiceAnnotations
 import fr.partitions.lecteur.annotations.TournePages
 import fr.partitions.lecteur.commun.ActionLecture
@@ -146,14 +144,14 @@ fun VueLecture(
     Box(
         Modifier
             .fillMaxSize()
-            .pointerInput(controleur) { suivrePinces(zoom) { etatGestes } }
+            .pointerInput(controleur) { suivrePinces(zoom, { annotations.contactLarge }) { etatGestes } }
             .pointerInput(controleur, pente) {
                 awaitEachGesture {
                     val appui = awaitFirstDown(requireUnconsumed = false)
                     val g = etatGestes
                     // Stylet seulement (A2) : le stylet écrit, il ne tourne jamais la page.
                     val stylet = appui.type == PointerType.Stylus || appui.type == PointerType.Eraser
-                    var pris = appui.isConsumed || !g.actifs || (stylet && g.reglages.styletSeulement)
+                    var pris = appui.isConsumed || !g.actifs || (stylet && g.reglages.styletSeulement) || annotations.contactLarge
                     val depart = appui.position
                     var fin = depart
                     var glisse = false // la page agrandie suit le doigt…
@@ -270,6 +268,8 @@ private class ZoomEcran(private val session: SessionLecture) : ZoomPage {
     }
 
     override fun finir() = session.finirZoom()
+
+    override fun annuler() = if (continu) session.finirZoom() else session.abandonnerZoom()
 }
 
 /**
@@ -277,34 +277,33 @@ private class ZoomEcran(private val session: SessionLecture) : ZoomPage {
  * texte, symboles, liens) et avant les gestes du lecteur : une pince leur prend tous les touchers, rien n'est
  * posé ni tourné. Elle n'interrompt pas un tracé déjà commencé avec un outil. Le stylet n'en fait jamais.
  */
-private suspend fun PointerInputScope.suivrePinces(zoom: ZoomPage, etat: () -> EtatGestes) = awaitEachGesture {
+private suspend fun PointerInputScope.suivrePinces(zoom: ZoomPage, large: () -> Boolean, etat: () -> EtatGestes) = awaitEachGesture {
     val suivi = SuiviPince(density)
-    val departs = HashMap<PointerId, Offset>()
     var stylet = false
     do {
         val evenement = awaitPointerEvent(PointerEventPass.Initial)
         val g = etat()
         var prise = suivi.enCours
-        for (c in evenement.changes) {
-            val id = c.id.value
-            if (c.type == PointerType.Stylus || c.type == PointerType.Eraser) stylet = true
-            if (c.changedToDownIgnoreConsumed()) {
-                val tracee = g.annote && !g.reglages.styletSeulement &&
-                    evenement.changes.any { a -> departs[a.id]?.let { (it - a.position).getDistance() > SaisieParCouche.IMMOBILE_DP * density } == true }
-                departs[c.id] = c.position
-                suivi.poser(id, c.position.x, c.position.y, c.uptimeMillis, size.width.toFloat())
-                if (tracee) suivi.tiennent()
-            } else if (c.pressed) {
-                suivi.suivre(id, c.position.x, c.position.y)
-            } else {
-                suivi.lever(id)
-            }
+        if (evenement.changes.any { it.type == PointerType.Stylus || it.type == PointerType.Eraser }) stylet = true
+        val (nouveaux, connus) = evenement.changes.partition { it.changedToDownIgnoreConsumed() }
+        for (c in connus) {
+            if (c.pressed) suivi.suivre(c.id.value, c.position.x, c.position.y, c.uptimeMillis) else suivi.lever(c.id.value)
         }
+        for (c in nouveaux) suivi.poser(c.id.value, c.position.x, c.position.y, c.uptimeMillis, size.width.toFloat(), large = large())
         if (stylet || !g.zoomPossible) {
-            if (prise) zoom.finir()
+            when {
+                !prise -> Unit
+                stylet -> zoom.annuler() // c'était la main
+                else -> zoom.finir()
+            }
             suivi.oublier()
         } else {
-            if (suivi.reconnaitre()) prise = true
+            when {
+                suivi.reconnaitre() -> prise = true
+                // Avec un outil, le doigt trace ; sinon, page agrandie, il la déplace, même si un pouce tient l'appareil.
+                g.annote && !g.reglages.styletSeulement -> if (suivi.trace()) suivi.tiennent()
+                !g.affichage.zoom.entier && suivi.reconnaitreGlissement() -> prise = true
+            }
             suivi.mouvement()?.let(zoom::bouger)
             if (prise && !suivi.enCours) zoom.finir()
         }

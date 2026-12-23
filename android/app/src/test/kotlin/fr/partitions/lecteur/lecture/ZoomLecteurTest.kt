@@ -1,5 +1,7 @@
 package fr.partitions.lecteur.lecture
 
+import android.graphics.RectF
+import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
@@ -25,7 +27,9 @@ import fr.partitions.lecteur.annotations.LocalFabriqueSaisie
 import fr.partitions.lecteur.annotations.Outil
 import fr.partitions.lecteur.annotations.SaisieJetpackInk
 import fr.partitions.lecteur.annotations.ServiceAnnotations
+import fr.partitions.lecteur.commun.OutilEncre
 import fr.partitions.lecteur.commun.Rafraichisseur
+import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.donnees.AnnotationLocale
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
@@ -53,8 +57,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import kotlin.math.abs
 
 /**
@@ -75,8 +81,12 @@ class ZoomLecteurTest {
     /** Compte les nettoyages e-ink demandés : un par écran redessiné. */
     private val temoin = object : Rafraichisseur {
         var pages = 0
+
+        /** La saisie au stylet était-elle encore active quand l'écran a changé ? */
+        val saisies = ArrayList<Boolean?>()
         override fun pageTournee(vue: View) {
             pages++
+            saisies.add(service.saisieActuelle?.estActive)
         }
         override fun menuFerme(vue: View) = Unit
         override fun nettoyer(vue: View) = Unit
@@ -95,10 +105,16 @@ class ZoomLecteurTest {
 
     private var temps = 0L
 
+    /** Largeur des contacts, en millimètres (un bout de doigt : 6 à 10 ; un pouce : 15). */
+    private var mm: (Int) -> Float = { 6.5f }
+
     private fun envoyer(action: Int, vararg doigts: Pair<Int, Offset>, index: Int = 0, outil: Int = MotionEvent.TOOL_TYPE_FINGER, apres: Long = 12) {
         temps = maxOf(temps + apres, SystemClock.uptimeMillis())
         val proprietes = doigts.map { (i, _) -> MotionEvent.PointerProperties().apply { id = i; toolType = outil } }
-        val coordonnees = doigts.map { (_, o) -> MotionEvent.PointerCoords().apply { x = o.x; y = o.y; pressure = 0.6f; touchMajor = 60f } }
+        val densite = compose.activity.resources.displayMetrics.density
+        val coordonnees = doigts.map { (i, o) ->
+            MotionEvent.PointerCoords().apply { x = o.x; y = o.y; pressure = 0.6f; touchMajor = mm(i) * 160f / 25.4f * densite }
+        }
         val complete = action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
         val ev = MotionEvent.obtain(
             temps, temps, complete, doigts.size, proprietes.toTypedArray(), coordonnees.toTypedArray(), 0, 0, 1f, 1f, 0, 0,
@@ -152,9 +168,14 @@ class ZoomLecteurTest {
 
     private fun pastille(texte: String) = attendre(hasText("$texte\u00A0% · Page entière"))
 
+    /** Pour noter ce que le service demande à la saisie. */
+    private var espion: (SaisieEncre) -> SaisieEncre = { it }
+
     private fun ouvrir(route: RouteLecture = RouteLecture(partie = RADETZKY_CLARINETTE), profil: ProfilEcran = ProfilEcran.CLASSIQUE) {
+        runBlocking { essai.conteneur.reglages.modifier { it.copy(profilEcran = profil) } }
+        compose.waitUntil(5_000) { essai.conteneur.reglagesActuels.value.profilEcran == profil }
         // La vraie saisie, sans son moteur de rendu natif : ce sont ses touchers qui comptent ici.
-        val saisie = { SaisieJetpackInk({ essai.conteneur.reglagesActuels.value.styletSeulement }, service::styleEncre, utiliserInk = false, stylet = service.stylet) }
+        val saisie = { espion(SaisieJetpackInk({ essai.conteneur.reglagesActuels.value.styletSeulement }, service::styleEncre, utiliserInk = false, stylet = service.stylet)) }
         compose.setContent {
             CompositionLocalProvider(LocalConteneur provides essai.conteneur, LocalFabriqueSaisie provides saisie) {
                 ThemePartitions(profil) { EcranLecture(route, NavigateurInerte, temoin) }
@@ -197,6 +218,9 @@ class ZoomLecteurTest {
         compose.waitForIdle()
         return annotations().single { it.uuid !in avant }
     }
+
+    /** L'image étirée a fait place à l'image nette. */
+    private fun nette() = attendre(hasTestTag("pages") and SemanticsMatcher.expectValue(PagesNettes, true))
 
     private fun image() = compose.onNodeWithTag("pages").captureToImage().asAndroidBitmap()
 
@@ -356,7 +380,7 @@ class ZoomLecteurTest {
         val fin = (agrandi.dessin["points"] as JsonArray).size - 1
         assertProche(point(entier, (entier.dessin["points"] as JsonArray).size - 1), point(agrandi, fin))
         assertEquals("même épaisseur enregistrée", entier.dessin["epaisseur"], agrandi.dessin["epaisseur"])
-        assertEquals("trait en cours : à l'échelle de la page", 2.5f, service.styleEncre(fr.partitions.lecteur.commun.OutilEncre.STYLO).largeurPx / largeurEntiere(), 0.05f)
+        assertEquals("trait en cours : à l'échelle de la page", 2.5f, service.styleEncre(OutilEncre.STYLO).largeurPx / largeurEntiere(), 0.05f)
         // Un point posé, un second doigt pendant un trait : comme à la page entière.
         posee { toucher(agrandi(Offset(300f, 560f), centre, 2.5f)) }
         val trait = posee {
@@ -380,7 +404,7 @@ class ZoomLecteurTest {
     private fun largeurEntiere(): Float {
         toucher(cadre("pastille-zoom").center)
         attendreAbsent(hasTestTag("pastille-zoom"))
-        val largeur = service.styleEncre(fr.partitions.lecteur.commun.OutilEncre.STYLO).largeurPx
+        val largeur = service.styleEncre(OutilEncre.STYLO).largeurPx
         pincer(Offset(280f, 580f), 2.5f)
         pastille("250")
         return largeur
@@ -475,6 +499,172 @@ class ZoomLecteurTest {
         terminer()
         repere("p. 3/3")
         pastille("200")
+    }
+
+    // --- Ce que fait une vraie main ---
+
+    @Test
+    fun `en annotant, le pouce qui tient le telephone roule un peu - on ecrit toujours, la page reste entiere`() {
+        ouvrir()
+        annoter()
+        mm = { if (it == 0) 13f else 8f }
+        val pouce = 0 to Offset(16f, 605f)
+        envoyer(MotionEvent.ACTION_DOWN, 0 to Offset(10f, 600f), apres = 400)
+        envoyer(MotionEvent.ACTION_MOVE, pouce)
+        for (n in 0 until 3) {
+            posee {
+                val y = 500f + 40 * n
+                envoyer(MotionEvent.ACTION_POINTER_DOWN, pouce, 1 to Offset(200f, y), index = 1, apres = 1_000)
+                for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, pouce, 1 to Offset(200f + 20 * i, y))
+                envoyer(MotionEvent.ACTION_POINTER_UP, pouce, 1 to Offset(280f, y), index = 1)
+            }
+        }
+        envoyer(MotionEvent.ACTION_UP, pouce)
+        assertFalse(present("pastille-zoom"))
+    }
+
+    @Test
+    fun `en annotant, pincer avec un doigt sur la pastille ou sur la barre - rien n'est ecrit ni touche`() {
+        ouvrir()
+        annoter()
+        pincer(Offset(270f, 585f), 2f)
+        pastille("200")
+        val n = annotations().size
+        for (bouton in listOf("pastille-zoom", "terminer", "outil-gomme")) {
+            val a = cadre(bouton).center
+            val b = Offset(330f, 640f)
+            val pas = (b - a) / (b - a).getDistance() * 6f
+            envoyer(MotionEvent.ACTION_DOWN, 0 to a, apres = 400)
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, 0 to a, 1 to b, index = 1)
+            for (i in 1..8) envoyer(MotionEvent.ACTION_MOVE, 0 to a, 1 to b + pas * i.toFloat())
+            envoyer(MotionEvent.ACTION_POINTER_UP, 0 to a, 1 to b + pas * 8f, index = 1)
+            envoyer(MotionEvent.ACTION_UP, 0 to a)
+            compose.waitForIdle()
+            assertTrue("$bouton : toujours agrandie", present("pastille-zoom"))
+            assertEquals("$bouton : rien d'écrit", n, annotations().size)
+            assertEquals("$bouton : pas de clic", Outil.STYLO, service.choix.value.outil)
+        }
+        // Un doigt seul, lui, touche ces boutons comme avant.
+        toucher(cadre("outil-gomme").center)
+        compose.waitUntil(5_000) { service.choix.value.outil == Outil.GOMME }
+        toucher(cadre("terminer").center)
+        attendreAbsent(hasTestTag("barre-annotations"))
+    }
+
+    @Test
+    fun `le pouce pose dans le blanc ou sur la page - la barre d'outils repond a l'autre main`() {
+        ouvrir()
+        annoter()
+        mm = { if (it == 0) 13f else 8f }
+        val page = cadre("calque-entree")
+        for (y in listOf(page.top - 30f, page.center.y)) {
+            val pouce = 0 to Offset(12f, y)
+            fun toucherAvecPouce(o: Offset) {
+                envoyer(MotionEvent.ACTION_POINTER_DOWN, pouce, 1 to o, index = 1, apres = 300)
+                envoyer(MotionEvent.ACTION_POINTER_UP, pouce, 1 to o, index = 1, apres = 60)
+            }
+            envoyer(MotionEvent.ACTION_DOWN, pouce, apres = 400)
+            toucherAvecPouce(cadre("outil-surligneur").center)
+            compose.waitUntil(5_000) { service.choix.value.outil == Outil.SURLIGNEUR }
+            toucherAvecPouce(cadre("outil-stylo").center)
+            compose.waitUntil(5_000) { service.choix.value.outil == Outil.STYLO }
+            // Un trait, sans lever le pouce, puis un autre outil.
+            posee {
+                envoyer(MotionEvent.ACTION_POINTER_DOWN, pouce, 1 to Offset(200f, 600f), index = 1, apres = 300)
+                for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, pouce, 1 to Offset(200f + 20 * i, 600f))
+                envoyer(MotionEvent.ACTION_POINTER_UP, pouce, 1 to Offset(280f, 600f), index = 1)
+            }
+            toucherAvecPouce(cadre("outil-surligneur").center)
+            compose.waitUntil(5_000) { service.choix.value.outil == Outil.SURLIGNEUR }
+            envoyer(MotionEvent.ACTION_UP, pouce)
+            toucher(cadre("outil-stylo").center)
+            compose.waitUntil(5_000) { service.choix.value.outil == Outil.STYLO }
+        }
+    }
+
+    @Test
+    fun `gomme - un doigt releve puis repose continue la pince`() {
+        ouvrir()
+        annoter("gomme")
+        val a = Offset(230f, 545f)
+        val b = Offset(310f, 625f)
+        val d = Offset(5f, 5f)
+        envoyer(MotionEvent.ACTION_DOWN, 0 to a, apres = 400)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 0 to a, 1 to b, index = 1)
+        for (i in 1..6) envoyer(MotionEvent.ACTION_MOVE, 0 to a - d * i.toFloat(), 1 to b + d * i.toFloat())
+        attendre(hasTestTag("pastille-zoom"))
+        envoyer(MotionEvent.ACTION_POINTER_UP, 0 to a - d * 6f, 1 to b + d * 6f, index = 1)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 0 to a - d * 6f, 1 to b + d * 6f, index = 1, apres = 80)
+        for (i in 7..12) envoyer(MotionEvent.ACTION_MOVE, 0 to a - d * i.toFloat(), 1 to b + d * i.toFloat())
+        envoyer(MotionEvent.ACTION_POINTER_UP, 0 to a - d * 12f, 1 to b + d * 12f, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 0 to a - d * 12f)
+        pastille("250") // de 80 à 200 px d'écart sur chaque axe
+    }
+
+    @Test
+    fun `gomme - la main qui tient le telephone derive pendant qu'on efface, la page ne bouge pas`() {
+        ouvrir()
+        annoter("gomme")
+        val pouce = Offset(10f, 700f)
+        // Le pouce se pose avant que le doigt n'efface, et glisse de 16 dp pendant tout le geste.
+        envoyer(MotionEvent.ACTION_DOWN, 1 to Offset(180f, 560f), apres = 400)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1 to Offset(180f, 560f), 0 to pouce, index = 1)
+        for (i in 1..12) envoyer(MotionEvent.ACTION_MOVE, 1 to Offset(180f + 10 * i, 560f), 0 to pouce + Offset(2f * i, 0f))
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1 to Offset(300f, 560f), 0 to pouce + Offset(24f, 0f), index = 1)
+        envoyer(MotionEvent.ACTION_UP, 1 to Offset(300f, 560f))
+        assertFalse(present("pastille-zoom"))
+    }
+
+    @Test
+    fun `page agrandie - le pouce qui tient le telephone n'empeche pas de la deplacer d'un doigt`() {
+        ouvrir()
+        cacherBarre()
+        pincer(Offset(270f, 585f), 2f)
+        pastille("200")
+        nette()
+        val avant = image()
+        val pouce = 0 to Offset(10f, 900f)
+        envoyer(MotionEvent.ACTION_DOWN, pouce, apres = 400)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, pouce, 1 to Offset(350f, 700f), index = 1)
+        for (i in 1..10) envoyer(MotionEvent.ACTION_MOVE, pouce, 1 to Offset(350f - 15 * i, 700f - 20 * i))
+        envoyer(MotionEvent.ACTION_POINTER_UP, pouce, 1 to Offset(200f, 500f), index = 1)
+        envoyer(MotionEvent.ACTION_UP, pouce)
+        assertTrue(differentes(avant, image()) > 300)
+        pastille("200")
+        repere("p. 2/3")
+        // Page entière, la même main ne fait rien : c'est le doigt seul qui tourne la page.
+        compose.onNodeWithTag("pastille-zoom").performClick()
+        attendreAbsent(hasTestTag("pastille-zoom"))
+        envoyer(MotionEvent.ACTION_DOWN, pouce, apres = 400)
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, pouce, 1 to Offset(350f, 700f), index = 1)
+        for (i in 1..10) envoyer(MotionEvent.ACTION_MOVE, pouce, 1 to Offset(350f - 15 * i, 700f))
+        envoyer(MotionEvent.ACTION_POINTER_UP, pouce, 1 to Offset(200f, 700f), index = 1)
+        envoyer(MotionEvent.ACTION_UP, pouce)
+        assertFalse(present("pastille-zoom"))
+    }
+
+    @Test
+    fun `stylet seulement - un pouce large pince aussi, une main large ne tourne pas la page`() {
+        runBlocking { essai.conteneur.reglages.modifier { it.copy(styletSeulement = true) } }
+        compose.waitUntil(5_000) { essai.conteneur.reglagesActuels.value.styletSeulement }
+        ouvrir()
+        annoter()
+        for (pouce in 0..1) {
+            mm = { if (it == pouce) 12f else 8f }
+            pincer(Offset(270f, 585f), 2f)
+            pastille("200")
+            toucher(cadre("pastille-zoom").center)
+            attendreAbsent(hasTestTag("pastille-zoom"))
+        }
+        // La main posée là où l'on tourne les pages, d'un toucher bref ou en glissant : rien.
+        for (large in listOf(12f, 25f)) {
+            mm = { large }
+            toucher(Offset(515f, 600f))
+            glisser(Offset(450f, 600f), Offset(150f, 600f))
+        }
+        mm = { 8f }
+        terminer()
+        repere("p. 2/3")
     }
 
     private fun bords(): android.graphics.Rect {

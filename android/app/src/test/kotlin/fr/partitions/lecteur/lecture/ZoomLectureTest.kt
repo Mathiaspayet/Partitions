@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.lecture
 
+import fr.partitions.lecteur.commun.DroitEcrire
 import fr.partitions.lecteur.commun.SuiviPince
 import fr.partitions.noyau.geometrie.Boite
 import fr.partitions.noyau.geometrie.ElementEcran
@@ -134,7 +135,7 @@ class ZoomLectureTest {
         assertEquals("sortie de l'écran : vide", 0.0, sortie.largeur, 0.0)
     }
 
-    // --- Reconnaître une pince (densité 1,5 : 32 dp de bord = 48 px, 4 dp = 6 px) ---
+    // --- Reconnaître une pince (densité 1,5 : 32 dp de bord = 48 px, 10 dp = 15 px) ---
 
     private val suivi = SuiviPince(1.5f)
 
@@ -148,8 +149,8 @@ class ZoomLectureTest {
         assertFalse(poser(0, 200f, 500f, 1_000))
         assertTrue(poser(1, 300f, 600f, 1_060))
         assertNull("le départ", suivi.mouvement())
-        suivi.suivre(0, 150f, 450f)
-        suivi.suivre(1, 350f, 650f)
+        suivi.suivre(0, 150f, 450f, 1_080)
+        suivi.suivre(1, 350f, 650f, 1_080)
         val m = suivi.mouvement()!!
         assertEquals(2f, m.facteur, 1e-4f)
         assertEquals(250f, m.x, 1e-4f)
@@ -158,7 +159,7 @@ class ZoomLectureTest {
         // Un doigt se lève : l'autre déplace encore la page, sans à-coup.
         assertFalse(suivi.lever(0))
         assertNull(suivi.mouvement())
-        suivi.suivre(1, 340f, 620f)
+        suivi.suivre(1, 340f, 620f, 1_100)
         assertEquals(-30f, suivi.mouvement()!!.dy, 1e-4f)
         assertTrue("le dernier doigt de la pince", suivi.lever(1))
         assertFalse(suivi.enCours)
@@ -174,11 +175,15 @@ class ZoomLectureTest {
         suivi.oublier()
         assertFalse(poser(0, 250f, 800f, 1_000))
         assertFalse("main posée", poser(1, 300f, 500f, 2_000))
-        // Mais dès que le pouce bouge aussi, c'en est une ; et deux autres doigts en font toujours une.
+        // Il s'écrase et roule de 5 dp avant, puis de 9 dp après que l'autre s'est posé : il tient l'appareil.
         suivi.oublier()
         poser(0, 12f, 700f, 1_000)
-        poser(1, 300f, 500f, 1_050)
-        suivi.suivre(0, 20f, 690f)
+        suivi.suivre(0, 18f, 705f, 1_400)
+        poser(1, 300f, 500f, 1_450)
+        suivi.suivre(0, 27f, 714f, 1_500)
+        assertFalse(suivi.reconnaitre())
+        // Mais dès qu'il s'en va pour de bon, c'en est une ; et deux autres doigts en font toujours une.
+        suivi.suivre(0, 33f, 714f, 1_520)
         assertTrue(suivi.reconnaitre())
         suivi.oublier()
         poser(0, 12f, 700f, 1_000)
@@ -190,10 +195,57 @@ class ZoomLectureTest {
     @Test
     fun `pendant un trait, les autres doigts ne font que tenir l'appareil`() {
         poser(0, 200f, 500f, 1_000)
-        suivi.suivre(0, 260f, 500f)
-        suivi.poser(1, 300f, 700f, 1_100, 540f)
+        suivi.suivre(0, 260f, 500f, 1_050)
+        assertTrue(suivi.trace())
         suivi.tiennent()
-        suivi.suivre(1, 330f, 730f)
+        suivi.poser(1, 300f, 700f, 1_100, 540f)
+        suivi.suivre(1, 330f, 730f, 1_150)
         assertFalse(suivi.reconnaitre())
+    }
+
+    @Test
+    fun `une pince posee ne bouge la page qu'apres 6 dp, sans rien perdre du mouvement`() {
+        poser(0, 200f, 500f, 1_000)
+        assertTrue(poser(1, 300f, 500f, 1_040))
+        assertNull(suivi.mouvement())
+        suivi.suivre(1, 306f, 500f, 1_060)
+        assertNull("une main qui s'écrase", suivi.mouvement())
+        assertFalse(suivi.enMarche)
+        suivi.suivre(1, 320f, 500f, 1_080)
+        assertEquals(1.2f, suivi.mouvement()!!.facteur, 1e-4f)
+        assertTrue(suivi.enMarche)
+        assertEquals("un troisième doigt n'écrit plus", DroitEcrire.RIEN, suivi.poser(2, 400f, 700f, 5_000, 540f))
+        suivi.suivre(1, 340f, 500f, 5_020)
+        assertEquals("et ne change rien à la pince", 140f / 120f, suivi.mouvement()!!.facteur, 1e-4f)
+    }
+
+    @Test
+    fun `deux contacts immobiles, puis un doigt - une main posee, on ecrit`() {
+        poser(0, 200f, 800f, 1_000)
+        poser(1, 300f, 850f, 1_010)
+        assertEquals("tout de suite : un trait le dira", DroitEcrire.TRAIT, suivi.poser(2, 250f, 500f, 1_300, 540f))
+        assertFalse(suivi.reconnaitre())
+        suivi.suivre(2, 270f, 500f, 1_350)
+        assertTrue(suivi.peutTracer(2))
+        suivi.lever(2)
+        assertEquals("le bord, c'est l'autre main", DroitEcrire.TRAIT, suivi.poser(2, 530f, 500f, 3_000, 540f))
+        suivi.lever(2)
+        assertEquals(DroitEcrire.TOUT, suivi.poser(2, 250f, 500f, 3_000, 540f))
+        assertFalse(suivi.enCours)
+    }
+
+    @Test
+    fun `qui trace - pas le pouce qui roule, et on attend de voir quand deux doigts partent ensemble`() {
+        poser(0, 12f, 700f, 1_000)
+        poser(1, 530f, 500f, 1_040)
+        suivi.suivre(1, 512f, 500f, 1_080)
+        suivi.suivre(0, 20f, 700f, 1_080)
+        assertFalse(suivi.reconnaitre())
+        assertFalse("le pouce", suivi.peutTracer(0))
+        assertFalse("l'autre doigt, pas encore", suivi.peutTracer(1))
+        suivi.suivre(1, 490f, 500f, 1_100)
+        assertTrue("il est parti loin, le pouce non", suivi.peutTracer(1))
+        suivi.suivre(0, 30f, 700f, 1_120)
+        assertTrue("partis tous les deux : une pince", suivi.reconnaitre())
     }
 }

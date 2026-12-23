@@ -418,6 +418,12 @@ class SessionLecture(
         afficher(tournage = false)
     }
 
+    /** Rien n'avait encore bougé à l'écran (liseuse) : l'agrandissement reste ce qu'il était. */
+    fun abandonnerZoom() {
+        zoom = zoomRendu
+        voulu = null
+    }
+
     /** Les boutons « + » et « − » : un cran, autour du milieu de l'écran (page entière : le début reste en haut). */
     fun cranZoom(plus: Boolean) {
         val contenu = placeZoom?.contenu ?: return

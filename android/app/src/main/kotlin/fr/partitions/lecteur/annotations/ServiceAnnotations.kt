@@ -861,6 +861,7 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
             saisie = null
             vueSaisie = null
             derniere = null
+            contactLarge = false
             surveillance?.cancel()
             surveillance = null
             _selection.value = null
@@ -881,6 +882,11 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
             override fun toucherPose() {
                 dernierVol = null
+                contactLarge = false
+            }
+
+            override fun contactLargeRendu() {
+                contactLarge = true
             }
 
             override fun pince(mouvement: MouvementPince) {
@@ -890,6 +896,10 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
             override fun pinceFinie() {
                 zoomLecteur?.finir()
+            }
+
+            override fun pinceAnnulee() {
+                zoomLecteur?.annuler()
             }
         }
         runCatching { nouvelle.attacher(vue, rappel) }
@@ -926,6 +936,13 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
         if (hauteur == null) barres.remove(cle) else barres[cle] = if (enBas) MargesBarres(0, hauteur) else MargesBarres(hauteur, 0)
         _margesBarres.value = MargesBarres(barres.values.maxOfOrNull { it.haut } ?: 0, barres.values.maxOfOrNull { it.bas } ?: 0)
     }
+
+    /**
+     * Le doigt qui vient de se poser est large, en « stylet seulement » : un pouce, ou la paume. Le lecteur le
+     * compte dans une pince, mais il ne tourne pas la page et n'ouvre rien.
+     */
+    var contactLarge = false
+        private set
 
     private var zoomLecteur: ZoomPage? = null
 

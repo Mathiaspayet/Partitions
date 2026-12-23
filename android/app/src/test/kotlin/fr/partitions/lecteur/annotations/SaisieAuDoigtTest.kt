@@ -485,6 +485,226 @@ class SaisieAuDoigtTest {
         assertEquals(1, pincesFinies)
     }
 
+    // --- Deux doigts, ou une main posée ? Ce que fait une vraie main (elle s'écrase, elle roule) ---
+
+    /** Trois traits d'un doigt, pendant que `main` reste posée (déjà envoyée, identifiants 0 à n − 1). */
+    private fun troisTraits(depart: Long, vararg main: Contact) {
+        val doigt = main.size
+        for (n in 0 until 3) {
+            val t = depart + 1_000 * n
+            val y = 400f + 40 * n
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t, *main, Contact(doigt, 200f, y), index = doigt)
+            for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, t + 12 * i, *main, Contact(doigt, 200f + 20 * i, y))
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 60, *main, Contact(doigt, 280f, y), index = doigt)
+        }
+    }
+
+    private fun assertTraits(message: String, vararg departs: Pair<Float, Float>) {
+        assertEquals(message, departs.toList(), traits.map { it.first().x to it.first().y })
+        assertTrue("$message : aucune pince", pinces.isEmpty())
+        traits.clear()
+    }
+
+    @Test
+    fun `une main posee qui roule un peu n'empeche pas d'ecrire`() {
+        val attendus = arrayOf(200f to 400f, 200f to 440f, 200f to 480f)
+        // Un pouce au bord, puis une main au milieu : posés, ils s'écrasent de 5 à 9 dp ; on écrit plus tard.
+        listOf(10f to 16f, 10f to 22f, 300f to 306f, 300f to 312f).forEachIndexed { i, (x, roule) ->
+            val t = 20_000L * (i + 1)
+            envoyer(MotionEvent.ACTION_DOWN, t, Contact(0, x, 800f, 13f))
+            envoyer(MotionEvent.ACTION_MOVE, t + 300, Contact(0, roule, 805f, 13f))
+            troisTraits(t + 4_000, Contact(0, roule, 805f, 13f))
+            envoyer(MotionEvent.ACTION_UP, t + 9_000, Contact(0, roule, 805f, 13f))
+            assertTraits("de $x à $roule", *attendus)
+        }
+        // Posé juste avant le doigt, à la limite de la bande du bord (48 px) : c'est toujours le pouce.
+        envoyer(MotionEvent.ACTION_DOWN, 200_000, Contact(0, 46f, 800f, 13f))
+        envoyer(MotionEvent.ACTION_MOVE, 200_100, Contact(0, 51f, 803f, 13f))
+        troisTraits(200_300, Contact(0, 51f, 803f, 13f))
+        envoyer(MotionEvent.ACTION_UP, 209_000, Contact(0, 51f, 803f, 13f))
+        assertTraits("à la limite du bord", *attendus)
+    }
+
+    @Test
+    fun `le pouce se pose au bord et roule pendant que le doigt demarre - le trait est entier`() {
+        fun doigt(x: Float) = Contact(0, x, 500f)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, doigt(200f))
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_050, doigt(200f), Contact(1, 10f, 700f, 13f), index = 1)
+        // 5,2 dp en 40 ms : le pouce s'écrase plus vite que le doigt ne part.
+        for (i in 1..3) envoyer(MotionEvent.ACTION_MOVE, 1_050L + 12 * i, doigt(200f + 4 * i), Contact(1, 10f + 2 * i, 700f + 5 * i / 3f, 13f))
+        for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, 1_130L + 12 * i, doigt(236f + 20 * i), Contact(1, 19f, 706f, 13f))
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_200, doigt(316f), Contact(1, 19f, 706f, 13f), index = 0)
+        envoyer(MotionEvent.ACTION_UP, 1_900, Contact(1, 19f, 706f, 13f))
+        assertEquals(200f to 316f, traits.single().let { it.first().x to it.last().x })
+        assertTrue(pinces.isEmpty())
+    }
+
+    @Test
+    fun `une main large, ou posee en deux points, juste avant le doigt - on ecrit des le premier trait`() {
+        val attendus = arrayOf(200f to 400f, 200f to 440f, 200f to 480f)
+        // 22 mm : aucun doigt n'est si large.
+        val large = Contact(0, 330f, 900f, 22f)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, large)
+        troisTraits(1_250, large)
+        envoyer(MotionEvent.ACTION_UP, 6_000, large)
+        assertTraits("main large", *attendus)
+        // Le talon de la main et le petit doigt, ensemble : deux contacts qui ne s'écartent pas.
+        val main = arrayOf(Contact(0, 330f, 900f, 13f), Contact(1, 420f, 860f, 9f))
+        envoyer(MotionEvent.ACTION_DOWN, 20_000, main[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 20_010, *main, index = 1)
+        troisTraits(20_300, *main)
+        // Un point aussi, une fois la main posée depuis un moment.
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 25_000, *main, Contact(2, 300f, 500f), index = 2)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 25_080, *main, Contact(2, 300f, 500f), index = 2)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 26_000, *main, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 26_010, main[0])
+        assertTraits("main en deux points", *attendus, 300f to 500f)
+        // La paume (22 mm) et le petit doigt.
+        val paume = arrayOf(Contact(0, 330f, 900f, 22f), Contact(1, 420f, 860f, 9f))
+        envoyer(MotionEvent.ACTION_DOWN, 40_000, paume[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 40_030, *paume, index = 1)
+        troisTraits(40_300, *paume)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 46_000, *paume, index = 1)
+        envoyer(MotionEvent.ACTION_UP, 46_010, paume[0])
+        assertTraits("paume et petit doigt", *attendus)
+    }
+
+    @Test
+    fun `une main etroite posee juste avant le doigt - prise pour une pince une fois, jamais deux`() {
+        // Rien ne la distingue d'un doigt (13 mm, 250 ms plus tôt) : le premier geste agrandit la page. Mais elle
+        // n'a pas bougé et reste là : c'est la main, et les traits suivants s'écrivent.
+        val main = Contact(0, 330f, 900f, 13f)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, main)
+        troisTraits(1_250, main)
+        envoyer(MotionEvent.ACTION_UP, 6_000, main)
+        assertEquals(listOf(440f, 480f), traits.map { it.first().y })
+        assertEquals("la page est redessinée dès le trait suivant", 1, pincesFinies)
+    }
+
+    @Test
+    fun `pincer en gardant un doigt immobile, puis reposer l'autre - toujours la pince, rien n'est ecrit`() {
+        val fixe = Contact(0, 250f, 700f, 9f)
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, fixe)
+        troisTraits(1_060, fixe)
+        envoyer(MotionEvent.ACTION_UP, 6_000, fixe)
+        assertTrue("${traits.size} traits", traits.isEmpty())
+        assertTrue(pinces.isNotEmpty())
+        assertEquals(1, pincesFinies)
+    }
+
+    @Test
+    fun `pincer depuis les deux bords, un doigt plus vite que l'autre - rien d'ecrit`() {
+        fun doigts(i: Int) = arrayOf(Contact(0, 20f + 6 * i, 700f), Contact(1, 520f - 10 * i, 500f))
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, doigts(0)[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_040, *doigts(0), index = 1)
+        for (i in 1..12) envoyer(MotionEvent.ACTION_MOVE, 1_040L + 12 * i, *doigts(i))
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_220, *doigts(12), index = 0)
+        envoyer(MotionEvent.ACTION_UP, 1_240, doigts(12)[1])
+        assertTrue("$traits", traits.isEmpty())
+        assertTrue(pinces.isNotEmpty())
+        assertTrue("la page rétrécit", pinces.fold(1f) { f, m -> f * m.facteur } < 0.8f)
+    }
+
+    @Test
+    fun `un stylet a servi - pincer avec un pouce large agrandit et n'ecrit rien`() {
+        unTraitAuStylet()
+        var t = 10_000L
+        for (pouce in listOf(9f, 11.5f, 12f, 15f)) for (premier in listOf(true, false)) {
+            fun doigts(i: Int) = arrayOf(Contact(0, 220f - 8 * i, 500f - 8 * i, if (premier) pouce else 8f), Contact(1, 320f + 8 * i, 600f + 8 * i, if (premier) 8f else pouce))
+            envoyer(MotionEvent.ACTION_DOWN, t, doigts(0)[0])
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 60, *doigts(0), index = 1)
+            for (i in 1..5) envoyer(MotionEvent.ACTION_MOVE, t + 60 + 16 * i, *doigts(i))
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 160, *doigts(5), index = 0)
+            envoyer(MotionEvent.ACTION_UP, t + 180, doigts(5)[1])
+            assertTrue("pouce de $pouce mm : $traits", traits.isEmpty())
+            assertEquals("pouce de $pouce mm", 1.8f, pinces.fold(1f) { f, m -> f * m.facteur }, 0.01f)
+            pinces.clear()
+            t += 5_000
+        }
+        // Deux pouces : aussi. Mais une main posée en deux points, qui roule un peu, n'agrandit rien.
+        fun pouces(i: Int) = arrayOf(Contact(0, 220f - 8 * i, 500f, 12f), Contact(1, 320f + 8 * i, 600f, 15f))
+        envoyer(MotionEvent.ACTION_DOWN, t, pouces(0)[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 60, *pouces(0), index = 1)
+        for (i in 1..6) envoyer(MotionEvent.ACTION_MOVE, t + 60 + 16 * i, *pouces(i))
+        envoyer(MotionEvent.ACTION_POINTER_UP, t + 180, *pouces(6), index = 0)
+        envoyer(MotionEvent.ACTION_UP, t + 200, pouces(6)[1])
+        assertTrue(traits.isEmpty())
+        assertTrue(pinces.isNotEmpty())
+        pinces.clear()
+        val main = arrayOf(Contact(0, 330f, 900f, 13f), Contact(1, 420f, 860f, 12f))
+        envoyer(MotionEvent.ACTION_DOWN, t + 5_000, main[0])
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 5_020, *main, index = 1)
+        envoyer(MotionEvent.ACTION_MOVE, t + 5_200, Contact(0, 338f, 904f, 13f), Contact(1, 414f, 862f, 12f))
+        envoyer(MotionEvent.ACTION_POINTER_UP, t + 5_300, Contact(0, 338f, 904f, 13f), Contact(1, 414f, 862f, 12f), index = 1)
+        envoyer(MotionEvent.ACTION_UP, t + 5_320, Contact(0, 338f, 904f, 13f))
+        assertTrue(traits.isEmpty())
+        assertTrue("$pinces", pinces.isEmpty())
+    }
+
+    @Test
+    fun `pendant une pince, un troisieme doigt qui touche l'ecran ne laisse rien`() {
+        fun doigts(i: Int) = arrayOf(Contact(0, 220f - 10 * i, 500f), Contact(1, 320f + 10 * i, 600f))
+        for ((n, x) in listOf(12f, 300f).withIndex()) {
+            val t = 10_000L * (n + 1)
+            envoyer(MotionEvent.ACTION_DOWN, t, doigts(0)[0])
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 30, *doigts(0), index = 1)
+            for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, t + 30 + 16 * i, *doigts(i))
+            // Le pouce de la main qui tient le téléphone touche le bord (puis un troisième doigt, la page), 200 ms.
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 900, *doigts(4), Contact(2, x, 700f), index = 2)
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 1_100, *doigts(4), Contact(2, x, 700f), index = 2)
+            for (i in 5..8) envoyer(MotionEvent.ACTION_MOVE, t + 1_100 + 16 * i, *doigts(i))
+            // Il revient, et bouge cette fois ; les deux autres se lèvent avant lui.
+            envoyer(MotionEvent.ACTION_POINTER_DOWN, t + 1_300, *doigts(8), Contact(2, x, 700f), index = 2)
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 1_320, *doigts(8), Contact(2, x, 700f), index = 1)
+            envoyer(MotionEvent.ACTION_POINTER_UP, t + 1_340, doigts(8)[0], Contact(2, x, 700f), index = 0)
+            envoyer(MotionEvent.ACTION_MOVE, t + 1_360, Contact(2, x + 60, 700f))
+            envoyer(MotionEvent.ACTION_UP, t + 1_380, Contact(2, x + 60, 700f))
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+            assertTrue("troisième doigt en $x : $traits", traits.isEmpty())
+            assertEquals(n + 1, pincesFinies)
+        }
+    }
+
+    @Test
+    fun `premier doigt dans le blanc, deja en mouvement - la page ne saute pas quand le second se pose`() {
+        hote.setOnTouchListener { _, _ -> true }
+        envoyer(MotionEvent.ACTION_DOWN, 1_000, Contact(0, 270f, 100f))
+        for (i in 1..8) envoyer(MotionEvent.ACTION_MOVE, 1_000L + 12 * i, Contact(0, 270f, 100f + 10 * i))
+        fun doigts(i: Int) = arrayOf(Contact(0, 270f, 180f - 5 * i), Contact(1, 300f, 400f + 5 * i))
+        envoyer(MotionEvent.ACTION_POINTER_DOWN, 1_110, *doigts(0), index = 1)
+        for (i in 1..4) envoyer(MotionEvent.ACTION_MOVE, 1_110L + 12 * i, *doigts(i))
+        val ecart = kotlin.math.hypot(30f, 220f)
+        assertEquals("l'écart depuis que les deux sont posés", kotlin.math.hypot(30f, 260f) / ecart, pinces.fold(1f) { f, m -> f * m.facteur }, 0.001f)
+        assertEquals("leur milieu n'a pas bougé", 0f, pinces.map { it.dy }.sum(), 0.01f)
+        envoyer(MotionEvent.ACTION_POINTER_UP, 1_200, *doigts(4), index = 1)
+        envoyer(MotionEvent.ACTION_UP, 1_220, doigts(4)[0])
+        assertTrue(traits.isEmpty())
+    }
+
+    @Test
+    fun `un doigt sur un bouton pose par-dessus la page, l'autre sur la page - une pince, et pas de clic`() {
+        val recus = ArrayList<Int>()
+        hote.setOnTouchListener { _, ev -> recus.add(ev.actionMasked) }
+        saisie.activer(RectF(0f, 200f, 540f, 960f), listOf(RectF(150f, 800f, 390f, 880f)), OutilEncre.STYLO)
+        // La pastille « Page entière » d'abord, puis la page ; ensuite dans l'autre ordre.
+        pincer(1_000, a = 200f to 840f, b = 330f to 700f)
+        assertEquals("le bouton n'a pas été cliqué", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_CANCEL), recus)
+        assertTrue("$traits", traits.isEmpty())
+        assertTrue(pinces.isNotEmpty())
+        pinces.clear()
+        pincer(3_000, a = 330f to 700f, b = 200f to 840f)
+        assertTrue("$traits", traits.isEmpty())
+        assertTrue(pinces.isNotEmpty())
+        assertEquals(2, pincesFinies)
+        // Un doigt seul sur le bouton est pour lui, du début à la fin, même si la saisie se coupe entre-temps.
+        recus.clear()
+        envoyer(MotionEvent.ACTION_DOWN, 5_000, Contact(0, 200f, 840f))
+        saisie.desactiver()
+        envoyer(MotionEvent.ACTION_MOVE, 5_020, Contact(0, 201f, 840f))
+        envoyer(MotionEvent.ACTION_UP, 5_040, Contact(0, 201f, 840f))
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP), recus)
+    }
+
     @Test
     fun `pouce pose dans le blanc ou sur la barre - Android donne l'autre doigt a la page`() {
         // Le premier doigt est hors de la page : il n'est pas pour l'encre. Le second écrit quand même.

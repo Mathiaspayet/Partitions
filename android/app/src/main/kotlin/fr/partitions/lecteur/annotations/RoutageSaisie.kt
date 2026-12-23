@@ -3,6 +3,7 @@ package fr.partitions.lecteur.annotations
 import android.graphics.RectF
 import android.view.MotionEvent
 import fr.partitions.lecteur.commun.OutilEncre
+import fr.partitions.lecteur.commun.SuiviPince
 
 /** Ce qui touche l'écran. */
 enum class Pointeur { DOIGT, STYLET, GOMME_STYLET, SOURIS, INCONNU;
@@ -78,9 +79,6 @@ class RoutageSaisie(val stylet: MemoireStylet = MemoireStylet()) {
          * mieux vaut alors un pouce à refaire qu'une main qui laisse des traces.
          */
         const val PAUME_MM = 11f
-
-        /** Au-delà, l'appareil mesure mal : aucune main ne fait cette taille, on ne s'y fie pas. */
-        const val CONTACT_IMPOSSIBLE_MM = 100f
     }
 
     var zone: RectF? = null
@@ -103,11 +101,17 @@ class RoutageSaisie(val stylet: MemoireStylet = MemoireStylet()) {
      * Ce contact est-il une paume, à cet instant ? `contactMm` : son diamètre (0 ou absurde : l'appareil ne le
      * mesure pas). Toujours faux tant qu'aucun stylet ne sert.
      */
-    fun paume(tempsMs: Long, contactMm: Float): Boolean {
-        if (!stylet.connu && !styletSeulement) return false
-        if (stylet.dernier?.let { tempsMs - it in 0..DELAI_PAUME_MS } == true) return true
-        return contactMm >= PAUME_MM && contactMm < CONTACT_IMPOSSIBLE_MM
-    }
+    fun paume(tempsMs: Long, contactMm: Float): Boolean = styletVientDePasser(tempsMs) || large(contactMm)
+
+    /** Le stylet était là il y a un instant : un doigt posé maintenant est la main qui le tient. */
+    fun styletVientDePasser(tempsMs: Long): Boolean = stylet.dernier?.let { tempsMs - it in 0..DELAI_PAUME_MS } == true
+
+    /**
+     * Trop large pour écrire, sur un appareil où un stylet sert. Ce peut être la paume, ou un pouce : deux
+     * doigts qui pincent la page le comptent quand même ([SuiviPince]), et aucun des deux n'écrit.
+     */
+    fun large(contactMm: Float): Boolean =
+        (stylet.connu || styletSeulement) && contactMm >= PAUME_MM && contactMm < SuiviPince.CONTACT_IMPOSSIBLE_MM
 
     fun decider(pointeur: Pointeur, x: Float, y: Float, tempsMs: Long, contactMm: Float = 0f): DecisionSaisie {
         val outilCourant = outil ?: return DecisionSaisie.LaisserPasser
