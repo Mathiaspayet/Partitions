@@ -3978,8 +3978,8 @@ modules.
   les colonnes de synchro de §12.3 (`ColonnesSynchro`) et quelques colonnes recopiées des données pour
   les requêtes ; plus `objet_local` (index uuid → type), `etat_synchro`, `vu`, `rejet`, `envoi_import`,
   `fichier_local`, `ouverture_partie`, `journal`. **Migration 1 → 2** : crée `morceau_archive` et demande un
-  tirage complet (les archivages que la version 1 ignorait en passant sont ainsi reçus) ; rien n'est retiré,
-  ni les annotations en attente ni les PDF.
+  tirage complet (il apporte ce que l'appli d'avant ignorait : familles des instruments, archivages déjà faits sur
+  le site) ; ni les annotations en attente ni les PDF ne sont touchés.
 - `DepotRoom` : implémentation complète de `Depot` (noyau) ; `transaction {}` est une vraie transaction
   Room (une page tirée et le curseur sont écrits ensemble). Les scénarios du noyau
   (`ScenariosTablettesTest`) sont rejoués dessus.
