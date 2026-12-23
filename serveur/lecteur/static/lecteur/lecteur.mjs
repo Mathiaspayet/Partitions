@@ -2287,15 +2287,11 @@ function direAutreCompte(annotation, action) {
   annoncer(`Cette annotation est celle de ${nom} : vous ne pouvez ${action} que les vôtres.`, 3500, { duMorceau: true });
 }
 
-/** L'annotation de ce type sous le doigt, la dernière dessinée ; celle d'un autre compte : null, et on le dit. */
+/** L'annotation de ce type sous le doigt, ou undefined : la dernière dessinée, donc une des miennes s'il y en a. */
 function annotationTouchee(affiche, point, type) {
-  const touchees = annotationsDePage(affiche.info, affiche.morceau.page).filter(
-    (annotation) => annotation.type === type && touche(annotation, point, ...reperesDe(affiche), RAYON_TOUCHER_PX),
-  );
-  const annotation = touchees[touchees.length - 1]; // les miennes sont dessinées après
-  if (!annotation || annotation.utilisateur === moi) return annotation || null;
-  direAutreCompte(annotation, "modifier");
-  return null;
+  return annotationsDePage(affiche.info, affiche.morceau.page)
+    .filter((annotation) => annotation.type === type && touche(annotation, point, ...reperesDe(affiche), RAYON_TOUCHER_PX))
+    .pop();
 }
 
 // --- Gomme -----------------------------------------------------------------------------------
@@ -2425,6 +2421,10 @@ function finirRectangle() {
 function toucherLien(affiche, point) {
   const lien = annotationTouchee(affiche, point, "lien");
   if (!lien) return;
+  if (lien.utilisateur !== moi) {
+    direAutreCompte(lien, "modifier");
+    return;
+  }
   const { x, y, largeur, hauteur, cible_page, cible_y = null, libelle = "" } = lien.donnees;
   const rectangle = { x, y, largeur, hauteur };
   ouvrirFormulaire({ info: affiche.info, page: lien.page, uuid: lien.uuid, rectangle, lien: { cible_page: Number(cible_page) || 0, cible_y, libelle } });
@@ -2462,12 +2462,13 @@ function supprimerLien() {
 
 let texteOuvert = null; // uuid du texte en cours de modification : la saisie prend sa place
 
-/** Un nouveau texte, sa première ligne centrée sur le toucher, ou un de mes textes à modifier. */
+/** Un de mes textes à modifier ; ailleurs, même sur celui de l'autre compte, un nouveau, sa première ligne centrée sur le toucher. */
 function ouvrirSaisieTexte(affiche, point) {
   fermerSaisieTexte();
   const { info, morceau } = affiche;
   const [, rotation, taille] = reperesDe(affiche);
-  const existant = annotationTouchee(affiche, point, "texte");
+  const vise = annotationTouchee(affiche, point, "texte");
+  const existant = vise?.utilisateur === moi ? vise : null;
   const { mesure, couleur } = prefs.outils.texte;
   let depart = existant?.donnees;
   if (!depart) {
