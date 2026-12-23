@@ -45,14 +45,27 @@ from bibliotheque.normalisation import normaliser
 from . import ocr
 from .credits import (
     est_mention_legale,
-    est_une_formation,
     est_un_groupe,
+    est_une_formation,
+    est_une_formation_connue,
     lire_credit,
     nettoyer_noms,
+    noms_des_formations,
     ressemble_a_un_nom,
 )
-from .etiquettes import corriger_alterations, lire_etiquette
-from .titres import titres_identiques, titres_pareils
+from .etiquettes import corriger_alterations, lire_etiquette, lire_tonalite_seule, normaliser_pupitre
+from .titres import (
+    RE_METRONOME,
+    TEMPOS,
+    autre_auteur,
+    est_un_sous_titre,
+    est_un_tempo,
+    n_est_qu_un_tempo,
+    presentee_comme,
+    titre_dans_l_entete,
+    titres_identiques,
+    titres_pareils,
+)
 
 VERSION = 1
 PPP_ANALYSE = 150
@@ -63,12 +76,20 @@ PIXELS_MAX_RENDU = 36_000_000
 LONGUEUR_TEXTE_MAX = 4000
 SEUIL_RETRAIT = 0.03  # retrait du premier système (fraction de la largeur) qui signale un début (§5.6.5)
 CONFIANCE_TITRE_OCR = 0.75  # confiance d'OCR minimale d'un bloc pour en faire un titre
+SURETE_VRAI_MOT = 0.88  # netteté d'OCR d'un mot à partir de laquelle il n'est pas un débris lu dans des notes
+CONFIANCE_NOM_OCR = 0.70  # la même, pour un nom qu'aucun mot de rôle n'annonce
 SCORE_DE_SUITE = 0.2  # score de début le plus haut d'une page numérotée 2, 3… sous un en-tête courant
+SCORE_TITRE_SEUL = 0.45  # le plus haut d'une page qu'un titre douteux est seul à faire passer pour un début
 SCORE_DE_SUITE_DOUTEUSE = 0.4  # le même, quand le titre n'est que voisin : pas de coupure, mais à vérifier
 TAILLE_FILIGRANE = 8  # points : taille maximale d'un texte de licence imprimé par-dessus la page
 PART_FILIGRANE = {False: 0.5, True: 0.3}  # sa longueur minimale, en part de la page ; sur_image en second
 ECART_NUMERO_PAGE = 0.05  # un numéro de page est à moins de 5 % de la page du haut de l'en-tête
 HAUTEUR_DU_MILIEU = 0.15  # hauteur lue au plus, en fraction de la page, pour l'en-tête d'une seconde partie
+ECART_ENTRE_LIGNES = 0.022  # écart maximal, en part de la hauteur de la page, entre deux lignes d'une portée
+ECART_SENS_SUR, ECART_SENS = 0.3, 0.2  # écart de ressemblance des débuts de portées (sens_des_debuts) qui décide du sens
+INTERLIGNE_SERRE = 0.004  # interligne, en part de la hauteur de la page, d'un conducteur difficile à 150 ppp
+BARRE_COURTE = 0.006  # demi-hauteur, en part de la page, d'une barre de mesure sur une portée d'une seule ligne
+ENCRE_CLE_DE_SOL = 0.6  # encre sous la portée, en interlignes carrés, à partir de laquelle une clé y descend
 ECART_DANS_UN_MOT = 0.12  # en cadratins : au-delà, un saut de ligne de PDFium sépare vraiment deux mots
 # PDFium garde en mémoire les images de chaque page lue tant que le document reste ouvert (1,7 Mo par
 # page d'un scan à 300 ppp) : le document est refermé puis rouvert toutes les PAGES_PAR_OUVERTURE pages,
@@ -352,18 +373,19 @@ class Portee:
     lignes: list  # ordonnées (pixels) des lignes
     x_debut: float
     x_fin: float
+    corps: float = 0.0  # portée d'une seule ligne (percussion) : interligne d'une portée de cinq à sa place
 
     @property
     def haut(self):
-        return self.lignes[0]
+        return self.lignes[0] - 2 * self.corps
 
     @property
     def bas(self):
-        return self.lignes[-1]
+        return self.lignes[-1] + 2 * self.corps
 
     @property
     def interligne(self):
-        return (self.lignes[-1] - self.lignes[0]) / max(1, len(self.lignes) - 1)
+        return self.corps or (self.lignes[-1] - self.lignes[0]) / max(1, len(self.lignes) - 1)
 
 
 @dataclass
@@ -372,10 +394,31 @@ class Portees:
     systemes: list  # listes d'index de portées
     largeur: int
     hauteur: int
+    milieu: float = None  # page double : abscisse (fraction) de la bande blanche entre les deux pages
+    nb_lignes: int = 0  # lignes horizontales longues de la page, dans une portée ou non
 
     @property
     def interligne(self):
         return statistics.median(p.interligne for p in self.portees) if self.portees else 0.0
+
+    @property
+    def incertaines(self):
+        """
+        Beaucoup de lignes longues, dont moins de la moitié dans des portées de cinq, le reste en vrac ou dans
+        des groupes très serrés : la musique est sans doute trop petite pour cette résolution.
+        """
+        seules = self.nb_lignes - sum(len(p.lignes) for p in self.portees)
+        cinq = sum(5 for p in self.portees if len(p.lignes) == 5)
+        return self.nb_lignes >= 15 and cinq < 0.5 * self.nb_lignes \
+            and (seules >= 10 or self.interligne < INTERLIGNE_SERRE * self.hauteur)
+
+    def a_l_echelle(self, largeur, hauteur):
+        """Les mêmes portées, en pixels d'une image de la même page à une autre résolution."""
+        x, y = largeur / self.largeur, hauteur / self.hauteur
+        return Portees(portees=[Portee(lignes=[ligne * y for ligne in p.lignes], x_debut=p.x_debut * x,
+                                       x_fin=p.x_fin * x, corps=p.corps * y) for p in self.portees],
+                       systemes=self.systemes, largeur=largeur, hauteur=hauteur, milieu=self.milieu,
+                       nb_lignes=self.nb_lignes)
 
 
 def _profil_traits(binaire, longueur_min):
@@ -397,11 +440,11 @@ def _profil_traits(binaire, longueur_min):
     return profil, x_min, x_max
 
 
-def detecter_portees(binaire):
+def _lignes_longues(binaire):
     """
-    Portées d'une page à l'endroit (tableau booléen, 150 ppp environ) : lignes horizontales longues,
-    groupées par 3 à 6 à intervalles réguliers, puis systèmes (portées reliées à gauche ou par les
-    barres de mesure).
+    Lignes horizontales longues d'une page : [(ordonnée du centre, x de début, x de fin, longueur encrée)].
+    Une bande de rangées encrées est recoupée là où elle faiblit nettement : une barre de silence ou
+    des ligures remplissent l'espace entre deux lignes d'une portée sans en faire une seule.
     """
     hauteur, largeur = binaire.shape
     longueur_min = max(12, int(largeur * 0.02))
@@ -409,30 +452,172 @@ def detecter_portees(binaire):
     lisse = profil.copy()
     lisse[1:] += profil[:-1]
     lisse[:-1] += profil[1:]
-    seuil = 0.22 * largeur
-    au_dessus = lisse >= seuil
-    centres = []
-    y = 0
-    while y < hauteur:
-        if not au_dessus[y]:
-            y += 1
-            continue
-        debut = y
-        while y < hauteur and au_dessus[y]:
-            y += 1
-        rangees = np.arange(debut, y)
-        poids = profil[debut:y]
-        if poids.sum() <= 0:
-            continue
-        centre = float((rangees * poids).sum() / poids.sum())
-        xs0 = x_min[debut:y][poids > 0]
-        xs1 = x_max[debut:y][poids > 0]
-        # Longueur couverte par le trait (colonnes encrées de la bande) : une ligne de portée court sur
-        # toute la portée, une ligure épaisse ou une barre de nuance non, même si elle pèse autant.
-        couverture = float(np.count_nonzero(binaire[debut:y].any(axis=0)))
-        centres.append((centre, float(np.median(xs0)), float(np.median(xs1)), couverture))
+    lignes = []
+    for debut, fin in _suites(lisse >= 0.22 * largeur):
+        bande = lisse[debut:fin]
+        for d, f in _suites(bande >= 0.6 * bande.max()):
+            d, f = debut + d, debut + f
+            poids = profil[d:f]
+            if poids.sum() <= 0:
+                continue
+            encrees = poids > 0
+            # Longueur couverte par le trait (colonnes encrées de la bande) : une ligne de portée court sur
+            # toute la portée, une ligure épaisse ou une barre de nuance non, même si elle pèse autant.
+            lignes.append((
+                float((np.arange(d, f) * poids).sum() / poids.sum()),
+                float(np.median(x_min[d:f][encrees])), float(np.median(x_max[d:f][encrees])),
+                float(np.count_nonzero(binaire[d:f].any(axis=0))),
+            ))
+    return lignes
 
-    ecart_max = max(4.0, hauteur * 0.022)
+
+def _suites(masque):
+    """Suites de vrais d'un tableau booléen : [(début, fin exclue)]."""
+    changements = np.diff(np.concatenate([[0], masque.astype(np.int8), [0]]))
+    return list(zip(np.nonzero(changements == 1)[0].tolist(), np.nonzero(changements == -1)[0].tolist(), strict=True))
+
+
+def detecter_portees(binaire):
+    """
+    Portées d'une page à l'endroit (tableau booléen, 150 ppp environ) : lignes horizontales longues,
+    groupées par 3 à 6 à intervalles réguliers, puis systèmes (portées reliées à gauche ou par les
+    barres de mesure). Une page double (deux pages côte à côte sur une feuille en paysage) est lue moitié par
+    moitié, la gauche d'abord : les lignes des deux pages ne sont pas à la même hauteur et s'entremêleraient.
+    """
+    lignes = _lignes_longues(binaire)
+    milieu = _milieu_de_feuille(binaire, [y for y, *_reste in lignes])
+    if milieu is None:
+        return _regrouper(binaire, lignes)
+    hauteur, largeur = binaire.shape
+    x = int(milieu * largeur)
+    gauche, droite = (_regrouper(moitie, _lignes_longues(moitie)) for moitie in (binaire[:, :x], binaire[:, x:]))
+    if not gauche.portees or not droite.portees:
+        return _regrouper(binaire, lignes)
+    for portee in droite.portees:
+        portee.x_debut += x
+        portee.x_fin += x
+    rang = len(gauche.portees)
+    return Portees(portees=gauche.portees + droite.portees,
+                   systemes=gauche.systemes + [[i + rang for i in systeme] for systeme in droite.systemes],
+                   largeur=largeur, hauteur=hauteur, milieu=milieu, nb_lignes=gauche.nb_lignes + droite.nb_lignes)
+
+
+def _plus_long_trait(binaire, y, trou=3):
+    """
+    Longueur de la plus longue suite de colonnes encrées sur une ligne, des trous de quelques pixels compris. Une
+    ligne de texte, prise dans un scan peu fin, a une allure de trait, mais les blancs entre ses mots la coupent.
+    """
+    centre = int(round(y))
+    colonnes = np.nonzero(binaire[max(0, centre - 1): centre + 2].any(axis=0))[0]
+    if not len(colonnes):
+        return 0
+    return max(int(suite[-1] - suite[0]) for suite in np.split(colonnes, np.nonzero(np.diff(colonnes) > trou)[0] + 1))
+
+
+def _barres_courtes(binaire, haut, bas):
+    """
+    Abscisses des barres de mesure d'une portée d'une ou deux lignes (haut, bas) : traits qui la traversent et
+    s'arrêtent peu après. Une tête de note posée sur une ligne n'est pas si haute ; entre deux lignes, elle est
+    plus large qu'un trait, et une hampe ne dépasse que d'un côté.
+    """
+    hauteur, _largeur = binaire.shape
+    loin, depassement = int(ECART_ENTRE_LIGNES * hauteur), 0 if bas > haut else max(3, int(BARRE_COURTE * hauteur))
+    traversent = binaire[haut - depassement: bas + depassement + 1].mean(axis=0) >= 0.9
+    courtes = traversent & (binaire[haut - loin: bas + loin + 1].mean(axis=0) < 0.9)
+    barres = []
+    for debut, fin in _suites(courtes):
+        if bas > haut:
+            colonne = binaire[haut - loin: bas + loin + 1, debut:fin].any(axis=1)
+            dessus = next((k for k in range(loin) if not colonne[loin - 1 - k]), loin)
+            dessous = next((k for k in range(loin) if not colonne[loin + bas - haut + 1 + k]), loin)
+            if fin - debut > max(5, 0.5 * (bas - haut)) or abs(dessus - dessous) > max(3, 0.003 * hauteur):
+                continue
+        barres.append((debut + fin) / 2)
+    return barres
+
+
+def _portees_de_percussion(binaire, lignes):
+    """
+    Portées d'une ou deux lignes (triangle, tambourin, bongos) parmi les longues lignes d'une page sans portée
+    ordinaire : traits continus d'une moitié de la page au moins, coupés de barres de mesure courtes qui ne les
+    relient pas aux autres. Les ligatures d'une suite de croches, coupées à chaque temps, ne sont pas des
+    lignes ; un tableau (ses montants relient les lignes), du papier réglé, un texte souligné ou encadré
+    n'ont pas de barres de mesure.
+    """
+    hauteur, largeur = binaire.shape
+    loin = int(ECART_ENTRE_LIGNES * hauteur)
+    continues = [ligne for ligne in lignes if ligne[3] >= 0.5 * largeur
+                 and _plus_long_trait(binaire, ligne[0]) >= 0.5 * largeur]
+    groupes = []
+    for ligne in continues:
+        if groupes and ligne[0] - groupes[-1][-1][0] < loin:
+            groupes[-1].append(ligne)
+        else:
+            groupes.append([ligne])
+    portees = []
+    for groupe in groupes:
+        haut, bas = (int(round(ligne[0])) for ligne in (groupe[0], groupe[-1]))
+        if len(groupe) > 2 or haut < loin or bas + loin >= hauteur:
+            continue
+        x_debut, x_fin = min(ligne[1] for ligne in groupe), max(ligne[2] for ligne in groupe)
+        barres = _barres_courtes(binaire, haut, bas)
+        if len(groupe) == 2:  # les deux côtés d'un cadre sont à ses bouts
+            barres = [x for x in barres if x_debut + 0.03 * largeur < x < x_fin - 0.03 * largeur]
+        if len(barres) >= 2:
+            portees.append(Portee(lignes=[ligne[0] for ligne in groupe], x_debut=x_debut, x_fin=x_fin,
+                                  corps=0.006 * hauteur if len(groupe) == 1 else 0.0))
+    return portees
+
+
+def portees_d_une_ligne(binaire):
+    """
+    Portées d'une ou deux lignes d'une partie de percussion, sur une page sans portée ordinaire
+    (_portees_de_percussion). None s'il n'y en a pas au moins deux.
+    """
+    hauteur, largeur = binaire.shape
+    lignes = _lignes_longues(binaire)
+    portees = _portees_de_percussion(binaire, lignes)
+    if len(portees) < 2:
+        return None
+    return Portees(portees=portees, systemes=[[i] for i in range(len(portees))], largeur=largeur, hauteur=hauteur,
+                   nb_lignes=len(lignes))
+
+
+def _traversees(binaire, y):
+    """Nombre de traits (hampes, barres, notes) qui traversent une longue ligne."""
+    hauteur, _largeur = binaire.shape
+    centre, ecart = int(round(y)), max(4, int(0.0025 * hauteur))
+    return len(_suites(binaire[max(0, centre - ecart): centre + ecart + 1].all(axis=0)))
+
+
+def traces_de_musique(binaire):
+    """
+    Page où aucune portée n'est sûre, mais où il y a peut-être de la musique : une seule portée de percussion
+    (une page de longs silences), une portée très courte, ou trois longues lignes au moins qui traversent le
+    milieu de la page, que des hampes et des barres croisent et qu'aucun montant ne relie. Un cadre, un tableau,
+    des filets et du papier réglé n'en sont pas.
+    """
+    hauteur, largeur = binaire.shape
+    longues = _lignes_longues(binaire)
+    if _portees_de_percussion(binaire, longues):
+        return True
+    for groupe in zip(longues, longues[1:], longues[2:], strict=False):
+        dessus, dessous = groupe[1][0] - groupe[0][0], groupe[2][0] - groupe[1][0]
+        if 2.5 <= dessus <= ECART_ENTRE_LIGNES * hauteur and abs(dessus - dessous) <= 0.22 * dessus + 1 \
+                and all(max(g[k] for g in groupe) - min(g[k] for g in groupe) <= dessus for k in (1, 2)):
+            return True  # une mesure ou deux, sur trop peu de largeur pour une portée sûre
+    lignes = [ligne for ligne in longues if ligne[3] >= 0.5 * largeur and 0.1 * hauteur <= ligne[0] <= 0.9 * hauteur]
+    if len(lignes) < 3 or statistics.median(_traversees(binaire, ligne[0]) for ligne in lignes) < 3:
+        return False
+    portees = [Portee(lignes=[y], x_debut=x_debut, x_fin=x_fin) for y, x_debut, x_fin, _longueur in lignes]
+    reliees = sum(b.haut - a.bas >= 6 and _reliees(binaire, a, b) for a, b in itertools.pairwise(portees))
+    return 2 * reliees < len(portees) - 1
+
+
+def _regrouper(binaire, centres):
+    """Portées et systèmes d'une page, d'après ses lignes horizontales longues."""
+    hauteur, largeur = binaire.shape
+    ecart_max = max(4.0, hauteur * ECART_ENTRE_LIGNES)
     portees = []
     i = 0
     while i < len(centres):
@@ -455,12 +640,12 @@ def detecter_portees(binaire):
         if len(groupe) >= 3:
             # Une ligure (barre de croches) ou une ligne supplémentaire collée à la portée peut
             # s'ajouter au groupe : on retire aux deux bouts les « lignes » nettement plus courtes
-            # (moins de la moitié de la longueur médiane).
+            # (moins des trois quarts de la longueur médiane).
             reference = statistics.median(g[3] for g in groupe)
             debut_groupe, fin_groupe = 0, len(groupe)
-            while debut_groupe < fin_groupe and groupe[debut_groupe][3] < 0.5 * reference:
+            while debut_groupe < fin_groupe and groupe[debut_groupe][3] < 0.75 * reference:
                 debut_groupe += 1
-            while fin_groupe > debut_groupe and groupe[fin_groupe - 1][3] < 0.5 * reference:
+            while fin_groupe > debut_groupe and groupe[fin_groupe - 1][3] < 0.75 * reference:
                 fin_groupe -= 1
             garde = groupe[debut_groupe:fin_groupe]
             if len(garde) >= 3 and min(g[3] for g in garde) >= 0.5 * reference:
@@ -478,7 +663,33 @@ def detecter_portees(binaire):
             systemes[-1].append(index)
         else:
             systemes.append([index])
-    return Portees(portees=portees, systemes=systemes, largeur=largeur, hauteur=hauteur)
+    return _sans_faux_groupes(Portees(portees=portees, systemes=systemes, largeur=largeur, hauteur=hauteur,
+                                      nb_lignes=len(centres)))
+
+
+def _sans_faux_groupes(page):
+    """
+    Retire les groupes de lignes qui ne sont pas des portées (lignes d'un texte de copyright, d'un tableau) :
+    seuls dans leur système, ils n'ont pas cinq lignes, et leur interligne est étranger à la page ou leur
+    longueur fait moins de la moitié des autres portées.
+    """
+    if len(page.portees) < 3:
+        return page
+    interligne = page.interligne
+    longueur = statistics.median(p.x_fin - p.x_debut for p in page.portees)
+    faux = {
+        systeme[0] for systeme in page.systemes if len(systeme) == 1
+        for p in [page.portees[systeme[0]]]
+        if len(p.lignes) != 5
+        and (abs(p.interligne - interligne) > 0.35 * interligne or p.x_fin - p.x_debut < 0.5 * longueur)
+    }
+    if not faux:
+        return page
+    gardees = [i for i in range(len(page.portees)) if i not in faux]
+    rangs = {ancien: nouveau for nouveau, ancien in enumerate(gardees)}
+    return Portees(portees=[page.portees[i] for i in gardees],
+                   systemes=[[rangs[i] for i in systeme] for systeme in page.systemes if systeme[0] not in faux],
+                   largeur=page.largeur, hauteur=page.hauteur, nb_lignes=page.nb_lignes)
 
 
 def _etendue_portee(binaire, lignes):
@@ -548,11 +759,7 @@ def colonnes_barres(binaire, portee):
         depasse |= dessus.mean(axis=0) > 0.5
     if dessous.size:
         depasse |= dessous.mean(axis=0) > 0.5
-    barres = coeur & ~depasse
-    elargies = barres.copy()
-    elargies[1:] |= barres[:-1]
-    elargies[:-1] |= barres[1:]
-    return elargies
+    return _elargir(coeur & ~depasse)
 
 
 def rapport_cles(binaire, portees):
@@ -585,43 +792,123 @@ def rapport_cles(binaire, portees):
     return float(gauche / max(droite, 1.0))
 
 
-def milieu_page_double(binaire, portees):
+def part_cle_de_sol(binaire, portees, retournee=False):
     """
-    §5.6.8 : pour une page en paysage dont les lignes de portée sont coupées par une bande blanche
-    verticale entre 40 % et 60 % de la largeur, abscisse (fraction) du milieu de cette bande ; sinon None.
+    Part des portées de cinq lignes qui commencent par une clé de sol (§5.6.1) : c'est la seule clé qui
+    descend nettement sous la portée, en traversant son dernier interligne. Le petit « 8 » écrit sous une clé de
+    fa et la barre d'un système n'en sont pas. « retournee » : la même mesure pour la page lue dans l'autre
+    sens (la clé serait à droite, et dépasserait vers le haut). None s'il n'y a pas trois portées à mesurer.
     """
     hauteur, largeur = binaire.shape
-    if largeur <= hauteur or not portees.portees:
-        return None
-    rangees = []
+    if retournee:
+        binaire = binaire[::-1, ::-1]
+    mesurees = avec = 0
     for portee in portees.portees:
-        for ligne in portee.lignes:
-            rangees.extend([int(ligne) - 1, int(ligne), int(ligne) + 1])
-    rangees = [r for r in rangees if 0 <= r < hauteur]
+        i = portee.interligne
+        bas, x0 = (hauteur - 1 - portee.haut, largeur - portee.x_fin) if retournee else (portee.bas, portee.x_debut)
+        if len(portee.lignes) != 5 or bas + 1.8 * i >= hauteur or x0 < 0 or x0 + 4.2 * i > largeur:
+            continue
+        mesurees += 1
+        avec += _descend_sous_la_portee(binaire[:, int(x0): int(x0) + int(4.2 * i)], bas, i)
+    return round(float(avec) / mesurees, 2) if mesurees >= 3 else None
+
+
+def _descend_sous_la_portee(debut, bas, i):
+    """Dans les premières colonnes d'une portée (debut), une clé traverse-t-elle sa ligne du bas (bas, interligne i) ?"""
+    y0 = int(bas + 0.35 * i) + 1
+    # La barre d'un système longe la portée à son début, ou descend tout droit, bien plus bas que la clé.
+    barre = debut[y0: int(bas + 2.5 * i)].mean(axis=0) >= 0.95
+    barre[: int(0.5 * i)] |= debut[int(bas - 4 * i): int(bas)].mean(axis=0)[: int(0.5 * i)] >= 0.95
+    barre = _elargir(barre)
+    dessous = debut[y0: int(bas + 1.8 * i)] & ~barre
+    if dessous.sum() < ENCRE_CLE_DE_SOL * i * i:
+        return False
+    centre = float((dessous.sum(axis=0) * np.arange(dessous.shape[1])).sum() / dessous.sum())
+    passage = (debut & ~barre)[int(bas - 0.7 * i): int(bas - 0.2 * i), max(0, int(centre - i)): int(centre + i) + 1]
+    return bool(passage.any(axis=1).mean() >= 0.8)
+
+
+def _elargir(colonnes):
+    """Un masque de colonnes, élargi d'une colonne de chaque côté (bords adoucis d'un scan)."""
+    elargies = colonnes.copy()
+    elargies[1:] |= colonnes[:-1]
+    elargies[:-1] |= colonnes[1:]
+    return elargies
+
+
+def ressemblance_des_debuts(binaire, portees, retournee=False):
+    """
+    À quel point les portées d'une page commencent toutes par les mêmes signes (clé et armure), de −1 à 1 : à
+    l'endroit, elles se répètent à chaque ligne ; au bout des lignes, les notes diffèrent. « retournee » : la même
+    mesure pour la page lue dans l'autre sens. None s'il n'y a pas trois portées à comparer.
+    """
+    if retournee:
+        binaire = binaire[::-1, ::-1]
+    hauteur, largeur = binaire.shape
+    vignettes = []
+    for portee in portees.portees:
+        i = portee.interligne
+        if len(portee.lignes) < 4 or i < 3:
+            continue
+        lignes, x_debut = portee.lignes, portee.x_debut
+        if retournee:
+            lignes, x_debut = [hauteur - 1 - y for y in lignes[::-1]], largeur - portee.x_fin
+        y0, y1 = int(round(lignes[0] - 2 * i)), int(round(lignes[-1] + 2 * i))
+        x0, x1 = int(x_debut + 0.3 * i), int(x_debut + 4.8 * i)
+        if y0 < 0 or y1 > hauteur or x0 < 0 or x1 > largeur:
+            continue
+        debut = binaire[y0:y1, x0:x1].copy()
+        for y in lignes:
+            rang = int(round(y)) - y0
+            debut[max(0, rang - 1): rang + 2] = False
+        petite = np.asarray(Image.fromarray(debut.astype(np.uint8) * 255).resize((9, 16), Image.Resampling.BOX), dtype=np.float64)
+        ecart = petite - petite.mean()
+        norme = float(np.sqrt((ecart ** 2).sum()))
+        vignettes.append((ecart / norme if norme and debut.mean() > 0.01 else 0 * ecart).ravel())
+    if len(vignettes) < 3:
+        return None
+    paires = np.array(vignettes) @ np.array(vignettes).T
+    np.fill_diagonal(paires, -1.0)
+    # Chaque portée face aux trois qui lui ressemblent le plus : un clavier, un conducteur ont plusieurs clés.
+    proches = np.sort(paires, axis=1)[:, -min(3, len(vignettes) - 1):].mean(axis=1)
+    return round(float(np.median(proches)), 3)
+
+
+def sens_des_debuts(binaire, portees):
+    """
+    De quel côté des portées sont les signes qui se répètent à chaque ligne : (1, écart) à gauche, la page est à
+    l'endroit ; (−1, écart) à droite ; (0, écart) quand rien ne se répète nettement ou qu'il n'y a rien à comparer.
+    """
+    gauche, droite = (ressemblance_des_debuts(binaire, portees, retournee) for retournee in (False, True))
+    if gauche is None or droite is None or max(gauche, droite) < 0.7:
+        return 0, 0.0
+    return (1 if gauche > droite else -1), abs(gauche - droite)
+
+
+def _milieu_de_feuille(binaire, ordonnees):
+    """
+    §5.6.8 : pour une page en paysage dont les lignes longues (ordonnees, en pixels) sont coupées par une
+    bande blanche verticale entre 40 % et 60 % de la largeur, abscisse (fraction) du milieu de cette bande ;
+    sinon None.
+    """
+    hauteur, largeur = binaire.shape
+    if largeur <= hauteur:
+        return None
+    rangees = [r for y in ordonnees for r in (int(y) - 1, int(y), int(y) + 1) if 0 <= r < hauteur]
     if not rangees:
         return None
     encre = binaire[rangees, :].sum(axis=0)
     debut, fin = int(largeur * 0.4), int(largeur * 0.6)
-    milieu = encre[debut:fin] == 0
-    if not milieu.any():
+    # Un texte écrit de bas en haut dans la pliure peut croiser quelques lignes.
+    bandes = _suites(encre[debut:fin] <= 0.04 * len(rangees))
+    if not bandes:
         return None
     # La plus longue bande blanche : au moins 0,5 % de la largeur, avec des lignes de portée de part
     # et d'autre.
-    meilleure, debut_meilleure, courante = 0, 0, 0
-    for rang, vide in enumerate(milieu):
-        courante = courante + 1 if vide else 0
-        if courante > meilleure:
-            meilleure, debut_meilleure = courante, rang - courante + 1
-    lignes_gauche = (encre[: debut] > 0).mean()
-    lignes_droite = (encre[fin:] > 0).mean()
-    if meilleure >= largeur * 0.005 and lignes_gauche > 0.5 and lignes_droite > 0.5:
-        return round((debut + debut_meilleure + meilleure / 2) / largeur, 4)
+    debut_bande, fin_bande = max(bandes, key=lambda b: (b[1] - b[0], -b[0]))
+    if fin_bande - debut_bande >= largeur * 0.005 and (encre[:debut] > 0).mean() > 0.5 and (encre[fin:] > 0).mean() > 0.5:
+        return round((debut + (debut_bande + fin_bande) / 2) / largeur, 4)
     return None
-
-
-def page_double(binaire, portees):
-    """§5.6.8 : page en paysage dont les lignes de portée sont coupées par une bande blanche au milieu."""
-    return milieu_page_double(binaire, portees) is not None
 
 
 def rognage_auto(binaire):
@@ -753,6 +1040,7 @@ class Ligne:
     confiance: float
     source: str
     mots: list = field(default_factory=list)  # [(texte, boîte)] pour découper en blocs
+    surete: list = field(default_factory=list)  # confiance de chaque mot lu par OCR
 
 
 def _police_musicale(nom):
@@ -810,6 +1098,25 @@ def qualite_texte(caracteres):
         return 0.0
     bons = sum(1 for c in utiles if c.isalnum() or c in PONCTUATION_COURANTE)
     return round(bons / len(utiles), 3)
+
+
+def sens_du_texte(caracteres):
+    """
+    Rotation (0, 90, 180 ou 270) à appliquer pour lire le texte du PDF, d'après la suite des caractères de ses
+    mots ; None s'il y en a trop peu, s'ils ne vont pas dans le même sens, ou si rien n'y est un mot courant.
+    """
+    sens = {0: 0, 90: 0, 180: 0, 270: 0}
+    for (avant, _m, a, _t, _g), (apres, _n, b, _u, _h) in itertools.pairwise(caracteres):
+        if not a or not b or not avant.isalpha() or not apres.isalpha():
+            continue
+        dx, dy = (b[0] + b[2] - a[0] - a[2]) / 2, (b[1] + b[3] - a[1] - a[3]) / 2
+        if max(abs(dx), abs(dy)) > 0.1:
+            continue
+        sens[(0 if dx > 0 else 180) if abs(dx) > abs(dy) else (270 if dy > 0 else 90)] += 1
+    meilleur, total = max(sens, key=sens.get), sum(sens.values())
+    if total < 20 or sens[meilleur] < 0.9 * total:
+        return None
+    return meilleur if contient_mot_du_lexique("".join(c[0] for c in caracteres)) else None
 
 
 def lignes_pdf(caracteres, rotation, hauteur_page_pt, largeur_page_pt=None):
@@ -956,9 +1263,47 @@ def lignes_ocr(resultat, origine, taille_page):
         hauteur = statistics.median(m[1][3] - m[1][1] for m in mots) / 0.8
         lignes.append(Ligne(
             texte=" ".join(m[0] for m in mots), boite=boite, hauteur=hauteur, confiance=confiance,
-            source="ocr", mots=[(m[0], m[1]) for m in mots],
+            source="ocr", mots=[(m[0], m[1]) for m in mots], surete=[m[2] for m in mots],
         ))
     return lignes
+
+
+def _corps(mot):
+    """Hauteur des capitales d'un mot lu par OCR, d'après sa boîte ; None pour un signe ou un chiffre isolé."""
+    texte, boite = mot
+    nu = texte.strip(".,;:()|")
+    if not any(c.isalnum() for c in nu) or (len(nu) == 1 and nu.isdigit()):
+        return None  # la boîte d'un chiffre isolé prend souvent le trait ou le tampon voisin
+    corps = boite[3] - boite[1]
+    if not any(c.isupper() or c.isdigit() or c in "bdfhklitßàáâäèéêëìíîïòóôöùúûü" for c in texte):
+        corps /= 0.72  # « com », « en » : que des lettres basses
+    if any(c in "gjpqyç,;" for c in texte):
+        corps *= 0.78
+    return corps
+
+
+def _changements_de_corps(mots):
+    """
+    Rangs où l'écriture change nettement de taille à côté d'une étiquette : l'étiquette, un tampon et un titre que
+    l'OCR a lus d'une seule traite (« Bass in E♭ R.V.L. HARBOUR SONG »). Ailleurs, un changement de taille ne
+    sépare rien : « Songs from THE HARBOUR », petites capitales, nom dont une lettre est mal cernée.
+    """
+    connus = [(rang, _corps(mot)) for rang, mot in enumerate(mots) if _corps(mot)]
+    rangs, debut = [], 0
+    for k in range(1, len(connus)):
+        if max(connus[k][1], connus[k - 1][1]) < 1.4 * min(connus[k][1], connus[k - 1][1]):
+            continue
+        avant = statistics.median(c for _r, c in connus[max(debut, k - 3): k])
+        apres = statistics.median(c for _r, c in connus[k: k + 3])
+        if max(avant, apres) < 1.4 * min(avant, apres):
+            continue
+        # Les signes entre les deux mots restent du côté dont le blanc est le plus étroit.
+        entre = range(connus[k - 1][0] + 1, connus[k][0] + 1)
+        rangs.append(max(entre, key=lambda r: mots[r][1][0] - mots[r - 1][1][2]))
+        debut = k
+    bornes = [0, *rangs, len(mots)]
+    etiquettes = [_est_une_etiquette(" ".join(m[0] for m in mots[a:b])) for a, b in itertools.pairwise(bornes)]
+    return [rang for k, rang in enumerate(rangs) if etiquettes[k] or etiquettes[k + 1]]
 
 
 def blocs_de_ligne(ligne, proportion=1.0):
@@ -974,20 +1319,21 @@ def blocs_de_ligne(ligne, proportion=1.0):
         # Dans une longue ligne, un blanc bien plus large que les autres sépare deux textes, même s'il est
         # assez étroit (étiquette, texte de commande et compositeur serrés sur une seule ligne).
         seuil = min(seuil, max(4 * statistics.median(ecarts), 1.3 * ligne.hauteur * proportion, 0.015))
-    groupes = [[ligne.mots[0]]]
-    for mot in ligne.mots[1:]:
-        if mot[1][0] - groupes[-1][-1][1][2] > seuil:
-            groupes.append([mot])
-        else:
-            groupes[-1].append(mot)
-    if len(groupes) == 1:
+    coupures = {rang + 1 for rang, ecart in enumerate(ecarts) if ecart > seuil}
+    if ligne.source == "ocr":
+        coupures.update(_changements_de_corps(ligne.mots))
+    if not coupures:
         return [ligne]
     blocs = []
-    for groupe in groupes:
+    for debut, fin in itertools.pairwise([0, *sorted(coupures), len(ligne.mots)]):
+        groupe, surete = ligne.mots[debut:fin], ligne.surete[debut:fin]
         boite = [min(m[1][0] for m in groupe), min(m[1][1] for m in groupe),
                  max(m[1][2] for m in groupe), max(m[1][3] for m in groupe)]
-        blocs.append(Ligne(texte=" ".join(m[0] for m in groupe), boite=boite, hauteur=ligne.hauteur,
-                           confiance=ligne.confiance, source=ligne.source, mots=groupe))
+        # Lu par OCR, chaque bloc a sa taille d'écriture et sa netteté : celles de la ligne les mélangent.
+        hauteur = statistics.median(m[1][3] - m[1][1] for m in groupe) / 0.8 if surete else ligne.hauteur
+        blocs.append(Ligne(texte=" ".join(m[0] for m in groupe), boite=boite, hauteur=hauteur,
+                           confiance=sum(surete) / len(surete) if surete else ligne.confiance,
+                           source=ligne.source, mots=groupe, surete=surete))
     return blocs
 
 
@@ -1020,6 +1366,40 @@ def est_ligne_accords(texte):
     return sum(1 for j in jetons if est_accord(j)) >= 0.6 * len(jetons)
 
 
+_RE_ACCORD_NU = re.compile(r"([A-G]|Do|Ré|Re|Mi|Fa|Sol|La|Si)[1-5]?$")
+_RANG_DES_NOTES = {"La": 0, "Si": 1, "Do": 2, "Ré": 3, "Re": 3, "Mi": 4, "Fa": 5, "Sol": 6}
+
+
+def chiffrent_des_accords(textes):
+    """
+    Les lignes de jetons « A », « Am7 »… écrites au-dessus des portées chiffrent-elles des accords ? Oui dès
+    qu'un accord est complet (« Am7 », « F# », « C/G »), que des lettres seules se suivent comme des accords
+    (« C F G C ») ou que la même revient trois fois (« A A A »). Des lettres dans l'ordre (« A B C », « D E Presto »)
+    sont les repères de répétition d'une partie d'instrument, où chacune ne sert qu'une fois.
+    """
+    seules = []
+    for texte in textes:
+        for jeton in texte.replace("|", " ").split():
+            if not est_accord(jeton):
+                continue
+            nu = _RE_ACCORD_NU.match(jeton)
+            if nu is None:
+                return True
+            seules.append(_RANG_DES_NOTES.get(nu.group(1), ord(nu.group(1)[0]) - ord("A")))
+    if any(seules.count(rang) >= 3 for rang in set(seules)):
+        return True
+    # Do, ré, mi se suivent aussi : la gamme, comme l'alphabet, monte.
+    montent = all(b >= a for a, b in itertools.pairwise(seules)) \
+        or all(b == (a + 1) % 7 for a, b in itertools.pairwise(seules))
+    return len(seules) >= 3 and not montent
+
+
+def _accords_complets(textes):
+    """Les accords écrits qui ne peuvent être que des accords (« Am7 », « F# »), pas une lettre seule."""
+    return {jeton for texte in textes for jeton in corriger_alterations(texte).replace("|", " ").split()
+            if est_accord(jeton) and not _RE_ACCORD_NU.match(jeton)}
+
+
 def est_numero(texte):
     correspondance = _RE_NOMBRE.match(texte.strip())
     return int(correspondance.group(1)) if correspondance else None
@@ -1029,20 +1409,6 @@ MOTS_SECTION = {
     "intro", "introduction", "couplet", "refrain", "pont", "coda", "outro", "verse", "chorus", "bridge",
     "strophe", "ritornello", "strofa", "estribillo", "estrofa", "solo", "grille",
 }
-
-TEMPOS = {
-    "tempo", "di", "de", "del", "con", "ma", "non", "troppo", "poco", "piu", "meno", "molto", "assai", "moto",
-    "allegro", "allegretto", "moderato", "andante", "andantino", "adagio", "largo", "larghetto", "lento",
-    "presto", "vivace", "vivo", "maestoso", "grave", "marcia", "marziale", "cantabile", "rubato", "swing",
-    "ballad", "medium", "fast", "slow", "rock", "shuffle", "valse", "lent", "vif", "modere", "anime",
-}
-
-
-def _est_tempo(texte):
-    """« Tempo di marcia », « Allegro ma non troppo » : indication de tempo, pas un titre."""
-    mots = [m for m in normaliser(texte).split() if not m.isdigit()]
-    return bool(mots) and all(m in TEMPOS for m in mots)
-
 
 _SECTIONS = MOTS_SECTION | TEMPOS | {
     "trio", "finale", "final", "fine", "fin", "minore", "maggiore", "mineur", "majeur", "grandioso", "stretto", "cadenza",
@@ -1093,7 +1459,7 @@ _RE_SECTIONS = re.compile(r"\s*(?:[A-H]['’\d]*[\s,/–-]*){3,}")  # « AABA »
 def _peut_etre_le_titre_courant(morceau):
     """Un morceau d'en-tête courant qui peut être le titre : ni étiquette, ni son complément, ni crédit, ni tempo."""
     return sum(c.isalpha() for c in morceau) >= 3 and not _est_une_etiquette(morceau) and lire_credit(morceau) is None \
-        and not _est_tempo(morceau) and any(m not in _COMPLEMENTS for m in normaliser(morceau).split())
+        and not est_un_tempo(morceau) and any(m not in _COMPLEMENTS for m in normaliser(morceau).split())
 
 
 def lire_entete_courant(texte, suite=False):
@@ -1136,14 +1502,17 @@ def nettoyer_titre(texte):
     trouve = _RE_ANNOTATION.search(texte)
     if trouve and (_MOTS_DE_PLAN & set(normaliser(trouve.group(1)).split()) or _RE_SECTIONS.fullmatch(trouve.group(2))):
         texte = texte[: trouve.start()] or texte  # « (Acte I : Le bal) » reste au titre
-    return texte.strip(" |_") or texte.strip()
+    # Trait d'un cadre ou d'un tampon lu devant le titre (« ——— Harbour Song », « {=== Harbour Song »).
+    propre = re.sub(r"^(?:[—_=|{}<>~]+\s*)+(?=\w)", "", texte)
+    return propre.strip(" |_") or texte.strip()
 
 
 def _reunir(haut, bas):
     """Deux blocs l'un sous l'autre, lus comme un seul."""
     boite = [min(haut.boite[0], bas.boite[0]), haut.boite[1], max(haut.boite[2], bas.boite[2]), bas.boite[3]]
     return Ligne(texte=f"{haut.texte.strip()} {bas.texte.strip()}", boite=boite, hauteur=max(haut.hauteur, bas.hauteur),
-                 confiance=min(haut.confiance, bas.confiance), source=haut.source, mots=haut.mots + bas.mots)
+                 confiance=min(haut.confiance, bas.confiance), source=haut.source, mots=haut.mots + bas.mots,
+                 surete=haut.surete + bas.surete)
 
 
 def _juste_dessous(bloc, blocs, ecart=1.0):
@@ -1181,10 +1550,15 @@ def reunir_etiquettes(blocs):
     return blocs
 
 
+_RE_SECOND_INSTRUMENT = re.compile(r"\s*(?:\(.*\)\s*$|(?:or|ou|oder|ossia)\s)", re.IGNORECASE)
+_RE_DEUX_PUPITRES = re.compile(r"\s*[1-4]\s*(?:&|\+|et|and|und|e|y)\s*[1-4]\s*")
+
+
 def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
     """
     Interprète les blocs d'en-tête d'une page (repère de lecture) :
-    {"titre", "compositeur", "parolier", "arrangeur", "instrument" (lecture d'étiquette + texte), "numero"}.
+    {"titre", "compositeur", "parolier", "arrangeur", "instrument" (lecture d'étiquette + texte), "numero",
+    "tonalite" (« Solo Part in C » : une tonalité sans instrument), "surete_compositeur" (OCR)}.
     contenu : boîte [x0, y0, x1, y1] de l'encre de la page (repère de lecture).
     limite_numero : un nombre plus bas que cette ordonnée est un numéro de mesure, pas de page.
     courant : page qui en suit une autre : « Instrument - 2 » y porte un numéro de page. pied : idem, et
@@ -1196,6 +1570,7 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
     # Licence, copyright, texte de commande : ni titre, ni nom, ni étiquette. Mais un logo rond devant
     # une étiquette est lu « © » par l'OCR.
     blocs = reunir_etiquettes([b for b in blocs if not est_mention_legale(b.texte) or _est_une_etiquette(b.texte)])
+    formations = noms_des_formations()
     hauteurs = [b.hauteur for b in blocs if b.texte.strip()]
     hauteur_mediane = statistics.median(hauteurs) if hauteurs else 0.0
     credits = {id(b): lire_credit(b.texte) for b in blocs}
@@ -1218,7 +1593,8 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
         return "autre"
 
     resultat = {"titre": None, "titre_bloc": None, "compositeur": None, "parolier": None, "arrangeur": None,
-                "instrument": None, "instrument_bloc": None, "numero": None, "courant": False, "groupe": None}
+                "instrument": None, "instrument_bloc": None, "numero": None, "courant": False, "groupe": None,
+                "tonalite": None, "surete_compositeur": None}
     # Numéro de page : un nombre seul dans un coin, ou centré, en haut de l'en-tête (plus bas, c'est un
     # numéro de mesure ou de repère).
     haut = min((b.boite[1] for b in blocs), default=0.0)
@@ -1261,6 +1637,7 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
     candidats = [
         b for b in blocs
         if peut_etre_titre(b) and len(b.texte) >= 3 and sum(c.isalpha() for c in b.texte) >= 3
+        and not _accords_complets([b.texte] if len(b.texte.split()) == 1 else [])
         and b.hauteur >= 0.009
         and (len(hauteurs) < 3 or b.hauteur >= 1.15 * hauteur_mediane
              or (b.hauteur >= 0.98 * max(hauteurs) and b.hauteur >= 1.15 * min(hauteurs)))
@@ -1268,13 +1645,23 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
         # les signes donnent des « mots » peu sûrs (« ORIO NE ») qui ne sont pas des titres.
         and (b.source != "ocr" or b.confiance >= CONFIANCE_TITRE_OCR)
     ]
+    def tempo_en_titre(bloc):
+        # « Misterioso » : le titre d'une pièce, écrit plus gros que tout le reste et plus haut que le nom de l'auteur ou
+        # que le sous-titre. Un tempo est le dernier texte avant la musique.
+        autres = [b for b in blocs if b is not bloc and b.texte.strip()]
+        return not courant and not RE_METRONOME.search(bloc.texte) and bloc.boite[1] <= haut + 0.05 \
+            and all(bloc.hauteur >= 1.1 * b.hauteur for b in autres) and any(b.boite[1] > bloc.boite[1] for b in autres)
+
+    candidats = [b for b in candidats if not n_est_qu_un_tempo(b.texte) or tempo_en_titre(b)]
+    # Le nom de la formation, imprimé ou tamponné en tête de la partie, n'est pas le titre.
+    candidats = [b for b in candidats if not est_une_formation_connue(b.texte, formations)] or candidats
     if not candidats and blocs:
         # Tailles trop proches pour trancher (même police partout, ou hauteurs d'OCR imprécises) :
         # le titre est alors le plus haut des blocs centrés qui ne sont ni étiquette, ni tempo…
         candidats = [
             b for b in blocs
             if peut_etre_titre(b) and b.confiance >= 0.75 and b.boite[1] <= haut + 0.06
-            and sum(c.isalpha() for c in b.texte) >= 4 and not _est_tempo(b.texte)
+            and sum(c.isalpha() for c in b.texte) >= 4 and not est_un_tempo(b.texte)
         ]
         candidats = sorted(candidats, key=lambda b: b.boite[1])[:1]
     if candidats:
@@ -1295,7 +1682,7 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
                 lectures[id(bloc)] = lu
                 resultat["numero"] = resultat["numero"] or numero
 
-    compositeur_bloc = _lire_credits(resultat, blocs, credits, lectures, position)
+    compositeur_bloc = _lire_credits(resultat, blocs, credits, lectures, position, formations)
     # Instrument : bloc aligné à gauche d'abord, puis les autres (en-tête courant « numéro … instrument »).
     ordre = {"gauche": 0, "droite": 1, "centre": 2, "autre": 3}
     meilleur = None
@@ -1309,16 +1696,30 @@ def lire_entete(blocs, contenu, limite_numero=None, courant=False, pied=False):
             # Hors de la place habituelle de l'étiquette, il faut une étiquette sans mot de trop
             # (« Basse Ville » aligné à droite est un nom d'artiste, pas une guitare basse).
             continue
-        cle = (ordre[position(bloc)], -lu["confiance"] * bloc.confiance)
+        if bloc.source == "ocr" and _sigle_douteux(lu):
+            # « Ss », « As » : deux lettres lues dans des notes ou un tampon, plus souvent qu'un instrument.
+            lu = lectures[id(bloc)] = dict(lu, confiance=round(0.5 * lu["confiance"], 3))
+        # « (Triangle) », « ou Hautbois » : le second instrument d'une étiquette écrite à part.
+        second = bool(_RE_SECOND_INSTRUMENT.match(bloc.texte)) or lu["confiance"] < 0.5
+        # « Percussion 1 », et « Batterie » dessous : le nom de la partie est celui qui porte le numéro.
+        cle = (second, ordre[position(bloc)], -lu["confiance"] * bloc.confiance * (1 if lu["pupitre"] else 0.9))
         if meilleur is None or cle < meilleur[0]:
             meilleur = (cle, bloc, lu)
     if meilleur:
         resultat["instrument"] = meilleur[2]
         resultat["instrument_bloc"] = meilleur[1]
+        a_cote = (b for b in blocs if abs(b.boite[1] - meilleur[1].boite[1]) <= 0.04
+                  and b.boite[0] - meilleur[1].boite[2] <= 0.1 and meilleur[1].boite[0] - b.boite[2] <= 0.1)
+        double = next((b for b in a_cote if _RE_DEUX_PUPITRES.fullmatch(b.texte)), None)
+        if double is not None and not meilleur[2]["pupitre"]:  # « Trombone », et « 3 & 4 » écrit à part
+            resultat["instrument"] = dict(meilleur[2], pupitre=normaliser_pupitre(double.texte))
+    else:
+        morceaux = [m for b in blocs for m in b.texte.split("|")]
+        resultat["tonalite"] = next((n for n in map(lire_tonalite_seule, morceaux) if n), None)
     return resultat
 
 
-def _lire_credits(resultat, blocs, credits, lectures, position):
+def _lire_credits(resultat, blocs, credits, lectures, position, formations=()):
     """
     Compositeur, parolier et arrangeur (§5.6.2) : les rôles écrits d'abord (« Music by », « Paroles : »,
     « Arrgt »…), où qu'ils soient ; à défaut de compositeur annoncé, le premier nom aligné à droite.
@@ -1333,7 +1734,12 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
     def est_un_nom(bloc):
         return credits[id(bloc)] is None and est_numero(bloc.texte) is None and id(bloc) not in pris \
             and not _etiquette_nette(lectures[id(bloc)]) and not est_ligne_accords(bloc.texte) \
-            and not _est_tempo(bloc.texte) and ressemble_a_un_nom(bloc.texte)
+            and not est_un_tempo(bloc.texte) and ressemble_a_un_nom(bloc.texte) \
+            and not est_une_formation_connue(bloc.texte, formations, tampon=True) \
+            and (bloc.source != "ocr" or bloc.confiance >= CONFIANCE_NOM_OCR)
+
+    def surete(bloc):
+        resultat["surete_compositeur"] = round(bloc.confiance, 2) if bloc.source == "ocr" else None
 
     for bloc in [*dans_l_ordre, *(b for b in blocs if b is resultat["titre_bloc"])]:
         credit = credits[id(bloc)]
@@ -1342,6 +1748,7 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
         for role, nom in credit["roles"]:
             if role not in champs:
                 continue
+            suivant = None
             if not nom:  # « Paroles & Musique : » : le nom est à la ligne suivante
                 suivant = _juste_dessous(bloc, dans_l_ordre, ecart=1.5)
                 if suivant is None or not est_un_nom(suivant):
@@ -1349,6 +1756,8 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
                 pris.add(id(suivant))
                 nom = nettoyer_noms(suivant.texte)
             for champ in champs[role]:
+                if champ == "compositeur" and nom and not resultat[champ]:
+                    surete(bloc if suivant is None else suivant)
                 resultat[champ] = resultat[champ] or nom or None
     if resultat["compositeur"] is not None:
         return None
@@ -1362,12 +1771,14 @@ def _lire_credits(resultat, blocs, credits, lectures, position):
         if credit is not None and credit["avant"] and ressemble_a_un_nom(credit["avant"]) \
                 and not _etiquette_nette(lectures[id(bloc)]):
             resultat["compositeur"] = nettoyer_noms(credit["avant"]) or None  # « Ada Fontaine / Arrgt Jean Duroc »
+            surete(bloc)
             return bloc
         if est_un_nom(bloc) and est_un_groupe(bloc.texte):
             if not est_une_formation(bloc.texte):
                 resultat["groupe"] = resultat["groupe"] or nettoyer_noms(bloc.texte) or None
         elif est_un_nom(bloc):
             resultat["compositeur"] = nettoyer_noms(bloc.texte) or None
+            surete(bloc)
             return bloc
     return None
 
@@ -1415,14 +1826,19 @@ class _Page:
     rotations_possibles: tuple = (0,)
     lignes: list = field(default_factory=list)  # lignes de texte, repère de lecture
     zones: dict = field(default_factory=dict)  # nom -> [y0, y1] (fractions, repère de lecture)
+    zones_droite: dict = None  # page double : les mêmes pour la page de droite, « zones » étant celles de gauche
     contenu: list = field(default_factory=lambda: [0.0, 0.0, 1.0, 1.0])
     demandes: list = field(default_factory=list)  # bandes à lire par OCR
     portees: object = None
+    cles: tuple = (None, None)  # part des portées à clé de sol : dans ce sens, dans l'autre
+    indecis: bool = False  # le sens de la page dépend de son en-tête, à lire dans les deux sens
+    sens_mesure: int = None  # rotation que donne l'encre des clés quand l'en-tête doit encore trancher
     retraits: tuple = (None, None)  # (x du premier système, x des autres)
+    retraits_retournes: tuple = (None, None)  # les mêmes, si la page est lue dans l'autre sens
     rangs_sans_portee: bool = False
     mesures: dict = None  # haut, bas, interligne (fractions) des portées, pour les zones
     precedente: object = None  # _Page de la page précédente (sens à reprendre si l'on hésite)
-    moities: tuple = None  # page double : abscisse (fraction) de la bande blanche du milieu
+    moities: float = None  # page double : abscisse (fraction) de la bande blanche du milieu
     proportion: float = 1.0  # hauteur / largeur de la page lue
     milieux: list = field(default_factory=list)  # grands blancs entre deux portées : [y0, y1] (§5.6.5, point 9)
     lignes_milieu: list = field(default_factory=list)  # leur texte
@@ -1545,10 +1961,19 @@ def _boite_encre(binaire, sans_poussiere=False):
     return [colonnes[0] / largeur, lignes[0] / hauteur, (colonnes[-1] + 1) / largeur, (lignes[-1] + 1) / hauteur]
 
 
-def _orientation_par_portees(gris_redresse):
-    """Binarise, détecte les portées et renvoie (binaire, portées, rapport des clés)."""
+def _orientation_par_portees(gris_redresse, image_fine):
+    """
+    Binarise, détecte les portées et renvoie (binaire, portées, rapport des clés). Un conducteur imprimé très
+    serré (un interligne de 4 ou 5 pixels à 150 ppp) se relit sur la page à 300 ppp, donnée par image_fine().
+    """
     binaire = retirer_bords(binariser(gris_redresse))
     portees = detecter_portees(binaire)
+    if portees.incertaines:
+        fines = detecter_portees(retirer_bords(binariser(image_fine())))
+        if sum(len(p.lignes) == 5 for p in fines.portees) > sum(len(p.lignes) == 5 for p in portees.portees):
+            portees = fines.a_l_echelle(binaire.shape[1], binaire.shape[0])
+    if not portees.portees:
+        portees = portees_d_une_ligne(binaire) or portees
     return binaire, portees, rapport_cles(binaire, portees)
 
 
@@ -1687,24 +2112,54 @@ def _premiere_passe(document, index, rotation_precedente):
         image300 = blanchir_bords(image300, bords)
     nettoye = retirer_bords(brut)
 
+    def image_fine(rotation, angle):
+        """La page à 300 ppp, tournée et redressée ; dessinée une fois, seulement si l'on en a besoin."""
+        nonlocal image300
+        if image300 is None:
+            retirer_filigranes(page, sur_image)  # après la lecture du texte, et seulement dans l'image à lire
+            image300 = blanchir_bords(_image_page(page, PPP_OCR), bords)
+        return redresser(tourner(image300, rotation), angle)
+
     # Orientation (§5.6.1).
     de_cote = page_de_cote(nettoye)
     base = 90 if de_cote else 0
     gris_base = tourner(gris, base)
     angle = inclinaison(retirer_bords(binariser(gris_base)))
     gris_redresse = redresser(gris_base, angle)
-    binaire, portees, rapport = _orientation_par_portees(gris_redresse)
-    rotation_decidee = None
+    binaire, portees, rapport = _orientation_par_portees(gris_redresse, lambda: image_fine(base, angle))
+    cles = (part_cle_de_sol(binaire, portees), part_cle_de_sol(binaire, portees, retournee=True))
+    rotation_decidee = sens_mesure = sens_texte = sens_debuts = None
+    ecart_debuts = 0.0
+    cles_a_l_endroit = False
     rotations_possibles = (base,)
+    texte_lisible = a_du_texte and qualite >= 0.7
     if portees.portees:
-        if rapport is not None and rapport > 1.25:
+        oppose = (base + 180) % 360
+        cote, ecart_debuts = sens_des_debuts(binaire, portees)
+        if max(len(p.lignes) for p in portees.portees) <= 3:
+            rapport = None  # une partie de percussion n'a pas de clé qui pèse : seul l'en-tête dit le sens
+        sens_mesure = oppose if rapport is not None and rapport < 0.8 else None
+        # Presque toutes les portées commencent par une clé de sol, et peu finiraient par une si l'on retournait
+        # la page : elle est à l'endroit, même si les notes de droite pèsent autant que les clés.
+        cles_a_l_endroit = sens_mesure is None and None not in cles and cles[0] >= 0.8 and cles[1] <= 0.5
+        sens_texte = sens_du_texte(caracteres) if texte_lisible else None
+        sens_debuts = {1: base, -1: oppose}.get(cote)
+        if ecart_debuts >= ECART_SENS_SUR:
+            rotation_decidee = sens_debuts
+        elif cles_a_l_endroit or (rapport is not None and rapport > 1.25):
             rotation_decidee = base
-        elif rapport is not None and rapport < 0.8:
-            rotation_decidee = (base + 180) % 360
+        elif sens_texte in (base, oppose):
+            rotation_decidee = sens_texte
+        elif ecart_debuts >= ECART_SENS:
+            rotation_decidee = sens_debuts
+        elif sens_mesure is not None and not ocr.tesseract_disponible():
+            rotation_decidee = oppose
         else:
-            rotations_possibles = (base, (base + 180) % 360)
+            # Une clé de fa pèse peu : sur une page à l'endroit, des notes serrées en fin de ligne suffisent à
+            # inverser le rapport. Seul l'en-tête, lu dans les deux sens, tranche.
+            rotations_possibles = (base, oppose)
     else:
-        if a_du_texte and qualite >= 0.7 and not de_cote:
+        if texte_lisible and not de_cote:
             rotation_decidee = 0
         elif ocr.tesseract_disponible() and nettoye.mean() > 0.0005:
             osd = ocr.orientation(gris)
@@ -1713,7 +2168,7 @@ def _premiere_passe(document, index, rotation_precedente):
         if rotation_decidee is None:
             rotation_decidee = rotation_precedente if rotation_precedente is not None else base
     sens_repris = False
-    if rotation_decidee is None and not (a_du_texte and qualite >= 0.7) and not ocr.tesseract_disponible() \
+    if rotation_decidee is None and not texte_lisible and not ocr.tesseract_disponible() \
             and rotation_precedente in rotations_possibles:
         # Indécis, et pas d'OCR pour trancher : le sens de la page précédente (§5.6.1, point 5).
         rotation_decidee = rotation_precedente
@@ -1726,7 +2181,8 @@ def _premiere_passe(document, index, rotation_precedente):
     if rotation != base:
         angle_final = inclinaison(retirer_bords(binariser(tourner(gris, rotation))))
         gris_redresse = redresser(tourner(gris, rotation), angle_final)
-        binaire, portees, _rapport = _orientation_par_portees(gris_redresse)
+        binaire, portees, _rapport = _orientation_par_portees(gris_redresse, lambda: image_fine(rotation, angle_final))
+        cles = (part_cle_de_sol(binaire, portees), None)
         angle = angle_final
     hachage = hachage_perceptuel(gris_redresse)
 
@@ -1742,6 +2198,7 @@ def _premiere_passe(document, index, rotation_precedente):
         "rotation_confiance": 0.0,
         "inclinaison": round(angle, 2),
         "portees": None,
+        "musique_possible": False,
         "rognage": rognage,
         "coupure": None,
         "page_double": False,
@@ -1761,13 +2218,20 @@ def _premiere_passe(document, index, rotation_precedente):
         resultat["rotation_confiance"] = 0.5
     elif rotation_decidee is not None and portees.portees:
         # Rapport nul : toute l'encre des clés est d'un seul côté, le sens est sûr.
-        resultat["rotation_confiance"] = round(min(1.0, abs(math.log(max(rapport, 1e-3))) / math.log(2.5)), 2) \
-            if rapport is not None else 0.5
+        if ecart_debuts >= ECART_SENS_SUR or cles_a_l_endroit or sens_texte == rotation:
+            resultat["rotation_confiance"] = 0.95
+        elif ecart_debuts >= ECART_SENS and rotation == sens_debuts:
+            resultat["rotation_confiance"] = 0.7
+        else:
+            resultat["rotation_confiance"] = round(min(1.0, abs(math.log(max(rapport, 1e-3))) / math.log(2.5)), 2) \
+                if rapport is not None else 0.5
     elif rotation_decidee is not None:
-        resultat["rotation_confiance"] = 0.9 if a_du_texte and qualite >= 0.7 else 0.6
+        resultat["rotation_confiance"] = 0.9 if texte_lisible else 0.6
 
     etat = _Page(index=index, resultat=resultat, rotation=rotation, rotations_possibles=rotations_possibles)
     etat.portees = portees
+    etat.cles = cles
+    etat.sens_mesure = sens_mesure
     etat.proportion = binaire.shape[0] / binaire.shape[1]
     contenu = _boite_encre(binaire)
     if contenu is None:
@@ -1784,6 +2248,8 @@ def _premiere_passe(document, index, rotation_precedente):
         autres = [portees.portees[i].x_debut for s in portees.systemes[1:] for i in s]
         x_autres = statistics.median(autres) / largeur if autres else None
         etat.retraits = (x_premier, x_autres)
+        fins = [[1 - portees.portees[i].x_fin / largeur for i in s] for s in portees.systemes]
+        etat.retraits_retournes = (min(fins[-1]), statistics.median(x for f in fins[:-1] for x in f) if fins[1:] else None)
         resultat["portees"] = {
             "nb": len(portees.portees),
             "lignes_par_portee": [len(p.lignes) for p in portees.portees],
@@ -1792,11 +2258,12 @@ def _premiere_passe(document, index, rotation_precedente):
             "y_premiere": round(portees.portees[0].haut / hauteur, 4),
             "y_derniere": round(portees.portees[-1].bas / hauteur, 4),
             "retrait_premier_systeme": round(x_premier, 4),
+            "cle_de_sol": cles[0],
         }
         y_coupure = coupure(binaire, portees)
         if y_coupure is not None and rotation in (0, 180):
             resultat["coupure"] = round(y_coupure if rotation == 0 else 1 - y_coupure, 4)
-        etat.moities = milieu_page_double(binaire, portees)
+        etat.moities = portees.milieu
         resultat["page_double"] = etat.moities is not None
         if etat.moities is None and resultat["portees"]["portees_par_systeme"] == 1:
             etat.milieux = blancs_du_milieu([(p.haut / hauteur, p.bas / hauteur) for p in portees.portees],
@@ -1804,16 +2271,23 @@ def _premiere_passe(document, index, rotation_precedente):
 
     # Zones (§5.6.2), dans le repère de lecture.
     if portees.portees:
+        milieu = etat.moities * largeur if etat.moities is not None else largeur
+        gauche = [p for p in portees.portees if p.x_debut < milieu]
         etat.mesures = {
-            "haut": portees.portees[0].haut / hauteur,
-            "bas": portees.portees[-1].bas / hauteur,
+            "haut": gauche[0].haut / hauteur,
+            "bas": gauche[-1].bas / hauteur,
             "interligne": portees.interligne / hauteur,
             "marge": (min(p.x_debut for p in portees.portees) - portees.interligne) / largeur
             if resultat["portees"]["portees_par_systeme"] >= 4 else None,
         }
+        droite = portees.portees[len(gauche):]
+        if droite:
+            etat.mesures["droite"] = {"haut": droite[0].haut / hauteur, "bas": droite[-1].bas / hauteur,
+                                      "interligne": portees.interligne / hauteur}
     else:
         etat.rangs_sans_portee = True
-    etat.zones = calculer_zones(etat.mesures)
+        resultat["musique_possible"] = traces_de_musique(binaire)
+    _ranger_les_zones(etat)
 
     # Texte du PDF.
     if a_du_texte:
@@ -1834,20 +2308,12 @@ def _premiere_passe(document, index, rotation_precedente):
     # Il faut l'OCR : bandes à 300 ppp de la page remise à l'endroit.
     if not ocr.tesseract_disponible():
         return etat, image300, page
-    if image300 is None:
-        retirer_filigranes(page, sur_image)  # après la lecture du texte, et seulement dans l'image à lire
-        image300 = blanchir_bords(_image_page(page, PPP_OCR), bords)
-    for rotation_ocr in rotations_possibles if rotation_decidee is None else (rotation,):
+    etat.indecis = rotation_decidee is None
+    for rotation_ocr in rotations_possibles if etat.indecis else (rotation,):
         retournee = rotation_ocr != rotation
-        image_lecture = redresser(tourner(image300, rotation_ocr), angle)
+        image_lecture = image_fine(rotation_ocr, angle)
         binaire_lecture = np.flipud(np.fliplr(binaire)) if retournee else binaire
-        for nom, limites in calculer_zones(etat.mesures, retournee).items():
-            if nom == "corps":
-                continue  # pas d'OCR pleine page à l'analyse (§5.1)
-            if nom == "marge":
-                y0, y1, x0, x1 = limites
-            else:
-                (y0, y1), x0, x1 = limites, 0.0, 1.0
+        for nom, (y0, y1, x0, x1) in _zones_a_lire(etat, retournee):
             zone = binaire_lecture[int(y0 * hauteur): int(math.ceil(y1 * hauteur)),
                                    int(x0 * largeur): int(math.ceil(x1 * largeur))]
             boite = _boite_encre(zone, sans_poussiere=True) if zone.size else None
@@ -1902,15 +2368,48 @@ def calculer_zones(mesures, retournee=False):
     return zones
 
 
+def _ranger_les_zones(etat):
+    """Zones de la page d'après ses mesures ; page double : celles de chacune des deux pages."""
+    etat.zones = calculer_zones(etat.mesures)
+    droite = (etat.mesures or {}).get("droite")
+    etat.zones_droite = calculer_zones(droite) if droite else None
+
+
+def _zones_a_lire(etat, retournee):
+    """
+    Bandes à lire par OCR : [(nom, (y0, y1, x0, x1))], pour la page telle quelle ou retournée. Les deux pages
+    d'une feuille double se lisent à part : leur musique ne commence pas à la même hauteur.
+    """
+    mesures = etat.mesures
+    if etat.zones_droite is None:
+        moities = [(mesures, 0.0, 1.0)]
+    else:
+        moities = [(mesures, 0.0, etat.moities), (mesures["droite"], etat.moities, 1.0)]
+        if retournee:
+            moities = [(m, 1.0 - x1, 1.0 - x0) for m, x0, x1 in reversed(moities)]
+    bandes = []
+    for mesure, x0, x1 in moities:
+        for nom, limites in calculer_zones(mesure, retournee).items():
+            if nom == "marge":
+                bandes.append((nom, tuple(limites)))
+            elif nom != "corps":  # pas d'OCR pleine page à l'analyse (§5.1)
+                bandes.append((nom, (*limites, x0, x1)))
+    return bandes
+
+
 def _zone_de(etat, ligne):
+    """Zone d'une ligne ou d'un bloc de texte."""
     centre = (ligne.boite[1] + ligne.boite[3]) / 2
-    if "marge" in etat.zones:
-        y0, y1, x0, x1 = etat.zones["marge"]
+    zones = etat.zones
+    if etat.zones_droite is not None and (ligne.boite[0] + ligne.boite[2]) / 2 >= etat.moities:
+        zones = etat.zones_droite
+    if "marge" in zones:
+        y0, y1, x0, x1 = zones["marge"]
         if y0 <= centre <= y1 and ligne.boite[2] <= x1 + 0.01:
             return "marge"
     for nom in ("entete", "pied", "corps"):
-        if nom in etat.zones:
-            y0, y1 = etat.zones[nom]
+        if nom in zones:
+            y0, y1 = zones[nom]
             if y0 <= centre <= y1:
                 return nom
     return "corps"
@@ -1928,32 +2427,33 @@ def _lire_demandes(etats):
     le texte des autres.
     """
     demandes = [(etat, demande) for etat in etats for demande in etat.demandes]
-    if not demandes:
+    if not demandes and not any(etat.indecis for etat in etats):
         return
-    resultats = ocr.lire_images([d["image"] for _e, d in demandes])
+    resultats = ocr.lire_images([d["image"] for _e, d in demandes]) if demandes else []
     if resultats is None and len(etats) > 1:
         for etat in etats:
             _lire_demandes([etat])
         return
     if resultats is not None:
         _relire_entetes(demandes, resultats)
-    par_page = {}
+    par_page = {id(etat): (etat, []) for etat in etats if etat.demandes or etat.indecis}
     for rang, (etat, demande) in enumerate(demandes):
         lignes = None if resultats is None else resultats[rang]
-        par_page.setdefault(id(etat), (etat, []))[1].append((demande, lignes))
+        par_page[id(etat)][1].append((demande, lignes))
         demande["image"] = None  # libère la mémoire tout de suite
     for etat, liste in par_page.values():
         if resultats is None:
             etat.resultat["source_texte"] = "aucun"
             etat.demandes = []
-            if len({demande["rotation"] for demande, _l in liste}) > 1:
+            if etat.indecis:
                 # Sens indécis et rien de lisible : celui de la page précédente (§5.6.1, point 5).
-                choisie, confiance = choisir_sens({d["rotation"]: [] for d, _l in liste}, etat)
+                choisie, confiance = choisir_sens({rotation: [] for rotation in etat.rotations_possibles}, etat)
                 if choisie != etat.rotation:
                     _retourner(etat, choisie)
                 etat.resultat["rotation_confiance"] = confiance
             continue
-        par_rotation = {}
+        # Un sens où l'en-tête est tout blanc compte aussi : rien ne s'y lit.
+        par_rotation = {rotation: [] for rotation in etat.rotations_possibles} if etat.indecis else {}
         for demande, lignes in liste:
             lues = lignes_ocr(lignes, demande["origine"], demande["taille"])
             if demande["zone"] == "milieu":
@@ -1997,8 +2497,32 @@ def _recouvre(a, b, part=0.25):
     return largeur > part * min(a[2] - a[0], b[2] - b[0]) and hauteur > part * min(a[3] - a[1], b[3] - b[1])
 
 
+def _mots_a_cheval(ligne):
+    """Rangs (premier, dernier) des mots d'une ligne mal lue qui sont à cheval sur deux lignes de la page, ou None."""
+    hauteurs = {rang: m["boite"][3] - m["boite"][1] for rang, m in enumerate(ligne["mots"])
+                if sum(c.isalpha() for c in m["texte"]) >= 2}
+    if ligne["confiance"] >= 0.75 or len(hauteurs) < 4:
+        return None
+    mediane = statistics.median(hauteurs.values())
+    hauts = [rang for rang, hauteur in hauteurs.items() if hauteur >= 1.8 * mediane]
+    if len(hauts) < 2:
+        return None
+    # Leurs voisins immédiats sont des débris des mêmes mots.
+    debut, fin, mots = hauts[0], hauts[-1], ligne["mots"]
+    while debut and mots[debut]["boite"][0] - mots[debut - 1]["boite"][2] < mediane:
+        debut -= 1
+    while fin + 1 < len(mots) and mots[fin + 1]["boite"][0] - mots[fin]["boite"][2] < mediane:
+        fin += 1
+    return debut, fin
+
+
 def lignes_melees(lignes):
-    """Des mots de deux lignes différentes se recouvrent : Tesseract a mêlé deux lignes de l'en-tête."""
+    """
+    Tesseract a mêlé deux lignes de l'en-tête : des mots de deux lignes différentes se recouvrent, ou une ligne
+    mal lue contient plusieurs mots deux fois plus hauts que les autres, à cheval sur deux lignes de la page.
+    """
+    if any(map(_mots_a_cheval, lignes)):
+        return True
     mots = [(rang, m["boite"]) for rang, ligne in enumerate(lignes) for m in ligne["mots"]
             if m["confiance"] >= 0.3 and sum(c.isalpha() for c in m["texte"]) >= 3]
     return any(a[0] != b[0] and _recouvre(a[1], b[1]) for a, b in itertools.combinations(mots, 2))
@@ -2048,6 +2572,7 @@ def reunir_lectures(premiere, seconde):
                    if _mot_plausible(m["texte"].strip(".,;:()[]'’\"-")))
 
     base, autre = (premiere, seconde) if note(premiere) >= note(seconde) else (seconde, premiere)
+    base = _remplacer_les_mots_a_cheval(base, autre)
     ajouts = [ligne for ligne in autre
               if ligne["confiance"] >= 0.6 and sum(c.isalpha() for m in ligne["mots"] for c in m["texte"]) >= 3
               and not any(_recouvre(m["boite"], n["boite"], 0.1) for m in ligne["mots"]
@@ -2055,33 +2580,63 @@ def reunir_lectures(premiere, seconde):
     return sorted(base + ajouts, key=lambda ligne: ligne["boite"][1])
 
 
+def _remplacer_les_mots_a_cheval(base, autre):
+    """Les mots à cheval sur deux lignes, remplacés par ce que l'autre lecture, plus sûre, a lu au même endroit."""
+    resultat = []
+    for ligne in base:
+        bornes = _mots_a_cheval(ligne)
+        if bornes:
+            remplaces = ligne["mots"][bornes[0]: bornes[1] + 1]
+            x0, y0, x1, y1 = _ligne_de_mots(remplaces, 0)["boite"]
+            ailleurs = [m for b in base if b is not ligne for m in b["mots"]]
+            for lue in autre:
+                mots = [m for m in lue["mots"]
+                        if x0 <= (m["boite"][0] + m["boite"][2]) / 2 <= x1 and y0 <= (m["boite"][1] + m["boite"][3]) / 2 <= y1
+                        and not any(_recouvre(m["boite"], a["boite"]) for a in ailleurs)]
+                if len(mots) >= 2 and lue["confiance"] > ligne["confiance"] + 0.1:
+                    resultat.append(_ligne_de_mots(mots, lue["confiance"]))
+                    ligne = _ligne_de_mots([m for m in ligne["mots"] if m not in remplaces], ligne["confiance"])
+                    break
+        if ligne["mots"]:
+            resultat.append(ligne)
+    return resultat
+
+
+def _ligne_de_mots(mots, confiance):
+    boite = [f(m["boite"][k] for m in mots) for k, f in enumerate((min, min, max, max))] if mots else [0, 0, 0, 0]
+    return {"boite": boite, "confiance": confiance, "mots": mots}
+
+
 def note_lecture(lignes):
     """
-    Qualité d'une lecture OCR, pour choisir le sens d'une page (§5.6.1, point 4) : lettres des mots
-    qui ont l'air de vrais mots (ou de mots du lexique), pondérées par la confiance de leur ligne. Un
-    texte lu à l'envers donne surtout des débris peu sûrs, sans vrais mots.
+    Qualité d'une lecture OCR, pour choisir le sens d'une page (§5.6.1, point 4) : lettres des mots lus nettement
+    (SURETE_VRAI_MOT) qui ont l'air de vrais mots. Un texte lu à l'envers, des notes ou des nuances donnent des
+    débris qui ressemblent parfois à des mots, mais que Tesseract n'est jamais sûr d'avoir lus.
     """
     note = 0.0
     for ligne in lignes:
-        for mot, _boite in ligne.mots:
+        for rang, (mot, _boite) in enumerate(ligne.mots):
+            surete = ligne.surete[rang] if rang < len(ligne.surete) else ligne.confiance
             propre = mot.strip(".,;:()[]'’\"-")
-            if _mot_plausible(propre) or (len(propre) >= 3 and normaliser(propre) in MOTS_COURANTS):
-                note += ligne.confiance * len(propre)
+            if surete >= SURETE_VRAI_MOT and (
+                    _mot_plausible(propre) or (len(propre) >= 3 and normaliser(propre) in MOTS_COURANTS)):
+                note += surete * len(propre)
     return note
 
 
 def choisir_sens(par_rotation, etat):
     """
-    Page dont le sens reste indécis après les portées : on lit l'en-tête dans les deux sens et on garde
-    le sens nettement le mieux lu (§5.6.1, point 4) ; sinon celui de la page précédente du même import
-    (point 5), sinon le sens de départ. Renvoie (rotation, confiance).
+    Page dont le sens reste indécis après les portées : on lit l'en-tête dans les deux sens et on garde le sens
+    où se lisent nettement de vrais mots (§5.6.1, point 4) ; sinon celui que donne l'encre des clés, sinon celui de
+    la page précédente du même import (point 5), sinon le sens de départ. Renvoie (rotation, confiance).
     """
     notes = {rotation: note_lecture(lignes) for rotation, lignes in par_rotation.items()}
-    ordre = sorted(notes, key=lambda r: -notes[r])
-    meilleure, seconde = ordre[0], ordre[1]
+    meilleure, seconde = sorted(notes, key=lambda r: -notes[r])[:2]
     if notes[meilleure] >= 6 and notes[meilleure] >= 1.8 * notes[seconde]:
         return meilleure, 0.7 if notes[meilleure] >= 3 * notes[seconde] else 0.6
     precedente = etat.precedente.rotation if etat.precedente is not None else None
+    if etat.sens_mesure in par_rotation:
+        return etat.sens_mesure, 0.4
     if precedente in par_rotation:
         return precedente, 0.5
     return etat.rotation, 0.4
@@ -2097,14 +2652,25 @@ def _retourner(etat, rotation):
         y_premiere, y_derniere = portees["y_premiere"], portees["y_derniere"]
         portees["y_premiere"] = round(1 - y_derniere, 4)
         portees["y_derniere"] = round(1 - y_premiere, 4)
-    # La coupure est dans le repère du PDF (§5.5) : elle ne bouge pas. Le retrait du premier système
-    # n'a plus de sens (le premier système est devenu le dernier) : on l'oublie.
-    etat.retraits = (None, None)
+        portees["cle_de_sol"] = etat.cles[1]
+        portees["lignes_par_portee"] = portees["lignes_par_portee"][::-1]
+        portees["retrait_premier_systeme"] = round(etat.retraits_retournes[0], 4)
+    # La coupure est dans le repère du PDF (§5.5) : elle ne bouge pas.
+    etat.retraits = etat.retraits_retournes
     etat.milieux, etat.lignes_milieu = [], []
     etat.contenu = [1 - etat.contenu[2], 1 - etat.contenu[3], 1 - etat.contenu[0], 1 - etat.contenu[1]]
     if etat.mesures is not None:
-        etat.mesures = dict(etat.mesures, haut=1 - etat.mesures["bas"], bas=1 - etat.mesures["haut"], marge=None)
-    etat.zones = calculer_zones(etat.mesures)
+        def retourner(mesures):
+            return dict(mesures, haut=1 - mesures["bas"], bas=1 - mesures["haut"], marge=None)
+
+        droite = etat.mesures.get("droite")
+        if droite is None:
+            etat.mesures = retourner(etat.mesures)
+        else:
+            etat.mesures = dict(retourner(droite), droite=retourner(etat.mesures))
+            etat.mesures["droite"].pop("droite")
+            etat.moities = 1 - etat.moities
+    _ranger_les_zones(etat)
 
 
 def _deuxieme_passe(etat, lexique_rotation=None):
@@ -2117,7 +2683,8 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     for ligne in etat.lignes:
         zone = _zone_de(etat, ligne)
         for bloc in blocs_de_ligne(ligne, etat.proportion):
-            blocs.append((zone, bloc))
+            # Une ligne du texte d'un PDF peut courir sur les deux pages d'une feuille double.
+            blocs.append((zone if etat.zones_droite is None else _zone_de(etat, bloc), bloc))
     resultat["blocs"] = [
         {
             "zone": zone,
@@ -2133,13 +2700,14 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     blocs_entete = [b for z, b in blocs if z == "entete"]
     resultat["entete"] = " | ".join(corriger_alterations(b.texte) for b in blocs_entete)
 
-    limite = None
-    if etat.mesures is not None:
-        limite = etat.mesures["haut"] - 2.5 * etat.mesures["interligne"]
-    if etat.moities is not None:
-        lecture = _lire_entete_page_double(blocs_entete, etat.contenu, etat.moities, limite)
+    def limite(mesures):
+        return None if mesures is None else mesures["haut"] - 2.5 * mesures["interligne"]
+
+    if etat.zones_droite is not None:
+        lecture = _lire_entete_page_double(blocs_entete, etat.contenu, etat.moities,
+                                           limite(etat.mesures), limite(etat.mesures["droite"]))
     else:
-        lecture = lire_entete(blocs_entete, etat.contenu, limite, courant=etat.index > 0)
+        lecture = lire_entete(blocs_entete, etat.contenu, limite(etat.mesures), courant=etat.index > 0)
     if lecture["instrument"] is None:
         pied = [b for z, b in blocs if z == "pied"]
         lecture_pied = lire_entete(pied, etat.contenu, pied=True)
@@ -2152,8 +2720,10 @@ def _deuxieme_passe(etat, lexique_rotation=None):
         lecture["titre"] = _plus_grand_texte(etat.lignes)
     resultat["titre"] = lecture["titre"]
     resultat["compositeur"] = lecture["compositeur"]
+    resultat["compositeur_confiance"] = lecture["surete_compositeur"]
     resultat["parolier"] = lecture["parolier"]
     resultat["arrangeur"] = lecture["arrangeur"]
+    resultat["tonalite_seule"] = lecture["tonalite"] if lecture["instrument"] is None else None
     resultat["numero_page"] = lecture["numero"]
     etat.entete_courant = lecture["courant"]
     etat.hauteur_etiquette = lecture["instrument_bloc"].hauteur if lecture["instrument_bloc"] else 0.0
@@ -2164,12 +2734,18 @@ def _deuxieme_passe(etat, lexique_rotation=None):
     lignes_accords = [l for l in lignes_texte if est_ligne_accords(corriger_alterations(l.texte))]
     resultat["accords"] = round(len(lignes_accords) / len(lignes_texte), 3) if lignes_texte else 0.0
     resultat["type"] = _type_de_page(etat, lignes_texte, lignes_accords)
+    if resultat["type"] in ("grille", "paroles") and (
+            resultat["source_texte"] == "pdf" or resultat["accords"] >= 0.3 or resultat["portees"]):
+        # Une grille ou des paroles sur des filets : le texte lu l'emporte sur les longues lignes.
+        resultat["musique_possible"], resultat["portees"] = False, None
     if resultat["type"] in ("grille", "paroles", "tablature", "lead_sheet"):
         # Morceau pop : le groupe écrit à droite en est l'auteur, au moins pour le ranger.
         resultat["compositeur"] = resultat["compositeur"] or lecture["groupe"]
-    if resultat["type"] == "partie" and etat.milieux:
+    if resultat["type"] == "partie" and "droite" in lecture:
+        resultat["seconde_partie"] = _partie_de_droite(lecture, resultat["instrument"])
+    if resultat["type"] == "partie" and etat.milieux and not resultat["seconde_partie"]:
         resultat["seconde_partie"] = _seconde_partie(etat, resultat)
-    if resultat["type"] in ("conducteur", "garde", "vide"):
+    if resultat["type"] in ("conducteur", "garde", "vide") and not resultat["musique_possible"]:
         # Un conducteur porte tous les instruments : son en-tête ne désigne pas une partie.
         resultat["instrument"] = None
 
@@ -2183,7 +2759,24 @@ def _etiquette_de_page(lecture):
         "nom": lu["instrument"], "transposition": lu["transposition"], "pupitre": lu["pupitre"], "cle": lu["cle"],
         "texte": corriger_alterations(bloc.texte),
         "confiance": round(lu["confiance"] * min(1.0, bloc.confiance / 0.9), 3),
+        "tonalite_ecrite": lu["tonalite_ecrite"], "cle_ecrite": lu["cle_ecrite"], "en_cle_de_fa": lu["en_cle_de_fa"],
+        "a_confirmer": _a_confirmer(lu, bloc),
     }
+
+
+def _sigle_douteux(lu):
+    """Deux lettres lues seules (« Ss ») ou parmi d'autres mots (« … in C | A RV »), sans rien qui les confirme."""
+    return lu["sigle"] and (len(lu["reste"].split()) >= 3 or not lu["pupitre"] and not lu["tonalite_ecrite"])
+
+
+def _a_confirmer(lu, bloc):
+    """Ce que l'OCR a pu inventer, et que le nom du fichier doit confirmer : « sigle », « trait » ou None."""
+    if bloc.source != "ocr":
+        return None
+    if _sigle_douteux(lu):
+        return "sigle"
+    # « Bugle I » lu « Bugle | » : le pupitre, ou le bord d'un cadre.
+    return "trait" if not lu["pupitre"] and re.search(r"\w\s+[|!]\s*$", bloc.texte) else None
 
 
 def _seconde_partie(etat, resultat):
@@ -2212,21 +2805,39 @@ def _seconde_partie(etat, resultat):
     return None
 
 
-def _lire_entete_page_double(blocs, contenu, milieu, limite=None):
+def _partie_de_droite(lecture, etiquette):
+    """
+    Page double où chaque moitié porte l'étiquette nette d'une autre partie (« Clarinette 1 », « Trompette 2 ») : celle
+    de droite, au format §5.1 avec son titre, sinon None. Une étiquette répétée sans son pupitre est la même partie.
+    """
+    droite = lecture["droite"]
+    seconde = _etiquette_de_page(droite)
+    if seconde is None or etiquette is None or droite["instrument"]["reste"] \
+            or min(seconde["confiance"], etiquette["confiance"]) < 0.6:
+        return None
+    if seconde["nom"] == etiquette["nom"] and not (
+            seconde["pupitre"] and etiquette["pupitre"] and seconde["pupitre"] != etiquette["pupitre"]):
+        return None
+    return dict(seconde, titre=droite["titre"] or lecture["titre"])
+
+
+def _lire_entete_page_double(blocs, contenu, milieu, limite=None, limite_droite=None):
     """
     Page double (A3 plié, scanné à plat, §5.6.8) : l'en-tête de chaque moitié est lu à part, comme deux
     pages. La moitié gauche donne la lecture de la page ; ce qu'elle n'a pas (étiquette, titre,
-    numéro…) est pris sur la moitié droite.
+    numéro…) est pris sur la moitié droite. « droite » : la lecture de la moitié droite.
     """
     gauche = [b for b in blocs if (b.boite[0] + b.boite[2]) / 2 < milieu]
     droite = [b for b in blocs if (b.boite[0] + b.boite[2]) / 2 >= milieu]
     lecture = lire_entete(gauche, [contenu[0], contenu[1], milieu, contenu[3]], limite)
-    lecture_droite = lire_entete(droite, [milieu, contenu[1], contenu[2], contenu[3]], limite)
-    for cles in (("titre", "titre_bloc"), ("instrument", "instrument_bloc"), ("compositeur",), ("parolier",),
-                 ("arrangeur",), ("numero",), ("groupe",)):
+    # « Clarinette - 2 » à droite : la page 2, sauf sous un titre.
+    lecture_droite = lire_entete(droite, [milieu, contenu[1], contenu[2], contenu[3]], limite_droite, courant=True)
+    for cles in (("titre", "titre_bloc"), ("instrument", "instrument_bloc"), ("compositeur", "surete_compositeur"), ("parolier",),
+                 ("arrangeur",), ("numero",), ("groupe",), ("tonalite",)):
         if lecture.get(cles[0]) is None and lecture_droite.get(cles[0]) is not None:
             for cle in cles:
                 lecture[cle] = lecture_droite[cle]
+    lecture["droite"] = lecture_droite
     return lecture
 
 
@@ -2277,19 +2888,44 @@ def _type_de_page(etat, lignes_texte, lignes_accords):
                 and longues >= 0.5 * len(lignes_texte) and lisibles >= 0.5 * len(lignes_texte):
             return "paroles"
         return "garde"
-    lignes = portees["lignes_par_portee"]
-    nb_lignes = statistics.median(lignes) if lignes else 5
-    tab_ecrit = any(l.texte.strip().upper().startswith("TAB") for l in etat.lignes)
-    if nb_lignes in (6, 4) or (sum(1 for n in lignes if n in (4, 6)) > len(lignes) / 2) or tab_ecrit:
+    if max(portees["lignes_par_portee"]) <= 2 and (
+            accords >= 0.3 or len(_accords_complets(l.texte for l in lignes_texte if l.confiance >= 0.6)) >= 2):
+        return "grille"  # des accords posés sur des lignes graduées
+    if _est_une_tablature(etat):
         return "tablature"
     if portees["portees_par_systeme"] >= 4:
         return "conducteur"
-    if nb_lignes == 5 and portees["portees_par_systeme"] == 1:
+    if statistics.median(portees["lignes_par_portee"]) == 5 and portees["portees_par_systeme"] == 1:
         y_premiere = portees["y_premiere"]
-        for ligne in lignes_accords:
-            if ligne.boite[3] <= y_premiere + 0.005 or _au_dessus_d_une_portee(etat, ligne):
-                return "lead_sheet"
+        # « B D B » lu par OCR avec 0,5 de confiance au ras de la portée : des têtes de notes.
+        au_dessus = [corriger_alterations(l.texte) for l in lignes_accords
+                     if (l.source != "ocr" or l.confiance >= 0.6)
+                     and (l.boite[3] <= y_premiere + 0.005 or _au_dessus_d_une_portee(etat, l))]
+        if chiffrent_des_accords(au_dessus):
+            return "lead_sheet"
     return "partie"
+
+
+def _est_une_tablature(etat):
+    """
+    §5.6.6 : « TAB » écrit, plus de la moitié des portées à exactement six lignes (guitare) ou quatre (basse),
+    ou une portée et sa tablature l'une sous l'autre. Une ligne de trop ou de moins, lue à côté de portées de
+    cinq lignes tout aussi serrées, est une erreur de mesure : une tablature est plus espacée.
+    """
+    if any(re.match(r"\W*TAB(?:LATURE)?\b", l.texte, re.IGNORECASE) for l in etat.lignes):
+        return True
+    page = etat.portees
+    de_cinq = [p.interligne for p in page.portees if len(p.lignes) == 5]
+    serre = statistics.median(de_cinq) if de_cinq else 0.0
+
+    def tablature(portee, nombres=(4, 6)):
+        return len(portee.lignes) in nombres and portee.interligne > 1.15 * serre
+
+    if any(2 * sum(tablature(p, (nombre,)) for p in page.portees) > len(page.portees) for nombre in (6, 4)):
+        return True
+    paires = [[page.portees[i] for i in systeme] for systeme in page.systemes if len(systeme) == 2]
+    return 2 * sum(any(len(p.lignes) == 5 for p in paire) and any(map(tablature, paire)) for paire in paires) \
+        > len(page.systemes)
 
 
 def _au_dessus_d_une_portee(etat, ligne):
@@ -2330,6 +2966,24 @@ def _plafond_de_suite(page, precedente):
     return 1.0
 
 
+def _titre_sans_preuve(page, debut):
+    """
+    Un texte pris pour un titre, seule raison de commencer une nouvelle partie : ni étiquette ni crédit sur la
+    page, ou un titre déjà écrit dans l'en-tête de la page où commence la partie en cours (debut). Une partie
+    nouvelle dit pour qui elle est, ou de qui, ou se présente comme la première.
+    """
+    if not page["titre"] or autre_auteur(page, debut):
+        return False
+    deja_ecrit = titre_dans_l_entete(page["titre"], debut["entete"])
+    if not deja_ecrit and presentee_comme(page, debut):
+        return False
+    # « “The Rowers” » : le titre d'un épisode, entre guillemets, au milieu d'un pot-pourri.
+    if deja_ecrit or est_un_sous_titre(page["titre"]):
+        return page["instrument"] is None or _meme_etiquette(page["instrument"], debut["instrument"])
+    return page["instrument"] is None and debut["instrument"] is not None \
+        and not any(page[champ] for champ in ("compositeur", "arrangeur", "parolier"))
+
+
 def scores_de_debut(pages, retraits, suites=()):
     """
     Calcule debut_probable de chaque page (liste de dicts §5.1, modifiés sur place). suites : index des
@@ -2354,7 +3008,7 @@ def scores_de_debut(pages, retraits, suites=()):
     # un A4 ; les logiciels de gravure en mettent 10 à 15). Le seuil ne dépend pas des autres pages :
     # un court PDF fait presque uniquement de débuts de parties doit être lu comme un long.
     seuil_indentation = SEUIL_RETRAIT
-    precedente = None
+    precedente = debut = None  # debut : la page où commence la partie en cours
     for page in pages:
         if not page["portees"]:
             page["debut_probable"] = 0.0
@@ -2375,10 +3029,20 @@ def scores_de_debut(pages, retraits, suites=()):
                 score += 0.3 * instrument["confiance"]
             if page["titre"] and precedente["titre"] and not titres_identiques(page["titre"], precedente["titre"]):
                 # À quelques lettres près, le doute reste visible : pas de coupure, mais une confiance réduite.
-                score += 0.15 if titres_pareils(page["titre"], precedente["titre"]) else 0.3
+                pareils = titres_pareils(page["titre"], precedente["titre"]) and not autre_auteur(page, precedente)
+                score += 0.15 if pareils else 0.3
+            elif page["titre"] and not precedente["titre"] and debut["titre"] \
+                    and not titres_pareils(page["titre"], debut["titre"]) and presentee_comme(page, debut):
+                score += 0.3  # après les pages de suite d'un morceau, qui n'ont pas de titre
             if page["index"] in suites:
                 score = min(score, _plafond_de_suite(page, precedente))
+            if score >= SCORE_TITRE_SEUL and _titre_sans_preuve(page, debut) \
+                    and not (indentation is not None and indentation > seuil_indentation) \
+                    and page["portees"]["y_premiere"] <= mediane_y + 0.04:
+                score = SCORE_TITRE_SEUL
         page["debut_probable"] = round(min(1.0, score), 3)
+        if debut is None or score >= 0.5:
+            debut = page
         precedente = page
 
 
@@ -2464,7 +3128,7 @@ def analyser(chemin_pdf, *, rappel_progression=None):
             etat.precedente = etats[-1] if etats else None
             etats.append(etat)
             rotation_precedente = etat.rotation
-            if etat.demandes:
+            if etat.demandes or etat.indecis:
                 en_attente.append(etat)
             pixels = sum(d["image"].width * d["image"].height for e in en_attente for d in e.demandes)
             if len(en_attente) >= PAGES_PAR_APPEL_OCR or pixels >= PIXELS_PAR_APPEL_OCR:

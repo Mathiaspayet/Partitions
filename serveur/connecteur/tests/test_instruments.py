@@ -169,8 +169,13 @@ class EnregistrerInstrumentTests(AppelOutils, TestCase):
             for forme in instruments.formes(instrument) if instruments.mot_d_etiquette(forme)
         }  # fmt: skip
         self.assertEqual(
-            genants, {("Chant", "voix"), ("Chant", "voce"), ("Chant", "stimme"), ("Saxophone alto", "as"), ("Contrebasse", "db")}
-        )
+            genants,
+            {
+                ("Chant", "voix"), ("Chant", "voce"), ("Chant", "stimme"), ("Contrebasse", "db"),
+                # Notes seulement après « in » : « As » (la bémol), « Bs » (« B♭ » mal lu). Voir test_etiquettes.
+                ("Saxophone alto", "as"), ("Saxophone baryton", "bs"),
+            },
+        )  # fmt: skip
 
     def test_valeurs_inconnues(self):
         self.assertIn("valeurs permises", self.erreur("enregistrer_instrument", nom="Flugabone", famille="vents"))

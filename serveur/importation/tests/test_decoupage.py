@@ -4,8 +4,10 @@ Découpage d'un import en œuvres et en parties (architecture §5.2 et §5.6.5).
 Les analyses sont écrites à la main au format §5.1 : ces tests ne lisent aucun PDF.
 """
 from django.test import TestCase
+from PIL import Image
 
 from importation import decoupage
+from importation.analyse import hachage_perceptuel
 from importation.decoupage import choisir_etiquette, proposer
 from importation.titres import titre_du_fichier, titres_pareils
 
@@ -72,11 +74,23 @@ class FormatTests(TestCase):
             self.assertFalse(segment["ecarte"])
 
     def test_sans_page_de_musique(self):
+        # Rien n'a été reconnu : tout le fichier est proposé, à vérifier, plutôt que passé sous silence.
         resultat = proposer(analyse(page("garde", portees=0, titre=None), page("vide", portees=0)), "Retraite.pdf")
-        self.assertEqual(resultat["segments"], [])
+        self.assertEqual(resume(resultat), [(0, 1, "partie", None, "", "", "o1")])
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.3)
         self.assertEqual(len(resultat["oeuvres"]), 1)
         self.assertEqual(resultat["oeuvres"][0]["titre"], "Retraite")
         self.assertEqual(resultat["oeuvres"][0]["confiance"]["titre"], 0.4)
+
+    def test_pages_blanches(self):
+        resultat = proposer(analyse(page("vide", portees=0), page("vide", portees=0)), "Retraite.pdf")
+        self.assertEqual(resultat["segments"], [])
+        # Rien n'a été lu, mais la page n'est pas blanche : elle est proposée, à vérifier.
+        resultat = proposer(analyse(page("vide", portees=0, empreinte="b363cc9c26637998")), "Retraite.pdf")
+        self.assertEqual(resume(resultat), [(0, 0, "partie", None, "", "", "o1")])
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.3)
+        blanche = page("vide", portees=0, empreinte=hachage_perceptuel(Image.new("L", (80, 113), 255)))
+        self.assertEqual(proposer(analyse(blanche), "Retraite.pdf")["segments"], [])
 
     def test_analyse_vide(self):
         resultat = proposer({"pages": []}, "rien.pdf")
@@ -232,6 +246,158 @@ class TypesTests(TestCase):
         segment = resultat["segments"][0]
         self.assertEqual((segment["instrument"], segment["transposition"], segment["pupitre"]), ("Clarinette", "sib", "2"))
         self.assertLess(segment["confiance"], 0.9)  # un nom de fichier se vérifie
+
+
+class MusiqueDouteuseTests(TestCase):
+    """Une page de musique que la mesure des portées a manquée n'est jamais passée sous silence (§5.6.5, point 1)."""
+
+    def test_page_illisible_apres_la_musique(self):
+        resultat = proposer(analyse(
+            page(instrument=TROMPETTE_2, titre="Danse du phare", debut=0.9),
+            page("garde", portees=0),
+        ), "Danse du phare.pdf")
+        self.assertEqual(resume(resultat), [(0, 1, "partie", "Trompette", "sib", "2", "o1")])
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.5)
+
+    def test_garde_et_page_blanche_restent_dehors(self):
+        resultat = proposer(analyse(
+            page("garde", portees=0, titre="Danse du phare"),
+            page(instrument=TROMPETTE_2, debut=0.9),
+            page("vide", portees=0),
+            page("garde", portees=0, titre="Le vieux moulin"),
+            page(instrument=TROMPETTE_2, titre="Le vieux moulin", debut=0.9),
+        ), "lot.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(1, 1), (4, 4)])
+        self.assertGreaterEqual(resultat["segments"][0]["confiance"], 0.9)
+
+    def test_liste_d_instruments_entre_deux_oeuvres(self):
+        liste = page("garde", portees=0)
+        liste["entete"] = "Instrumentation : 2 flûtes, 1 hautbois, 3 clarinettes, 2 trompettes, 1 tuba"
+        resultat = proposer(analyse(page(instrument=TROMPETTE_2, titre="Danse du phare", debut=0.9), liste), "a.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 0)])
+
+    def test_musique_possible(self):
+        douteuse = dict(page("garde", portees=0), musique_possible=True)
+        resultat = proposer(analyse(douteuse, page(instrument=TROMPETTE_2, titre="Danse du phare")),
+                            "Danse du phare - Trompette Sib 2.pdf")
+        self.assertEqual(resume(resultat), [(0, 1, "partie", "Trompette", "sib", "2", "o1")])
+        self.assertLessEqual(resultat["segments"][0]["confiance"], 0.5)
+
+    def test_percussion_sur_une_ligne(self):
+        cymbales = page(instrument=etiquette("Cymbales", cle="percussion"), titre="Danse du phare", debut=0.9)
+        cymbales["portees"]["lignes_par_portee"] = [1] * 6
+        segment, = proposer(analyse(cymbales), "a.pdf")["segments"]
+        self.assertEqual((segment["type"], segment["instrument"], segment["cle"]), ("partie", "Cymbales", "percussion"))
+        self.assertLessEqual(segment["confiance"], 0.6)
+        bongos = page(instrument=etiquette("Percussions", cle="percussion"), titre="Danse du phare", debut=0.9)
+        bongos["portees"]["lignes_par_portee"] = [2] * 6
+        self.assertLessEqual(proposer(analyse(bongos), "a.pdf")["segments"][0]["confiance"], 0.6)
+        bongos["instrument"] = None
+        self.assertEqual(proposer(analyse(bongos), "a.pdf")["segments"][0]["cle"], "percussion")
+        cymbales["instrument"] = None  # étiquette illisible : la clé se voit quand même
+        self.assertEqual(proposer(analyse(cymbales), "a.pdf")["segments"][0]["cle"], "percussion")
+
+
+def lue(nom, transposition, cle, *, tonalite=False, cle_ecrite=False, part=None, confiance=1.0, pupitre="", par_systeme=1):
+    """Une page dont l'étiquette dit ce qui est écrit, et l'image la part de clés de sol."""
+    une_page = page(instrument=dict(etiquette(nom, transposition, pupitre, confiance, cle), tonalite_ecrite=tonalite,
+                                    cle_ecrite=cle_ecrite), titre="Danse du phare", debut=0.9, par_systeme=par_systeme)
+    une_page["portees"]["cle_de_sol"] = part
+    return une_page
+
+
+class TonaliteEtCleTests(TestCase):
+    """Ce qui est déduit de l'instrument cède à ce qui se voit ou s'écrit (§5.6.4)."""
+
+    def lire(self, une_page, nom="Danse du phare.pdf"):
+        segment, = proposer(analyse(une_page), nom)["segments"]
+        return (segment["transposition"], segment["cle"]), segment["confiance"]
+
+    def test_la_cle_dessinee(self):
+        valeurs, confiance = self.lire(lue("Tuba", "sib", "sol", tonalite=True, part=0.0))
+        self.assertEqual(valeurs, ("sib", "fa"))
+        self.assertGreaterEqual(confiance, 0.9)
+        valeurs, confiance = self.lire(lue("Trombone", "sib", "sol", tonalite=True, part=1.0))
+        self.assertEqual((valeurs, confiance >= 0.9), (("sib", "sol"), True))
+
+    def test_cuivre_grave_sans_tonalite_ecrite(self):
+        valeurs, confiance = self.lire(lue("Euphonium", "ut", "fa", part=1.0))
+        self.assertEqual(valeurs, ("sib", "sol"))
+        self.assertLess(confiance, 0.9)
+        self.assertEqual(self.lire(lue("Baryton", "sib", "sol", part=0.0))[0], ("ut", "fa"))
+        self.assertEqual(self.lire(lue("Trombone", "ut", "fa", part=0.0))[0], ("ut", "fa"))
+
+    def test_l_image_dement_la_cle_ecrite(self):
+        valeurs, confiance = self.lire(lue("Trombone", "ut", "fa", tonalite=True, cle_ecrite=True, part=1.0))
+        self.assertEqual(valeurs, ("ut", "sol"))
+        self.assertLess(confiance, 0.9)
+
+    def test_deux_cles_dans_la_partie(self):
+        # Clarinette ou trombone, la moitié des portées sans clé de sol : l'image ne décide pas.
+        for nom, transposition, cle in (("Clarinette", "sib", "sol"), ("Trombone", "ut", "fa")):
+            valeurs, confiance = self.lire(lue(nom, transposition, cle, part=0.5))
+            self.assertEqual(valeurs, (transposition, cle))
+            self.assertLess(confiance, 0.9, nom)
+
+    def test_les_deux_cles_d_un_clavier_se_confirment(self):
+        for nom, part, par_systeme in (("Piano", 0.5, 2), ("Harpe", 0.42, 2), ("Orgue", 0.33, 3), ("Chœurs", 0.75, 3)):
+            valeurs, confiance = self.lire(lue(nom, "ut", "sol", part=part, par_systeme=par_systeme))
+            self.assertEqual(valeurs, ("ut", "sol"))
+            self.assertGreaterEqual(confiance, 0.9, nom)
+        # Aucune clé de sol sur deux portées par système : ce n'est pas la partie de piano annoncée.
+        self.assertLess(self.lire(lue("Piano", "ut", "sol", part=0.0, par_systeme=2))[1], 0.9)
+
+    def test_un_instrument_qui_change_de_cle(self):
+        # Un violoncelle monte en clé de sol pour quelques lignes ; un alto n'en a pas, ou peu.
+        for nom, cle, part in (("Violoncelle", "fa", 0.4), ("Alto (cordes)", "ut3", 0.0), ("Alto (cordes)", "ut3", 0.3)):
+            valeurs, confiance = self.lire(lue(nom, "ut", cle, part=part))
+            self.assertEqual(valeurs, ("ut", cle))
+            self.assertGreaterEqual(confiance, 0.9, (nom, part))
+
+    def test_un_instrument_aigu_sans_cle_de_sol(self):
+        # Mauvaise étiquette, ou mesure fausse : la clé habituelle est gardée, mais la personne vérifie.
+        valeurs, confiance = self.lire(lue("Flûte", "ut", "sol", part=0.0))
+        self.assertEqual(valeurs, ("ut", "sol"))
+        self.assertLess(confiance, 0.9)
+
+    def test_une_cle_inhabituelle_se_verifie(self):
+        # Une contrebasse toute en clé de sol : la clé vue est gardée, mais la personne vérifie, sauf si elle est écrite.
+        for nom, cle in (("Contrebasse", "fa"), ("Guitare basse", "fa"), ("Alto (cordes)", "ut3")):
+            valeurs, confiance = self.lire(lue(nom, "ut", cle, part=1.0))
+            self.assertEqual(valeurs, ("ut", "sol"))
+            self.assertLess(confiance, 0.9, nom)
+        self.assertGreaterEqual(self.lire(lue("Violoncelle", "ut", "sol", cle_ecrite=True, part=1.0))[1], 0.9)
+
+    def test_les_percussions_gardent_leur_cle(self):
+        valeurs, confiance = self.lire(lue("Batterie", "", "percussion", part=0.0))
+        self.assertEqual((valeurs, confiance >= 0.9), (("", "percussion"), True))
+
+    def test_le_nom_du_fichier_ecrit_la_tonalite(self):
+        valeurs, confiance = self.lire(lue("Cor", "fa", "sol", part=1.0), "Danse du phare - Cor Mib 1.pdf")
+        self.assertEqual(valeurs, ("mib", "sol"))
+        self.assertLess(confiance, 0.9)
+        # Écrite sur la page, la tonalité ne bouge pas.
+        self.assertEqual(self.lire(lue("Cor", "fa", "sol", tonalite=True), "Danse du phare - Cor Mib 1.pdf")[0],
+                         ("fa", "sol"))
+        # L'instrument du fichier ne remplace jamais celui de la page.
+        self.assertEqual(self.lire(lue("Cor", "fa", "sol"), "Danse du phare - Saxhorn alto Mib.pdf")[0], ("fa", "sol"))
+
+    def test_le_nom_du_fichier_ecrit_la_cle(self):
+        nom = "Danse du phare - Trombone Sib (clé de sol).pdf"
+        self.assertEqual(self.lire(lue("Trombone", "ut", "fa"), nom)[0], ("sib", "sol"))
+        # L'image passe avant le nom du fichier.
+        valeurs, confiance = self.lire(lue("Trombone", "sib", "sol", tonalite=True, part=0.0), nom)
+        self.assertEqual(valeurs, ("sib", "fa"))
+        self.assertLess(confiance, 0.9)
+
+    def test_une_cle_seulement_deduite_n_est_pas_sure(self):
+        self.assertLess(self.lire(lue("Tuba", "sib", "sol", tonalite=True))[1], 0.9)
+        self.assertGreaterEqual(self.lire(lue("Clarinette", "sib", "sol", tonalite=True))[1], 0.9)
+
+    def test_analyse_d_une_version_d_avant(self):
+        ancienne = page(instrument=etiquette("Trombone", "ut", cle="fa"), titre="Danse du phare", debut=0.9)
+        valeurs, confiance = self.lire(ancienne, "Danse du phare - Trombone Sib.pdf")
+        self.assertEqual(valeurs, ("ut", "fa"))
 
 
 class NomDuFichierTests(TestCase):
@@ -491,3 +657,152 @@ class OutilsTests(TestCase):
     def test_titre_du_fichier(self):
         self.assertEqual(titre_du_fichier("marche_des-volontaires.pdf"), "Marche des volontaires")
         self.assertEqual(titre_du_fichier(""), "")
+
+
+class LecturesDouteusesTests(TestCase):
+    """Ce que l'OCR a pu inventer est confronté au nom du fichier, et proposé à vérifier."""
+
+    def proposer(self, nom_fichier="scan001.pdf", **champs):
+        une_page = {**page(source="ocr", debut=0.95), "entete": "", **champs}
+        resultat = proposer(analyse(une_page), nom_fichier)
+        return resultat["oeuvres"][0], resultat["segments"][0]
+
+    def test_sigle_a_confirmer(self):
+        clarinette = dict(etiquette("Clarinette", "sib"), a_confirmer="sigle", texte="Cl")
+        self.assertEqual(self.proposer(instrument=clarinette)[1]["instrument"], None)
+        self.assertEqual(self.proposer("Danse du phare - Trombone.pdf", instrument=clarinette)[1]["instrument"], "Trombone")
+        self.assertEqual(self.proposer("Danse du phare - Clarinette.pdf", instrument=clarinette)[1]["instrument"], "Clarinette")
+        self.assertEqual(self.proposer(instrument=dict(clarinette, a_confirmer=None))[1]["instrument"], "Clarinette")
+
+    def test_trait_ou_pupitre_un(self):
+        trombone = dict(etiquette("Trombone", "ut", cle="fa"), a_confirmer="trait", texte="Bugle |")
+        segment = self.proposer("Danse du phare - Trombone 1.pdf", instrument=trombone)[1]
+        self.assertEqual(segment["pupitre"], "1")
+        self.assertLess(segment["confiance"], 0.9)
+        for nom in ("Danse du phare - Trombone 2.pdf", "Danse du phare - Trompette 1.pdf", "scan001.pdf"):
+            self.assertEqual(self.proposer(nom, instrument=trombone)[1]["pupitre"], "", nom)
+
+    def test_basse_en_cle_de_fa(self):
+        # « Basse Si♭ » : un euphonium en clé de sol, un tuba en clé de fa.
+        basse = dict(etiquette("Euphonium", "sib", confiance=0.6), tonalite_ecrite=True, cle_ecrite=False, en_cle_de_fa="Tuba")
+        for part, attendu in ((1.0, ("Euphonium", "sol")), (0.0, ("Tuba", "fa"))):
+            portees = {"nb": 6, "portees_par_systeme": 1, "lignes_par_portee": [5] * 6, "cle_de_sol": part}
+            segment = self.proposer(instrument=basse, portees=portees)[1]
+            self.assertEqual((segment["instrument"], segment["cle"]), attendu)
+            self.assertLess(segment["confiance"], 0.9)
+
+    def test_partie_pour_tout_instrument(self):
+        segment = self.proposer(tonalite_seule="sib")[1]
+        self.assertEqual((segment["instrument"], segment["transposition"]), (None, "sib"))
+        self.assertLess(segment["confiance"], 0.9)
+        self.assertEqual(self.proposer()[1]["transposition"], "")
+
+    def test_partie_pour_tout_instrument_du_nom_de_fichier(self):
+        oeuvre, segment = self.proposer("Danse du phare - Instruments en Sib.pdf")
+        self.assertEqual((oeuvre["titre"], segment["instrument"], segment["transposition"]), ("Danse du phare", None, "sib"))
+
+    def test_etiquette_en_debris(self):
+        # « cie 4 Hautbois ~e lu » : le nom du fichier est plus sûr ; une lecture nette garde raison.
+        flute = etiquette("Flûte", "ut", "2", confiance=0.4)
+        segment = self.proposer("Danse du phare - Flutes 1 & 2.pdf", instrument=flute)[1]
+        self.assertEqual((segment["instrument"], segment["pupitre"]), ("Flûte", "1 & 2"))
+        self.assertLess(segment["confiance"], 0.9)
+        segment = self.proposer("Danse du phare - Flutes 1 & 2.pdf", instrument=dict(flute, confiance=0.95))[1]
+        self.assertEqual(segment["pupitre"], "2")
+        self.assertEqual(self.proposer(instrument=flute)[1]["pupitre"], "2")
+        # « Corno in E » (0,7) à côté de « Cor 1 », où la tonalité n'est pas écrite : la page en dit plus.
+        cor = dict(etiquette("Cor", "mi", "1", confiance=0.7), tonalite_ecrite=True, cle_ecrite=False)
+        self.assertEqual(self.proposer("Danse du phare - Cor 1.pdf", instrument=cor)[1]["transposition"], "mi")
+
+    def test_deux_instruments_au_choix(self):
+        # Deux étiquettes sur la page, la première suivie d'un débris : le nom du fichier désigne l'une des deux.
+        grave = etiquette("Contrebasse", "ut", confiance=0.9, cle="fa")
+        for entete, attendu in (("Bass Guitar ;~ en e | ou Contrebasse", "Guitare basse"), ("ou Contrebasse", "Contrebasse")):
+            segment = self.proposer("Danse du phare - Guitare basse.pdf", instrument=grave, entete=entete)[1]
+            self.assertEqual(segment["instrument"], attendu)
+            self.assertLess(segment["confiance"], 0.9)
+
+    def test_compositeur_mal_lu(self):
+        for surete, confiance in ((None, 0.8), (0.95, 0.8), (0.78, 0.5)):
+            oeuvre = self.proposer(titre="Danse du phare", compositeur="Ada Fontaine", compositeur_confiance=surete)[0]
+            self.assertEqual((oeuvre["compositeur"], oeuvre["confiance"]["compositeur"]), ("Ada Fontaine", confiance))
+
+    def test_credits_sans_titre(self):
+        oeuvre = self.proposer("Danse du phare.pdf", compositeur="Ada Fontaine", arrangeur="Jean Duroc")[0]
+        self.assertEqual((oeuvre["titre"], oeuvre["compositeur"], oeuvre["arrangeur"]),
+                         ("Danse du phare", "Ada Fontaine", "Jean Duroc"))
+
+    def test_titre_fait_d_un_tempo(self):
+        # « Misterioso » en grand : le titre, mais à confirmer, sauf si le nom du fichier le dit aussi.
+        for nom, confiance in (("scan005.pdf", 0.85), ("Misterioso - Clarinette 1.pdf", 0.95)):
+            resultat = proposer(analyse(page(instrument=CLARINETTE_1, titre="Misterioso", debut=0.9)), nom)
+            self.assertEqual(resultat["oeuvres"][0]["titre"], "Misterioso")
+            self.assertEqual(resultat["oeuvres"][0]["confiance"]["titre"], confiance, nom)
+
+    def test_titre_du_pdf_garde_entier(self):
+        resultat = proposer(analyse(page(instrument=CLARINETTE_1, titre="Xy Bright Harbour", debut=0.9)), "Bright Harbour.pdf")
+        self.assertEqual(resultat["oeuvres"][0]["titre"], "Xy Bright Harbour")
+
+    def test_titre_confirme_par_le_nom_du_fichier(self):
+        for lu, attendu in ((None, "DANSE DU PHARE"), ("- Pasodoble -", "DANSE DU PHARE"),
+                            ("R. V. DANSE DU PHARE", "DANSE DU PHARE"), ("Carnet de bal", "Carnet de bal")):
+            oeuvre = self.proposer("Danse du phare - Trombone 1.pdf", titre=lu, entete=f"{lu} | DANSE DU PHARE")[0]
+            self.assertEqual(oeuvre["titre"], attendu, lu)
+            self.assertLess(oeuvre["confiance"]["titre"], 0.9, lu)
+
+
+class TitresVoisinsTests(TestCase):
+    def test_un_titre_contenu_dans_l_autre(self):
+        # « Blue Harbour » après « Old Blue Harbour » : deux morceaux s'ils ne sont pas du même auteur.
+        for auteur, titres in (("Jean Duroc", ["Old Blue Harbour", "Blue Harbour"]), ("Ada Fontalne", ["Old Blue Harbour"]),
+                               (None, ["Old Blue Harbour"])):
+            resultat = proposer(analyse(page(titre="Old Blue Harbour", compositeur="Ada Fontaine", instrument=CLARINETTE_1, debut=0.9),
+                                        page(titre="Blue Harbour", compositeur=auteur, instrument=CLARINETTE_1, debut=0.6)), "lot.pdf")
+            self.assertEqual([o["titre"] for o in resultat["oeuvres"]], titres, auteur)
+
+
+class ConducteurDuNomDeFichierTests(TestCase):
+    """« … - Conducteur.pdf » : un seul conducteur, sauf s'il en commence vraiment un autre."""
+
+    def conducteur(self, titre=None, debut=0.0, compositeur=None, **champs):
+        return page("conducteur", 16, 16, titre=titre, debut=debut, compositeur=compositeur, **champs)
+
+    def test_un_texte_pris_pour_un_titre(self):
+        pages = [self.conducteur("Danse du phare", 0.95, "Ada Fontaine"), self.conducteur(),
+                 self.conducteur("Tutti, senza sordino", 0.7), self.conducteur()]
+        resultat = proposer(analyse(*pages), "Danse du phare - Conducteur.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 3)])
+        self.assertLess(resultat["segments"][0]["confiance"], 0.9)
+        self.assertEqual(len(proposer(analyse(*pages), "Danse du phare.pdf")["segments"]), 2)
+
+    def test_recueil_de_conducteurs_sans_compositeur(self):
+        # Chaque titre est aussi gros, et la musique commence aussi bas que sur la première page : quatre morceaux.
+        def premiere(titre, hauteur=0.0164, y=0.155):
+            une_page = dict(self.conducteur(titre, 0.6), blocs=[{"zone": "entete", "texte": titre, "hauteur": hauteur}])
+            une_page["portees"] = dict(une_page["portees"], y_premiere=y)
+            return une_page
+
+        titres = ("Le Moulin gris", "Sur le quai", "Vent du large", "La Barque rouge")
+        resultat = proposer(analyse(*map(premiere, titres)), "Concert de printemps - Conducteur.pdf")
+        self.assertEqual([o["titre"] for o in resultat["oeuvres"]], list(titres))
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 0), (1, 1), (2, 2), (3, 3)])
+        self.assertTrue(all(s["confiance"] < 0.9 for s in resultat["segments"]))  # ou les mouvements d'une même œuvre
+        # Une indication en petit, ou au-dessus d'une musique qui commence en haut de la page : le même conducteur.
+        for champs in ({"hauteur": 0.011}, {"y": 0.08}):
+            resultat = proposer(analyse(premiere("Le Moulin gris"), premiere("Tutti, senza sordino", **champs)), "Concert - Conducteur.pdf")
+            self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 1)], champs)
+            self.assertLess(resultat["segments"][0]["confiance"], 0.9)
+
+    def test_page_ou_peu_d_instruments_jouent(self):
+        pages = [self.conducteur("Danse du phare", 0.95, "Ada Fontaine"), page("partie", 4, 2), self.conducteur()]
+        resultat = proposer(analyse(*pages), "Danse du phare - Conducteur.pdf")
+        self.assertEqual([(s["debut"], s["fin"], s["type"]) for s in resultat["segments"]], [(0, 2, "conducteur")])
+
+    def test_deux_conducteurs_ou_des_parties(self):
+        premier, second = self.conducteur("Danse du phare", 0.95, "Ada Fontaine"), self.conducteur("Le vieux moulin", 0.95, "Louis Marchal")
+        resultat = proposer(analyse(premier, self.conducteur(), second), "Concert - Conducteur.pdf")
+        self.assertEqual([(s["debut"], s["fin"]) for s in resultat["segments"]], [(0, 1), (2, 2)])
+        partie = page(titre="Danse du phare", instrument=CLARINETTE_1, debut=0.95)
+        resultat = proposer(analyse(premier, self.conducteur(), partie), "Danse du phare - Conducteur.pdf")
+        self.assertEqual([(s["debut"], s["fin"], s["type"]) for s in resultat["segments"]],
+                         [(0, 1, "conducteur"), (2, 2, "partie")])
