@@ -113,23 +113,25 @@ Chacun a son compte : ses parties, ses annotations, ses réglages et ses tablett
 
 1. Sur le site, cliquez sur **Réglages**, puis sur **Comptes**, puis sur **Ajouter un utilisateur**.
 2. Remplissez **Identifiant**, **Nom affiché** (le prénom montré sur les tablettes), **Couleur** (celle de ses
-   annotations) et **Mot de passe provisoire**, et cochez ses **Groupes visibles**.
+   annotations) et **Mot de passe provisoire**, choisissez son **Rôle**, cochez ses **Groupes visibles** et, s'il y a
+   lieu, les personnes avec qui il **Partage ses annotations**.
 3. Cliquez sur **Créer le compte**.
 4. Donnez l'identifiant et le mot de passe provisoire à la personne : elle en choisira un nouveau à sa première
-   connexion.
+   connexion, puis choisira son instrument en ouvrant le groupe.
 
 Pour changer ses droits plus tard : sur sa carte, **Changer le rôle, les groupes visibles et le partage**. Vous pouvez
 aussi partir d'une formation, avec **Qui voit cette formation ?**. Si la personne ne verrait plus une setlist à venir,
 la page le dit et demande confirmation. Le groupe retiré quitte le site et ses tablettes à la synchronisation
-suivante ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
+suivante, sauf les morceaux qui sont aussi au répertoire d'un autre groupe qu'elle voit ; ses annotations sont gardées et reviennent si vous le lui rendez. **Désactiver le compte** l'empêche de se connecter sans rien effacer ; faites
 d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 
-**Partage des annotations** : un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
+**Partage des annotations** : sans case cochée, un nouveau compte ne partage les siennes avec personne. Deux comptes cochés ensemble
 voient les annotations, les favoris et les choix de partie l'un de l'autre.
 
 **Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
-administrateur y passe avec le bouton **Mode jeu**, en haut de la page (sur un téléphone, en bas du menu), et revient avec
-**Administration** ; chaque appareil garde son choix. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (« Jeu » sur un iPad ; sur un téléphone, en bas du
+menu), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
+que vous jouez ; le reste est replié sous **Modifier ce morceau**. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
 [Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
@@ -356,7 +358,7 @@ tablette tant que vous ne la supprimez pas.
 
 - Sur le site, rien ne s'efface : **Mettre l'œuvre à la corbeille**, **Mettre cette partie à la
   corbeille**, **Mettre la setlist à la corbeille**… la placent dans la **Corbeille** (**Réglages**,
-  puis **Corbeille**). **Restaurer** la remet en place, avec ses parties et ses annotations.
+  puis **Corbeille** ; en mode jeu, **Mon compte**, puis **Corbeille**). **Restaurer** la remet en place, avec ses parties et ses annotations.
 - **Vider la corbeille** n'est jamais fait tout seul : c'est vous qui le décidez. Même alors, les PDF
   restent dans le dossier **Corbeille** du NAS et les fichiers reçus dans **Originaux**.
 - L'**Historique** (**Réglages**, puis **Historique**) note chaque changement : qui, quand, depuis où
@@ -849,7 +851,8 @@ Les outils sont ceux de l'appli (5.6), avec les mêmes couleurs et les mêmes ta
 
 Dès que l'Apple Pencil a servi, le doigt tourne les pages au lieu d'écrire, et la main posée sur l'écran
 est ignorée. Le bouton **Options** de la palette change cela (**Dessiner au doigt**), montre ou cache les
-**Annotations partagées avec vous**, plus pâles et jamais modifiables, et déplace la palette.
+**Annotations partagées avec vous** (celles des personnes qui partagent avec vous, plus pâles et jamais
+modifiables), et déplace la palette.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
 

@@ -133,19 +133,27 @@
   </div>
   {% endif %}
   <div class="carte">
-    <form method="post" class="formulaire">
+    <form method="post" class="formulaire droits-compte">
       {% csrf_token %}<input type="hidden" name="action" value="ajouter">
       {% if formulaire.non_field_errors %}<ul class="erreurs-formulaire" role="alert">{% for erreur in formulaire.non_field_errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
       {% include "web/_champ.html" with champ=formulaire.identifiant %}
       {% include "web/_champ.html" with champ=formulaire.nom_affiche %}
       {% include "web/_champ.html" with champ=formulaire.couleur %}
       {% include "web/_champ.html" with champ=formulaire.mot_de_passe %}
-      <fieldset class="cases-choix"><legend>Groupes visibles</legend>
+      <fieldset class="cases-choix"><legend>Rôle</legend>
+        {% for case in formulaire.role %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <fieldset class="cases-choix groupes-visibles"><legend>Groupes visibles</legend>
         <p class="aide-champ">Les groupes dont cette personne verra les morceaux et les setlists. Vous pourrez les changer plus tard.</p>
         {% for case in formulaire.formations %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
         {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}
       </fieldset>
-      <p class="discret petit sans-marge">Ses annotations resteront à elle seule, tant que vous n'aurez pas choisi avec qui les partager.</p>
+      <fieldset class="cases-choix"><legend>Partage ses annotations avec</legend>
+        <p class="aide-champ">Dans les deux sens : chacun voit les annotations de l'autre. Laissez vide pour un proche qui garde les siennes.</p>
+        {% for case in formulaire.partage_avec %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
+        {% endfor %}
+      </fieldset>
       <div class="actions-formulaire">
         <button type="submit" class="bouton">{% icone "plus" %}Créer le compte</button>
       </div>

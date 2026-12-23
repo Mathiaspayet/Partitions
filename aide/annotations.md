@@ -66,7 +66,7 @@ la page et écrire plus finement : deux doigts n'écrivent jamais. Il faut être
 outils se grisent.
 
 Une partition reçue mais **pas encore rangée** se lit dans le lecteur web, sans pouvoir l'annoter :
-validez-la d'abord dans **Import**.
+validez-la d'abord dans **Import** (**Ajouter** en mode jeu).
 
 ## Ce que deviennent vos annotations
 

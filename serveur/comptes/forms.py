@@ -9,6 +9,7 @@ from django.core.exceptions import ValidationError
 from bibliotheque.models import COULEURS_PROFIL, Ensemble, Profil
 
 from . import creation_compte, reseau, verrouillage
+from .services import nom_compte
 
 NOMBRE_MAX_COMPTES = 12  # comptes actifs (§8.2) : un compte ne s'efface pas, il se désactive
 TROP_DE_COMPTES = (
@@ -109,6 +110,9 @@ def couleur_libre():
     return next((couleur for couleur in COULEURS_PROFIL if couleur.upper() not in prises), COULEURS_PROFIL[0])
 
 
+ROLES = (("utilisateur", "Utilisateur"), ("administrateur", "Administrateur (voit et gère tout)"))
+
+
 class FormulaireNouveauCompte(forms.Form):
     """Ajout d'un utilisateur par l'administrateur (page Comptes)."""
 
@@ -133,12 +137,23 @@ class FormulaireNouveauCompte(forms.Form):
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text="À communiquer à la personne : elle devra en choisir un autre à sa première connexion.",
     )
+    role = forms.ChoiceField(label="Rôle", choices=ROLES, initial=ROLES[0][0], required=False, widget=forms.RadioSelect)
     formations = forms.ModelMultipleChoiceField(
         label="Groupes visibles",
         queryset=Ensemble.objets_actifs.order_by("archive", "nom"),
         required=False,
         widget=forms.CheckboxSelectMultiple,
     )
+    partage_avec = forms.ModelMultipleChoiceField(
+        label="Partage ses annotations avec",
+        queryset=get_user_model().objects.filter(is_active=True).select_related("profil").order_by("date_joined", "id"),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    def __init__(self, *args, par=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["partage_avec"].label_from_instance = lambda compte: f"{nom_compte(compte)}{' (vous)' if compte == par else ''}"
 
     def clean_identifiant(self):
         identifiant = self.cleaned_data["identifiant"].strip()
@@ -204,8 +219,6 @@ class FormulaireDroits(forms.Form):
     écrit. Une formation créée ou ouverte ailleurs entre-temps reste, et rétrograder un administrateur sans
     toucher aux cases garde ses formations (comptes.services.changer_compte).
     """
-
-    ROLES = (("utilisateur", "Utilisateur"), ("administrateur", "Administrateur"))
 
     role = forms.ChoiceField(choices=ROLES, required=False)
     formations = forms.ModelMultipleChoiceField(queryset=Ensemble.objets_actifs.all(), required=False)

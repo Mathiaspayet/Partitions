@@ -218,6 +218,9 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 
 /* Morceaux d'une formation, boutons des parties (page d'une formation et fiche d'un morceau) --- */
 
+/* Sans cela, Chrome « suit » un morceau remplacé par htmx et la page saute tout en bas de la liste. */
+#repertoire { overflow-anchor: none; }
+
 .barre-morceaux {
   display: flex;
   flex-wrap: wrap;
@@ -309,13 +312,18 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 }
 .bandeau > span { overflow-wrap: anywhere; }
 
+/* « Dites ce que vous jouez ici… [Choisir mon instrument] » : page d'une formation, setlist. */
+.invitation { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.lien-invitation { color: var(--accent); }
+
 .gestion > summary {
   padding: 0.6rem 0;
   border-top: 1px solid var(--ligne-forte);
   cursor: pointer;
 }
 .gestion > summary h2 { display: inline; font-size: 1.3rem; }
-.gestion > .carte { margin-top: 1rem; }
+.gestion > .carte,
+.gestion > summary + .section { margin-top: 1rem; }
 
 /* Setlists ---------------------------------------------------------------------------------- */
 

@@ -29,7 +29,9 @@ essais passent l'un après l'autre (une seule base).
   `test`, `expect` et `connecter` de `outils.js` : un essai échoue aussi si la page lève une erreur
   JavaScript.
 - `formation.spec.js` : page d'une formation et haut de la fiche d'un morceau, sur iPad (debout et couché), ordinateur et
-  téléphone (parties de la famille, sélecteur, archiver et annuler, lire puis « Fermer » au même morceau).
+  téléphone (parties de la famille, sélecteur, archiver et annuler, lire puis « Fermer » au même morceau). Puis une
+  formation de 40 morceaux (`formation_donnees.py`) : la page ne bouge pas quand on archive, et deux touchers
+  rapprochés, réponses dans l'ordre ou non, laissent à l'écran ce que le NAS a enregistré.
 - `import-verification.spec.js` : page de vérification d'un import (une partie à remplacer n'est
   jamais gardée en cachette quand on crée plutôt une nouvelle œuvre), avec les identifiants fixes de
   `import-donnees.json` (données créées par `import_donnees.py`).

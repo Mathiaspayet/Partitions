@@ -16,7 +16,10 @@ from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Reper
 from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
-from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, retour_fiche, visibles
+from ..mode import est_en_mode_jeu
+from .outils import (
+    EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
+)
 
 
 @login_required
@@ -28,7 +31,7 @@ def ensembles(request):
             ensemble = ecritures.creer_ensemble(formulaire.champs(), par=request.user)
             return retour(
                 request, reverse("web:ensemble", args=[ensemble.uuid]),
-                f"Formation « {ensemble.nom} » créée. Ajoutez maintenant vos pupitres.",
+                f"Formation « {ensemble.nom} » créée. Dites maintenant ce que vous y jouez.",
             )
     liste = visibles(request, Ensemble).annotate(
         nb_oeuvres=Count("repertoire", filter=Q(repertoire__supprime=False), distinct=True),
@@ -128,8 +131,12 @@ def _contexte_gestion(request, ensemble, lignes, correspondances):
 def _page(request, ensemble, *, status=200, **autres):
     lignes = _lignes(ensemble)
     correspondances = Correspondances([ligne.oeuvre for ligne in lignes])
+    morceaux = _contexte_morceaux(request, ensemble, lignes, correspondances)
     contexte = {
-        **_contexte_morceaux(request, ensemble, lignes, correspondances),
+        **morceaux,
+        # En administration, on gère aussi des groupes où l'on ne joue pas : rien à demander, sauf dans le sien.
+        "inviter_pupitre": not morceaux["morceaux"]["avec_pupitre"] and not ensemble.archive
+        and (est_en_mode_jeu(request) or ensemble.cree_par_id == request.user.pk),
         **_contexte_gestion(request, ensemble, lignes, correspondances),
         "formulaire": FormulaireEnsemble(instance=ensemble),
         "formulaire_pupitre": _formulaire_pupitre(request),
@@ -154,16 +161,19 @@ def ensemble(request, uuid):
             return erreur(request, adresse, str(refus))
     if "instruments" in request.GET:  # le sélecteur : retenu sur l'appareil, puis l'adresse redevient simple
         return repertoire.retenir_choix(request, redirect(adresse), request.GET["instruments"], adresse)
-    return _page(request, objet)
+    return _page(request, objet, ouvrir_pupitre="pupitre" in request.GET)  # « Choisir mon instrument » (setlist)
 
 
 def _reponse_morceaux(request, objet, adresse, oeuvre, *, bandeau=None, message):
     """Après un toucher sur « Archiver » ou l'étoile : la liste seule (htmx), sinon la page, au même morceau."""
     if not est_htmx(request):
         return retour(request, f"{adresse}#morceau-{oeuvre.uuid}", message)
+    lu_a = maintenant_lu()
     lignes = _lignes(objet)
     contexte = _contexte_morceaux(request, objet, lignes, Correspondances([ligne.oeuvre for ligne in lignes]))
-    return render(request, "web/formations/_morceaux.html", {**contexte, "avec_bandeau": True, "bandeau": bandeau})
+    return fragment(
+        request, "web/formations/_morceaux.html", {**contexte, "avec_bandeau": True, "bandeau": bandeau}, lu_a=lu_a
+    )
 
 
 def _action(request, objet, adresse):
@@ -210,11 +220,14 @@ def _action(request, objet, adresse):
             return _page(request, objet, status=400, formulaire_pupitre=formulaire, ouvrir_pupitre=True)
         d = formulaire.cleaned_data
         droits.verifier_pupitre(par, objet, d["utilisateur"])
+        mien = d["utilisateur"] == par and not Pupitre.objets_actifs.filter(utilisateur=par, ensemble=objet).exists()
         ecritures.ajouter_pupitre(
             objet, d["utilisateur"], d["instrument"],
             transposition=d["transposition"] or "", cle=d["cle"] or "", pupitre=d["pupitre"] or "",
             principal=d["principal"], par=par,
         )
+        if mien:  # le premier : en haut de la page, chaque morceau montre maintenant sa partie
+            return retour(request, adresse, "C'est noté : Partitions ouvre maintenant votre partie.")
         return retour(request, adresse + "#membres", "Pupitre ajouté.")
 
     if action == "retirer_pupitre":

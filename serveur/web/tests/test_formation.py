@@ -12,6 +12,7 @@ from bibliotheque.models import ChoixPartie, Favori, Historique, MorceauArchive,
 from bibliotheque.tests.outils import (
     creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre, instrument,
 )
+from bibliotheque.setlists import enregistrer_setlist
 from web.repertoire import COOKIE_INSTRUMENTS
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
@@ -174,6 +175,73 @@ class SelecteurTests(Base):
         self.assertEqual(len(morceaux["en_cours"][0]["parties"]), 7)
 
 
+INVITATION = "Dites ce que vous jouez ici, et Partitions ouvrira votre partie."
+
+
+class SansPupitreTests(Base):
+    """Un compte neuf n'a pas de pupitre : la page le dit une fois, avec le bouton, au lieu d'accuser chaque morceau."""
+
+    def setUp(self):
+        super().setUp()
+        self.dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(self.dominique, self.harmonie, relever=False)
+        self.client.force_login(self.dominique)
+
+    def test_invitation_en_haut_de_la_page(self):
+        page = self.client.get(self.adresse)
+        self.assertContains(page, INVITATION, count=1)
+        texte = page.content.decode()
+        self.assertLess(texte.index(INVITATION), texte.index('id="repertoire"'))
+        self.assertContains(page, "Choisir mon instrument")
+        self.assertNotContains(page, "Pas de partie pour vous")
+        self.assertFalse(page.context.get("ouvrir_pupitre"))
+        self.assertTrue(self.client.get(self.adresse, {"pupitre": "1"}).context["ouvrir_pupitre"])
+
+    def test_apres_le_choix(self):
+        """Son premier pupitre le ramène en haut de la page : ses morceaux, avec sa partie."""
+        donnees = {"action": "pupitre", "utilisateur": self.dominique.pk, "instrument": instrument("Tuba").pk, "principal": "on"}
+        reponse = self.client.post(self.adresse + "?pupitre=1", donnees)
+        self.assertRedirects(reponse, self.adresse)
+        page = self.client.get(self.adresse)
+        self.assertNotContains(page, INVITATION)
+        self.assertEqual(self.morceaux(page)["en_cours"][0]["ma_partie"], str(self.partie(self.bolero, "Tuba").uuid))
+
+    def test_les_autres_n_ont_pas_l_invitation(self):
+        for compte in (self.camille, self.sacha):
+            self.client.force_login(compte)
+            self.assertNotContains(self.client.get(self.adresse), INVITATION)
+        # Un administrateur gère des groupes où il ne joue pas : rien à lui demander, sauf en mode jeu.
+        self.client.force_login(self.camille)
+        for pupitre in Pupitre.objets_actifs.filter(utilisateur=self.camille, ensemble=self.harmonie):
+            corbeille.mettre_a_la_corbeille(pupitre, par=self.camille, via="web")
+        self.assertNotContains(self.client.get(self.adresse), INVITATION)
+        self.client.cookies["mode"] = "jeu"
+        self.assertContains(self.client.get(self.adresse), INVITATION)
+
+    def test_nouvelle_formation(self):
+        for compte in (self.dominique, self.camille):
+            self.client.force_login(compte)
+            page = self.client.post(reverse("web:ensembles"), {"nom": f"Trio de {compte.username}", "type": "autre", "couleur": "#1F3A5F"}, follow=True)
+            self.assertContains(page, "créée. Dites maintenant ce que vous y jouez.")
+            self.assertContains(page, INVITATION)
+
+    def test_accueil(self):
+        page = self.client.get(reverse("web:accueil"))
+        self.assertContains(page, "Choisir mon instrument")
+        self.assertNotContains(page, "Pas de pupitre pour vous")
+
+    def test_setlist(self):
+        setlist = enregistrer_setlist(
+            {"titre": "Concert", "ensemble": self.harmonie, "elements": [{"type": "oeuvre", "oeuvre": str(self.bolero.uuid)}]},
+            par=self.camille, via="web",
+        )  # fmt: skip
+        page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
+        self.assertContains(page, "Dites ce que vous jouez dans « Harmonie de démonstration »")
+        self.assertContains(page, f'href="{self.adresse}?pupitre=1"')
+        self.assertNotContains(page, "Pas de partie pour")
+        self.assertNotContains(page, "importez-la")
+
+
 class ArchivageTests(Base):
     def titres(self, liste):
         return [morceau["oeuvre"].titre for morceau in liste]
@@ -193,6 +261,27 @@ class ArchivageTests(Base):
         self.assertNotContains(annulation, "Annuler")  # pas d'annulation de l'annulation
         self.assertFalse(MorceauArchive.objets_actifs.exists())
         self.assertEqual(Historique.objects.filter(action="archiver_morceau", utilisateur=self.camille).count(), 2)
+
+    def test_la_zone_rechargee_reste_en_place(self):
+        """Une réponse ne remplace que le contenu : celle d'un second toucher, déjà parti, retrouve la zone. Et
+        chacune dit quand elle a été lue, pour que morceaux.js garde la plus récente."""
+        fiche = reverse("web:oeuvre", args=[self.bolero.uuid])
+        archiver = {"action": "archiver_morceau", "archive": "1"}
+        for adresse, zone, donnees in (
+            (self.adresse, "repertoire", archiver | {"oeuvre": str(self.bolero.uuid)}),
+            (self.adresse, "repertoire", {"action": "favori", "favori": "1", "oeuvre": str(self.bolero.uuid)}),
+            (fiche, "au-repertoire", archiver | {"ensemble": str(self.harmonie.uuid)}),
+        ):
+            with self.subTest(zone=zone, action=donnees["action"]):
+                self.assertRegex(
+                    self.client.get(adresse).content.decode(),
+                    rf'id="{zone}"[^>]* hx-target="#{zone}">',
+                )
+                avant = self.client.post(adresse, donnees, **HTMX)
+                apres = self.client.post(adresse, donnees, **HTMX)
+                self.assertNotContains(apres, f'id="{zone}"')
+                self.assertEqual(apres["HX-Reswap"], "innerHTML")
+                self.assertGreater(int(apres["Partitions-Lu-A"]), int(avant["Partitions-Lu-A"]))
 
     def test_les_archives_viennent_apres_un_separateur(self):
         self.archiver(self.bolero)
@@ -362,6 +451,34 @@ class FicheTests(Base):
         self.client.force_login(self.sacha)
         self.assertEqual(self.client.post(self.fiche, donnees, **HTMX).status_code, 404)  # cachée
         self.assertFalse(MorceauArchive.objects.exists())
+
+    def test_mode_jeu_le_reste_est_replie(self):
+        """En mode jeu, la fiche s'arrête à ce qu'on joue ; tout le reste est dans « Modifier ce morceau », fermé."""
+        entier = self.client.get(self.fiche).content.decode()
+        self.assertNotIn("Modifier ce morceau", entier)
+        for compte in (self.camille, self.sacha):
+            self.client.force_login(compte)
+            self.client.cookies["mode"] = "jeu"
+            texte = self.client.get(self.fiche).content.decode()
+            debut, reste = texte.split('<details class="section gestion" id="gestion">')
+            fin = reste.index("<dialog")
+            for haut in ("Lire ma partie", "Autres instruments", "Ajouter aux favoris", "Archiver"):
+                self.assertIn(haut, debut, compte)
+            for replie in ('id="titre-parties"', 'id="choix"', 'id="titre-repertoire"', 'id="titre-fiche"'):
+                self.assertNotIn(replie, debut, compte)
+                self.assertIn(replie, reste[:fin], compte)
+            self.assertNotIn("Modifier la fiche", debut)
+
+    def test_mode_jeu_bloc_ouvert_quand_il_le_faut(self):
+        ouvert = '<details class="section gestion" id="gestion" open>'
+        self.client.cookies["mode"] = "jeu"
+        self.assertContains(self.client.get(reverse("web:oeuvre", args=[creer_oeuvre("Sans partie").uuid])), ouvert)
+        partie = self.partie(self.bolero, "Tuba")
+        refus = self.client.post(self.fiche, {"action": "partie", "partie": str(partie.uuid), f"p{partie.pk}-type": "inconnu"})
+        self.assertContains(refus, ouvert, status_code=400)
+        # Après un enregistrement, l'adresse mène à un endroit du bloc : morceaux.js le déplie.
+        reponse = self.client.post(self.fiche, {"action": "corbeille_partie", "partie": str(partie.uuid)})
+        self.assertRedirects(reponse, self.fiche + "#titre-parties")
 
     def test_un_enregistrement_garde_l_origine(self):
         reponse = self.client.post(self.fiche + self.suite, {"action": "favori", "favori": "1"})

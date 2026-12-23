@@ -8,7 +8,7 @@
     <p>Déposez des PDF ou des photos de partitions : Partitions lit les en-têtes, propose les œuvres et les parties, puis vous n'avez plus qu'à vérifier.</p>
     <div class="actions">
       <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
-      {% if est_administrateur %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
+      {% if est_administrateur and not mode_jeu %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
     </div>
   </div>
 {% endif %}

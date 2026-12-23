@@ -88,9 +88,10 @@ def _texte_special(morceau):
 
 
 def morceaux_setlist(setlist, utilisateur, *, annotations=True):
-    elements = setlist.elements or []
+    regard = droits.Regard(utilisateur)
+    elements = setlists_etat.elements_lisibles(setlist.elements, regard)
     correspondances = Correspondances()
-    oeuvres = setlists_etat.oeuvres_des_elements(elements, droits.Regard(utilisateur))
+    oeuvres = setlists_etat.oeuvres_des_elements(elements, regard)
     ensemble = setlist.ensemble if setlist.ensemble_id else None
     resultat = []
     for morceau in setlists_etat.morceaux_pour(

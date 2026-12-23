@@ -909,8 +909,8 @@ def _resoudre_compte(profil_uuid):
 def _resoudre(changement, spec, ctx, *, restitution=False):
     """
     Remplace chaque référence reçue par l'objet désigné (dans la transaction). Lève Refus :
-    « proprietaire » si la personne n'est pas celle du jeton (sauf restitution : un autre compte
-    existant est accepté), « parent_efface » si un parent a été effacé (purgé) ; une référence
+    « proprietaire » si la personne n'est pas celle du jeton (sauf restitution : un autre compte de son
+    cercle est accepté, sa tablette n'a jamais rien reçu des autres), « parent_efface » si un parent a été effacé (purgé) ; une référence
     « souple » absente devient None.
     """
     resolus = {}
@@ -921,7 +921,8 @@ def _resoudre(changement, spec, ctx, *, restitution=False):
         if isinstance(sorte, Compte):
             compte = _resoudre_compte(valeur)
             if nom == spec.proprietaire:
-                if compte is None or (compte.pk != ctx.utilisateur.pk and not restitution):
+                permis = compte is not None and (compte.pk == ctx.utilisateur.pk or restitution and compte.pk in ctx.regard.cercle)
+                if not permis:
                     raise Refus("proprietaire", "cet élément appartient à un autre compte")
             elif compte is None:
                 raise _invalide(f"« {nom} » : compte inconnu")
@@ -1088,8 +1089,8 @@ def _creer(changement, spec, ctx, date):
         setattr(ligne, nom, _valeur_modele(nom, valeur, resolus, spec.champs[nom]))
     if changement.type == "choix_partie":
         _verifier_choix(ligne, resolus)
-    if changement.type == "setlist" and ligne.proprietaire is None:
-        ligne.proprietaire = ctx.utilisateur  # sans propriétaire, seul l'administrateur pourrait la changer
+    if changement.type == "setlist":
+        _donner_un_proprietaire(ligne, ctx)
     _ranger_si_parent_a_la_corbeille(ligne, ctx)
     ligne.dernier_changement = changement.id_changement
     rendue = restitution and spec.proprietaire and getattr(ligne, f"{spec.proprietaire}_id") != ctx.utilisateur.pk
@@ -1103,6 +1104,16 @@ def _creer(changement, spec, ctx, date):
     if rendue:
         _tracer_restitution(ligne, changement, ctx)
     return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, cree=True)
+
+
+def _donner_un_proprietaire(setlist, ctx):
+    """
+    Par défaut le compte du jeton. Un simple utilisateur n'en crée pas au nom d'un administrateur : elle ouvrirait
+    aux autres tout ce qu'elle cite, même ce qu'il ne voit pas (§4.7). Elle devient la sienne.
+    """
+    proprietaire = setlist.proprietaire
+    if proprietaire is None or droits.est_administrateur(proprietaire) and not droits.est_administrateur(ctx.utilisateur):
+        setlist.proprietaire = ctx.utilisateur
 
 
 NOMS_RESTITUES = {

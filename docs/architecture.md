@@ -758,22 +758,30 @@ masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour tou
 | Objets | Administrateur | Utilisateur |
 | --- | --- | --- |
 | `Ensemble`, `Repertoire`, `Pupitre` | tout | formations cochées pour lui |
-| `Oeuvre`, `Partie`, `Fichier` | tout | ce que jouent ses formations (répertoire et setlists), ce que joue la setlist sans formation d'un **autre** membre de son cercle, ce qu'il a ajouté |
+| `Oeuvre`, `Partie`, `Fichier` | tout | ce que jouent ses formations (répertoire et setlists), ce que jouent les setlists sans formation des **autres** membres de son cercle, ce qu'il a ajouté |
 | `Setlist` | tout (sur ses tablettes : pas les setlists sans formation des comptes hors de son cercle) | celles de ses formations, les siennes, celles sans formation de son cercle |
 | `Import` | tout | les siens, et ceux que cite une setlist qui lui ouvre ses morceaux (partition reçue, pas encore rangée) |
 | `Historique`, `Appareil` | tout | les siens |
 | `Annotation`, `ChoixPartie`, `Favori`, `Lecture`, `MorceauArchive`, `Profil` | son cercle (les profils : tous, sauf sur ses tablettes) | son cercle |
 | `Instrument` | tout | tout |
 
-Le cercle : soi et les comptes de `partage_avec`. Ses propres setlists n'ouvrent rien : une copie garderait
-ouverte une formation que l'administrateur vient de fermer. `tablette=True` : ce qui part sur une tablette
+Le cercle : soi et les comptes de `partage_avec`. **Ce qu'ouvre une setlist** : la sienne, rien ; celle d'un
+simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur ; celle d'un
+administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
+propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'écriture n'est pas refusée : ceux
+qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
+soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
+groupe visible, y compris celui qu'un utilisateur a créé. C'était permis le jour où il l'a ajouté, et
+l'administrateur le voit et peut l'en retirer. `tablette=True` : ce qui part sur une tablette
 (profils et pupitres du cercle seulement, attendus par les applis déjà installées). Ses propres annotations,
 favoris, choix, lectures et archivages lui restent toujours, même sur un morceau qu'il ne voit plus ; ceux de son
 cercle, sur ce qu'il voit seulement.
 
 **Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
 miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
-qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes ». Un document fabriqué
+qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes » ; une partition reçue par quelqu'un
+d'autre aussi (`web.setlists_etat.elements_lisibles` : page, feuille A4, export, lecteur). Seule exception : le
+titre écrit dans SA setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
 (`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
 doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
 titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
@@ -790,7 +798,10 @@ dans une formation qu'il voit, car recevoir un pupitre ouvre la formation. **Set
 fiche** d'un morceau visible reste permis à tous.
 
 **Formations ouvertes** : `ouvrir_formation` et `fermer_formation` cochent et décochent (créateur, pupitre reçu,
-page Comptes) et relèvent `revision_droits`. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
+page Comptes) et relèvent `revision_droits`. Un changement de rôle ou de formations le relève aussi pour les comptes
+à qui les setlists de cette personne ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
+formation ou de propriétaire, pour ceux dont les tablettes ne la reçoivent plus (`recevant`, `signaux.py`) : elle y
+resterait sinon, avec son ancienne date. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
 ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
 Une œuvre qui en sort reste sur les tablettes jusqu'au prochain tirage complet.
 
@@ -1640,7 +1651,8 @@ appareil (lecteur web), il est ignoré.
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
 `morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
 administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
-`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton) ;
+`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
+celle qu'un simple utilisateur crée au nom d'un administrateur devient la sienne, elle ouvrirait sinon tout) ;
 il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
@@ -1655,8 +1667,9 @@ l'iPad après la sauvegarde du matin, que seule la tablette de l'autre personne 
 rend au NAS dans un envoi marqué `"restitution": true`. Le serveur (`echanges.appliquer_changements(…,
 restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et seulement alors, la
 **création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
-`choix_partie`, `lecture` ou `morceau_archive` dont le propriétaire est un **autre compte existant**, pour un uuid
-**inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
+`choix_partie`, `lecture` ou `morceau_archive` dont le propriétaire est un **autre compte de son cercle** (§4.7 : sa
+tablette n'a jamais rien reçu des autres ; sinon `refuse` `proprietaire`), pour un uuid **inconnu du NAS** (absent
+même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
 L'objet est créé au nom de son auteur et daté comme la tablette le dit : elle renvoie la date que le NAS
 lui avait donnée (`modifie_le_contenu` du tirage, gardée avec la ligne ; envoi sans `horloge_envoi`, donc
 prise telle quelle, §6.4.4). Jamais daté de la réception : une vieille copie passerait alors pour plus
@@ -2068,7 +2081,7 @@ Noms réservés (chaque module implémente les siens) :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
   (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:mode`
-  (`mode/`, POST) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
+  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -2112,12 +2125,24 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 - **Administration et mode jeu** (`web/mode.py`) : mêmes adresses, deux présentations. L'administration montre tout ;
   le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
-  court (prochaine setlist, formations). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
+  court (prochaines setlists et formations : celles où l'on a un pupitre ou qu'on a créées, sinon toutes celles qu'on
+  voit). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
   par le bouton « Mode jeu » / « Administration » de l'en-tête (dans le menu sur un téléphone), retenu un an, appareil par appareil, par le cookie
-  `mode`. **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
+  `mode`. De 1024 à 1370 px de large, le bouton dit « Jeu » / « Admin » (le nom lu reste entier) ; au doigt
+  (`pointer: coarse`), 44 px de haut. En mode jeu, la fiche d'un morceau s'arrête à ce qu'on joue ; tout ce qui la
+  change est replié sous « Modifier ce morceau » (`details#gestion`, ouvert par les adresses qui visent l'une de ses
+  parties), l'import d'un dossier du NAS n'est pas proposé et les pages portent le nom du menu (« Morceaux »,
+  « Ajouter »). **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
   corbeille et historique ; `web:reglages` y renvoie un simple utilisateur. Icône d'écran d'accueil :
   `apple-touch-icon` et `web:manifeste` (`display: standalone`), sans service worker : hors réseau, le site ne
   s'ouvre pas.
+- **Sans pupitre, une seule question** : quand on voit une formation sans y avoir dit ce qu'on joue, l'accueil, la page
+  de la formation et ses setlists proposent « Choisir mon instrument » (`web:formation` avec `?pupitre=1` ouvre le
+  dialogue « Ajouter un pupitre »), à la place d'une alerte « pas de partie » par morceau (`sans_pupitre`,
+  `web/setlists_etat.py`). Un administrateur en administration ne la voit que dans les formations qu'il a créées.
+- **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
+  suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
+  avertissement reste jusqu'à ce qu'on le ferme.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
@@ -2130,9 +2155,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
   sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
   clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
-  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, groupes
-  visibles, mot de passe provisoire à changer à la première connexion ; ses annotations ne sont partagées avec
-  personne), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
+  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, mot de
+  passe provisoire à changer à la première connexion, rôle, groupes visibles, partage des annotations : par défaut
+  simple utilisateur, sans groupe ni partage), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
   annotations, l'activité. La page envoie ce qu'elle montrait (`vu_…`) : seul ce qui a été coché ou décoché
   s'écrit. `web:acces_formation` est le même réglage vu d'une formation. Mot de passe
   oublié : un administrateur le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe
@@ -2252,8 +2277,12 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Toutes (n) » mène à la fiche), l'étoile et « Archiver ». D'abord « En cours », puis, sous un trait épais,
   « Archivés » (`MorceauArchive`, pour cette personne et cette formation ; titre estompé mais contrasté à plus de
   4,5, jamais une opacité). `POST action=archiver_morceau` (`oeuvre`, `archive` 1 ou 0) et `action=favori` renvoient en
-  htmx le seul fragment `#repertoire`, donc sans bouger la page ; le bandeau `#bandeau-annuler` (hors bande, effacé au
-  bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  htmx le seul contenu de `#repertoire`, sans bouger la page (`overflow-anchor: none`) ; le bandeau `#bandeau-annuler`
+  (hors bande, effacé au bout de 12 s par `morceaux.js`) propose « Annuler ». Sans JavaScript : redirection et message.
+  Deux touchers rapprochés : la zone elle-même n'est jamais remplacée (sinon la seconde réponse n'aurait plus de
+  cible ; en-tête `HX-Reswap: innerHTML`), et l'en-tête `Partitions-Lu-A` (`vues/outils.fragment`, heure de lecture de la base) fait garder par
+  `morceaux.js` la réponse la plus récente, dans quelque ordre qu'elles arrivent. De même sur la fiche d'un morceau
+  (`#au-repertoire`).
   Le sélecteur « Parties affichées » (`?instruments=` mes, une famille ou tous) est retenu **par formation, sur
   l'appareil**, dans le cookie `partitions_instruments` limité à l'adresse de cette formation (un an) ; une valeur
   inconnue vaut « Mes instruments ». Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié
@@ -2613,6 +2642,7 @@ est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
+suivre_ses_setlists(etat)   # « with », autour d'un changement de rôle ou de formations ; recevant(setlist) -> {EtatCompte}
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)

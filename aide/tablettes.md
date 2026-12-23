@@ -5,7 +5,8 @@ parties, celles de vos setlists à venir et vos annotations.
 
 ## 1. Installer l'appli
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Installer l'appli**. Avec l'appareil photo de
+1. Sur l'ordinateur, cliquez sur **Tablettes** (en mode jeu : **Mon compte**, puis **Tablettes**), puis sur
+   **Installer l'appli**. Avec l'appareil photo de
    la tablette ou du téléphone, scannez le QR code : la page de téléchargement s'ouvre, à la maison comme
    ailleurs, sans se connecter. Ce QR code marche 30 minutes ; rechargez la page pour en avoir un
    nouveau.
@@ -24,7 +25,7 @@ version, par-dessus l'ancienne : les mises à jour n'arrivent toutes seules qu'u
 Cela marche à la maison comme ailleurs (autre Wi-Fi, 4G). Si le NAS n'a pas d'adresse en `https://`, la
 page le dit : l'appareil doit alors être à la maison, sur le même Wi-Fi que le NAS.
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**, puis sur **Ajouter une tablette ou un téléphone**, puis
+1. Sur l'ordinateur, de nouveau dans **Tablettes**, cliquez sur **Ajouter une tablette ou un téléphone**, puis
    sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. Au premier lancement, touchez **Commencer**.
 3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
@@ -77,7 +78,7 @@ pas copiée sur la tablette.
 
 ## Suivre ses tablettes
 
-La page **Tablettes** montre, pour chacune : la dernière synchronisation réussie, les annotations
+La page **Tablettes** (dans **Mon compte** en mode jeu) montre, pour chacune : la dernière synchronisation réussie, les annotations
 reçues, l'état des setlists à venir, et si son horloge est fausse.
 
 - **Renommer** : pour reconnaître chaque tablette (« Tablette de Camille », « Liseuse »).

@@ -39,6 +39,6 @@
 </nav>
 {% endif %}
 {% else %}
-<div class="vide section"><span class="medaillon">{% icone "historique" %}</span><h3>Aucun changement</h3><p>{% if parametres %}Rien ne correspond à ces filtres.{% else %}Vos ajouts et vos changements s'afficheront ici.{% endif %}</p></div>
+<div class="vide section"><span class="medaillon">{% icone "historique" %}</span>{% if filtres.objet and not est_administrateur %}<h3>Aucun changement de votre part</h3><p>Vous n'avez rien changé sur ce morceau. L'administrateur voit aussi les changements des autres.</p>{% else %}<h3>Aucun changement</h3><p>{% if parametres %}Rien ne correspond à ces filtres.{% else %}Vos ajouts et vos changements s'afficheront ici.{% endif %}</p>{% endif %}</div>
 {% endif %}
 {% endblock %}

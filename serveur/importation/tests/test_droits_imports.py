@@ -86,6 +86,33 @@ class ListeTests(Base, TestCase):
         self.assertEqual([imp["uuid"] for imp in reponse.json()["imports"]], [str(mien.uuid)])
 
 
+class MemeReponseTests(Base, TestCase):
+    """La liste, la page de vérification et « Valider les imports sûrs » disent la même chose à un simple utilisateur."""
+
+    def verifier(self, imp, *, sur, titre):
+        self.assertEqual([i.pk for i in services.imports_surs(compte=self.sacha)], [imp.pk] if sur else [])
+        for compte in (self.sacha, self.camille):
+            self.client.force_login(compte)
+            liste = self.client.get(reverse("importation:liste"))
+            self.assertEqual((liste.context["a_verifier"][0]["titre"], liste.context["nb_surs"]), (titre, int(sur)), compte)
+            verification = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
+            self.assertEqual(verification.context["donnees"]["import"]["sur"], sur, compte)
+
+    def test_import_rattache_a_un_morceau_qu_il_voit(self):
+        marche = creer_oeuvre("Marche connue", cree_par=self.camille)
+        trompette = creer_partie(marche, "Trompette", cree_par=self.sacha)
+        ecritures.mettre_au_repertoire(self.harmonie, marche, "actuel", par=self.camille)
+        rattache = {"oeuvres": [oeuvre_proposee(titre="", existante=str(marche.uuid))]}
+        imp = self.import_a_verifier(
+            utilisateur=self.sacha, proposition_=proposition(**rattache, segments=[segment_propose(0, 1, confiance=1.0)])
+        )
+        self.verifier(imp, sur=True, titre="Marche connue")
+        # La même partition remplacerait la trompette : jamais sûr, à regarder d'abord.
+        imp.proposition = proposition(**rattache, segments=[segment_propose(0, 1, confiance=1.0, remplace=str(trompette.uuid))])
+        imp.save()
+        self.verifier(imp, sur=False, titre="Marche connue")
+
+
 class PropositionTests(Base, TestCase):
     """Reconnaissance, page de vérification et validation : les œuvres et formations qu'il voit, pas les autres."""
 

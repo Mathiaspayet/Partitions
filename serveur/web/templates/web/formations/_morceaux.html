@@ -1,6 +1,5 @@
-{# La liste des morceaux d'une formation, rechargée seule par htmx après « Archiver » ou l'étoile. #}
+{# Contenu de #repertoire (detail.html) : les morceaux d'une formation, rechargés seuls par htmx après « Archiver » ou l'étoile. #}
 {% url 'web:ensemble' ensemble.uuid as adresse_formation %}
-<section class="section" id="repertoire" aria-label="Morceaux de {{ ensemble.nom }}" hx-target="#repertoire" hx-swap="outerHTML">
   {% if nb_repertoire %}
   <div class="barre-morceaux">
     <form method="get" class="choix-instruments">
@@ -27,5 +26,4 @@
   <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3><p>Ajoutez les morceaux joués par « {{ ensemble.nom }} » : ils comptent dans « Il me manque ».</p>
     <div class="actions"><a class="bouton" href="#gestion-repertoire">{% icone "plus" %}Ajouter un morceau</a></div></div>
   {% endif %}
-</section>
 {% if avec_bandeau %}{% include "web/formations/_bandeau.html" with adresse=adresse_formation cible="#repertoire" %}{% endif %}

@@ -1,9 +1,9 @@
 {% extends "web/page.html" %}
-{% block titre %}Bibliothèque{% endblock %}
+{% block titre %}{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}{% endblock %}
 {% block contenu %}
 <div class="entete-page">
   <div>
-    <h1>Bibliothèque</h1>
+    <h1>{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</h1>
     <p class="sous-titre">Toutes vos œuvres. Votre partie est mise en avant quand Partitions la connaît.</p>
   </div>
   <div class="actions">

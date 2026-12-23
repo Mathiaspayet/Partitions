@@ -18,6 +18,9 @@ est retiré, vos annotations sont gardées : elles reviennent avec lui.
 
 ## Ajouter votre pupitre
 
+La première fois que vous ouvrez un groupe, touchez **Choisir mon instrument** : Partitions ouvre ensuite votre
+partie. Si ce bouton n'est pas là, ou pour jouer d'un instrument de plus :
+
 1. Ouvrez la formation, cliquez sur **Gérer la formation**, puis sur **Ajouter un pupitre**.
 2. Dans **Qui**, gardez votre nom (l'administrateur peut choisir une autre personne). Choisissez ensuite
    l'instrument, la transposition (Si♭, Mi♭, Ut…) et, dans **Pupitre**, le numéro (« 2 » pour la deuxième
@@ -49,7 +52,8 @@ C'est pour vous seulement : les autres musiciens ne voient aucun changement, et 
 Le répertoire, ce sont les morceaux que joue la formation. Pour en ajouter un depuis la page de la
 formation, descendez à **Gérer la formation**. Ou bien :
 
-1. Ouvrez la fiche d'un morceau dans **Bibliothèque**.
+1. Ouvrez la fiche d'un morceau dans **Bibliothèque** (**Morceaux** en mode jeu). En mode jeu, dépliez **Modifier
+   ce morceau**, en bas de la fiche.
 2. Dans **Répertoire des formations**, choisissez un statut pour la formation : **Actuel** ou
    **À travailler**.
 
@@ -60,7 +64,7 @@ ne les avez pas archivés.
 
 Partitions trouve votre partie tout seul d'après votre pupitre. Si ce n'est pas la bonne :
 
-1. Ouvrez la fiche du morceau.
+1. Ouvrez la fiche du morceau. En mode jeu, dépliez **Modifier ce morceau**.
 2. Dans **Ma partie**, choisissez celle que vous jouez, pour cette formation ou partout.
 3. Vous ne jouez pas ce morceau ? Choisissez **Je ne joue pas ce morceau** (tacet) : la tablette
    affichera « Tacet » à sa place dans les setlists.

@@ -74,7 +74,7 @@
         {% icone "calendrier" 20 classe="discret" %}
         <div class="principal">
           <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
-          <span class="meta">{{ setlist.jour|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}</span>
+          <span class="meta">{{ setlist.jour|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}{% include "web/setlists/_proprietaire.html" %}</span>
         </div>
       </li>
       {% endfor %}

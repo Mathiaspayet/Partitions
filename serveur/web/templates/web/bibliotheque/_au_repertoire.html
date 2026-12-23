@@ -1,6 +1,5 @@
-{# Fiche d'un morceau : les formations qui le jouent, et « Archiver » pour soi (rechargé seul par htmx). #}
+{# Contenu de #au-repertoire (_jouer.html) : les formations qui jouent ce morceau, et « Archiver » pour soi (rechargé seul par htmx). #}
 {% url 'web:oeuvre' oeuvre.uuid as adresse_oeuvre %}
-<div id="au-repertoire" hx-target="#au-repertoire" hx-swap="outerHTML">
   <h2 class="titre-morceaux">Au répertoire de</h2>
   <ul class="liste">
     {% for f in au_repertoire %}
@@ -15,5 +14,4 @@
     </li>
     {% endfor %}
   </ul>
-</div>
 {% if avec_bandeau %}{% include "web/formations/_bandeau.html" with adresse=adresse_oeuvre cible="#au-repertoire" %}{% endif %}

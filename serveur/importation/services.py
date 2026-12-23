@@ -1057,8 +1057,8 @@ def preparer(imp):
 
 
 def _oeuvres_de(compte):
-    """Les œuvres que voit ce compte (None : dossier de dépôt ou appli elle-même, toutes)."""
-    return Oeuvre.objets_actifs.all() if compte is None else droits.visibles(compte, Oeuvre).filter(supprime=False)
+    """Les œuvres que voit ce compte ou ce Regard (None : dossier de dépôt ou appli elle-même, toutes)."""
+    return Oeuvre.objets_actifs.all() if compte is None else droits.regard_de(compte).visibles(Oeuvre).filter(supprime=False)
 
 
 def oeuvres_connues(compte=None):
@@ -1338,7 +1338,7 @@ def proposition_pour(proposition, compte):
     oeuvres = [dict(oeuvre) for oeuvre in proposition.get("oeuvres") or []]
     cites = {str(oeuvre[marque]) for oeuvre in oeuvres for marque in marques if oeuvre.get(marque)}
     cites |= {str(candidat.get("uuid")) for oeuvre in oeuvres for candidat in oeuvre.get("candidats") or []}
-    vues = {str(uuid) for uuid in _oeuvres_de(compte).filter(uuid__in=cites).values_list("uuid", flat=True)}
+    vues = {str(uuid) for uuid in _oeuvres_de(regard).filter(uuid__in=cites).values_list("uuid", flat=True)}
     for oeuvre in oeuvres:
         oeuvre["candidats"] = [c for c in oeuvre.get("candidats") or [] if str(c.get("uuid")) in vues]
         for marque in marques:
@@ -2394,8 +2394,8 @@ def _remplacer_dans_les_setlists(imp, *, par):
 
 
 MESSAGE_DISQUE_PLEIN = (
-    "Le disque du NAS est plein : la partition n'a pas pu être rangée. Libérez de la place (Corbeille de "
-    "DSM, fichiers inutiles), puis relancez la validation ; elle est aussi réessayée automatiquement."
+    "Le disque du NAS est plein : la partition n'a pas pu être rangée. L'administrateur doit libérer de la place "
+    "(Corbeille de DSM, fichiers inutiles) ; relancez ensuite la validation, elle est aussi réessayée automatiquement."
 )
 
 

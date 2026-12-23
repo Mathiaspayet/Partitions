@@ -5,7 +5,7 @@
 {% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'importation:liste' %}">Import</a></li>
+  <li><a href="{% url 'importation:liste' %}">{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</a></li>
   <li><span aria-current="page">Dossier du NAS</span></li>
 </ol></nav>
 <div class="entete-page">

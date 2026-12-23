@@ -116,7 +116,7 @@ def donnees_accueil(utilisateur):
     from importation.models import Import
 
     aujourd_hui = timezone.localdate()
-    prochaines = list(setlists_a_venir(aujourd_hui=aujourd_hui)[:4])
+    prochaines = list(setlists_a_venir(aujourd_hui=aujourd_hui).select_related("proprietaire__profil")[:4])
     for setlist in prochaines:
         setlist.jour = jour_texte(setlist.date, aujourd_hui)
         setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
@@ -143,9 +143,13 @@ def donnees_accueil(utilisateur):
 
 
 def donnees_accueil_jeu(utilisateur):
-    """L'accueil court du mode jeu : mes setlists à venir, ce qu'il me manque pour elles, et mes formations."""
+    """
+    L'accueil court du mode jeu : mes setlists à venir, ce qu'il me manque pour elles, et mes formations. Un
+    administrateur y trouve ce qu'il joue, pas ce que font les autres : les setlists de ses tablettes, et les
+    formations où il a un pupitre ou qu'il a créées (toutes, s'il n'en a aucune).
+    """
     aujourd_hui = timezone.localdate()
-    regard = droits.Regard(utilisateur)
+    regard = droits.Regard(utilisateur, tablette=True)
     prochaines = list(setlists_a_venir(pour=regard, aujourd_hui=aujourd_hui)[:6])
     for setlist in prochaines:
         setlist.jour = jour_texte(setlist.date, aujourd_hui)
@@ -156,6 +160,8 @@ def donnees_accueil_jeu(utilisateur):
     formations = list(regard.visibles(Ensemble).filter(supprime=False, archive=False).order_by("nom"))
     for ensemble in formations:
         ensemble.mes_pupitres = pupitres.get(ensemble.pk, [])
+    if regard.administrateur:
+        formations = [e for e in formations if e.mes_pupitres or e.cree_par_id == utilisateur.pk] or formations
     formations.sort(key=lambda ensemble: not ensemble.mes_pupitres)  # celles où je joue d'abord
     return {
         "prochaines_setlists": prochaines,

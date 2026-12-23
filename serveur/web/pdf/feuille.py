@@ -15,7 +15,7 @@ from reportlab.pdfgen import canvas as canvas_reportlab
 
 from bibliotheque import navigation
 
-from ..setlists_etat import oeuvres_des_elements
+from ..setlists_etat import elements_lisibles, oeuvres_des_elements
 from . import dessin
 from .livret import _ajuster_texte
 
@@ -37,9 +37,9 @@ def duree_texte(secondes):
 def lignes_de(setlist, regard=None):
     """
     Les blocs à imprimer, un par élément : [(texte, style)], style ∈ {"titre", "detail", "pause", "texte"}.
-    Un morceau que « regard » (droits.Regard) ne voit pas s'appelle « Pas dans vos groupes ».
+    Un morceau ou une partition reçue que « regard » (droits.Regard) ne voit pas s'appelle « Pas dans vos groupes ».
     """
-    elements = setlist.elements or []
+    elements = elements_lisibles(setlist.elements, regard)
     oeuvres = oeuvres_des_elements(elements, regard)
     blocs, numero = [], 0
     for element in elements:

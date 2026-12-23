@@ -41,7 +41,7 @@ def setlists(request):
         else:
             return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
     aujourd_hui = timezone.localdate()
-    toutes = list(visibles(request, Setlist).select_related("ensemble").order_by("date", "heure", "titre"))
+    toutes = list(visibles(request, Setlist).select_related("ensemble", "proprietaire__profil").order_by("date", "heure", "titre"))
     formations = set(visibles(request, Ensemble).values_list("pk", flat=True))
     for setlist in toutes:
         setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
@@ -302,7 +302,7 @@ def _action(request, objet, adresse):
         return None
 
     if action == "dupliquer":
-        # Une copie sans formation n'ouvre rien : ses morceaux restent lisibles tant que leurs groupes le sont.
+        # La copie n'ouvre rien de plus à personne : ni à son auteur, ni aux autres ce qu'il ne voit plus (§4.7).
         garder_formation = objet.ensemble_id and visibles(request, Ensemble).filter(pk=objet.ensemble_id).exists()
         donnees = {
             nom: getattr(objet, nom)

@@ -29,6 +29,7 @@ from bibliotheque.models import (
     Repertoire,
     Setlist,
 )
+from comptes.models import EtatCompte
 from synchro.models import Appareil
 
 from .outils import creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, creer_pupitre
@@ -1000,7 +1001,7 @@ class RestitutionApresRestaurationTests(TestCase):
 
     def setUp(self):
         self.camille = creer_compte("camille_restitution")
-        self.sacha = creer_compte("sacha_restitution")
+        self.sacha = creer_compte("sacha_restitution", partage_avec=[self.camille])
         self.tablette_sacha = creer_appareil(self.sacha, "Tablette de Sacha")
         self.oeuvre = creer_oeuvre("Africa")
         self.partie = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=2))
@@ -1096,6 +1097,13 @@ class RestitutionApresRestaurationTests(TestCase):
     def test_sans_la_marque_proprietaire(self):
         changement = self.annotation()
         resultat = self.envoyer(changement, restitution=False)[0]
+        self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
+        self.assertFalse(Annotation.objects.exists())
+
+    def test_compte_qui_ne_partage_pas_proprietaire(self):
+        """La tablette de Sacha n'a jamais reçu les annotations de quelqu'un hors de son cercle : elle ne peut pas les rendre."""
+        EtatCompte.de(self.sacha).partage_avec.clear()
+        resultat = self.envoyer(self.annotation())[0]
         self.assertEqual((resultat["statut"], resultat["erreur"]), ("refuse", "proprietaire"))
         self.assertFalse(Annotation.objects.exists())
 

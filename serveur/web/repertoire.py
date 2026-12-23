@@ -154,7 +154,8 @@ def _mes_groupes(utilisateur, instruments, ensemble=None):
 def morceaux_de_la_formation(utilisateur, ensemble, lignes, correspondances, choix=""):
     """
     lignes : les Repertoire de cette formation (avec leur œuvre), dans l'ordre d'affichage ; correspondances :
-    web.correspondances.Correspondances de ces œuvres. Renvoie {"en_cours", "archives", "options", "choix"} ;
+    web.correspondances.Correspondances de ces œuvres. Renvoie {"en_cours", "archives", "options", "choix",
+    "avec_pupitre" (sans pupitre ici, « pas de partie pour vous » n'apprendrait rien : la page demande l'instrument)} ;
     chaque morceau : {"oeuvre", "ligne", "archive", "favori", "ma_partie" (uuid ou None), "tacet", "vignette",
     "parties" ([{"uuid", "libelle", "mienne"}]), "total"}.
     """
@@ -190,7 +191,8 @@ def morceaux_de_la_formation(utilisateur, ensemble, lignes, correspondances, cho
             }
         )
     options, valeur = _selecteur(choix, miens, presents)
-    return {"en_cours": en_cours, "archives": ranges, "options": options, "choix": valeur}
+    avec_pupitre = Pupitre.objets_actifs.filter(utilisateur=utilisateur, ensemble=ensemble).exists()
+    return {"en_cours": en_cours, "archives": ranges, "options": options, "choix": valeur, "avec_pupitre": avec_pupitre}
 
 
 # ---------------------------------------------------------------------------

@@ -1,18 +1,28 @@
 """Le bouton « Mode jeu » / « Administration » (web:mode) et le manifeste de l'icône d'accueil (web:manifeste), §8.2."""
+from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect
 from django.templatetags.static import static
 from django.urls import reverse
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_http_methods, require_safe
 
 from bibliotheque import droits
 
 from .. import mode
 
 
-@droits.administrateur_requis
-@require_POST
+@login_required
+@require_http_methods(["GET", "POST"])
 def changer_mode(request):
+    """
+    Le bouton de l'en-tête (POST). GET : l'accueil, sans rien changer ; la page de connexion ramène ici quand la
+    session était finie au moment de toucher le bouton.
+    """
+    return _changer_mode(request) if request.method == "POST" else redirect("web:accueil")
+
+
+@droits.administrateur_requis
+def _changer_mode(request):
     """Retient la présentation choisie sur cet appareil. Un simple utilisateur n'a que le mode jeu."""
     voulu = request.POST.get("mode")
     if voulu not in (mode.JEU, mode.ADMINISTRATION):

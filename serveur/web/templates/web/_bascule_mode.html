@@ -1,5 +1,5 @@
-{# Le bouton de l'administrateur : « Mode jeu » ou « Administration » (§8.2). Dans l'en-tête, et dans le menu sur un téléphone, faute de place. #}
+{# Le bouton de l'administrateur : « Mode jeu » ou « Administration » (§8.2). Dans l'en-tête (« Jeu », « Admin » sur un iPad couché), et dans le menu sur un téléphone, faute de place. #}
 <form method="post" action="{% url 'web:mode' %}" class="en-ligne bascule-mode">{% csrf_token %}
   <input type="hidden" name="mode" value="{% if mode_jeu %}administration{% else %}jeu{% endif %}">
-  <button type="submit" class="bouton secondaire petit" title="{% if mode_jeu %}Revenir à tous les réglages{% else %}Une présentation plus courte, pour lire et jouer{% endif %}">{% if mode_jeu %}{% icone "reglages" 18 %}<span>Administration</span>{% else %}{% icone "lire" 18 %}<span>Mode jeu</span>{% endif %}</button>
+  <button type="submit" class="bouton secondaire petit" title="{% if mode_jeu %}Revenir à tous les réglages{% else %}Une présentation plus courte, pour lire et jouer{% endif %}">{% if mode_jeu %}{% icone "reglages" 18 %}<span class="entier">Administration</span><span class="court" aria-hidden="true">Admin</span>{% else %}{% icone "lire" 18 %}<span class="entier">Mode jeu</span><span class="court" aria-hidden="true">Jeu</span>{% endif %}</button>
 </form>

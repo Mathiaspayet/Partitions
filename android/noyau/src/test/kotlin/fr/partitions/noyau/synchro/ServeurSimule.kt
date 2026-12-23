@@ -421,6 +421,7 @@ class ServeurSimule(var maintenant: Instant) {
             ((ch["base_revision"] as? JsonPrimitive)?.longOrNull ?: 0L) == 0L && (base == null || base.isEmpty())
     }
 
+    /** Le NAS simulé n'a ni rôle ni partage : ses comptes se partagent tout, comme dans les scénarios (cercle du §6.4.1). */
     private fun resoudre(type: String, donnees: JsonObject, spec: Spec, ctx: Contexte, restitution: Boolean = false) {
         for ((nom, valeur) in donnees) {
             val v = texte(valeur) ?: continue

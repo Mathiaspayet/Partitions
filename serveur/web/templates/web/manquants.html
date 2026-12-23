@@ -2,7 +2,7 @@
 {% block titre %}Il me manque{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
-  <li><a href="{% url 'web:bibliotheque' %}">Bibliothèque</a></li>
+  <li><a href="{% url 'web:bibliotheque' %}">{% if mode_jeu %}Morceaux{% else %}Bibliothèque{% endif %}</a></li>
   <li><span aria-current="page">Il me manque</span></li>
 </ol></nav>
 <div class="entete-page">

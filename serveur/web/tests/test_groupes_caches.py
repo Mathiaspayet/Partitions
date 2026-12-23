@@ -33,6 +33,7 @@ from bibliotheque.models import (
 )
 from bibliotheque.setlists import enregistrer_setlist
 from bibliotheque.tests.outils import DossiersTemporaires, creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from comptes.services import changer_compte
 from importation.models import Import
 from synchro.models import Appareil
 from synchro.tests.outils import AvecTablette, contenu, entete_jeton, ranger_pdf
@@ -420,6 +421,7 @@ class AccesRetireTests(Base):
         ):  # fmt: skip
             objet.save()
         elements = [{"type": "oeuvre", "oeuvre": str(o.uuid)} for o in (self.marche, self.cachee, self.sans_partie)]
+        elements.append({"type": "fichier", "import": str(self.recu.uuid), "titre": f"Reçue {MARQUE}"})
         self.a_moi = enregistrer_setlist(
             {"titre": "Mon travail", "date": (timezone.localdate() + datetime.timedelta(days=4)).isoformat(), "ensemble": self.fanfare, "elements": elements},
             par=self.sacha, via="web",
@@ -448,16 +450,23 @@ class AccesRetireTests(Base):
     def test_plus_aucun_titre_sur_le_site(self):
         objets = self.objets()
         for cle in adresses():
-            if cle in ("web:historique", "comptes:deconnexion") or not ADRESSES[cle] and cle.startswith("connecteur:"):
+            if cle in ("web:historique", "comptes:deconnexion", "api:synchro") or not ADRESSES[cle] and cle.startswith("connecteur:"):
                 continue
             for arguments in itertools.product(*(objets[genre] for genre in ADRESSES[cle])):
                 chemin, entetes = self.ouvrir(cle, arguments)
                 with self.subTest(cle=cle, arguments=arguments):
                     self.assertSansTrace(self.client.get(chemin, **entetes), chemin)
 
+    def test_ma_tablette_ne_garde_que_ce_que_dit_ma_setlist(self):
+        """Ma setlist part telle qu'elle est écrite (masquée, elle reviendrait abîmée) ; tout le reste se tait."""
+        objets = {o["uuid"]: o for o in self.api("GET", "synchro", self.jeton, requete="complet=1").json()["objets"]}
+        elements = objets.pop(str(self.a_moi.uuid))["donnees"]["elements"]
+        self.assertEqual(elements[-1]["titre"], f"Reçue {MARQUE}")
+        self.assertNotIn(MARQUE, json.dumps([objets, elements[:-1]], ensure_ascii=False).lower())
+
     def test_ma_setlist_dit_quoi_faire(self):
         page = self.client.get(f"/setlists/{self.a_moi.uuid}/")
-        self.assertContains(page, "Pas dans vos groupes", count=2)
+        self.assertContains(page, "Pas dans vos groupes", count=3)
         self.assertContains(page, "Marche")
         self.assertNotContains(page, str(self.cachee.uuid))
         lecteur = self.client.get(f"/lecteur/setlists/{self.a_moi.uuid}/")
@@ -469,7 +478,7 @@ class AccesRetireTests(Base):
 
         feuille = texte(contenu(self.client.get(f"/setlists/{self.a_moi.uuid}/feuille/")))
         self.assertIn("Marche", feuille)
-        self.assertIn("Pas dans vos groupes", feuille)
+        self.assertEqual(feuille.count("Pas dans vos groupes"), 3)
         self.assertNotIn(MARQUE, feuille.lower())
         livret = exports.livret_setlist(str(self.a_moi.uuid), self.sacha, annotations=False)
         lu = texte((self.bibliotheque / livret["chemin"]).read_bytes())
@@ -487,6 +496,86 @@ class AccesRetireTests(Base):
         droits.ouvrir_formation(self.sacha, self.fanfare)
         reponse = self.client.get("/lecteur/api/annotations", {"partie": self.partie.uuid})
         self.assertEqual([o["uuid"] for o in reponse.json()["objets"]], [str(self.mon_annotation.uuid)])
+
+
+class RouvrirParUneSetlistTests(Base):
+    """Une setlist n'ouvre pas ce que son auteur ne voit plus : ni à lui, ni à ceux qui la voient (§4.7)."""
+
+    def monter_ce_qui_est_cache(self):
+        super().monter_ce_qui_est_cache()
+        self.lou = creer_compte("lou", administrateur=False)
+        droits.ouvrir_formation(self.lou, self.harmonie)
+        droits.ouvrir_formation(self.sacha, self.fanfare)
+        self.bal = enregistrer_setlist(
+            {"titre": "Mon bal", "ensemble": self.fanfare, "elements": [{"type": "oeuvre", "oeuvre": str(self.cachee.uuid)}]},
+            par=self.sacha, via="web",
+        )  # fmt: skip
+
+    def setUp(self):
+        super().setUp()
+        self.jetons = {self.sacha: self.jeton, self.lou: self.appairer(self.lou, nom="Tablette de Lou")[0]}
+
+    def assertFermee(self):
+        for compte, jeton in self.jetons.items():
+            self.client.force_login(compte)
+            self.assertEqual(self.client.get(reverse("web:oeuvre", args=[self.cachee.uuid])).status_code, 404, compte)
+            self.assertEqual(self.client.get(f"/fichiers/{self.partie.fichier.sha256}.pdf").status_code, 404, compte)
+            self.assertEqual(self.api("GET", "fichier", jeton, args=[self.partie.fichier.sha256]).status_code, 404, compte)
+            tirage = self.api("GET", "synchro", jeton, requete="depuis=0&complet=1").json()["objets"]
+            self.assertNotIn(MARQUE, json.dumps(tirage, ensure_ascii=False).lower(), compte)
+        self.client.force_login(self.sacha)
+
+    def modifier(self, setlist, **champs):
+        page = self.client.get(f"/setlists/{setlist.uuid}/")
+        donnees = {nom: valeur for nom, valeur in page.context["formulaire"].initial.items() if valeur is not None}
+        donnees |= {"action": "modifier", "titre": setlist.titre, "type": setlist.type} | champs
+        reponse = self.client.post(f"/setlists/{setlist.uuid}/", donnees, follow=True)
+        setlist.refresh_from_db()
+        return reponse
+
+    def test_en_changeant_la_formation_de_sa_setlist(self):
+        self.assertEqual(self.client.get(reverse("web:oeuvre", args=[self.cachee.uuid])).status_code, 200)
+        droits.fermer_formation(self.sacha, self.fanfare)
+        self.assertFermee()
+        page = self.modifier(self.bal, ensemble=self.harmonie.uuid)
+        self.assertEqual(self.bal.ensemble, self.harmonie)
+        self.assertContains(page, "Pas dans vos groupes")
+        self.assertFermee()
+
+    def test_depuis_sa_tablette(self):
+        droits.fermer_formation(self.sacha, self.fanfare)
+        changement = {
+            "type": "setlist", "uuid": str(self.bal.uuid), "id_changement": str(uuid.uuid4()), "supprime": False,
+            "base_revision": self.bal.revision, "age_ms": 0,
+            "donnees": {"ensemble": str(self.harmonie.uuid)}, "base": {"ensemble": str(self.fanfare.uuid)},
+        }  # fmt: skip
+        reponse = self.api("POST", "synchro", self.jeton, donnees={"changements": [changement]}).json()["resultats"][0]
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.bal.refresh_from_db()
+        self.assertEqual(self.bal.ensemble, self.harmonie)
+        self.assertFermee()
+
+    def test_en_la_dupliquant_avec_un_compte_qui_partage(self):
+        changer_compte(self.sacha, par=self.camille, partage_avec=[self.lou])
+        droits.fermer_formation(self.sacha, self.fanfare)
+        self.client.post(f"/setlists/{self.bal.uuid}/", {"action": "dupliquer", "titre": "Copie"})
+        copie = Setlist.objets_actifs.get(titre="Copie")
+        self.assertIsNone(copie.ensemble)
+        self.assertFermee()
+        self.client.force_login(self.lou)
+        self.client.post(f"/setlists/{copie.uuid}/", {"action": "dupliquer", "titre": "Copie de copie"})
+        self.assertTrue(Setlist.objets_actifs.filter(titre="Copie de copie", proprietaire=self.lou).exists())
+        self.assertFermee()
+
+    def test_ceux_a_qui_elle_ouvrait_un_morceau_le_perdent_aussi(self):
+        self.modifier(self.bal, ensemble=self.harmonie.uuid)
+        self.client.force_login(self.lou)
+        self.assertEqual(self.client.get(reverse("web:oeuvre", args=[self.cachee.uuid])).status_code, 200)
+        curseur = self.api("GET", "synchro", self.jetons[self.lou], requete="depuis=0&complet=1").json()["revision"]
+        droits.fermer_formation(self.sacha, self.fanfare)
+        page = self.api("GET", "synchro", self.jetons[self.lou], requete=f"depuis={curseur}").json()
+        self.assertEqual((page["reinitialiser"], page.get("motif")), (True, "droits"))
+        self.assertFermee()
 
 
 # --------------------------------------------------------------------------- l'administrateur et les annotations
