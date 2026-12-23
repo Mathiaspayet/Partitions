@@ -150,6 +150,10 @@ const verifierPalette = (page) =>
     return { fautes, hauteur: p.height, boutons: vus.length };
   });
 
+/** Aucune faute, une fois la partition rangée à côté de la palette (la mise en page suit juste après). */
+const paletteSansFaute = (page, { quoi = "palette", garder = () => true } = {}) =>
+  expect.poll(async () => (await verifierPalette(page)).fautes.filter(garder), quoi).toEqual([]);
+
 test.describe("iPad", () => {
   test.use({ viewport: DEBOUT, userAgent, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
 
@@ -308,7 +312,7 @@ test.describe("iPad", () => {
     await tour(doigts, lasso);
     await expect(page.locator("#reglages")).toContainText("2 annotations sélectionnées");
     expect((await page.locator("#palette").boundingBox()).height).toBe(hauteur); // la page ne bouge pas sous le doigt
-    expect((await verifierPalette(page)).fautes).toEqual([]);
+    await paletteSansFaute(page);
     await capture(page, testInfo, "annot-selection-debout");
 
     // Glisser le cadre : tout suit le doigt, du même chemin.
@@ -371,7 +375,7 @@ test.describe("iPad", () => {
     await expect(page.locator(".formulaire-lien")).toContainText("Lien de saut");
     await expect(page.locator("#lien-page")).toHaveValue("1"); // depuis la première page : la suivante
     await vue(page);
-    expect(await verifierPalette(page)).toMatchObject({ fautes: [] });
+    await paletteSansFaute(page);
     await page.selectOption("#lien-page", "2");
     await page.click('#reglages button:text-is("Au milieu")');
     await page.fill("#lien-libelle", " Coda ");
@@ -791,17 +795,20 @@ test.describe("iPad", () => {
     }
   });
 
-  for (const [nom, ecran] of Object.entries({ debout: DEBOUT, couche: COUCHE, mini: { width: 744, height: 1133 }, telephone: { width: 390, height: 844 } })) {
+  const MINI = { width: 744, height: 1133 };
+  // « lettres larges » : la police du système change d'un appareil à l'autre, la palette doit garder de la marge.
+  for (const [nom, ecran, larges] of [["debout", DEBOUT], ["couche", COUCHE], ["mini", MINI], ["telephone", { width: 390, height: 844 }], ["couche, lettres larges", COUCHE, true], ["mini, lettres larges", MINI, true]]) {
     test(`palette, ${nom} : cibles de 44 px, rien n'est caché, même hauteur d'un outil à l'autre`, async ({ page }, testInfo) => {
       await page.setViewportSize(ecran);
       await ouvrirPartie(page);
+      if (larges) await page.addStyleTag({ content: ".palette { letter-spacing: 0.06em; }" });
       await ouvrirPalette(page);
       const hauteurs = {};
       for (const position of ["choisie", "deplacee"]) {
         if (position === "deplacee") {
           await page.click("#bouton-options");
           await vue(page);
-          if (nom !== "telephone") expect((await verifierPalette(page)).fautes, "options").toEqual([]);
+          if (nom !== "telephone") await paletteSansFaute(page, { quoi: "options" });
           await capture(page, testInfo, `annot-options-${nom}`);
           await page.click("#bouton-palette");
           await page.click("#bouton-options");
@@ -809,9 +816,9 @@ test.describe("iPad", () => {
         for (const outil of OUTILS) {
           await page.click(`button[data-outil="${outil}"]`);
           await vue(page);
-          const { fautes, hauteur } = await verifierPalette(page);
           // Au téléphone, les rangées glissent de côté : des boutons sont hors de vue, à un glisser.
-          expect(nom === "telephone" ? fautes.filter((f) => /palette/.test(f)) : fautes, `${outil}, ${position}`).toEqual([]);
+          await paletteSansFaute(page, { quoi: `${outil}, ${position}`, garder: (f) => nom !== "telephone" || /palette/.test(f) });
+          const { hauteur } = await verifierPalette(page);
           (hauteurs[position] ||= {})[outil] = Math.round(hauteur);
           if (position === "choisie") await capture(page, testInfo, `annot-palette-${nom}-${outil}`);
         }

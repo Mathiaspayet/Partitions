@@ -624,6 +624,11 @@ body.agrandie .repere {
   width: var(--cible);
 }
 
+/* Les sept outils, annuler et rétablir tiennent sur une rangée, même là où la police du système est large. */
+.palette .outils .outil {
+  padding: 0 0.45rem;
+}
+
 .palette-commandes {
   margin-left: auto;
 }
@@ -734,7 +739,13 @@ body.agrandie .repere {
 /* Debout, la phrase d'aide laisse sa place aux commandes quand l'outil a déjà ses réglages : même sur
    l'iPad mini (744 pixels), palette en haut, tout tient en deux rangées. */
 @media (max-width: 999px) {
-  .reglages .groupe ~ .aide-outil,
+  .reglages .groupe ~ .aide-outil {
+    display: none;
+  }
+}
+
+/* iPad couché, palette en haut à côté du bouton du menu : la place d'une seule première rangée. */
+@media (max-width: 1099px) {
   #bouton-terminer svg {
     display: none;
   }

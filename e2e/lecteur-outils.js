@@ -234,9 +234,13 @@ async function main(page) {
   };
 }
 
-/** Attend l'image nette (ou la page entière), puis donne le zoom et ce qui est affiché. */
+/**
+ * Attend la fin de la mise en page (un outil choisi peut changer la hauteur de la palette, donc la place de la
+ * partition) et l'image nette ou la page entière, puis donne le zoom et ce qui est affiché.
+ */
 async function vue(page) {
-  await page.waitForFunction(() => document.body.dataset.net === "1");
+  await page.evaluate(() => new Promise((suite) => requestAnimationFrame(() => suite())));
+  await page.waitForFunction(() => document.body.dataset.net === "1" && document.body.dataset.rendu === String(window.lecteurPartitions.etat.generation));
   return page.evaluate(() => {
     const { zoom, affiches, e } = window.lecteurPartitions.etat;
     const { morceau } = affiches[0];
