@@ -870,6 +870,8 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
 - `rognage` (choix manuel) prime sur `rognage_auto` ; tous deux dans le repère du §5.5.
 - À la validation d'un import, `rotation`, `rognage` et `coupure` de l'analyse (§5.1) deviennent
   `rotation`, `rognage_auto` et `coupure_auto`.
+- Une page tirée d'une feuille double coupée par le NAS porte en plus `decoupe` (`{"page", "boite"}`), que
+  seul le serveur écrit : l'appli la garde, ne l'envoie jamais, et ne reprend pas les annotations (§12.11).
 - `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5
   (une valeur hors de [0, 1] est ignorée) ; ordonnée dans le **repère de lecture** : le repère du §5.5
   tourné de `rotation`, page entière, avant rognage (la page « à l'endroit »). C'est le même nombre que
@@ -3125,9 +3127,32 @@ des contrats font foi pour les cas limites résumés ici).
   illisible. Quel que soit le mode choisi, la partition prend toute la largeur et avance comme en
   défilement (`SessionLecture.dimensionner(…, ecranBas)`). Le choix n'est pas modifié : il revient en
   redressant l'appareil, à la page qu'on lisait ; le panneau « Affichage » le dit.
-- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne, les boutons de la barre dessous,
-  repliés si besoin ; les panneaux s'ouvrent sous la barre, à sa hauteur mesurée ; le bandeau « Ensuite »
-  met « → enchaîner » sous le titre du morceau.
+- **Téléphone tenu droit** (`ecranEtroit`) : le titre sur une ligne avec « Scène », les autres boutons
+  dessous, sur une seule ligne même en setlist (repliés si le texte est agrandi) ; les panneaux s'ouvrent sous
+  la barre, à sa hauteur mesurée ; le bandeau « Ensuite » met « → enchaîner » sous le titre du morceau ; la
+  proposition d'entrer en scène est en bas de l'écran, à la **place** du bandeau, qui revient dès qu'on a
+  répondu. Quand le blanc sous la page est plus petit que le bandeau (`Affichage.bandeauReduit`), les deux se
+  font plus petits, sur une ligne, pour laisser voir la dernière portée.
+- **Place de la page dans l'écran** (`MiseEnPage.decalage`) : la géométrie partagée aligne la page en haut
+  (`geometrie_page.json`, règle 4) ; l'appli ajoute une translation, quand la page ne remplit pas l'écran.
+  `libre` = hauteur de l'écran − hauteur de la plus haute page de la partie à l'échelle affichée ; décalage =
+  `min(libre, max(libre / 2, hauteur de la barre du lecteur))`, en pixels entiers. La page est donc au
+  milieu, jamais sous la barre dès qu'il y a la place, et rien ne change sur une tablette où elle prend toute
+  la hauteur. Le décalage est le même pour toutes les pages de la partie, barre affichée ou non, en
+  répétition et en scène : tourner une page ou toucher l'écran ne fait jamais sauter la musique (liseuse).
+  En setlist, la page laisse aussi la place du bandeau « Ensuite » (`basReserve`) s'il y a assez de blanc pour
+  la barre et pour lui : elle est remontée juste ce qu'il faut ; sinon le haut de la page passe avant.
+  Les hauteurs de la barre (complète) et du bandeau sont mesurées sans rien dessiner (`MesureZoneLecture`)
+  dans la même passe que la taille de l'écran : la première page est tout de suite à sa place. Le décalage est
+  ajouté aux `Morceau` du noyau : images, annotations, liens, coupure et touchers en découlent tous. En
+  défilement, il ne joue que si toute la partie tient sur un écran ; sinon la musique part du haut, et la
+  barre, montrée à l'ouverture, en cache le début jusqu'au premier toucher (la décaler ferait sauter des
+  mesures à la première pression, dont le pas de 90 % est fixé par le contrat de navigation).
+- **Pendant qu'on annote** : quand le doigt écrit (pas de « stylet seulement »), les gestes du lecteur sont
+  coupés partout, aussi dans le blanc autour de la page ; la pédale marche toujours, et la barre d'outils
+  montre « ‹ » et « › » (§12.8). « Retour » d'Android termine l'annotation au lieu de fermer la partition.
+  Sur une page spéciale de setlist (pause, tacet, partition manquante), il n'y a rien à annoter, donc ni
+  calque ni barre d'outils : les outils se ferment, et l'écran répond comme à la lecture.
 
 ### 12.7 Tourne-page
 
@@ -3241,9 +3266,32 @@ des contrats font foi pour les cas limites résumés ici).
 - Choix de la saisie : `Fabriques.typeSaisie(Build.MANUFACTURER, Build.BRAND)` (`Appareil.estOnyx`)
   → `SaisieOnyx` ou `SaisieJetpackInk` ; les deux posent une couche transparente sur
   `android.R.id.content` (`SaisieParCouche`) qui ne garde que les touchers d'encre (`RoutageSaisie`) et
-  rend les autres à Compose. Paume ignorée : doigt posé moins de 600 ms après que le stylet a été vu
-  (survol ou contact), ou très grande surface de contact. Sans Jetpack Ink (échec au démarrage), la
-  couche dessine elle-même le trait (`SaisieSimple`).
+  rend les autres à Compose. Sans Jetpack Ink (échec au démarrage), la couche dessine elle-même le trait
+  (`SaisieSimple`).
+- **Paume et doigt** : une paume n'est écartée que si un stylet sert sur l'appareil, c'est-à-dire si l'un a
+  été vu (survol ou contact) depuis l'installation (`MemoireStylet`, réglage de module
+  `annotations.stylet_vu`) ou si « stylet seulement » est choisi. Elle se reconnaît alors à un doigt posé moins
+  de 600 ms après le stylet, ou à un contact d'au moins 11 mm (au-delà de 100 mm, la mesure est absurde : on
+  l'ignore). Les deux sont relus à chaque mouvement et au lever : une main s'écrase après s'être posée, et son
+  trait déjà commencé s'efface. Le stylet qui se pose prend toujours la main, même sur un trait de doigt en
+  cours, et un doigt presque immobile plus de 700 ms n'écrit pas de point. Sans stylet, le doigt écrit quelle que
+  soit sa taille : un bout de doigt fait 6 à 10 mm, un pouce 15 mm et plus.
+- **Aucun trait perdu sans raison** (`SaisieParCouche`) : tous les doigts posés sont suivis depuis leur pose, et
+  c'est le premier qui s'éloigne de plus de 10 dp qui écrit, avec tous ses points ; ceux qui ne bougent pas (le
+  pouce qui tient le téléphone, une main qui s'appuie) ne laissent rien et n'interrompent rien, qu'ils se
+  posent avant ou après lui. Un toucher bref sans bouger est un point (staccato) ; de deux touchers brefs,
+  c'est le premier posé, écrit dès que l'autre est levé ou posé depuis plus de 700 ms. Un trait interrompu
+  par une page tournée, un menu ou la disparition du calque garde ce qui est écrit, sur sa page ; un geste
+  annulé par Android (`ACTION_CANCEL`, `FLAG_CANCELED`) le garde aussi quand aucun stylet ne sert (sinon
+  c'est une paume). Un geste du système à plusieurs doigts n'écrit rien.
+- **Bords de l'écran** : avec la navigation par gestes, un trait parti du bord serait pris pour « retour ».
+  Pendant l'annotation, une bande de 200 dp (la limite d'Android par bord) est réservée à l'appli
+  (`systemGestureExclusion`) et suit la hauteur du dernier geste. Un trait repris quand même est perdu, mais
+  la bande vient à cette hauteur, et le « retour » qui suit est ignoré (`ServiceAnnotations.retour`) : on reste
+  dans les outils. Android annule le trait dès son début mais n'envoie ce « retour » qu'au lever du doigt :
+  il est donc attendu jusqu'au toucher suivant (`Rappel.toucherPose`), 10 s au plus. Un geste « retour » fait
+  exprès sur la page est, lui aussi, pris pour un trait : on finit par « Terminer » (le bouton retour de la
+  barre à trois boutons, lui, termine toujours). Un « retour » dans le formulaire de texte pose ce qui est tapé.
 - **Contrat lecteur ↔ annotations** (`annotations/`) :
   - `CalqueAnnotations(page, modifier, verrouille)` (signature du socle inchangée) occupe **toute la vue
     de lecture** (même origine que `PageAffichee`) ; il dessine les annotations de sa page, rognées à
@@ -3264,10 +3312,14 @@ des contrats font foi pour les cas limites résumés ici).
   - Barre d'outils : affichée par le calque le plus à gauche (outil fermé : un bouton « Annoter »),
     sauf si le lecteur place `BarreAnnotations(modifier)` lui-même. En haut ou en bas (bouton « Barre en
     bas », réglage de module `annotations.barre` ; sans choix : en haut, mais en bas sur un téléphone tenu
-    droit, où la page laisse libre le bas de l'écran), et à l'opposé d'un formulaire de texte ou de lien
-    ouvert. Sur un écran étroit ou bas, elle est compacte : les outils, puis les couleurs et tailles, sur
-    des lignes qui glissent du doigt, « Terminer » toujours visible. Ces formulaires vivent dans la barre :
-    aucune fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
+    droit), et à l'opposé d'un formulaire de texte ou de lien ouvert. Sur un écran étroit ou bas, elle est
+    compacte : les outils, puis les couleurs et tailles, sur des lignes qui glissent du doigt, « Terminer »
+    toujours visible. Sur un téléphone tenu droit, elle se partage entre le blanc du haut (Annuler,
+    Rétablir, « ‹ » « › », Terminer) et celui du bas (outils et réglages) dès que le blanc du haut fait 64 dp
+    (§12.6). « ‹ » et « › » (`TournePages`, donné par le lecteur) tournent la page sans fermer les outils, quand
+    le doigt écrit ; un trait fin montre où la page s'arrête. Sur une tablette et une liseuse, ils sont sous
+    « Terminer », à droite des couleurs : la barre garde la même hauteur avec et sans eux. Ces formulaires vivent dans la barre : aucune
+    fenêtre surgissante. Rien en scène, où l'outil revient à « aucun ».
   - Annuler / Rétablir : 100 pas, pour la partie affichée (vidé quand elle ne l'est plus) ; annuler une
     suppression recrée l'annotation sous un **nouvel** uuid (une suppression peut déjà être partie au
     NAS, où l'uuid est à la corbeille). Toute écriture passe par
@@ -3409,7 +3461,8 @@ des contrats font foi pour les cas limites résumés ici).
   avait des annotations sur l'ancienne, le lecteur propose « Reprendre mes N annotations de l'ancienne
   version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
   de pages sont signalées). L'ancienne version est la plus proche, en remontant les `remplacee_par`, qui
-  porte des annotations à moi. Le bandeau (`PropositionReprise`) est affiché par le calque de la première
+  porte des annotations à moi, sans remonter au-delà d'une version dont les pages portent `decoupe` (§5.3 :
+  les coordonnées n'y correspondent plus, le NAS transpose lui-même). Le bandeau (`PropositionReprise`) est affiché par le calque de la première
   page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
   `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ». Ce réglage est propre à
   l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est **proposé** dès que la nouvelle
@@ -3776,7 +3829,7 @@ LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEP
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
 de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
-agrandie (1,3) ; neuf captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
+agrandie (1,3) ; dix captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;
 `MoteurPdfImages` (dessine les PNG de référence de `contrats/pdf/rendus`). `ConteneurEssai.fermer()`
 laisse 100 ms à une lecture Room déjà partie sur un autre fil avant de fermer la base (sinon « connection

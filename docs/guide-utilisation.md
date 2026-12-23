@@ -542,7 +542,8 @@ balayez du doigt comme dans un livre, ou utilisez une pédale (5.7).
 
 ![La barre du lecteur dans une setlist de concert du jour, avec la proposition de passer en mode scène](images/guide/tablette-barre-lecteur.png)
 
-**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit.
+**Sur un téléphone**, tout marche pareil. Tenu droit, une page entière tient dans la largeur, en petit, au
+milieu de l'écran : la barre ne cache pas le haut de la page.
 Couché, la partition prend toute la largeur et avance d'un écran à chaque fois, quel que soit le mode de
 page choisi ; votre choix revient quand vous redressez le téléphone.
 
@@ -564,7 +565,8 @@ gardée pour cette page.
 ![La demi-page : le haut de la page suivante est déjà affiché, avec la poignée de la coupure](images/guide/tablette-demi-page.png)
 
 **Dans une setlist** : la fin d'un morceau affiche en bas « Ensuite : … » avec le morceau suivant ;
-une pause, un texte ou un morceau où vous êtes tacet devient une page à part.
+une pause, un texte ou un morceau où vous êtes tacet devient une page à part (les outils d'annotation s'y
+ferment : il n'y a rien à annoter).
 
 Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 
@@ -581,7 +583,13 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 ![La barre d'annotation : outils, couleurs et épaisseurs](images/guide/tablette-annoter.png)
 
 - **Le stylet** : dans **Réglages**, **Annotations**, activez **Stylet seulement**. Le stylet écrit,
-  le doigt tourne les pages, et la main posée sur l'écran est ignorée.
+  le doigt tourne les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit
+  aussi : la main posée est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
+- **Au doigt** (téléphone, ou tablette sans stylet) : écrivez directement sur la page, un trait fin montre où
+  elle s'arrête. Tant que les outils sont ouverts, le doigt ne tourne plus les pages : touchez **‹** ou
+  **›**, près de **Terminer**. Pour finir, touchez **Terminer** ; le bouton « retour » du téléphone (barre à
+  trois boutons) fait la même chose, sans fermer la partition. Avec la navigation par gestes, un glissé
+  depuis le bord de la page est pris pour un trait : passez par **Terminer**.
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.

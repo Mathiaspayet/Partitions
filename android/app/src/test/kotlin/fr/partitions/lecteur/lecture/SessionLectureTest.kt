@@ -136,6 +136,37 @@ class SessionLectureTest {
     }
 
     @Test
+    fun `telephone droit - la premiere page est tout de suite a sa place, et toutes les pages au meme endroit`() = runBlocking {
+        val session = SessionLecture(rendu, this, rappels)
+        session.dimensionner(400, 780, hautReserve = 100)
+        session.ouvrir(partie())
+        fun haut(a: Affichage) = a.pages.minOf { it.affichee.rectangleEcran.top }
+        val a = session.attendre { true }
+        val depart = haut(a)
+        assertTrue("sous la barre : $depart", depart >= 100f)
+        assertFalse(a.aPrecedente)
+        assertTrue(a.aSuivante)
+        session.appliquer(Commande.Suivante)
+        assertEquals(depart, haut(session.attendre { it.position == 1 }))
+        session.appliquer(Commande.Suivante)
+        val derniere = session.attendre { it.position == 2 }
+        assertEquals(depart, haut(derniere))
+        assertTrue(derniere.aPrecedente)
+        assertFalse(derniere.aSuivante)
+        // Demi-page : la ligne de coupure suit, et son glissement rend la même coupure.
+        session.definirMode(ModePage(ModePage.DEMI_PAGE))
+        session.appliquer(Commande.Precedente)
+        val demi = session.attendre { it.ligneCoupure != null }
+        assertEquals(depart, haut(demi))
+        val ligne = demi.ligneCoupure!!
+        val bas = demi.pages.single { it.affichee.morceau.place == "bas" }.affichee
+        assertEquals(ligne.y, bas.morceau.decoupe.y0, 1e-6)
+        val coupure = ligne.coupurePour(ligne.y)
+        assertEquals(coupure, bas.versRepere(200f, ligne.y.toFloat()).y, 1e-6)
+        session.fermer()
+    }
+
+    @Test
     fun `deux pages en paysage, une seule a la verticale`() = runBlocking {
         val session = SessionLecture(rendu, this, rappels)
         session.dimensionner(1280, 800)
@@ -203,6 +234,22 @@ class SessionLectureTest {
         assertTrue(deplacee.ligneCoupure!!.y > ligne.y)
         session.enregistrerCoupure()
         assertEquals(listOf(Triple(RADETZKY_CLARINETTE, 0, 0.6123)), coupures)
+        session.fermer()
+    }
+
+    @Test
+    fun `setlist - le bandeau se fait petit quand le blanc sous la page est plus petit que lui`() = runBlocking {
+        val session = SessionLecture(rendu, this, rappels)
+        session.dimensionner(400, 820, hautReserve = 105, basReserve = 78)
+        session.ouvrir(chargement.contenu(RouteLecture(setlist = CONCERT_DU_JOUR)).first() as ContenuLecture.Setlist)
+        val a = session.attendre { it.element == "e1" }
+        val sousLaPage = 820 - a.pages.single().affichee.rectangleEcran.bottom
+        assertTrue("$sousLaPage px sous la page", sousLaPage >= 78 && !a.bandeauReduit)
+        val haut = a.pages.single().affichee.rectangleEcran.top
+        // Un écran moins haut : la page reste sous la barre, le bandeau n'a plus toute sa place.
+        session.dimensionner(400, 715, hautReserve = 105, basReserve = 78)
+        val b = session.attendre { it.bandeauReduit }
+        assertTrue("haut $haut, puis ${b.pages.single().affichee.rectangleEcran.top}", b.pages.single().affichee.rectangleEcran.top >= 105f)
         session.fermer()
     }
 

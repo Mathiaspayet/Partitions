@@ -1,10 +1,12 @@
 package fr.partitions.lecteur.annotations
 
 import android.graphics.RectF
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +53,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
+import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.donnees.Profil
 import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
@@ -109,13 +113,22 @@ fun BarreAnnotations(modifier: Modifier = Modifier) {
     BarreAnnotationsInterne(modifier)
 }
 
+/** Ce que montre une barre : tout, ou l'une de ses deux moitiés sur un téléphone tenu droit. */
+internal enum class PartBarre { TOUTE, COMMANDES, OUTILS }
+
 /**
  * `enBas` : la barre intégrée au calque est en bas de l'écran (null : barre placée par le lecteur,
- * sans bouton pour la déplacer).
+ * sans bouton pour la déplacer). `part` : une moitié de la barre partagée (téléphone, voir
+ * [CalqueAnnotations]). `pages` : de quoi tourner la page quand le doigt écrit.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boolean? = null) {
+internal fun BarreAnnotationsInterne(
+    modifier: Modifier = Modifier,
+    enBas: Boolean? = null,
+    part: PartBarre = PartBarre.TOUTE,
+    pages: TournePages? = null,
+) {
     val conteneur = LocalConteneur.current
     val service = remember(conteneur) { ServiceAnnotations.de(conteneur) }
     val vue = LocalView.current
@@ -131,6 +144,7 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     }
 
     if (choix.outil == Outil.AUCUN) {
+        if (part == PartBarre.OUTILS) return
         Box(modifier, contentAlignment = if (enBas == true) Alignment.BottomEnd else Alignment.TopEnd) {
             BoutonOutil(
                 texte = stringResource(R.string.annotations_annoter),
@@ -191,6 +205,14 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
             )
         }
     }
+    // Le doigt écrit : il ne tourne plus les pages, ces deux boutons le font (toujours visibles).
+    val avecPages = pages != null && !reglages.styletSeulement && (pages.precedente || pages.suivante)
+    val boutonsPage: @Composable () -> Unit = {
+        if (pages != null && avecPages) {
+            BoutonPage("‹", R.string.annotations_page_precedente, pages.precedente, Modifier.testTag("page-precedente")) { pages.tourner(ActionLecture.PRECEDENTE) }
+            BoutonPage("›", R.string.annotations_page_suivante, pages.suivante, Modifier.testTag("page-suivante")) { pages.tourner(ActionLecture.SUIVANTE) }
+        }
+    }
     val terminer: @Composable () -> Unit = {
         BoutonOutil(
             stringResource(R.string.annotations_terminer),
@@ -205,7 +227,7 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
     }
 
     Surface(
-        modifier = modifier.then(exclusion).testTag("barre-annotations"),
+        modifier = modifier.then(exclusion).testTag(if (part == PartBarre.COMMANDES) "barre-commandes" else "barre-annotations"),
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(nuancier.bordure, MaterialTheme.colorScheme.outlineVariant),
         shadowElevation = 0.dp,
@@ -225,26 +247,42 @@ internal fun BarreAnnotationsInterne(modifier: Modifier = Modifier, enBas: Boole
             } else if (demande == null) {
                 // Téléphone : des lignes qui se font glisser, la musique garde la place. Pendant qu'un
                 // formulaire (texte, lien) est ouvert, elles s'effacent : « Fermer » y ramène.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LigneGlissante(Modifier.weight(1f), 4.dp) {
-                        if (ecranBas) {
-                            outils()
-                            Separateur()
+                if (part != PartBarre.OUTILS) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LigneGlissante(Modifier.weight(1f), 4.dp) {
+                            if (ecranBas) {
+                                outils()
+                                Separateur()
+                            }
+                            commandes()
                         }
-                        commandes()
+                        boutonsPage()
+                        terminer()
                     }
-                    terminer()
                 }
-                if (!ecranBas) LigneGlissante(espace = 4.dp) { outils() }
+                if (!ecranBas && part != PartBarre.COMMANDES) LigneGlissante(espace = 4.dp) { outils() }
             }
+            if (part == PartBarre.COMMANDES) return@Column
             val d = demande
             val s = selection
-            when {
-                lu.uuid == null -> Aide(stringResource(R.string.annotations_pas_appairee))
-                d is Demande.Texte -> FormulaireTexte(d, service)
-                d is Demande.Lien -> FormulaireLien(d, service)
-                choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
-                else -> PanneauOutil(choix, service, reglages.styletSeulement)
+            val reglagesOutil: @Composable () -> Unit = {
+                when {
+                    lu.uuid == null -> Aide(stringResource(R.string.annotations_pas_appairee))
+                    d is Demande.Texte -> FormulaireTexte(d, service)
+                    d is Demande.Lien -> FormulaireLien(d, service)
+                    choix.outil == Outil.SELECTION && s != null -> PanneauSelection(s, service)
+                    else -> PanneauOutil(choix, service, reglages.styletSeulement, courte = ecranBas || part == PartBarre.OUTILS)
+                }
+            }
+            if (compacte || !avecPages || d != null) {
+                reglagesOutil()
+            } else {
+                // Tablette et liseuse : « ‹ » « › » sous « Terminer », à droite des couleurs. À côté de
+                // « Terminer », ils feraient passer des boutons à la ligne et la barre cacherait une portée de plus.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { reglagesOutil() }
+                    boutonsPage()
+                }
             }
         }
     }
@@ -334,6 +372,31 @@ internal fun BoutonOutil(
     }
 }
 
+/** « ‹ » ou « › » : la page d'à côté, sans quitter les outils. */
+@Composable
+private fun BoutonPage(signe: String, description: Int, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val couleurs = MaterialTheme.colorScheme
+    val nuancier = LocalNuancier.current
+    val texte = stringResource(description)
+    Box(
+        modifier
+            .size(48.dp)
+            .clip(MaterialTheme.shapes.small)
+            .border(nuancier.bordure, if (actif) couleurs.primary else nuancier.ligne, MaterialTheme.shapes.small)
+            .clickable(enabled = actif, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = texte },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            signe,
+            color = if (actif) couleurs.primary else nuancier.discret,
+            style = MaterialTheme.typography.headlineLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
+    }
+}
+
 /** Une couleur proposée : pastille et nom (le nom compte en e-ink, où les couleurs se ressemblent). */
 @Composable
 private fun Pastille(couleur: Couleur, choisie: Boolean, onClick: () -> Unit) {
@@ -396,10 +459,10 @@ private fun LigneReglages(contenu: @Composable () -> Unit) {
 
 /** Les réglages de l'outil choisi, et une phrase qui dit comment s'en servir. */
 @Composable
-private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, styletSeulement: Boolean) {
+private fun PanneauOutil(choix: ChoixOutils, service: ServiceAnnotations, styletSeulement: Boolean, courte: Boolean) {
     val eink = estEink
-    // Écran bas : la phrase d'aide laisse la place à la musique quand l'outil a déjà ses réglages.
-    val avecAide = !ecranBas
+    // Téléphone : la phrase d'aide laisse la place à la musique quand l'outil a déjà ses réglages.
+    val avecAide = !courte
     @Composable
     fun Couleurs(choisie: String, surligneur: Boolean, changer: (ChoixOutils, String) -> ChoixOutils) {
         val actuelle = Palettes.pourProfil(choisie, eink, surligneur)
@@ -530,6 +593,10 @@ private fun FormulaireTexte(demande: Demande.Texte, service: ServiceAnnotations)
             // Champ pas encore attaché : la personne touchera le champ elle-même.
         }
     }
+    // « Retour » ferme le formulaire sans perdre ce qui est tapé : le texte est posé (« Annuler » l'enlève).
+    BackHandler {
+        if (texte.isBlank() || texte == demande.texte) service.fermerDemande() else portee.launch { service.validerTexte(demande, texte) }
+    }
     Formulaire("formulaire-texte", champs = {
         Text(
             stringResource(if (demande.uuid == null) R.string.annotations_texte_titre else R.string.annotations_texte_modifier_titre),
@@ -567,6 +634,7 @@ private fun FormulaireLien(demande: Demande.Lien, service: ServiceAnnotations) {
     val derniere = (demande.nbPages ?: 999) - 1
     val moins = stringResource(R.string.annotations_lien_moins)
     val plus = stringResource(R.string.annotations_lien_plus)
+    BackHandler { service.fermerDemande() }
     Formulaire("formulaire-lien", champs = {
         Text(
             stringResource(if (demande.uuid == null) R.string.annotations_lien_titre else R.string.annotations_lien_modifier_titre),

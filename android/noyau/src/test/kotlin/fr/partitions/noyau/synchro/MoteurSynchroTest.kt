@@ -1,7 +1,10 @@
 package fr.partitions.noyau.synchro
 
+import fr.partitions.noyau.modeles.Decoupe
 import fr.partitions.noyau.modeles.EtatServeur
+import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.ObjetSynchro
+import fr.partitions.noyau.modeles.ReglagePage
 import fr.partitions.noyau.modeles.ReponseEnvoi
 import fr.partitions.noyau.modeles.ReponseMoi
 import fr.partitions.noyau.modeles.ReponseTirage
@@ -10,10 +13,12 @@ import fr.partitions.noyau.modeles.RequeteMoi
 import fr.partitions.noyau.modeles.ResultatChangement
 import fr.partitions.noyau.modeles.Statuts
 import fr.partitions.noyau.modeles.TypesObjet
+import fr.partitions.noyau.modeles.UtilisateurDistant
 import fr.partitions.noyau.reseau.ErreurApi
 import fr.partitions.noyau.reseau.NasInjoignable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -518,6 +523,59 @@ class MoteurSynchroTest {
         assertEquals("seuls les champs que la tablette écrit, pages par numéro", JsonObject(mapOf("0" to page(0), "1" to page(90))), renvoi.donnees["pages"])
         assertFalse("notes" in renvoi.donnees)
         assertEquals(JsonObject(emptyMap()), renvoi.base)
+    }
+
+    @Test
+    fun `partie coupee par le NAS - la decoupe n'est jamais envoyee ni perdue, meme pendant un envoi`() {
+        val sacha = "c0000000-0000-4000-8000-000000000002"
+        val p1 = "9a000000-0000-4000-8000-000000000001"
+        val decoupe = { x: Double -> JsonObject(mapOf("page" to JsonPrimitive(0), "boite" to JsonArray(listOf(x, 0.0, x + 0.5, 1.0).map(::JsonPrimitive)))) }
+        val nas = ServeurSimule(Instant.parse("2026-12-21T10:00:00Z"))
+        nas.creerObjet("utilisateur", sacha, JsonObject(mapOf("nom_affiche" to JsonPrimitive("Sacha"))))
+        nas.creerObjet(
+            "partie", p1,
+            JsonObject(mapOf(
+                "fichier" to JsonObject(mapOf("nb_pages" to JsonPrimitive(2))),
+                "pages" to JsonArray(listOf(0.0, 0.5).map { JsonObject(ServeurSimule.PAGE_VIERGE + ("decoupe" to decoupe(it))) }),
+            )),
+        )
+        var pendant: (() -> Unit)? = null
+        val envois = ArrayList<RequeteEnvoi>()
+        val api = object : ApiSynchro {
+            override fun moi() = ReponseMoi(utilisateur = UtilisateurDistant(sacha), serveur = EtatServeur(revision = nas.compteur, epoque = nas.epoque))
+            override fun modifierMoi(requete: RequeteMoi) = moi()
+            override fun tirer(depuis: Long, limite: Int, complet: Boolean) = nas.tirer(depuis, limite, complet)
+            override fun envoyer(requete: RequeteEnvoi): ReponseEnvoi {
+                envois += requete
+                val corps = JsonApi.encodeToJsonElement(RequeteEnvoi.serializer(), requete) as JsonObject
+                val resultats = nas.appliquer((corps["changements"] as JsonArray).map { it as JsonObject }, sacha, "Téléphone", "tablette", null)
+                pendant?.also { pendant = null }?.invoke()
+                return JsonApi.decodeFromJsonElement(ReponseEnvoi.serializer(), JsonObject(mapOf("resultats" to JsonArray(resultats))))
+            }
+        }
+        val depot = DepotMemoire().apply { ecrireEtat(etat().copy(utilisateur = sacha, epoque = nas.epoque)) }
+        val m = moteur(depot, api)
+        fun reglages(page: Int, champ: String, valeur: JsonElement) = JsonObject(mapOf("pages" to JsonObject(mapOf("$page" to JsonObject(mapOf(champ to valeur))))))
+        fun page(d: JsonObject, i: Int) = (d["pages"] as JsonArray)[i] as JsonObject
+        m.synchroniser()
+        // La page est tournée ; pendant l'envoi, la coupure de l'autre page est changée (rebasage).
+        m.modifier(p1, reglages(0, "rotation", JsonPrimitive(90)))
+        pendant = { m.modifier(p1, reglages(1, "coupure", JsonPrimitive(0.4))) }
+        m.synchroniser()
+        m.synchroniser()
+        assertTrue(m.file().isEmpty())
+        assertEquals(2, envois.size)
+        assertFalse("la tablette n'écrit pas la découpe", "decoupe" in JsonApi.encodeToString(RequeteEnvoi.serializer(), envois[0]) + JsonApi.encodeToString(RequeteEnvoi.serializer(), envois[1]))
+        for (donnees in listOf(nas.objets.getValue(p1).donnees, depot.ligne(p1)!!.donnees)) {
+            assertEquals(JsonPrimitive(90), page(donnees, 0)["rotation"])
+            assertEquals(JsonPrimitive(0.4), page(donnees, 1)["coupure"])
+            assertEquals(listOf(decoupe(0.0), decoupe(0.5)), listOf(0, 1).map { page(donnees, it)["decoupe"] })
+            val lue = JsonApi.decodeFromJsonElement(ReglagePage.serializer(), page(donnees, 1))
+            assertEquals(Decoupe(0, listOf(0.5, 0.0, 1.0, 1.0)), lue.decoupe)
+        }
+        // Page ordinaire (clé absente, ou null) : comme avant.
+        assertNull(JsonApi.decodeFromString(ReglagePage.serializer(), "{}").decoupe)
+        assertNull(JsonApi.decodeFromString(ReglagePage.serializer(), "{\"decoupe\": null}").decoupe)
     }
 
     // --- Restitution des objets d'un autre compte après une restauration (§12.3 règle 8 c, §6.5) ---

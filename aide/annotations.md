@@ -21,7 +21,24 @@ Les outils :
 - **Gomme**, qui n'efface que vos propres annotations.
 
 Avec un stylet, activez **Stylet seulement** dans les réglages : le stylet écrit, le doigt tourne
-les pages, et la main posée sur l'écran est ignorée.
+les pages, et la main posée sur l'écran est ignorée. Sans ce réglage, le doigt écrit aussi : la main posée
+est reconnue presque toujours, mais elle peut laisser une trace (**Annuler** l'enlève).
+
+## Écrire au doigt, sur un téléphone
+
+Écrivez directement sur la page ; un trait fin montre où elle s'arrête. Tant que la barre d'outils est
+affichée, le doigt écrit et ne tourne plus les pages :
+
+- touchez **‹** ou **›**, près de **Terminer**, pour changer de page sans fermer les outils ;
+- touchez **Terminer** pour revenir à la lecture. Le bouton « retour » du téléphone (barre à trois boutons)
+  fait la même chose. Si votre téléphone n'a pas ce bouton, un glissé depuis le bord de la page est pris
+  pour un trait : passez par **Terminer**.
+
+Dans une setlist, les outils se ferment tout seuls sur une page de pause ou sans partition : il n'y a rien à
+annoter. Touchez **Annoter** à nouveau sur le morceau suivant.
+
+Un trait parti tout au bord de l'écran n'a rien écrit ? Le téléphone l'a pris pour son geste « retour ».
+Refaites-le au même endroit : cette fois, il s'écrit.
 
 ## Les liens de saut (reprises, D.S., coda)
 

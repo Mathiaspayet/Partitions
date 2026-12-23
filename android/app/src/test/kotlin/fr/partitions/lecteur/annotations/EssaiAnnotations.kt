@@ -136,7 +136,8 @@ fun attendre(ms: Long = 5_000, condition: () -> Boolean) {
 /**
  * Un « lecteur » minimal pour les tests du calque : la page rendue (fond gris autour), le calque
  * d'annotations par-dessus, comme le fera l'écran de lecture. `gestes` : les gestes du lecteur, posés
- * sur la boîte qui contient la page et le calque (contrat de [CalqueAnnotations]).
+ * sur la boîte qui contient la page et le calque (contrat de [CalqueAnnotations]). `pages` : ce que le
+ * lecteur donne pour tourner la page depuis la barre d'outils.
  */
 @Composable
 fun LecteurEssai(
@@ -146,6 +147,7 @@ fun LecteurEssai(
     rotation: Int = 0,
     verrouille: Boolean = false,
     gestes: Modifier = Modifier,
+    pages: TournePages? = null,
     pageVue: (PageAffichee) -> Unit = {},
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().then(gestes)) {
@@ -160,6 +162,6 @@ fun LecteurEssai(
             val r = page.rectangleEcran
             clipRect(r.left, r.top, r.right, r.bottom) { drawImage(image) }
         }
-        CalqueAnnotations(page, Modifier.fillMaxSize(), verrouille)
+        CalqueAnnotations(page, Modifier.fillMaxSize(), verrouille, pages)
     }
 }

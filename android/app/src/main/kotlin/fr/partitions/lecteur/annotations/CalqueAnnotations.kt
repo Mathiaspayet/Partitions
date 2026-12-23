@@ -7,9 +7,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.PageAffichee
 import fr.partitions.lecteur.commun.SaisieEncre
 import fr.partitions.lecteur.donnees.AnnotationLocale
@@ -64,6 +67,18 @@ val LocalFabriqueSaisie = staticCompositionLocalOf<(() -> SaisieEncre)?> { null 
 
 /** Les annotations de l'autre compte sont plus pâles (lecture seule, A3). */
 const val ATTENUATION_AUTRE_COMPTE = 0.45f
+
+/**
+ * Tourner la page sans quitter les outils (§12.8) : quand le doigt écrit, il ne tourne plus les pages ; la
+ * barre d'outils montre alors « ‹ » et « › ». Donné par le lecteur ; null : pas de boutons.
+ */
+class TournePages(val precedente: Boolean, val suivante: Boolean, val tourner: (ActionLecture) -> Unit)
+
+/** Hauteur de la bande où Android laisse à l'appli les gestes partis des bords (sa limite, par bord). */
+private val HAUTEUR_BORDS = 200.dp
+
+/** Hauteur de la ligne des commandes de la barre (boutons de 48 dp et marges). */
+private val HAUTEUR_COMMANDES = 64.dp
 
 /** Nombre d'annotations dessinées par un calque (lu par les tests ; utile aussi à l'accessibilité). */
 val NombreAnnotations = SemanticsPropertyKey<Int>("NombreAnnotations")
@@ -114,10 +129,12 @@ internal fun annotationsVisibles(
  *
  * La barre d'outils et la proposition de reprise (§12.11) sont affichées par UN des calques de
  * l'écran (le plus à gauche), sauf si le lecteur place lui-même [BarreAnnotations]. La barre est en
- * haut ou en bas (bouton « Barre en bas »), et passe à l'opposé d'un formulaire ouvert.
+ * haut ou en bas (bouton « Barre en bas »), et passe à l'opposé d'un formulaire ouvert. Sur un téléphone
+ * tenu droit, la page est au milieu de l'écran : la barre se partage entre le blanc du haut (commandes) et
+ * celui du bas (outils), pour ne rien cacher de la musique.
  */
 @Composable
-fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verrouille: Boolean = false) {
+fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verrouille: Boolean = false, pages: TournePages? = null) {
     val conteneur = LocalConteneur.current
     val service = remember(conteneur) { ServiceAnnotations.de(conteneur) }
     val vue = LocalView.current
@@ -179,6 +196,9 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
     val positionParDefaut = if (ecranEtroit && !ecranBas) "bas" else "haut"
     val positionChoisie by remember(conteneur) { conteneur.reglages.fluxModule(ServiceAnnotations.CLE_BARRE, "") }.collectAsState(initial = "")
     val positionBarre = positionChoisie.ifEmpty { positionParDefaut }
+    val blancEnHaut by service.blancEnHaut.collectAsState()
+    val partagee = ecranEtroit && !ecranBas && positionBarre == "bas" && choix.outil != Outil.AUCUN && demande == null &&
+        blancEnHaut >= with(densite) { HAUTEUR_COMMANDES.toPx() }
     val barreEnBas = run {
         val o = origine
         val y = if (demande != null && o != null) service.ordonneeDemande() else null
@@ -282,6 +302,13 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
                             if (down.type == PointerType.Touch && styletSeulement) return@awaitEachGesture
                             if (outil == Outil.AUCUN || outil.encre) return@awaitEachGesture
                             down.consume()
+                            val o = origine ?: Offset.Zero
+                            val x = down.position.x + decalage.x + o.x
+                            val bords = bordsDuRetour(vue)
+                            service.gesteVu(
+                                down.position.y + decalage.y + o.y,
+                                auBord = bords != null && (x < bords.left || x > vue.width - bords.right),
+                            )
                             val depart = down.position + decalage
                             val annotations = visiblesActuelles.map { it.annotation }
                             when (outil) {
@@ -388,12 +415,36 @@ fun CalqueAnnotations(page: PageAffichee, modifier: Modifier = Modifier, verroui
             )
         }
 
+        // --- Bords réservés (§12.8) : un trait qui part du bord n'est pas le geste « retour » d'Android ---
+        // Android n'accorde que 200 dp par bord : la bande suit l'endroit où la personne écrit.
+        if (outilsCalque && hote === cle && hauteurVue > 0) {
+            val dernierGeste by service.dernierGeste.collectAsState()
+            val bande = min(with(densite) { HAUTEUR_BORDS.toPx() }, hauteurVue.toFloat())
+            val milieu = dernierGeste?.minus(origine?.y ?: 0f) ?: rect.centerY()
+            val haut = (milieu - bande / 2).coerceIn(0f, hauteurVue - bande)
+            Box(
+                Modifier.offset { IntOffset(0, haut.roundToInt()) }.fillMaxWidth()
+                    .height(with(densite) { bande.toDp() }).systemGestureExclusion(),
+            )
+        }
+
         // --- Barre d'outils intégrée et proposition de reprise (un seul calque de l'écran) ---
         if (!bloque && hote === cle && barresExternes == 0) {
-            BarreAnnotationsInterne(Modifier.align(if (barreEnBas) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth(), enBas = barreEnBas)
+            if (partagee) {
+                BarreAnnotationsInterne(Modifier.align(Alignment.TopCenter).fillMaxWidth(), enBas = true, part = PartBarre.COMMANDES, pages = pages)
+                BarreAnnotationsInterne(Modifier.align(Alignment.BottomCenter).fillMaxWidth(), enBas = true, part = PartBarre.OUTILS)
+            } else {
+                BarreAnnotationsInterne(
+                    Modifier.align(if (barreEnBas) Alignment.BottomCenter else Alignment.TopCenter).fillMaxWidth(), enBas = barreEnBas, pages = pages,
+                )
+            }
         }
         if (!bloque && hotesReprise[page.partie] === cle) {
-            PropositionReprise(page.partie, Modifier.align(if (barreEnBas) Alignment.TopCenter else Alignment.BottomCenter).padding(16.dp))
+            val sousLesCommandes = if (partagee) HAUTEUR_COMMANDES else 0.dp
+            PropositionReprise(
+                page.partie,
+                Modifier.align(if (barreEnBas) Alignment.TopCenter else Alignment.BottomCenter).padding(top = sousLesCommandes).padding(16.dp),
+            )
         }
     }
 }

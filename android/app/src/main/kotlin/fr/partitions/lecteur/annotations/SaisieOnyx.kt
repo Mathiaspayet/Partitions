@@ -25,7 +25,11 @@ import fr.partitions.lecteur.commun.PointEcran
  * Cette classe n'est créée que sur un appareil Onyx (voir [Fabriques]) et JAMAIS dans un test
  * Robolectric : le SDK appelle des API cachées d'Android.
  */
-class SaisieOnyx(styletSeulement: () -> Boolean, style: (OutilEncre) -> StyleEncre) : SaisieSimple(styletSeulement, style) {
+class SaisieOnyx(
+    styletSeulement: () -> Boolean,
+    style: (OutilEncre) -> StyleEncre,
+    stylet: MemoireStylet = MemoireStylet(),
+) : SaisieSimple(styletSeulement, style, stylet) {
     private var aide: TouchHelper? = null
     private var ouvert = false
     private var outilActif: OutilEncre? = null

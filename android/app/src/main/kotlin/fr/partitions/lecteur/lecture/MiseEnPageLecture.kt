@@ -63,6 +63,11 @@ data class TuilePlacee(val tuile: Tuile, val gauche: Int, val haut: Int)
  * Les images sont calculées sur le placement **dans sa zone** (avant le décalage de la page de
  * droite ou du défilement) : la même page garde la même image quand elle passe de droite à gauche, ou
  * quand le défilement avance ; le cache sert à chaque fois.
+ *
+ * Quand la page ne remplit pas l'écran (téléphone tenu droit), elle est descendue de [decalage] pixels :
+ * une translation propre à l'écran de l'appli, ajoutée au dessin du noyau (dont la règle « alignée en
+ * haut » ne change pas). Tout ce qui se pose sur la page (images, annotations, liens, coupure) la suit,
+ * puisque tout part du même [Morceau].
  */
 class MiseEnPage(
     val partie: PartieLue,
@@ -72,6 +77,10 @@ class MiseEnPage(
     val ecran: Taille,
     /** une_page (aussi pour la demi-page), deux_pages ou defilement. */
     val disposition: String,
+    /** Hauteur de la barre du lecteur (pixels) : la page se place dessous s'il y a la place. */
+    hautReserve: Int = 0,
+    /** Hauteur du bandeau « Ensuite » d'une setlist (pixels) : la page s'arrête au-dessus s'il y a la place. */
+    basReserve: Int = 0,
 ) {
     private val fichier: File = requireNotNull(partie.fichier) { "Partie sans fichier" }
 
@@ -94,12 +103,40 @@ class MiseEnPage(
     /** Les positions de lecture (§5.3). */
     val positions: List<Int> = partie.positions(tailles.size)
 
+    /**
+     * De combien les pages sont descendues, en pixels entiers : au milieu de l'écran, et jamais sous la barre
+     * du lecteur tant qu'il y a la place (ni sous le bandeau « Ensuite » d'une setlist, s'il en reste). Calculé sur la plus haute page de la partie : le même pour toutes,
+     * et que la barre soit affichée ou non (tourner une page ou toucher l'écran ne la fait jamais sauter).
+     * En défilement, seulement si toute la partie tient sur un écran (sinon la musique le remplit).
+     */
+    val decalage: Int = run {
+        val occupee = if (disposition == "defilement") positions.sumOf { placements[it].hauteur } else placements.maxOf { it.hauteur }
+        val libre = max(0, floor(ecran.hauteur - occupee).toInt())
+        val milieu = if (libre >= hautReserve + basReserve) min(libre / 2, libre - basReserve) else libre / 2
+        min(libre, max(milieu, hautReserve))
+    }
+
     /** Hauteurs et bornes des pages pour la navigation en défilement. */
     val pagesDefilement: List<PageDefilement> = Geometrie.pagesDefilement(placements)
 
     /** Rectangles à dessiner pour un écran de la navigation (avec des coupures provisoires éventuelles). */
     fun dessin(elements: List<ElementEcran>, coupuresProvisoires: Map<Int, Double> = emptyMap()): Dessin =
-        Geometrie.dessin(elements, placements, ecran, coupures + coupuresProvisoires)
+        Geometrie.dessin(elements, placements, ecran, coupures + coupuresProvisoires).descendu(decalage)
+
+    private fun Dessin.descendu(pixels: Int): Dessin {
+        if (pixels == 0) return this
+        val dy = pixels.toDouble()
+        return Dessin(
+            morceaux.map { m ->
+                m.copy(
+                    pageY = m.pageY + dy,
+                    matrice = m.matrice.mapIndexed { i, v -> if (i == 5) v + dy else v },
+                    decoupe = m.decoupe.copy(y0 = m.decoupe.y0 + dy, y1 = m.decoupe.y1 + dy),
+                )
+            },
+            separation?.plus(dy),
+        )
+    }
 
     /** Le contrat lecteur ↔ calque d'annotations pour un rectangle dessiné. */
     fun pageAffichee(morceau: Morceau) =

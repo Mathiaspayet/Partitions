@@ -38,7 +38,8 @@ une autre partie de cette œuvre, ouvrez l'œuvre dans la bibliothèque et touch
 
 ## Sur un téléphone
 
-Tout marche pareil, sur un petit écran. Téléphone droit, la page entière tient dans la largeur.
+Tout marche pareil, sur un petit écran. Téléphone droit, la page entière tient dans la largeur, au
+milieu de l'écran : la barre du lecteur ne cache pas le haut de la page.
 Téléphone couché, la musique prend toute la largeur et avance d'un écran à la fois, quel que soit
 le mode de page choisi ; votre choix revient quand vous redressez le téléphone.
 

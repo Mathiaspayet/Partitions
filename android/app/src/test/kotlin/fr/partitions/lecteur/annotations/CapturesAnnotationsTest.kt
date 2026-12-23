@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import fr.partitions.lecteur.LocalConteneur
@@ -109,7 +111,8 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         capture.afficher {
             CompositionLocalProvider(LocalConteneur provides conteneur, LocalFabriqueSaisie provides { SaisieFactice() }) {
                 Box(Modifier.fillMaxSize()) {
-                    LecteurEssai(partie, pdf, numero, verrouille = verrouille, pageVue = { page = it })
+                    // « ‹ » et « › » comme dans le vrai lecteur, à la première page d'une partie de trois.
+                    LecteurEssai(partie, pdf, numero, verrouille = verrouille, pages = TournePages(numero > 0, true) {}, pageVue = { page = it })
                 }
             }
         }
@@ -144,6 +147,30 @@ class CapturesAnnotationsTest(private val profil: ProfilsCapture) {
         attendreNombre(11)
         attendreBarre()
         capture.photographier("annotations-outils")
+    }
+
+    /** La barre cache déjà un quart de la page de la liseuse : tourner la page depuis les outils n'en prend pas plus. */
+    @Test
+    fun `les boutons de page n'agrandissent pas la barre`() {
+        profilApplique()
+        afficher()
+        fun styletSeulement(oui: Boolean) {
+            val voulu = runBlocking { conteneur.reglages.modifier { it.copy(styletSeulement = oui) } }
+            attendre { conteneur.reglagesActuels.value == voulu }
+            capture.compose.waitForIdle()
+        }
+        fun hauteur() = capture.compose.onNodeWithTag("barre-annotations").fetchSemanticsNode().boundsInRoot.height
+        for (outil in listOf(Outil.STYLO, Outil.SURLIGNEUR, Outil.TEXTE, Outil.SYMBOLE)) {
+            service.choisirOutil(outil)
+            attendreBarre()
+            styletSeulement(false)
+            capture.compose.onNodeWithTag("page-precedente").assertIsNotEnabled()
+            capture.compose.onNodeWithTag("page-suivante").assertIsDisplayed()
+            val avec = hauteur()
+            styletSeulement(true)
+            capture.compose.onNodeWithTag("page-suivante").assertDoesNotExist()
+            assertEquals("$outil", hauteur(), avec)
+        }
     }
 
     @Test
