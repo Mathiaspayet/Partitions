@@ -88,9 +88,9 @@ def _lire_json(request):
     return donnees
 
 
-def titre_import(imp):
-    """Ce qu'on montre comme titre d'un import : l'œuvre proposée (ou le nom du fichier)."""
-    oeuvres = (imp.proposition or {}).get("oeuvres") or []
+def titre_import(imp, compte):
+    """Ce qu'on montre à ce compte comme titre d'un import : l'œuvre proposée (ou le nom du fichier)."""
+    oeuvres = (services.proposition_pour(imp.proposition, compte) or {}).get("oeuvres") or []
     titres = [oeuvre.get("titre") for oeuvre in oeuvres if oeuvre.get("titre")]
     if not titres and oeuvres and oeuvres[0].get("existante"):
         existante = Oeuvre.objets_actifs.filter(uuid=oeuvres[0]["existante"]).values_list("titre", flat=True).first()
@@ -103,14 +103,14 @@ def titre_import(imp):
     return titres[0]
 
 
-def resume_import(imp, *, avec_progression=False):
+def resume_import(imp, compte, *, avec_progression=False):
     """Ce que le JavaScript (dépôt, liste) sait d'un import."""
     resume = {
         "uuid": str(imp.uuid),
         "nom": services.nom_affiche(imp),
         "etat": imp.etat,
         "etat_libelle": imp.get_etat_display(),
-        "message": imp.message,
+        "message": services.message_pour(imp, compte),
         "nb_pages": imp.nb_pages,
         "url": reverse("importation:verifier", args=[imp.uuid]),
         "deja_recu": bool(getattr(imp, "deja_recu", False)),
@@ -118,6 +118,11 @@ def resume_import(imp, *, avec_progression=False):
     if avec_progression and imp.etat in (Import.Etat.RECU, Import.Etat.ANALYSE):
         resume["progression"] = services.progression(imp)
     return resume
+
+
+def _import_ou_404(request, uuid):
+    """Un import que la personne voit : les siens, et ceux que cite une setlist qui lui est ouverte (à lire)."""
+    return get_object_or_404(droits.visibles(request.user, Import), uuid=uuid)
 
 
 def _uuids_en_validation():
@@ -157,18 +162,19 @@ def import_suivant(imp, compte):
 
 
 def _ligne(imp, regard, *, seuil=None, en_validation=frozenset()):
+    imp.message = services.message_pour(imp, regard)  # pour l'affichage seulement : rien n'est enregistré ici
     proposition = imp.proposition or {}
     segments = [segment for segment in proposition.get("segments") or [] if not segment.get("ecarte")]
     oeuvres = {segment.get("oeuvre") for segment in segments}
     return {
         "imp": imp,
-        "titre": titre_import(imp),
+        "titre": titre_import(imp, regard),
         "nom": services.nom_affiche(imp),
         "peut_traiter": droits.peut_traiter_import(regard, imp),
         "source": LIBELLES_SOURCE.get(imp.source, ""),
         "nb_parties": len(segments),
         "nb_oeuvres": len(oeuvres),
-        "sur": seuil is not None and services.est_sur(imp, seuil),
+        "sur": seuil is not None and services.est_sur(imp, seuil, regard),
         "en_validation": str(imp.uuid) in en_validation,
         "progression": services.progression(imp) if imp.etat in (Import.Etat.RECU, Import.Etat.ANALYSE) else None,
         "peut_reprendre_analyse": bool(imp.chemin_pdf and imp.nb_pages),
@@ -178,26 +184,33 @@ def _ligne(imp, regard, *, seuil=None, en_validation=frozenset()):
 
 
 def _sections(compte):
+    """Tous les imports pour un administrateur ; pour un autre, ceux qu'il a envoyés (§4.7)."""
     regard = droits.Regard(compte)
+    imports = droits.imports_a_traiter(regard)
     seuil = services.seuil_validation_masse()
     en_validation = _uuids_en_validation()
     a_verifier = [
         _ligne(imp, regard, seuil=seuil, en_validation=en_validation)
-        for imp in Import.objects.filter(etat=Import.Etat.A_VERIFIER).order_by("cree_le", "id")
+        for imp in imports.filter(etat=Import.Etat.A_VERIFIER).order_by("cree_le", "id")
     ]
-    en_cours = [_ligne(imp, regard) for imp in Import.objects.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE]).order_by("cree_le", "id")]
-    erreurs = [_ligne(imp, regard) for imp in Import.objects.filter(etat=Import.Etat.ERREUR).order_by("-cree_le", "-id")]
+    en_cours = [_ligne(imp, regard) for imp in imports.filter(etat__in=[Import.Etat.RECU, Import.Etat.ANALYSE]).order_by("cree_le", "id")]
+    erreurs = [_ligne(imp, regard) for imp in imports.filter(etat=Import.Etat.ERREUR).order_by("-cree_le", "-id")]
     depuis = timezone.now() - timedelta(days=30)
     recents = [
         _ligne(imp, regard)
-        for imp in Import.objects.filter(etat__in=[Import.Etat.VALIDE, Import.Etat.ECARTE])
+        for imp in imports.filter(etat__in=[Import.Etat.VALIDE, Import.Etat.ECARTE])
         .filter(Q(cree_le__gte=depuis) | Q(valide_le__gte=depuis))
         .order_by("-cree_le", "-id")[:20]
     ]
     for ligne in recents:
-        ligne["oeuvres"] = list(Oeuvre.objets_actifs.filter(uuid__in=ligne["imp"].oeuvres or []).order_by("titre"))
-    dossiers = []
-    for tache in Tache.objects.filter(type="importer_dossier", etat__in=[Tache.Etat.ATTENTE, Tache.Etat.EN_COURS]).order_by("cree_le"):
+        ligne["oeuvres"] = _oeuvres_rangees(ligne["imp"], regard)
+    # Copies d'un dossier du NAS et liens Google Drive de Claude : demandés par un administrateur, et pour lui.
+    dossiers, google_drive = [], {"a_montrer": False, "bientot": False}
+    copies = Tache.objects.none()
+    if regard.administrateur:
+        copies = Tache.objects.filter(type="importer_dossier", etat__in=[Tache.Etat.ATTENTE, Tache.Etat.EN_COURS])
+        google_drive = liens.pour_la_page_import()  # demandés par Claude, pas encore arrivés
+    for tache in copies.order_by("cree_le"):
         resultat = tache.resultat if isinstance(tache.resultat, dict) else {}
         dossiers.append(
             {
@@ -207,7 +220,6 @@ def _sections(compte):
                 "commence": tache.etat == Tache.Etat.EN_COURS,
             }
         )
-    google_drive = liens.pour_la_page_import()  # demandés par Claude, pas encore arrivés
     a_suivre = [ligne for ligne in en_cours if ligne["progression"]["etape"] != "interrompu"]
     return {
         "a_verifier": a_verifier,
@@ -223,6 +235,11 @@ def _sections(compte):
         "actualiser": bool(a_suivre or dossiers or google_drive["bientot"] or any(ligne["en_validation"] for ligne in a_verifier)),
         "vide": not (a_verifier or en_cours or erreurs or recents or dossiers or google_drive["a_montrer"]),
     }
+
+
+def _oeuvres_rangees(imp, regard):
+    """Les œuvres où cet import a été rangé, avec un lien : celles que la personne voit."""
+    return list(regard.visibles(Oeuvre).filter(supprime=False, uuid__in=imp.oeuvres or []).order_by("titre"))
 
 
 @login_required
@@ -278,7 +295,7 @@ def deposer(request):
         except services.ImportRefuse as erreur:
             return _json_erreur(erreur.message, erreur.statut, erreur.code)
         statut = 200 if imp.deja_recu or groupe else 201
-        return JsonResponse({"import": resume_import(imp)}, status=statut)
+        return JsonResponse({"import": resume_import(imp, request.user)}, status=statut)
     return _deposer_sans_javascript(request)
 
 
@@ -339,13 +356,13 @@ def groupe(request):
 @connexion_requise_json
 @require_POST
 def groupe_terminer(request, uuid):
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         services.terminer_groupe(imp, par=request.user)
     except services.ImportRefuse as erreur:
         return _json_erreur(erreur.message, erreur.statut, erreur.code)
     imp.refresh_from_db()
-    return JsonResponse({"import": resume_import(imp)})
+    return JsonResponse({"import": resume_import(imp, request.user)})
 
 
 @connexion_requise_json
@@ -359,8 +376,8 @@ def etats(request):
             valides.append(uuid_module.UUID(valeur))
         except ValueError:
             continue
-    imports = Import.objects.filter(uuid__in=valides)
-    return JsonResponse({"imports": [resume_import(imp, avec_progression=True) for imp in imports]})
+    imports = droits.visibles(request.user, Import).filter(uuid__in=valides)
+    return JsonResponse({"imports": [resume_import(imp, request.user, avec_progression=True) for imp in imports]})
 
 
 # ---------------------------------------------------------------------------
@@ -401,11 +418,11 @@ def _pages_pour_verification(imp):
     return pages
 
 
-def _proposition_pour_verification(imp):
+def _proposition_pour_verification(imp, compte):
     if imp.proposition and (imp.proposition.get("segments") or imp.proposition.get("oeuvres")):
-        return actualisation.actualiser(imp, imp.proposition)
+        return actualisation.actualiser(imp, services.proposition_pour(imp.proposition, compte))
     # Analyse impossible : une proposition simple, à corriger à la main.
-    return services.proposition_de_secours(imp)
+    return services.proposition_pour(services.proposition_de_secours(imp), compte)
 
 
 def _oeuvres_existantes(proposition):
@@ -440,7 +457,7 @@ def _sans_remplacement_interdit(proposition, compte):
 
 def donnees_verification(imp, compte):
     """Tout ce dont la page de vérification a besoin, passé au JavaScript en JSON."""
-    proposition = _sans_remplacement_interdit(_proposition_pour_verification(imp), compte)
+    proposition = _sans_remplacement_interdit(_proposition_pour_verification(imp, compte), compte)
     file = file_a_verifier(compte)
     rang = next((numero for numero, autre in enumerate(file, start=1) if autre.pk == imp.pk), None)
     suivant = import_suivant(imp, compte)
@@ -450,7 +467,7 @@ def donnees_verification(imp, compte):
             "nom": services.nom_affiche(imp),
             "etat": imp.etat,
             "nb_pages": imp.nb_pages or 0,
-            "sur": services.est_sur(imp),
+            "sur": services.est_sur(imp, compte=compte),
         },
         "pages": _pages_pour_verification(imp),
         "proposition": proposition,
@@ -465,7 +482,10 @@ def donnees_verification(imp, compte):
             }
             for instrument in Instrument.objets_actifs.filter(actif=True).order_by("ordre", "nom")
         ],
-        "ensembles": [{"uuid": str(ensemble.uuid), "nom": ensemble.nom} for ensemble in Ensemble.objets_actifs.order_by("nom")],
+        "ensembles": [
+            {"uuid": str(ensemble.uuid), "nom": ensemble.nom}
+            for ensemble in droits.visibles(compte, Ensemble).filter(supprime=False).order_by("nom")
+        ],
         "choix": {
             "transpositions": [[valeur, libelle] for valeur, libelle in Transposition.choices],
             "cles": [[valeur, libelle] for valeur, libelle in Cle.choices],
@@ -493,23 +513,25 @@ def donnees_verification(imp, compte):
 def verifier(request, uuid):
     from exploitation.outils import alerte_disque  # place mesurée en direct (SFI-05)
 
-    imp = get_object_or_404(Import, uuid=uuid)
+    regard = droits.Regard(request.user)
+    imp = get_object_or_404(regard.visibles(Import), uuid=uuid)
+    imp.message = services.message_pour(imp, regard)  # pour l'affichage seulement : rien n'est enregistré ici
     editable = imp.etat == Import.Etat.A_VERIFIER or (
         imp.etat == Import.Etat.ERREUR and bool(imp.chemin_pdf) and bool(imp.nb_pages)
     )
-    peut_traiter = droits.peut_traiter_import(request.user, imp)
+    peut_traiter = droits.peut_traiter_import(regard, imp)
     en_validation = services.validation_en_cours(imp)
     contexte = {
         "imp": imp,
         "nom": services.nom_affiche(imp),
-        "titre": titre_import(imp),
+        "titre": titre_import(imp, regard),
         "source": LIBELLES_SOURCE.get(imp.source, ""),
         "editable": editable and peut_traiter and not en_validation,
         "peut_traiter": peut_traiter,
         "en_validation": en_validation,
         "progression": services.progression(imp) if imp.etat in (Import.Etat.RECU, Import.Etat.ANALYSE) else None,
         "peut_reprendre": peut_traiter and imp.etat in (Import.Etat.ECARTE, Import.Etat.ERREUR) and not imp.doublon_de_id,
-        "oeuvres": list(Oeuvre.objets_actifs.filter(uuid__in=imp.oeuvres or []).order_by("titre")),
+        "oeuvres": _oeuvres_rangees(imp, regard),
         "alerte_disque": alerte_disque(),
     }
     if contexte["editable"]:
@@ -525,7 +547,7 @@ def page(request, uuid, page):
     """Image d'une page de l'import : ?largeur=200|400|800|1600 et, pour la bande d'en-tête, bande=entete."""
     from bibliotheque import miniatures
 
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         largeur = int(request.GET.get("largeur") or 200)
     except ValueError:
@@ -551,7 +573,7 @@ def page(request, uuid, page):
 @require_GET
 def pdf(request, uuid):
     """Le PDF analysé (l'original, ou la conversion des photos), pour l'ouvrir dans le navigateur."""
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     if not imp.chemin_pdf:
         raise Http404("Pas de PDF pour cet import.")
     chemin = services.chemin_pdf_absolu(imp)
@@ -567,21 +589,21 @@ def pdf(request, uuid):
 @require_POST
 def enregistrer(request, uuid):
     """Enregistrement automatique de la proposition corrigée (page de vérification)."""
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         donnees = _lire_json(request) or {}
         propre = services.enregistrer_proposition(imp, donnees.get("proposition"), par=request.user, via="web")
     except (ValueError, services.PropositionInvalide) as erreur:
         return _json_erreur(str(erreur), 422)
     imp.refresh_from_db()
-    return JsonResponse({"proposition": propre, "sur": services.est_sur(imp)})
+    return JsonResponse({"proposition": propre, "sur": services.est_sur(imp, compte=request.user)})
 
 
 @connexion_requise_json
 @require_POST
 def valider(request, uuid):
     """Confie la validation au worker, puis indique l'import suivant à vérifier."""
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         donnees = _lire_json(request)
         proposition = (donnees or {}).get("proposition")
@@ -595,7 +617,7 @@ def valider(request, uuid):
     nb = len([segment for segment in imp.proposition["segments"] if not segment["ecarte"]])
     messages.success(
         request,
-        f"« {titre_import(imp)} » est validé : {'sa partie' if nb == 1 else f'ses {nb} parties'} "
+        f"« {titre_import(imp, request.user)} » est validé : {'sa partie' if nb == 1 else f'ses {nb} parties'} "
         f"{'est rangée' if nb == 1 else 'sont rangées'} dans la bibliothèque dans un instant.",
     )
     suivant = import_suivant(imp, request.user)
@@ -608,7 +630,7 @@ def valider(request, uuid):
 @connexion_requise_json
 @require_POST
 def ecarter(request, uuid):
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         services.ecarter(imp, par=request.user, via="web")
     except services.PropositionInvalide as erreur:
@@ -627,7 +649,7 @@ def ecarter(request, uuid):
 @login_required
 @require_POST
 def reprendre(request, uuid):
-    imp = get_object_or_404(Import, uuid=uuid)
+    imp = _import_ou_404(request, uuid)
     try:
         services.reprendre(imp, par=request.user, via="web")
     except services.PropositionInvalide as erreur:
@@ -651,7 +673,7 @@ def valider_sures(request):
             services.demander_validation(imp, None, par=request.user, via="web")
             nombre += 1
         except services.PropositionInvalide as erreur:
-            messages.error(request, f"« {titre_import(imp)} » n'a pas été validé : {erreur}")
+            messages.error(request, f"« {titre_import(imp, request.user)} » n'a pas été validé : {erreur}")
     if nombre:
         messages.success(
             request,
@@ -666,15 +688,15 @@ def valider_sures(request):
 @connexion_requise_json
 @require_GET
 def chercher_oeuvres(request):
-    return JsonResponse({"oeuvres": services.chercher_oeuvres(request.GET.get("q", ""))})
+    return JsonResponse({"oeuvres": services.chercher_oeuvres(request.GET.get("q", ""), request.user)})
 
 
 @connexion_requise_json
 @require_GET
 def parties_oeuvre(request, uuid):
     """Les parties actuelles d'une œuvre existante que ce compte peut remplacer (« Nouvelle version de… »)."""
-    oeuvre = get_object_or_404(Oeuvre.objets_actifs, uuid=uuid)
     regard = droits.Regard(request.user)
+    oeuvre = get_object_or_404(regard.visibles(Oeuvre).filter(supprime=False), uuid=uuid)
     parties = (
         Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
         .select_related("instrument", "fichier")

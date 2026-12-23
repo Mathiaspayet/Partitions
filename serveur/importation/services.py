@@ -394,7 +394,7 @@ def _groupe_ouvert(groupe, utilisateur):
         raise ImportRefuse("Ce groupe de photos est inconnu : rechargez la page, puis recommencez.", statut=404) from None
     proprietaire = imp.utilisateur_id
     if proprietaire is not None and getattr(utilisateur, "pk", None) != proprietaire:
-        raise ImportRefuse("Ce groupe de photos a été ouvert par l'autre compte.", statut=403)
+        raise ImportRefuse("Ce groupe de photos a été ouvert par quelqu'un d'autre.", statut=403)
     if not groupe_est_ouvert(imp):
         raise ImportRefuse(
             "Ce groupe de photos est déjà terminé : déposez les photos suivantes dans un nouvel envoi.", statut=409
@@ -906,6 +906,34 @@ def description_doublon(doublon, *, remis=False):
     )
 
 
+def _doublon_visible(imp, regard):
+    """Ce compte voit-il ce dont cet import est le double (partition rangée, ou autre import) ?"""
+    if imp.doublon_de_id and regard.visibles(Fichier).filter(pk=imp.doublon_de_id).exists():
+        return True
+    autre = imp.doublon_import
+    return autre is not None and (
+        regard.est_visible(autre) or regard.visibles(Partie).filter(uuid__in=list(autre.parties or [])).exists()
+    )
+
+
+def message_pour(imp, compte):
+    """
+    Le message de cet import, tel que ce compte peut le lire : imp.message, sauf s'il est le double d'une
+    partition d'un groupe qu'il ne voit pas. Il apprend alors quoi faire, sans titre ni nom de fichier.
+    """
+    if not (imp.doublon_de_id or imp.doublon_import_id) or _doublon_visible(imp, droits.regard_de(compte)):
+        return imp.message
+    if imp.doublon_de_id or imp.doublon_import.etat == Import.Etat.VALIDE:
+        return (
+            "Ce fichier est déjà dans la bibliothèque, dans un groupe que vous ne voyez pas. Demandez à "
+            "l'administrateur de vous l'ouvrir."
+        )
+    return (
+        "Ce fichier a déjà été envoyé par quelqu'un d'autre et n'est pas encore rangé : il n'a pas été importé une "
+        "seconde fois. Demandez à l'administrateur où il en est."
+    )
+
+
 def _chemin_de_remise(fichier):
     """Où remettre le PDF manquant d'un Fichier : son chemin s'il est sous Bibliothèque/, sinon sa place standard."""
     if fichiers.nfc(fichier.chemin).startswith(fichiers.DOSSIER_BIBLIOTHEQUE + "/"):
@@ -1028,11 +1056,19 @@ def preparer(imp):
 # ---------------------------------------------------------------------------
 
 
-def oeuvres_connues():
-    """Les œuvres de la bibliothèque, pour proposer une œuvre existante au lieu d'en créer une (B7)."""
+def _oeuvres_de(compte):
+    """Les œuvres que voit ce compte (None : dossier de dépôt ou appli elle-même, toutes)."""
+    return Oeuvre.objets_actifs.all() if compte is None else droits.visibles(compte, Oeuvre).filter(supprime=False)
+
+
+def oeuvres_connues(compte=None):
+    """
+    Les œuvres à qui comparer un import, pour proposer une œuvre existante au lieu d'en créer une (B7) : celles
+    que voit la personne qui l'a envoyé. Lui proposer les autres dirait ce que jouent les groupes qui lui sont cachés.
+    """
     return [
         {"uuid": str(uuid_oeuvre), "titre": titre, "compositeur": compositeur, "arrangeur": arrangeur}
-        for uuid_oeuvre, titre, compositeur, arrangeur in Oeuvre.objets_actifs.values_list(
+        for uuid_oeuvre, titre, compositeur, arrangeur in _oeuvres_de(compte).values_list(
             "uuid", "titre", "compositeur", "arrangeur"
         )
     ]
@@ -1088,7 +1124,7 @@ def analyser(imp, *, tache=None):
     debut = time.monotonic()
     try:
         resultat = module_analyse.analyser(str(chemin), rappel_progression=rappel_progression(tache, imp.nb_pages))
-        proposition = decoupage.proposer(resultat, nom_affiche(imp), oeuvres_connues=oeuvres_connues())
+        proposition = decoupage.proposer(resultat, nom_affiche(imp), oeuvres_connues=oeuvres_connues(imp.utilisateur))
         proposition = completer_proposition(imp, proposition, resultat)
     except Exception as erreur:
         detail = numero_detail()
@@ -1211,7 +1247,7 @@ def completer_proposition(imp, proposition, analyse=None):
             oeuvre["titre"] = titre_depuis_nom(nom_affiche(imp))
             oeuvre["confiance"]["titre"] = 0.3
         if not oeuvre.get("candidats") and not oeuvre.get("existante"):
-            oeuvre["candidats"] = candidats_oeuvre(oeuvre["titre"], oeuvre.get("compositeur", ""))
+            oeuvre["candidats"] = candidats_oeuvre(oeuvre["titre"], oeuvre.get("compositeur", ""), compte=imp.utilisateur)
     proposition["oeuvres"] = oeuvres
     proposition["segments"] = sorted(segments, key=lambda segment: (segment["debut"], segment["fin"]))
     proposition["ensembles"] = [str(valeur) for valeur in proposition.get("ensembles") or []]
@@ -1228,10 +1264,10 @@ def _toutes_pages_vides(analyse):
     return bool(pages) and all(page.get("type") in ("vide", "garde") for page in pages)
 
 
-def candidats_oeuvre(titre, compositeur="", *, limite=3, seuil=0.75, exclure=()):
+def candidats_oeuvre(titre, compositeur="", *, compte=None, limite=3, seuil=0.75, exclure=()):
     """
-    Œuvres existantes au titre proche (B7) : [{"uuid", "titre", "compositeur", "score"}], du plus
-    proche au moins proche. Le score compare les titres normalisés (et le compositeur s'il est connu).
+    Œuvres existantes au titre proche (B7), parmi celles que voit « compte » (None : toutes) :
+    [{"uuid", "titre", "compositeur", "score"}], du plus proche au moins proche. Le score compare les titres normalisés (et le compositeur s'il est connu).
     """
     from rapidfuzz import fuzz
 
@@ -1240,7 +1276,7 @@ def candidats_oeuvre(titre, compositeur="", *, limite=3, seuil=0.75, exclure=())
         return []
     compositeur_cherche = normalisation.normaliser(compositeur or "")
     resultats = []
-    for oeuvre in Oeuvre.objets_actifs.only("uuid", "titre", "compositeur", "titre_tri"):
+    for oeuvre in _oeuvres_de(compte).only("uuid", "titre", "compositeur", "titre_tri"):
         if str(oeuvre.uuid) in exclure:
             continue
         score = fuzz.WRatio(cherche, oeuvre.titre_tri or normalisation.titre_tri(oeuvre.titre)) / 100
@@ -1255,15 +1291,15 @@ def candidats_oeuvre(titre, compositeur="", *, limite=3, seuil=0.75, exclure=())
     return resultats[:limite]
 
 
-def chercher_oeuvres(texte, *, limite=8):
-    """Recherche d'une œuvre existante par titre ou compositeur (page de vérification)."""
+def chercher_oeuvres(texte, compte, *, limite=8):
+    """Recherche d'une œuvre existante que voit ce compte, par titre ou compositeur (page de vérification)."""
     from rapidfuzz import fuzz
 
     cherche = normalisation.normaliser(texte or "")
     if len(cherche) < 2:
         return []
     resultats = []
-    for oeuvre in Oeuvre.objets_actifs.only("uuid", "titre", "compositeur", "arrangeur", "titre_tri"):
+    for oeuvre in _oeuvres_de(compte).only("uuid", "titre", "compositeur", "arrangeur", "titre_tri"):
         cible = normalisation.normaliser(f"{oeuvre.titre} {oeuvre.compositeur} {oeuvre.arrangeur}")
         if cherche in cible:
             score = 1.0
@@ -1287,11 +1323,52 @@ def _instruments_par_nom():
     return module_instruments.par_forme()
 
 
-def verifier_proposition(proposition, nb_pages):
+def proposition_pour(proposition, compte):
+    """
+    La proposition enregistrée, telle que ce compte peut la lire et la valider : une copie sans les œuvres
+    proches ni les formations qu'il ne voit pas, et sans rattachement à une œuvre qu'il ne voit pas (fait par
+    l'administrateur, ou formation refermée depuis) : c'est alors une nouvelle œuvre. compte=None : inchangée.
+    """
+    if not isinstance(proposition, dict) or compte is None:
+        return proposition
+    regard = droits.regard_de(compte)
+    if regard.administrateur:
+        return proposition
+    marques = ("existante", actualisation.MARQUE_OEUVRE)
+    oeuvres = [dict(oeuvre) for oeuvre in proposition.get("oeuvres") or []]
+    cites = {str(oeuvre[marque]) for oeuvre in oeuvres for marque in marques if oeuvre.get(marque)}
+    cites |= {str(candidat.get("uuid")) for oeuvre in oeuvres for candidat in oeuvre.get("candidats") or []}
+    vues = {str(uuid) for uuid in _oeuvres_de(compte).filter(uuid__in=cites).values_list("uuid", flat=True)}
+    for oeuvre in oeuvres:
+        oeuvre["candidats"] = [c for c in oeuvre.get("candidats") or [] if str(c.get("uuid")) in vues]
+        for marque in marques:
+            if oeuvre.get(marque) and str(oeuvre[marque]) not in vues:
+                oeuvre.pop(marque)
+        if not oeuvre.get("existante"):
+            oeuvre["existante"] = None
+            oeuvre["titre"] = oeuvre.get("titre") or ""
+    rattachees = {oeuvre.get("cle") for oeuvre in oeuvres if oeuvre["existante"]}
+    segments = [dict(segment) for segment in proposition.get("segments") or []]
+    for segment in segments:
+        if segment.get("oeuvre") not in rattachees:
+            segment["remplace"] = None
+            segment.pop(actualisation.MARQUE_PARTIE, None)
+    formations = {str(uuid) for uuid in regard.visibles(Ensemble).filter(supprime=False).values_list("uuid", flat=True)}
+    ensembles = [uuid for uuid in proposition.get("ensembles") or [] if str(uuid) in formations]
+    return {**proposition, "oeuvres": oeuvres, "segments": segments, "ensembles": ensembles}
+
+
+def verifier_proposition(proposition, nb_pages, compte=None):
     """
     Contrôle une proposition (§5.2) avant de l'enregistrer ou de la valider et la renvoie complétée
-    (valeurs par défaut). Lève PropositionInvalide avec un message en français.
+    (valeurs par défaut). Une œuvre ou une formation que « compte » ne voit pas n'existe pas pour lui
+    (None : l'appli elle-même, tout existe). Lève PropositionInvalide avec un message en français.
     """
+    regard = None if compte is None else droits.regard_de(compte)
+
+    def actifs(modele):
+        return modele.objets_actifs.all() if regard is None else regard.visibles(modele).filter(supprime=False)
+
     if not isinstance(proposition, dict):
         raise PropositionInvalide("La proposition reçue n'est pas lisible : rechargez la page, puis recommencez.")
     proposition = textes.sans_demi_caracteres(proposition)
@@ -1324,7 +1401,7 @@ def verifier_proposition(proposition, nb_pages):
                 existante = str(uuid_module.UUID(str(existante)))
             except ValueError:
                 raise PropositionInvalide("Une œuvre existante choisie est inconnue.") from None
-            if not Oeuvre.objets_actifs.filter(uuid=existante).exists():
+            if not actifs(Oeuvre).filter(uuid=existante).exists():
                 raise PropositionInvalide(
                     "L'œuvre existante choisie n'est plus dans la bibliothèque (corbeille ?) : choisissez-en une autre."
                 )
@@ -1386,7 +1463,7 @@ def verifier_proposition(proposition, nb_pages):
                 remplace = str(uuid_module.UUID(str(remplace)))
             except ValueError:
                 raise PropositionInvalide("La partie à remplacer est inconnue.") from None
-            if not Partie.objets_actifs.filter(uuid=remplace, remplacee_par__isnull=True).exists():
+            if not actifs(Partie).filter(uuid=remplace, remplacee_par__isnull=True).exists():
                 raise PropositionInvalide(
                     "La partie à remplacer n'existe plus ou a déjà une nouvelle version : choisissez-en une autre."
                 )
@@ -1414,7 +1491,7 @@ def verifier_proposition(proposition, nb_pages):
             ensemble = str(uuid_module.UUID(str(valeur)))
         except ValueError:
             raise PropositionInvalide("Une formation choisie est inconnue.") from None
-        if not Ensemble.objets_actifs.filter(uuid=ensemble).exists():
+        if not actifs(Ensemble).filter(uuid=ensemble).exists():
             raise PropositionInvalide("Une formation choisie n'existe plus : décochez-la.")
         if ensemble not in ensembles:
             ensembles.append(ensemble)
@@ -1454,7 +1531,7 @@ def enregistrer_proposition(imp, proposition, *, par, via):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne se corrige plus.")
     if not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il n'y a rien à corriger.")
-    propre = verifier_proposition(proposition, imp.nb_pages)
+    propre = verifier_proposition(proposition, imp.nb_pages, par)
     _noter_les_indications(imp)
     with transaction.atomic():
         imp.proposition = propre
@@ -1492,7 +1569,7 @@ def demander_validation(imp, proposition, *, par, via):
         raise PropositionInvalide(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut plus être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise PropositionInvalide("Ce fichier n'a pas pu être lu : il ne peut pas être validé.")
-    propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
+    propre = _verifiee_et_a_jour(imp, proposition if proposition is not None else proposition_pour(imp.proposition, par), par)
     if not any(not segment["ecarte"] for segment in propre["segments"]):
         raise PropositionInvalide("Aucune partie à ranger : toutes sont écartées. Écartez plutôt l'import entier.")
     _verifier_les_remplacements(propre, par)
@@ -1528,13 +1605,13 @@ def _verifier_les_remplacements(proposition, par):
             )
 
 
-def _verifiee_et_a_jour(imp, proposition):
+def _verifiee_et_a_jour(imp, proposition, par):
     """
     La proposition contrôlée, puis mise à jour de ce qui a changé dans la bibliothèque depuis l'analyse
     (actualisation.actualiser). Lève PropositionInvalide, aussi quand une partie rangée entre-temps demande un
     choix que la personne n'a pas pu voir.
     """
-    propre = verifier_proposition(proposition, imp.nb_pages)
+    propre = verifier_proposition(proposition, imp.nb_pages, par)
     a_jour = actualisation.actualiser(imp, propre)
     message = actualisation.a_choisir(propre, a_jour)
     if message:
@@ -1554,13 +1631,13 @@ def seuil_validation_masse():
         return 0.9
 
 
-def est_sur(imp, seuil=None):
+def est_sur(imp, seuil=None, compte=None):
     """
     Vrai si l'import peut être validé en masse : à vérifier, une proposition dont chaque partie a une
     confiance ≥ seuil (0,9 par défaut, réglable) et chaque œuvre un titre sûr ou une œuvre existante.
     Un import qui remplacerait une partie existante (« nouvelle version de… ») n'est jamais sûr : ce
     choix se confirme à l'œil, sur la page de vérification (I8). Pas plus qu'un import complété, ou
-    contredit, par une indication de Claude (indications.a_confirmer).
+    contredit, par une indication de Claude (indications.a_confirmer). « compte » : celui qui validerait.
     """
     seuil = seuil_validation_masse() if seuil is None else seuil
     if imp.etat != Import.Etat.A_VERIFIER or not imp.proposition or imp.doublon_de_id or module_indications.a_confirmer(imp):
@@ -1568,7 +1645,7 @@ def est_sur(imp, seuil=None):
     confiances = confiance_segments(imp.proposition)
     if not confiances or min(confiances) < seuil:
         return False
-    proposition = actualisation.actualiser(imp, imp.proposition)
+    proposition = actualisation.actualiser(imp, proposition_pour(imp.proposition, compte))
     gardes = [segment for segment in proposition["segments"] if not segment.get("ecarte")]
     if any(segment.get("remplace") for segment in gardes) or actualisation.instruments_inconnus(proposition):
         return False
@@ -1585,7 +1662,8 @@ def imports_surs(seuil=None, compte=None):
     """Les imports à valider sans vérifier ; « compte » : seulement ceux qu'il peut traiter (bibliotheque.droits)."""
     seuil = seuil_validation_masse() if seuil is None else seuil
     imports = Import.objects.all() if compte is None else droits.imports_a_traiter(compte)
-    return [imp for imp in imports.filter(etat=Import.Etat.A_VERIFIER) if est_sur(imp, seuil) and not validation_en_cours(imp)]
+    imports = imports.filter(etat=Import.Etat.A_VERIFIER)
+    return [imp for imp in imports if est_sur(imp, seuil, compte) and not validation_en_cours(imp)]
 
 
 def ecarter(imp, *, par, via):
@@ -1621,7 +1699,8 @@ def reprendre(imp, *, par, via):
     doublon = chercher_doublon(imp) if imp.etat == Import.Etat.ECARTE or imp.doublon_de_id else None
     if doublon is not None:
         # Le message dit où est vraiment le fichier (bibliothèque, corbeille ou autre import).
-        raise PropositionInvalide(description_doublon(doublon))
+        imp.doublon_de, imp.doublon_import, imp.message = doublon["fichier"], doublon["import"], description_doublon(doublon)
+        raise PropositionInvalide(imp.message if par is None else message_pour(imp, par))
     with transaction.atomic():
         imp.doublon_de = None  # plus un doublon (l'autre copie a été purgée de la corbeille)
         imp.doublon_import = None
@@ -2027,7 +2106,7 @@ def valider(imp, proposition, *, par, via):
         raise ValidationImpossible(f"Cet import est « {imp.get_etat_display().lower()} » : il ne peut pas être validé.")
     if not imp.chemin_pdf or not imp.nb_pages:
         raise ValidationImpossible("Le fichier de cet import n'a pas pu être lu : il ne peut pas être validé.")
-    proposition = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition)
+    proposition = _verifiee_et_a_jour(imp, proposition if proposition is not None else imp.proposition, par)
     a_creer = [segment for segment in proposition["segments"] if not segment["ecarte"]]
     if not a_creer:
         raise ValidationImpossible("Aucune partie à ranger : toutes sont écartées.")

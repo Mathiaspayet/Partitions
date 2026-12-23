@@ -16,8 +16,8 @@ from django.core.exceptions import RequestDataTooBig
 from django.utils import timezone
 
 from bibliotheque import appairage as regles
-from bibliotheque import echanges, revisions
-from bibliotheque.models import Reglage
+from bibliotheque import droits, echanges, revisions
+from bibliotheque.models import Partie, Reglage
 from comptes.reseau import adresse_ip, est_reseau_local
 from importation import services as imports
 from importation.models import Import
@@ -309,13 +309,13 @@ def _envoi(request):
 @vue_api("GET")
 @jeton_appareil
 def fichier(request, sha256):
-    return fichiers.servir_fichier(request, sha256)
+    return fichiers.servir_fichier(request, sha256, pour=request.appareil.utilisateur)
 
 
 @vue_api("GET")
 @jeton_appareil
 def miniature(request, sha256, page):
-    return fichiers.servir_miniature(request, sha256, int(page))
+    return fichiers.servir_miniature(request, sha256, int(page), pour=request.appareil.utilisateur)
 
 
 # ---------------------------------------------------------------------------
@@ -384,20 +384,23 @@ def _etat_imports(request):
             "doublon_de", "doublon_import"
         )
     }
+    regard = droits.Regard(request.appareil.utilisateur)
     resultat = []
     for valeur in demandes:
         imp = trouves.get(valeur)
         if imp is None:
             continue
         # Doublon d'un Fichier ou d'un autre import (le cas habituel d'un envoi de tablette).
-        doublon_parties = imports.parties_du_doublon(imp)
+        # Sans celles d'un groupe que ce compte ne voit pas (§4.7) : la page Import lui dit alors quoi faire.
+        doublons = imports.parties_du_doublon(imp)
+        vues = {str(uuid) for uuid in regard.visibles(Partie).filter(uuid__in=doublons).values_list("uuid", flat=True)}
         resultat.append(
             {
                 "uuid": str(imp.uuid),
                 "etat": imp.etat,
                 "oeuvres": [str(uuid) for uuid in imp.oeuvres or []],
                 "parties": [str(uuid) for uuid in imp.parties or []],
-                "doublon_parties": doublon_parties,
+                "doublon_parties": [uuid for uuid in doublons if uuid in vues],
             }
         )
     return reponse_json({"imports": resultat})
