@@ -51,6 +51,7 @@ class Reglages(
         val EPINGLAGE = booleanPreferencesKey("epinglage_en_scene")
         val PERIMETRE = stringPreferencesKey("perimetre")
         val AUTRE_COMPTE = booleanPreferencesKey("inclure_autre_compte")
+        val EN_MOBILE = booleanPreferencesKey("telecharger_en_mobile")
         val ANNOTATIONS_AUTRE = booleanPreferencesKey("annotations_autre_compte")
         val APPAREIL_UUID = stringPreferencesKey("appareil_uuid")
         val APPAREIL_NOM = stringPreferencesKey("appareil_nom")
@@ -88,6 +89,7 @@ class Reglages(
             epinglageEnScene = p[Cles.EPINGLAGE] ?: d.epinglageEnScene,
             perimetre = p[Cles.PERIMETRE] ?: d.perimetre,
             inclureAutreCompte = p[Cles.AUTRE_COMPTE] ?: d.inclureAutreCompte,
+            telechargerEnMobile = p[Cles.EN_MOBILE] ?: d.telechargerEnMobile,
             annotationsAutreCompte = p[Cles.ANNOTATIONS_AUTRE] ?: d.annotationsAutreCompte,
             appareilUuid = p[Cles.APPAREIL_UUID],
             appareilNom = p[Cles.APPAREIL_NOM] ?: d.appareilNom,
@@ -117,6 +119,7 @@ class Reglages(
         p[Cles.EPINGLAGE] = r.epinglageEnScene
         p[Cles.PERIMETRE] = r.perimetre
         p[Cles.AUTRE_COMPTE] = r.inclureAutreCompte
+        p[Cles.EN_MOBILE] = r.telechargerEnMobile
         p[Cles.ANNOTATIONS_AUTRE] = r.annotationsAutreCompte
         if (r.appareilUuid != null) p[Cles.APPAREIL_UUID] = r.appareilUuid else p.remove(Cles.APPAREIL_UUID)
         p[Cles.APPAREIL_NOM] = r.appareilNom

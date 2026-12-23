@@ -186,6 +186,10 @@ class EcranReglagesTest(private val profil: ProfilsCapture) {
         ouvrir(Rubrique.SYNCHRONISATION)
         attendre("Dernière synchronisation aujourd'hui", sousChaine = true)
         capture.photographier("reglages-synchronisation")
+        if (capture.profil == ProfilsCapture.LISEUSE) compose.onNodeWithText("Suivante").performClick()
+        compose.onNodeWithText("Télécharger aussi en 4G et 5G").performClick()
+        reglages { !it.telechargerEnMobile }
+        if (capture.profil == ProfilsCapture.LISEUSE) compose.onNodeWithText("Précédente").performClick()
         compose.onNodeWithText("Choisir les partitions gardées").performClick()
         compose.onNodeWithText("État de la synchronisation").performClick()
         assertEquals(listOf<Any>(RouteReglagesPerimetre, RouteEtatSynchro), navigateur.routes)

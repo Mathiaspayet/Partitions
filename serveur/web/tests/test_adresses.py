@@ -8,7 +8,7 @@ from pathlib import Path
 
 from django.contrib.staticfiles import finders
 from django.template import Context, Template
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import resolve, reverse
 
 from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
@@ -119,6 +119,17 @@ class PagesDuSocleTests(TestCase):
     def setUp(self):
         self.camille = creer_compte("camille")
         self.client.force_login(self.camille)
+
+    def test_version_datee_en_bas_des_pages(self):
+        # L'heure est celle de Paris, quel que soit le fuseau du commit ; une date illisible ne casse aucune page.
+        for date, attendu in (
+            ("2026-12-23T07:15:42Z", "version 23/12/2026 à 08:15 · a47deb2<"),
+            ("2026-07-01T23:05:00+02:00", "version 01/07/2026 à 23:05 · a47deb2<"),
+            ("", "version a47deb2<"),
+            ("hier", "version a47deb2<"),
+        ):
+            with self.subTest(date=date), override_settings(BUILD_VERSION="a47deb2" + "0" * 33, BUILD_DATE=date):
+                self.assertContains(self.client.get(reverse("web:accueil")), attendu)
 
     def test_sante_sans_connexion(self):
         self.client.logout()

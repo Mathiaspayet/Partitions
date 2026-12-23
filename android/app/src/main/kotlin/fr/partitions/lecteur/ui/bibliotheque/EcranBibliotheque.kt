@@ -64,6 +64,7 @@ import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.etat.BandeauEtat
 import fr.partitions.lecteur.ui.etat.SituationSynchro
+import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.etat.situationSynchro
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAide
@@ -192,44 +193,46 @@ fun EcranBibliotheque(navigateur: Navigateur) {
             // En scène (relance de l'appli, « Revenir » d'une partie illisible) : le dire, la sortie et
             // « Reprendre », sans attendre la base (une grande bibliothèque est longue à lire, §12.10).
             RepereScene(navigateur)
-            if (!lu) Chargement() else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val large = maxWidth >= 600.dp
-                val contenu: @Composable (Modifier) -> Unit = { m ->
-                    Column(m.fillMaxHeight()) {
-                        ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
-                        // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
-                        if (!enScene && avis != null) Bandeaux(avis, navigateur, etatSynchro = !(moi == null && liste.isEmpty()))
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            when {
-                                oeuvres == null -> Chargement()
-                                recherche.isNotBlank() -> {
-                                    val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
-                                    ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)
-                                }
-                                moi == null && liste.isEmpty() -> EcranVide(
-                                    titre = stringResource(R.string.bibliotheque_pas_reliee_titre),
-                                    message = stringResource(R.string.bibliotheque_pas_reliee_message),
-                                    action = stringResource(R.string.bibliotheque_relier),
-                                    surAction = { navigateur.aller(RouteAppairage()) },
-                                )
-                                else -> key(rubrique) {
-                                    ContenuRubrique(rubrique, flux, source, liste, parties, recues, formations, maintenant, navigateur) { rubrique = it }
+            if (!lu) Chargement() else TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val large = maxWidth >= 600.dp
+                    val contenu: @Composable (Modifier) -> Unit = { m ->
+                        Column(m.fillMaxHeight()) {
+                            ChampRecherche(recherche, { recherche = it }, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp))
+                            // Tablette pas encore reliée : l'écran vide le dit déjà (et le bouton « Relier la tablette »).
+                            if (!enScene && avis != null) Bandeaux(avis, navigateur, etatSynchro = !(moi == null && liste.isEmpty()))
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                when {
+                                    oeuvres == null -> Chargement()
+                                    recherche.isNotBlank() -> {
+                                        val resultats = remember(recherche, liste, recues) { rechercher(recherche, liste, recues) }
+                                        ResultatsRecherche(recherche, resultats, parties, maintenant, navigateur)
+                                    }
+                                    moi == null && liste.isEmpty() -> EcranVide(
+                                        titre = stringResource(R.string.bibliotheque_pas_reliee_titre),
+                                        message = stringResource(R.string.bibliotheque_pas_reliee_message),
+                                        action = stringResource(R.string.bibliotheque_relier),
+                                        surAction = { navigateur.aller(RouteAppairage()) },
+                                    )
+                                    else -> key(rubrique) {
+                                        ContenuRubrique(rubrique, flux, source, liste, parties, recues, formations, maintenant, navigateur) { rubrique = it }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (large) {
-                    Row(Modifier.fillMaxSize()) {
-                        ColonneRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens, Modifier.width(if (estEink) 250.dp else 270.dp))
-                        VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                        contenu(Modifier.weight(1f))
-                    }
-                } else {
-                    Column(Modifier.fillMaxSize()) {
-                        RangeeRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens)
-                        HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
-                        contenu(Modifier.weight(1f))
+                    if (large) {
+                        Row(Modifier.fillMaxSize()) {
+                            ColonneRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens, Modifier.width(if (estEink) 250.dp else 270.dp))
+                            VerticalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
+                            contenu(Modifier.weight(1f))
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize()) {
+                            RangeeRubriques(rubriques, rubrique, { rubrique = it; recherche = "" }, liens)
+                            HorizontalDivider(color = LocalNuancier.current.ligne, thickness = LocalNuancier.current.bordure)
+                            contenu(Modifier.weight(1f))
+                        }
                     }
                 }
             }

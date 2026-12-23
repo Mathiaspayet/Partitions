@@ -53,10 +53,10 @@ jouer sans réseau.
 L'appli affiche la place que cela prend et la place libre. Si la place manque, voir
 [La tablette est pleine](tablette-pleine.md).
 
-En données mobiles (4G, 5G) ou en partage de connexion, l'appli reçoit les fiches, les setlists et
-vos annotations, mais les partitions attendent le Wi-Fi, pour ne pas consommer votre forfait. La
-bibliothèque dit combien attendent. S'il vous les faut avant, touchez **Voir**, puis
-**Télécharger maintenant**.
+**Télécharger aussi en 4G et 5G** (dans **Synchronisation**) : les partitions et les mises à jour de l'appli
+arrivent sans attendre le Wi-Fi. Pour économiser votre forfait, coupez ce réglage : hors du Wi-Fi, seules
+les fiches, les setlists et vos annotations arrivent alors, et la bibliothèque dit combien de partitions
+attendent. S'il vous les faut avant, touchez **Voir**, puis **Télécharger maintenant**.
 
 ## Relier au NAS
 

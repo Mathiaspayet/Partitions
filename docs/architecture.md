@@ -2722,7 +2722,9 @@ et aucune sauvegarde vide n'est créée).
   (§12.12). Elle ajoute `x86_64` aux architectures de la variante release, et rien d'autre : le code, les
   ressources, le manifeste et `mapping.txt` sont ceux de l'APK publié, qui reste ARM seulement. Cet APK
   est signé par une clé créée dans le job et jetée avec lui, jamais par la clé de publication.
-- `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` = `AAAA.MM.JJ-<sha7>`. La CI
+- `versionCode` = `github.run_number` du workflow `ci.yml` ; `versionName` =
+  `JJ/MM/AAAA à HH:MM · <sha7>`, date et heure de Paris du commit. Le bas des pages du site affiche la même
+  chose (`BUILD_DATE` et `BUILD_VERSION` de l'image) : même date, même version. La CI
   produit `partitions.apk` et `version.json` (`version_code`, `version_nom`, `sha256`, `taille`), copiés
   dans l'image sous `/app/apk/`. Aucune adresse ni aucun domaine dans `BuildConfig`.
 - Versions figées dans `android/gradle/libs.versions.toml` (validées par un projet d'essai complet :
@@ -2918,12 +2920,20 @@ Précisions d'implémentation (paquets sous `fr.partitions.noyau`) :
 
 **Déclencheurs** : `ProcessLifecycleOwner` ON_START (appli au premier plan) ; une boucle toutes les
 15 min dans le scope de l'application tant qu'elle est au premier plan et hors scène ; la sortie du mode
-scène ; le bouton « Synchroniser » ; en plus `enqueueUniquePeriodicWork("synchro",
+scène ; le bouton « Synchroniser » ; le geste « tirer vers le bas » (ci-dessous) ; en plus `enqueueUniquePeriodicWork("synchro",
 ExistingPeriodicWorkPolicy.UPDATE, 15 min, NetworkType.CONNECTED)` (un bonus : les liseuses gèlent
 souvent les applis en arrière-plan). Jamais de travail expedited, jamais de `setForeground`, aucune
 notification. Le premier remplissage se fait dans un écran « Première synchronisation » au premier plan
-(`FLAG_KEEP_SCREEN_ON`, progression). Ces déclencheurs sont les mêmes en données mobiles : ce qui change
-alors, c'est ce que la synchro télécharge (§12.4).
+(`FLAG_KEEP_SCREEN_ON`, progression). Ces déclencheurs sont les mêmes en données mobiles (§12.4).
+
+**Tirer vers le bas** (`TirerPourSynchroniser`, `ui/etat`) : l'accueil et ses rubriques, une formation, les
+setlists, une setlist et la fiche d'une œuvre. Le geste marche aussi sur un écran vide ; il ne fait rien en
+scène ni sur une tablette pas encore reliée. La synchro tourne sur la portée de l'appli (changer d'écran ne
+l'arrête pas). Le repère s'efface quand les fiches sont là ; s'il reste des partitions à télécharger, ou si la
+synchro a échoué, un message passager le dit. Sur liseuse, le repère est un texte fixe, sans animation.
+
+**Messages passagers** (`MessagesPassagers`, posé par `RacinePartitions`) : ils affichent en bas de l'écran,
+quelques secondes, ce que les modules envoient à `gardien.signaler()`. Jamais en scène.
 
 ### 12.4 Stockage local et fichiers
 
@@ -2938,19 +2948,22 @@ alors, c'est ce que la synchro télécharge (§12.4).
   l'erreur visible « Place insuffisante : il manque X Go ».
 - Ordre des téléchargements : setlists à venir (par date, ma partie d'abord), puis ma partie du
   répertoire, puis le reste.
-- **Données mobiles** : jamais de partition téléchargée en silence sur un forfait. Le réseau en cours est
-  « facturé » s'il n'a pas la capacité Android `NET_CAPABILITY_NOT_METERED` (`ReseauActuel.facture()` :
-  données mobiles, partage de connexion, Wi-Fi déclaré facturé à l'usage) ; c'est relu avant chaque
-  fichier. Sur un tel réseau, la synchro va quand même au bout : fiches, setlists et annotations passent
-  dans les deux sens (quelques Ko), les partitions reçues partent (la personne vient de les ajouter, elles
-  ne sont nulle part ailleurs) ; les PDF et les vignettes attendent le Wi-Fi. `ResultatSynchro.attenteWifi`
-  dit combien et quelle taille, et l'appli l'affiche : « Données mobiles : 128 partitions (312 Mo)
-  attendent le Wi-Fi. » (bandeau de la bibliothèque, dernier en priorité ; « Première synchronisation », qui
-  ne dit alors pas « C'est prêt » ; état de la synchro). Trois demandes explicites passent outre, pour
-  cette fois seulement : « Télécharger maintenant (312 Mo) » (`synchroniser(memeFacture = true)`), « Tout
-  télécharger maintenant » d'une setlist (ses partitions seulement) et, pour l'APK d'une mise à jour, le
-  « Télécharger maintenant » de son écran (sinon elle attend aussi le Wi-Fi, `MiseAJour.enAttenteDeWifi`).
-  Pas de réglage permanent. Sans réseau, ou si Android ne dit rien, rien n'est considéré comme facturé.
+- **Données mobiles** : d'origine, tout vient aussi en 4G et 5G, comme en Wi-Fi. Le réglage de l'appareil
+  « Télécharger aussi en 4G et 5G » (Réglages › Synchronisation, `ReglagesAppareil.telechargerEnMobile`,
+  vrai par défaut) permet d'économiser un forfait. Coupé, il s'applique dès que le réseau en cours est
+  « facturé », c'est-à-dire sans la capacité Android `NET_CAPABILITY_NOT_METERED`
+  (`ReseauActuel.facture()` : données mobiles, partage de connexion, Wi-Fi déclaré facturé à l'usage) ;
+  c'est relu avant chaque fichier. La synchro va quand même au bout : fiches, setlists et annotations
+  passent dans les deux sens (quelques Ko), les partitions reçues partent (la personne vient de les
+  ajouter, elles ne sont nulle part ailleurs) ; les PDF et les vignettes attendent le Wi-Fi.
+  `ResultatSynchro.attenteWifi` dit combien et quelle taille, et l'appli l'affiche : « Données mobiles : 128
+  partitions (312 Mo) attendent le Wi-Fi. » (bandeau de la bibliothèque, dernier en priorité ; « Première
+  synchronisation », qui ne dit alors pas « C'est prêt » ; état de la synchro). Trois demandes explicites
+  passent outre, pour cette fois seulement : « Télécharger maintenant (312 Mo) »
+  (`synchroniser(memeFacture = true)`), « Tout télécharger maintenant » d'une setlist (ses partitions
+  seulement) et, pour l'APK d'une mise à jour, le « Télécharger maintenant » de son écran (sinon elle attend
+  aussi le Wi-Fi, `MiseAJour.enAttenteDeWifi`). Sans réseau, ou si Android ne dit rien, rien n'est considéré
+  comme facturé.
 - **Retrait** d'un PDF sorti du périmètre : colonne `hors_perimetre_depuis` ; le fichier n'est supprimé
   que si elle date de plus de 7 jours, que la partie n'est pas ouverte, que l'appli n'est pas en mode
   scène, que la partie n'appartient à aucune setlist datée d'aujourd'hui ou plus tard, n'est pas un

@@ -1,6 +1,5 @@
 package fr.partitions.lecteur.ui.setlists
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +25,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
@@ -104,7 +104,7 @@ fun EcranSetlists(navigateur: Navigateur) {
         Column(Modifier.fillMaxSize()) {
             // En scène : le repère « Mode scène » et sa sortie (§12.10).
             RepereScene(navigateur)
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            TirerPourSynchroniser(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     // Sur une liseuse, la liste n'apparaît qu'avec l'état hors ligne de chaque setlist : un seul
                     // rafraîchissement de l'écran, sans étiquettes qui arrivent après coup.

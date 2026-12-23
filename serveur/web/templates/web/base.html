@@ -79,7 +79,7 @@
   {% block pied %}
   <footer class="pied-site">
     <div class="conteneur">
-      <span>Partitions{% if version %} · version {{ version }}{% endif %}</span>
+      <span>Partitions{% if version %} · version {% if version_date %}{{ version_date|date:"d/m/Y à H:i" }} · {% endif %}{{ version }}{% endif %}</span>
       {% if user.is_authenticated and not sans_navigation %}<a href="{% url 'web:aide' %}">Aide</a>{% endif %}
     </div>
   </footer>

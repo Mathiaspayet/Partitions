@@ -63,6 +63,8 @@ data class ReglagesAppareil(
     /** Ce que la tablette garde hors ligne (§7.3). */
     val perimetre: String = Perimetres.MES_PARTIES,
     val inclureAutreCompte: Boolean = true,
+    /** Les partitions et les mises à jour de l'appli viennent aussi en 4G ou 5G ; sinon, elles attendent le Wi-Fi (§12.4). */
+    val telechargerEnMobile: Boolean = true,
     /** Montrer les annotations de l'autre compte (en lecture seule). */
     val annotationsAutreCompte: Boolean = false,
     /** uuid et nom de la tablette sur le NAS (donnés à l'appairage). */

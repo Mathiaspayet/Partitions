@@ -3,7 +3,7 @@
 //
 // Contrat d'environnement avec la CI (§12.1), tout est facultatif en local :
 //   ANDROID_KEYSTORE_FICHIER, ANDROID_KEYSTORE_MDP, ANDROID_CLE_ALIAS, ANDROID_CLE_MDP : clé de publication ;
-//   PARTITIONS_VERSION_CODE (numéro d'exécution de ci.yml), PARTITIONS_VERSION_NOM (AAAA.MM.JJ-sha7).
+//   PARTITIONS_VERSION_CODE (numéro d'exécution de ci.yml), PARTITIONS_VERSION_NOM (JJ/MM/AAAA à HH:MM · sha7).
 // Propriété Gradle « -PessaiAppliPubliee » : l'APK release garde en plus l'architecture de l'émulateur
 // (x86_64). Seul le job CI « Appli publiée sur émulateur » l'utilise, jamais pour l'APK livré (§12.12).
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget

@@ -25,6 +25,9 @@ Vos partitions, vos annotations et vos réglages restent en place.
 Dans l'appli, **Réglages**, puis **À propos** : la version installée et celle du NAS. Sur
 l'ordinateur, la page **Tablettes** indique aussi la version de chaque tablette.
 
+Une version porte sa date et son heure, par exemple « 23/12/2026 à 08:15 ». Celle du NAS est écrite en
+bas de chaque page du site : si c'est la même que dans l'appli, la tablette est à jour.
+
 ## Avant un concert
 
 Pas de mise à jour le jour d'un concert : faites-la la veille, et ouvrez une partition pour vérifier

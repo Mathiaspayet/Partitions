@@ -105,7 +105,8 @@ class MiseAJour(
 
     /**
      * Après une synchro : une version plus récente sur le NAS ? La télécharger (avec reprise). En données
-     * mobiles, elle attend le Wi-Fi ([enAttenteDeWifi]), sauf `memeFacture` : « Télécharger maintenant ».
+     * mobiles, si « Télécharger aussi en 4G et 5G » est coupé, elle attend le Wi-Fi ([enAttenteDeWifi]),
+     * sauf `memeFacture` : « Télécharger maintenant ».
      */
     suspend fun verifier(memeFacture: Boolean = false) = withContext(conteneur.io) {
         if (conteneur.etatScene.enScene) return@withContext
@@ -125,7 +126,7 @@ class MiseAJour(
         }
         dossier.mkdirs()
         val final = fichierVersion(version.versionCode)
-        if (!final.isFile && !memeFacture && reseauFacture()) {
+        if (!final.isFile && !memeFacture && !conteneur.reglages.actuels().telechargerEnMobile && reseauFacture()) {
             etatEnAttente.value = VersionEnAttente(version.versionNom, version.taille)
             return@withContext
         }
