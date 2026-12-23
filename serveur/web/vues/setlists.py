@@ -311,7 +311,7 @@ def _action(request, objet, adresse):
             "titre": (request.POST.get("titre") or "").strip() or titre_de_copie(objet.titre),
             "date": request.POST.get("date") or None,
             "ensemble": objet.ensemble if garder_formation else None,
-            "elements": [dict(e) for e in objet.elements or []],
+            "elements": [dict(e) for e in droits.elements_a_garder(droits.Regard(request.user), objet)],
         }
         copie = enregistrer_setlist(donnees, par=request.user, via="web")
         return retour(

@@ -53,6 +53,8 @@ CIBLES = {
 }
 PERSONNELS = tuple(CIBLES)
 
+TITRE_CACHEE = "Pas dans vos groupes"  # un morceau, ou une partition reçue, qu'on ne voit pas dans une setlist qu'on voit
+
 
 class ActionInterdite(PermissionDenied):
     """Ce compte n'a pas le droit de faire cela ; le message, en français, dit pourquoi et quoi faire."""
@@ -265,6 +267,26 @@ class Regard:
         Import = apps.get_model("importation", "Import")
         lus = Import.objects.filter(utilisateur=self.moi, uuid__in=imports).values_list("uuid", flat=True) if imports else ()
         return {str(uuid) for uuid in vues}, (imports & recues) | {str(uuid) for uuid in lus}
+
+    @cached_property
+    def _imports_caches(self):
+        """{uuid} des partitions reçues que le NAS connaît et que ce compte ne voit pas."""
+        Import = apps.get_model("importation", "Import")
+        vus = self.visibles(Import).order_by().values("pk")
+        return {str(uuid) for uuid in Import.objects.exclude(pk__in=vus).values_list("uuid", flat=True)}
+
+    def elements_lisibles(self, elements):
+        """
+        Les éléments d'une setlist (§5.4), une partition reçue que ce compte ne voit pas y perdant son titre. Celle que
+        le NAS n'a pas encore reçue garde le sien : seule la tablette qui l'a la connaît.
+        """
+        elements = list(elements or [])
+        if self.administrateur or not any(e.get("type") == "fichier" for e in elements):
+            return elements
+        return [
+            {**e, "titre": TITRE_CACHEE} if e.get("type") == "fichier" and e.get("import") in self._imports_caches else e
+            for e in elements
+        ]
 
     def visibles(self, modele):
         """QuerySet de ce que ce compte voit, objets à la corbeille compris (filtrer supprime=False au besoin)."""
@@ -564,6 +586,14 @@ def peut_modifier_setlist(compte, setlist):
     """Un simple utilisateur lit et duplique la setlist d'un autre, il ne la change pas."""
     regard = regard_de(compte)
     return regard.administrateur or (regard.moi is not None and setlist.proprietaire_id == regard.moi)
+
+
+def elements_a_garder(regard, setlist):
+    """
+    Les éléments de cette setlist que ce compte peut emporter (sa tablette, sa copie) : sans le titre des partitions
+    reçues qu'il ne voit pas. La sienne reste comme elle est écrite : il la modifiera, et la rendrait abîmée au NAS.
+    """
+    return list(setlist.elements or []) if peut_modifier_setlist(regard, setlist) else regard.elements_lisibles(setlist.elements)
 
 
 def verifier_setlist(compte, setlist):

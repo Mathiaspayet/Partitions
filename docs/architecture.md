@@ -783,8 +783,9 @@ cercle, sur ce qu'il voit seulement.
 **Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
 miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
 qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes » ; une partition reçue par quelqu'un
-d'autre aussi (`web.setlists_etat.elements_lisibles` : page, feuille A4, export, lecteur). Seule exception : le
-titre écrit dans SA setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
+d'autre aussi (`Regard.elements_lisibles` : page, feuille A4, export, lecteur, et ce qui part de la setlist d'un
+autre sur une tablette ou dans une copie, `droits.elements_a_garder`). Seule exception : le titre écrit dans SA
+setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
 (`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
 doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
 titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
@@ -1541,7 +1542,7 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 | `partie` | `oeuvre`, `type`, `instrument`, `transposition`, `cle`, `pupitre`, `tonalite`, `libelle`, `ordre`, `pages`, `ordre_lecture`, `rognage_independant`, `remplacee_par`, `notes`, `fichier`: `{"sha256", "taille", "nb_pages"}` |
 | `choix_partie` | `utilisateur`, `oeuvre`, `ensemble`, `partie` |
 | `lecture` | `utilisateur`, `partie`, `derniere_position`, `minutage` |
-| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements`, `proprietaire` |
+| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements` (setlist d'un autre : une partition reçue que le compte ne voit pas s'y intitule « Pas dans vos groupes », §4.7), `proprietaire` |
 | `annotation` | `utilisateur`, `partie`, `page`, `type`, `donnees`, `cree_le_client` |
 | `favori` | `utilisateur`, `oeuvre` |
 | `morceau_archive` | `utilisateur`, `ensemble`, `oeuvre` (une appli d'avant ce type l'ignore, §6.7) |
@@ -1738,7 +1739,10 @@ envoi a une ligne de bilan (`action = "synchro"`).
    `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
    « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`.
    Setlist qu'il ne voit plus : `objet` est une pierre tombale nue et l'historique ne la nomme pas ; si elle a changé
-   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé.
+   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé. Le titre « Pas dans vos groupes » que sa
+   tablette rend (ou celui qu'elle avait reçu avant qu'il soit caché) n'est pas un changement : avant de comparer
+   (étape 4), le titre du NAS y revient. Rendre la setlist d'un autre telle qu'on l'a reçue donne donc `applique`,
+   sans écriture ni copie.
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -2646,6 +2650,7 @@ LectureCommune()   # partagée par les Regard d'une même opération ; à jeter 
 est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle(compte) ; comptes_visibles(compte)
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
+Regard.elements_lisibles(elements) ; elements_a_garder(regard, setlist)   # « Pas dans vos groupes » (TITRE_CACHEE)
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
 suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
 # bibliotheque/familles.py   (§7.4, fonctions pures)
