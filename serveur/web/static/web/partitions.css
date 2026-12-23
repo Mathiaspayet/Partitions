@@ -304,6 +304,7 @@ kbd {
   font-weight: 550;
   font-size: 0.95rem;
   text-decoration: none;
+  white-space: nowrap;
   transition: background var(--transition), color var(--transition);
 }
 
@@ -466,13 +467,21 @@ kbd {
   display: none;
 }
 
-/* « Mode jeu » / « Administration » : le bouton passe avant le prénom, déjà dans la pastille et le menu du
+.navigation-principale .navigation a {
+  gap: 0.35rem;
+  padding: 0 0.5rem;
+}
+
+.navigation-principale .navigation a[aria-current="page"]::after {
+  left: 0.5rem;
+  right: 0.5rem;
+}
+
+/* « Mode jeu » / « Administration » : le bouton prend la place du prénom, déjà dans la pastille et le menu du
    compte ; plus étroit, l'icône seule (son nom reste lu et dans l'info-bulle) ; sur un téléphone, le bouton
    entier est dans le menu. */
-@media (max-width: 1400px) {
-  .compte-resume .nom {
-    display: none;
-  }
+.bascule-mode ~ .menu-compte .compte-resume .nom {
+  display: none;
 }
 
 @media (min-width: 961px) and (max-width: 1260px) {
@@ -515,16 +524,6 @@ kbd {
 
   .compte-resume .nom {
     display: none;
-  }
-
-  .navigation-principale .navigation a {
-    gap: 0.35rem;
-    padding: 0 0.5rem;
-  }
-
-  .navigation-principale .navigation a[aria-current="page"]::after {
-    left: 0.5rem;
-    right: 0.5rem;
   }
 }
 

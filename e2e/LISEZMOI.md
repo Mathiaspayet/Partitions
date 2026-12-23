@@ -34,6 +34,9 @@ essais passent l'un après l'autre (une seule base).
 - `pages-doubles.spec.js` : feuilles A3 coupées en deux pages, à l'import (case de la page de vérification) et pour un
   morceau déjà rangé (bouton de sa fiche, avancement, annotation transposée dans le lecteur, retour en arrière), avec
   `pages-doubles-donnees.json` et `pages_doubles_donnees.py`.
+- `roles.spec.js` : un administrateur (ordinateur, iPad, téléphone) crée un compte, choisit ses groupes visibles, passe en
+  mode jeu et retire un accès ; ce compte, sur un iPad, choisit son mot de passe, duplique la setlist d'un autre, crée
+  et supprime sa formation. Les captures vont dans le dossier `E2E_CAPTURES`, s'il est donné.
 - `lecteur.spec.js`, `lecteur-ipad.spec.js` : lecteur web sur ordinateur et en émulation d'iPad, avec
   les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
   par `lecteur_donnees.py`, dont une grille d'accords pour « Autres parties » et une partition reçue

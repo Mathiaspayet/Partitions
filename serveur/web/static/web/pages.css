@@ -364,7 +364,7 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .tete-compte .principal { min-width: 0; }
 .tete-compte h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
 .tete-compte .badge { font-family: var(--police-texte, inherit); vertical-align: 0.15em; }
-.tete-compte + .fiche { margin-top: 0.9rem; }
+.tete-compte + .fiche { margin-block: 0.9rem 0.5rem; }
 .carte-compte { scroll-margin-top: 5rem; }
 .carte-compte.desactive .tete-compte .avatar { filter: grayscale(1); }
 .carte-compte > .aide-repliable[open] + .actions { margin-top: 1.2rem; }

@@ -127,8 +127,8 @@ d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 voient les annotations, les favoris et les choix de partie l'un de l'autre.
 
 **Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
-administrateur y passe avec le bouton **Mode jeu**, en haut de la page, et revient avec **Administration** ; chaque
-appareil garde son choix. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (sur un téléphone, en bas du menu), et revient avec
+**Administration** ; chaque appareil garde son choix. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
 [Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.

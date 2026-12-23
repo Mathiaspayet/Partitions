@@ -2080,7 +2080,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Administration et mode jeu** (`web/mode.py`) : mêmes adresses, deux présentations. L'administration montre tout ;
   le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
   court (prochaine setlist, formations). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
-  par le bouton « Mode jeu » / « Administration » de l'en-tête, retenu un an, appareil par appareil, par le cookie
+  par le bouton « Mode jeu » / « Administration » de l'en-tête (dans le menu sur un téléphone), retenu un an, appareil par appareil, par le cookie
   `mode`. **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
   corbeille et historique ; `web:reglages` y renvoie un simple utilisateur. Icône d'écran d'accueil :
   `apple-touch-icon` et `web:manifeste` (`display: standalone`), sans service worker : hors réseau, le site ne
@@ -2463,7 +2463,7 @@ Précisions (module lecteur) :
   lecteur) crée une installation jetable (dossier temporaire, `donnees_demo --forcer`, puis chaque
   `e2e/*_donnees.py`), la sert sur le port 8622 (`E2E_PORT`) et lance aussi le worker (livrets) ;
   identifiants fixes dans `e2e/lecteur-donnees.json` et `e2e/import-donnees.json` (page de vérification
-  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
+  d'un import, `e2e/import-verification.spec.js`), pages doubles dans `e2e/pages-doubles.spec.js`, administrateur et utilisateur dans `e2e/roles.spec.js`. `npx playwright test` dans `e2e/` (Chromium
   ordinateur et émulation d'iPad, Apple Pencil simulé par des Pointer Events `pen`).
 
 ## 9. Fonctions partagées (seul point d'entrée des écritures)

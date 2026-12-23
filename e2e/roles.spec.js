@@ -28,7 +28,7 @@ async function sansDebordement(page) {
 
 /** De part et d'autre de chaque seuil de la feuille de style : l'en-tête tient toujours. */
 async function toutesLargeurs(page) {
-  for (const largeur of [360, 375, 560, 561, 768, 960, 961, 1080, 1081, 1180, 1181, 1260, 1261, 1400, 1401, 1280]) {
+  for (const largeur of [360, 375, 560, 561, 768, 960, 961, 1080, 1081, 1180, 1181, 1260, 1261, 1400, 1600, 1280]) {
     await page.setViewportSize({ width: largeur, height: 860 });
     await sansDebordement(page);
   }
@@ -84,6 +84,9 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.waitForURL((adresse) => adresse.pathname === "/");
     expect(await navigation(page)).toEqual(["Accueil", "Formations", "Morceaux", "Setlists", "Ajouter", "Mon compte"]);
     await expect(page.locator(".bascule-mode")).toHaveCount(0);
+    await toutesLargeurs(page);
+    await capture(page, "accueil_utilisateur_ordinateur");
+    await page.setViewportSize(IPAD.viewport);
     await capture(page, "accueil_utilisateur_ipad");
     for (const adresse of ["/", "/formations/", "/bibliotheque/", "/setlists/", "/import/", "/mon-compte/", "/corbeille/", "/historique/", "/tablettes/"]) {
       const reponse = await page.goto(adresse);
