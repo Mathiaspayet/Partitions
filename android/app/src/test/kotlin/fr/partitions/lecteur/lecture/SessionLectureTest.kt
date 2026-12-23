@@ -136,6 +136,37 @@ class SessionLectureTest {
     }
 
     @Test
+    fun `telephone droit - la premiere page est tout de suite a sa place, et toutes les pages au meme endroit`() = runBlocking {
+        val session = SessionLecture(rendu, this, rappels)
+        session.dimensionner(400, 780, hautReserve = 100)
+        session.ouvrir(partie())
+        fun haut(a: Affichage) = a.pages.minOf { it.affichee.rectangleEcran.top }
+        val a = session.attendre { true }
+        val depart = haut(a)
+        assertTrue("sous la barre : $depart", depart >= 100f)
+        assertFalse(a.aPrecedente)
+        assertTrue(a.aSuivante)
+        session.appliquer(Commande.Suivante)
+        assertEquals(depart, haut(session.attendre { it.position == 1 }))
+        session.appliquer(Commande.Suivante)
+        val derniere = session.attendre { it.position == 2 }
+        assertEquals(depart, haut(derniere))
+        assertTrue(derniere.aPrecedente)
+        assertFalse(derniere.aSuivante)
+        // Demi-page : la ligne de coupure suit, et son glissement rend la même coupure.
+        session.definirMode(ModePage(ModePage.DEMI_PAGE))
+        session.appliquer(Commande.Precedente)
+        val demi = session.attendre { it.ligneCoupure != null }
+        assertEquals(depart, haut(demi))
+        val ligne = demi.ligneCoupure!!
+        val bas = demi.pages.single { it.affichee.morceau.place == "bas" }.affichee
+        assertEquals(ligne.y, bas.morceau.decoupe.y0, 1e-6)
+        val coupure = ligne.coupurePour(ligne.y)
+        assertEquals(coupure, bas.versRepere(200f, ligne.y.toFloat()).y, 1e-6)
+        session.fermer()
+    }
+
+    @Test
     fun `deux pages en paysage, une seule a la verticale`() = runBlocking {
         val session = SessionLecture(rendu, this, rappels)
         session.dimensionner(1280, 800)

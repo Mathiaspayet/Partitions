@@ -41,14 +41,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -70,7 +73,6 @@ import kotlinx.coroutines.launch
  * montre ou la cache, une page tournée la cache (la musique d'abord). En scène, il ne reste que
  * « Aller à » (liste de la setlist) : ni fermeture, ni réglages.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BarreLecture(
     affichage: Affichage,
@@ -84,9 +86,12 @@ fun BarreLecture(
     surAnnoter: (() -> Unit)? = null,
 ) {
     val setlist = contenu as? ContenuLecture.Setlist
-    val n = LocalNuancier.current
-    val etroit = ecranEtroit
-    val boutons: @Composable () -> Unit = {
+    CorpsBarre(
+        titre = affichage.titre,
+        sousTitre = listOfNotNull(setlist?.titre, affichage.libelle.ifEmpty { null }).joinToString(" · "),
+        surFermer = if (enScene) null else surFermer,
+        modifier = Modifier.testTag("barre-lecture"),
+    ) {
         if (setlist != null) BoutonBarre(R.string.lecture_aller_a, panneau == Panneau.ALLER_A) { surPanneau(Panneau.ALLER_A) }
         if (!enScene) {
             if (oeuvreAffichee(affichage, contenu) != null) {
@@ -100,17 +105,52 @@ fun BarreLecture(
             BoutonBarre(R.string.lecture_scene, false, surScene)
         }
     }
+}
+
+/**
+ * Mesure la zone de lecture et la hauteur de la barre (complète, celle de la répétition), dans la même passe
+ * de mise en page, et les donne ensemble à la session : la première page est tout de suite à sa place, sous
+ * la barre, et n'en bouge plus quand la barre se cache, ni en scène. La barre mesurée ici n'est ni dessinée,
+ * ni touchable, ni lue par l'accessibilité.
+ */
+@Composable
+fun MesureZoneLecture(session: SessionLecture, enSetlist: Boolean) {
+    // « Bas » se lit sur la fenêtre : le clavier ouvert pour une annotation ne change pas de mode.
+    val bas = ecranBas
+    Layout(
+        modifier = Modifier.fillMaxSize().clearAndSetSemantics { },
+        content = {
+            CorpsBarre(titre = "Si♭", sousTitre = "Si♭", surFermer = {}) {
+                if (enSetlist) BoutonBarre(R.string.lecture_aller_a, false) {}
+                for (b in listOf(R.string.lecture_parties, R.string.lecture_affichage, R.string.lecture_page, R.string.lecture_annoter, R.string.lecture_scene)) {
+                    BoutonBarre(b, false) {}
+                }
+            }
+        },
+    ) { barre, contraintes ->
+        val hauteur = barre.maxOf { it.measure(Constraints(maxWidth = contraintes.maxWidth)).height }
+        session.dimensionner(contraintes.maxWidth, contraintes.maxHeight, ecranBas = bas, hautReserve = hauteur)
+        layout(contraintes.maxWidth, contraintes.maxHeight) { }
+    }
+}
+
+/** La barre elle-même : fermer (absent en scène), titre sur une ligne, sous-titre, boutons. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CorpsBarre(titre: String, sousTitre: String, surFermer: (() -> Unit)?, modifier: Modifier = Modifier, boutons: @Composable () -> Unit) {
+    val n = LocalNuancier.current
+    val etroit = ecranEtroit
     Surface(
         color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.fillMaxWidth().testTag("barre-lecture"),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (!enScene) {
+                if (surFermer != null) {
                     IconButton(onClick = surFermer) {
                         Icon(painterResource(R.drawable.ic_retour), contentDescription = stringResource(R.string.lecture_fermer))
                     }
@@ -121,13 +161,12 @@ fun BarreLecture(
                     // Le morceau d'abord (la barre est étroite sur une liseuse en portrait) ; la setlist
                     // passe dans la ligne du dessous, devant la partie.
                     Text(
-                        affichage.titre,
+                        titre,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { heading() },
                     )
-                    val sousTitre = listOfNotNull(setlist?.titre, affichage.libelle.ifEmpty { null }).joinToString(" · ")
                     if (sousTitre.isNotEmpty()) {
                         Text(
                             sousTitre,

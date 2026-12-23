@@ -85,6 +85,79 @@ class MiseEnPageTest {
         assertTrue(p.hauteur > 500)
     }
 
+    // --- La place de la page dans l'écran (§12.6) ---
+
+    private fun mise(ecran: Taille, disposition: String = "une_page", barre: Int = 0, p: PartieLue = partie) =
+        MiseEnPage(p, tailles, ecran, disposition, barre)
+
+    @Test
+    fun `place libre - page au milieu, jamais sous la barre tant qu'il y a la place`() {
+        // Téléphone tenu droit : la plus haute page fait à peu près 600 points de haut sur 780.
+        val telephone = Taille(400.0, 780.0)
+        val haute = mise(telephone).placements.maxOf { it.hauteur }
+        val libre = (780 - haute).toInt()
+        assertTrue("il reste de la place : $libre", libre in 100..300)
+        assertEquals("au milieu", libre / 2, mise(telephone, barre = 40).decalage)
+        assertEquals("sous la barre, plus haute que la moitié du blanc", libre / 2 + 20, mise(telephone, barre = libre / 2 + 20).decalage)
+        assertEquals("pas plus bas que le bas de l'écran", libre, mise(telephone, barre = 700).decalage)
+        // Tablette, page à pleine hauteur : rien ne change.
+        assertEquals(0, mise(Taille(1280.0, 800.0), barre = 57).decalage)
+        assertEquals(0, mise(Taille(1280.0, 800.0), "deux_pages", 57).decalage)
+    }
+
+    @Test
+    fun `toute la partie descend d'autant - pages, images, coupure, liens et annotations`() {
+        val telephone = Taille(400.0, 780.0)
+        val avant = mise(telephone)
+        val barre = 130
+        val apres = mise(telephone, barre = barre)
+        val sans = MiseEnPage(partie, tailles, telephone, "une_page", 0)
+        val ecart = (apres.decalage - avant.decalage).toDouble()
+        assertTrue(ecart > 0)
+        val etats = listOf(
+            ModePage() to EtatLecture(0), ModePage() to EtatLecture(1), ModePage() to EtatLecture(2),
+            ModePage(ModePage.DEMI_PAGE) to EtatLecture(0, demi = true), ModePage(ModePage.DEMI_PAGE) to EtatLecture(1, demi = true),
+        )
+        for ((mode, etat) in etats) {
+            val a = avant.dessin(ecran(avant, mode, etat))
+            val b = apres.dessin(ecran(apres, mode, etat))
+            assertEquals(a.separation?.plus(ecart), b.separation)
+            a.morceaux.zip(b.morceaux).forEach { (x, y) ->
+                assertEquals(x.pageY + ecart, y.pageY, 1e-9)
+                assertEquals(x.decoupe.y0 + ecart, y.decoupe.y0, 1e-9)
+                assertEquals(x.decoupe.y1 + ecart, y.decoupe.y1, 1e-9)
+                assertTrue("dans l'écran", y.decoupe.y1 <= 780.0 + 1e-6)
+                // Mêmes images (cache), posées plus bas ; même endroit de la page sous le doigt.
+                val tx = avant.tuiles(x).single()
+                val ty = apres.tuiles(y).single()
+                assertEquals(tx.tuile, ty.tuile)
+                assertEquals(tx.haut + ecart.toInt(), ty.haut)
+                val repere = apres.pageAffichee(y).versRepere(200f, 400f)
+                val attendu = avant.pageAffichee(x).versRepere(200f, 400f - ecart.toFloat())
+                assertEquals(attendu.x, repere.x, 1e-6)
+                assertEquals(attendu.y, repere.y, 1e-6)
+                val retour = apres.pageAffichee(y).versEcran(repere)
+                assertEquals(200.0, retour.x, 1e-3)
+                assertEquals(400.0, retour.y, 1e-3)
+            }
+            if (mode.type == ModePage.UNE_PAGE) assertEquals("même haut pour toutes les pages", apres.decalage.toDouble(), b.morceaux[0].decoupe.y0, 1e-6)
+        }
+        assertEquals(sans.decalage, avant.decalage)
+    }
+
+    @Test
+    fun `defilement - une partie plus haute que l'ecran part du haut, une page courte est au milieu`() {
+        val couche = mise(Taille(780.0, 360.0), "defilement", 57)
+        assertEquals("la musique remplit l'écran : le contrat de navigation ne bouge pas", 0, couche.decalage)
+        val courte = partie.copy(ordreLecture = listOf(2)) // la troisième page est rognée à son premier tiers
+        val seule = mise(Taille(400.0, 780.0), "defilement", 57, courte)
+        assertTrue(seule.decalage > 57)
+        val mode = ModePage(ModePage.DEFILEMENT)
+        val d = seule.dessin(ecran(seule, mode))
+        assertEquals(seule.decalage.toDouble(), d.morceaux.single().decoupe.y0, 1e-6)
+        assertEquals(1, seule.tuiles(d.morceaux.single()).size)
+    }
+
     @Test
     fun `rotation impossible - 0, sans plantage`() {
         val tordue = partie.copy(reglages = listOf(ReglagePage(rotation = 45)) + partie.reglages.drop(1))

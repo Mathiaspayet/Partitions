@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.annotations.CalqueAnnotations
+import fr.partitions.lecteur.annotations.TournePages
 import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.SourceCommande
 import fr.partitions.lecteur.reglages.ReglagesAppareil
@@ -73,8 +74,9 @@ import kotlin.math.roundToInt
  * balayage, barre d'outils) sont lus ici, après le calque : un toucher qu'il a pris (stylet,
  * outil d'annotation) n'est jamais compté deux fois.
  *
- * `avecRepere = false` pendant qu'on annote : la barre d'outils du calque occupe le haut de l'écran,
- * le repère se poserait sur son bouton « Terminer ».
+ * `annote` : on est en train d'annoter. Le repère s'efface (la barre d'outils du calque se poserait
+ * dessus), un trait fin montre où s'arrête la page (on n'écrit que dessus), et les boutons « ‹ » « › » de
+ * la barre d'outils tournent la page.
  */
 @Composable
 fun VueLecture(
@@ -85,7 +87,7 @@ fun VueLecture(
     enScene: Boolean,
     gestesActifs: Boolean,
     surBarre: () -> Unit,
-    avecRepere: Boolean = true,
+    annote: Boolean = false,
 ) {
     val session = controleur.session
     val encre = Color(ThemesLecture.encre(affichage.theme))
@@ -145,7 +147,7 @@ fun VueLecture(
                 }
             },
     ) {
-        PagesDessinees(affichage, encre)
+        PagesDessinees(affichage, encre, annote)
 
         // Le calque d'annotations de chaque page, avec la page exacte (contrat PageAffichee).
         for (page in affichage.pages) {
@@ -154,13 +156,14 @@ fun VueLecture(
                     page = page.affichee,
                     modifier = Modifier.fillMaxSize().inverserSi(ThemesLecture.estInverse(affichage.theme)),
                     verrouille = enScene,
+                    pages = TournePages(affichage.aPrecedente, affichage.aSuivante) { controleur.commande(it, SourceCommande.INTERFACE) },
                 )
             }
         }
 
         affichage.speciale?.let { PageSpecialeVue(it.titre, it.motif, encre) }
 
-        if (avecRepere) Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
+        if (!annote) Repere(affichage, encre, Modifier.align(Alignment.TopEnd))
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
             if (affichage.retourLien) {
@@ -190,10 +193,12 @@ private class EtatGestes(
 
 /**
  * Les images des pages, chacune coupée à sa partie visible (rognage, demi-page) et passée par la
- * matrice de couleurs du thème (§12.5) ; la ligne de la demi-page par-dessus.
+ * matrice de couleurs du thème (§12.5) ; la ligne de la demi-page par-dessus. `limites` : un trait fin là
+ * où la page s'arrête avant le bord de l'écran.
  */
 @Composable
-private fun PagesDessinees(affichage: Affichage, encre: Color) {
+private fun PagesDessinees(affichage: Affichage, encre: Color, limites: Boolean) {
+    val fin = with(LocalDensity.current) { 1.dp.toPx() }
     val trait = with(LocalDensity.current) { 2.dp.toPx() }
     val peintures = remember(affichage.theme, affichage.pages.map { it.seuil }) {
         affichage.pages.map { page ->
@@ -215,6 +220,17 @@ private fun PagesDessinees(affichage: Affichage, encre: Color) {
                     if (!t.image.isRecycled) natif.drawBitmap(t.image, t.gauche.toFloat(), t.haut.toFloat(), peintures.getOrNull(i))
                 }
                 natif.restore()
+            }
+        }
+        if (limites) {
+            for (page in affichage.pages) {
+                val d = page.affichee.rectangleEcran
+                val couleur = encre.copy(alpha = 0.35f)
+                val place = page.affichee.morceau.place
+                if (d.top > fin && place != "bas") drawLine(couleur, Offset(d.left, d.top), Offset(d.right, d.top), fin)
+                if (d.bottom < size.height - fin && place != "haut") drawLine(couleur, Offset(d.left, d.bottom), Offset(d.right, d.bottom), fin)
+                if (d.left > fin) drawLine(couleur, Offset(d.left, d.top), Offset(d.left, d.bottom), fin)
+                if (d.right < size.width - fin) drawLine(couleur, Offset(d.right, d.top), Offset(d.right, d.bottom), fin)
             }
         }
         affichage.ligneCoupure?.let { l ->
