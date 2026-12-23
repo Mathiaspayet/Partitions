@@ -5,12 +5,14 @@ n'ouvre rien de plus à personne avant que son auteur ou un administrateur l'ait
 
 Camille joue dans l'harmonie. « Swing » n'est qu'au big band : seule la setlist de l'auteur le lui ouvre.
 """
+import datetime
 import uuid
 from types import SimpleNamespace
 
+from django.db import connection
 from django.utils import timezone
 
-from bibliotheque import corbeille, droits, revisions
+from bibliotheque import corbeille, droits, echanges, revisions
 from bibliotheque.models import Historique, Reglage, Setlist
 from bibliotheque.setlists import enregistrer_setlist, remplacer_fichier_recu
 from synchro.models import Appareil
@@ -55,6 +57,24 @@ class Restauration(Base):
         """La sauvegarde date d'avant toutes les setlists : la base ne les a plus."""
         with revisions.effacement_autorise():
             Setlist.objects.all().delete()
+        Reglage.ecrire(Reglage.EPOQUE, str(uuid.uuid4()))
+        Reglage.ecrire(Reglage.REVISION_RESTAURATION, self.sauvegarde)
+
+    TABLES = ("bibliotheque_setlist", "bibliotheque_historique")
+
+    def sauvegarder(self):
+        self.sauvegarde = revisions.valeur_actuelle()
+        with connection.cursor() as curseur:
+            for table in self.TABLES:
+                curseur.execute(f"DROP TABLE IF EXISTS temp.garde_{table}")
+                curseur.execute(f"CREATE TEMP TABLE garde_{table} AS SELECT * FROM {table}")
+
+    def restaurer_la_sauvegarde(self):
+        """Les setlists et l'historique tels qu'ils étaient à sauvegarder()."""
+        with connection.cursor() as curseur:
+            for table in self.TABLES:
+                curseur.execute(f"DELETE FROM {table}")
+                curseur.execute(f"INSERT INTO {table} SELECT * FROM garde_{table}")
         Reglage.ecrire(Reglage.EPOQUE, str(uuid.uuid4()))
         Reglage.ecrire(Reglage.REVISION_RESTAURATION, self.sauvegarde)
 
@@ -205,6 +225,148 @@ class SansTabletteTests(Restauration):
         corbeille.restaurer(Setlist.objects.get(), par=self.admin, via="web")
         self.assertEqual(Setlist.objects.get().deposee_par, self.camille)
         self.assertVoitSwing(self.camille, False)
+
+
+class DejaDansLaSauvegardeTests(Restauration):
+    """
+    La setlist est dans la sauvegarde, mais l'auteur l'a complétée ensuite : un morceau et une salle de plus, reçus par
+    toutes les tablettes. Qui la rend n'a rien changé lui-même : ni conflit, ni copie « version de », dans aucun ordre.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(self.dominique, self.harmonie)
+        self.de_camille, self.de_sacha, self.de_dominique = (
+            self.tablette(compte) for compte in (self.camille, self.sacha, self.dominique)
+        )
+        self.simples = [self.de_camille, self.de_sacha, self.de_dominique]
+
+    def completer(self, concert, auteur, *oeuvres, lieu="Salle B"):
+        self.banc.horloge.avancer(60)
+        elements = [element_oeuvre(oeuvre) for oeuvre in oeuvres or (self.marche, self.swing)]
+        with self.banc.horloge.active():
+            enregistrer_setlist({"uuid": concert, "lieu": lieu, "elements": elements}, par=auteur, via="web")
+
+    def preparer(self, auteur, *tablettes):
+        concert = self.concert_de(auteur, self.marche)
+        self.synchroniser(*tablettes)
+        self.sauvegarder()
+        self.completer(concert, auteur)
+        self.synchroniser(*tablettes)
+        self.restaurer_la_sauvegarde()
+        self.assertEqual((Setlist.objects.get().lieu, len(Setlist.objects.get().elements)), ("", 1))
+        return concert
+
+    def assertUneSeule(self, concert, auteur, *, deposee_par=None):
+        setlist = Setlist.objects.get()
+        self.assertEqual((str(setlist.uuid), setlist.lieu, len(setlist.elements)), (concert, "Salle B", 2))
+        self.assertEqual((setlist.proprietaire, setlist.deposee_par), (auteur, deposee_par))
+        self.assertFalse(Historique.objects.filter(action="conflit").exists())
+
+    def test_l_auteur_passe_le_dernier_ou_le_premier(self):
+        for auteur, en_tete in ((self.admin, False), (self.admin, True), (self.sacha, False), (self.sacha, True)):
+            with self.subTest(auteur=str(auteur), en_tete=en_tete):
+                de_l_auteur = self.de_sacha if auteur == self.sacha else self.tablette(auteur)
+                autres = [tablette for tablette in self.simples if tablette is not de_l_auteur]
+                concert = self.preparer(auteur, *autres, de_l_auteur)
+                ordre = [de_l_auteur, *autres] if en_tete else [*autres, de_l_auteur]
+                statuts = {resultat["statut"] for resultat in self.synchroniser(*ordre, *ordre)}
+                self.assertEqual(statuts, {"applique"})
+                self.assertUneSeule(concert, auteur)
+                for tablette in ordre:
+                    self.assertEqual(tablette.lignes[concert].donnees["lieu"], "Salle B")
+                    self.assertEqual(sum(ligne.type == "setlist" for ligne in tablette.lignes.values()), 1)
+                self.assertVoitSwing(self.camille, True, self.de_camille)
+                self.assertEqual(self.synchroniser(*ordre), [])
+                with revisions.effacement_autorise():
+                    Setlist.objects.all().delete()
+                Historique.objects.all().delete()
+                for tablette in ordre:
+                    tablette.lignes.pop(concert)
+
+    def test_l_auteur_n_a_pas_de_tablette(self):
+        concert = self.preparer(self.admin, *self.simples)
+        self.synchroniser(*self.simples, *self.simples)
+        self.assertUneSeule(concert, self.admin, deposee_par=self.camille)
+        self.assertVoitSwing(self.camille, False, self.de_camille)  # pas avant que l'auteur ait confirmé
+        ligne = Historique.objects.get(objet_uuid=concert, appareil=self.de_camille.appareil, action="modifier")
+        self.assertIn(f"« Concert » de {self.admin} rendue au NAS depuis « Tablette de camille »", ligne.resume)
+        self.assertEqual((ligne.details["avant"]["lieu"], len(ligne.details["avant"]["elements"])), ("", 1))
+        enregistrer_setlist({"uuid": concert}, par=self.admin, via="web")
+        self.synchroniser(*self.simples)
+        self.assertUneSeule(concert, self.admin)
+        self.assertVoitSwing(self.camille, True, self.de_camille)
+
+    def test_des_tablettes_plus_ou_moins_a_jour(self):
+        """Camille n'avait reçu que la première des deux versions : celle de Sacha, plus récente, la remplace, ou l'emporte."""
+        for ordre in ([self.de_camille, self.de_sacha], [self.de_sacha, self.de_camille]):
+            with self.subTest(premier=ordre[0].nom):
+                concert = self.concert_de(self.admin, self.marche)
+                self.synchroniser(*ordre)
+                self.sauvegarder()
+                self.completer(concert, self.admin, self.marche, lieu="Salle A")
+                self.synchroniser(self.de_camille)
+                self.completer(concert, self.admin)
+                self.synchroniser(self.de_sacha)
+                self.restaurer_la_sauvegarde()
+                self.synchroniser(*ordre, *ordre)
+                self.assertUneSeule(concert, self.admin, deposee_par=self.sacha)
+                with revisions.effacement_autorise():
+                    Setlist.objects.all().delete()
+                for tablette in ordre:
+                    tablette.lignes.pop(concert)
+
+    def test_ce_que_quelqu_un_a_change_reste_un_conflit(self):
+        """
+        Camille l'a changée elle-même, hors ligne : sa version devient la sienne, comme toujours. Et la setlist n'est pas
+        touchée : la tablette de l'auteur, qui passe après, la complète sans conflit.
+        """
+        de_l_admin = self.tablette(self.admin)
+        concert = self.concert_de(self.admin, self.marche)
+        self.synchroniser(self.de_camille, de_l_admin)
+        self.sauvegarder()
+        self.completer(concert, self.admin)
+        self.synchroniser(self.de_camille, de_l_admin)
+        self.banc.horloge.avancer(60)
+        self.de_camille.modifier(concert, {"lieu": "Chez Camille"})
+        self.restaurer_la_sauvegarde()
+        avant = Setlist.objects.get(uuid=concert).revision
+        self.assertEqual([r["statut"] for r in self.synchroniser(self.de_camille)], ["conflit"])
+        self.assertEqual(Setlist.objects.get(uuid=concert).revision, avant)
+        self.assertEqual(Setlist.objects.exclude(uuid=concert).get().proprietaire, self.camille)
+        self.assertEqual([r["statut"] for r in self.synchroniser(de_l_admin)], ["applique"])
+        setlist = Setlist.objects.get(uuid=concert)
+        self.assertEqual((setlist.lieu, setlist.deposee_par, Setlist.objects.count()), ("Salle B", None, 2))
+
+    def test_requete_fabriquee(self):
+        """Une date « donnée par le NAS » ne suffit pas : seulement une setlist que personne n'a touchée depuis la restauration."""
+        concert = self.concert_de(self.admin, self.marche)
+
+        def fabriquer(date=None, **donnees):
+            setlist = Setlist.objects.get(uuid=concert)
+            appareil = self.de_camille.appareil
+            changement = {
+                "type": "setlist", "uuid": concert, "id_changement": str(uuid.uuid4()), "supprime": False,
+                "base_revision": setlist.revision, "base": {}, "donnees": donnees,
+                "modifie_le": echanges.texte_date_heure(date or timezone.now()),
+            }  # fmt: skip
+            envoi = {"utilisateur": self.camille, "appareil": appareil, "via": "tablette", "horloge_envoi": None}
+            return echanges.appliquer_changements([changement], **envoi)["resultats"][0]["statut"]
+
+        swing = [element_oeuvre(self.marche), element_oeuvre(self.swing)]
+        self.assertEqual(fabriquer(lieu="Jamais restauré"), "conflit")
+        self.sauvegarder()
+        self.restaurer_la_sauvegarde()
+        ancienne = Setlist.objects.get(uuid=concert).modifie_le_contenu - datetime.timedelta(seconds=1)
+        self.assertEqual(fabriquer(date=ancienne, lieu="Plus ancien"), "conflit")
+        self.assertEqual(fabriquer(ensemble=None), "conflit")  # elle ne recevrait pas une setlist personnelle de l'admin
+        self.assertEqual(fabriquer(elements=swing), "applique")  # possible, mais visible, et n'ouvre rien
+        self.assertEqual(Setlist.objects.get(uuid=concert).deposee_par, self.camille)
+        self.assertVoitSwing(self.camille, False)
+        enregistrer_setlist({"uuid": concert, "lieu": "Salle C"}, par=self.admin, via="web")
+        self.assertEqual(fabriquer(lieu="Relue depuis"), "conflit")
+        self.assertEqual(Setlist.objects.get(uuid=concert).lieu, "Salle C")
 
 
 class RequeteFabriqueeTests(Restauration):

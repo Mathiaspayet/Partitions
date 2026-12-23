@@ -784,7 +784,9 @@ seulement gardées ou écrites lui-même. La setlist reste donc à l'auteur envo
 elle n'ouvre que ce que voient **à la fois** son propriétaire et ce déposant (`LectureCommune.ouvertes`, mêmes règles que
 ci-dessus pour chacun) : une requête fabriquée au nom d'un administrateur ne rouvre rien. Conditions : le déposant est un
 compte qui pouvait avoir reçu une setlist de cette formation et de cet auteur (`droits.recoit_une_setlist`), sinon elle est
-à lui ; la tablette d'un administrateur n'est jamais un déposant. `deposee_par` s'efface, et la setlist rouvre tout, dès que
+à lui ; la tablette d'un administrateur n'est jamais un déposant. Il en va de même d'une setlist que la sauvegarde
+contenait, mais plus ancienne : rendue dans sa version reçue, elle retrouve cette version, déposée (§6.4.3 étape 4 bis).
+`deposee_par` s'efface, et la setlist rouvre tout, dès que
 son propriétaire ou un administrateur la **rend ou l'enregistre, même à l'identique** : depuis sa tablette (§6.4.3 étape 4),
 en la modifiant sur le site ou par Claude, ou par « Confirmer la setlist » sur sa page (`POST action=confirmer`, avec
 l'alerte « Setlist à confirmer. » et le badge « À confirmer » de la liste). Ces écritures prennent une révision neuve, donc
@@ -1787,7 +1789,16 @@ envoi a une ligne de bilan (`action = "synchro"`).
    sur une ligne supprimée en cascade, elle la rend directe (la restauration du parent ne la rendra pas).
 4 bis. Setlist d'un **autre**, changée par un simple utilisateur (§4.7) : elle reste comme elle est et la réponse est
    `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
-   « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`.
+   « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`. Rien n'est
+   écrit dans la setlist, pas même sa révision : la tablette de l'auteur la retrouve telle que dans la sauvegarde.
+   **Exception : la version reçue du NAS, rendue après une restauration** (§12.3 règle 8 b), n'est pas une modification de
+   sa part. Elle remplace celle de la sauvegarde, sans copie ni conflit (`applique`), et la setlist est « déposée » par ce
+   compte jusqu'à ce que son auteur la confirme (§4.7) ; l'historique garde la version remplacée (`details.avant`). Toutes les
+   conditions (`echanges._rendue_apres_une_restauration`) : envoi d'une tablette, daté par le NAS (`modifie_le` sans
+   `horloge_envoi` ni `age_ms`), au plus tôt de la date de la version du NAS ; setlist hors corbeille, déjà déposée ou de
+   révision ≤ `revision_restauration` (personne n'en a répondu depuis) ; compte qui pouvait la recevoir, dans son ancienne
+   formation comme dans la nouvelle. Une requête fabriquée peut remplir ces conditions : elle change alors le contenu d'une
+   setlist que personne n'a touchée depuis la restauration, ce qui se voit (« À confirmer », historique), et n'ouvre rien.
    Setlist qu'il ne voit plus : `objet` est une pierre tombale nue et l'historique ne la nomme pas ; si elle a changé
    depuis `base_revision`, sa version ne contient que ce qu'il a envoyé. Le titre « Pas dans vos groupes » que sa
    tablette rend (ou celui qu'elle avait reçu avant qu'il soit caché) n'est pas un changement : avant de comparer

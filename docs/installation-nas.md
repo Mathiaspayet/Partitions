@@ -738,7 +738,7 @@ Ce qui a été changé sur une tablette depuis la sauvegarde (setlists, rotation
 repart aussi vers le NAS tout seul. Si la même setlist a été changée des deux côtés (sur une tablette
 avant la restauration, et sur le site après), le changement le plus récent l'emporte et l'autre
 version est gardée à côté, sous le nom « <titre> (version de Tablette de …) » : supprimez-la si vous
-n'en avez pas besoin. Une setlist marquée « À confirmer » est revenue par la tablette de quelqu'un d'autre : la
+n'en avez pas besoin. L'ordre dans lequel les tablettes se synchronisent n'a pas d'importance. Une setlist marquée « À confirmer » est revenue par la tablette de quelqu'un d'autre : la
 synchronisation de la tablette de son auteur la confirme, ou le bouton **Confirmer la setlist** de sa page.
 
 1. Dans l'appli : **Réglages**, puis **Sauvegardes**.

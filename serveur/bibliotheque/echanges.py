@@ -905,6 +905,7 @@ class Issue:
     contenu: bool = False  # le contenu ou l'état « supprimé » a changé
     cree: bool = False
     pertes: list = field(default_factory=list)  # ce que des comptes ne voient plus dans d'autres setlists à venir
+    remplacee: dict = None  # la version de la sauvegarde, remplacée par celle qu'une tablette rend après une restauration
 
 
 def _message_contrat(code):
@@ -1228,6 +1229,12 @@ def _modifier(ligne, changement, spec, ctx, date):
         ligne.save(contenu=False)
         return Issue(STATUT_APPLIQUE, ligne, ecrit=True)
 
+    if a_un_autre and _rendue_apres_une_restauration(ligne, changement, unites, resolus, spec, ctx, date):
+        for unite in unites:
+            _appliquer_unite(ligne, unite, spec, resolus)
+        ligne.deposee_par, ligne.dernier_changement = ctx.utilisateur, changement.id_changement
+        ligne.save(contenu=date)
+        return Issue(STATUT_APPLIQUE, ligne, ecrit=True, contenu=True, remplacee=serveur)
     if a_un_autre:
         return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
 
@@ -1424,6 +1431,27 @@ def _reprendre_les_titres(changement, ligne, ctx, a_un_autre):
     return retrouve
 
 
+def _rendue_apres_une_restauration(ligne, changement, unites, resolus, spec, ctx, date):
+    """
+    La tablette d'un simple utilisateur rend-elle la setlist d'un autre, telle que le NAS la lui avait donnée après la
+    sauvegarde restaurée (§12.3 règle 8 b) ? Ce n'est pas une modification de sa part : pas de copie à son nom, la setlist
+    retrouve cette version, déposée par lui comme une setlist absente de la sauvegarde (§4.7). On la reconnaît à sa date,
+    donnée par le NAS (ni « age_ms » ni « horloge_envoi »), au plus tôt celle de la version du NAS, que personne n'a relue
+    ni changée depuis la restauration.
+    """
+    if ctx.appareil is None or changement.supprime or ligne.supprime:
+        return False
+    if changement.modifie_le is None or changement.age_ms is not None or ctx.horloge_envoi is not None:
+        return False
+    if ligne.deposee_par_id is None and ligne.revision > int(Reglage.lire(Reglage.REVISION_RESTAURATION) or 0):
+        return False
+    if ligne.modifie_le_contenu is not None and date < ligne.modifie_le_contenu:
+        return False
+    ensembles = {ligne.ensemble}
+    ensembles.update(_valeur_modele(u.champ, u.recu, resolus, spec.champs[u.champ]) for u in unites if u.champ == "ensemble")
+    return all(droits.recoit_une_setlist(ctx.utilisateur, ensemble, ligne.proprietaire) for ensemble in ensembles)
+
+
 def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
     """
     Un simple utilisateur a changé ou supprimé, sur sa tablette, la setlist de quelqu'un d'autre (§4.7) : elle
@@ -1453,8 +1481,8 @@ def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, ser
         message = "Cette setlist est celle d'une autre personne : elle n'a pas été supprimée."
     else:
         message = "Cette setlist est celle d'une autre personne, qui l'a mise à la corbeille."
-    ligne.dernier_changement = changement.id_changement
-    ligne.save(contenu=False)
+    # La setlist n'est pas touchée, pas même sa révision : après une restauration, la tablette de l'auteur doit encore la
+    # trouver telle que dans la sauvegarde (§12.3 règle 8 b). Le renvoi du même changement se lit dans la trace (_deja_trace).
     _tracer_conflit(ligne, changement, ctx, date, avant, perdues, [], changement.supprime, False, copie)
     return Issue(STATUT_CONFLIT, ligne, message=message, ecrit=True)
 
@@ -1601,8 +1629,9 @@ def _deja_trace(ligne, changement):
 def _tracer_setlist(issue, changement, ctx):
     """Chaque écriture d'une setlist par une tablette a sa ligne d'historique (avec son id)."""
     ligne, suite = issue.ligne, ""
-    if issue.cree and ligne.deposee_par_id is not None:
-        action, quoi = "creer", f"de {setlists.nom_du_compte(ligne.proprietaire)} rendue au NAS"
+    if ligne.deposee_par_id is not None and (issue.cree or issue.remplacee is not None):
+        action = "creer" if issue.cree else "modifier"
+        quoi = f"de {setlists.nom_du_compte(ligne.proprietaire)} rendue au NAS"
         suite = setlists.CE_QU_OUVRE_UNE_DEPOSEE.format(deposant=setlists.nom_du_compte(ligne.deposee_par))
     elif issue.cree:
         action, quoi = "creer", "créée"
@@ -1617,7 +1646,11 @@ def _tracer_setlist(issue, changement, ctx):
         via=ctx.via,
         appareil=ctx.appareil,
         resume=f"Setlist « {ligne.titre} » {quoi} depuis « {ctx.nom_source} ».{suite}",
-        details={"id_changement": changement.id_changement, "champs": sorted(changement.donnees)},
+        details={
+            "id_changement": changement.id_changement,
+            "champs": sorted(changement.donnees),
+            **({"avant": issue.remplacee} if issue.remplacee is not None else {}),
+        },
     )
     if issue.pertes:
         _tracer_les_pertes(issue, ctx)

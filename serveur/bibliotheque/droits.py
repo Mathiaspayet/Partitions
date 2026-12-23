@@ -608,7 +608,7 @@ def elements_a_garder(regard, setlist):
 def recoit_une_setlist(compte, ensemble, proprietaire):
     """La tablette de ce simple utilisateur recevrait-elle une setlist de cette formation (ou None), de ce propriétaire ?"""
     regard = regard_de(compte)
-    receveurs = regard.commun.receveurs(ensemble.pk if ensemble is not None else None, proprietaire.pk)
+    receveurs = regard.commun.receveurs(getattr(ensemble, "pk", None), getattr(proprietaire, "pk", None))
     return regard.etat is not None and regard.etat in receveurs
 
 
