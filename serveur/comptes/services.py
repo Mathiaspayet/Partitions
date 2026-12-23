@@ -59,22 +59,23 @@ def changer_compte(compte, *, par, administrateur=None, actif=None, formations=N
                     "Vous ne pouvez pas désactiver votre propre compte : demandez-le à un autre administrateur."
                 )
         phrases = []
-        if change_role:
-            etat.administrateur = bool(administrateur)
-            etat.save(update_fields=["administrateur"])
-            phrases.append("devient administrateur" if etat.administrateur else "devient utilisateur")
-            if not etat.administrateur and formations is None:
-                formations = _formations_a_garder(compte, etat)
-        if change_activite:
-            compte.is_active = bool(actif)
-            compte.save(update_fields=["is_active"])
-            phrases.append("est réactivé" if compte.is_active else "est désactivé")
-        if (change_role or change_activite) and not administrateurs_actifs().exists():
-            raise ChangementRefuse(
-                "Il faut toujours au moins un administrateur actif : donnez d'abord ce rôle à un autre compte."
-            )
+        with droits.suivre_ses_setlists(etat):
+            if change_role:
+                etat.administrateur = bool(administrateur)
+                etat.save(update_fields=["administrateur"])
+                phrases.append("devient administrateur" if etat.administrateur else "devient utilisateur")
+                if not etat.administrateur and formations is None:
+                    formations = _formations_a_garder(compte, etat)
+            if change_activite:
+                compte.is_active = bool(actif)
+                compte.save(update_fields=["is_active"])
+                phrases.append("est réactivé" if compte.is_active else "est désactivé")
+            if (change_role or change_activite) and not administrateurs_actifs().exists():
+                raise ChangementRefuse(
+                    "Il faut toujours au moins un administrateur actif : donnez d'abord ce rôle à un autre compte."
+                )
 
-        ouvertes, fermees = _changer_les_formations(etat, formations) if formations is not None else ([], [])
+            ouvertes, fermees = _changer_les_formations(etat, formations) if formations is not None else ([], [])
         phrases += [f"voit la formation « {ensemble.nom} »" for ensemble in ouvertes]
         phrases += [f"ne voit plus la formation « {ensemble.nom} »" for ensemble in fermees]
         gagnes, perdus = _changer_le_partage(etat, partage_avec) if partage_avec is not None else ([], [])

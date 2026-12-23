@@ -758,22 +758,30 @@ masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour tou
 | Objets | Administrateur | Utilisateur |
 | --- | --- | --- |
 | `Ensemble`, `Repertoire`, `Pupitre` | tout | formations cochées pour lui |
-| `Oeuvre`, `Partie`, `Fichier` | tout | ce que jouent ses formations (répertoire et setlists), ce que joue la setlist sans formation d'un **autre** membre de son cercle, ce qu'il a ajouté |
+| `Oeuvre`, `Partie`, `Fichier` | tout | ce que jouent ses formations (répertoire et setlists), ce que jouent les setlists sans formation des **autres** membres de son cercle, ce qu'il a ajouté |
 | `Setlist` | tout (sur ses tablettes : pas les setlists sans formation des comptes hors de son cercle) | celles de ses formations, les siennes, celles sans formation de son cercle |
 | `Import` | tout | les siens, et ceux que cite une setlist qui lui ouvre ses morceaux (partition reçue, pas encore rangée) |
 | `Historique`, `Appareil` | tout | les siens |
 | `Annotation`, `ChoixPartie`, `Favori`, `Lecture`, `MorceauArchive`, `Profil` | son cercle (les profils : tous, sauf sur ses tablettes) | son cercle |
 | `Instrument` | tout | tout |
 
-Le cercle : soi et les comptes de `partage_avec`. Ses propres setlists n'ouvrent rien : une copie garderait
-ouverte une formation que l'administrateur vient de fermer. `tablette=True` : ce qui part sur une tablette
+Le cercle : soi et les comptes de `partage_avec`. **Ce qu'ouvre une setlist** : la sienne, rien ; celle d'un
+simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur ; celle d'un
+administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
+propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'écriture n'est pas refusée : ceux
+qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
+soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
+groupe visible, y compris celui qu'un utilisateur a créé. C'était permis le jour où il l'a ajouté, et
+l'administrateur le voit et peut l'en retirer. `tablette=True` : ce qui part sur une tablette
 (profils et pupitres du cercle seulement, attendus par les applis déjà installées). Ses propres annotations,
 favoris, choix, lectures et archivages lui restent toujours, même sur un morceau qu'il ne voit plus ; ceux de son
 cercle, sur ce qu'il voit seulement.
 
 **Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
 miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
-qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes ». Un document fabriqué
+qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes » ; une partition reçue par quelqu'un
+d'autre aussi (`web.setlists_etat.elements_lisibles` : page, feuille A4, export, lecteur). Seule exception : le
+titre écrit dans SA setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
 (`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
 doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
 titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
@@ -790,7 +798,10 @@ dans une formation qu'il voit, car recevoir un pupitre ouvre la formation. **Set
 fiche** d'un morceau visible reste permis à tous.
 
 **Formations ouvertes** : `ouvrir_formation` et `fermer_formation` cochent et décochent (créateur, pupitre reçu,
-page Comptes) et relèvent `revision_droits`. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
+page Comptes) et relèvent `revision_droits`. Un changement de rôle ou de formations le relève aussi pour les comptes
+à qui les setlists de cette personne ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
+formation ou de propriétaire, pour ceux dont les tablettes ne la reçoivent plus (`recevant`, `signaux.py`) : elle y
+resterait sinon, avec son ancienne date. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
 ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
 Une œuvre qui en sort reste sur les tablettes jusqu'au prochain tirage complet.
 
@@ -1640,7 +1651,8 @@ appareil (lecteur web), il est ignoré.
 `annotation` (les siennes), `favori` (les siens), `choix_partie` (les siens), `lecture` (les siennes),
 `morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
 administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
-`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton) ;
+`rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
+celle qu'un simple utilisateur crée au nom d'un administrateur devient la sienne, elle ouvrirait sinon tout) ;
 il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
@@ -1655,8 +1667,9 @@ l'iPad après la sauvegarde du matin, que seule la tablette de l'autre personne 
 rend au NAS dans un envoi marqué `"restitution": true`. Le serveur (`echanges.appliquer_changements(…,
 restitution=True)`, constante `echanges.TYPES_RESTITUABLES`) accepte alors, et seulement alors, la
 **création** (ni suppression, ni modification, ni `base`) d'un objet `annotation`, `favori`,
-`choix_partie`, `lecture` ou `morceau_archive` dont le propriétaire est un **autre compte existant**, pour un uuid
-**inconnu du NAS** (absent même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
+`choix_partie`, `lecture` ou `morceau_archive` dont le propriétaire est un **autre compte de son cercle** (§4.7 : sa
+tablette n'a jamais rien reçu des autres ; sinon `refuse` `proprietaire`), pour un uuid **inconnu du NAS** (absent
+même comme pierre tombale), venant d'une **tablette** (jeton d'appareil).
 L'objet est créé au nom de son auteur et daté comme la tablette le dit : elle renvoie la date que le NAS
 lui avait donnée (`modifie_le_contenu` du tirage, gardée avec la ligne ; envoi sans `horloge_envoi`, donc
 prise telle quelle, §6.4.4). Jamais daté de la réception : une vieille copie passerait alors pour plus
@@ -2583,6 +2596,7 @@ est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
+suivre_ses_setlists(etat)   # « with », autour d'un changement de rôle ou de formations ; recevant(setlist) -> {EtatCompte}
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)

@@ -32,6 +32,7 @@ from bibliotheque.models import (
     Setlist,
 )
 from comptes.models import EtatCompte
+from comptes.services import changer_compte
 from importation.models import Import
 from synchro.models import Appareil
 
@@ -221,6 +222,56 @@ class VisibiliteTests(Droits):
         dans_le_groupe_ferme = self.setlist(self.swing, ensemble=self.big_band, proprietaire=self.camille)
         self.assertVoit(self.camille, Setlist, copie, dans_le_groupe_ferme)
         self.assertVoit(self.camille, Oeuvre, self.marche)
+
+    def test_la_setlist_d_un_utilisateur_n_ouvre_que_ce_qu_il_voit_lui_meme(self):
+        """Fermer un groupe à Camille ferme aussi ce que ses setlists en montraient, à elle comme aux autres."""
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        droits.ouvrir_formation(self.camille, self.big_band)
+        solo = creer_oeuvre("Solo", cree_par=self.camille)
+        liste = self.setlist(self.swing, solo, ensemble=self.harmonie, proprietaire=self.camille)
+        droits.fermer_formation(self.sacha, self.big_band)
+        self.assertVoit(self.sacha, Oeuvre, self.marche, self.swing, solo)
+        droits.fermer_formation(self.camille, self.big_band)
+        self.assertVoit(self.camille, Oeuvre, self.marche, solo)
+        self.assertVoit(self.sacha, Oeuvre, self.marche, solo)
+        # Un administrateur, lui, ouvre ce qu'il met dans une setlist de l'harmonie ; elle le revoit, et ses setlists aussi.
+        de_l_admin = self.setlist(self.swing, ensemble=self.harmonie, proprietaire=self.admin)
+        self.assertVoit(self.camille, Oeuvre, self.marche, solo, self.swing)
+        corbeille.mettre_a_la_corbeille(de_l_admin, par=self.admin, via="web")
+        self.assertVoit(self.camille, Oeuvre, self.marche, solo)
+        # Un administrateur rétrogradé n'ouvre plus que ce qu'il voit lui-même.
+        liste.proprietaire = self.admin
+        liste.save()
+        self.assertVoit(self.camille, Oeuvre, self.marche, self.swing, solo)
+        EtatCompte.objects.filter(utilisateur=self.admin).update(administrateur=False)
+        self.assertVoit(self.camille, Oeuvre, self.marche, solo, self.swing)  # il a lui-même ajouté Swing
+        for objet in (self.swing, self.swing_trompette):
+            objet.cree_par = None
+            objet.save()
+        self.assertVoit(self.camille, Oeuvre, self.marche, solo)
+
+    def test_deux_copies_ne_se_rouvrent_pas_l_une_l_autre(self):
+        """Camille et Sacha partagent, et gardent chacun une copie : le big band fermé aux deux l'est vraiment."""
+        self.partager(self.camille, self.sacha)
+        droits.ouvrir_formation(self.camille, self.big_band)
+        for compte in (self.camille, self.sacha):
+            self.setlist(self.swing, proprietaire=compte)
+        for compte in (self.camille, self.sacha):
+            droits.fermer_formation(compte, self.big_band)
+        self.assertVoit(self.camille, Oeuvre, self.marche)
+        self.assertVoit(self.sacha, Oeuvre)
+
+    def test_partition_recue_dans_la_setlist_d_un_utilisateur(self):
+        """Même règle que pour une œuvre : la citer n'ouvre pas la partition reçue d'un autre."""
+        de_l_admin, de_camille = self.importer(self.admin), self.importer(self.camille, "mien.pdf")
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        elements = [
+            {"cle": f"e{i}", "type": "fichier", "import": str(recu.uuid), "titre": "Reçue", "note": "", "enchainer": False}
+            for i, recu in enumerate((de_l_admin, de_camille))
+        ]
+        self.setlist(ensemble=self.harmonie, proprietaire=self.camille, elements=elements)
+        self.assertVoit(self.camille, Import, de_camille)
+        self.assertVoit(self.sacha, Import, de_camille)
 
     def test_partition_recue_citee_par_une_setlist_visible(self):
         """Les tablettes jouent une partition reçue avant qu'elle soit rangée : son import se lit avec la setlist."""
@@ -511,6 +562,25 @@ class FormationsOuvertesTests(Droits):
         self.assertGreater(self.revision_droits(self.camille), ouverte)
         self.assertVoit(self.camille, Oeuvre, self.marche)
         self.assertEqual(self.revision_droits(self.sacha), de_sacha)  # les autres comptes ne refont rien
+
+    def test_les_autres_perdent_ce_que_ses_setlists_leur_ouvraient(self):
+        """Fermer le big band à Sacha retire Swing à Camille, qui le voyait par lui : sa tablette le rend aussi."""
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        self.setlist(self.swing, ensemble=self.harmonie, proprietaire=self.sacha)
+        avant = self.revision_droits(self.camille), self.revision_droits(self.admin)
+        droits.fermer_formation(self.sacha, self.big_band)
+        self.assertGreater(self.revision_droits(self.camille), avant[0])
+        self.assertEqual(self.revision_droits(self.admin), avant[1])
+        fermee = self.revision_droits(self.camille)
+        droits.ouvrir_formation(self.sacha, self.big_band)  # et le retour
+        self.assertGreater(self.revision_droits(self.camille), fermee)
+        # Même effet quand son rôle change.
+        avant = self.revision_droits(self.camille)
+        changer_compte(self.sacha, par=self.admin, formations=[self.harmonie])
+        self.assertGreater(self.revision_droits(self.camille), avant)
+        avant = self.revision_droits(self.camille)
+        changer_compte(self.sacha, par=self.admin, administrateur=True)
+        self.assertGreater(self.revision_droits(self.camille), avant)
 
     def test_sans_nouveau_tirage_complet(self):
         """Formation toute neuve, ou administrateur qui voyait déjà tout : les tablettes suivent sans tout refaire."""

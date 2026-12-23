@@ -293,8 +293,18 @@ class EntreesTests(Base):
 
     def test_setlist_partagee_sans_formation(self):
         self.partager(self.camille, self.sacha)
+        self.jouer(self.big_band, self.ancienne)
         setlist = self.setlist(self.ancienne, ensemble=None, proprietaire=self.sacha)
         self.assertArrive(setlist, self.ancienne, self.ancienne_trompette)
+
+    def test_par_la_setlist_d_un_autre_utilisateur(self):
+        """Sacha avait mis l'œuvre dans une setlist de l'harmonie avant de la voir : elle entre pour Camille avec lui."""
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        self.setlist(self.ancienne, ensemble=self.harmonie, proprietaire=self.sacha)
+        depuis = self.tirer()["revision"]
+        self.assertNotIn(str(self.ancienne.uuid), self.recus(self.tirer(complet=True)))
+        self.jouer(self.big_band, self.ancienne)
+        self.assertArrive(self.ancienne, self.ancienne_trompette, depuis=depuis)
 
     def test_ce_qu_y_a_ecrit_mon_cercle(self):
         self.partager(self.camille, self.sacha)
@@ -331,6 +341,49 @@ class EntreesTests(Base):
         self.ligne_marche.refresh_from_db()
         corbeille.restaurer(self.ligne_marche, par=self.admin, via="web")
         self.assertArrive(self.ligne_marche, self.marche, self.marche_trompette, depuis=suite)
+
+
+class SetlistQuiSortTests(Base):
+    """Une setlist rangée ailleurs quitte les tablettes qui ne doivent plus la voir, au lieu d'y rester fausse."""
+
+    def assertPartie(self, compte, setlist, depuis):
+        page = self.tirer(compte, depuis)
+        self.assertEqual((page["reinitialiser"], page["motif"]), (True, "droits"))
+        self.assertNotIn(str(setlist.uuid), self.recus(self.tirer(compte, complet=True)))
+
+    def test_corrigee_vers_une_formation_cachee(self):
+        setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.admin)
+        depuis, de_l_admin = self.tirer()["revision"], self.tirer(self.admin)["revision"]
+        setlist.ensemble, setlist.titre = self.big_band, "Concert du big band"
+        setlist.save()
+        self.assertPartie(self.camille, setlist, depuis)
+        # Ceux qui la voient encore, ou depuis toujours pas, ne refont rien.
+        for compte in (self.admin, self.sacha):
+            page = self.tirer(compte, de_l_admin)
+            self.assertFalse(page["reinitialiser"])
+            self.assertEqual(self.recus(page)[str(setlist.uuid)]["donnees"]["titre"], "Concert du big band")
+
+    def test_devenue_personnelle(self):
+        """L'administrateur, hors du cercle de Camille, ne garde pas l'ancienne version sur sa tablette."""
+        setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.camille)
+        depuis = self.tirer(self.admin)["revision"]
+        reponse = self.envoyer(
+            {
+                "type": "setlist", "uuid": str(setlist.uuid), "base_revision": setlist.revision,
+                "donnees": {"ensemble": None, "titre": "Chez moi"}, "base": {"ensemble": str(self.harmonie.uuid), "titre": "Concert"},
+            }
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertPartie(self.admin, setlist, depuis)
+        self.assertFalse(self.tirer(depuis=depuis)["reinitialiser"])
+
+    def test_un_autre_changement_ne_fait_rien_refaire(self):
+        setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.admin)
+        depuis = self.tirer()["revision"]
+        setlist.titre = "Concert de printemps"
+        setlist.save()
+        page = self.tirer(depuis=depuis)
+        self.assertEqual([objet["donnees"]["titre"] for objet in page["objets"]], ["Concert de printemps"])
 
 
 class EnvoiTests(Base):
@@ -401,6 +454,28 @@ class EnvoiTests(Base):
         self.assertIn(str(copie.uuid), recus)
         self.assertNotIn(str(setlist.uuid), recus)
         self.assertNotIn(str(self.marche.uuid), recus)
+
+    def test_setlist_creee_avec_un_morceau_cache(self):
+        """Son uuid s'apprend par une pierre tombale : le citer n'ouvre rien, même au nom d'un administrateur."""
+        self.partager(self.camille, self.admin)
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        droits.fermer_formation(self.sacha, self.big_band)
+        for proprietaire in (self.camille, self.admin):
+            element = {"cle": "a", "type": "oeuvre", "oeuvre": str(self.swing.uuid)}
+            reponse = self.envoyer(
+                {
+                    "type": "setlist", "uuid": str(uuid.uuid4()),
+                    "donnees": {
+                        "titre": "Bal", "ensemble": str(self.harmonie.uuid), "elements": [element],
+                        "proprietaire": str(proprietaire.profil.uuid),
+                    },
+                }
+            )  # fmt: skip
+            self.assertEqual(reponse["statut"], "applique", reponse)
+            self.assertEqual(reponse["objet"]["donnees"]["proprietaire"], str(self.camille.profil.uuid))
+            for compte in (self.camille, self.sacha):
+                self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(compte, complet=True)))
+                self.assertFalse(droits.est_visible(compte, self.swing))
 
     def test_setlist_visible_d_un_autre(self):
         """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""

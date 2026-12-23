@@ -302,7 +302,7 @@ def _action(request, objet, adresse):
         return None
 
     if action == "dupliquer":
-        # Une copie sans formation n'ouvre rien : ses morceaux restent lisibles tant que leurs groupes le sont.
+        # La copie n'ouvre rien de plus à personne : ni à son auteur, ni aux autres ce qu'il ne voit plus (§4.7).
         garder_formation = objet.ensemble_id and visibles(request, Ensemble).filter(pk=objet.ensemble_id).exists()
         donnees = {
             nom: getattr(objet, nom)

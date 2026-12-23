@@ -170,7 +170,7 @@ class TaillesTests(AvecTablette, DossiersTemporaires, TestCase):
         from bibliotheque.models import Annotation
         from bibliotheque.tests.outils import creer_fichier, creer_oeuvre, creer_partie
 
-        autre = creer_compte("sacha")
+        autre = creer_compte("sacha", partage_avec=[Appareil.objects.get().utilisateur])
         partie = creer_partie(creer_oeuvre("Africa"), "Trompette", fichier=creer_fichier())
 
         def changement(numero):

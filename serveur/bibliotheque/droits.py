@@ -14,6 +14,7 @@ Deux rôles, dans comptes.EtatCompte (compte sans cette ligne : simple utilisate
 Les droits viennent du rôle, jamais du « mode jeu » ni d'un bouton masqué. Ce module lit les comptes
 sans importer l'appli comptes ; le rôle, les cases et le partage se changent par comptes.services.
 """
+from contextlib import contextmanager
 from functools import cached_property, wraps
 
 from django.apps import apps
@@ -116,6 +117,18 @@ def administrateur_requis(vue):
 # ---------------------------------------------------------------------------
 
 
+def _cites(listes_d_elements):
+    """({uuid d'œuvres}, {uuid d'imports}) cités par ces listes d'éléments de setlist (§5.4)."""
+    oeuvres, imports = set(), set()
+    for elements in listes_d_elements:
+        for element in elements or []:
+            if element.get("type") == "oeuvre" and element.get("oeuvre"):
+                oeuvres.add(str(element["oeuvre"]))
+            elif element.get("type") == "fichier" and element.get("import"):
+                imports.add(str(element["import"]))
+    return oeuvres, imports
+
+
 class Regard:
     """
     Ce que voit un compte, lu une seule fois : à garder le temps d'une page ou d'un tirage, pas davantage.
@@ -124,6 +137,8 @@ class Regard:
     """
 
     def __init__(self, compte, *, tablette=False, etat=None):
+        if isinstance(compte, Regard):  # sans pk, il ne verrait rien : c'est regard_de() qu'il fallait
+            raise TypeError("Regard d'un Regard : utiliser droits.regard_de().")
         self.compte = compte
         self.tablette = tablette
         self.etat = etat or _etat(compte)
@@ -146,21 +161,44 @@ class Regard:
     @cached_property
     def _ouvertures(self):
         """
-        ({uuid d'œuvres}, {uuid d'imports}) cités par les setlists qui OUVRENT ce qu'elles jouent : celles d'une
-        formation visible, et celles, sans formation, d'un AUTRE membre du cercle. Jamais parce qu'une
-        setlist est à moi : une copie garderait ouvert un groupe qu'on vient de fermer.
+        ({uuid d'œuvres}, {uuid d'imports}) que m'ouvrent les setlists des AUTRES : celles d'une formation visible,
+        et celles, sans formation, d'un membre du cercle. Jamais les miennes : une copie garderait ouvert un
+        groupe qu'on vient de fermer. Celle d'un simple utilisateur n'ouvre que ce qu'il voit lui-même
+        (_sans_setlist_d_utilisateur) : fermer un groupe à quelqu'un le ferme aussi dans ses setlists.
         """
         ouvrantes = Setlist.objets_actifs.filter(
-            Q(ensemble__in=self.formations) | Q(ensemble__isnull=True, proprietaire__in=self.cercle - {self.moi})
-        )
+            Q(ensemble__in=self.formations) | Q(ensemble__isnull=True, proprietaire__in=self.cercle)
+        ).exclude(proprietaire=self.moi)
+        par_auteur = {}
+        for auteur_id, elements in ouvrantes.values_list("proprietaire", "elements"):
+            par_auteur.setdefault(auteur_id, []).append(elements)
+        EtatCompte = apps.get_model("comptes", "EtatCompte")
+        etats = {e.utilisateur_id: e for e in EtatCompte.objects.filter(utilisateur__in=par_auteur).select_related("utilisateur")}
         oeuvres, imports = set(), set()
-        for elements in ouvrantes.values_list("elements", flat=True):
-            for element in elements or []:
-                if element.get("type") == "oeuvre" and element.get("oeuvre"):
-                    oeuvres.add(str(element["oeuvre"]))
-                elif element.get("type") == "fichier" and element.get("import"):
-                    imports.add(str(element["import"]))
+        for auteur_id, listes in par_auteur.items():
+            citees, recues = _cites(listes)
+            etat = etats.get(auteur_id)
+            if auteur_id is not None and not (etat is not None and etat.administrateur):
+                if etat is None:
+                    continue  # compte sans rôle : il ne voit rien
+                citees, recues = Regard(etat.utilisateur, etat=etat)._sans_setlist_d_utilisateur(citees, recues)
+            oeuvres |= citees
+            imports |= recues
         return oeuvres, imports
+
+    def _sans_setlist_d_utilisateur(self, oeuvres, imports):
+        """
+        Parmi ces uuid, ceux que ce simple utilisateur voit sans l'aide d'une setlist d'utilisateur, la sienne ou
+        celle d'un autre : par ses formations (répertoire, setlists d'un administrateur) et par ce qu'il a ajouté.
+        """
+        des_administrateurs = Setlist.objets_actifs.filter(ensemble__in=self.formations).filter(
+            Q(proprietaire__isnull=True) | Q(proprietaire__etat_compte__administrateur=True)
+        )
+        ouvertes, recues = _cites(des_administrateurs.values_list("elements", flat=True))
+        vues = Oeuvre.objects.filter(self._oeuvres(ouvertes), uuid__in=oeuvres).values_list("uuid", flat=True)
+        Import = apps.get_model("importation", "Import")
+        lus = Import.objects.filter(utilisateur=self.moi, uuid__in=imports).values_list("uuid", flat=True) if imports else ()
+        return {str(uuid) for uuid in vues}, (imports & recues) | {str(uuid) for uuid in lus}
 
     def visibles(self, modele):
         """QuerySet de ce que ce compte voit, objets à la corbeille compris (filtrer supprime=False au besoin)."""
@@ -226,10 +264,10 @@ class Regard:
             pierres = pierres.filter(utilisateur__in=self.cercle)
         return pierres.exclude(pk__in=self.visibles(modele).values("pk"))
 
-    def _oeuvres(self):
+    def _oeuvres(self, ouvertes=None):
         return (
             Q(pk__in=Repertoire.objets_actifs.filter(ensemble__in=self.formations).values("oeuvre"))
-            | Q(uuid__in=self._ouvertures[0])
+            | Q(uuid__in=self._ouvertures[0] if ouvertes is None else ouvertes)
             | Q(cree_par=self.moi)
             | Q(pk__in=Partie.objets_actifs.filter(cree_par=self.moi).values("oeuvre"))
         )
@@ -527,13 +565,43 @@ def _basculer(compte, ensemble, *, ouverte, relever):
         etat, _ = EtatCompte.objects.get_or_create(utilisateur_id=compte.pk)
         if etat.formations.filter(pk=ensemble.pk).exists() == ouverte:
             return False
-        if ouverte:
-            etat.formations.add(ensemble)
-        else:
-            etat.formations.remove(ensemble)
-        if relever and not etat.administrateur:  # un administrateur voyait déjà tout
-            relever_les_droits(etat)
+        changer = etat.formations.add if ouverte else etat.formations.remove
+        if not relever or etat.administrateur:  # un administrateur voyait déjà tout
+            changer(ensemble)
+            return True
+        with suivre_ses_setlists(etat):
+            changer(ensemble)
+        relever_les_droits(etat)
     return True
+
+
+@contextmanager
+def suivre_ses_setlists(etat):
+    """
+    À mettre autour d'un changement de rôle ou de formations : les setlists de ce compte n'ouvrent que ce qu'il
+    voit, les autres gagnent ou perdent donc des morceaux avec lui. Leurs tablettes feront aussi un tirage complet.
+    """
+
+    def vues():
+        autres = _simples_utilisateurs().exclude(pk=etat.pk)
+        return {autre: set(Regard(autre.utilisateur, etat=autre).visibles(Oeuvre).values_list("pk", flat=True)) for autre in autres}
+
+    avec_setlist = Setlist.objets_actifs.filter(proprietaire=etat.utilisateur_id).exists()
+    avant = vues() if avec_setlist else {}
+    yield
+    for autre, oeuvres in (vues() if avec_setlist else {}).items():
+        if oeuvres != avant.get(autre):
+            relever_les_droits(autre)
+
+
+def recevant(setlist):
+    """
+    Les comptes (EtatCompte) dont les tablettes reçoivent cette setlist, telle qu'elle est dans la base : à demander
+    avant et après un changement de formation ou de propriétaire (signaux.py). Ceux qui ne la reçoivent plus en
+    garderaient sinon une copie, avec son ancienne date.
+    """
+    etats = apps.get_model("comptes", "EtatCompte").objects.select_related("utilisateur")
+    return {etat for etat in etats if Regard(etat.utilisateur, tablette=True, etat=etat).est_visible(setlist)}
 
 
 def _simples_utilisateurs():
@@ -548,6 +616,15 @@ def _ouverts_par_une_setlist(setlist):
     if setlist.proprietaire_id is None:
         return _simples_utilisateurs().none()
     return _simples_utilisateurs().filter(partage_avec__utilisateur=setlist.proprietaire_id)
+
+
+def _avec_leurs_setlists(oeuvres, etats):
+    """Ces comptes, et ceux à qui leurs setlists ouvrent une de ces œuvres maintenant qu'ils la voient."""
+    etats, uuids = list(etats), {str(uuid) for uuid in oeuvres.values_list("uuid", flat=True)}
+    for setlist in Setlist.objets_actifs.filter(proprietaire__in=[etat.utilisateur_id for etat in etats]):
+        if uuids & _cites([setlist.elements])[0]:
+            etats += _ouverts_par_une_setlist(setlist)
+    return set(etats)
 
 
 def _entrantes(oeuvres, etats):
@@ -568,15 +645,19 @@ def oeuvres_qui_entrent(objet):
     if objet.supprime:
         return set()
     if isinstance(objet, Repertoire):
-        oeuvres = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id)
-        return _entrantes(oeuvres, _simples_utilisateurs().filter(formations=objet.ensemble_id))
-    if isinstance(objet, Setlist):
-        citees = {str(e["oeuvre"]) for e in objet.elements or [] if e.get("type") == "oeuvre" and e.get("oeuvre")}
-        return _entrantes(Oeuvre.objets_actifs.filter(uuid__in=citees), _ouverts_par_une_setlist(objet)) if citees else set()
-    if isinstance(objet, Partie) and objet.cree_par_id is not None and objet.oeuvre.cree_par_id != objet.cree_par_id:
-        oeuvres = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id)
-        return _entrantes(oeuvres, _simples_utilisateurs().filter(utilisateur=objet.cree_par_id))
-    return set()
+        oeuvres, etats = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id), _simples_utilisateurs().filter(formations=objet.ensemble_id)
+    elif isinstance(objet, Setlist):
+        citees, _imports = _cites([objet.elements])
+        oeuvres, etats = Oeuvre.objets_actifs.filter(uuid__in=citees), _ouverts_par_une_setlist(objet)
+        auteur_simple = _simples_utilisateurs().filter(utilisateur=objet.proprietaire_id).first()
+        if auteur_simple is not None:
+            sues, _imports = Regard(auteur_simple.utilisateur, etat=auteur_simple)._sans_setlist_d_utilisateur(citees, set())
+            return _entrantes(oeuvres.filter(uuid__in=sues), etats)
+    elif isinstance(objet, Partie) and objet.cree_par_id is not None and objet.oeuvre.cree_par_id != objet.cree_par_id:
+        oeuvres, etats = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id), _simples_utilisateurs().filter(utilisateur=objet.cree_par_id)
+    else:
+        return set()
+    return _entrantes(oeuvres, _avec_leurs_setlists(oeuvres, etats))
 
 
 def faire_entrer(oeuvres):
