@@ -3,7 +3,8 @@ Données de démonstration, pour développer et essayer le site sans vraies part
 
     python manage.py donnees_demo
 
-Crée deux comptes (camille et sacha, mot de passe « partitions-demo »), trois formations (une
+Crée deux comptes administrateurs qui partagent leurs annotations (camille et sacha, mot de passe
+« partitions-demo »), trois formations (une
 harmonie, un big band, un groupe pop) avec leurs pupitres, seize œuvres du domaine public avec leurs
 parties (PDF dessinés par reportlab : titre, compositeur, nom de la partie, portées), les répertoires
 et trois setlists. Les PDF sont écrits dans la bibliothèque par bibliotheque.fichiers (jamais
@@ -22,7 +23,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
-from bibliotheque import fichiers, historique
+from bibliotheque import droits, fichiers, historique
 from bibliotheque.models import (
     ChoixPartie,
     Ensemble,
@@ -35,6 +36,7 @@ from bibliotheque.models import (
     Repertoire,
     Setlist,
 )
+from comptes.services import changer_compte
 
 MOT_DE_PASSE = "partitions-demo"
 COMPTES = (
@@ -203,7 +205,7 @@ class Command(BaseCommand):
         autres = modele.objects.exclude(username__in=[compte[0] for compte in COMPTES])
         if autres.exists():
             raise CommandError(
-                "Des comptes existent déjà (Partitions en accepte deux au plus) : la démonstration a besoin "
+                "Des comptes existent déjà : la démonstration a besoin "
                 "d'une base neuve. Utilisez une autre base (PARTITIONS_DONNEES) pour l'essayer."
             )
 
@@ -211,7 +213,7 @@ class Command(BaseCommand):
         comptes = self._comptes()
         instruments = {instrument.nom: instrument for instrument in Instrument.objets_actifs.all()}
         formations = self._formations(comptes, instruments)
-        oeuvres = self._oeuvres(formations, instruments)
+        oeuvres = self._oeuvres(comptes["camille"], formations, instruments)
         self._setlists(comptes, formations, oeuvres)
         self._choix(comptes, formations, oeuvres)
         historique.tracer(
@@ -243,14 +245,20 @@ class Command(BaseCommand):
                 profil.couleur = couleur
                 profil.save()
             comptes[identifiant] = utilisateur
+        for utilisateur in comptes.values():
+            changer_compte(utilisateur, par=None, administrateur=True, partage_avec=comptes.values(), via="systeme")
         return comptes
 
     def _formations(self, comptes, instruments):
         formations = {}
         for cle, (nom, type_, couleur, description, pupitres) in FORMATIONS.items():
             with transaction.atomic():
-                ensemble = Ensemble(nom=nom, type=type_, couleur=couleur, description=description)
+                ensemble = Ensemble(
+                    nom=nom, type=type_, couleur=couleur, description=description, cree_par=comptes["camille"]
+                )
                 ensemble.save()
+                for compte in comptes.values():
+                    droits.ouvrir_formation(compte, ensemble, relever=False)
                 for compte, instrument, numero, principal in pupitres:
                     Pupitre(
                         ensemble=ensemble,
@@ -262,7 +270,7 @@ class Command(BaseCommand):
             formations[cle] = ensemble
         return formations
 
-    def _oeuvres(self, formations, instruments):
+    def _oeuvres(self, auteur, formations, instruments):
         oeuvres = {}
         for rang, (titre, compositeur, tonalite, duree, annee, formation, parties) in enumerate(OEUVRES):
             with transaction.atomic():
@@ -273,10 +281,11 @@ class Command(BaseCommand):
                     duree_secondes=duree,
                     annee=annee,
                     genre={"harmonie": "Marche", "big_band": "Ragtime", "pop": "Folk"}[formation],
+                    cree_par=auteur,
                 )
                 oeuvre.save()
                 statut = Repertoire.Statut.A_TRAVAILLER if rang % 5 == 4 else Repertoire.Statut.ACTUEL
-                Repertoire(ensemble=formations[formation], oeuvre=oeuvre, statut=statut).save()
+                Repertoire(ensemble=formations[formation], oeuvre=oeuvre, statut=statut, cree_par=auteur).save()
             for ordre, (type_, nom_instrument, numero, libelle) in enumerate(parties):
                 instrument = instruments[nom_instrument] if nom_instrument else None
                 transposition = ""
@@ -291,6 +300,7 @@ class Command(BaseCommand):
                     tonalite=tonalite if type_ == "grille" else "",
                     libelle=libelle,
                     ordre=ordre * 10,
+                    cree_par=auteur,
                 )
                 libelle_affiche = partie.libelle_auto() if not libelle else libelle
                 nb_pages = 1 if type_ in ("grille", "lead_sheet") else 1 + (rang + ordre) % 3

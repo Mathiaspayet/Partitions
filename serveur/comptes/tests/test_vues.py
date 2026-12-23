@@ -46,6 +46,7 @@ class PremiereConnexionTests(TestCase):
         self.assertRedirects(reponse, reverse("web:accueil"))
         camille = get_user_model().objects.get(username="camille")
         self.assertEqual(camille.profil.nom_affiche, "Camille")
+        self.assertTrue(EtatCompte.objects.get(utilisateur=camille).administrateur)  # le premier compte gère l'appli
         self.assertEqual(int(self.client.session["_auth_user_id"]), camille.pk)
 
     def test_depuis_l_exterieur_le_code_est_demande(self):
