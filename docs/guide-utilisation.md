@@ -836,8 +836,8 @@ les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette s
    la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
 3. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
    exactement le stylet ou le doigt.
-4. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
-   que les vôtres.
+4. La case **Annotations de l'autre compte** affiche, plus pâles, celles des personnes avec qui vous
+   partagez vos annotations ; la gomme n'efface que les vôtres.
 5. Touchez **Terminer**.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
