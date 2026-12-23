@@ -1308,6 +1308,36 @@
       }
     },
     {
+      "nom": "un exposant n'est pas un numéro : avec les pupitres sans numéro",
+      "parties": [
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "1"
+        },
+        {
+          "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+          "type": "partie",
+          "instrument": "a1a1a1a1-0000-4000-8000-000000000002",
+          "transposition": "sib",
+          "pupitre": "²",
+          "ordre": 10
+        }
+      ],
+      "groupes": ["Clarinettes"],
+      "ma_partie": null,
+      "attendu": {
+        "ma_partie": null,
+        "parties": [
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000002", "libelle": "Clarinette ²", "mienne": false},
+          {"uuid": "b2b2b2b2-0000-4000-8000-000000000001", "libelle": "Clarinette 1", "mienne": false}
+        ],
+        "total": 2
+      }
+    },
+    {
       "nom": "anciennes versions et corbeille jamais montrées",
       "parties": [
         {

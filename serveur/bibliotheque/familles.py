@@ -72,7 +72,8 @@ def groupes_choisis(choix, miens, presents):
 
 def _numero(partie):
     """Rang d'un pupitre : « 1 » avant « 2 », « 1 & 2 » avec les premiers ; vide ou « solo » en tête."""
-    numeros = [int(e) for e in correspondance.ensemble_pupitres(partie.get("pupitre")) if e.isdigit()]
+    # isdecimal, pas isdigit : « ² » est un chiffre pour isdigit, mais int() le refuse (Kotlin l'ignore aussi).
+    numeros = [int(e) for e in correspondance.ensemble_pupitres(partie.get("pupitre")) if e.isdecimal()]
     return min(numeros, default=0)
 
 
