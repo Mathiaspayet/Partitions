@@ -13,7 +13,7 @@ from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from pypdf import PdfReader
 
-from bibliotheque import correspondance
+from bibliotheque import correspondance, droits
 from bibliotheque.models import ChoixPartie, Fichier, Partie, Repertoire, Tache
 from bibliotheque.setlists import enregistrer_setlist
 from bibliotheque.tests.outils import (
@@ -94,6 +94,27 @@ class TableauTests(Donnees):
         self.assertIn("pas de partie pour camille sur 1 morceau", textes[0])
         self.assertEqual(tableau.jour_texte(aujourd_hui, aujourd_hui), "aujourd'hui")
         self.assertEqual(tableau.jour_texte(aujourd_hui + datetime.timedelta(days=1), aujourd_hui), "demain")
+
+    def test_alertes_de_ceux_qui_jouent_et_que_l_on_voit(self):
+        """Une dizaine de comptes : on n'est prévenu que pour les membres de la formation, et ceux de son cercle."""
+        enregistrer_setlist(
+            {"titre": "Concert proche", "ensemble": self.harmonie, "date": timezone.localdate() + datetime.timedelta(days=2),
+             "elements": [{"type": "oeuvre", "oeuvre": str(self.libertango.uuid)}, {"type": "oeuvre", "oeuvre": str(self.africa.uuid)}]},
+            par=self.camille, via="web",
+        )  # fmt: skip
+        noa, lou = (creer_compte(nom, administrateur=False) for nom in ("noa", "lou"))
+        creer_pupitre(self.harmonie, noa, "Tuba")
+        for compte in (noa, lou):
+            droits.ouvrir_formation(compte, self.harmonie)
+
+        def alertes(pour):
+            return [alerte["compte"].username for alerte in tableau.alertes_setlists(pour=pour)]
+
+        self.assertCountEqual(alertes(self.camille), ["camille", "sacha", "noa"])  # Lou n'y joue pas : jamais citée
+        self.assertEqual(alertes(noa), ["noa"])
+        self.assertEqual(alertes(lou), [])
+        droits.fermer_formation(noa, self.harmonie)
+        self.assertEqual(alertes(noa), [])
 
 
 class RechercheTests(Donnees):
