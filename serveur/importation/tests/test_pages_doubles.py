@@ -116,7 +116,8 @@ class PagesDoublesTests(ImportsDEssai, TestCase):
         tache = self.couper()
         self.assertEqual(tache.etat, Tache.Etat.TERMINEE, tache.message)
         self.assertEqual(
-            tache.message, "3 parties coupées en deux : 5 feuilles, 9 pages. 2 annotations recopiées sur les pages coupées."
+            tache.message, "3 parties coupées en deux : 5 feuilles, 9 pages. Une moitié de feuille était blanche : elle n'a pas été "
+            "gardée. 2 annotations recopiées sur les pages coupées."
         )
         flute = self.actuelle(self.flute)
         self.assertEqual(self.montre(flute), [[1], [2], [3], [4]])

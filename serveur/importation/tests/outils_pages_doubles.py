@@ -24,6 +24,29 @@ def _page(c, x0, x1, hauteur, numero, portees=9):
             c.circle(x0 + 60 + note * (x1 - x0 - 110) / 8, y - 5 * (note % 5), 3, fill=1)
 
 
+def _mot(c, x0, hauteur, texte, corps=12):
+    """Une page où il n'y a qu'un mot : « TACET », « V.S. »…"""
+    c.setFont("Helvetica", corps)
+    c.drawString(x0 + 200, hauteur / 2, texte)
+
+
+def _conducteur(c, largeur, hauteur, portees=14, trait=0.5):
+    """Une seule page posée en paysage : des portées d'un bord à l'autre, avec leurs barres de mesure."""
+    c.setLineWidth(trait)
+    for rang in range(portees):
+        y = hauteur - 90 - rang * 50
+        for ligne in range(5):
+            c.line(60, y - ligne * 5, largeur - 40, y - ligne * 5)
+        for mesure in range(9):
+            x = 60 + mesure * (largeur - 100) / 8
+            c.line(x, y, x, y - 20)
+        for note in range(24):
+            x, tete = 80 + note * (largeur - 140) / 24, y - 5 * (note % 5)
+            c.circle(x, tete, 2.6, fill=1)
+            c.line(x + 2.6, tete, x + 2.6, tete + 15)
+    c.setLineWidth(1)
+
+
 def _orienter(c, taille, tournee):
     """Dessine la feuille à l'endroit sur une page posée de côté : à tourner de « tournee » degrés pour la lire."""
     largeur, hauteur = taille
@@ -40,7 +63,8 @@ def _orienter(c, taille, tournee):
 def pdf_feuilles(feuilles, *, taille=A3_PAYSAGE, tournee=0, milieu=0.5, scan=True):
     """
     Un PDF d'une feuille par élément de « feuilles » : (numéro à gauche, numéro à droite), None pour une moitié
-    blanche ; un entier : une page A4 en portrait, ordinaire ; « traverse » : des portées d'un bord à l'autre.
+    blanche, un texte pour une page où il n'y a que lui ; un entier : une page A4 en portrait, ordinaire ;
+    « traverse » ou « conducteur » (ou un nombre de portées, ("conducteur", 2)) : des portées d'un bord à l'autre.
     """
     tampon = io.BytesIO()
     c = canvas.Canvas(tampon, pagesize=taille, invariant=1)
@@ -56,9 +80,15 @@ def pdf_feuilles(feuilles, *, taille=A3_PAYSAGE, tournee=0, milieu=0.5, scan=Tru
             _page(c, 0, largeur, hauteur, 1, portees=int((hauteur - 150) / 70))
             c.showPage()
             continue
+        if feuille == "conducteur" or feuille[0] == "conducteur":
+            _conducteur(c, largeur, hauteur, *([] if feuille == "conducteur" else feuille[1:]))
+            c.showPage()
+            continue
         pli = milieu * largeur
         for numero, (x0, x1) in zip(feuille, ((0, pli), (pli, largeur)), strict=True):
-            if numero is not None:
+            if isinstance(numero, str):
+                _mot(c, x0, hauteur, numero)
+            elif numero is not None:
                 _page(c, x0, x1, hauteur, numero)
         if scan:
             c.setFont("Helvetica", 4)
@@ -76,6 +106,25 @@ def pdf_feuilles(feuilles, *, taille=A3_PAYSAGE, tournee=0, milieu=0.5, scan=Tru
             c.restoreState()
         c.showPage()
     c.save()
+    return tampon.getvalue()
+
+
+def scanner(contenu, angle=0.0, *, ppp=150):
+    """Le même PDF passé au scanner, posé de travers de « angle » degrés : une image par page, avec du grain."""
+    import numpy as np
+    import pypdfium2 as pdfium
+    from PIL import Image
+
+    document, images = pdfium.PdfDocument(contenu), []
+    for page in document:
+        image = page.render(scale=ppp / 72).to_pil().convert("L")
+        gris = np.asarray(image.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=255), dtype=float)
+        gris = gris + np.random.default_rng(0).normal(0, 6, gris.shape)
+        images.append(Image.fromarray(np.clip(gris, 0, 255).astype("uint8")))
+        page.close()
+    document.close()
+    tampon = io.BytesIO()
+    images[0].save(tampon, "PDF", resolution=ppp, save_all=True, append_images=images[1:])
     return tampon.getvalue()
 
 

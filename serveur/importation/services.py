@@ -1777,6 +1777,15 @@ def faut_couper(analyse, segment):
     return choix if isinstance(choix, bool) else bool(doubles_du_segment(analyse, segment))
 
 
+def phrase_moities_blanches(nombre):
+    """Ce qu'il faut dire quand des moitiés de feuille n'ont pas été rangées (« » s'il n'y en a pas)."""
+    if not nombre:
+        return ""
+    if nombre == 1:
+        return "Une moitié de feuille était blanche : elle n'a pas été gardée."
+    return f"{nombre} moitiés de feuille étaient blanches : elles n'ont pas été gardées."
+
+
 def sens_relu(chemin_pdf, index):
     """
     La rotation d'une feuille, relue par l'analyse d'aujourd'hui. Certaines feuilles doubles ont été
@@ -2020,6 +2029,7 @@ def valider(imp, proposition, *, par, via):
                     "libelle": libelle,
                     "pages": _pages_rangees(imp, segment, feuilles),
                     "coupee": bool(feuilles),
+                    "blanches": sum(feuille.blanches for feuille in feuilles.values()),
                 }
             )
             del contenu  # une seule partie en mémoire à la fois (SFI-01)
@@ -2181,7 +2191,8 @@ def valider(imp, proposition, *, par, via):
         imp.parties = [str(partie.uuid) for partie in nouvelles_parties]
         imp.valide_le = timezone.now()
         imp.valide_par = par if getattr(par, "is_authenticated", False) else None
-        imp.message = ""
+        blanches = sum(preparee["blanches"] for preparee in preparees)
+        imp.message = phrase_moities_blanches(blanches)
         imp.save(update_fields=["etat", "proposition", "oeuvres", "parties", "valide_le", "valide_par", "message"])
         nb_parties, nb_oeuvres = len(nouvelles_parties), len(imp.oeuvres)
         historique.tracer(
@@ -2192,6 +2203,7 @@ def valider(imp, proposition, *, par, via):
             resume=(
                 f"Import « {nom_affiche(imp)} » validé : {nb_parties} partie{'s' if nb_parties > 1 else ''} "
                 f"rangée{'s' if nb_parties > 1 else ''} dans {nb_oeuvres} œuvre{'s' if nb_oeuvres > 1 else ''}."
+                f"{' ' + imp.message if imp.message else ''}"
             ),
             details={"oeuvres": imp.oeuvres, "parties": imp.parties},
         )

@@ -7,14 +7,15 @@ from pathlib import Path
 
 import numpy as np
 from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 
 from bibliotheque import fichiers, geometrie, parties
-from bibliotheque.models import Annotation, Partie, Tache
+from bibliotheque.models import Annotation, Historique, Partie, Tache
 from bibliotheque.tests.outils import creer_compte
 from exploitation import execution
 from importation import decoupe, services
 
-from .outils_pages_doubles import A3_PAYSAGE, numeros_montres, pdf_feuilles, poser, tailles_montrees
+from .outils_pages_doubles import A3_PAYSAGE, numeros_montres, pdf_feuilles, poser, scanner, tailles_montrees
 from .test_services_outils import ImportsDEssai, analyse_ecrite, proposition, segment_propose
 
 
@@ -53,16 +54,30 @@ class DecoupeTests(SimpleTestCase):
             self.assertAlmostEqual(feuilles[0].milieu, milieu, delta=0.005)
             self.assertEqual(numeros_montres(contenu), [[1], [2]])
 
-    def test_sans_bande_blanche_au_milieu_de_la_feuille(self):
-        """Un trait vertical continu dans la pliure (ombre du scan) : pas de bande, coupe au milieu."""
+    def test_sans_bande_blanche_la_feuille_reste_entiere(self):
+        """Une image (ou une ombre du scan) couvre tout le milieu : dans le doute, rien n'est coupé."""
         binaire = np.zeros((1000, 1400), dtype=bool)
         binaire[:, 540:860] = np.random.default_rng(1).random((1000, 320)) > 0.9
-        self.assertEqual(decoupe.chercher_milieu(binaire), (0.5, False))
+        self.assertIsNone(decoupe.chercher_milieu(binaire))
 
     def test_la_musique_qui_traverse_n_est_pas_coupee(self):
         feuilles, contenu = self.couper(pdf_feuilles(["traverse"]))
         self.assertEqual(feuilles, {})
         self.assertEqual(numeros_montres(contenu), [[1]])
+
+    def test_une_seule_page_scannee_de_travers_n_est_pas_coupee(self):
+        """Un conducteur A3 posé un peu de travers sur la vitre : ses portées penchées traversent toujours."""
+        feuilles = ["conducteur", "traverse", ("conducteur", 1, 0.3)]
+        for angle in (0.4, -0.7, 1, 2, 4):
+            self.assertEqual(self.couper(scanner(pdf_feuilles(feuilles), angle))[0], {}, angle)
+
+    def test_une_feuille_double_scannee_de_travers_est_coupee(self):
+        """Jusqu'à ne plus avoir de bande blanche d'aplomb (à 5°, elle ne se voit qu'une fois l'image redressée)."""
+        contenu = pdf_feuilles([(1, 2)], scan=False)
+        for angle in (0.4, -1, 2, 5):
+            feuilles, _coupe = self.couper(scanner(contenu, angle))
+            self.assertEqual(len(feuilles[0].moities), 2)
+            self.assertAlmostEqual(feuilles[0].milieu, 0.5, delta=0.012, msg=angle)
 
     def test_une_page_en_portrait_reste_entiere(self):
         feuilles, contenu = self.couper(pdf_feuilles([7, (1, 2)]), doubles=[1])
@@ -83,8 +98,27 @@ class DecoupeTests(SimpleTestCase):
         feuilles, contenu = self.couper(pdf_feuilles([(None, 1), (2, 3), (4, None)]))
         self.assertEqual(numeros_montres(contenu), [[1], [2], [3], [4]])
         self.assertEqual([len(feuilles[i].moities) for i in range(3)], [1, 2, 1])
+        self.assertEqual([feuilles[i].blanches for i in range(3)], [1, 0, 1])
         # Une moitié blanche ne tire pas la coupe au centre de tout ce blanc.
         self.assertAlmostEqual(feuilles[0].milieu, 0.5, delta=0.03)
+
+    def test_une_moitie_qui_ne_porte_qu_un_mot_est_gardee(self):
+        """« TACET », « Fine », « V.S. » : la page dit quelque chose au musicien."""
+        for mot in ("TACET", "Fine", "V.S.", "4. Finale : tacet"):
+            feuilles, _coupe = self.couper(pdf_feuilles([(3, mot), (mot, None)]))
+            self.assertEqual([len(feuilles[i].moities) for i in (0, 1)], [2, 1], mot)
+            self.assertEqual(feuilles[1].moities[0].boite[0], 0.0)
+
+    def test_moitie_blanche(self):
+        """Le bruit des vrais scans (traces au pied) n'est pas de la musique ; une ligne dans la page, si."""
+        blanche = np.zeros((1754, 1240), dtype=bool)
+        blanche[1710:1740, 1170:1238] = True
+        blanche[1725:1727, :] = True
+        self.assertTrue(decoupe.est_vide(blanche))
+        for rang, (y0, y1) in enumerate([(45, 58), (1680, 1682), (877, 879)]):  # en tête, au pied, au milieu
+            ecrite = blanche.copy()
+            ecrite[y0:y1, 200:600] = True
+            self.assertFalse(decoupe.est_vide(ecrite), rang)
 
     def test_une_moitie_blanche_annotee_est_gardee(self):
         contenu = pdf_feuilles([(None, 1)])
@@ -246,6 +280,19 @@ class ImportAvecPagesDoublesTests(ImportsDEssai, TestCase):
         self.assertFalse(services.faut_couper(analyse_ecrite(2), propre["segments"][0]))
         choisi = [segment_propose(0, 1, couper=False)]
         self.assertIs(services.completer_proposition(imp, proposition(segments=choisi), imp.analyse)["segments"][0]["couper"], False)
+
+    def test_une_page_tacet_est_rangee(self):
+        """À l'import, il n'existe pas de version entière pour s'apercevoir qu'une page manque."""
+        imp = self.import_double(((1, 2), (3, "TACET"), (4, None)), doubles=(0, 1))
+        (partie,) = self.rangees(imp)
+        self.assertEqual(self.montre(partie), [[1], [2], [3], [], [4]])
+        # Ce qui n'est pas gardé est dit, dans l'historique et sur la page de l'import.
+        phrase = "Une moitié de feuille était blanche : elle n'a pas été gardée."
+        self.assertEqual(imp.message, phrase)
+        self.assertTrue(Historique.objects.get(action="valider_import", objet_uuid=imp.uuid).resume.endswith(f"1 œuvre. {phrase}"))
+        self.client.force_login(self.camille)
+        for adresse in (reverse("importation:verifier", args=[imp.uuid]), reverse("importation:liste")):
+            self.assertContains(self.client.get(adresse), "Une moitié de feuille était blanche")
 
     def test_nouvelle_version_coupee_d_une_partie_entiere(self):
         """Même document déposé de nouveau, coupé cette fois : les annotations suivent."""

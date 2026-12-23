@@ -12,10 +12,11 @@ ordinaires.
 
 **Où couper.** Dans le repère de lecture (la feuille à l'endroit), au centre de la bande blanche verticale la
 plus large entre 40 % et 60 % de la largeur. Une moitié toute blanche (« la page 1 est à droite ») n'est pas
-montrée, sauf si la personne y a écrit.
+montrée, sauf si la personne y a écrit ; le moindre mot (« TACET », « V.S. ») suffit à la garder.
 
-Une feuille n'est coupée que si elle est en paysage et si rien ne traverse son milieu : une partition posée
-en paysage, dont les portées vont d'un bord à l'autre, reste entière.
+Une feuille n'est coupée que si elle est en paysage et si une bande blanche sépare vraiment deux pages : une
+partition posée en paysage, dont les portées vont d'un bord à l'autre, reste entière, même scannée de travers.
+Dans le doute, la feuille reste entière : rien n'est perdu, et des notes coupées en deux seraient illisibles.
 """
 from dataclasses import dataclass, field
 
@@ -29,8 +30,16 @@ from . import analyse
 ZONE = (0.40, 0.60)  # où chercher la pliure, en fraction de la largeur de la feuille
 MILIEU = 0.5
 MARGE = 0.01  # distance gardée entre la coupe et ce qui est imprimé, quand la bande blanche est large
-BANDE_MIN = 0.004  # une bande plus étroite (6 px sur une feuille A3 à 150 ppp) est un simple interstice
+BANDE_MIN = 0.004  # une bande plus étroite (10 px sur une feuille A3 à 150 ppp) est un simple interstice
+TRACE = 0.004  # encre tolérée dans une colonne « blanche », en part de la hauteur : une trace, un trait fin
+VOISINAGE = 0.015  # de part et d'autre de la coupe, en part de la largeur : 6 mm sur une feuille A3
+ENCRE_SUR_LA_COUPE = 0.01  # feuille de travers : encre au plus sous la coupe, en part de la hauteur
 GRAIN = 5  # px à 150 ppp : moins d'un millimètre
+# Moitié blanche : marges où les vrais scans ont du bruit (traces au pied, texte minuscule en tête, mention
+# écrite de bas en haut dans la pliure), et encre au plus dans le reste, en pixels à 150 ppp. « V.S. » en petit
+# corps en fait déjà le double ; les vraies moitiés blanches en ont zéro.
+MARGE_TETE, MARGE_PIED, MARGE_COTE = 0.02, 0.03, 0.03
+ENCRE_D_UNE_MOITIE_BLANCHE = 100
 PAGE_ENTIERE = [0.0, 0.0, 1.0, 1.0]
 
 
@@ -57,11 +66,15 @@ class Feuille:
     paysage: bool = False
     milieu: float = None  # abscisse de la coupe (repère de lecture) ; None : pas coupée
     moities: list = field(default_factory=list)
-    traversee: bool = False  # des portées passent d'une moitié à l'autre : coupée, des notes le seraient
 
     @property
     def coupee(self):
         return self.milieu is not None
+
+    @property
+    def blanches(self):
+        """Nombre de moitiés blanches qui ne sont pas montrées."""
+        return 2 - len(self.moities) if self.coupee else 0
 
 
 def est_en_paysage(largeur, hauteur, rotation=0):
@@ -92,51 +105,98 @@ def _sans_bruit(binaire):
     return garder[etiquettes]
 
 
-def chercher_milieu(binaire):
+def chercher_milieu(binaire, image=None):
     """
-    (abscisse de la coupe, vrai si des portées la traversent) pour une feuille à l'endroit (tableau
-    booléen). La coupe est au centre de la bande blanche verticale la plus large entre 40 % et 60 % ; une
-    bande qui va jusqu'au bord de cette zone (une moitié blanche, une page dont la marge est large) n'a pas de
-    vrai centre : on coupe alors au milieu de la feuille, à une marge de ce qui est imprimé.
+    Abscisse de la coupe (fraction de la largeur) d'une feuille à l'endroit : « binaire », tableau booléen
+    sans bruit, et « image », la même en gris. None : rien ne sépare deux pages, la feuille reste entière.
+
+    La coupe est au centre de la bande blanche la plus large entre 40 % et 60 %. Le PDF montrera la feuille telle
+    quelle : c'est donc sur elle qu'on cherche. Si elle est posée de travers sur la vitre au point de ne plus
+    avoir de bande blanche d'aplomb, on regarde aussi l'image redressée.
     """
-    hauteur, largeur = binaire.shape
+    trouve = _dans_une_bande_blanche(_corps(binaire))
+    if trouve is None and image is not None:
+        trouve = _d_apres_l_image_redressee(binaire, image)
+    return trouve
+
+
+def _corps(binaire):
+    """La feuille sans son en-tête ni son pied : une ligne de texte minuscule ou une trace n'est pas de la musique."""
+    hauteur = binaire.shape[0]
+    return binaire[int(hauteur * 0.04) : int(hauteur * 0.97), :]
+
+
+def _dans_une_bande_blanche(corps):
+    """
+    Le centre de la bande blanche la plus large, ou None. Une bande qui va jusqu'au bord de la zone (une moitié
+    blanche, une page dont la marge est large) n'a pas de vrai centre : on coupe alors au milieu de la feuille, à
+    une marge de ce qui est imprimé.
+    """
+    largeur = corps.shape[1]
     debut, fin = int(largeur * ZONE[0]), int(largeur * ZONE[1])
-    # Tête et pied de feuille : une ligne de texte minuscule ou une trace n'est pas de la musique.
-    corps = binaire[int(hauteur * 0.04) : int(hauteur * 0.97), :]
-    encre = corps.sum(axis=0)
-    # Un texte écrit de bas en haut dans la pliure, une trace fine : à peine quelques pixels par colonne.
-    for seuil in (0, int(corps.shape[0] * 0.004)):
-        bandes = [(a, b) for a, b in analyse._suites(encre[debut:fin] <= seuil) if b - a >= largeur * BANDE_MIN]
-        if bandes:
-            a, b = max(bandes, key=lambda bande: (bande[1] - bande[0], -abs((bande[0] + bande[1]) / 2 - (fin - debut) / 2)))
-            a, b = debut + a, debut + b
-            milieu = (a + b) / 2
-            if a <= debut or b >= fin:
-                marge = min(MARGE * largeur, (b - a) / 2)
-                milieu = min(max(MILIEU * largeur, a + marge), b - marge)
-            return round(milieu / largeur, 4), False
-    # Pas de bande toute blanche (un texte ou une trace la barre) : celle que l'analyse voit entre les portées.
-    milieu = analyse._milieu_de_feuille(binaire, [y for y, *_reste in analyse._lignes_longues(binaire)])
-    if milieu is not None:
-        return milieu, False
-    return MILIEU, _portees_traversent(corps, int(largeur * MILIEU))
+    encre = corps[:, debut:fin].sum(axis=0)
+    for tolere in (0, int(corps.shape[0] * TRACE)):
+        bandes = [(a, b) for a, b in analyse._suites(encre <= tolere) if b - a >= largeur * BANDE_MIN]
+        if not bandes:
+            continue
+        a, b = max(bandes, key=lambda bande: (bande[1] - bande[0], -abs((bande[0] + bande[1]) / 2 - (fin - debut) / 2)))
+        a, b = debut + a, debut + b
+        milieu = (a + b) / 2
+        if a <= debut or b >= fin:
+            marge = min(MARGE * largeur, (b - a) / 2)
+            milieu = min(max(MILIEU * largeur, a + marge), b - marge)
+        # Une portée de lignes très fines passe sous la tolérance : ce n'est pas du blanc.
+        if not tolere or not _traversee(corps, milieu):
+            return round(milieu / largeur, 4)
+    return None
 
 
-def _portees_traversent(corps, x):
-    """Vrai si des lignes de portée passent d'un côté à l'autre de l'abscisse x (une seule page, posée en paysage)."""
-    demi = max(4, int(corps.shape[1] * 0.03))
-    bande = corps[:, max(0, x - demi) : x + demi]
-    return int((bande.mean(axis=1) >= 0.95).sum()) >= 5
+def _d_apres_l_image_redressee(binaire, image):
+    """
+    Feuille posée de travers : la bande blanche se voit une fois l'image redressée (la même mesure que
+    l'analyse, §5.6.8). La coupe, elle, est d'aplomb sur la feuille telle quelle : au plus blanc près de cette
+    bande, et seulement si presque rien n'est dessous.
+    """
+    angle = analyse.inclinaison(binaire)
+    droite = _sans_bruit(analyse.binariser(analyse.redresser(image, angle)))
+    corps, largeur = _corps(droite), droite.shape[1]
+    milieu = _dans_une_bande_blanche(corps)
+    if milieu is None:
+        milieu = analyse._milieu_de_feuille(droite, [y for y, *_reste in analyse._lignes_longues(droite)])
+    if milieu is None or _traversee(corps, milieu * largeur):
+        return None
+    corps = _corps(binaire)
+    debut, fin = (int(round((milieu + ecart) * largeur)) for ecart in (-VOISINAGE, VOISINAGE))
+    encre = corps[:, debut:fin].sum(axis=0)
+    plus_blanches = np.flatnonzero(encre == encre.min())
+    x = debut + int(plus_blanches[np.abs(plus_blanches - (fin - debut) / 2).argmin()])
+    if encre.min() > ENCRE_SUR_LA_COUPE * corps.shape[0] or _traversee(corps, x):
+        return None
+    return round(x / largeur, 4)
+
+
+def _traversee(corps, x):
+    """
+    Vrai si une ligne passe sans s'arrêter d'un côté à l'autre de l'abscisse x (en pixels), même penchée : des
+    portées qui vont d'un bord à l'autre de la feuille. Les coupures d'un trait pâle (5 px au plus) ne comptent pas.
+    """
+    x, demi = int(round(x)), max(2 * GRAIN, int(corps.shape[1] * VOISINAGE))
+    bande = np.pad(corps[:, max(0, x - demi) : x + demi], ((0, 0), (GRAIN, GRAIN)), mode="edge")
+    bande = ndimage.binary_closing(bande, structure=np.ones((1, GRAIN), dtype=bool))[:, GRAIN:-GRAIN]
+    etiquettes, _nombre = ndimage.label(bande, structure=np.ones((3, 3), dtype=bool))
+    return bool(np.setdiff1d(np.intersect1d(etiquettes[:, :3], etiquettes[:, -3:]), [0]).size)
 
 
 def est_vide(moitie):
     """
-    Une moitié sans rien d'imprimé (tableau booléen d'une demi-feuille, sans bruit). Tolérés : le texte
-    minuscule ou les traces en tête, au pied et sur les côtés, et quelques grains dans la page.
+    Une moitié sans rien d'imprimé (tableau booléen d'une demi-feuille à 150 ppp, sans bruit). Dans le doute, elle ne
+    l'est pas : une page presque blanche en trop gêne moins qu'une page perdue.
     """
     hauteur, largeur = moitie.shape
-    corps = moitie[int(hauteur * 0.05) : int(hauteur * 0.95), int(largeur * 0.05) : int(largeur * 0.95)]
-    return bool(corps.mean() < 0.0005)
+    haut, bas = int(hauteur * MARGE_TETE), int(hauteur * (1 - MARGE_PIED))
+    cote = int(largeur * MARGE_COTE)
+    corps = moitie[haut:bas, cote : largeur - cote]
+    return bool(corps.sum() < ENCRE_D_UNE_MOITIE_BLANCHE)
 
 
 def etudier_feuille(page, index, rotation=0, *, garder=()):
@@ -153,11 +213,11 @@ def etudier_feuille(page, index, rotation=0, *, garder=()):
     image = _image_a_l_endroit(page, rotation)
     binaire = analyse.binariser(image)
     propre = _sans_bruit(binaire)
-    milieu, feuille.traversee = chercher_milieu(propre)
-    colonne = int(round(milieu * propre.shape[1]))
+    milieu = chercher_milieu(propre, image)
+    colonne = int(round((milieu or MILIEU) * propre.shape[1]))
     tableaux = (propre[:, :colonne], propre[:, colonne:])
     vides = [est_vide(tableau) for tableau in tableaux]
-    if feuille.traversee or all(vides):
+    if milieu is None or all(vides):
         feuille.moities = [Moitie(boite=list(PAGE_ENTIERE), vide=all(vides))]
         return feuille
     feuille.milieu = milieu

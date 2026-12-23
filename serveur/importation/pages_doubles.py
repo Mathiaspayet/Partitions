@@ -17,7 +17,6 @@ du worker, seules les annotations qui manquent sont recopiées. Le PDF fabriqué
 pour octet : un second essai retrouve le fichier du premier.
 """
 import functools
-import hashlib
 import importlib
 import logging
 
@@ -314,6 +313,7 @@ def couper_partie(partie, *, par, via, analyse=None, formats=(), toutes=False):
         "partie": str(nouvelle.uuid),
         "feuilles": nb_pages,
         "pages": len(nouvelles),
+        "blanches": sum(feuille.blanches for feuille in feuilles.values()),
         **recopier_annotations(nouvelle),
     }
 
@@ -334,7 +334,7 @@ def executer(tache):
     analyses = analyses_des_feuilles(demandees)
     formats = _formats_doubles([p for p in demandees if p.fichier.etat == Fichier.Etat.OK], analyses)
     # Tâche reprise après un arrêt du NAS : le bilan continue là où il en était.
-    bilan = {"coupees": 0, "feuilles": 0, "pages": 0, "annotations": 0}
+    bilan = {"coupees": 0, "feuilles": 0, "pages": 0, "blanches": 0, "annotations": 0}
     bilan.update({cle: valeur for cle, valeur in (tache.resultat or {}).items() if cle in bilan})
     deja, laissees, echecs = 0, [], []
     for rang, partie in enumerate(demandees):
@@ -368,6 +368,7 @@ def executer(tache):
             bilan["coupees"] += 1
             bilan["feuilles"] += fait["feuilles"]
             bilan["pages"] += fait["pages"]
+            bilan["blanches"] += fait["blanches"]
         elif fait["etat"] == "deja":
             deja += 1
         else:
@@ -387,13 +388,15 @@ def _pluriel(nombre, singulier, pluriel=None):
     return f"{nombre} {singulier if nombre < 2 else pluriel or singulier + 's'}"
 
 
-def _resume(*, coupees, feuilles, pages, annotations, deja, laissees, echecs):
+def _resume(*, coupees, feuilles, pages, blanches, annotations, deja, laissees, echecs):
     """La phrase montrée sur la fiche, à la page État et par Claude."""
     if coupees:
         phrases = [
             f"{_pluriel(coupees, 'partie coupée', 'parties coupées')} en deux : {_pluriel(feuilles, 'feuille')}, "
             f"{_pluriel(pages, 'page')}"
         ]
+        if blanches:
+            phrases.append(services.phrase_moities_blanches(blanches).rstrip("."))
     elif deja:
         phrases = [f"{_pluriel(deja, 'partie déjà coupée', 'parties déjà coupées')}"]
     else:
