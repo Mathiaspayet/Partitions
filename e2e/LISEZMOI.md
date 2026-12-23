@@ -43,6 +43,10 @@ essais passent l'un après l'autre (une seule base).
   les outils de `lecteur-outils.js` et les identifiants fixes de `lecteur-donnees.json` (données créées
   par `lecteur_donnees.py`, dont une grille d'accords pour « Autres parties » et une partition reçue
   pas encore rangée, lue dans une setlist).
+- `lecteur-annotations.spec.js` : les outils d'annotation de l'appli dans le lecteur web, au doigt, sur un
+  iPad émulé (debout, couché, mini) : annuler, symboles, lasso, liens, couleurs, page agrandie ou tournée,
+  palette ; file envoyée par une autre page du site, serveur qui flanche, pédale au milieu d'un geste.
+  Il efface ses annotations avant et après chaque essai (`effacerMesAnnotations`).
 - `lecteur-zoom.spec.js` : agrandir la partition, avec de vrais gestes à deux doigts (protocole de
   Chromium, `Input.dispatchTouchEvent`) sur un iPad émulé, puis Ctrl + molette sur ordinateur. Safari n'est
   pas essayé ici.

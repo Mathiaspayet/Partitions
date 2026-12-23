@@ -98,21 +98,36 @@
     <p id="conseil-hors-ligne" class="barre-aide barre-conseil" hidden></p>
   </nav>
 
+  {# Les réglages de l'outil (couleurs, tailles, symboles, sélection, lien) sont posés par palette.mjs. #}
   <div id="palette" class="palette" hidden role="toolbar" aria-label="Outils d'annotation">
-    <button class="outil" type="button" data-outil="stylo" aria-pressed="false">Stylo</button>
-    <button class="outil" type="button" data-outil="surligneur" aria-pressed="false">Surligneur</button>
-    <button class="outil" type="button" data-outil="gomme" aria-pressed="false">Gomme</button>
-    <button class="outil" type="button" data-outil="texte" aria-pressed="false">Texte</button>
-    <span class="couleurs" role="group" aria-label="Couleur">
-      <button type="button" class="couleur" data-couleur="noir" style="--couleur: #000000" title="Noir" aria-label="Noir" aria-pressed="false"></button>
-      <button type="button" class="couleur" data-couleur="rouge" style="--couleur: #C62828" title="Rouge" aria-label="Rouge" aria-pressed="false"></button>
-      <button type="button" class="couleur" data-couleur="bleu" style="--couleur: #1565C0" title="Bleu" aria-label="Bleu" aria-pressed="false"></button>
-      <button type="button" class="couleur" data-couleur="vert" style="--couleur: #2E7D32" title="Vert" aria-label="Vert" aria-pressed="false"></button>
-    </span>
-    <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
-    <label class="case"><input id="case-autres" type="checkbox"> Annotations de l'autre compte</label>
-    <button id="bouton-palette" class="outil icone-seule" type="button" title="Mettre la palette en bas de l'écran" aria-label="Mettre la palette en bas de l'écran">{% icone "chevron_bas" 18 %}</button>
-    <button id="bouton-terminer" class="outil principal" type="button">{% icone "coche" 18 %}Terminer</button>
+    <div class="outils">
+      <button class="outil" type="button" data-outil="stylo" aria-pressed="false">Stylo</button>
+      <button class="outil" type="button" data-outil="surligneur" aria-pressed="false">Surligneur</button>
+      <button class="outil" type="button" data-outil="gomme" aria-pressed="false">Gomme</button>
+      <button class="outil" type="button" data-outil="selection" aria-pressed="false">Sélection</button>
+      <button class="outil" type="button" data-outil="texte" aria-pressed="false">Texte</button>
+      <button class="outil" type="button" data-outil="symbole" aria-pressed="false">Symboles</button>
+      <button class="outil" type="button" data-outil="lien" aria-pressed="false">Lien</button>
+    </div>
+    <div class="palette-gestes">
+      <button id="bouton-annuler" class="outil icone-seule" type="button" title="Annuler" disabled>{% icone "annuler" 22 titre="Annuler" %}</button>
+      <button id="bouton-retablir" class="outil icone-seule" type="button" title="Rétablir" disabled>{% icone "retablir" 22 titre="Rétablir" %}</button>
+    </div>
+    <div id="reglages" class="reglages"></div>
+    <div id="symboles" class="symboles" role="group" aria-label="Symboles" hidden></div>
+    <div class="palette-commandes">
+      <span id="palette-pages" class="palette-pages">
+        <button id="palette-precedente" class="outil icone-seule" type="button" title="Page précédente">{% icone "chevron_gauche" 22 titre="Page précédente" %}</button>
+        <button id="palette-suivante" class="outil icone-seule" type="button" title="Page suivante">{% icone "chevron_droite" 22 titre="Page suivante" %}</button>
+      </span>
+      <button id="bouton-options" class="outil icone-seule" type="button" title="Options" aria-controls="options" aria-expanded="false">{% icone "reglages" 22 titre="Options" %}</button>
+      <button id="bouton-terminer" class="outil principal" type="button">{% icone "coche" 18 %}Terminer</button>
+    </div>
+    <div id="options" class="palette-options" hidden>
+      <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
+      <label class="case"><input id="case-autres" type="checkbox"> Annotations partagées avec vous</label>
+      <button id="bouton-palette" class="outil" type="button">{% icone "chevron_bas" 18 %}<span id="bouton-palette-texte">Palette en bas</span></button>
+    </div>
   </div>
 
   <div id="etat-envoi" class="etat-envoi" hidden role="status" aria-live="polite">

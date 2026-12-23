@@ -829,21 +829,32 @@ la page ; toucher à droite ou à gauche, ou appuyer sur la pédale, la tourne t
 l'agrandissement. La pastille **Page entière**, en haut à droite, remet la page en entier. Sans pincer :
 les boutons − et + d'**Agrandissement**, dans le menu, ou Ctrl et la molette sur un ordinateur.
 
-### 6.2 Annoter à l'Apple Pencil
+### 6.2 Annoter, au doigt ou à l'Apple Pencil
+
+Les outils sont ceux de l'appli (5.6), avec les mêmes couleurs et les mêmes tailles.
 
 1. Touchez le haut de l'écran, puis **Annoter**.
-2. Choisissez **Stylo**, **Surligneur**, **Gomme** ou **Texte**, et une couleur. L'Apple Pencil écrit ;
-   la main posée sur l'écran est ignorée. Cochez **Dessiner au doigt** pour écrire sans stylet.
-3. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
+2. Choisissez un outil, puis sa couleur et sa taille :
+   - **Stylo**, **Surligneur** et **Gomme** ;
+   - **Sélection** : entourez des annotations, puis glissez le cadre pour les déplacer, ou touchez
+     **Supprimer** ;
+   - **Texte** : touchez l'endroit et écrivez. Toucher un de vos textes le modifie ;
+   - **Symboles** : choisissez une nuance, une respiration, un doigté…, puis touchez la partition ;
+   - **Lien** : tracez un rectangle, choisissez la page où il mène, puis **Créer le lien**. Toucher un
+     de vos liens avec cet outil le modifie ou le supprime.
+3. **Annuler** et **Rétablir**, les deux flèches courbes, corrigent vos derniers gestes sur ce morceau.
+4. Pour écrire petit, agrandissez la page avec deux doigts : ils n'écrivent jamais, et le trait suit
    exactement le stylet ou le doigt.
-4. La case **Annotations de l'autre compte** affiche celles de l'autre, plus pâles ; la gomme n'efface
-   que les vôtres.
 5. Touchez **Terminer**.
+
+Dès que l'Apple Pencil a servi, le doigt tourne les pages au lieu d'écrire, et la main posée sur l'écran
+est ignorée. Le bouton **Options** de la palette change cela (**Dessiner au doigt**), montre ou cache les
+**Annotations partagées avec vous**, plus pâles et jamais modifiables, et déplace la palette.
 
 ![Le lecteur web sur iPad, en train d'annoter : la palette en bas de l'écran](images/guide/ipad-annoter.png)
 
-La palette se met en haut en paysage et en bas en portrait ; sa flèche la déplace. Vos annotations
-arrivent sur les tablettes à leur synchronisation suivante.
+La palette se met en haut en paysage et en bas en portrait. Vos annotations arrivent sur les tablettes à
+leur synchronisation suivante, et celles des tablettes arrivent sur l'iPad à l'ouverture du morceau.
 
 ### 6.3 Hors ligne et limites
 
@@ -857,7 +868,7 @@ arrivent sur les tablettes à leur synchronisation suivante.
   milieu d'un morceau. Avant de jouer : **Réglages** de l'iPad, **Luminosité et affichage**,
   **Verrouillage automatique**, **Jamais** (et remettez votre réglage après). Avec l'adresse en
   `https://`, l'écran reste allumé tout seul.
-- Le lecteur web n'a pas de mode scène, ni de symboles ou de liens de saut à poser.
+- Le lecteur web n'a pas de mode scène.
 - **Pour jouer sans réseau, utilisez le livret PDF** (4.3) : téléchargez-le dans la journée, ouvrez-le
   dans **Fichiers** ou **Livres**, il reste lisible en mode avion.
 

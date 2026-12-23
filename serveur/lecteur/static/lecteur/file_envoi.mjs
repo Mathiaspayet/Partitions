@@ -36,21 +36,23 @@ export function nouvelUuid(hasard = null) {
   return `${hexa.slice(0, 8)}-${hexa.slice(8, 12)}-${hexa.slice(12, 16)}-${hexa.slice(16, 20)}-${hexa.slice(20)}`;
 }
 
-let compteurOrdre = 0;
+let dernierOrdre = 0;
 
 /**
  * L'enregistrement rangé dans IndexedDB pour un changement (§6.4.2, sans « age_ms ») :
  * {id_changement, compte, partie, session, t_perf, ordre, changement}.
  */
 export function enregistrementPour(changement, { compte, partie = null, maintenant = Date.now(), tPerf = null, session = SESSION_PAGE }) {
-  compteurOrdre += 1;
+  // Toujours croissant, même pour cent modifications faites d'un geste ou si l'horloge recule : le
+  // serveur doit recevoir une annotation avant sa modification.
+  dernierOrdre = Math.max(dernierOrdre + 1, maintenant * 1000);
   return {
     id_changement: changement.id_changement,
     compte,
     partie,
     session,
     t_perf: tPerf ?? (globalThis.performance ? performance.now() : null),
-    ordre: maintenant * 1000 + (compteurOrdre % 1000),
+    ordre: dernierOrdre,
     changement,
   };
 }
@@ -73,19 +75,27 @@ function taille(objet) {
   return new TextEncoder().encode(JSON.stringify(objet)).length + 1;
 }
 
-/** Découpe des changements en lots d'au plus 200 changements et MAX_OCTETS octets (au moins un par lot). */
+/**
+ * Découpe des changements en lots d'au plus 200 changements et MAX_OCTETS octets (au moins un par lot).
+ * Jamais deux fois le même objet dans un lot : la suite d'un geste (déplacer, effacer ce qu'on vient
+ * d'écrire) attend que le serveur ait accepté son début. Sinon, si celui-ci échoue un instant, la suite
+ * serait refusée pour de bon ; et si la réponse se perd, le renvoi du début passerait pour un conflit.
+ */
 export function lots(changements, maxChangements = MAX_CHANGEMENTS, maxOctets = MAX_OCTETS) {
   const resultat = [];
   let courant = [];
   let octets = 0;
+  let objets = new Set();
   for (const changement of changements) {
     const t = taille(changement);
-    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets)) {
+    if (courant.length && (courant.length >= maxChangements || octets + t > maxOctets || objets.has(changement.uuid))) {
       resultat.push(courant);
       courant = [];
       octets = 0;
+      objets = new Set();
     }
     courant.push(changement);
+    objets.add(changement.uuid);
     octets += t;
   }
   if (courant.length) resultat.push(courant);
@@ -128,6 +138,18 @@ export function resumerResultats(resultats, ignorer = new Set()) {
   return { acquittees, refus: [...refus].map(([message, nombre]) => ({ nombre, message })) };
 }
 
+const acquittees = new Map(); // uuid -> révision donnée par le serveur à ma dernière écriture
+
+/**
+ * Une suppression faite avant l'accusé de ma propre écriture (annuler un trait à peine tracé) part de la
+ * révision que le serveur lui a donnée depuis : sinon il y verrait la modification de quelqu'un d'autre et
+ * noterait un conflit dans l'historique.
+ */
+function aJour(changement) {
+  const revision = changement.supprime ? acquittees.get(changement.uuid) : null;
+  return revision > (changement.base_revision || 0) ? { ...changement, base_revision: revision } : changement;
+}
+
 /**
  * Envoie un lot de changements (POST /lecteur/api/synchro) et range la file selon les résultats :
  * un changement acquitté (« applique », « conflit ») ou refusé pour de bon quitte la file ; les autres
@@ -143,7 +165,7 @@ export function resumerResultats(resultats, ignorer = new Set()) {
  * Un lot trop gros (413) est coupé en deux.
  */
 export async function envoyerLot(paquet, { requete, file }) {
-  const reponse = await requete({ horloge_envoi: new Date().toISOString(), changements: paquet });
+  const reponse = await requete({ horloge_envoi: new Date().toISOString(), changements: paquet.map(aJour) });
   if (reponse.reseau) return { suite: "reessayer", statut: 0, attente: null, message: null, resultats: [] };
   if (reponse.statut === 413 && paquet.length > 1) {
     const moitie = Math.ceil(paquet.length / 2);
@@ -172,9 +194,19 @@ export async function envoyerLot(paquet, { requete, file }) {
   for (const resultat of resultats) {
     if (issue(resultat) === "reessayer") reessayer = true;
     else if (resultat.id_changement) aRetirer.push(resultat.id_changement);
+    if (issue(resultat) === "acquitte" && resultat.objet) acquittees.set(resultat.uuid, resultat.objet.revision);
   }
   await file.retirer(aRetirer);
   return { suite: reessayer ? "reessayer" : "continuer", statut: 200, attente: reessayer ? 30000 : null, message: null, resultats };
+}
+
+/**
+ * Canal entre les pages ouvertes du site : leur file est commune, celle qui l'envoie passe aux autres les
+ * réponses du serveur. Le lecteur sait ainsi aussitôt ce qui est enregistré, et à quelle révision. null dans
+ * un vieux navigateur : le lecteur l'apprend en relisant les annotations.
+ */
+export function ouvrirCanal() {
+  return globalThis.BroadcastChannel ? new BroadcastChannel(NOM_BASE) : null;
 }
 
 // ---------------------------------------------------------------------------------------------
