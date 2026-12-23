@@ -250,6 +250,29 @@ class VisibiliteTests(Droits):
             objet.save()
         self.assertVoit(self.camille, Oeuvre, self.marche, solo)
 
+    def test_ce_qu_un_administrateur_montre_a_l_auteur_compte_dans_ses_setlists(self):
+        """L'administratrice prête à Camille une setlist sans formation : Camille voit Swing, donc ses collègues aussi."""
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        droits.fermer_formation(self.sacha, self.big_band)
+        self.partager(self.camille, self.admin)
+        recu = self.importer(self.admin)
+        fichier = {"cle": "f", "type": "fichier", "import": str(recu.uuid), "titre": "Reçue"}
+        pretee = self.setlist(self.swing, proprietaire=self.admin, elements=[fichier])
+        self.setlist(self.swing, ensemble=self.harmonie, proprietaire=self.camille, elements=[fichier])
+        for compte in (self.camille, self.sacha):
+            self.assertVoit(compte, Oeuvre, self.marche, self.swing)
+            self.assertVoit(compte, Import, recu)
+        corbeille.mettre_a_la_corbeille(pretee, par=self.admin, via="web")
+        for compte in (self.camille, self.sacha):
+            self.assertVoit(compte, Oeuvre, self.marche)
+        # Prêtée par un simple utilisateur, elle ne suffit pas : c'est la règle des deux copies.
+        lou = creer_compte("lou", administrateur=False)
+        droits.ouvrir_formation(lou, self.big_band)
+        self.partager(self.camille, lou)
+        self.setlist(self.swing, proprietaire=lou)
+        self.assertVoit(self.camille, Oeuvre, self.marche, self.swing)
+        self.assertVoit(self.sacha, Oeuvre, self.marche)
+
     def test_deux_copies_ne_se_rouvrent_pas_l_une_l_autre(self):
         """Camille et Sacha partagent, et gardent chacun une copie : le big band fermé aux deux l'est vraiment."""
         self.partager(self.camille, self.sacha)
@@ -581,6 +604,22 @@ class FormationsOuvertesTests(Droits):
         avant = self.revision_droits(self.camille)
         changer_compte(self.sacha, par=self.admin, administrateur=True)
         self.assertGreater(self.revision_droits(self.camille), avant)
+
+    def test_un_partage_change_aussi_ce_que_voient_les_autres(self):
+        """Camille ne partage plus avec l'administratrice : Swing, qu'elle tenait d'elle, quitte aussi Sacha."""
+        droits.ouvrir_formation(self.sacha, self.harmonie)
+        droits.fermer_formation(self.sacha, self.big_band)
+        changer_compte(self.admin, par=self.admin, partage_avec=[self.camille])
+        self.setlist(self.swing, proprietaire=self.admin)
+        self.setlist(self.swing, ensemble=self.harmonie, proprietaire=self.camille)
+        self.assertVoit(self.sacha, Oeuvre, self.marche, self.swing)
+        lou = creer_compte("lou", administrateur=False)
+        for compte, avec in ((self.camille, []), (self.admin, [self.camille]), (self.admin, [])):  # depuis l'une ou l'autre carte
+            avant, de_lou = self.revision_droits(self.sacha), self.revision_droits(lou)
+            changer_compte(compte, par=self.admin, partage_avec=avec)
+            self.assertGreater(self.revision_droits(self.sacha), avant)
+            self.assertEqual(self.revision_droits(lou), de_lou)
+        self.assertVoit(self.sacha, Oeuvre, self.marche)
 
     def test_sans_nouveau_tirage_complet(self):
         """Formation toute neuve, ou administrateur qui voyait déjà tout : les tablettes suivent sans tout refaire."""

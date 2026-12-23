@@ -504,6 +504,8 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.getByRole("button", { name: "Enregistrer" }).click();
     await expect(page.locator("main")).toContainText("Dominique");
     await capture(page, "confirmer_ordinateur");
+    await page.getByRole("link", { name: "Annuler" }).click();
+    await expect(dominique).toBeChecked(); // revenu à la page, rien n'a changé
     await page.setViewportSize({ width: 375, height: 812 });
     for (const adresse of ["/comptes/", page.url()]) {
       await page.goto(adresse);
@@ -581,6 +583,53 @@ test.describe.serial("administrateur et utilisateur", () => {
     await page.goto("/corbeille/");
     await page.locator("button", { hasText: "Restaurer" }).first().click();
     await expect(page.locator(".messages")).toContainText("est de retour");
+    await contexte.close();
+  });
+
+  test("retirer un morceau dit d'abord qui le perdrait dans une setlist à venir", async ({ page, browser }) => {
+    const TITRE = "The Liberty Bell";
+    const contexte = await browser.newContext(IPAD);
+    const iPad = await contexte.newPage();
+    await connecterDominique(iPad);
+    await iPad.goto("/setlists/");
+    await iPad.locator("a.titre").filter({ hasText: "Concert de Dominique" }).first().click();
+    await iPad.getByRole("button", { name: "Dupliquer" }).first().click();
+    const dialogue = iPad.locator("#dialogue-dupliquer");
+    await dialogue.locator("input[name=titre]").fill("Répétition de Dominique");
+    await dialogue.locator("input[name=date]").fill(new Date(Date.now() + 5 * 86400e3).toISOString().slice(0, 10));
+    await dialogue.locator("button[type=submit]").click();
+    const propose = iPad.locator(`#liste-oeuvres option[value^="${TITRE}"]`).first();
+    await iPad.locator("#choix-oeuvre").fill(await propose.getAttribute("value"));
+    await iPad.getByRole("button", { name: "Ajouter l'œuvre" }).click();
+    await expect(iPad.locator("#elements")).toContainText(TITRE);
+
+    await connecter(page);
+    await page.goto("/formations/");
+    await page.locator('main a[href^="/formations/"]').filter({ hasText: "Harmonie" }).first().click();
+    const formation = page.url();
+    const statut = page.getByLabel(`Statut de ${TITRE}`);
+    const retirer = async () => {
+      await page.goto(formation);
+      await page.locator("#gestion").evaluate((bloc) => bloc.querySelectorAll("details").forEach((d) => (d.open = true)) || (bloc.open = true));
+      await statut.selectOption("retirer");
+    };
+    await retirer();
+    await expect(page.locator("h1")).toHaveText("Retirer ce morceau avant un concert ?");
+    await expect(page.locator("main")).toContainText("Répétition de Dominique");
+    await expect(page.locator("main")).toContainText(`« ${TITRE} » ne sera plus visible pour Dominique.`);
+    await expect(page.locator("main")).not.toContainText("Concert de printemps"); // rien n'y change
+    await capture(page, "retirer_morceau_ordinateur");
+    await page.setViewportSize({ width: 375, height: 812 });
+    await sansDebordement(page);
+    await capture(page, "retirer_morceau_telephone");
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await page.getByRole("link", { name: "Annuler" }).click();
+    await expect(statut).toHaveCount(1); // toujours au répertoire
+    await retirer();
+    await page.getByRole("button", { name: "Retirer du répertoire" }).click();
+    await expect(page.locator(".messages, .message").first()).toContainText("retirée du répertoire");
+    await iPad.reload();
+    await expect(iPad.locator("#elements")).not.toContainText(TITRE);
     await contexte.close();
   });
 });

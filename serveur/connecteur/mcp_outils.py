@@ -30,12 +30,13 @@ import logging
 import re
 import unicodedata
 import uuid as uuid_module
+from functools import partial
 
 from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, setlists
+from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, pertes, setlists
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -1246,7 +1247,9 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
     "l'y remettre, l'ajouter de nouveau avec un statut). Le répertoire décide des partitions copiées sur "
     "les tablettes. « archive_pour_moi » range le morceau dans les « Archivés » de la personne connectée, sous les "
     "morceaux en cours de cette formation, ou l'en ressort : rien ne change pour les autres musiciens, et rien n'est "
-    "retiré des tablettes. Donner statut, archive_pour_moi, ou les deux.",
+    "retiré des tablettes. Donner statut, archive_pour_moi, ou les deux. Si « retirer » fait disparaître ce morceau d'une "
+    "setlist à venir pour quelqu'un, rien n'est fait et la réponse le dit (a_confirmer) : la montrer à la personne, puis "
+    "rappeler avec confirmer=true seulement après son accord explicite.",
     {
         "ensemble": {**TEXTE, "description": "Formation (uuid ou nom exact)."},
         "oeuvre": UUID,
@@ -1255,14 +1258,15 @@ def _pupitre_a_retirer(candidats, siens, instrument, donnes, nom, lieu):
             **BOOLEEN,
             "description": "true : archiver ce morceau pour la personne connectée seulement ; false : le remettre en cours.",
         },
+        "confirmer": {**BOOLEEN, "description": "Accord explicite de la personne, demandé seulement si la réponse est a_confirmer."},
     },
     requis=["ensemble", "oeuvre"],
 )
-def modifier_repertoire(utilisateur, ensemble, oeuvre, statut=None, archive_pour_moi=None):
+def modifier_repertoire(utilisateur, ensemble, oeuvre, statut=None, archive_pour_moi=None, confirmer=False):
     if statut is None and archive_pour_moi is None:
         raise ErreurOutil("Donner « statut », « archive_pour_moi », ou les deux.")
     if archive_pour_moi is None:
-        return _changer_repertoire(utilisateur, ensemble, oeuvre, statut)
+        return _changer_repertoire(utilisateur, ensemble, oeuvre, statut, confirmer)
     if statut == "retirer":
         raise ErreurOutil("Rien n'a été modifié : un morceau retiré du répertoire ne peut pas y être archivé. Choisir l'un ou l'autre.")
     with transaction.atomic():
@@ -1285,7 +1289,7 @@ def _archiver_pour_moi(utilisateur, formation, oeuvre, archive):
     return f"« {oeuvre.titre} » est maintenant {etat} dans « {formation.nom} » (rien ne change pour les autres)."
 
 
-def _changer_repertoire(utilisateur, ensemble, oeuvre, statut):
+def _changer_repertoire(utilisateur, ensemble, oeuvre, statut, confirmer=False):
     libelle_statut = dict(Repertoire.Statut.choices)
     with transaction.atomic():
         # Lues dans la transaction : l'autre compte ne peut plus les mettre à la corbeille entre-temps.
@@ -1297,7 +1301,19 @@ def _changer_repertoire(utilisateur, ensemble, oeuvre, statut):
         if statut == "retirer":
             if ligne is None or ligne.supprime:
                 return {"fait": f"« {oeuvre.titre} » n'était pas au répertoire de « {formation.nom} » : rien à retirer."}
-            corbeille.mettre_a_la_corbeille(ligne, par=utilisateur, via=VIA)
+            retirer = partial(corbeille.mettre_a_la_corbeille, ligne, par=utilisateur, via=VIA)
+            _lot, perdues = pertes.essayer(retirer, par=utilisateur, confirme=confirmer)
+            if perdues:
+                return {
+                    "a_confirmer": True,
+                    "fait": "Rien n'a été fait.",
+                    "consigne": (
+                        "Montrer à la personne ce qui ne serait plus visible dans ces setlists à venir, et lui dire que garder "
+                        f"« {oeuvre.titre} » au répertoire de « {formation.nom} » jusque-là l'évite. Après son accord explicite "
+                        "seulement, rappeler modifier_repertoire avec les mêmes valeurs et confirmer=true."
+                    ),
+                    "setlists_a_venir": [pertes.en_clair(perte) for perte in perdues],
+                }
             # La page Corbeille ne montre pas les lignes de répertoire : on remet l'œuvre en l'ajoutant
             # de nouveau (la ligne est alors réactivée), jamais en passant par la corbeille.
             return {

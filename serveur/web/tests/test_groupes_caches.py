@@ -567,6 +567,20 @@ class RouvrirParUneSetlistTests(Base):
         self.assertTrue(Setlist.objets_actifs.filter(titre="Copie de copie", proprietaire=self.lou).exists())
         self.assertFermee()
 
+    def test_le_titre_d_une_partition_recue_ne_passe_pas_dans_une_copie(self):
+        """Lou lit « Pas dans vos groupes » dans la setlist de Sacha : ni sa tablette ni sa copie n'en disent plus."""
+        recue = {"type": "fichier", "import": str(self.recu.uuid), "titre": f"Reçue {MARQUE}"}
+        enregistrer_setlist({"uuid": str(self.bal.uuid), "ensemble": self.harmonie, "elements": [recue]}, par=self.sacha, via="web")
+        droits.fermer_formation(self.sacha, self.fanfare)
+        for compte in (self.sacha, self.lou):
+            self.client.force_login(compte)
+            self.client.post(f"/setlists/{self.bal.uuid}/", {"action": "dupliquer", "titre": f"Copie de {compte}"})
+        titres = {copie.titre: copie.elements[0]["titre"] for copie in Setlist.objets_actifs.filter(titre__startswith="Copie de ")}
+        self.assertEqual(titres, {"Copie de sacha": f"Reçue {MARQUE}", "Copie de lou": "Pas dans vos groupes"})
+        tirage = self.api("GET", "synchro", self.jetons[self.lou], requete="depuis=0&complet=1").json()["objets"]
+        self.assertIn(str(self.bal.uuid), {objet["uuid"] for objet in tirage})
+        self.assertNotIn(MARQUE, json.dumps(tirage, ensure_ascii=False).lower())
+
     def test_ceux_a_qui_elle_ouvrait_un_morceau_le_perdent_aussi(self):
         self.modifier(self.bal, ensemble=self.harmonie.uuid)
         self.client.force_login(self.lou)

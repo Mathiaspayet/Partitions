@@ -16,7 +16,7 @@ from django.test import TestCase
 from django.utils import timezone
 from PIL import Image
 
-from bibliotheque import fichiers, setlists
+from bibliotheque import droits, fichiers, setlists
 from bibliotheque.models import Fichier, Historique, Oeuvre, Partie, Repertoire, Setlist, Tache
 from bibliotheque.tests.outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 from importation import services
@@ -398,6 +398,35 @@ class ModifierRepertoireTests(BibliothequeDEssai, TestCase):
         self.assertEqual(actions[0], "ajouter_repertoire")
         self.assertEqual(actions[-1], "ajouter_repertoire")
         self.assertEqual(len(actions), 4)
+
+    def test_retirer_avant_un_concert_demande_l_accord(self):
+        """Un simple utilisateur y perdrait le morceau : rien n'est fait avant l'accord de la personne (§4.7)."""
+        dominique = creer_compte("dominique", administrateur=False)
+        droits.ouvrir_formation(dominique, self.harmonie)
+        concert = self.setlist(ensemble=self.harmonie)
+        arguments = {"ensemble": "Harmonie municipale", "oeuvre": str(self.marche.uuid), "statut": "retirer"}
+        # Setlist d'un administrateur : elle ouvre le morceau à elle seule, donc aucune question ; on le remet.
+        self.assertIn("retirée", self.outil("modifier_repertoire", **arguments)["fait"])
+        self.outil("modifier_repertoire", **arguments | {"statut": "actuel"})
+        concert.proprietaire = dominique
+        concert.save()
+
+        reponse = self.outil("modifier_repertoire", **arguments)
+        self.assertTrue(reponse["a_confirmer"])
+        self.assertEqual(reponse["fait"], "Rien n'a été fait.")
+        self.assertIn("confirmer=true", reponse["consigne"])
+        self.assertEqual(
+            reponse["setlists_a_venir"],
+            [{
+                "titre": concert.titre, "date": concert.date.isoformat(), "formation": "Harmonie municipale",
+                "consequence": "« Marche des Volontaires » ne sera plus visible pour dominique.",
+            }],
+        )  # fmt: skip
+        ligne = Repertoire.objects.get(ensemble=self.harmonie, oeuvre=self.marche)
+        self.assertFalse(ligne.supprime)
+        self.assertIn("retirée", self.outil("modifier_repertoire", confirmer=True, **arguments)["fait"])
+        ligne.refresh_from_db()
+        self.assertTrue(ligne.supprime)
 
     def test_refus(self):
         self.assertIn(

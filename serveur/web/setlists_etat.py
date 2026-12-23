@@ -21,7 +21,6 @@ from django.utils import timezone
 
 from bibliotheque import droits, navigation
 from bibliotheque.models import Fichier, Oeuvre, Pupitre, Setlist
-from importation.models import Import
 
 from .correspondances import TACET, Correspondances
 
@@ -38,7 +37,7 @@ CLASSES_ETAT = {
 }
 
 
-TITRE_CACHEE = "Pas dans vos groupes"
+TITRE_CACHEE = droits.TITRE_CACHEE
 
 # Les éléments que le lecteur sait montrer (navigation.preparer_setlist ignore les autres).
 TYPES_CONNUS = ("oeuvre", "fichier", "pause", "texte")
@@ -84,17 +83,8 @@ def est_cachee(oeuvre):
 
 
 def elements_lisibles(elements, regard=None):
-    """
-    Les éléments d'une setlist, une partition reçue que « regard » ne voit pas y perdant son titre. Celle que le NAS
-    n'a pas encore reçue garde le sien : seule la tablette qui l'a la connaît.
-    """
-    elements = list(elements or [])
-    recues = {e["import"] for e in elements if e.get("type") == "fichier" and e.get("import")}
-    if regard is None or regard.administrateur or not recues:
-        return elements
-    connues = {str(uuid) for uuid in Import.objects.filter(uuid__in=recues).values_list("uuid", flat=True)}
-    cachees = connues - {str(uuid) for uuid in regard.visibles(Import).filter(uuid__in=recues).values_list("uuid", flat=True)}
-    return [{**e, "titre": TITRE_CACHEE} if e.get("type") == "fichier" and e.get("import") in cachees else e for e in elements]
+    """Les éléments d'une setlist, sans le titre d'une partition reçue que « regard » ne voit pas."""
+    return list(elements or []) if regard is None else regard.elements_lisibles(elements)
 
 
 def oeuvres_des_elements(elements, regard=None):

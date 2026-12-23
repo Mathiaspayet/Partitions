@@ -2,10 +2,13 @@
 Page d'une formation et haut de la fiche d'un morceau : parties de la famille en boutons, sélecteur retenu par
 formation, morceaux en cours puis archivés, archivage personnel et « Annuler », gestion selon les droits.
 """
+import datetime
+
 from django.db import connection
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils import timezone
 
 from bibliotheque import corbeille, droits
 from bibliotheque.models import ChoixPartie, Favori, Historique, MorceauArchive, Pupitre, Repertoire
@@ -417,6 +420,72 @@ class DroitsTests(Base):
         self.assertEqual([compte.username for compte in page.context["vue_par"]], ["camille", "sacha"])
         self.assertContains(page, "Qui voit cette formation ?")
         self.assertContains(page, f'href="{reverse("web:acces_formation", args=[self.harmonie.uuid])}"')
+
+
+class AvantUnConcertTests(Base):
+    """Retirer un morceau, ou jeter la formation : dit d'abord ce que quelqu'un perdrait dans une setlist à venir (§4.7)."""
+
+    def setUp(self):
+        super().setUp()
+        self.sacha.profil.nom_affiche = "Sacha"
+        self.sacha.profil.save()
+        self.fiche = reverse("web:oeuvre", args=[self.bolero.uuid])
+        ligne = Repertoire.objets_actifs.get(oeuvre=self.bolero)
+        self.gestes = {
+            self.adresse: {"action": "statut", "ligne": str(ligne.uuid), "statut": "retirer"},
+            self.fiche: {"action": "repertoire", "ensemble": str(self.harmonie.uuid), "statut": "retirer"},
+        }
+
+    def concert(self, *oeuvres, par=None):
+        return enregistrer_setlist(
+            {
+                "titre": "Concert d'été", "ensemble": self.harmonie, "date": timezone.localdate() + datetime.timedelta(days=7),
+                "elements": [{"type": "oeuvre", "oeuvre": str(oeuvre.uuid)} for oeuvre in oeuvres],
+            },
+            par=par or self.sacha, via="web",
+        )  # fmt: skip
+
+    def au_repertoire(self):
+        return Repertoire.objets_actifs.filter(ensemble=self.harmonie, oeuvre=self.bolero).exists()
+
+    def test_retirer_un_morceau(self):
+        self.concert(self.bolero, self.carmen)
+        for adresse, champs in self.gestes.items():
+            with self.subTest(adresse):
+                page = self.client.post(adresse, champs)
+                self.assertTemplateUsed(page, "comptes/confirmer.html")
+                self.assertContains(page, "Concert d&#x27;été")
+                self.assertContains(page, "« Boléro » ne sera plus visible pour Sacha.")
+                self.assertContains(page, "laissez-le au répertoire")
+                self.assertNotContains(page, "Carmen")
+                self.assertContains(page, f'href="{adresse}?annuler=1#')  # une autre adresse : le lien quitte la page
+                self.assertTrue(self.au_repertoire())
+        # Le bouton renvoie les champs que montre la page.
+        accord = dict(page.context["champs"]) | {"confirme": "1"}
+        self.assertEqual(accord, self.gestes[self.fiche] | {"confirme": "1"})
+        self.assertRedirects(self.client.post(self.fiche, accord), self.fiche + "#repertoire", fetch_redirect_response=False)
+        self.assertFalse(self.au_repertoire())
+
+    def test_retirer_sans_question(self):
+        """Personne n'y perd rien : le morceau n'est pas dans la setlist, ou la setlist l'ouvre de toute façon."""
+        for cas, preparer in (("autre morceau", lambda: self.concert(self.carmen)), ("setlist d'un administrateur", lambda: self.concert(self.bolero, par=self.camille))):
+            for adresse, champs in self.gestes.items():
+                with self.subTest(cas, adresse=adresse):
+                    preparer()
+                    self.assertEqual(self.client.post(adresse, champs).status_code, 302)
+                    self.assertFalse(self.au_repertoire())
+                    corbeille.restaurer(Repertoire.objects.get(oeuvre=self.bolero), par=self.camille, via="web")
+
+    def test_jeter_la_formation(self):
+        self.concert(self.bolero, self.carmen)
+        page = self.client.post(self.adresse, {"action": "corbeille"})
+        self.assertContains(page, "« Boléro » et « Carmen » ne seront plus visibles pour Sacha.")
+        self.assertContains(page, "Archiver la formation")
+        self.harmonie.refresh_from_db()
+        self.assertFalse(self.harmonie.supprime)
+        self.assertRedirects(self.client.post(self.adresse, {"action": "corbeille", "confirme": "1"}), reverse("web:ensembles"))
+        self.harmonie.refresh_from_db()
+        self.assertTrue(self.harmonie.supprime)
 
 
 class FicheTests(Base):

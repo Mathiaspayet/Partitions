@@ -699,8 +699,9 @@ partage. Secours : `manage.py reinitialiser_mot_de_passe <identifiant> --adminis
 complet (rôle, formations visibles d'un simple utilisateur, partage : les deux comptes).
 
 `changer_avec_confirmation(demandes, *, par, confirme)` (page Comptes, « Qui voit cette formation ? ») essaie les
-changements et, si quelqu'un ne verrait plus une setlist **à venir**, n'écrit rien et rend ces setlists : la page
-demande confirmation (retirer un accès la veille d'un concert viderait sa tablette).
+changements et, si quelqu'un, ce compte ou un autre, y perd un morceau d'une setlist **à venir**, n'écrit rien et rend
+ces pertes (`bibliotheque.pertes`, §4.7) : la page demande confirmation (retirer un accès la veille d'un concert viderait
+une tablette).
 
 `mot_de_passe_a_changer` : vrai après la création d'un compte par l'administrateur ou une
 réinitialisation (par un administrateur, ou par `manage.py reinitialiser_mot_de_passe`). Tant qu'il est
@@ -751,7 +752,9 @@ non synchronisé ; la fiche de l'œuvre affiche les demandes en cours.
 ### 4.7 Droits (`bibliotheque/droits.py`)
 
 Le seul module qui décide qui voit quoi et qui supprime quoi. Les droits viennent du rôle, jamais d'un bouton
-masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour toute une page.
+masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour toute une page ; quand une opération
+interroge plusieurs comptes (morceau qui entre, formation fermée…), leurs `Regard` partagent une `LectureCommune` :
+ce que montrent les setlists de chaque auteur n'est calculé qu'une fois (`test_droits_volume.py`).
 
 **Voir** (`visibles(compte, Modele)` : QuerySet, corbeille comprise ; `est_visible(compte, objet)`) :
 
@@ -766,8 +769,9 @@ masqué ni du mode d'affichage. `Regard(compte)` lit le compte une fois pour tou
 | `Instrument` | tout | tout |
 
 Le cercle : soi et les comptes de `partage_avec`. **Ce qu'ouvre une setlist** : la sienne, rien ; celle d'un
-simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur ; celle d'un
-administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
+simple utilisateur, seulement ce que son propriétaire voit sans l'aide d'une setlist d'utilisateur (ses formations, les
+setlists d'un administrateur qu'il reçoit, y compris celle, sans formation, d'un administrateur de son cercle, et ce
+qu'il a ajouté) ; celle d'un administrateur (ou sans propriétaire), tout ce qu'elle cite. Sinon une copie, prêtée à un proche ou rangée dans sa
 propre formation, rouvrirait un groupe que l'administrateur vient de fermer. L'écriture n'est pas refusée : ceux
 qui ne voient pas le morceau lisent « Pas dans vos groupes ». **Un répertoire ouvre tout ce qu'il joue, quel que
 soit celui qui l'y a mis** : un morceau du groupe fermé reste visible s'il est aussi au répertoire d'un autre
@@ -780,12 +784,26 @@ cercle, sur ce qu'il voit seulement.
 **Ne rien laisser deviner.** Un objet qu'on ne voit pas répond comme s'il n'existait pas : 404 (page, fichier,
 miniature), jamais « interdit », et aucun titre dans une liste, un compte, un message ou un document. Un morceau
 qu'on ne voit pas dans une setlist qu'on voit s'écrit « Pas dans vos groupes » ; une partition reçue par quelqu'un
-d'autre aussi (`web.setlists_etat.elements_lisibles` : page, feuille A4, export, lecteur). Seule exception : le
-titre écrit dans SA setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
+d'autre aussi (`Regard.elements_lisibles` : page, feuille A4, export, lecteur, et ce qui part de la setlist d'un
+autre sur une tablette ou dans une copie, `droits.elements_a_garder`). Seule exception : le titre écrit dans SA
+setlist part tel quel sur sa tablette, qui le renverrait sinon abîmé. Un document fabriqué
 (`Tache.resultat["oeuvres"]`) ne se télécharge que si l'on voit encore tout ce qu'il nomme. Un import reconnaît un
 doublon caché sans dire son titre. `web/tests/test_groupes_caches.py` le vérifie : une formation cachée au nom, aux
 titres et aux uuid uniques, puis toutes les adresses du serveur, le tirage et l'envoi, demandés par un compte qui
 ne la voit pas ; une adresse qui n'est pas dans sa table fait échouer le test.
+
+**Rien ne quitte une setlist à venir sans avertissement.** La règle ci-dessus peut enlever un morceau d'une setlist chez
+quelqu'un qui n'a rien demandé. `bibliotheque.pertes.essayer(geste, *, par, confirme)` fait le geste dans une transaction,
+compare avant et après les couples (setlist datée d'aujourd'hui ou plus tard, morceau visible) de **chaque** compte actif,
+et annule tout s'il y a une perte et que `confirme` est faux. Elle rend des `Perte` (titre, date, formation, phrases :
+« « Marche du soir » ne sera plus visible pour Dominique et Sacha. »). S'en servent : `changer_avec_confirmation` (rôle,
+formations, partage), le retrait d'un morceau du répertoire et la mise à la corbeille d'une formation
+(`web.vues.confirmer.confirmer_les_pertes`, page `comptes/confirmer.html`, qui renvoie le même formulaire avec
+`confirme=1` et dit comment faire autrement), et `modifier_repertoire` de Claude (`a_confirmer`, puis `confirmer=true`).
+Sans perte, aucune question. Un administrateur n'y perd que la setlist personnelle de quelqu'un avec qui il ne partage
+plus, sur ses tablettes : le site lui montre tout. Un simple utilisateur qui retire un morceau lit « Une setlist que vous
+ne voyez pas » et « une autre personne », sans titre, date ni nom, pour ce qui lui est caché. La désactivation d'un compte
+a sa propre question.
 
 **Supprimer** (`refus_de_suppression` → phrase ou `None` ; `verifier_suppression` lève `ActionInterdite`).
 L'administrateur supprime tout sauf les annotations, favoris, lectures et archivages des autres. Un utilisateur :
@@ -798,8 +816,8 @@ dans une formation qu'il voit, car recevoir un pupitre ouvre la formation. **Set
 fiche** d'un morceau visible reste permis à tous.
 
 **Formations ouvertes** : `ouvrir_formation` et `fermer_formation` cochent et décochent (créateur, pupitre reçu,
-page Comptes) et relèvent `revision_droits`. Un changement de rôle ou de formations le relève aussi pour les comptes
-à qui les setlists de cette personne ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
+page Comptes) et relèvent `revision_droits`. Un changement de rôle, de formations ou de partage le relève aussi pour les
+comptes à qui les setlists de ces personnes ouvrent moins ou plus (`suivre_ses_setlists`) ; une setlist qui change de
 formation ou de propriétaire, pour ceux dont les tablettes ne la reçoivent plus (`recevant`, `signaux.py`) : elle y
 resterait sinon, avec son ancienne date. Une œuvre qui **entre** dans ce que joue une formation reçoit, avec
 ses parties, une révision neuve sans changement de contenu (`faire_entrer`) : elle arrive par le tirage normal.
@@ -1538,7 +1556,7 @@ Types et `donnees` (les références sont des **uuid** ; un utilisateur est dés
 | `partie` | `oeuvre`, `type`, `instrument`, `transposition`, `cle`, `pupitre`, `tonalite`, `libelle`, `ordre`, `pages`, `ordre_lecture`, `rognage_independant`, `remplacee_par`, `notes`, `fichier`: `{"sha256", "taille", "nb_pages"}` |
 | `choix_partie` | `utilisateur`, `oeuvre`, `ensemble`, `partie` |
 | `lecture` | `utilisateur`, `partie`, `derniere_position`, `minutage` |
-| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements`, `proprietaire` |
+| `setlist` | `titre`, `ensemble`, `type`, `date` (AAAA-MM-JJ), `heure` (HH:MM), `lieu`, `notes`, `elements` (setlist d'un autre : une partition reçue que le compte ne voit pas s'y intitule « Pas dans vos groupes », §4.7), `proprietaire` |
 | `annotation` | `utilisateur`, `partie`, `page`, `type`, `donnees`, `cree_le_client` |
 | `favori` | `utilisateur`, `oeuvre` |
 | `morceau_archive` | `utilisateur`, `ensemble`, `oeuvre` (une appli d'avant ce type l'ignore, §6.7) |
@@ -1652,7 +1670,8 @@ appareil (lecteur web), il est ignoré.
 `morceau_archive` (les siens), `setlist` (création ; modification et suppression de la sienne, de toutes pour un
 administrateur, sinon étape 4 bis du §6.4.3), `partie` (seulement `pages`, `ordre_lecture`,
 `rognage_independant`). `proprietaire` d'une setlist ne s'écrit qu'à la création (par défaut : le compte du jeton ;
-celle qu'un simple utilisateur crée au nom d'un administrateur devient la sienne, elle ouvrirait sinon tout) ;
+celle que crée un simple utilisateur est toujours la sienne, quel que soit le compte envoyé : au nom de quelqu'un qui
+voit plus de groupes que lui, elle les rouvrirait ; `enregistrer_setlist` suit la même règle) ;
 il est ignoré dans une modification. Tout autre type ou champ → `refuse` `changement_invalide`. Le propriétaire se
 vérifie sur la ligne serveur existante ; à la création, `utilisateur` doit être celui du jeton, sinon
 `refuse` `proprietaire`. Ce que la tablette a écrit hors ligne sur un morceau qu'on vient de lui retirer (annotation,
@@ -1734,7 +1753,10 @@ envoi a une ligne de bilan (`action = "synchro"`).
    `conflit`, jamais `refuse` (la tablette reprend la version du NAS). Ce qu'il a écrit devient une setlist à lui,
    « <titre> (version de <source>) » ; une suppression ne laisse pas de copie. Déjà à la corbeille → `applique`.
    Setlist qu'il ne voit plus : `objet` est une pierre tombale nue et l'historique ne la nomme pas ; si elle a changé
-   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé.
+   depuis `base_revision`, sa version ne contient que ce qu'il a envoyé. Le titre « Pas dans vos groupes » que sa
+   tablette rend (ou celui qu'elle avait reçu avant qu'il soit caché) n'est pas un changement : avant de comparer
+   (étape 4), le titre du NAS y revient. Rendre la setlist d'un autre telle qu'on l'a reçue donne donc `applique`,
+   sans écriture ni copie.
 5. `base_revision` nulle compte comme 0. Si `revision serveur ≤ base_revision` : appliquer.
 6. Sinon (quelqu'un a modifié l'objet depuis), règles de conflit :
    - **Suppression reçue contre modification** : annotation → la suppression gagne ; setlist → la
@@ -2655,17 +2677,21 @@ planifier(type, parametres, priorite=5)
 # bibliotheque/correspondance.py
 correspond(partie, pupitre) ; ma_partie(utilisateur, oeuvre, ensemble=None) -> Partie | TACET | None
 # bibliotheque/droits.py   (§4.7)
-visibles(compte, modele, *, tablette=False) -> QuerySet ; est_visible(compte, objet) ; Regard(compte, *, tablette=False)
+visibles(compte, modele, *, tablette=False) -> QuerySet ; est_visible(compte, objet) ; Regard(compte, *, tablette=False, commun=None)
+LectureCommune()   # partagée par les Regard d'une même opération ; à jeter dès que quelque chose est écrit
 est_administrateur(compte) ; administrateur_requis (décorateur de vue) ; cercle(compte) ; comptes_visibles(compte)
 verifier_suppression, verifier_restauration, verifier_remplacement (compte, objet)   # lèvent ActionInterdite
 verifier_pupitre(compte, ensemble, utilisateur) ; peut_modifier_formation, peut_modifier_setlist, peut_traiter_import
+Regard.elements_lisibles(elements) ; elements_a_garder(regard, setlist)   # « Pas dans vos groupes » (TITRE_CACHEE)
 ouvrir_formation(compte, ensemble) ; fermer_formation(compte, ensemble) ; faire_entrer(oeuvres) ; auteur(par)
-suivre_ses_setlists(etat)   # « with », autour d'un changement de rôle ou de formations ; recevant(setlist) -> {EtatCompte}
+suivre_ses_setlists(etat, partage=())   # « with », autour d'un changement de rôle, de formations ou de partage ; recevant(setlist) -> {EtatCompte}
+# bibliotheque/pertes.py   (§4.7)
+essayer(geste, *, par, confirme) -> (résultat du geste, [Perte(titre, date, formation, phrases)])   # pertes : rien n'est écrit
 # bibliotheque/familles.py   (§7.4, fonctions pures)
 groupes_presents ; mes_groupes ; groupes_choisis ; parties_montrees ; libelles_courts ; donnees_instruments ; donnees_partie
 # comptes/services.py et connecteur/acces.py   (§4.4)
 changer_compte(compte, *, par, administrateur=None, actif=None, formations=None, partage_avec=None, via="web") -> [phrases]
-changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [(compte, [setlists à venir perdues])])
+changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte, [phrases])], [Perte])
 fermer_les_acces(compte) -> nombre de connexions de Claude retirées
 # web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
 archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état
@@ -4521,7 +4547,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
 | `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
-| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. |
+| `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?, confirmer?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. « retirer » répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une setlist à venir (`bibliotheque.pertes`) ; `confirmer=true` après l'accord de la personne. |
 | `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |
 | `lister_imports(etat?, depuis?, decalage?)`, `voir_import(uuid)` | Imports et propositions (§5.2), analyse résumée. 50 par appel, du plus ancien au plus récent (`valide`, `ecarte` : l'inverse) ; `depuis` (AAAA-MM-JJ) : reçus ce jour-là ou après ; `decalage` ≥ 0 ; quand la liste est coupée, la remarque dit comment voir la suite. |

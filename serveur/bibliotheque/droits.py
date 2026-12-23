@@ -53,6 +53,8 @@ CIBLES = {
 }
 PERSONNELS = tuple(CIBLES)
 
+TITRE_CACHEE = "Pas dans vos groupes"  # un morceau, ou une partition reçue, qu'on ne voit pas dans une setlist qu'on voit
+
 
 class ActionInterdite(PermissionDenied):
     """Ce compte n'a pas le droit de faire cela ; le message, en français, dit pourquoi et quoi faire."""
@@ -129,17 +131,84 @@ def _cites(listes_d_elements):
     return oeuvres, imports
 
 
+class LectureCommune:
+    """
+    Ce que plusieurs Regard d'une même opération lisent une seule fois (Regard(…, commun=…)) : rôles, formations
+    visibles, partages, setlists en service, et ce que montrent celles de chaque auteur. Le coût suit ainsi le nombre
+    de comptes, et non son carré. À jeter dès que quelque chose est écrit.
+    """
+
+    def __init__(self):
+        self._montrees = {}
+
+    @cached_property
+    def etats(self):
+        """{pk d'un compte: son EtatCompte}, comptes désactivés compris."""
+        return {e.utilisateur_id: e for e in apps.get_model("comptes", "EtatCompte").objects.select_related("utilisateur")}
+
+    def _par_etat(self, champ):
+        etats, valeurs = apps.get_model("comptes", "EtatCompte").objects.filter(**{f"{champ}__isnull": False}), {}
+        for pk, valeur in etats.values_list("pk", champ):
+            valeurs.setdefault(pk, set()).add(valeur)
+        return valeurs
+
+    @cached_property
+    def formations(self):
+        """{pk d'un EtatCompte: {pk des formations cochées}}"""
+        return self._par_etat("formations")
+
+    @cached_property
+    def partages(self):
+        """{pk d'un EtatCompte: {pk des comptes avec qui il partage}}, sans lui-même."""
+        return self._par_etat("partage_avec__utilisateur")
+
+    @cached_property
+    def setlists(self):
+        """[(pk de la formation, pk du propriétaire, {uuid d'œuvres}, {uuid d'imports})] des setlists en service."""
+        lignes = Setlist.objets_actifs.values_list("ensemble", "proprietaire", "elements")
+        return [(ensemble, proprietaire, *_cites([elements])) for ensemble, proprietaire, elements in lignes]
+
+    def ouvre_tout(self, auteur_id):
+        """La setlist d'un administrateur, ou sans propriétaire, ouvre tout ce qu'elle cite."""
+        return auteur_id is None or auteur_id in self.etats and self.etats[auteur_id].administrateur
+
+    def montrees(self, auteur_id):
+        """({uuid d'œuvres}, {uuid d'imports}) que les setlists de ce simple utilisateur ouvrent aux autres."""
+        if auteur_id not in self.etats:
+            return set(), set()  # compte sans rôle : il ne voit rien
+        if auteur_id not in self._montrees:
+            oeuvres, imports = set(), set()
+            for _ensemble, proprietaire, citees, recues in self.setlists:
+                if proprietaire == auteur_id:
+                    oeuvres |= citees
+                    imports |= recues
+            etat = self.etats[auteur_id]
+            regard = Regard(etat.utilisateur, etat=etat, commun=self)
+            self._montrees[auteur_id] = regard._sans_setlist_d_utilisateur(oeuvres, imports)
+        return self._montrees[auteur_id]
+
+    def receveurs(self, ensemble_id, auteur_id):
+        """
+        Les simples utilisateurs (EtatCompte) qui reçoivent une setlist rangée dans cette formation, ou, sans formation,
+        de cet auteur. Désactivés compris : un compte réactivé garde le curseur de sa tablette.
+        """
+        cases, cle = (self.partages, auteur_id) if ensemble_id is None else (self.formations, ensemble_id)
+        return {etat for etat in self.etats.values() if not etat.administrateur and cle in cases.get(etat.pk, ())}
+
+
 class Regard:
     """
     Ce que voit un compte, lu une seule fois : à garder le temps d'une page ou d'un tirage, pas davantage.
     tablette=True : ce qui part sur SES tablettes. Les profils et les pupitres y sont limités au cercle, et un
     administrateur n'y reçoit pas les setlists personnelles des comptes hors de son cercle.
+    commun : la LectureCommune des autres Regard de la même opération, s'il y en a.
     """
 
-    def __init__(self, compte, *, tablette=False, etat=None):
+    def __init__(self, compte, *, tablette=False, etat=None, commun=None):
         if isinstance(compte, Regard):  # sans pk, il ne verrait rien : c'est regard_de() qu'il fallait
             raise TypeError("Regard d'un Regard : utiliser droits.regard_de().")
         self.compte = compte
+        self.commun = commun or LectureCommune()
         self.tablette = tablette
         self.etat = etat or _etat(compte)
         self.moi = compte.pk if self.etat is not None else None
@@ -151,12 +220,18 @@ class Regard:
             return set()
         if self.etat is None:
             return {self.compte.pk}
-        return {self.moi, *self.etat.partage_avec.values_list("utilisateur_id", flat=True)}
+        return {self.moi, *self.commun.partages.get(self.etat.pk, ())}
 
     @cached_property
     def formations(self):
         """pk des formations visibles d'un simple utilisateur (celles à la corbeille comprises)."""
-        return set(self.etat.formations.values_list("pk", flat=True)) if self.etat is not None else set()
+        return set(self.commun.formations.get(self.etat.pk, ())) if self.etat is not None else set()
+
+    def _setlists_recues(self):
+        """(auteur, œuvres, imports) des setlists d'une formation visible, et de celles, sans formation, de mon cercle."""
+        for ensemble, auteur_id, oeuvres, imports in self.commun.setlists:
+            if auteur_id in self.cercle if ensemble is None else ensemble in self.formations:
+                yield auteur_id, oeuvres, imports
 
     @cached_property
     def _ouvertures(self):
@@ -166,22 +241,13 @@ class Regard:
         groupe qu'on vient de fermer. Celle d'un simple utilisateur n'ouvre que ce qu'il voit lui-même
         (_sans_setlist_d_utilisateur) : fermer un groupe à quelqu'un le ferme aussi dans ses setlists.
         """
-        ouvrantes = Setlist.objets_actifs.filter(
-            Q(ensemble__in=self.formations) | Q(ensemble__isnull=True, proprietaire__in=self.cercle)
-        ).exclude(proprietaire=self.moi)
-        par_auteur = {}
-        for auteur_id, elements in ouvrantes.values_list("proprietaire", "elements"):
-            par_auteur.setdefault(auteur_id, []).append(elements)
-        EtatCompte = apps.get_model("comptes", "EtatCompte")
-        etats = {e.utilisateur_id: e for e in EtatCompte.objects.filter(utilisateur__in=par_auteur).select_related("utilisateur")}
         oeuvres, imports = set(), set()
-        for auteur_id, listes in par_auteur.items():
-            citees, recues = _cites(listes)
-            etat = etats.get(auteur_id)
-            if auteur_id is not None and not (etat is not None and etat.administrateur):
-                if etat is None:
-                    continue  # compte sans rôle : il ne voit rien
-                citees, recues = Regard(etat.utilisateur, etat=etat)._sans_setlist_d_utilisateur(citees, recues)
+        for auteur_id, citees, recues in self._setlists_recues():
+            if auteur_id == self.moi:
+                continue
+            if not self.commun.ouvre_tout(auteur_id):
+                montrees = self.commun.montrees(auteur_id)
+                citees, recues = citees & montrees[0], recues & montrees[1]
             oeuvres |= citees
             imports |= recues
         return oeuvres, imports
@@ -189,16 +255,38 @@ class Regard:
     def _sans_setlist_d_utilisateur(self, oeuvres, imports):
         """
         Parmi ces uuid, ceux que ce simple utilisateur voit sans l'aide d'une setlist d'utilisateur, la sienne ou
-        celle d'un autre : par ses formations (répertoire, setlists d'un administrateur) et par ce qu'il a ajouté.
+        celle d'un autre : par ses formations (répertoire, setlists d'un administrateur), par la setlist sans
+        formation d'un administrateur de son cercle, et par ce qu'il a ajouté.
         """
-        des_administrateurs = Setlist.objets_actifs.filter(ensemble__in=self.formations).filter(
-            Q(proprietaire__isnull=True) | Q(proprietaire__etat_compte__administrateur=True)
-        )
-        ouvertes, recues = _cites(des_administrateurs.values_list("elements", flat=True))
-        vues = Oeuvre.objects.filter(self._oeuvres(ouvertes), uuid__in=oeuvres).values_list("uuid", flat=True)
+        ouvertes, recues = set(), set()
+        for auteur_id, citees, lues in self._setlists_recues():
+            if self.commun.ouvre_tout(auteur_id):
+                ouvertes |= citees
+                recues |= lues
+        vues = Oeuvre.objects.filter(self._oeuvres(ouvertes & oeuvres), uuid__in=oeuvres).values_list("uuid", flat=True)
         Import = apps.get_model("importation", "Import")
         lus = Import.objects.filter(utilisateur=self.moi, uuid__in=imports).values_list("uuid", flat=True) if imports else ()
         return {str(uuid) for uuid in vues}, (imports & recues) | {str(uuid) for uuid in lus}
+
+    @cached_property
+    def _imports_caches(self):
+        """{uuid} des partitions reçues que le NAS connaît et que ce compte ne voit pas."""
+        Import = apps.get_model("importation", "Import")
+        vus = self.visibles(Import).order_by().values("pk")
+        return {str(uuid) for uuid in Import.objects.exclude(pk__in=vus).values_list("uuid", flat=True)}
+
+    def elements_lisibles(self, elements):
+        """
+        Les éléments d'une setlist (§5.4), une partition reçue que ce compte ne voit pas y perdant son titre. Celle que
+        le NAS n'a pas encore reçue garde le sien : seule la tablette qui l'a la connaît.
+        """
+        elements = list(elements or [])
+        if self.administrateur or not any(e.get("type") == "fichier" for e in elements):
+            return elements
+        return [
+            {**e, "titre": TITRE_CACHEE} if e.get("type") == "fichier" and e.get("import") in self._imports_caches else e
+            for e in elements
+        ]
 
     def visibles(self, modele):
         """QuerySet de ce que ce compte voit, objets à la corbeille compris (filtrer supprime=False au besoin)."""
@@ -500,6 +588,14 @@ def peut_modifier_setlist(compte, setlist):
     return regard.administrateur or (regard.moi is not None and setlist.proprietaire_id == regard.moi)
 
 
+def elements_a_garder(regard, setlist):
+    """
+    Les éléments de cette setlist que ce compte peut emporter (sa tablette, sa copie) : sans le titre des partitions
+    reçues qu'il ne voit pas. La sienne reste comme elle est écrite : il la modifiera, et la rendrait abîmée au NAS.
+    """
+    return list(setlist.elements or []) if peut_modifier_setlist(regard, setlist) else regard.elements_lisibles(setlist.elements)
+
+
 def verifier_setlist(compte, setlist):
     if not peut_modifier_setlist(compte, setlist):
         raise ActionInterdite(
@@ -576,17 +672,21 @@ def _basculer(compte, ensemble, *, ouverte, relever):
 
 
 @contextmanager
-def suivre_ses_setlists(etat):
+def suivre_ses_setlists(etat, partage=()):
     """
-    À mettre autour d'un changement de rôle ou de formations : les setlists de ce compte n'ouvrent que ce qu'il
-    voit, les autres gagnent ou perdent donc des morceaux avec lui. Leurs tablettes feront aussi un tirage complet.
+    À mettre autour d'un changement de rôle, de formations ou de partage (« partage » : les pk des comptes avec qui
+    il change) : les setlists de ces comptes n'ouvrent que ce qu'ils voient, les autres gagnent ou perdent donc des
+    morceaux avec eux. Leurs tablettes feront aussi un tirage complet.
     """
+    changes = {etat.utilisateur_id, *partage}
 
     def vues():
-        autres = _simples_utilisateurs().exclude(pk=etat.pk)
-        return {autre: set(Regard(autre.utilisateur, etat=autre).visibles(Oeuvre).values_list("pk", flat=True)) for autre in autres}
+        commun = LectureCommune()
+        autres = [e for e in commun.etats.values() if not e.administrateur and e.utilisateur_id not in changes]
+        regards = {autre: Regard(autre.utilisateur, etat=autre, commun=commun) for autre in autres}
+        return {autre: set(regard.visibles(Oeuvre).values_list("pk", flat=True)) for autre, regard in regards.items()}
 
-    avec_setlist = Setlist.objets_actifs.filter(proprietaire=etat.utilisateur_id).exists()
+    avec_setlist = Setlist.objets_actifs.filter(proprietaire__in=changes).exists()
     avant = vues() if avec_setlist else {}
     yield
     for autre, oeuvres in (vues() if avec_setlist else {}).items():
@@ -600,39 +700,30 @@ def recevant(setlist):
     avant et après un changement de formation ou de propriétaire (signaux.py). Ceux qui ne la reçoivent plus en
     garderaient sinon une copie, avec son ancienne date.
     """
-    etats = apps.get_model("comptes", "EtatCompte").objects.select_related("utilisateur")
-    return {etat for etat in etats if Regard(etat.utilisateur, tablette=True, etat=etat).est_visible(setlist)}
+    commun = LectureCommune()
+    regards = {etat: Regard(etat.utilisateur, tablette=True, etat=etat, commun=commun) for etat in commun.etats.values()}
+    return {etat for etat, regard in regards.items() if regard.est_visible(setlist)}
 
 
-def _simples_utilisateurs():
-    """Actifs ou non : un compte réactivé garde le curseur de sa tablette."""
-    return apps.get_model("comptes", "EtatCompte").objects.filter(administrateur=False).select_related("utilisateur")
-
-
-def _ouverts_par_une_setlist(setlist):
-    """Les simples utilisateurs à qui cette setlist ouvre ce qu'elle joue (même règle que Regard._ouvertures)."""
-    if setlist.ensemble_id is not None:
-        return _simples_utilisateurs().filter(formations=setlist.ensemble_id)
-    if setlist.proprietaire_id is None:
-        return _simples_utilisateurs().none()
-    return _simples_utilisateurs().filter(partage_avec__utilisateur=setlist.proprietaire_id)
-
-
-def _avec_leurs_setlists(oeuvres, etats):
+def _avec_leurs_setlists(oeuvres, etats, commun):
     """Ces comptes, et ceux à qui leurs setlists ouvrent une de ces œuvres maintenant qu'ils la voient."""
-    etats, uuids = list(etats), {str(uuid) for uuid in oeuvres.values_list("uuid", flat=True)}
-    for setlist in Setlist.objets_actifs.filter(proprietaire__in=[etat.utilisateur_id for etat in etats]):
-        if uuids & _cites([setlist.elements])[0]:
-            etats += _ouverts_par_une_setlist(setlist)
-    return set(etats)
+    uuids, auteurs = {str(uuid) for uuid in oeuvres.values_list("uuid", flat=True)}, {etat.utilisateur_id for etat in etats}
+    etats = set(etats)
+    for ensemble, auteur_id, citees, _imports in commun.setlists:
+        if auteur_id in auteurs and uuids & citees:
+            etats |= commun.receveurs(ensemble, auteur_id)
+    return etats
 
 
-def _entrantes(oeuvres, etats):
+def _entrantes(oeuvres, etats, commun):
     """Parmi ces œuvres (QuerySet), celles qu'un de ces comptes au moins ne voit pas encore."""
-    entrantes = set()
+    vues_de_tous, entrantes = {oeuvre.pk: oeuvre for oeuvre in oeuvres}, set()
     for etat in etats:
-        vues = Regard(etat.utilisateur, etat=etat).visibles(Oeuvre).values("pk")
-        entrantes.update(oeuvres.exclude(pk__in=vues))
+        if not vues_de_tous:
+            break
+        regard = Regard(etat.utilisateur, etat=etat, commun=commun)
+        vues = set(regard.visibles(Oeuvre).filter(pk__in=vues_de_tous).values_list("pk", flat=True))
+        entrantes.update(vues_de_tous.pop(pk) for pk in set(vues_de_tous) - vues)
     return entrantes
 
 
@@ -644,20 +735,24 @@ def oeuvres_qui_entrent(objet):
     """
     if objet.supprime:
         return set()
+    commun = LectureCommune()
     if isinstance(objet, Repertoire):
-        oeuvres, etats = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id), _simples_utilisateurs().filter(formations=objet.ensemble_id)
+        oeuvres, etats = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id), commun.receveurs(objet.ensemble_id, None)
     elif isinstance(objet, Setlist):
         citees, _imports = _cites([objet.elements])
-        oeuvres, etats = Oeuvre.objets_actifs.filter(uuid__in=citees), _ouverts_par_une_setlist(objet)
-        auteur_simple = _simples_utilisateurs().filter(utilisateur=objet.proprietaire_id).first()
-        if auteur_simple is not None:
-            sues, _imports = Regard(auteur_simple.utilisateur, etat=auteur_simple)._sans_setlist_d_utilisateur(citees, set())
-            return _entrantes(oeuvres.filter(uuid__in=sues), etats)
+        oeuvres, etats = Oeuvre.objets_actifs.filter(uuid__in=citees), commun.receveurs(objet.ensemble_id, objet.proprietaire_id)
+        auteur_simple = commun.etats.get(objet.proprietaire_id)
+        if auteur_simple is not None and not auteur_simple.administrateur:
+            regard = Regard(auteur_simple.utilisateur, etat=auteur_simple, commun=commun)
+            sues, _imports = regard._sans_setlist_d_utilisateur(citees, set())
+            return _entrantes(oeuvres.filter(uuid__in=sues), etats, commun)
     elif isinstance(objet, Partie) and objet.cree_par_id is not None and objet.oeuvre.cree_par_id != objet.cree_par_id:
-        oeuvres, etats = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id), _simples_utilisateurs().filter(utilisateur=objet.cree_par_id)
+        etat = commun.etats.get(objet.cree_par_id)
+        oeuvres = Oeuvre.objets_actifs.filter(pk=objet.oeuvre_id)
+        etats = {etat} if etat is not None and not etat.administrateur else set()
     else:
         return set()
-    return _entrantes(oeuvres, _avec_leurs_setlists(oeuvres, etats))
+    return _entrantes(oeuvres, _avec_leurs_setlists(oeuvres, etats, commun), commun)
 
 
 def faire_entrer(oeuvres):
@@ -670,7 +765,7 @@ def faire_entrer(oeuvres):
     pks = {oeuvre.pk for oeuvre in oeuvres}
     if not pks:
         return
-    partageurs = _simples_utilisateurs().values("partage_avec__utilisateur")
+    partageurs = apps.get_model("comptes", "EtatCompte").objects.filter(administrateur=False).values("partage_avec__utilisateur")
     with transaction.atomic():
         entrants = [*Oeuvre.objets_actifs.filter(pk__in=pks), *Partie.objets_actifs.filter(oeuvre__in=pks)]
         for modele, cibles in CIBLES.items():

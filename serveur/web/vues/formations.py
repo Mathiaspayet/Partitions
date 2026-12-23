@@ -3,6 +3,8 @@ Formations (web:ensembles, web:ensemble), architecture §8.3 : ce que joue une f
 l'appli (morceaux en cours puis archivés, parties en boutons : web.repertoire), et sa gestion en dessous (membres et
 pupitres, répertoire et statuts). Qui voit et qui change quoi vient de bibliotheque.droits.
 """
+from functools import partial
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.http import HttpResponseBadRequest, JsonResponse
@@ -17,6 +19,7 @@ from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
 from ..mode import est_en_mode_jeu
+from .confirmer import JETER_LA_FORMATION, RETIRER_DU_REPERTOIRE, confirmer_les_pertes
 from .outils import (
     EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
 )
@@ -247,8 +250,9 @@ def _action(request, objet, adresse):
         ligne = objet_ou_404(Repertoire.objets_actifs.select_related("oeuvre"), request.POST.get("ligne"), ensemble=objet)
         statut = request.POST.get("statut")
         if statut == "retirer":
-            ecritures.retirer_du_repertoire(ligne, par=par)
-            return retour(
+            retirer = partial(ecritures.retirer_du_repertoire, ligne, par=par)
+            a_confirmer = confirmer_les_pertes(request, retirer, adresse + "#gestion-repertoire", RETIRER_DU_REPERTOIRE)
+            return a_confirmer or retour(
                 request, adresse + "#gestion-repertoire",
                 f"« {ligne.oeuvre.titre} » retirée du répertoire (elle reste dans la bibliothèque).",
             )
@@ -257,8 +261,8 @@ def _action(request, objet, adresse):
         return retour(request, adresse + "#gestion-repertoire", "Statut enregistré.")
 
     if action == "corbeille":
-        corbeille.mettre_a_la_corbeille(objet, par=par, via="web")
-        return retour(
+        jeter = partial(corbeille.mettre_a_la_corbeille, objet, par=par, via="web")
+        return confirmer_les_pertes(request, jeter, adresse, JETER_LA_FORMATION) or retour(
             request, reverse("web:ensembles"),
             f"Formation « {objet.nom} » mise à la corbeille, avec ses pupitres et son répertoire. Les œuvres restent dans la bibliothèque.",
         )

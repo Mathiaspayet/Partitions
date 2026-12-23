@@ -7,7 +7,7 @@ from bibliotheque import droits
 from bibliotheque.models import Ensemble, Pupitre
 from comptes.models import EtatCompte
 from comptes.services import changer_avec_confirmation
-from comptes.views import annoncer, demander_confirmation
+from comptes.views import RETIRER_L_ACCES, annoncer, demander_confirmation
 
 from .outils import comptes, retour
 
@@ -46,8 +46,8 @@ def acces_formation(request, uuid):
             demandes.append((compte, {"formations": ouvertes | {ensemble} if pk in coches else ouvertes - {ensemble}}))
         confirme = request.POST.get("confirme") == "1"
         changements, pertes = changer_avec_confirmation(demandes, par=request.user, confirme=confirme)
-        if pertes and not confirme:
-            return demander_confirmation(request, pertes, adresse)
+        if pertes:
+            return demander_confirmation(request, pertes, adresse, **RETIRER_L_ACCES)
         annoncer(request, changements)
         return retour(request, adresse)
     return render(

@@ -6,14 +6,18 @@ Camille joue dans l'harmonie, Sacha dans le big band ; tout ce qui est au big ba
 """
 import json
 import uuid
+from types import SimpleNamespace
 from unittest import mock
 
+from django.utils import timezone
+
 from bibliotheque import corbeille, droits, echanges, revisions
-from bibliotheque.models import Annotation, ChoixPartie, Favori, MorceauArchive, Partie, Repertoire, Setlist
+from bibliotheque.models import Annotation, ChoixPartie, Favori, Historique, MorceauArchive, Partie, Repertoire, Setlist
 from synchro.models import Appareil
 
-from .outils import creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
+from .outils import creer_compte, creer_ensemble, creer_oeuvre, creer_partie, creer_pupitre
 from .test_droits import Droits
+from .test_echanges_banc import Horloge, TabletteSimulee
 
 
 class Base(Droits):
@@ -456,11 +460,17 @@ class EnvoiTests(Base):
         self.assertNotIn(str(self.marche.uuid), recus)
 
     def test_setlist_creee_avec_un_morceau_cache(self):
-        """Son uuid s'apprend par une pierre tombale : le citer n'ouvre rien, même au nom d'un administrateur."""
+        """
+        Son uuid s'apprend par une pierre tombale : le citer n'ouvre rien, même au nom d'un administrateur, ou d'un
+        autre utilisateur qui, lui, voit le big band (Lou, qui n'en sait rien).
+        """
         self.partager(self.camille, self.admin)
         droits.ouvrir_formation(self.sacha, self.harmonie)
         droits.fermer_formation(self.sacha, self.big_band)
-        for proprietaire in (self.camille, self.admin):
+        lou = creer_compte("lou", administrateur=False)
+        for ensemble in (self.harmonie, self.big_band):
+            droits.ouvrir_formation(lou, ensemble)
+        for proprietaire in (self.camille, self.admin, lou):
             element = {"cle": "a", "type": "oeuvre", "oeuvre": str(self.swing.uuid)}
             reponse = self.envoyer(
                 {
@@ -477,6 +487,18 @@ class EnvoiTests(Base):
                 self.assertNotIn(str(self.swing.uuid), self.recus(self.tirer(compte, complet=True)))
                 self.assertFalse(droits.est_visible(compte, self.swing))
 
+    def test_setlist_que_l_administrateur_cree_pour_un_autre(self):
+        """Lui seul le peut : sa tablette rend par exemple, après une restauration, une setlist que le NAS a perdue."""
+        reponse = self.envoyer(
+            {
+                "type": "setlist", "uuid": str(uuid.uuid4()),
+                "donnees": {"titre": "Bal", "ensemble": str(self.harmonie.uuid), "proprietaire": str(self.camille.profil.uuid)},
+            },
+            self.admin,
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertEqual(Setlist.objects.get().proprietaire, self.camille)
+
     def test_setlist_visible_d_un_autre(self):
         """Encore visible : la réponse porte la version du NAS, que la tablette reprend."""
         setlist = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.admin)
@@ -486,3 +508,101 @@ class EnvoiTests(Base):
         )  # fmt: skip
         self.assertEqual(reponse["statut"], "conflit")
         self.assertEqual(len(reponse["objet"]["donnees"]["elements"]), 1)
+
+
+class TitreDUneRecueTests(Base):
+    """
+    Une setlist de Sacha, à l'harmonie, cite une partition reçue que ni lui ni Camille ne voient (plus). Son titre
+    reste dans la setlist de Sacha ; la tablette de Camille lit « Pas dans vos groupes », sans jamais le renvoyer.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.recue = self.importer(self.admin, "Hymne caché.pdf")
+        self.element = {"cle": uuid.uuid4().hex, "type": "fichier", "import": str(self.recue.uuid), "titre": "Hymne caché"}
+        self.concert = self.setlist(self.marche, ensemble=self.harmonie, proprietaire=self.sacha, elements=[self.element])
+
+    def tablette(self, compte):
+        appareil = Appareil.objects.create(utilisateur=compte, nom=f"Tablette de {compte}", jeton_empreinte=uuid.uuid4().hex * 2)
+        return TabletteSimulee(SimpleNamespace(horloge=Horloge(timezone.now())), appareil.nom, appareil, compte)
+
+    def titre(self, elements):
+        return next(e["titre"] for e in elements if e["type"] == "fichier")
+
+    def assertIntacte(self, revision):
+        """Ni changée, ni copiée, ni marquée d'un conflit sur le NAS."""
+        self.concert.refresh_from_db()
+        self.assertEqual((self.concert.revision, self.titre(self.concert.elements)), (revision, "Hymne caché"))
+        self.assertEqual(Setlist.objects.count(), 1)
+        self.assertFalse(Historique.objects.filter(action="conflit").exists())
+
+    def test_masque_dans_la_setlist_d_un_autre_seulement(self):
+        for compte, attendu in ((self.camille, "Pas dans vos groupes"), (self.sacha, "Hymne caché"), (self.admin, "Hymne caché")):
+            recu = self.recus(self.tirer(compte))[str(self.concert.uuid)]
+            self.assertEqual(self.titre(recu["donnees"]["elements"]), attendu, compte)
+        self.assertNotIn("Hymne", json.dumps(self.tirer(), ensure_ascii=False))
+        # Une partition que la tablette de Sacha n'a pas encore envoyée : le NAS ne la connaît pas, il n'a rien à cacher.
+        self.concert.elements = [self.element | {"import": str(uuid.uuid4()), "titre": "Pas encore envoyée"}]
+        self.concert.save()
+        recu = self.recus(self.tirer())[str(self.concert.uuid)]
+        self.assertEqual(self.titre(recu["donnees"]["elements"]), "Pas encore envoyée")
+
+    def test_la_tablette_ne_croit_pas_l_avoir_changee(self):
+        revision, tablette = self.concert.revision, self.tablette(self.camille)
+        tablette.synchroniser()
+        self.assertEqual(tablette.synchroniser(), [])  # rien à envoyer
+        # Après une restauration du NAS, elle rend toutes les setlists qu'elle a, celles des autres comprises.
+        ligne = tablette.lignes[str(self.concert.uuid)]
+        for base in (None, revision):
+            tablette._rejouer(ligne, base, None if base is None else ligne.donnees)
+            ligne.donnees = ligne.donnees | {"notes": ""}
+            [reponse] = [r for r in tablette.envoyer() if r["uuid"] == ligne.uuid]
+            self.assertEqual((reponse["statut"], reponse["message"]), ("applique", ""))
+            self.assertIntacte(revision)
+            self.assertFalse(ligne.en_attente)
+
+    def test_une_tablette_qui_avait_recu_le_titre(self):
+        """L'appli installée avant ce masque : renvoyer le titre qu'elle connaissait n'est pas un changement non plus."""
+        revision = self.concert.revision
+        reponse = self.envoyer(
+            {"type": "setlist", "uuid": str(self.concert.uuid), "base_revision": None, "donnees": {"elements": self.concert.elements}}
+        )
+        self.assertEqual(reponse["statut"], "applique", reponse)
+        self.assertEqual(self.titre(reponse["objet"]["donnees"]["elements"]), "Pas dans vos groupes")
+        self.assertIntacte(revision)
+
+    def test_la_partition_devient_visible_entre_temps(self):
+        """Le titre masqué que la tablette rend n'est jamais pris pour un changement."""
+        tablette = self.tablette(self.camille)
+        tablette.synchroniser()
+        self.recue.utilisateur = self.camille
+        self.recue.save()
+        ligne = tablette.lignes[str(self.concert.uuid)]
+        tablette._rejouer(ligne, None, None)
+        [reponse] = tablette.envoyer()
+        self.assertEqual(reponse["statut"], "applique")
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")
+        self.assertIntacte(self.concert.revision)
+
+    def test_sa_version_gardee_ne_le_dit_pas(self):
+        """Elle n'a changé que le nom : sa copie part du contenu du NAS, sans ce qu'elle ne voit pas."""
+        reponse = self.envoyer(
+            {"type": "setlist", "uuid": str(self.concert.uuid), "base_revision": self.concert.revision, "donnees": {"titre": "Bal"},
+             "base": {"titre": "Concert"}}
+        )  # fmt: skip
+        self.assertEqual(reponse["statut"], "conflit")
+        self.assertNotIn("Hymne", json.dumps(reponse, ensure_ascii=False))
+        copie = Setlist.objects.get(proprietaire=self.camille)
+        self.assertEqual([e["type"] for e in copie.elements], ["oeuvre", "fichier"])
+        self.assertEqual(self.titre(copie.elements), "Pas dans vos groupes")
+
+    def test_dans_sa_propre_setlist_rien_ne_change(self):
+        tablette = self.tablette(self.sacha)
+        tablette.synchroniser()
+        ligne = tablette.lignes[str(self.concert.uuid)]
+        tablette.modifier(ligne.uuid, {"titre": "Concert d'été", "elements": list(reversed(ligne.donnees["elements"]))})
+        [reponse] = [r for r in tablette.synchroniser() if r["uuid"] == ligne.uuid]
+        self.assertEqual(reponse["statut"], "applique")
+        self.concert.refresh_from_db()
+        self.assertEqual((self.concert.titre, self.concert.elements[0]), ("Concert d'été", self.element))
+        self.assertEqual(self.titre(ligne.donnees["elements"]), "Hymne caché")

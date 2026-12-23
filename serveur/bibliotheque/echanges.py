@@ -284,6 +284,14 @@ def serialiser(objet):
     }
 
 
+def serialiser_pour(regard, objet):
+    """L'objet tel qu'il part vers ce compte (droits.elements_a_garder pour la setlist d'un autre)."""
+    serialise = serialiser(objet)
+    if isinstance(objet, Setlist):
+        serialise["donnees"]["elements"] = droits.elements_a_garder(regard, objet)
+    return serialise
+
+
 def relire(modele, **filtre):
     """Relit un objet avec ses relations (pour le sérialiser), ou None."""
     return modele.objects.select_related(*LIENS[modele.TYPE_SYNCHRO]).filter(**filtre).first()
@@ -417,7 +425,7 @@ def tirer(depuis, limite=LIMITE_DEFAUT, complet=False, *, compte, deja_vu=0):
         if len(objets) >= limite:
             ecartes = True
             break
-        serialise = nue(objet) if sans_contenu else serialiser(objet)
+        serialise = nue(objet) if sans_contenu else serialiser_pour(regard, objet)
         taille_objet = _taille(serialise)
         if objets and taille + taille_objet > TAILLE_MAX_TIRAGE:
             ecartes = True
@@ -1108,11 +1116,10 @@ def _creer(changement, spec, ctx, date):
 
 def _donner_un_proprietaire(setlist, ctx):
     """
-    Par défaut le compte du jeton. Un simple utilisateur n'en crée pas au nom d'un administrateur : elle ouvrirait
-    aux autres tout ce qu'elle cite, même ce qu'il ne voit pas (§4.7). Elle devient la sienne.
+    Par défaut le compte du jeton. Un simple utilisateur n'écrit qu'en son nom, quel que soit le compte envoyé : au
+    nom d'un autre, qui voit plus de groupes que lui, elle ouvrirait à tous ce qu'elle cite (§4.7).
     """
-    proprietaire = setlist.proprietaire
-    if proprietaire is None or droits.est_administrateur(proprietaire) and not droits.est_administrateur(ctx.utilisateur):
+    if setlist.proprietaire is None or not droits.est_administrateur(ctx.utilisateur):
         setlist.proprietaire = ctx.utilisateur
 
 
@@ -1166,6 +1173,9 @@ def _modifier(ligne, changement, spec, ctx, date):
     if changement.type == "setlist":  # une setlist ne change jamais de propriétaire depuis une tablette (§4.7)
         changement.donnees.pop("proprietaire", None)
         changement.base.pop("proprietaire", None)
+    a_un_autre = changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne)
+    if a_un_autre and "elements" in changement.donnees:
+        _reprendre_les_titres(changement.donnees["elements"], ligne, ctx)
     # Auteur de la version actuelle d'une setlist, lu AVANT toute écriture et toute trace de ce
     # changement (sa propre ligne « restaurer » ne doit pas lui donner le nom de la tablette).
     auteur_serveur = setlists.auteur_version(ligne) if changement.type == "setlist" else None
@@ -1183,7 +1193,7 @@ def _modifier(ligne, changement, spec, ctx, date):
     if meme_etat and all(unite.recu == unite.serveur for unite in unites):
         return Issue(STATUT_APPLIQUE, ligne)
 
-    if changement.type == "setlist" and not droits.peut_modifier_setlist(ctx.utilisateur, ligne):
+    if a_un_autre:
         return _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur)
 
     # Étape 5 : personne n'a modifié l'objet depuis la version de base de la tablette.
@@ -1342,6 +1352,17 @@ def _copier_setlist_perdante(ligne, instantane, unites, resolus, spec, perdues, 
     )
 
 
+def _reprendre_les_titres(elements, ligne, ctx):
+    """
+    Une tablette qui rend la setlist d'un autre rend « Pas dans vos groupes » (serialiser_pour), ou le titre reçu avant
+    qu'il soit caché : ce n'est pas un changement. Le titre du NAS y revient, avant de comparer.
+    """
+    caches, titres = ctx.regard.elements_lisibles(elements), {e["import"]: e["titre"] for e in ligne.elements if e["type"] == "fichier"}
+    for element, lisible in zip(elements, caches):
+        if element["type"] == "fichier" and lisible["titre"] == droits.TITRE_CACHEE:
+            element["titre"] = titres.get(element["import"], droits.TITRE_CACHEE)
+
+
 def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, serveur):
     """
     Un simple utilisateur a changé ou supprimé, sur sa tablette, la setlist de quelqu'un d'autre (§4.7) : elle
@@ -1357,7 +1378,11 @@ def _setlist_d_un_autre(ligne, changement, unites, resolus, spec, ctx, date, ser
         modele = ligne
         if ligne.revision > changement.base_revision and not ctx.regard.est_visible(ligne):
             modele = Setlist()  # changée depuis qu'il ne la voit plus : sa version n'a que ce qu'il a écrit
-        version = _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur}
+        regard, version = ctx.regard, _instantane_setlist(modele) | {"proprietaire": ctx.utilisateur}
+        version["elements"] = regard.elements_lisibles(version["elements"])
+        for unite in unites:
+            if unite.champ == "elements":
+                unite.recu = regard.elements_lisibles(unite.recu)
         copie = _copier_setlist_perdante(ligne, version, unites, resolus, spec, perdues, changement, ctx, None)
         message = (
             "Cette setlist est celle d'une autre personne : elle n'a pas changé. Votre version est gardée dans la "
@@ -1503,7 +1528,8 @@ def _version_du_nas(ligne, ctx):
     (ou plus) l'objet. Un changement ACCEPTÉ rend toujours l'objet entier, même caché depuis : une tablette retouchée
     pendant l'aller-retour repart de cette réponse, et un objet vide lui ferait perdre les autres champs.
     """
-    return serialiser(ligne) if ctx.regard.est_visible(ligne) else nue(ligne)
+    regard = ctx.regard
+    return serialiser_pour(regard, ligne) if regard.est_visible(ligne) else nue(ligne)
 
 
 def _deja_trace(ligne, changement):
