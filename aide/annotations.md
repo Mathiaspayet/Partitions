@@ -65,7 +65,7 @@ souris. Pincez avec deux doigts pour agrandir la page et écrire plus finement :
 jamais. Il faut être en ligne : hors ligne, les outils se grisent.
 
 Une partition reçue mais **pas encore rangée** se lit dans le lecteur web, sans pouvoir l'annoter :
-validez-la d'abord dans **Import**.
+validez-la d'abord dans **Import** (**Ajouter** en mode jeu).
 
 ## Ce que deviennent vos annotations
 

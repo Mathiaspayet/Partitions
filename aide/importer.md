@@ -9,7 +9,7 @@ découper.
 
 ## Depuis l'ordinateur, l'iPad ou le téléphone
 
-1. Cliquez sur **Import**, puis sur **Déposer des fichiers**.
+1. Cliquez sur **Import** (**Ajouter** en mode jeu), puis sur **Déposer des fichiers**.
 2. Plusieurs photos d'une même partie ? Cochez d'abord **Ces photos forment une seule partition**. Si
    vous l'oubliez, la page pose la question avant l'envoi.
 3. Glissez vos fichiers dans la zone, ou touchez-la pour les choisir.
@@ -36,12 +36,12 @@ C'est pratique pour un scanner réseau ou une grosse copie depuis l'ordinateur.
 
 Le NAS doit être allumé. Un fichier illisible est mis de côté dans **À importer/_erreurs**, avec une
 petite note qui explique pourquoi. Un fichier déjà dans la bibliothèque n'est pas importé une
-seconde fois : la page **Import** dit où il est déjà.
+seconde fois : la page **Import** (**Ajouter** en mode jeu) dit où il est déjà.
 
 ## Depuis un dossier qui existe déjà sur le NAS
 
 Vous avez déjà un dossier de partitions rangé à votre façon ? Partitions peut en faire une **copie**,
-sans toucher au dossier d'origine.
+sans toucher au dossier d'origine. C'est réservé à l'administrateur (hors du mode jeu).
 
 1. Cliquez sur **Import**, puis sur **Importer un dossier du NAS**.
 2. Ouvrez les dossiers jusqu'au bon. Vous pouvez aussi coller son chemin tel que File Station le
@@ -80,6 +80,6 @@ renvoie le même PDF), l'appli vous dit dans quelle œuvre de la bibliothèque i
 Partitions propose un découpage (quels morceaux, quelles parties) que vous vérifiez : voir
 [Vérifier un import](verifier.md).
 
-La page **Il me manque** (dans **Bibliothèque**) liste les morceaux de vos répertoires et de vos
+La page **Il me manque** (dans **Bibliothèque** ; en mode jeu, dans **Mon compte**) liste les morceaux de vos répertoires et de vos
 setlists à venir pour lesquels vous n'avez pas encore de partie : c'est votre liste de choses à
 scanner.

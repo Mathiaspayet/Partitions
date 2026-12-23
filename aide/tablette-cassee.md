@@ -17,7 +17,7 @@ parties : vous pouvez lire dessus en attendant.
 
 ## Tablette perdue ou volée
 
-1. Sur l'ordinateur, cliquez sur **Tablettes**.
+1. Sur l'ordinateur, cliquez sur **Tablettes** (en mode jeu : **Mon compte**, puis **Tablettes**).
 2. Cliquez sur **Déconnecter** à côté de la tablette, puis confirmez.
 
 Elle ne peut plus parler au NAS. Rien n'est effacé, ni sur le NAS ni sur la tablette. Si vous la

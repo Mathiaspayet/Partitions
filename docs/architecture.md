@@ -2125,12 +2125,24 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 
 - **Administration et mode jeu** (`web/mode.py`) : mêmes adresses, deux présentations. L'administration montre tout ;
   le mode jeu a une navigation courte (Accueil, Formations, Morceaux, Setlists, Ajouter, Mon compte) et un accueil
-  court (prochaine setlist, formations). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
+  court (prochaines setlists et formations : celles où l'on a un pupitre ou qu'on a créées, sinon toutes celles qu'on
+  voit). Un simple utilisateur est toujours en mode jeu ; un administrateur y passe
   par le bouton « Mode jeu » / « Administration » de l'en-tête (dans le menu sur un téléphone), retenu un an, appareil par appareil, par le cookie
-  `mode`. **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
+  `mode`. De 961 à 1260 px de large, le bouton dit « Jeu » / « Admin » (le nom lu reste entier) ; au doigt
+  (`pointer: coarse`), 44 px de haut. En mode jeu, la fiche d'un morceau s'arrête à ce qu'on joue ; tout ce qui la
+  change est replié sous « Modifier ce morceau » (`details#gestion`, ouvert par les adresses qui visent l'une de ses
+  parties), l'import d'un dossier du NAS n'est pas proposé et les pages portent le nom du menu (« Morceaux »,
+  « Ajouter »). **Les droits viennent du rôle, jamais du mode.** `web:mon_compte` réunit profil, mot de passe, tablettes,
   corbeille et historique ; `web:reglages` y renvoie un simple utilisateur. Icône d'écran d'accueil :
   `apple-touch-icon` et `web:manifeste` (`display: standalone`), sans service worker : hors réseau, le site ne
   s'ouvre pas.
+- **Sans pupitre, une seule question** : quand on voit une formation sans y avoir dit ce qu'on joue, l'accueil, la page
+  de la formation et ses setlists proposent « Choisir mon instrument » (`web:formation` avec `?pupitre=1` ouvre le
+  dialogue « Ajouter un pupitre »), à la place d'une alerte « pas de partie » par morceau (`sans_pupitre`,
+  `web/setlists_etat.py`). Un administrateur en administration ne la voit que dans les formations qu'il a créées.
+- **Réponse d'un formulaire au milieu d'une longue page** : quand l'adresse de retour vise une ancre, les messages
+  suivent en haut de l'écran (`.messages.suivent`, `position: sticky`) pendant 12 secondes ; une erreur ou un
+  avertissement reste jusqu'à ce qu'on le ferme.
 - Gabarit de base `web/templates/web/base.html` : en-tête (Bibliothèque, Import, Formations, Setlists,
   Tablettes, Réglages, « ? » vers l'aide du sujet de la page), messages, contenu ; feuille de style
   `web/static/web/partitions.css` (variables CSS, thème clair/sombre automatique, contraste AA, zones
@@ -2143,9 +2155,9 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
 - **Comptes** : `comptes:premiere_connexion` crée le premier compte ; libre si `est_reseau_local`,
   sinon elle exige le code de création (`comptes/creation_compte.py`, repris de triphotos : HMAC de la
   clé secrète, 16 caractères hexadécimaux, écrit dans le journal du conteneur tant qu'aucun compte
-  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, groupes
-  visibles, mot de passe provisoire à changer à la première connexion ; ses annotations ne sont partagées avec
-  personne), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
+  n'existe). `comptes:comptes` (administrateur) ajoute un utilisateur (identifiant, nom affiché, couleur, mot de
+  passe provisoire à changer à la première connexion, rôle, groupes visibles, partage des annotations : par défaut
+  simple utilisateur, sans groupe ni partage), 12 comptes **actifs** au plus, et règle pour chacun le rôle, les groupes visibles, le partage des
   annotations, l'activité. La page envoie ce qu'elle montrait (`vu_…`) : seul ce qui a été coché ou décoché
   s'écrit. `web:acces_formation` est le même réglage vu d'une formation. Mot de passe
   oublié : un administrateur le réinitialise ; sinon `python manage.py reinitialiser_mot_de_passe

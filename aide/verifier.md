@@ -6,7 +6,7 @@ bibliothèque tant que vous n'avez pas validé.
 
 ## Vérifier pas à pas
 
-1. Cliquez sur **Import** : les imports prêts sont dans **À vérifier**.
+1. Cliquez sur **Import** (**Ajouter** en mode jeu) : les imports prêts sont dans **À vérifier**.
 2. Ouvrez un import. Les miniatures des pages sont à gauche, les parties proposées à droite.
 3. Pour chaque partie, regardez le titre du morceau, l'instrument, la transposition et le numéro de
    pupitre. Corrigez ce qui est faux.
@@ -67,7 +67,7 @@ partie, **C** pour couper, **Ctrl + Entrée** pour valider et passer à l'import
 ## Valider plusieurs imports d'un coup
 
 Quand Partitions est très sûr de lui, le bouton **Valider les imports sûrs** range d'un coup tous
-ceux qui dépassent le seuil de confiance. Le seuil se règle dans **Réglages**. Avec le seuil
+ceux qui dépassent le seuil de confiance. L'administrateur règle ce seuil dans **Réglages**. Avec le seuil
 habituel, un fichier dont le nom contredit la page (autre instrument, autre titre) reste à vérifier.
 Un import qui remplacerait une partie déjà dans la bibliothèque (une nouvelle version) n'est jamais
 validé d'un coup : ce choix se vérifie toujours à l'œil. En cas de doute, vérifiez un par un : c'est

@@ -2,7 +2,8 @@
 
 ## Une partition a disparu
 
-1. Ouvrez **Réglages**, puis **Corbeille** : tout ce qui est supprimé y va d'abord.
+1. Ouvrez **Réglages**, puis **Corbeille** (en mode jeu : **Mon compte**, puis **Corbeille**) : tout ce qui est
+   supprimé y va d'abord. Un utilisateur y trouve ce qu'il a ajouté ; pour le reste, demandez à l'administrateur.
 2. Cliquez sur **Restaurer** : le morceau revient avec ses parties et ses annotations.
 
 Même après avoir vidé la corbeille, le PDF reste dans le dossier **Corbeille** du NAS, et le fichier
@@ -13,7 +14,8 @@ partition à vérifier.
 ## Qui a changé quoi ?
 
 Ouvrez **Réglages**, puis **Historique** : chaque modification y est notée, avec qui, quand, depuis
-où (web, tablette, Claude, dossier de dépôt) et ce qui a changé.
+où (web, tablette, Claude, dossier de dépôt) et ce qui a changé. En mode jeu, l'historique est dans
+**Mon compte** ; un utilisateur y voit ce qu'il a changé lui-même.
 
 Une fiche (morceau, partie, formation) restée ouverte longtemps ne remet jamais en arrière ce que
 quelqu'un d'autre a changé entre-temps : seuls les champs que vous avez modifiés sont enregistrés. Si
@@ -22,6 +24,9 @@ l'ancienne valeur reste écrite dans l'**Historique** (ligne « Conflit sur… �
 elle la bonne.
 
 ## Le tableau de bord signale une alerte
+
+Ce tableau de bord est pour l'administrateur. Un administrateur en mode jeu y revient avec le bouton
+**Administration**.
 
 - **Pas de partie pour quelqu'un** dans une setlist : ouvrez la setlist, regardez la ligne en
   orange, puis importez la partie ou choisissez-en une sur la fiche du morceau.
@@ -51,7 +56,7 @@ elle la bonne.
    adresse en `https://`) et que le NAS est allumé (il s'éteint de 20 h à 8 h : le soir, c'est normal).
    En 4G, si les partitions attendent le Wi-Fi, activez **Télécharger aussi en 4G et 5G** dans
    **Réglages**, **Synchronisation**.
-2. Sur l'ordinateur, ouvrez **Tablettes** : regardez la date de la dernière synchronisation réussie.
+2. Sur l'ordinateur, ouvrez **Tablettes** (en mode jeu : **Mon compte**, puis **Tablettes**) : regardez la date de la dernière synchronisation réussie.
 3. Si la page dit **Appli trop ancienne**, mettez l'appli à jour : voir
    [Mettre à jour l'appli](mise-a-jour.md).
 4. Si la tablette a été déconnectée, reliez-la de nouveau avec un nouveau code : rien n'est perdu.
@@ -75,9 +80,9 @@ le lecteur revient et les annotations pas encore envoyées partent toutes seules
 
 ## Un import reste « En cours » longtemps
 
-Un gros PDF scanné peut prendre quelques minutes. Si rien ne bouge après 10 minutes, ouvrez **État
-du serveur** : le « worker » (le programme qui analyse les imports) doit avoir donné signe de vie
-récemment. Sinon, redémarrez Partitions :
+Un gros PDF scanné peut prendre quelques minutes. Si rien ne bouge après 10 minutes, prévenez l'administrateur.
+Il ouvre **Réglages**, puis **État du serveur** : le « worker » (le programme qui analyse les imports) doit avoir donné signe de vie
+récemment. Sinon, il redémarre Partitions :
 
 1. Dans DSM, ouvrez **Container Manager**, puis **Projet** : sélectionnez **partitions**, puis
    **Action** et **Redémarrer** (ou **Démarrer**, s'il est arrêté).
