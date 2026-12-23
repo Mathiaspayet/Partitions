@@ -78,6 +78,10 @@ travailler en parallèle sans se marcher dessus.
   qu'un contrôle d'une minute et ne publie rien (architecture §11.5) : l'envoyer seul, sans code.
   Le reste ne refait que ce qui a changé depuis un contrôle réussi (`ci/deja_controle.py`) : regrouper les
   commits en un seul envoi, et ne fusionner dans `main` qu'une branche verte, pour ne rien refaire deux fois.
+- **Les minutes GitHub sont comptées** (dépôt privé : forfait mensuel commun à toutes les applis de Mathias ; un
+  contrôle complet en coûte environ 90, une fusion dans `main` environ 15). Donc un seul contrôle complet par
+  livraison : tous les tests passent d'abord ici, et un envoi intermédiaire, fait pour sauvegarder le travail,
+  porte `[skip ci]` dans le message de son dernier commit. Jamais `[skip ci]` sur le commit qu'on veut fusionner.
 - **Ports déjà pris** : 3001, 8000, 8010, 8020, 8040, 8080, 8081, 8095, 8100, 8930.
   **Port de Partitions : 8050.**
 - Accès extérieur prévu : `partitions.<domaine DDNS Synology>` par le proxy inversé de DSM
