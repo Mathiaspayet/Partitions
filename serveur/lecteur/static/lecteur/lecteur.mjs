@@ -2257,16 +2257,20 @@ function defaire(sens) {
   annoncer(`${sens === "annuler" ? "Annulé" : "Rétabli"} sur la page ${page + 1}.`, 3500, { duMorceau: true });
 }
 
-/** Page ou partie quittée : ce qu'on y faisait (sélection, lien) s'oublie ; autre partie : l'historique aussi. */
+/**
+ * Page ou partie quittée : ce qu'on y faisait (sélection, lien) s'oublie ; autre partie : l'historique aussi.
+ * La page peut tourner sous le doigt ou le stylet (pédale) : un trait se termine sur la sienne ; un passage
+ * de gomme continue sur les pages de la même partie, jamais dans une autre.
+ */
 function oublierAilleurs() {
+  const visible = ({ info, page }) => etat.affiches.some((a) => a.info === info && a.morceau.page === page);
+  if (trait && !visible({ info: trait.info, page: trait.morceau.page })) cloreTrait(); // encre gardée, lasso ou rectangle oublié
+  if (gommeActive && gommeActive.info !== infoDe(morceauCourant())) finirGomme();
   if (partieHistorique && partieHistorique !== infoDe(morceauCourant())) {
     partieHistorique = null;
     historique.vider();
     majOutils();
   }
-  const visible = ({ info, page }) => etat.affiches.some((a) => a.info === info && a.morceau.page === page);
-  // Page tournée à la pédale au milieu d'un lasso ou d'un rectangle : il s'oublie, l'encre se termine.
-  if (trait && trait.sorte !== "encre" && !visible({ info: trait.info, page: trait.morceau.page })) abandonnerTrait();
   if (selection && !visible(selection)) effacerSelection();
   if (formulaire && !visible(formulaire)) fermerFormulaire();
 }
