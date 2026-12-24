@@ -312,8 +312,8 @@ class AideTests(SimpleTestCase):
         ):
             with self.subTest(attendu=attendu):
                 self.assertIn(attendu, texte)
-        # « Tourner la page » est le bouton du lecteur web : sur la tablette, il n'existe pas.
-        self.assertNotIn("**Tourner la page**", self._texte("reglages-tablette"))
+        # « Pivoter la page » est le bouton du lecteur web : sur la tablette, il n'existe pas.
+        self.assertNotIn("**Pivoter la page**", self._texte("reglages-tablette"))
         self.assertIn("(lecture.md)", self._texte("reglages-tablette"))
         self.assertIn("(lecture.md)", self._texte("pedale"))
 

@@ -792,6 +792,7 @@ dialog.choix-setlist summary.entree { background-color: var(--surface-2); }
 .a-la-une .bouton { min-width: 10.75rem; min-height: 3.125rem; padding-inline: 1.25rem; }
 @media (max-width: 48em) {
   .bande-pages { grid-auto-columns: 6.6rem; }
+  .bande-pages .legende-titre { -webkit-line-clamp: 2; line-clamp: 2; } /* sur une ligne, « The Entertainer » devenait « The… » */
 }
 @media (max-width: 37.5em) {
   .a-la-une .jouer { gap: 0.75rem; }

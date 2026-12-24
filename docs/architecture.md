@@ -2800,7 +2800,7 @@ Précisions (module lecteur) :
   refermée sans rien changer ; elles restent à la liste si ses choix sont encore déroulés ou si l'on y est
   arrivé au clavier (Tab). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
-  ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
+  ailleurs). « Pivoter la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
   la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
   partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le

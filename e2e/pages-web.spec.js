@@ -538,6 +538,33 @@ test.describe("petits écrans", () => {
     }
   });
 
+  test("téléphone : le texte des champs de recherche et les titres de la prochaine setlist se lisent en entier", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 740 });
+    await connecter(page);
+    await page.goto("/formations/");
+    const formation = await page.locator('main a[href^="/formations/"]').first().getAttribute("href");
+    for (const adresse of ["/bibliotheque/", formation]) {
+      await page.goto(adresse);
+      const champ = page.locator("input[type=search]").first();
+      await expect(champ).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      const manque = await champ.evaluate((e) => {
+        const style = getComputedStyle(e);
+        const mesure = document.createElement("canvas").getContext("2d");
+        mesure.font = style.font;
+        const place = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        return mesure.measureText(e.placeholder).width - place;
+      });
+      expect(manque, `texte coupé dans le champ de ${adresse}`).toBeLessThanOrEqual(0);
+    }
+    await page.goto("/");
+    const titres = page.locator(".bande-pages .legende-titre");
+    await expect(titres.first()).toBeVisible();
+    // Les titres d'essai tiennent sur deux lignes : aucun ne doit finir par « … ».
+    const coupes = await titres.evaluateAll((l) => l.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.textContent.trim()));
+    expect(coupes).toEqual([]);
+  });
+
   test("en-tête du site : une ligne basse ; iPad debout en mode jeu, toutes les rubriques sans détour", async ({ page, context, baseURL }) => {
     await connecter(page);
     const hauteur = () => page.locator(".entete-site").evaluate((entete) => entete.offsetHeight);

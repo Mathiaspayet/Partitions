@@ -39,7 +39,7 @@ Dans le menu :
 - les boutons − et +, pour agrandir sans pincer ;
 - **Autres parties** : un coup d'œil à la grille ou à une autre partie du même morceau ;
 - **Aller à** (dans une setlist) : aller directement à un morceau ;
-- **Plein écran** et **Tourner la page**.
+- **Plein écran** et **Pivoter la page**.
 
 Au clavier (ou à la pédale) : flèches, Page suivante / Page précédente ou espace pour tourner, N et P pour le morceau
 suivant ou précédent, R pour revenir après un lien, F pour le plein écran.

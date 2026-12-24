@@ -859,7 +859,7 @@
       "aria-controls": listeId,
       autocomplete: "off",
       spellcheck: "false",
-      placeholder: "Choisir un instrument",
+      placeholder: "Choisir",
       value: segment.instrument || "",
       "data-focus": "segment-" + segment.debut + "-instrument",
     });

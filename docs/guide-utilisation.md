@@ -564,7 +564,7 @@ est disponible hors ligne. » C'est normal.
   entier), les derniers morceaux ouverts (**Reprendre**), vos formations et les setlists à venir.
 - **Formations** : chaque morceau montre la première page de votre partie ; touchez-la pour jouer. Dessous, un bouton
   par autre partie de votre famille d'instruments. Une page pâle avec un nuage n'est pas encore copiée sur la tablette.
-  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher un morceau** (dans
+  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher** (dans
   cette formation), la famille d'instruments (une autre, ou **Tous les instruments**), et le choix entre vignettes
   et liste.
 - « ⋮ » à côté d'un morceau ouvre sa feuille : votre partie, les autres, **Toutes les parties** (la fiche),
@@ -842,7 +842,7 @@ façons.
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le
-**Papier**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
+**Papier**, **Pivoter la page** (un quart de tour, pour une page de travers), **Plein écran**,
 **Aller à** (un morceau de la setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
 marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent, R revient après un lien, F
 met en plein écran.
