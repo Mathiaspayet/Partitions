@@ -7,65 +7,51 @@ from .outils import est_htmx
 RETIRER_DU_REPERTOIRE = {
     "question": "Retirer ce morceau avant un concert ?",
     "bouton": "Retirer du répertoire",
-    "remede": (
-        "Pour que tout le monde le garde, annulez, et laissez-le au répertoire de la formation jusqu'à cette date, ou "
-        "mettez-le d'abord au répertoire d'une autre formation que ces personnes voient."
-    ),
-    "suite": "Si vous continuez, rien n'est effacé : le morceau reste dans la bibliothèque, et revient avec les annotations "
-    "si vous le remettez au répertoire.",
+    "remede": "Pour que tout le monde le garde, laissez-le au répertoire jusqu'à cette date.",
+    "suite": "Rien n'est effacé : le remettre au répertoire le fait revenir, annotations comprises.",
     "sujet_aide": "formations",
-}  # fmt: skip
+}
 JETER_LA_FORMATION = {
     "question": "Mettre cette formation à la corbeille avant un concert ?",
     "bouton": "Mettre à la corbeille",
-    "remede": (
-        "Pour que tout le monde garde ces morceaux, annulez, puis choisissez plutôt « Archiver la formation », ou mettez "
-        "d'abord les morceaux au répertoire d'une autre formation que ces personnes voient."
-    ),
-    "suite": "Si vous continuez, rien n'est effacé : tout revient, annotations comprises, si vous restaurez la formation depuis "
-    "la corbeille.",
+    "remede": "Pour que tout le monde garde ces morceaux, choisissez plutôt « Archiver la formation ».",
+    "suite": "Rien n'est effacé : la restaurer depuis la corbeille fait tout revenir, annotations comprises.",
     "sujet_aide": "formations",
-}  # fmt: skip
+}
 JETER_LE_MORCEAU = {
     "question": "Mettre ce morceau à la corbeille avant un concert ?",
     "bouton": "Mettre à la corbeille",
-    "remede": "Pour que tout le monde le garde, annulez, et attendez cette date pour le mettre à la corbeille.",
-    "suite": "Si vous continuez, rien n'est effacé : le morceau revient avec ses parties et ses annotations si vous le "
-    "restaurez depuis la corbeille.",
+    "remede": "Pour que tout le monde le garde, attendez cette date.",
+    "suite": "Rien n'est effacé : le restaurer depuis la corbeille fait revenir ses parties et ses annotations.",
     "sujet_aide": "setlists",
-}  # fmt: skip
+}
 RETIRER_DE_LA_SETLIST = {
     "question": "Retirer ce morceau avant un autre concert ?",
     "bouton": "Retirer de la setlist",
     "remede": (
-        "Ce morceau s'y voyait grâce à la setlist où vous le retirez. Pour l'y garder, annulez, puis mettez-le d'abord au "
-        "répertoire de la formation concernée."
+        "Il s'y voyait grâce à la setlist où vous le retirez. Pour l'y garder, mettez-le d'abord au répertoire de la "
+        "formation concernée."
     ),
-    "suite": "Si vous continuez, rien n'est effacé : le morceau reste dans la bibliothèque, et le remettre dans la setlist où "
-    "vous le retirez le fait revenir dans l'autre.",
+    "suite": "Rien n'est effacé : le remettre dans cette setlist le fait revenir dans l'autre.",
     "sujet_aide": "setlists",
-}  # fmt: skip
+}
 JETER_LA_SETLIST = {
     "question": "Mettre cette setlist à la corbeille avant un autre concert ?",
     "bouton": "Mettre à la corbeille",
-    "remede": (
-        "C'est la setlist que vous jetez qui montrait ce qui manquerait. Pour ne rien perdre, annulez : gardez-la jusqu'à "
-        "cette date, ou mettez d'abord ce qui manquerait au répertoire de la formation concernée."
-    ),
-    "suite": "Si vous continuez, rien n'est effacé : tout revient si vous restaurez la setlist depuis la corbeille.",
+    "remede": "C'est elle qui montrait ce qui manquerait. Pour ne rien perdre, gardez-la jusqu'à cette date.",
+    "suite": "Rien n'est effacé : tout revient si vous restaurez la setlist depuis la corbeille.",
     "sujet_aide": "setlists",
-}  # fmt: skip
+}
 CHANGER_LA_FORMATION = {
     "question": "Changer la formation de cette setlist avant un autre concert ?",
     "bouton": "Changer la formation",
     "remede": (
-        "C'est la setlist que vous modifiez qui montrait ce qui manquerait. Pour ne rien perdre, annulez : laissez-la dans "
-        "sa formation jusqu'à cette date, ou mettez d'abord ce qui manquerait au répertoire de la formation concernée."
+        "C'est elle qui montrait ce qui manquerait. Pour ne rien perdre, laissez-la dans sa formation jusqu'à cette date."
     ),
-    "suite": "Si vous continuez, vos autres changements sont enregistrés aussi. Rien n'est effacé : tout revient si vous remettez "
-    "la setlist dans sa formation.",
+    "suite": "Vos autres changements sont enregistrés aussi. Rien n'est effacé : tout revient si vous remettez la setlist "
+    "dans sa formation.",
     "sujet_aide": "setlists",
-}  # fmt: skip
+}
 
 
 def confirmer_les_pertes(request, geste, adresse, textes, **limites):

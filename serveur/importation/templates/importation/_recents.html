@@ -1,0 +1,16 @@
+{# Les imports rangés ou écartés depuis 30 jours. Dans la page, puis à chaque rechargement de la liste (oob). #}
+<ul class="recents" id="recents-imports"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {% for ligne in recents %}
+  <li>
+    <div class="texte-recent">
+      <span class="titre">{% for oeuvre in ligne.oeuvres %}<a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %}, {% endif %}{% empty %}{% if ligne.imp.etat == "valide" %}{{ ligne.titre }}{% else %}{{ ligne.nom }}{% endif %}{% endfor %}</span>
+      <span class="meta">{% if ligne.imp.etat == "valide" %}{{ ligne.imp.parties|length }} partie{{ ligne.imp.parties|length|pluralize }}{% if ligne.imp.valide_le %} · {{ ligne.imp.valide_le|date:"j F" }}{% endif %}{% else %}Écarté{% endif %}{% if ligne.imp.message %} · {{ ligne.imp.message }}{% endif %}</span>
+    </div>
+    {% if ligne.imp.etat == "ecarte" and ligne.peut_traiter and not ligne.imp.doublon_de_id %}
+    <form method="post" action="{% url 'importation:reprendre' ligne.imp.uuid %}">{% csrf_token %}
+      <button type="submit" class="bouton discret">Reprendre</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>

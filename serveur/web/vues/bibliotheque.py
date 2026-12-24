@@ -175,17 +175,20 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         for ensemble in visibles(request, Ensemble).order_by("archive", "nom")
         for ligne in [lignes_repertoire.get(ensemble.pk)]
     ]
+    boutons = repertoire.parties_de_la_fiche(
+        request.user, oeuvre, correspondances.uuid_partie(request.user, oeuvre, origine), origine
+    )
+    premiere = next(iter(boutons["miennes"] + boutons["autres"]), {}).get("uuid")
     return {
         "oeuvre": oeuvre,
         "parties": parties,
+        "apercu": next((partie for partie in parties if str(partie.uuid) == premiere), None),  # la mienne, ou presque
         "ma_partie": None if ma_partie in (None, TACET) else ma_partie,
         "tacet": ma_partie == TACET,
         "origine": origine,
         "suite_origine": repertoire.suite_d_origine(origine),
         "adresse_origine": repertoire.adresse_du_morceau(origine, oeuvre) if origine else "",
-        "boutons": repertoire.parties_de_la_fiche(
-            request.user, oeuvre, correspondances.uuid_partie(request.user, oeuvre, origine), origine
-        ),
+        "boutons": boutons,
         "au_repertoire": repertoire.formations_de_la_fiche(request.user, oeuvre),
         "choix": _choix_par_formation(oeuvre, parties, correspondances, request.user),
         "formations": formations,

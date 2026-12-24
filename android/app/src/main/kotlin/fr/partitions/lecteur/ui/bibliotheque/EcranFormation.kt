@@ -1,6 +1,5 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -33,8 +34,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,9 +47,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -53,11 +63,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.LocalConteneur
@@ -67,15 +78,20 @@ import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.LocalMargeBasse
+import fr.partitions.lecteur.ui.composants.LocalSurTable
 import fr.partitions.lecteur.ui.composants.decouperEnPages
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteFormation
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.AccentFormation
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
-import fr.partitions.noyau.perimetre.Familles
+import kotlinx.coroutines.delay
 
 /** Une case de la page : un morceau, le bandeau des archivés, ou « aucun morceau en cours ». */
 private sealed interface Case {
@@ -87,9 +103,14 @@ private sealed interface Case {
     val cle: String
         get() = when (this) {
             AucunEnCours -> "aucun-en-cours"
-            is Archives -> "archives"
-            is Morceau -> (if (morceau.archive) "archive:" else "cours:") + morceau.oeuvre.uuid
+            is Archives -> CLE_ARCHIVES
+            is Morceau -> (if (morceau.archive) ARCHIVE else "cours:") + morceau.oeuvre.uuid
         }
+
+    companion object {
+        const val CLE_ARCHIVES = "archives"
+        const val ARCHIVE = "archive:"
+    }
 }
 
 /** Deux colonnes de morceaux à partir de cette largeur (à taille de texte normale), si chaque morceau n'a qu'une partie. */
@@ -101,6 +122,8 @@ private val TITRE_MINIMAL = 240.dp
 /**
  * TOUT l'écran d'une formation (§7.4, §12.9), haut compris : ses morceaux en cours, puis ceux que la personne a archivés,
  * en liste ou en vignettes, avec une recherche limitée à ce répertoire. Partagé par l'accueil et l'écran « Formation ».
+ *
+ * Au téléphone, le nom défile avec les morceaux et la recherche reste en haut ; ailleurs, tout le haut reste en place.
  *
  * `surChangerFormation` : toucher le nom propose les autres formations (là où aucune colonne ne les montre déjà) ;
  * `retour` : une flèche devant le nom. Le geste « tirer pour synchroniser » et les marges de l'écran (barres d'Android)
@@ -120,75 +143,127 @@ fun PageFormation(
     // null : le réglage n'est pas encore lu ; la liste ne s'affiche pas un instant avant les vignettes.
     val affichage by remember(conteneur) { ReglageAffichage.vignettes(conteneur) }.collectAsState(initial = null)
     var filtre by rememberSaveable(ensemble) { mutableStateOf("") }
+    // Une autre recherche repart du haut ; revenir d'une partition retrouve la liste où on l'a laissée.
+    val etat = rememberSaveable(ensemble, filtre, saver = LazyGridState.Saver) { LazyGridState() }
     val echelle = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val liste = lue
+    val vignettes = affichage
+    val cases = remember(liste, filtre) { liste?.let { rangerCases(it, filtre) }.orEmpty() }
     BoxWithConstraints(modifier) {
         val largeur = maxWidth
-        val liste = lue
-        val vignettes = affichage
-        Column(Modifier.fillMaxSize()) {
-            HautFormation(
-                formation = formation,
-                largeur = largeur,
-                echelle = echelle,
-                filtre = filtre,
-                surFiltre = { filtre = it },
-                instruments = liste?.takeIf { l -> l.morceaux.any { it.nbParties > 1 } },
-                surInstruments = { ReglageInstruments.choisir(conteneur, ensemble, it) },
-                vignettes = vignettes == true,
-                surAffichage = { ReglageAffichage.choisir(conteneur, it) },
-                surChangerFormation = surChangerFormation,
-                retour = retour,
-            )
-            when {
-                liste == null || vignettes == null -> Chargement(Modifier.weight(1f))
-                liste.morceaux.isEmpty() -> EcranVide(
-                    titre = stringResource(R.string.bibliotheque_repertoire_vide_titre),
-                    message = stringResource(R.string.bibliotheque_repertoire_vide_message),
-                    modifier = Modifier.weight(1f),
-                )
-                else -> Repertoire(liste, formation, filtre, vignettes, largeur, echelle, navigateur, Modifier.weight(1f))
+        fun commandes(surFiltre: (String) -> Unit) = CommandesFormation(
+            formation = formation,
+            filtre = filtre,
+            surFiltre = surFiltre,
+            instruments = liste?.takeIf { l -> l.morceaux.any { it.nbParties > 1 } },
+            surInstruments = { ReglageInstruments.choisir(conteneur, ensemble, it) },
+            vignettes = vignettes == true,
+            surAffichage = { ReglageAffichage.choisir(conteneur, it) },
+            surChangerFormation = surChangerFormation,
+            retour = retour,
+        )
+        val morceaux: @Composable (Dp, (@Composable () -> Unit)?, Modifier) -> Unit = { hauteurHaut, haut, place ->
+            if (liste != null && vignettes != null) Repertoire(liste, cases, formation, filtre, vignettes, largeur, echelle, etat, hauteurHaut, haut, navigateur, place)
+        }
+        val montree = liste != null && vignettes != null && cases.isNotEmpty()
+
+        if (estEink || largeur >= LARGEUR_GRANDE) {
+            Column(Modifier.fillMaxSize()) {
+                HautFixe(commandes { filtre = it }, largeur, echelle)
+                if (montree) morceaux(0.dp, null, Modifier.weight(1f)) else SansMorceau(liste, vignettes, filtre, Modifier.weight(1f))
             }
+            return@BoxWithConstraints
+        }
+
+        // Le même champ de recherche dans tous les cas, posé par-dessus : il garde la main (et le clavier) quand la liste change dessous.
+        var hauteurTitre by remember { mutableIntStateOf(0) }
+        // Écrire dans la barre repliée ne la déplie pas : le champ ne descend pas sous le doigt.
+        var resteReplie by rememberSaveable(ensemble) { mutableStateOf(false) }
+        val sansTitre = resteReplie && filtre.isNotEmpty() || !montree && etat.firstVisibleItemIndex > 0
+        val replie by remember(etat, sansTitre) { derivedStateOf { sansTitre || etat.firstVisibleItemIndex > 0 || hauteurTitre in 1..etat.firstVisibleItemScrollOffset } }
+        val c = commandes {
+            if (filtre.isEmpty()) resteReplie = replie
+            filtre = it
+        }
+        val haut: @Composable () -> Unit = {
+            Column {
+                if (!sansTitre) RangTitre(c, largeur, Modifier.onSizeChanged { hauteurTitre = it.height })
+                Spacer(Modifier.height(HAUTEUR_RECHERCHE))
+            }
+        }
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            if (montree) {
+                morceaux(hauteurRangTitre + HAUTEUR_RECHERCHE, haut, Modifier.fillMaxSize())
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    haut()
+                    SansMorceau(liste, vignettes, filtre, Modifier.weight(1f))
+                }
+            }
+            // Lu au moment de placer : faire défiler ne recompose rien.
+            RangRecherche(c, largeur, replie, Modifier.offset { IntOffset(0, if (replie) 0 else (hauteurTitre - etat.firstVisibleItemScrollOffset).coerceAtLeast(0)) })
         }
     }
 }
 
+/** À la place des morceaux : pas encore lus, répertoire vide, ou recherche sans résultat. */
 @Composable
-private fun Repertoire(
-    liste: ListeFormation, formation: FormationAccueil, filtre: String, vignettes: Boolean, largeur: Dp, echelle: Float, navigateur: Navigateur, modifier: Modifier,
-) {
-    val cases = remember(liste, filtre) {
-        val filtres = if (filtre.isBlank()) {
-            liste.morceaux
-        } else {
-            Recherche.filtrer(liste.morceaux, filtre, titre = { it.oeuvre.titre }, autres = { listOf(it.oeuvre.compositeur, it.oeuvre.arrangeur) })
-        }
-        val (archives, enCours) = filtres.partition { it.archive }
-        buildList<Case> {
-            if (enCours.isEmpty() && archives.isNotEmpty()) add(Case.AucunEnCours)
-            enCours.mapTo(this) { Case.Morceau(it) }
-            if (archives.isNotEmpty()) add(Case.Archives(archives.size))
-            archives.mapTo(this) { Case.Morceau(it) }
-        }
-    }
-    if (cases.isEmpty()) {
-        EcranVide(
+private fun SansMorceau(liste: ListeFormation?, vignettes: Boolean?, filtre: String, modifier: Modifier) {
+    when {
+        liste == null || vignettes == null -> Attente(modifier)
+        liste.morceaux.isEmpty() -> EcranVide(
+            titre = stringResource(R.string.bibliotheque_repertoire_vide_titre),
+            message = stringResource(R.string.bibliotheque_repertoire_vide_message),
+            modifier = modifier,
+        )
+        else -> EcranVide(
             titre = stringResource(R.string.bibliotheque_recherche_rien, filtre.trim()),
             message = stringResource(R.string.bibliotheque_recherche_rien_message),
             modifier = modifier,
         )
-        return
     }
+}
+
+/** Rien d'abord, puis « Chargement… » si cela dure : une roue qui ne fait que passer se voit comme un clignotement. */
+@Composable
+private fun Attente(modifier: Modifier) {
+    var longue by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PATIENCE_CHARGEMENT_MS)
+        longue = true
+    }
+    if (longue) Chargement(modifier) else Box(modifier.fillMaxSize())
+}
+
+private const val PATIENCE_CHARGEMENT_MS = 500L
+
+private fun rangerCases(liste: ListeFormation, filtre: String): List<Case> {
+    val filtres = if (filtre.isBlank()) {
+        liste.morceaux
+    } else {
+        Recherche.filtrer(liste.morceaux, filtre, titre = { it.oeuvre.titre }, autres = { listOf(it.oeuvre.compositeur, it.oeuvre.arrangeur) })
+    }
+    val (archives, enCours) = filtres.partition { it.archive }
+    return buildList {
+        if (enCours.isEmpty() && archives.isNotEmpty()) add(Case.AucunEnCours)
+        enCours.mapTo(this) { Case.Morceau(it) }
+        if (archives.isNotEmpty()) add(Case.Archives(archives.size))
+        archives.mapTo(this) { Case.Morceau(it) }
+    }
+}
+
+/** Les morceaux. `haut` : ce qui défile au-dessus d'eux (au téléphone), haut de `hauteurHaut` à peu près. */
+@Composable
+private fun Repertoire(
+    liste: ListeFormation, cases: List<Case>, formation: FormationAccueil, filtre: String, vignettes: Boolean, largeur: Dp, echelle: Float,
+    etat: LazyGridState, hauteurHaut: Dp, haut: (@Composable () -> Unit)?, navigateur: Navigateur, modifier: Modifier,
+) {
     val conteneur = LocalConteneur.current
     val portee = rememberCoroutineScope()
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val ensemble = formation.formation.uuid
-    // Une seule partie par morceau, toujours la mienne : ni pastilles, ni « Saxophone baryton » répété à chaque ligne.
+    // Une seule partie par morceau, toujours la mienne : ni boutons, ni « Saxophone baryton » répété à chaque ligne.
     val plusieurs = remember(liste) { liste.morceaux.any { it.parties.size > 1 } }
-    val legende = when (liste.choix) {
-        Familles.MES_INSTRUMENTS -> liste.miennes.joinToString(", ").ifEmpty { null }
-        Familles.TOUS -> null
-        else -> liste.choix
-    }
     fun ouvrir(m: MorceauFormation) = ouvrirOeuvre(navigateur, m.oeuvre, ensemble)
     fun actions(m: MorceauFormation): ActionsMorceau {
         val o = m.oeuvre
@@ -203,15 +278,19 @@ private fun Repertoire(
     if (vignettes) {
         BoxWithConstraints(modifier.fillMaxSize()) {
             val archives = remember(liste) { liste.morceaux.count { it.archive } }
-            val mesures = mesuresVignettes(largeur, maxHeight, liste.morceaux.size - archives, archives, plusieurs)
+            val mesures = mesuresVignettes(largeur, maxHeight - hauteurHaut - LocalMargeBasse.current, liste.morceaux.size - archives, archives, plusieurs)
             // Un seul mesureur pour toute la grille : « Ténor 1 » n'est mesuré qu'une fois.
             val mesureur = rememberTextMeasurer(cacheSize = 64)
-            val vignette: @Composable (MorceauFormation) -> Unit = { m -> VignetteMorceau(m, plusieurs, formation.mienne, mesures, mesureur, legende, actions(m), { ouvrir(m) }) }
-            if (estEink) PagesVignettes(cases, filtre, mesures, vignette) else GrilleVignettes(cases, filtre, mesures, vignette)
+            val vignette: @Composable (MorceauFormation) -> Unit = { m -> VignetteMorceau(m, plusieurs, formation.mienne, mesures, mesureur, legende = null, actions(m), { ouvrir(m) }) }
+            when {
+                estEink -> PagesVignettes(cases, filtre, mesures, vignette)
+                !miniaturesPretes(aMontrer(cases, etat, mesures.colonnes, maxHeight, mesures.hauteur + mesures.rang), mesures.largeur) -> EnAttendant(haut)
+                else -> GrilleVignettes(cases, filtre, etat, mesures, haut, vignette)
+            }
         }
         return
     }
-    val grand = largeur >= 600.dp
+    val grand = largeur >= LARGEUR_GRANDE
     val simples = mesuresLigne(grand)
     val tableau = if (plusieurs && grand) tableauInstruments(liste.morceaux, largeur, simples, echelle) else null
     val mesures = if (plusieurs && tableau == null) mesuresPastilles(grand) else simples
@@ -219,7 +298,7 @@ private fun Repertoire(
     val ligne: @Composable (MorceauFormation) -> Unit = { m ->
         val a = actions(m)
         LigneMorceau(
-            m, plusieurs, formation.mienne, mesures, legende, a, { ouvrir(m) },
+            m, plusieurs, formation.mienne, mesures, a, { ouvrir(m) },
             cases = tableau?.let { t ->
                 { surPlus ->
                     Spacer(Modifier.width(12.dp))
@@ -229,8 +308,29 @@ private fun Repertoire(
             },
         )
     }
-    if (estEink) PagesLignes(cases, filtre, mesures.hauteur, colonnes, modifier, ligne) else GrilleLignes(cases, filtre, colonnes, mesures.marge, modifier, ligne)
+    if (estEink) {
+        PagesLignes(cases, filtre, mesures.hauteur, colonnes, mesures.marge, modifier, ligne)
+        return
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (miniaturesPretes(aMontrer(cases, etat, colonnes, maxHeight, mesures.hauteur), mesures.vignette.width)) {
+            GrilleLignes(cases, filtre, etat, colonnes, mesures.marge, haut, ligne)
+        } else {
+            EnAttendant(haut)
+        }
+    }
 }
+
+/** Le temps de lire les premières miniatures : le haut est déjà là, à sa place. */
+@Composable
+private fun EnAttendant(haut: (@Composable () -> Unit)?) = Column(Modifier.fillMaxSize()) {
+    haut?.invoke()
+    Attente(Modifier.weight(1f))
+}
+
+/** Les pages du premier écran, là où la liste va s'ouvrir. */
+private fun aMontrer(cases: List<Case>, etat: LazyGridState, colonnes: Int, hauteur: Dp, rang: Dp): List<String?> =
+    cases.drop((etat.firstVisibleItemIndex - 1).coerceAtLeast(0)).take(colonnes * (hauteur / rang + 1).toInt()).filterIsInstance<Case.Morceau>().map { it.morceau.vitrine }
 
 // --- Le tableau des instruments (grand écran) ---
 
@@ -280,17 +380,17 @@ private fun RowScope.LienParties(morceau: MorceauFormation, largeur: Dp, surClic
 
 // --- Tablette et téléphone : une liste qui défile ---
 
-/** Une autre recherche repart du haut ; revenir d'une partition retrouve la liste où on l'a laissée. */
-@Composable
-private fun etatGrille(filtre: String): LazyGridState = rememberSaveable(filtre, saver = LazyGridState.Saver) { LazyGridState() }
+/** Une case sur toute la largeur : le haut de la page, un titre. */
+private fun LazyGridScope.casePleine(cle: String, contenu: @Composable () -> Unit) = item(key = cle, span = { GridItemSpan(maxLineSpan) }, contentType = cle) { contenu() }
 
 @Composable
-private fun GrilleLignes(cases: List<Case>, filtre: String, colonnes: Int, marge: Dp, modifier: Modifier, ligne: @Composable (MorceauFormation) -> Unit) {
-    LazyVerticalGrid(GridCells.Fixed(colonnes), modifier.fillMaxSize().testTag("repertoire"), etatGrille(filtre), PaddingValues(top = 4.dp, bottom = 16.dp)) {
+private fun GrilleLignes(cases: List<Case>, filtre: String, etat: LazyGridState, colonnes: Int, marge: Dp, haut: (@Composable () -> Unit)?, ligne: @Composable (MorceauFormation) -> Unit) {
+    LazyVerticalGrid(GridCells.Fixed(colonnes), Modifier.fillMaxSize().zoneArchives(etat, AVANT_ARCHIVES).testTag("repertoire"), etat, PaddingValues(bottom = 16.dp + LocalMargeBasse.current)) {
+        if (haut != null) casePleine("haut", haut)
         items(cases, key = { it.cle }, span = { GridItemSpan(if (it is Case.Morceau) 1 else maxLineSpan) }, contentType = { it is Case.Morceau }) { case ->
             when (case) {
                 Case.AucunEnCours -> AucunEnCours(filtre, Modifier.padding(horizontal = marge, vertical = 12.dp))
-                is Case.Archives -> SeparateurArchives(case.nombre, marge, Modifier.padding(top = 10.dp, bottom = 6.dp), filets = true)
+                is Case.Archives -> SeparateurArchives(case.nombre, Modifier.padding(start = marge, end = marge, top = AVANT_ARCHIVES + 18.dp, bottom = 8.dp))
                 is Case.Morceau -> ligne(case.morceau)
             }
         }
@@ -299,48 +399,66 @@ private fun GrilleLignes(cases: List<Case>, filtre: String, colonnes: Int, marge
 
 /** Chaque case comprend l'écart à sa droite et dessous (la zone tactile de « ⋮ » y déborde) : la grille n'en ajoute pas. */
 @Composable
-private fun GrilleVignettes(cases: List<Case>, filtre: String, mesures: MesuresVignettes, vignette: @Composable (MorceauFormation) -> Unit) {
-    val etat = etatGrille(filtre)
+private fun GrilleVignettes(cases: List<Case>, filtre: String, etat: LazyGridState, mesures: MesuresVignettes, haut: (@Composable () -> Unit)?, vignette: @Composable (MorceauFormation) -> Unit) {
+    val avant = (AVANT_ARCHIVES - mesures.rang).coerceAtLeast(0.dp)
     LazyVerticalGrid(
         GridCells.Fixed(mesures.colonnes),
-        Modifier.fillMaxSize().zoneArchives(etat, cases).testTag("repertoire"),
+        Modifier.fillMaxSize().zoneArchives(etat, avant).testTag("repertoire"),
         etat,
-        PaddingValues(start = mesures.marge, end = mesures.marge - mesures.gouttiere, top = HAUT_GRILLE, bottom = 16.dp),
+        PaddingValues(start = mesures.marge, end = mesures.marge - mesures.gouttiere, bottom = 8.dp + LocalMargeBasse.current),
     ) {
+        casePleine("haut") {
+            // Le haut va d'un bord à l'autre de l'écran, les morceaux entre les marges.
+            Column(Modifier.horsMarges(mesures.marge, mesures.marge - mesures.gouttiere)) {
+                haut?.invoke()
+                Spacer(Modifier.height(if (haut == null) mesures.haut else mesures.haut - AIR_RECHERCHE))
+            }
+        }
         items(cases, key = { it.cle }, span = { GridItemSpan(if (it is Case.Morceau) 1 else maxLineSpan) }, contentType = { it is Case.Morceau }) { case ->
             when (case) {
                 Case.AucunEnCours -> AucunEnCours(filtre, Modifier.padding(top = 8.dp, bottom = 20.dp, end = mesures.gouttiere))
-                is Case.Archives -> SeparateurArchives(case.nombre, 0.dp, Modifier.padding(end = mesures.gouttiere, bottom = 8.dp), bande = false)
+                is Case.Archives -> SeparateurArchives(case.nombre, Modifier.padding(end = mesures.gouttiere, top = avant + 18.dp, bottom = 14.dp - mesures.pile))
                 is Case.Morceau -> vignette(case.morceau)
             }
         }
     }
 }
 
-/** Les archivés sont dans une zone un ton plus sombre, de leur titre jusqu'en bas de l'écran. */
+/** Mesure et place ce contenu comme si la grille n'avait pas de marges. */
+private fun Modifier.horsMarges(debut: Dp, fin: Dp): Modifier = layout { mesurable, place ->
+    val largeur = place.maxWidth + debut.roundToPx() + fin.roundToPx()
+    val contenu = mesurable.measure(place.copy(minWidth = largeur, maxWidth = largeur))
+    layout(place.maxWidth, contenu.height) { contenu.placeRelative(-debut.roundToPx(), 0) }
+}
+
+/** L'air entre le dernier morceau en cours et la zone des archivés. */
+private val AVANT_ARCHIVES = 22.dp
+
+/** Les archivés sont dans une zone un ton plus sombre, de `avant` sous le haut de leur titre jusqu'en bas de l'écran. */
 @Composable
-private fun Modifier.zoneArchives(etat: LazyGridState, cases: List<Case>): Modifier {
-    val n = LocalNuancier.current
-    val debut = remember(cases) { cases.indexOfFirst { it is Case.Archives } }
-    if (debut < 0) return this
+private fun Modifier.zoneArchives(etat: LazyGridState, avant: Dp): Modifier {
+    val fond = LocalNuancier.current.fondDiscret
+    val coin = LocalFormes.current.barre.topStart
     // Lu au moment de dessiner : faire défiler ne recompose rien.
     return drawBehind {
         val vues = etat.layoutInfo
-        val titre = vues.visibleItemsInfo.firstOrNull { it.index == debut }
+        val titre = vues.visibleItemsInfo.firstOrNull { it.key == Case.CLE_ARCHIVES }
         val haut = when {
-            titre != null -> (titre.offset.y - vues.viewportStartOffset).toFloat()
-            (vues.visibleItemsInfo.firstOrNull()?.index ?: 0) > debut -> 0f
+            titre != null -> (titre.offset.y - vues.viewportStartOffset + avant.toPx())
+            // Le titre est passé : la zone prend tout l'écran, coins compris.
+            (vues.visibleItemsInfo.firstOrNull()?.key as? String).orEmpty().startsWith(Case.ARCHIVE) -> -coin.toPx(size, this)
             else -> return@drawBehind
-        }.coerceAtLeast(0f)
-        drawRect(n.fondDiscret, Offset(0f, haut), Size(size.width, size.height - haut))
-        drawRect(n.bordFort, Offset(0f, haut), Size(size.width, n.bordure.toPx()))
+        }
+        // Le bas de la forme, arrondi lui aussi, reste sous l'écran ; son haut défile avec le titre, sans déborder sur ce qui précède.
+        val rayon = coin.toPx(size, this)
+        clipRect { drawRoundRect(fond, Offset(0f, haut), Size(size.width, size.height - haut + rayon), CornerRadius(rayon)) }
     }
 }
 
 // --- Liseuse : des pages, des lignes toutes de la même hauteur ---
 
 @Composable
-private fun PagesLignes(cases: List<Case>, filtre: String, hauteur: Dp, colonnes: Int, modifier: Modifier, ligne: @Composable (MorceauFormation) -> Unit) {
+private fun PagesLignes(cases: List<Case>, filtre: String, hauteur: Dp, colonnes: Int, marge: Dp, modifier: Modifier, ligne: @Composable (MorceauFormation) -> Unit) {
     val n = LocalNuancier.current
     val decouper = remember(cases, hauteur, colonnes, n.bordure) {
         { place: Dp -> rangerEnColonnes(cases, (place / (hauteur + n.bordure)).toInt(), colonnes) { it is Case.Archives } }
@@ -353,8 +471,8 @@ private fun PagesLignes(cases: List<Case>, filtre: String, hauteur: Dp, colonnes
                     for (case in page.getOrNull(c).orEmpty()) {
                         when (case) {
                             null -> Box(Modifier.height(hauteur))
-                            Case.AucunEnCours -> Box(Modifier.height(hauteur).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) { AucunEnCours(filtre) }
-                            is Case.Archives -> Box(Modifier.height(hauteur), contentAlignment = Alignment.Center) { SeparateurArchives(case.nombre, 12.dp) }
+                            Case.AucunEnCours -> Box(Modifier.height(hauteur).padding(horizontal = marge), contentAlignment = Alignment.CenterStart) { AucunEnCours(filtre) }
+                            is Case.Archives -> Box(Modifier.height(hauteur).padding(horizontal = marge), contentAlignment = Alignment.CenterStart) { SeparateurArchives(case.nombre) }
                             is Case.Morceau -> ligne(case.morceau)
                         }
                         HorizontalDivider(thickness = n.bordure, color = n.ligne)
@@ -377,15 +495,15 @@ private fun PagesVignettes(cases: List<Case>, filtre: String, mesures: MesuresVi
         }
         fun titre(i: Int) = rangs[i].first() !is Case.Morceau
         val hauteurs = rangs.indices.map { i -> ((if (titre(i)) hauteurTitre else mesures.hauteur) + mesures.rang).value }
-        ({ place: Dp -> decouperEnPages(hauteurs, (place - HAUT_GRILLE).value, ::titre).map { rangs.slice(it) } })
+        ({ place: Dp -> decouperEnPages(hauteurs, (place - mesures.haut).value, ::titre).map { rangs.slice(it) } })
     }
     PagesLiseuse(filtre, decouper, Modifier.testTag("repertoire")) { page ->
-        Column(Modifier.fillMaxWidth().padding(start = mesures.marge, top = HAUT_GRILLE)) {
+        Column(Modifier.fillMaxWidth().padding(start = mesures.marge, top = mesures.haut)) {
             for (rang in page) {
                 val titre = Modifier.padding(end = mesures.marge, bottom = mesures.rang).height(hauteurTitre)
                 when (val premiere = rang.first()) {
                     Case.AucunEnCours -> Box(titre, contentAlignment = Alignment.CenterStart) { AucunEnCours(filtre) }
-                    is Case.Archives -> Box(titre, contentAlignment = Alignment.Center) { SeparateurArchives(premiere.nombre, 0.dp, filets = true) }
+                    is Case.Archives -> Box(titre, contentAlignment = Alignment.CenterStart) { SeparateurArchives(premiere.nombre) }
                     is Case.Morceau -> Row { for (case in rang) if (case is Case.Morceau) vignette(case.morceau) }
                 }
             }
@@ -401,30 +519,17 @@ private fun AucunEnCours(filtre: String, modifier: Modifier = Modifier) {
     )
 }
 
-/**
- * « Archivés 4 … pour moi seulement » : le reste de la formation les voit toujours en cours. `bande` : son propre fond, dans
- * une liste (en vignettes, toute la zone est plus sombre) ; `filets` : faux dans une case qui a déjà les siens.
- */
+/** « Archivés 4 … pour moi seulement » : le reste de la formation les voit toujours en cours. */
 @Composable
-private fun SeparateurArchives(nombre: Int, marge: Dp, modifier: Modifier = Modifier, bande: Boolean = true, filets: Boolean = false) {
-    val n = LocalNuancier.current
+private fun SeparateurArchives(nombre: Int, modifier: Modifier = Modifier) {
     val encre = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.fillMaxWidth().testTag("archives")) {
-        if (filets) HorizontalDivider(thickness = n.bordure, color = n.ligne)
-        Row(
-            Modifier.fillMaxWidth().then(if (bande) Modifier.background(n.fondDiscret) else Modifier).heightIn(min = 44.dp).padding(horizontal = marge, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(painterResource(R.drawable.bibliotheque_archiver), contentDescription = null, tint = encre, modifier = Modifier.size(20.dp))
-            Text(
-                stringResource(R.string.bibliotheque_archives), style = styleDetail(true), fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.semantics { heading() },
-            )
-            Text("$nombre", style = styleDetail(false), color = encre)
-            Text(stringResource(R.string.bibliotheque_archives_explication), style = styleDetail(false), color = encre, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
-        }
-        if (filets) HorizontalDivider(thickness = n.bordure, color = n.ligne)
+    Row(modifier.fillMaxWidth().testTag("archives"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.bibliotheque_archives), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.alignByBaseline().semantics { heading() },
+        )
+        Text("$nombre", style = styleDetail(true), fontWeight = Graisses.FORT, color = encre, modifier = Modifier.alignByBaseline())
+        Text(stringResource(R.string.bibliotheque_archives_explication), style = styleDetail(true), color = encre, textAlign = TextAlign.End, modifier = Modifier.weight(1f).alignByBaseline())
     }
 }
 
@@ -455,7 +560,9 @@ fun EcranFormation(route: RouteFormation, navigateur: Navigateur) {
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().testTag("ecran:Formation")) {
         TirerPourSynchroniser(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            PageFormation(formation, navigateur, Modifier.fillMaxSize(), retour = navigateur::retour)
+            CompositionLocalProvider(LocalSurTable provides true) {
+                AccentFormation(formation.formation.couleur) { PageFormation(formation, navigateur, Modifier.fillMaxSize(), retour = navigateur::retour) }
+            }
         }
     }
 }

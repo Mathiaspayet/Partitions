@@ -10,13 +10,13 @@
     <a class="bouton secondaire" href="{% url 'web:bibliotheque' %}?q={{ demande|urlencode }}">Chercher dans toute la bibliothèque</a>
   </div>
   {% if morceaux.archives %}
-  <section class="morceaux-archives" aria-labelledby="archives"{% if morceaux.archives_masquees %} hidden{% endif %}>
-    <h2 class="titre-archives" id="archives">{% icone "archiver" %}Archivés <span class="discret">{{ morceaux.archives|length }}</span><span class="discret pour-moi">pour moi seulement</span></h2>
+  <section class="morceaux-archives" aria-labelledby="archives"{% if not morceaux.nb_archives %} hidden{% endif %}>
+    <h2 class="titre-archives" id="archives">Archivés <span data-nombre>{{ morceaux.nb_archives }}</span><small>pour moi seulement</small></h2>
     <ul class="morceaux archives en-{{ affichage }}{% if morceaux.plusieurs %} a-parties{% endif %}{% if morceaux.peu %} peu{% endif %}" style="--colonnes: {{ morceaux.colonnes.etroit }}; --colonnes-large: {{ morceaux.colonnes.large }}">{% for m in morceaux.archives %}{% include "web/formations/_morceau.html" %}{% endfor %}</ul>
   </section>
   {% endif %}
   {% else %}
-  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3><p>Ajoutez les morceaux joués par « {{ ensemble.nom }} » : ils comptent dans « Il me manque ».</p>
+  <div class="vide compact"><span class="medaillon">{% icone "note" %}</span><h3>Répertoire vide</h3>
     <div class="actions"><a class="bouton" href="#gestion-repertoire">{% icone "plus" %}Ajouter un morceau</a></div></div>
   {% endif %}
 {% if avec_bandeau %}{% include "web/formations/_compte.html" with oob=True %}{% include "web/formations/_bandeau.html" with adresse=adresse_formation cible="#repertoire" %}{% endif %}

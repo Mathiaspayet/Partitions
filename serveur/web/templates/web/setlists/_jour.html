@@ -1,0 +1,2 @@
+{# « 26 déc. » en deux lignes, au début d'une ligne de setlist ; la date entière est dite aux lecteurs d'écran. #}
+{% if setlist.date %}<time class="jour" datetime="{{ setlist.date|date:'Y-m-d' }}"><span class="visuellement-cache">{{ setlist.date|date:"l j F Y" }}</span><strong aria-hidden="true">{{ setlist.date|date:"j" }}</strong><span aria-hidden="true">{{ setlist.date|date:"N" }}</span></time>{% else %}<span class="jour" aria-hidden="true">{% icone "setlists" 22 %}</span>{% endif %}

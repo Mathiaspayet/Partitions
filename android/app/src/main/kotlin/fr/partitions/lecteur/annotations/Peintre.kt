@@ -45,6 +45,9 @@ class Peintre(private val assets: AssetManager?, private val police: Typeface, p
     private val chemin = Path()
 
     companion object {
+        /** Liens de saut, lasso, cadre d'une sélection : le même bleu que le lecteur web (annotations.mjs). */
+        val BLEU_LIEN = Color.rgb(31, 58, 95)
+
         const val OPACITE_SURLIGNEUR = 0.35
         const val EPAISSEUR_TRAIT = 0.003
         const val EPAISSEUR_SURLIGNEUR = 0.015
@@ -206,7 +209,7 @@ class Peintre(private val assets: AssetManager?, private val police: Typeface, p
     private fun lien(canvas: Canvas, d: JsonObject, page: PageAffichee, attenuation: Float, dx: Double, dy: Double) {
         val r = rectangleLien(d, page, dx, dy) ?: return
         val densite = max(1f, page.echelle.toFloat())
-        val bleu = if (eink) Color.BLACK else Color.rgb(31, 58, 95)
+        val bleu = if (eink) Color.BLACK else BLEU_LIEN
         if (!eink) {
             remplissage.color = bleu
             remplissage.alpha = (255 * 0.10 * attenuation).toInt()

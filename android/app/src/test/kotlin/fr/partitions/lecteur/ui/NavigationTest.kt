@@ -10,9 +10,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,6 +22,8 @@ import fr.partitions.lecteur.ActivitePrincipale
 import fr.partitions.lecteur.AppliPartitions
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.ouvrirRubrique
+import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.ui.navigation.NavigationPartitions
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
@@ -35,13 +39,11 @@ import fr.partitions.lecteur.ui.navigation.RoutePremierLancement
 import fr.partitions.lecteur.ui.navigation.RoutePremiereSynchro
 import fr.partitions.lecteur.ui.navigation.RouteRecherche
 import fr.partitions.lecteur.ui.navigation.RouteRecues
-import fr.partitions.lecteur.ui.navigation.RouteReglages
-import fr.partitions.lecteur.ui.navigation.RouteReglagesAffichage
-import fr.partitions.lecteur.ui.navigation.RouteReglagesPerimetre
-import fr.partitions.lecteur.ui.navigation.RouteReglagesScene
+import fr.partitions.lecteur.ui.navigation.RouteRubrique
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.navigation.RouteSetlists
 import fr.partitions.lecteur.ui.navigation.RouteSujetAide
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.lecteur.ui.theme.ThemePartitions
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -79,16 +81,12 @@ class NavigationTest {
         RouteEditionSetlist("s") to "Modifier la setlist",
         RouteLecture(partie = "p") to "Lecture",
         RouteRecues to "Partitions reçues",
-        RoutePedale to "Pédale et tourne-page",
-        RouteReglagesScene to "Mode scène",
-        RouteReglages to "Réglages",
-        RouteReglagesAffichage to "Affichage",
-        RouteReglagesPerimetre to "Partitions gardées sur la tablette",
-        RouteEtatSynchro to "État de la synchronisation",
+        RoutePedale to "Tourne-page",
+        RouteEtatSynchro to "Synchronisation",
         RouteMiseAJour to "Mise à jour de l'appli",
         RouteAide to "Aide",
         RouteSujetAide("scene") to "Aide",
-    )
+    ) + Rubrique.entries.filter { it.route is RouteRubrique }.map { it.route to it.titre }
 
     @Test
     fun `chaque route ouvre son ecran`() {
@@ -100,8 +98,8 @@ class NavigationTest {
                 }
             }
         }
-        // 22 cas pour 21 routes (la nouvelle setlist et sa modification partagent une route).
-        assertEquals(22, routes.size)
+        // 18 cas pour 17 routes (la nouvelle setlist et sa modification partagent une route), et une route par rubrique des réglages.
+        assertEquals(18 + 8, routes.size)
         for ((route, titre) in routes) {
             depart.value = route
             compose.waitForIdle()
@@ -118,10 +116,16 @@ class NavigationTest {
         }
         // La bibliothèque montre « Chargement… » jusqu'à la réponse de la base, puis tout d'un coup (§12.9).
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("rubrique:accueil").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Réglages").performClick()
-        compose.onNodeWithTag("ecran:Réglages").assertIsDisplayed()
-        compose.onNodeWithText("Mode scène").performClick()
-        compose.onNodeWithTag("ecran:Mode scène").assertIsDisplayed()
+        compose.ouvrirRubrique(Rubriques.PLUS)
+        // Sur un grand écran, un réglage s'ouvre à côté de la liste ; l'aide et ses pages ont leurs écrans.
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("rangee:SCENE").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("rangee:SCENE").performClick()
+        compose.onNodeWithTag("rubrique:Mode scène").assertIsDisplayed()
+        compose.onNodeWithTag("rangee:AIDE").performScrollTo().performClick()
+        compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Bien démarrer").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Bien démarrer").performClick()
+        compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
         compose.onNodeWithContentDescription("Retour").performClick()
         compose.onNodeWithContentDescription("Retour").performClick()
         compose.onNodeWithTag("ecran:Bibliothèque").assertIsDisplayed()

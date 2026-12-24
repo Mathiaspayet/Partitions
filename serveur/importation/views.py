@@ -254,7 +254,7 @@ def liste(request):
 @require_GET
 def sections(request):
     """Le contenu de la liste seul, rechargé par htmx toutes les 3 s pendant une analyse."""
-    return render(request, "importation/_sections.html", _sections(request.user))
+    return render(request, "importation/_sections.html", {**_sections(request.user), "partiel": True})
 
 
 # ---------------------------------------------------------------------------

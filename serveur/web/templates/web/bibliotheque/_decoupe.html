@@ -7,7 +7,7 @@
   <p class="sans-marge">
     {% if decoupe.active %}
     <strong>Découpe des pages doubles : {% if decoupe.tache.etat == "en_cours" %}{{ decoupe.fait }} partie{{ decoupe.fait|pluralize }} sur {{ decoupe.total }}{% else %}en attente{% endif %}.</strong>
-    {% if decoupe.tache.message %}{{ decoupe.tache.message }}{% else %}Le NAS s'en occupe ; vous pouvez quitter cette page.{% endif %}
+    {% if decoupe.tache.message %}{{ decoupe.tache.message }}{% else %}Vous pouvez quitter cette page.{% endif %}
     {% elif decoupe.tache.etat == "erreur" %}
     <strong>La découpe des pages doubles a échoué.</strong> {{ decoupe.tache.message }}
     {% else %}

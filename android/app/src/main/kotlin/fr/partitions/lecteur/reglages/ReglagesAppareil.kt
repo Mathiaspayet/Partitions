@@ -17,6 +17,13 @@ enum class ThemeLecture(val libelle: String) {
     CONTRASTE("Contraste élevé"),
 }
 
+/** Clair ou sombre, pour l'appli seulement : le lecteur garde ses thèmes de page. Sans effet sur liseuse (§12.9). */
+enum class Apparence(val libelle: String) {
+    APPAREIL("Comme l'appareil"),
+    CLAIRE("Claire"),
+    SOMBRE("Sombre"),
+}
+
 /** Zones tactiles de tourne-page (T1). */
 data class ZonesTactiles(
     val actives: Boolean = true,
@@ -35,6 +42,7 @@ data class ReglagesAppareil(
     val profilEcran: ProfilEcran = ProfilEcran.CLASSIQUE,
     /** La personne a confirmé le profil (« Est-ce une liseuse ? ») : la présélection ne s'applique plus. */
     val profilEcranChoisi: Boolean = false,
+    val apparence: Apparence = Apparence.APPAREIL,
     val themeLecture: ThemeLecture = ThemeLecture.ORIGINAL,
     /** Mode de page (une page, deux pages, demi-page, défilement) et avance d'une ou deux pages. */
     val modePage: ModePage = ModePage(),

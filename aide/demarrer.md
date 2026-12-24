@@ -31,7 +31,7 @@ s'efface pas : **Désactiver le compte** l'empêche de se connecter et garde tou
 
 Un utilisateur a un menu plus court, celui du **Mode jeu** : **Morceaux** (la bibliothèque), **Ajouter** (l'import)
 et **Mon compte** (mot de passe, tablettes, corbeille). Dans ces pages d'aide, « en mode jeu » veut dire : avec ce
-menu.
+menu. Sur un téléphone, le menu est en bas de l'écran ; ce qui n'y tient pas est dans **Plus**.
 
 ## 2. Créer vos formations et vos pupitres
 

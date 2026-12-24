@@ -131,6 +131,10 @@ def _cle_de_tri(tri):
     return lambda o: (o.titre_tri, o.pk)
 
 
+# À lire avec chaque œuvre donnée à Resultats (« nb »).
+NB_PARTIES = Count("parties", filter=Q(parties__supprime=False, parties__remplacee_par__isnull=True))
+
+
 class Resultats(Sequence):
     """
     Les œuvres trouvées, triées, comme une liste de Resultat (Paginator la découpe). Seule la tranche
@@ -209,7 +213,7 @@ def chercher(criteres, utilisateur):
         )
     if criteres.favoris:
         oeuvres = oeuvres.filter(pk__in=Favori.objets_actifs.filter(utilisateur=utilisateur).values("oeuvre_id"))
-    oeuvres = list(oeuvres.annotate(nb=Count("parties", filter=Q(parties__supprime=False, parties__remplacee_par__isnull=True))))
+    oeuvres = list(oeuvres.annotate(nb=NB_PARTIES))
 
     if criteres.texte:
         mots = normaliser(criteres.texte).split()

@@ -14,6 +14,9 @@ File de tâches du worker (architecture §9 et §10.1).
           return {"pages": 12}      # rangé dans tache.resultat
 
 - Le worker (exploitation) retrouve la fonction par gestionnaire_de(tache.type).
+- Un gestionnaire peut rendre la main avant d'avoir fini, avec {"a_suivre": True, ...} : la même tâche se remet en
+  attente, et le retrouve dans tache.resultat (miniatures : un long travail de fond, par petits lots).
+- pretes() : les tâches que le worker peut prendre maintenant.
 - planifier_rangement(raison) planifie « renommer_fichiers » s'il n'y en a pas déjà une en attente.
 - Facultatif : @apres_plantage("analyser_import") déclare fonction(tache, definitif), appelée quand une
   tâche de ce type a fait tomber le worker (processus tué : mémoire dépassée, plantage de PDFium...).
@@ -31,6 +34,7 @@ import logging
 import threading
 from contextlib import contextmanager
 
+from django.db.models import Q
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -131,6 +135,15 @@ def planifier(type, parametres=None, priorite=PRIORITE_NORMALE):  # noqa: A002 -
     )
 
 
+def pretes(maintenant=None):
+    """Les tâches en attente dont l'heure de nouvel essai est passée."""
+    from .models import Tache
+
+    return Tache.objects.filter(etat=Tache.Etat.ATTENTE).filter(
+        Q(pas_avant__isnull=True) | Q(pas_avant__lte=maintenant or timezone.now())
+    )
+
+
 def planifier_rangement(raison):
     """
     Les dossiers et noms de Bibliothèque/ suivent titres, compositeurs et libellés (§3.1) : le worker
@@ -167,14 +180,16 @@ def point_de_controle():
     """
     À appeler souvent pendant un long travail (voir l'en-tête). Ne lève jamais d'exception et ne fait
     rien hors d'une tâche du worker, ni depuis un autre fil d'exécution (PDFium n'y est pas sûr).
+    Renvoie True si l'arrêt du worker est demandé : un travail qui sait reprendre plus tard s'arrête là.
     """
     enregistre = _point_de_controle
     if enregistre is None:
-        return
+        return False
     rappel, fil = enregistre
     if fil != threading.get_ident():
-        return
+        return False
     try:
-        rappel()
+        return bool(rappel())
     except Exception:  # noqa: BLE001 - le point de contrôle ne fait jamais échouer la tâche hôte
         logger.exception("Point de contrôle : erreur (la tâche continue)")
+        return False

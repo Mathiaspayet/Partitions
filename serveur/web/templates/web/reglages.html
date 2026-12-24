@@ -1,46 +1,58 @@
 {% extends "web/page.html" %}
+{# Une rangée = une icône, un titre, la valeur actuelle : le détail est sur sa page, ou se déplie ici. #}
+{% load static %}
 {% block titre %}Réglages{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
 {% block contenu %}
-<div class="entete-page"><div>
-  <h1>Réglages</h1>
-  <p class="sous-titre">Votre profil, les comptes, les tablettes, la sauvegarde et le reste.</p>
-</div></div>
+<div class="entete-page"><h1>Réglages</h1></div>
 
-<div class="grille deux">
-  {% if formulaire %}
-  <section class="carte" aria-labelledby="titre-profil">
-    <div class="carte-entete"><h2 id="titre-profil">Mon profil</h2></div>
-    <form method="post" class="formulaire">{% csrf_token %}<input type="hidden" name="action" value="profil">
-      {% include "web/_formulaire.html" with formulaire=formulaire %}
-      <div class="actions-formulaire"><a class="bouton secondaire" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}Changer mon mot de passe</a><button type="submit" class="bouton">Enregistrer</button></div>
-    </form>
-  </section>
-  {% endif %}
-
-  <section class="carte" aria-labelledby="titre-liens">
-    <div class="carte-entete"><h2 id="titre-liens">Gérer</h2></div>
-    <ul class="liste sans-cadre">
-      <li>{% icone "utilisateur" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'comptes:comptes' %}">Comptes</a><span class="meta">{% for c in comptes %}{{ c.profil.nom_affiche|default:c.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div></li>
-      <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'synchro:tablettes' %}">Tablettes</a><span class="meta">Relier, suivre ou révoquer une tablette</span></div></li>
-      <li>{% icone "lien" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'connecteur:connexions' %}">Connexions de Claude</a><span class="meta">Les accès donnés à Claude, et leur révocation</span></div></li>
-      <li>{% icone "historique" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'exploitation:sauvegardes' %}">Sauvegardes</a><span class="meta">Liste des sauvegardes et restauration</span></div></li>
-      <li>{% icone "etat" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'exploitation:etat' %}">État du serveur</a><span class="meta">Vérifications, tâches, espace disque</span></div></li>
-      <li>{% icone "corbeille" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:corbeille' %}">Corbeille</a><span class="meta">Restaurer ce qui a été supprimé</span></div></li>
-      <li>{% icone "calendrier" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:historique' %}">Historique</a><span class="meta">Qui a changé quoi, et quand</span></div></li>
-      <li>{% icone "aide" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:aide' %}">Aide</a><span class="meta">Guides pas à pas</span></div></li>
+<div class="colonnes">
+  <div>
+    <ul class="lot">
+      <li><a class="entree" href="{% url 'comptes:comptes' %}">{% icone "utilisateur" %}<span class="texte"><span class="titre">Comptes</span><span class="valeur">{% for c in comptes %}{{ c.profil.nom_affiche|default:c.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'synchro:tablettes' %}">{% icone "tablettes" %}<span class="texte"><span class="titre">Tablettes</span><span class="valeur">{% if nb_tablettes %}{{ nb_tablettes }} reliée{{ nb_tablettes|pluralize }}{% else %}Aucune{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'connecteur:connexions' %}">{% icone "lien" %}<span class="texte"><span class="titre">Claude</span><span class="valeur">{% if nb_claude %}{{ nb_claude }} connexion{{ nb_claude|pluralize }}{% else %}Pas connecté{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
-  </section>
 
-  <section class="carte" aria-labelledby="titre-import">
-    <div class="carte-entete"><h2 id="titre-import">Import</h2></div>
-    <form method="post" class="formulaire">{% csrf_token %}<input type="hidden" name="action" value="seuil">
-      <div class="champ">
-        <label for="seuil">Seuil de « Valider les imports sûrs » (%)</label>
-        <input id="seuil" name="seuil" type="number" min="50" max="100" step="1" value="{{ seuil }}" aria-describedby="seuil-aide">
-        <p class="aide-champ" id="seuil-aide">Un import n'est validé d'un coup que si Partitions est au moins aussi sûr de chaque partie. 90 % par défaut.</p>
-      </div>
-      <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
-    </form>
-  </section>
+    <h2 class="titre-lot">Bibliothèque</h2>
+    <ul class="lot">
+      <li><details class="depliable" id="titre-import">
+        <summary class="entree">{% icone "import" %}<span class="texte"><span class="titre">Imports sûrs</span><span class="valeur">À partir de {{ seuil }} %</span></span>{% icone "chevron_bas" %}</summary>
+        <form method="post" class="detail formulaire">{% csrf_token %}<input type="hidden" name="action" value="seuil">
+          <div class="champ">
+            <label for="seuil">Certitude minimale, en %</label>
+            <input id="seuil" name="seuil" type="number" min="50" max="100" step="1" value="{{ seuil }}" aria-describedby="seuil-aide">
+            <p class="aide-champ" id="seuil-aide">Pour le bouton « Valider les imports sûrs ». D'origine : 90 %.</p>
+          </div>
+          <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
+        </form>
+      </details></li>
+      <li><a class="entree" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}<span class="texte"><span class="titre">Corbeille</span><span class="valeur">{% if nb_corbeille %}{{ nb_corbeille }} élément{{ nb_corbeille|pluralize }}{% else %}Vide{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'web:historique' %}">{% icone "calendrier" %}<span class="texte"><span class="titre">Historique</span><span class="valeur">Qui a changé quoi</span></span>{% icone "chevron_droite" %}</a></li>
+    </ul>
+  </div>
+
+  <div>
+    <h2 class="visuellement-cache">Serveur</h2>
+    <ul class="lot">
+      <li><a class="entree" href="{% url 'exploitation:etat' %}">{% icone "etat" %}<span class="texte"><span class="titre">État du serveur</span><span class="valeur">{% if etat.alertes %}{{ etat.alertes|length }} point{{ etat.alertes|length|pluralize }} à regarder{% else %}Tout va bien{% endif %}</span></span>{% if etat.alertes %}<span class="pastille">{{ etat.alertes|length }}</span>{% endif %}{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'exploitation:sauvegardes' %}">{% icone "historique" %}<span class="texte"><span class="titre">Sauvegardes</span><span class="valeur">{% if etat.sauvegarde %}{{ etat.sauvegarde.quand|capfirst }}{% else %}Aucune{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
+    </ul>
+
+    <h2 class="titre-lot">Moi</h2>
+    <ul class="lot">
+      {% if formulaire %}
+      <li><details class="depliable"{% if formulaire.errors %} open{% endif %}>
+        <summary class="entree">{% icone "modifier" %}<span class="texte"><span class="titre">Mon profil</span><span class="valeur">{{ profil.nom_affiche|default:user.get_username }}</span></span>{% icone "chevron_bas" %}</summary>
+        <form method="post" class="detail formulaire">{% csrf_token %}<input type="hidden" name="action" value="profil">
+          {% include "web/_formulaire.html" with formulaire=formulaire %}
+          <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
+        </form>
+      </details></li>
+      {% endif %}
+      <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'web:aide' %}">{% icone "aide" %}<span class="texte"><span class="titre">Aide</span></span>{% icone "chevron_droite" %}</a></li>
+    </ul>
+  </div>
 </div>
 {% endblock %}

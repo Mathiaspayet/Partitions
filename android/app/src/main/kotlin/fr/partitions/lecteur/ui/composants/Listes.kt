@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
@@ -51,7 +52,7 @@ fun <T> ListeAdaptee(
     if (estEink) {
         ListePaginee(elements, modifier, parPage, separateurs, remplissage, element)
     } else {
-        LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = remplissage) {
+        LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = remplissage + PaddingValues(bottom = LocalMargeBasse.current)) {
             items(elements, key = cle) { e ->
                 element(e)
                 if (separateurs) HorizontalDivider(color = LocalNuancier.current.ligne)
@@ -89,7 +90,7 @@ fun <T> ListeInegale(
 ) {
     val n = LocalNuancier.current
     if (!estEink) {
-        LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
+        LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp + LocalMargeBasse.current)) {
             items(elements, key = cle) { e ->
                 element(e)
                 if (!titre(e)) HorizontalDivider(color = n.ligne)

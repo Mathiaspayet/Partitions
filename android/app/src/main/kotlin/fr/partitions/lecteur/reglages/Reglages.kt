@@ -32,6 +32,7 @@ class Reglages(
     private object Cles {
         val PROFIL = stringPreferencesKey("profil_ecran")
         val PROFIL_CHOISI = booleanPreferencesKey("profil_ecran_choisi")
+        val APPARENCE = stringPreferencesKey("apparence")
         val THEME = stringPreferencesKey("theme_lecture")
         val MODE_PAGE = stringPreferencesKey("mode_page")
         val AVANCE = intPreferencesKey("avance_pages")
@@ -66,6 +67,7 @@ class Reglages(
         return ReglagesAppareil(
             profilEcran = enumOu(p[Cles.PROFIL], profilParDefaut),
             profilEcranChoisi = p[Cles.PROFIL_CHOISI] ?: false,
+            apparence = enumOu(p[Cles.APPARENCE], d.apparence),
             themeLecture = enumOu(p[Cles.THEME], d.themeLecture),
             modePage = ModePage(
                 type = p[Cles.MODE_PAGE]?.takeIf { it in ModePage.MODES } ?: d.modePage.type,
@@ -100,6 +102,7 @@ class Reglages(
     private fun ecrire(p: MutablePreferences, r: ReglagesAppareil) {
         p[Cles.PROFIL] = r.profilEcran.name
         p[Cles.PROFIL_CHOISI] = r.profilEcranChoisi
+        p[Cles.APPARENCE] = r.apparence.name
         p[Cles.THEME] = r.themeLecture.name
         p[Cles.MODE_PAGE] = r.modePage.type
         p[Cles.AVANCE] = r.modePage.avance

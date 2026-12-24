@@ -17,6 +17,7 @@ import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.commun.ZoomPage
 import fr.partitions.lecteur.donnees.AnnotationLocale
 import fr.partitions.lecteur.donnees.LignePartie
+import fr.partitions.lecteur.donnees.Profil
 import fr.partitions.lecteur.donnees.TabletteNonAppairee
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.noyau.annotations.AnnotationPlacee
@@ -99,6 +100,12 @@ data class MargesBarres(val haut: Int, val bas: Int)
 
 /** Ce que dessinent les calques d'une partie : le compte de la tablette (null : pas appairée) et les annotations. */
 data class LectureCalque(val moi: String?, val annotations: List<AnnotationLocale>)
+
+/**
+ * Le compte de la tablette une fois lu dans la base (`moi` null : tablette pas reliée au NAS), et les autres comptes qui
+ * partagent leurs annotations avec lui.
+ */
+data class ComptesLus(val moi: String?, val autres: List<Profil>)
 
 /**
  * Ce qui est déjà écrit mais pas encore revenu de la base (quelques dizaines de millisecondes) : le
@@ -283,6 +290,14 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /** uuid du compte de la tablette (null : pas encore appairée). */
     suspend fun moi(): String? = withContext(conteneur.io) { conteneur.depot.etat().utilisateur }
+
+    /**
+     * Le compte et les autres comptes, lus ensemble pour la barre d'outils ; null tant que la base n'a pas répondu. Une seule
+     * lecture pour les deux moitiés de la barre d'un téléphone, gardée quand la page tourne : elles arrivent dans la même image.
+     */
+    val comptes: StateFlow<ComptesLus?> = combine(conteneur.bibliotheque.moi(), conteneur.bibliotheque.profils()) { moi, profils ->
+        ComptesLus(moi, profils.filter { moi != null && it.uuid != moi })
+    }.stateIn(conteneur.portee, SharingStarted.WhileSubscribed(GARDE_LECTURE_MS, 0), null)
 
     private val lectures = HashMap<String, StateFlow<LectureCalque?>>()
 

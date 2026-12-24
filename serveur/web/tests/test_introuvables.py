@@ -71,6 +71,6 @@ class HistoriqueVersLaCorbeille(TestCase):
         self.assertNotIn(f'href="/setlists/{setlist.uuid}/"', page)
         self.assertNotIn(f'href="/oeuvres/{oeuvre.uuid}/"', page)
         self.assertIn("(à la corbeille)", page)
-        self.assertIn('href="/corbeille/"', page.split('class="liste section"')[1])
+        self.assertIn('href="/corbeille/"', page.split('<ul class="liste">')[1])
         # Un élément toujours là garde son lien.
         self.assertIn(f'href="/oeuvres/{gardee.uuid}/"', page)

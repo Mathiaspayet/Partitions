@@ -8,12 +8,13 @@ Petites aides de gabarit, disponibles dans tous les gabarits sans {% load %} (r�
     {% vignette sha256 0 400 %}                adresse de l'image d'une page entière
     {% vignette_titre partie %}                adresse du haut de la première page (titre et premières portées)
     {% couleurs_formation ensemble.couleur %}  variables CSS de la couleur calmée d'une formation, pour un attribut style
+    {% sigle ensemble %}, {% sigle ensemble "petit" %}   le carré de la formation : ses deux lettres sur sa couleur
 """
 from django import template
 from django.utils.html import format_html
 
 from bibliotheque import miniatures
-from web import couleurs
+from web import couleurs, repertoire
 
 register = template.Library()
 
@@ -97,4 +98,13 @@ def couleurs_formation(couleur=None):
     teintes = couleurs.calmer(couleur)
     return format_html(
         "--f-clair: {}; --f-nuit: {}; --f-sigle-nuit: {}", teintes.clair, teintes.sombre, teintes.sigle_sombre
+    )
+
+
+@register.simple_tag
+def sigle(ensemble, classe=""):
+    """Le carré d'une formation. Décoratif : son nom est toujours écrit à côté."""
+    return format_html(
+        '<span class="sigle {}" style="{}" aria-hidden="true">{}</span>',
+        classe, couleurs_formation(ensemble.couleur), repertoire.sigle(ensemble.nom),
     )

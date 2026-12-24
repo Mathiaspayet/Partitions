@@ -1,26 +1,20 @@
 {% extends "web/base.html" %}
+{% load static %}
 {% block titre %}Autoriser Claude{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
 {% block classe_contenu %}conteneur contenu etroit{% endblock %}
 {% block contenu %}
 <div class="carte">
   <h1>Autoriser Claude ?</h1>
   <p><strong>{{ client.nom|default:"Une application" }}</strong> demande à utiliser Partitions avec le compte
      <strong>{{ user.get_username }}</strong>.</p>
-  <p>Claude pourra <strong>lire</strong> la bibliothèque (œuvres, parties, formations, setlists, imports)
-     et regarder les en-têtes des partitions importées, en images réduites. Il pourra aussi
-     <strong>créer</strong> une formation et les pupitres de chacun, <strong>corriger</strong> les
-     fiches, les répertoires et les setlists, et ranger les imports vérifiés, avec votre accord.</p>
-  <p>Il pourra <strong>ajouter</strong> des instruments au dictionnaire et des fichiers dans Import, où ils
-     attendront votre vérification.</p>
-  <p>Il ne pourra <strong>jamais</strong> effacer une partition, vider la corbeille, toucher aux fichiers
-     reçus, ni gérer les comptes et les tablettes. Chaque modification sera notée dans l'historique.</p>
-  <p class="discret petit">Après votre accord, vous serez renvoyé vers <strong>{{ hote }}</strong>{% if local %}
-     (Claude Code, sur cet ordinateur){% endif %}. Vous pourrez retirer cet accès à tout moment :
-     <strong>Réglages → Connexions de Claude</strong>.</p>
+  {% include "connecteur/_droits.html" %}
+  <p class="discret petit marge-haut">Vous serez renvoyé vers <strong>{{ hote }}</strong>{% if local %}
+     (Claude Code, sur cet ordinateur){% endif %}. L'accès se retire à tout moment dans Réglages.</p>
   <form method="post" class="rangee">
     {% csrf_token %}
     {% for nom, valeur in champs.items %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
-    <button type="submit" name="decision" value="autoriser" class="bouton">{% icone "coche" %}Autoriser</button>
+    <button type="submit" name="decision" value="autoriser" class="bouton">Autoriser</button>
     <button type="submit" name="decision" value="refuser" class="bouton secondaire">Refuser</button>
   </form>
 </div>

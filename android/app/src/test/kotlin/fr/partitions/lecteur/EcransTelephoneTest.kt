@@ -43,6 +43,7 @@ import fr.partitions.lecteur.essai.ProfilsCapture.TELEPHONE
 import fr.partitions.lecteur.essai.ProfilsCapture.TELEPHONE_COUCHE
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.defautsDeToucher
+import fr.partitions.lecteur.essai.degager
 import fr.partitions.lecteur.essai.motsCoupes
 import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.imports.EcranRecues
@@ -53,7 +54,6 @@ import fr.partitions.lecteur.synchro.AttenteWifi
 import fr.partitions.lecteur.synchro.ContenuPremiereSynchro
 import fr.partitions.lecteur.synchro.Progression
 import fr.partitions.lecteur.synchro.ResultatSynchro
-import fr.partitions.lecteur.tournepage.EcranPedale
 import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.HARMONIE_SAX
@@ -95,6 +95,8 @@ import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
+import fr.partitions.lecteur.ui.reglages.EcranRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
 
 /**
  * Les écrans principaux sur un téléphone (§12.1), tenu droit puis couché, avec la taille de texte d'Android
@@ -264,17 +266,24 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         val bolero = oeuvreSax("bolero")
         attendre(hasTestTag("morceau:$bolero"))
         // Le nom de chaque partie montrée est entier, même avec un texte agrandi ; « +n » dit combien il en manque.
-        val autres = listOf("soprano" to "Soprano", "alto-2" to "Alto 2", "tenor-1" to "Ténor 1", "tenor-2" to "Ténor 2", "baryton" to "Baryton")
-        val montrees = autres.filter { (cle, _) -> compose.onAllNodes(hasTestTag("bouton-partie:${partieSax("bolero", cle)}")).fetchSemanticsNodes().isNotEmpty() }
-        assertTrue("au moins une pastille", montrees.isNotEmpty())
-        for ((cle, nom) in montrees) {
-            val texte = compose.onNode(hasText(nom) and hasAnyAncestor(hasTestTag("bouton-partie:${partieSax("bolero", cle)}")), useUnmergedTree = true).fetchSemanticsNode()
-            val mesure = mutableListOf<TextLayoutResult>().also { texte.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
-            assertFalse("$nom abrégé", mesure.isLineEllipsized(0) || mesure.lineCount > 1)
+        // « Carmen » : trois autres parties, dont une seule derrière « +1 » quand elles ne tiennent pas toutes.
+        val autres = mapOf(
+            "bolero" to listOf("soprano" to "Soprano", "alto-2" to "Alto 2", "tenor-1" to "Ténor 1", "tenor-2" to "Ténor 2", "baryton" to "Baryton"),
+            "carmen" to listOf("alto-2" to "Alto 2", "tenor-1" to "Ténor 1", "baryton" to "Baryton"),
+        )
+        for ((morceau, parties) in autres) {
+            val montrees = parties.filter { (cle, _) -> compose.onAllNodes(hasTestTag("bouton-partie:${partieSax(morceau, cle)}")).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue("$morceau : au moins une pastille", montrees.isNotEmpty())
+            for ((cle, nom) in montrees) {
+                val texte = compose.onNode(hasText(nom) and hasAnyAncestor(hasTestTag("bouton-partie:${partieSax(morceau, cle)}")), useUnmergedTree = true).fetchSemanticsNode()
+                val mesure = mutableListOf<TextLayoutResult>().also { texte.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+                assertFalse("$morceau : $nom abrégé", mesure.isLineEllipsized(0) || mesure.lineCount > 1 || mesure.getLineEnd(0) < nom.length)
+            }
+            val cachees = parties.size - montrees.size
+            if (cachees > 0) compose.onNode(hasText("+$cachees") and hasAnyAncestor(hasTestTag("plus:${oeuvreSax(morceau)}")), useUnmergedTree = true).assertExists()
         }
-        val cachees = autres.size - montrees.size
-        if (cachees > 0) compose.onNode(hasText("+$cachees") and hasAnyAncestor(hasTestTag("plus:$bolero")), useUnmergedTree = true).assertExists()
         controler(if (police == 1f) "coquille-formation" else "coquille-formation-police")
+        compose.degager(hasTestTag("actions:$bolero"))
         compose.onNodeWithTag("actions:$bolero").performClick()
         attendre(hasTestTag("feuille-morceau"))
         compose.onNodeWithTag("archiver:$bolero").performScrollTo().performClick()
@@ -313,7 +322,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
     @Test
     fun `fiche d'oeuvre - ma partie et toutes les parties sont atteignables`() {
         afficher { EcranOeuvre(RouteOeuvre(RADETZKY, HARMONIE), NavigateurInerte) }
-        attendre(hasText("Lire ma partie"))
+        attendre(hasText("Ouvrir ma partie"))
         attendre(hasText("Conducteur"))
         controler("oeuvre-ma-partie")
         // Le numéro du pupitre distingue les parties : le nom n'est jamais abrégé.
@@ -329,7 +338,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         EssaiBibliotheque.saxophones(essai.conteneur)
         EssaiBibliotheque.auBigBand(essai.conteneur, "ode")
         afficher { EcranOeuvre(RouteOeuvre(oeuvreSax("ode"), HARMONIE_SAX), NavigateurInerte) }
-        attendre(hasText("Lire ma partie"))
+        attendre(hasText("Ouvrir ma partie"))
         controler("oeuvre-archivee")
         compose.onNodeWithTag("remettre:$HARMONIE_SAX").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("archiver:$BIG_BAND").performScrollTo().assertIsDisplayed()
@@ -378,7 +387,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
 
     @Test
     fun `reglages de la pedale - les noms des touches tiennent sur une ligne`() {
-        afficher { EcranPedale(NavigateurInerte) }
+        afficher { EcranRubrique(Rubrique.TOURNE_PAGE, NavigateurInerte) }
         attendre(hasTestTag("action:SUIVANTE"))
         controler("tournepage-reglages-pedale")
         val nom = compose.onNode(hasText("Page suivante") and hasAnyAncestor(hasTestTag("action:SUIVANTE"))).performScrollTo()

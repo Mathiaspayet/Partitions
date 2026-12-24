@@ -11,6 +11,7 @@ import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.reglages.ReglagesAppareil
 import fr.partitions.lecteur.reglages.ThemeLecture
 import fr.partitions.noyau.navigation.ModePage
+import fr.partitions.noyau.tournepage.ActionPedale
 import fr.partitions.noyau.modeles.Perimetres
 import fr.partitions.noyau.synchro.MoteurSynchro
 import kotlinx.coroutines.flow.first
@@ -158,7 +159,7 @@ class GestionReglagesTest {
         assertTrue(texte, texte.contains("1 partition reçue n'a pas encore été envoyée au NAS : elle sera perdue."))
         assertTrue(texte, texte.endsWith("Synchronisez d'abord la tablette si vous le pouvez."))
         assertEquals(
-            "Toutes les partitions, annotations et setlists de la tablette seront effacées, et il faudra la relier à nouveau au NAS. Les réglages de cet appareil (écran, pédale, zones tactiles) sont gardés. Ce qui est déjà sur le NAS n'est pas touché.",
+            "Partitions, annotations et setlists seront effacées de la tablette ; il faudra la relier à nouveau. Ce qui est sur le NAS n'est pas touché.",
             TextesTablette.pertes(Pertes(0, 0, 0)),
         )
     }
@@ -190,23 +191,14 @@ class GestionReglagesTest {
     // --- Textes --------------------------------------------------------------------------------
 
     @Test
-    fun `textes de la derniere synchronisation`() {
-        val paris = ZoneId.of("Europe/Paris")
-        val jour = LocalDate.of(2026, 12, 21)
-        assertEquals("Dernière synchronisation aujourd'hui à 18 h 30.", texteDerniereSynchro("2026-12-21T17:30:00Z", jour, paris))
-        assertEquals("Dernière synchronisation hier à 9 h 05.", texteDerniereSynchro("2026-12-20T08:05:00Z", jour, paris))
-        assertEquals("Dernière synchronisation le 1er décembre à 9 h 05.", texteDerniereSynchro("2026-12-01T08:05:00Z", jour, paris))
-        assertEquals("Dernière synchronisation le 14 juillet 2025 à 22 h 00.", texteDerniereSynchro("2025-07-14T20:00:00Z", jour, paris))
-        assertEquals("Pas encore de synchronisation réussie.", texteDerniereSynchro(null, jour, paris))
-    }
-
-    @Test
     fun `textes du perimetre`() {
         assertEquals("Mes parties", TextesPerimetre.libelle(Perimetres.MES_PARTIES))
         assertEquals("Toute la bibliothèque", TextesPerimetre.libelle(Perimetres.TOUT))
-        assertEquals("3 partitions · 2,5 Mo (dont 1,2 Mo à télécharger)", TextesPerimetre.estimation(Estimation(5, 3, 2_500_000, 1_200_000)))
-        assertEquals("1 partition · 850 ko, déjà sur la tablette", TextesPerimetre.estimation(Estimation(2, 1, 850_000, 0)))
+        assertEquals("3 partitions · 2,5 Mo, dont 1,2 Mo à télécharger", TextesPerimetre.estimation(Estimation(5, 3, 2_500_000, 1_200_000)))
+        assertEquals("1 partition · 850 ko", TextesPerimetre.estimation(Estimation(2, 1, 850_000, 0)))
         assertEquals("Aucune partition", TextesPerimetre.estimation(Estimation(0, 0, 0, 0)))
+        assertEquals("Tous les instruments · 2,5 Mo", TextesPerimetre.detail(Perimetres.MES_ENSEMBLES, Estimation(5, 3, 2_500_000, 0)))
+        assertNull("rien à préciser, rien de compté", TextesPerimetre.detail(Perimetres.TOUT, null))
         assertTrue(TextesPerimetre.placeInsuffisante(Estimation(1, 1, 0, 100_000_000), libre = 550_000_000))
         assertFalse(TextesPerimetre.placeInsuffisante(Estimation(1, 1, 0, 100_000_000), libre = 700_000_000))
     }
@@ -216,24 +208,42 @@ class GestionReglagesTest {
         assertEquals("Rien à retirer : tout ce qui est sur la tablette sert encore.", TextesTablette.liberation(Liberation()))
         assertTrue(TextesTablette.liberation(Liberation(gardeFou = true)).startsWith("Rien n'a été retiré : il faudrait retirer plus de la moitié"))
         assertEquals(
-            "1,3 Mo à libérer : 2 partitions qui ne sont plus gardées, la copie d'1 partition reçue déjà rangée ou supprimée, l'ancienne mise à jour de l'appli. " +
-                "Vos annotations restent ; une partition retirée revient à la synchronisation si vous en avez de nouveau besoin.",
+            // La taille est sur le bouton (« Libérer 1,3 Mo »).
+            "2 partitions qui ne sont plus gardées, la copie d'1 partition reçue déjà rangée ou supprimée, l'ancienne mise à jour de l'appli. Vos annotations restent.",
             TextesTablette.liberation(Liberation(1_300_000, partitions = 2, recues = 1, miseAJour = 1)),
         )
     }
 
     @Test
-    fun `resume de chaque rubrique`() {
-        val r = ReglagesAppareil(themeLecture = ThemeLecture.SEPIA, modePage = ModePage(ModePage.DEUX_PAGES), styletSeulement = true, epinglageEnScene = true)
-        assertEquals("Tablette classique · thème sépia · deux pages côte à côte", resumeRubrique(Rubrique.AFFICHAGE, r, "1.0"))
-        assertEquals("Stylet seulement", resumeRubrique(Rubrique.ANNOTATIONS, r, "1.0"))
-        val avec = r.copy(annotationsAutreCompte = true)
-        assertEquals("Stylet seulement · annotations de l'autre compte visibles", resumeRubrique(Rubrique.ANNOTATIONS, avec, "1.0", autres = 1))
-        assertEquals("Stylet seulement · annotations des autres comptes visibles", resumeRubrique(Rubrique.ANNOTATIONS, avec, "1.0", autres = 2))
-        assertEquals("personne ne partage : rien à dire", "Stylet seulement", resumeRubrique(Rubrique.ANNOTATIONS, avec, "1.0", autres = 0))
-        assertEquals("« Ne pas déranger » en scène · écran épinglé", resumeRubrique(Rubrique.SCENE, r, "1.0"))
-        assertEquals("Gardées : mes parties", resumeRubrique(Rubrique.SYNCHRONISATION, r, "1.0"))
-        assertEquals("Version 1.0, aide", resumeRubrique(Rubrique.A_PROPOS, r, "1.0"))
-        assertEquals("Pédale pas encore apprise · zones tactiles", resumeRubrique(Rubrique.TOURNE_PAGE, r, "1.0"))
+    fun `valeur de chaque rubrique`() {
+        val r = ReglagesAppareil(modePage = ModePage(ModePage.DEUX_PAGES), styletSeulement = true)
+        fun valeur(rubrique: Rubrique, reglages: ReglagesAppareil = r) = valeurRubrique(rubrique, reglages, "1.0", octets = 412_000_000, libre = 12_500_000_000)
+        assertEquals("Deux pages côte à côte", valeur(Rubrique.LECTURE))
+        assertEquals("Stylet seulement", valeur(Rubrique.ANNOTATIONS))
+        assertEquals("Doigt et stylet", valeur(Rubrique.ANNOTATIONS, r.copy(styletSeulement = false)))
+        assertEquals("Ne pas déranger activé", valeur(Rubrique.SCENE))
+        assertEquals("Comme l'appareil", valeur(Rubrique.APPARENCE))
+        assertEquals("Liseuse", valeur(Rubrique.APPARENCE, r.copy(profilEcran = ProfilEcran.EINK)))
+        assertEquals("Mes parties · 412 Mo", valeur(Rubrique.PERIMETRE))
+        assertEquals("rien de reçu, rien à dire", "Mes parties", valeurRubrique(Rubrique.PERIMETRE, r, "1.0", octets = 0))
+        assertEquals("12,5 Go libres", valeur(Rubrique.TABLETTE))
+        assertEquals("Version 1.0", valeur(Rubrique.A_PROPOS))
+        // La base les connaît, pas les réglages.
+        assertNull(valeur(Rubrique.SYNCHRONISATION))
+        assertNull(valeur(Rubrique.RECUES))
+    }
+
+    @Test
+    fun `valeur du tourne-page - les gestes actives`() {
+        fun valeur(r: ReglagesAppareil) = valeurRubrique(Rubrique.TOURNE_PAGE, r, "1.0")
+        val r = ReglagesAppareil()
+        val apprise = r.pedale.copy(affectations = mapOf(22 to ActionPedale.SUIVANTE))
+        val sansToucher = r.copy(zones = r.zones.copy(actives = false))
+        assertEquals("Toucher seulement", valeur(r))
+        assertEquals("Toucher et pédale", valeur(r.copy(pedale = apprise)))
+        assertEquals("Toucher, pédale et volume", valeur(r.copy(pedale = apprise.copy(volume = true))))
+        assertEquals("Avec la pédale", valeur(sansToucher.copy(pedale = apprise)))
+        assertEquals("Avec le volume", valeur(sansToucher.copy(pedale = r.pedale.copy(volume = true))))
+        assertEquals("Aucun geste", valeur(sansToucher))
     }
 }

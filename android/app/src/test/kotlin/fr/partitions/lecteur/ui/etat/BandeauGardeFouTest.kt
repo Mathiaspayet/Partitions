@@ -22,6 +22,8 @@ import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.synchro.GardeFou
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
+import fr.partitions.lecteur.ui.reglages.EcranRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.noyau.synchro.BilanSynchro
 import fr.partitions.noyau.synchro.EtatSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
@@ -139,7 +141,7 @@ class BandeauGardeFouTest(private val profil: ProfilsCapture) {
         conteneur.coffre.enregistrer("jeton-essai")
         conteneur.depot.ecrireEtat(EtatSynchro(utilisateur = "u", gardeFou = true))
         capture.afficher {
-            CompositionLocalProvider(LocalConteneur provides conteneur) { EcranEtatSynchro(NavigateurInerte) }
+            CompositionLocalProvider(LocalConteneur provides conteneur) { EcranRubrique(Rubrique.SYNCHRONISATION, NavigateurInerte) }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText(MoteurSynchro.TEXTE_GARDE_FOU).fetchSemanticsNodes().isNotEmpty() }
         // Un seul texte : le message principal de l'écran ne répète pas celui du bandeau.
@@ -171,10 +173,7 @@ class BandeauGardeFouTest(private val profil: ProfilsCapture) {
                     zone = ZoneId.of("Europe/Paris"),
                     derniereReussie = Instant.parse("2026-12-21T16:42:00Z"),
                     gardeFou = true,
-                    fichiers = ResumeFichiers(presents = 184, octets = 2_430_000_000, placeLibre = 21_400_000_000),
-                    versionNom = "1.4.0",
-                    versionCode = 14,
-                    nomTablette = "Tablette de Camille",
+                    fichiers = ResumeFichiers(presents = 184, octets = 2_430_000_000),
                     compte = "Camille",
                 ),
             )

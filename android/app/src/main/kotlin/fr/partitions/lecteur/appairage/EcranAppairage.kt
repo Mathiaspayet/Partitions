@@ -5,18 +5,12 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -47,6 +40,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
+import fr.partitions.lecteur.ui.composants.ColonnePage
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.Navigateur
@@ -68,7 +62,7 @@ fun EcranAppairage(route: RouteAppairage, navigateur: Navigateur) {
     val titre = stringResource(R.string.appairage_titre)
     val portee = rememberCoroutineScope()
     EcranAvecBarre(titre = titre, retour = navigateur::retour, modifier = Modifier.testTag("ecran:$titre")) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        ColonnePage {
             ContenuAppairage(
                 lien = route.lien,
                 surReussite = {
@@ -77,7 +71,6 @@ fun EcranAppairage(route: RouteAppairage, navigateur: Navigateur) {
                         navigateur.retour()
                     }
                 },
-                modifier = Modifier.padding(24.dp),
             )
         }
     }
@@ -142,7 +135,7 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
         lienScanne = null // le même QR code, visé de nouveau après un échec, compte aussi
     }
 
-    Column(modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val dejaRelie by produceState(false) { value = withContext(conteneur.io) { conteneur.coffre.jeton() != null } }
         // Sans caméra, pas de bouton « Scanner » : l'explication n'en parle pas.
         Text(
@@ -186,7 +179,7 @@ fun ContenuAppairage(lien: String?, surReussite: (ServiceAppairage.Resultat.Reus
                 ton = TonBandeau.SUCCES,
             )
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BoutonPrincipal(
                 texte = stringResource(if (enCours) R.string.appairage_en_cours else R.string.appairage_relier),
                 onClick = ::relier,

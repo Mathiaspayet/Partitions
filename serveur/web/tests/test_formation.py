@@ -25,6 +25,7 @@ from bibliotheque.tests.outils import (
 from bibliotheque.setlists import enregistrer_setlist
 from web import repertoire
 from web.repertoire import COOKIE_AFFICHAGE, COOKIE_INSTRUMENTS
+from web.templatetags.partitions import couleurs_formation
 
 HTMX = {"HTTP_HX_REQUEST": "true"}
 
@@ -87,11 +88,39 @@ class PartiesTests(Base):
         self.assertNotContains(page, reverse("lecteur:partie", args=[self.partie(self.bolero, "Tuba").uuid]))
         # Ma partie n'a pas de second bouton ; le reste est derrière la fiche : « ⋮ », et un lien par ligne de la liste.
         self.assertEqual([p["libelle"] for p in bolero["autres"]], ["Alto 2", "Ténor"])
-        self.assertContains(page, "Saxophone alto en Mi♭ 1 · </span>")
+        self.assertContains(page, '<span class="mon-pupitre"> · saxophone alto en Mi♭ 1</span>')
         self.client.get(self.adresse, {"affichage": "liste"})
         page = self.client.get(self.adresse)
         self.assertContains(page, '<span class="visuellement-cache"> : Boléro</span>', count=1)
         self.assertEqual(re.findall(r'class="toutes"[^>]*>(\d+ parties)<', page.content.decode()), ["7 parties"] * 2)
+
+    def test_les_autres_parties_partent_de_mon_instrument(self):
+        """Le soprano, avant l'alto sur un conducteur, passe après les autres : boutons, colonnes et fiche."""
+        for oeuvre in (self.bolero, self.carmen):
+            creer_partie(oeuvre, "Saxophone soprano", transposition="sib", ordre=0)
+        creer_partie(self.bolero, "Saxophone baryton", transposition="mib", ordre=9)
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.carmen, partie=None).save()
+        bolero, carmen = self.morceaux()["en_cours"]
+        self.assertEqual(self.libelles(bolero), ["Alto 1", "Alto 2", "Ténor", "Baryton", "Soprano"])
+        # Un morceau que je ne joue pas suit le même ordre, et les colonnes de la liste aussi.
+        self.assertEqual(self.libelles(carmen), ["Alto 1", "Alto 2", "Ténor", "Soprano"])
+        self.assertEqual({p["libelle"]: p["colonne"] for p in bolero["autres"]}, {"Alto 2": 0, "Ténor": 2, "Baryton": 3, "Soprano": 4})
+        self.assertEqual({p["libelle"]: p["colonne"] for p in carmen["autres"]}, {"Alto 1": 0, "Alto 2": 1, "Ténor": 2, "Soprano": 4})
+        fiche = self.client.get(reverse("web:oeuvre", args=[self.bolero.uuid]) + f"?formation={self.harmonie.uuid}")
+        self.assertEqual(self.libelles({"parties": fiche.context["boutons"]["miennes"]}), self.libelles(bolero))
+
+    def test_deux_instruments_les_colonnes_suivent_celui_que_je_joue_le_plus(self):
+        creer_pupitre(self.harmonie, self.camille, "Saxophone ténor", transposition="sib")
+        autre = self.morceau("Danse")
+        for oeuvre in (self.bolero, self.carmen, autre):
+            creer_partie(oeuvre, "Saxophone soprano", transposition="sib", ordre=0)
+        ChoixPartie(utilisateur=self.camille, oeuvre=self.bolero, partie=self.partie(self.bolero, "Saxophone ténor")).save()
+        bolero, carmen, danse = self.morceaux()["en_cours"]
+        self.assertEqual(self.libelles(bolero), ["Ténor", "Soprano", "Alto 1", "Alto 2"])
+        for morceau in (carmen, danse):
+            self.assertEqual(self.libelles(morceau), ["Alto 1", "Alto 2", "Ténor", "Soprano"])
+        self.assertEqual({p["libelle"]: p["colonne"] for p in carmen["autres"]}, {"Alto 2": 0, "Ténor": 1, "Soprano": 2})
+        self.assertEqual({p["libelle"]: p["colonne"] for p in bolero["autres"]}, {"Alto 1": 0, "Soprano": 2, "Alto 2": 3})
 
     def test_une_partie_remplacee_ou_a_la_corbeille_n_a_pas_de_bouton(self):
         ancienne, tenor = self.partie(self.bolero, "Saxophone alto", "2"), self.partie(self.bolero, "Saxophone ténor")
@@ -306,7 +335,11 @@ class RechercheTests(Base):
         self.assertIn(f'id="morceau-{self.bolero.uuid}"', contenu)
 
     def test_les_archives_aussi(self):
-        self.assertEqual(self.montres(self.client.get(self.adresse, {"q": "carmen"})), ["Carmen"])
+        self.archiver(self.morceau("Danse"))
+        self.assertContains(self.client.get(self.adresse), "Archivés <span data-nombre>2</span>")
+        page = self.client.get(self.adresse, {"q": "carmen"})
+        self.assertEqual(self.montres(page), ["Carmen"])
+        self.assertContains(page, "Archivés <span data-nombre>1</span>")  # combien la recherche en montre
 
     def test_aucun_resultat(self):
         page = self.client.get(self.adresse, {"q": "l'été & <b>"})
@@ -430,7 +463,7 @@ class ColonnesTests(SimpleTestCase):
         self.assertEqual(colonnes, "5.75rem 5.75rem 5.75rem 5.75rem")
         self.assertEqual([m["plus"]["etroit"]["nombre"] for m in morceaux], [0] * 4)
 
-    def test_dans_la_page_l_ordre_du_conducteur(self):
+    def test_dans_la_page_l_ordre_de_la_rangee(self):
         """Un second alto (je ne joue pas ce morceau) a sa colonne au bout, mais suit le premier sur un téléphone."""
         habituels = [self.morceau("alto", "tenor") for _ in range(3)]
         deux_altos = self.morceau("alto", "alto", "tenor")
@@ -460,14 +493,20 @@ class ColonnesTests(SimpleTestCase):
 
 
 class HautDeLaPageTests(Base):
-    def test_le_carre_de_la_formation(self):
+    def test_le_sigle_et_la_couleur_de_la_formation(self):
         for nom, attendu in (
             ("Harmonie de démonstration", "HD"), ("L'Écho des Sources", "ES"), ("Big band du jeudi", "BB"), ("Quintette", "QU"),
             ("Les Uns", "UN"), ("La", "LA"), ("4 saisons", "4S"), ("♫", ""),
         ):  # fmt: skip
             self.assertEqual(repertoire.sigle(nom), attendu, nom)
-        for couleur, encre in (("#1f3a5f", "#ffffff"), ("#f2d95c", "#1d1b17"), ("", "#ffffff"), ("bleu", "#ffffff"), (None, "#ffffff")):
-            self.assertEqual(repertoire.encre_sur(couleur), encre, couleur)
+        # Toute la page prend la couleur de la formation (calmée, web/couleurs.py) ; le menu, celle de chacune.
+        self.harmonie.couleur, self.big_band.couleur = "#0E7C74", "#B3261E"
+        self.harmonie.save()
+        self.big_band.save()
+        contenu = self.client.get(self.adresse).content.decode()
+        self.assertIn(f'sous-bande" style="{couleurs_formation("#0E7C74")}"', contenu)
+        for couleur, sigle in (("#0E7C74", "HD"), ("#B3261E", "BB")):
+            self.assertRegex(contenu, rf'class="sigle petit"[^>]*style="{re.escape(couleurs_formation(couleur))}"[^>]*>{sigle}<')
 
     def menu(self, adresse=None):
         return [(f["ensemble"].nom, f["ici"]) for f in self.client.get(adresse or self.adresse).context["formations"]]
@@ -492,7 +531,7 @@ class HautDeLaPageTests(Base):
 
     def test_sans_pupitre_ici(self):
         corbeille.mettre_a_la_corbeille(self.pupitre, par=self.camille, via="web")
-        self.assertContains(self.client.get(self.adresse), "Harmonie, aucun pupitre pour moi · </span>")
+        self.assertContains(self.client.get(self.adresse), '<span class="mon-pupitre"> · aucun pupitre pour moi</span>')
 
     def test_gerer_aussi_en_mode_jeu(self):
         for mode in ("", "jeu"):
@@ -601,7 +640,7 @@ class ArchivageTests(Base):
         reponse = self.client.post(self.adresse, donnees, **HTMX)
         self.assertTrue(self.morceaux(reponse)["en_cours"][0]["favori"])
         self.assertContains(reponse, "data-favori", count=1)
-        self.assertRegex(reponse.content.decode(), r'<svg class="icone etoile"[^>]*aria-label="Favori"')
+        self.assertRegex(reponse.content.decode(), r'<span class="etoile-page"><svg [^>]*aria-label="Favori"')
         self.assertTrue(Favori.objets_actifs.filter(utilisateur=self.camille, oeuvre=self.bolero).exists())
 
     def test_compteurs_de_la_liste_des_formations(self):

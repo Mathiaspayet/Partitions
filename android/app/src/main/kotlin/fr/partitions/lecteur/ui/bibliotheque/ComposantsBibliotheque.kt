@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,22 +13,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -40,9 +36,12 @@ import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
@@ -88,13 +87,12 @@ fun defilementVertical(): Modifier =
 @Composable
 fun EnTeteSection(titre: String, modifier: Modifier = Modifier, action: String? = null, surAction: () -> Unit = {}) {
     Row(
-        modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 2.dp).heightIn(min = 40.dp),
+        modifier.fillMaxWidth().padding(start = margeCartes, end = 8.dp, top = 12.dp, bottom = 2.dp).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             titre,
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (action != null) BoutonTexte(action, surAction)
@@ -141,8 +139,8 @@ fun LigneOeuvre(
 /** « Baryton · Hector Berlioz » : ma partie, ou ce qui empêche de l'ouvrir, puis le compositeur. */
 @Composable
 private fun detailOeuvre(oeuvre: OeuvreResume, partie: PartieResume?): AnnotatedString {
-    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-    val alerte = SpanStyle(color = LocalNuancier.current.attention, fontWeight = FontWeight.Medium)
+    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = Graisses.FORT)
+    val alerte = SpanStyle(color = LocalNuancier.current.attention, fontWeight = Graisses.FORT)
     val debut = when (oeuvre.maPartie) {
         is MaPartie.Partie -> partie?.libelle ?: stringResource(R.string.bibliotheque_ma_partie)
         MaPartie.Tacet -> stringResource(R.string.bibliotheque_tacet)
@@ -155,20 +153,8 @@ private fun detailOeuvre(oeuvre: OeuvreResume, partie: PartieResume?): Annotated
             MaPartie.Tacet -> append(debut)
             MaPartie.Aucune -> withStyle(alerte) { append(debut) }
         }
-        if (oeuvre.maPartie is MaPartie.Partie && !oeuvre.disponible) append(" · $aCopier")
-        if (oeuvre.compositeur.isNotBlank()) append(" · ${oeuvre.compositeur}")
-    }
-}
-
-/** L'étoile des favoris (pleine : favori). */
-@Composable
-fun BoutonFavori(favori: Boolean, surClic: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = surClic, modifier = modifier) {
-        Icon(
-            painterResource(if (favori) R.drawable.bibliotheque_etoile else R.drawable.bibliotheque_etoile_vide),
-            contentDescription = stringResource(if (favori) R.string.bibliotheque_retirer_favori else R.string.bibliotheque_ajouter_favori),
-            tint = if (favori && !estEink) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        if (oeuvre.maPartie is MaPartie.Partie && !oeuvre.disponible) append(aere(" · $aCopier"))
+        if (oeuvre.compositeur.isNotBlank()) append(aere(" · ${oeuvre.compositeur}"))
     }
 }
 
@@ -191,15 +177,15 @@ fun LigneSimple(
             .fillMaxWidth()
             .heightIn(min = hauteurLigne)
             .clickable(onClick = surClic)
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(horizontal = margeCartes, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         debut?.invoke()
         Column(Modifier.weight(1f).alpha(if (estompee) OPACITE_ABSENTE else 1f)) {
-            Text(titre, style = MaterialTheme.typography.titleMedium, maxLines = if (ecranEtroit) 2 else 1, overflow = TextOverflow.Ellipsis)
+            Text(titre, style = styleTitre(!ecranEtroit), maxLines = if (ecranEtroit) 2 else 1, overflow = TextOverflow.Ellipsis)
             if (!detail.isNullOrBlank()) {
-                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(detail, style = styleDetail(!ecranEtroit), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (dessous && fin != null) Box(Modifier.padding(top = 4.dp)) { fin() }
         }
@@ -219,15 +205,15 @@ fun Etiquette(texte: String, ok: Boolean, modifier: Modifier = Modifier) {
     val (fond, encre) = when {
         estEink && ok -> schema.surface to schema.onSurface
         estEink -> schema.onSurface to schema.surface
-        ok -> n.accentFond to n.succes
+        ok -> n.succesFond to n.succes
         else -> n.attentionFond to n.attention
     }
     Box(
         modifier
-            .background(fond, MaterialTheme.shapes.small)
-            .border(n.bordure, if (estEink) schema.outline else fond, MaterialTheme.shapes.small)
+            .background(fond, LocalFormes.current.pastille)
+            .border(n.bordure, if (estEink) schema.outline else fond, LocalFormes.current.pastille)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
-        Text(texte, style = MaterialTheme.typography.labelLarge, color = encre, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(texte, style = MaterialTheme.typography.labelMedium, color = encre, fontWeight = Graisses.FORT, maxLines = 1)
     }
 }

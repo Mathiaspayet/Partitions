@@ -51,13 +51,9 @@ import kotlinx.serialization.Serializable
 // --- tournepage --- (apprentissage de la pédale, zones tactiles, geste de tête, minuté)
 @Serializable data object RoutePedale
 
-// --- scene --- (réglages du mode scène : « Ne pas déranger », épinglage)
-@Serializable data object RouteReglagesScene
-
 // --- ui/reglages ---
-@Serializable data object RouteReglages
-@Serializable data object RouteReglagesAffichage
-@Serializable data object RouteReglagesPerimetre
+/** Une rubrique des réglages en plein écran (`rubrique` : son nom dans l'énumération Rubrique). */
+@Serializable data class RouteRubrique(val rubrique: String)
 
 // --- ui/etat ---
 @Serializable data object RouteEtatSynchro

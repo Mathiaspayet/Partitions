@@ -1,26 +1,20 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}Comptes{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
 {% block classe_contenu %}conteneur contenu moyen{% endblock %}
 {% block contenu %}
+{# Une rangée par compte : son rôle et ce qu'il voit. Les droits, le mot de passe et la désactivation se déplient. #}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'web:reglages' %}">Réglages</a></li>
   <li><span aria-current="page">Comptes</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Comptes</h1>
-    <p class="sous-titre">Qui utilise Partitions, et ce que chacun voit. Un utilisateur ajoute ses partitions et ses
-       formations, et ne supprime que ce qu'il a ajouté. Un administrateur voit et gère tout.</p>
-  </div>
-  <div class="actions">
-    <a class="bouton" href="#ajouter">{% icone "plus" %}Ajouter un utilisateur</a>
-  </div>
-</div>
+<div class="entete-page"><h1>Comptes</h1></div>
 
 {% if restauree_le %}
-<div class="alerte attention">{% icone "attention" %}
+<div class="alerte attention section">{% icone "attention" %}
   <div><p class="sans-marge"><strong>Une sauvegarde a été restaurée le {{ restauree_le|date:"j F Y" }}.</strong> Un compte désactivé ou un groupe
-    retiré depuis cette sauvegarde est peut-être de nouveau ouvert : vérifiez chaque compte ci-dessous, puis confirmez.</p>
+    retiré depuis cette sauvegarde est peut-être de nouveau ouvert : vérifiez chaque compte, puis confirmez.</p>
     <form method="post" class="marge-haut-petite">{% csrf_token %}
       <input type="hidden" name="action" value="comptes_verifies">
       <button type="submit" class="bouton secondaire">Les comptes sont vérifiés</button>
@@ -28,72 +22,73 @@
 </div>
 {% endif %}
 
-<section class="section pile" aria-label="Comptes existants">
+<ul class="lot">
   {% for carte in cartes %}{% with compte=carte.compte nom=carte.compte.profil.nom_affiche admin=carte.etat.administrateur %}
-  <article class="carte carte-compte{% if not compte.is_active %} desactive{% endif %}" id="compte-{{ compte.pk }}">
-    <div class="tete-compte">
-      <span class="avatar" style="--couleur: {{ compte.profil.couleur }}" aria-hidden="true">{{ nom|first|upper }}</span>
-      <div class="principal">
-        <h2 class="sans-marge">{{ nom }}{% if compte == user %} <span class="badge accent">vous</span>{% endif %}
-          <span class="badge{% if admin %} info{% endif %}">{% if admin %}Administrateur{% else %}Utilisateur{% endif %}</span>
-          {% if not compte.is_active %}<span class="badge attention">Désactivé</span>{% endif %}</h2>
-        <p class="discret petit sans-marge">Identifiant « {{ compte.get_username }} » · créé le {{ compte.date_joined|date:"j F Y" }}{% if carte.etat.mot_de_passe_a_changer %} · mot de passe provisoire{% endif %}</p>
-      </div>
-    </div>
-    {% if compte.is_active %}
-    <dl class="fiche marge-haut-petite">
-      <dt>Voit</dt><dd>{% if admin %}Tous les groupes{% else %}{% for ensemble in carte.visibles %}{{ ensemble.nom }}{% if not forloop.last %}, {% endif %}{% empty %}Aucun groupe pour l'instant, seulement ce que {{ nom }} ajoute{% endfor %}{% endif %}</dd>
-      <dt>Partage ses annotations avec</dt><dd>{% for autre in carte.partage %}{{ autre.profil.nom_affiche }}{% if not forloop.last %}, {% endif %}{% empty %}Personne{% endfor %}</dd>
-    </dl>
-    <details class="aide-repliable">
-      <summary>Changer le rôle, les groupes visibles et le partage</summary>
-      <form method="post" class="formulaire droits-compte marge-haut-petite">{% csrf_token %}
-        <input type="hidden" name="action" value="droits"><input type="hidden" name="compte" value="{{ compte.pk }}">
-        <input type="hidden" name="vu_role" value="{% if admin %}administrateur{% else %}utilisateur{% endif %}">
-        <input type="hidden" name="vu_formations" value="{{ carte.vu_formations }}"><input type="hidden" name="vu_partage" value="{{ carte.vu_partage }}">
-        {% if compte == user %}
-        <p class="discret petit sans-marge">Votre propre rôle se change depuis le compte d'un autre administrateur.</p>
-        {% else %}
-        <fieldset class="cases-choix"><legend>Rôle</legend>
-          <label class="case"><input type="radio" name="role" value="utilisateur"{% if not admin %} checked{% endif %}> <span>Utilisateur</span></label>
-          <label class="case"><input type="radio" name="role" value="administrateur"{% if admin %} checked{% endif %}> <span>Administrateur (voit et gère tout)</span></label>
-        </fieldset>
+  <li class="carte-compte" id="compte-{{ compte.pk }}">
+    <details class="depliable">
+      <summary class="entree">
+        <span class="avatar" style="{% couleurs_formation compte.profil.couleur %}" aria-hidden="true">{{ nom|first|upper }}</span>
+        <span class="texte"><h2 class="titre">{{ nom }}{% if compte == user %} <span class="discret">(vous)</span>{% endif %}</h2>
+          <span class="valeur">{% if admin %}Administrateur{% else %}Utilisateur · {% for ensemble in carte.visibles %}{{ ensemble.nom }}{% if not forloop.last %}, {% endif %}{% empty %}aucun groupe{% endfor %}{% endif %}{% if carte.partage %} · partage avec {% for autre in carte.partage %}{{ autre.profil.nom_affiche }}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</span></span>
+        {% if not compte.is_active %}<span class="badge attention">Désactivé</span>{% endif %}
+        {% icone "chevron_bas" %}</summary>
+      <div class="detail">
+        <dl class="faits">
+          <div><dt>Identifiant</dt><dd>{{ compte.get_username }}</dd></div>
+          <div><dt>Créé le</dt><dd>{{ compte.date_joined|date:"j F Y" }}</dd></div>
+          {% if carte.etat.mot_de_passe_a_changer %}<div><dt>Mot de passe</dt><dd>Provisoire</dd></div>{% endif %}
+        </dl>
+        {% if compte.is_active %}
+        <form method="post" class="formulaire droits-compte">{% csrf_token %}
+          <input type="hidden" name="action" value="droits"><input type="hidden" name="compte" value="{{ compte.pk }}">
+          <input type="hidden" name="vu_role" value="{% if admin %}administrateur{% else %}utilisateur{% endif %}">
+          <input type="hidden" name="vu_formations" value="{{ carte.vu_formations }}"><input type="hidden" name="vu_partage" value="{{ carte.vu_partage }}">
+          {% if compte == user %}
+          <p class="discret petit sans-marge">Votre rôle ne se change que depuis le compte d'un autre administrateur.</p>
+          {% for ensemble, coche in carte.formations %}{% if coche %}<input type="hidden" name="formations" value="{{ ensemble.pk }}">{% endif %}{% endfor %}
+          {% else %}
+          <fieldset class="cases-choix"><legend>Rôle</legend>
+            <div class="segment">
+              <label><input type="radio" name="role" value="utilisateur"{% if not admin %} checked{% endif %}>Utilisateur</label>
+              <label><input type="radio" name="role" value="administrateur"{% if admin %} checked{% endif %}>Administrateur</label>
+            </div>
+            <p class="aide-champ">Un administrateur voit et gère tout.</p>
+          </fieldset>
+          <fieldset class="cases-choix groupes-visibles"><legend>Groupes visibles</legend>
+            <div class="cases">{% for ensemble, coche in carte.formations %}
+            <label class="case"><input type="checkbox" name="formations" value="{{ ensemble.pk }}"{% if coche %} checked{% endif %}> <span>{{ ensemble.nom }}{% if ensemble.archive %} (archivée){% endif %}</span></label>
+            {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}</div>
+          </fieldset>
+          {% endif %}
+          {% if carte.autres %}
+          <fieldset class="cases-choix"><legend>Partage ses annotations avec</legend>
+            <div class="cases">{% for autre, coche in carte.autres %}
+            <label class="case"><input type="checkbox" name="partage_avec" value="{{ autre.pk }}"{% if coche %} checked{% endif %}> <span>{{ autre.profil.nom_affiche }}</span></label>
+            {% endfor %}</div>
+            <p class="aide-champ">Dans les deux sens, avec les favoris et les choix de partie.</p>
+          </fieldset>
+          {% endif %}
+          <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
+        </form>
         {% endif %}
-        {% if compte != user %}
-        <fieldset class="cases-choix groupes-visibles"><legend>Groupes visibles</legend>
-          <p class="aide-champ">{{ nom }} voit les morceaux et les setlists des groupes cochés. Un administrateur les voit tous, cochés ou non.</p>
-          {% for ensemble, coche in carte.formations %}
-          <label class="case"><input type="checkbox" name="formations" value="{{ ensemble.pk }}"{% if coche %} checked{% endif %}> <span>{{ ensemble.nom }}{% if ensemble.archive %} (archivée){% endif %}</span></label>
-          {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}
-        </fieldset>
-        {% else %}{% for ensemble, coche in carte.formations %}{% if coche %}<input type="hidden" name="formations" value="{{ ensemble.pk }}">{% endif %}{% endfor %}{% endif %}
-        <fieldset class="cases-choix"><legend>Partage ses annotations avec</legend>
-          <p class="aide-champ">Dans les deux sens : chacun voit les annotations, les favoris et les choix de partie de l'autre.</p>
-          {% for autre, coche in carte.autres %}
-          <label class="case"><input type="checkbox" name="partage_avec" value="{{ autre.pk }}"{% if coche %} checked{% endif %}> <span>{{ autre.profil.nom_affiche }}</span></label>
-          {% empty %}<p class="discret petit sans-marge">Aucun autre compte pour l'instant.</p>{% endfor %}
-        </fieldset>
-        <div class="actions-formulaire"><button type="submit" class="bouton">Enregistrer</button></div>
-      </form>
+        <div class="actions">
+          {% if compte == user %}
+          <a class="bouton secondaire" href="{% url 'comptes:changer_mot_de_passe' %}">Changer mon mot de passe</a>
+          {% elif compte.is_active %}
+          <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-reinitialiser-{{ compte.pk }}">Réinitialiser le mot de passe</button>
+          <form method="post" class="en-ligne" data-confirmer="{{ nom }} ne pourra plus se connecter et sa tablette ne se synchronisera plus. Ses partitions et ses annotations restent. Faites d'abord synchroniser sa tablette ; si vous réactivez ce compte, il faudra la relier de nouveau." data-confirmer-titre="Désactiver le compte ?" data-confirmer-bouton="Désactiver le compte" data-danger>{% csrf_token %}
+            <input type="hidden" name="action" value="desactiver"><input type="hidden" name="compte" value="{{ compte.pk }}">
+            <button type="submit" class="bouton discret texte-danger">Désactiver le compte</button>
+          </form>
+          {% else %}
+          <form method="post" class="en-ligne">{% csrf_token %}
+            <input type="hidden" name="action" value="reactiver"><input type="hidden" name="compte" value="{{ compte.pk }}">
+            <button type="submit" class="bouton secondaire">Réactiver le compte</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
     </details>
-    {% endif %}
-    <div class="actions marge-haut-petite">
-      {% if compte == user %}
-      <a class="bouton secondaire petit" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" 18 %}Changer mon mot de passe</a>
-      {% elif compte.is_active %}
-      <button type="button" class="bouton secondaire petit" data-ouvrir-dialogue="dialogue-reinitialiser-{{ compte.pk }}">{% icone "cadenas" 18 %}<span>Réinitialiser le mot de passe</span></button>
-      <form method="post" class="en-ligne" data-confirmer="{{ nom }} ne pourra plus se connecter et sa tablette ne se synchronisera plus. Ses partitions et ses annotations restent. Faites d'abord synchroniser sa tablette ; si vous réactivez ce compte, il faudra la relier de nouveau." data-confirmer-titre="Désactiver le compte ?" data-confirmer-bouton="Désactiver le compte" data-danger>{% csrf_token %}
-        <input type="hidden" name="action" value="desactiver"><input type="hidden" name="compte" value="{{ compte.pk }}">
-        <button type="submit" class="bouton discret petit texte-danger">Désactiver le compte</button>
-      </form>
-      {% else %}
-      <p class="discret petit sans-marge">Ses partitions et ses annotations sont gardées.</p>
-      <form method="post" class="en-ligne">{% csrf_token %}
-        <input type="hidden" name="action" value="reactiver"><input type="hidden" name="compte" value="{{ compte.pk }}">
-        <button type="submit" class="bouton secondaire petit">Réactiver le compte</button>
-      </form>
-      {% endif %}
-    </div>
     {% if compte != user and compte.is_active %}
     <dialog class="dialogue" id="dialogue-reinitialiser-{{ compte.pk }}" aria-labelledby="titre-reinitialiser-{{ compte.pk }}">
       <form method="post" action="{% url 'comptes:reinitialiser' compte.pk %}">
@@ -103,8 +98,6 @@
           <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
         </div>
         <div class="dialogue-corps formulaire">
-          <p class="sans-marge">Choisissez un mot de passe provisoire et donnez-le à {{ nom }} :
-             il lui sera demandé d'en choisir un nouveau à sa prochaine connexion.</p>
           {% include "web/_formulaire.html" with formulaire=carte.reinitialiser %}
         </div>
         <div class="dialogue-actions">
@@ -114,52 +107,58 @@
       </form>
     </dialog>
     {% endif %}
-  </article>
+  </li>
   {% endwith %}{% endfor %}
-</section>
+</ul>
 
-<section class="section" id="ajouter" aria-labelledby="titre-ajouter">
-  <h2 id="titre-ajouter">Ajouter un utilisateur</h2>
-  {% if complet %}
-  <p class="discret">{{ trop_de_comptes }}</p>
-  {% else %}
-  {% if formulaire.compte_desactive %}
-  <div class="alerte info">{% icone "info" %}
-    <div><p class="sans-marge">Le compte « {{ formulaire.compte_desactive.get_username }} » existe déjà, désactivé, avec ses partitions et ses annotations.</p>
-      <form method="post" class="marge-haut-petite">{% csrf_token %}
-        <input type="hidden" name="action" value="reactiver"><input type="hidden" name="compte" value="{{ formulaire.compte_desactive.pk }}">
-        <button type="submit" class="bouton">Réactiver le compte</button>
-      </form></div>
-  </div>
-  {% endif %}
-  <div class="carte">
-    <form method="post" action="{% url 'comptes:comptes' %}#ajouter" class="formulaire droits-compte">
-      {% csrf_token %}<input type="hidden" name="action" value="ajouter">
-      {% if formulaire.non_field_errors %}<ul class="erreurs-formulaire" role="alert">{% for erreur in formulaire.non_field_errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
-      {% include "web/_champ.html" with champ=formulaire.identifiant %}
-      {% include "web/_champ.html" with champ=formulaire.nom_affiche %}
-      {% include "web/_champ.html" with champ=formulaire.couleur %}
-      {% include "web/_champ.html" with champ=formulaire.mot_de_passe %}
-      <fieldset class="cases-choix{% if formulaire.role.errors %} en-erreur{% endif %}"><legend>Rôle</legend>
-        {% for case in formulaire.role %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
-        {% endfor %}{% if formulaire.role.errors %}<ul class="erreurs-champ">{% for erreur in formulaire.role.errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
-      </fieldset>
-      <fieldset class="cases-choix groupes-visibles{% if formulaire.formations.errors %} en-erreur{% endif %}"><legend>Groupes visibles</legend>
-        <p class="aide-champ">Les groupes dont cette personne verra les morceaux et les setlists. Vous pourrez les changer plus tard.</p>
-        {% for case in formulaire.formations %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
-        {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}
-        {% if formulaire.formations.errors %}<ul class="erreurs-champ"><li>Un des groupes cochés n'existe plus : vérifiez les cases.</li></ul>{% endif %}
-      </fieldset>
-      <fieldset class="cases-choix{% if formulaire.partage_avec.errors %} en-erreur{% endif %}"><legend>Partage ses annotations avec</legend>
-        <p class="aide-champ">Dans les deux sens : chacun voit les annotations de l'autre. Laissez vide pour un proche qui garde les siennes.</p>
-        {% for case in formulaire.partage_avec %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
-        {% endfor %}{% if formulaire.partage_avec.errors %}<ul class="erreurs-champ"><li>Un des comptes cochés n'existe plus ou est désactivé : vérifiez les cases.</li></ul>{% endif %}
-      </fieldset>
-      <div class="actions-formulaire">
-        <button type="submit" class="bouton">{% icone "plus" %}Créer le compte</button>
+{% if complet %}
+<p class="note" id="ajouter">{{ trop_de_comptes }}</p>
+{% else %}
+{# data-ouvrir-ancre : l'adresse …/comptes/#ajouter l'ouvre (partitions.js). #}
+<div class="lot">
+  <details class="depliable" id="ajouter" data-ouvrir-ancre{% if formulaire.is_bound %} open{% endif %}>
+    <summary class="entree">{% icone "plus" %}<span class="texte"><span class="titre">Ajouter un utilisateur</span></span>{% icone "chevron_bas" %}</summary>
+    <div class="detail">
+      {% if formulaire.compte_desactive %}
+      <div class="alerte info">{% icone "info" %}
+        <div><p class="sans-marge">Le compte « {{ formulaire.compte_desactive.get_username }} » existe déjà, désactivé, avec ses partitions et ses annotations.</p>
+          <form method="post" class="marge-haut-petite">{% csrf_token %}
+            <input type="hidden" name="action" value="reactiver"><input type="hidden" name="compte" value="{{ formulaire.compte_desactive.pk }}">
+            <button type="submit" class="bouton">Réactiver le compte</button>
+          </form></div>
       </div>
-    </form>
-  </div>
-  {% endif %}
-</section>
+      {% endif %}
+      <form method="post" action="{% url 'comptes:comptes' %}#ajouter" class="formulaire droits-compte">
+        {% csrf_token %}<input type="hidden" name="action" value="ajouter">
+        {% if formulaire.non_field_errors %}<ul class="erreurs-formulaire" role="alert">{% for erreur in formulaire.non_field_errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
+        <div class="grille-champs">
+          {% include "web/_champ.html" with champ=formulaire.identifiant %}
+          {% include "web/_champ.html" with champ=formulaire.nom_affiche %}
+          {% include "web/_champ.html" with champ=formulaire.mot_de_passe %}
+          {% include "web/_champ.html" with champ=formulaire.couleur %}
+        </div>
+        <fieldset class="cases-choix{% if formulaire.role.errors %} en-erreur{% endif %}"><legend>Rôle</legend>
+          <div class="segment">{% for case in formulaire.role %}<label>{{ case.tag }}{{ case.choice_label }}</label>{% endfor %}</div>
+          <p class="aide-champ">Un administrateur voit et gère tout.</p>
+          {% if formulaire.role.errors %}<ul class="erreurs-champ">{% for erreur in formulaire.role.errors %}<li>{{ erreur }}</li>{% endfor %}</ul>{% endif %}
+        </fieldset>
+        <fieldset class="cases-choix groupes-visibles{% if formulaire.formations.errors %} en-erreur{% endif %}"><legend>Groupes visibles</legend>
+          <div class="cases">{% for case in formulaire.formations %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
+          {% empty %}<p class="discret petit sans-marge">Aucune formation pour l'instant.</p>{% endfor %}</div>
+          {% if formulaire.formations.errors %}<ul class="erreurs-champ"><li>Un des groupes cochés n'existe plus : vérifiez les cases.</li></ul>{% endif %}
+        </fieldset>
+        <fieldset class="cases-choix{% if formulaire.partage_avec.errors %} en-erreur{% endif %}"><legend>Partage ses annotations avec</legend>
+          <div class="cases">{% for case in formulaire.partage_avec %}<label class="case">{{ case.tag }} <span>{{ case.choice_label }}</span></label>
+          {% endfor %}</div>
+          <p class="aide-champ">Dans les deux sens. Laissez vide pour un proche qui garde les siennes.</p>
+          {% if formulaire.partage_avec.errors %}<ul class="erreurs-champ"><li>Un des comptes cochés n'existe plus ou est désactivé : vérifiez les cases.</li></ul>{% endif %}
+        </fieldset>
+        <div class="actions-formulaire">
+          <button type="submit" class="bouton">Créer le compte</button>
+        </div>
+      </form>
+    </div>
+  </details>
+</div>
+{% endif %}
 {% endblock %}

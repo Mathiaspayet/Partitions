@@ -1,7 +1,6 @@
 package fr.partitions.lecteur.lecture
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +34,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,6 +46,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.LARGEUR_TEXTE
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
@@ -208,7 +207,7 @@ private fun PageAEditer(
     val tolerance = with(LocalDensity.current) { 32.dp.toPx() }
     val trait = with(LocalDensity.current) { (if (estEink) 3.dp else 2.dp).toPx() }
     val couleurCadre = MaterialTheme.colorScheme.primary
-    val voile = if (estEink) Color(0x99AAAAAA) else Color(0x80000000)
+    val voile = LocalNuancier.current.run { if (estEink) ligne.copy(alpha = 0.6f) else voile }
     // « image-a-rogner » : repère des tests, posé quand l'image est prête.
     Box(Modifier.fillMaxSize().then(if (image != null) Modifier.testTag("image-a-rogner") else Modifier)) {
         Canvas(
@@ -259,48 +258,41 @@ fun EditeurOrdreLecture(edition: EditionPage.Ordre, controleur: ControleurLectur
     var texte by remember(edition) { mutableStateOf(OrdreLecture.ecrire(edition.partie.ordreLecture)) }
     var erreur by remember(edition) { mutableStateOf<String?>(null) }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize().testTag("editeur-ordre")) {
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
-            Surface(
-                shape = MaterialTheme.shapes.small,
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
-                modifier = Modifier.widthIn(max = 640.dp),
-            ) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(stringResource(R.string.lecture_ordre_titre), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.lecture_ordre_aide), style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.lecture_ordre_pages, edition.nbPages),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = texte,
-                        onValueChange = {
-                            texte = it
-                            erreur = null
-                        },
-                        singleLine = true,
-                        isError = erreur != null,
-                        supportingText = erreur?.let { { Text(it) } },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("champ-ordre"),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                        BoutonTexte(stringResource(R.string.lecture_annuler), surFermer)
-                        BoutonPrincipal(stringResource(R.string.lecture_enregistrer), {
-                            try {
-                                val ordre = OrdreLecture.lire(texte, edition.nbPages)
-                                controleur.ecritures.ordreLecture(edition.partie.uuid, ordre)
-                                surFermer()
-                            } catch (e: OrdreLecture.Erreur) {
-                                erreur = e.message
-                            }
-                        })
-                    }
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = if (ecranEtroit) 16.dp else 28.dp, vertical = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = LARGEUR_TEXTE).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.lecture_ordre_titre), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.lecture_ordre_aide), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.lecture_ordre_pages, edition.nbPages),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = texte,
+                    onValueChange = {
+                        texte = it
+                        erreur = null
+                    },
+                    singleLine = true,
+                    isError = erreur != null,
+                    supportingText = erreur?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("champ-ordre"),
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                    BoutonTexte(stringResource(R.string.lecture_annuler), surFermer)
+                    BoutonPrincipal(stringResource(R.string.lecture_enregistrer), {
+                        try {
+                            val ordre = OrdreLecture.lire(texte, edition.nbPages)
+                            controleur.ecritures.ordreLecture(edition.partie.uuid, ordre)
+                            surFermer()
+                        } catch (e: OrdreLecture.Erreur) {
+                            erreur = e.message
+                        }
+                    })
                 }
             }
         }

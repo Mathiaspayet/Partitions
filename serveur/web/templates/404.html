@@ -9,10 +9,10 @@ Les API (/api/v1/, /lecteur/api/, /fichiers/) répondent elles-mêmes en JSON.
 <div class="vide section">
   <span class="medaillon">{% icone "recherche" %}</span>
   <h1>Cette page n'existe pas, ou plus</h1>
-  <p>L'élément a peut-être été mis à la corbeille, ou l'adresse est incomplète. Vous pouvez le chercher dans la bibliothèque, ou le restaurer depuis la corbeille.</p>
+  <p>Si elle est à la corbeille, vous pouvez la restaurer.</p>
   <div class="actions">
-    <a class="bouton" href="{% url 'web:bibliotheque' %}">{% icone "bibliotheque" %}Retour à la bibliothèque</a>
-    <a class="bouton secondaire" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}Corbeille</a>
+    <a class="bouton" href="{% url 'web:bibliotheque' %}">Bibliothèque</a>
+    <a class="bouton secondaire" href="{% url 'web:corbeille' %}">Corbeille</a>
   </div>
 </div>
 {% endblock %}

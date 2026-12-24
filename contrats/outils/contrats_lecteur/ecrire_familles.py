@@ -46,10 +46,11 @@ def pupitre(n, utilisateur, ensemble, instrument, **champs):
     return {"uuid": f"e5e5e5e5-0000-4000-8000-0000000000{n:02d}", "utilisateur": utilisateur, "ensemble": ensemble, "instrument": I(instrument), **champs}
 
 
-def cas(nom, parties, groupes, ma_partie, attendu_ma_partie, libelles, total):
-    """libelles : [(n, libellé)] dans l'ordre."""
+def cas(nom, parties, groupes, ma_partie, attendu_ma_partie, libelles, total, miens=()):
+    """libelles : [(n, libellé)] dans l'ordre ; miens : les noms de mes instruments."""
     return {
         "nom": nom, "parties": parties, "groupes": groupes, "ma_partie": ma_partie,
+        **({"mes_instruments": [I(instrument) for instrument in miens]} if miens else {}),
         "attendu": {
             "ma_partie": attendu_ma_partie,
             "parties": [{"uuid": P(n), "libelle": libelle, "mienne": P(n) == attendu_ma_partie} for n, libelle in libelles],
@@ -72,6 +73,20 @@ HARMONIE = [
     partie(11, ordre=100),
 ]
 SAX = ["Saxophones"]
+ALTO, TENOR = "Saxophone alto", "Saxophone ténor"
+# Tous les saxophones, soprano compris (rare, et le plus haut du conducteur).
+SAXOPHONES = [
+    partie(1, "Saxophone soprano", ordre=0),
+    partie(2, ALTO, "1", 10),
+    partie(3, ALTO, "2", 20),
+    partie(4, TENOR, "1", 30),
+    partie(5, TENOR, "2", 40),
+    partie(6, "Saxophone baryton", ordre=50),
+    partie(7, "Clarinette", "1", 60),
+    partie(8, "Clarinette basse", ordre=70),
+    partie(9, type="grille", ordre=80),
+]
+SANS_ALTO = [p for p in SAXOPHONES if p.get("instrument") != I(ALTO)]
 contrat = {
     "version": 1,
     "description": "Les parties montrées pour un morceau dans une formation (architecture §7.4) : la mienne, puis celles de ma famille de pupitres (« tous les saxophones ») ou d'une famille choisie. Mêmes cas pour Python (bibliotheque/familles.py) et Kotlin (noyau, Familles). Les objets ont les champs des « donnees » de la synchro (§6.2), plus « uuid » et « supprime » ; les instruments sont TOUS ceux du dictionnaire.",
@@ -80,7 +95,10 @@ contrat = {
         "Famille d'un instrument : son « groupe », sinon son nom.",
         "Ordre du conducteur : « ordre » de l'instrument, puis son uuid.",
         "Sélecteur : « mes » (Mes instruments), « tous » (toutes les parties) ou le nom d'une famille présente ; une famille disparue ou un choix vide valent « mes » ; « mes » sans aucun pupitre vaut « tous » (groupes = null).",
-        "Ordre des parties : la mienne, puis (ordre de l'instrument, plus petit numéro du pupitre ou 0, ordre de la partie, uuid), puis grilles, lead sheets et paroles sans instrument, puis (seulement si groupes = null) les parties d'instrument inconnu, et le conducteur en dernier.",
+        "Ordre des parties : la mienne, puis (rang de l'instrument, ordre de l'instrument, plus petit numéro du pupitre ou 0, ordre de la partie, uuid), puis grilles, lead sheets et paroles sans instrument, puis (seulement si groupes = null) les parties d'instrument inconnu, et le conducteur en dernier.",
+        "Rang de l'instrument : 0 l'instrument de départ, 1 ceux de sa famille dont l'ordre est égal ou plus grand, 2 ceux dont l'ordre est plus petit, 3 les autres familles ; sans instrument de départ, tous 0.",
+        "Instrument de départ : celui de ma partie, sinon le premier de mes_instruments, dont la famille est parmi les groupes montrés ; aucun, ou groupes = null : pas de départ.",
+        "Mes instruments : ceux des mêmes pupitres que mes familles, sans doublon : pupitres principaux d'abord, puis ordre du conducteur.",
         "Nom court : le premier mot est enlevé si tous les instruments en service du même « groupe » (au moins deux) commencent par lui (casse ignorée) et ont encore un mot après ; la première lettre devient majuscule.",
         "Libellé court : un libellé écrit à la main ne change pas ; le nom court n'est employé que si toutes les parties d'instrument montrées sont d'une seule famille ; transposition et clé écrites seulement si elles diffèrent de celles de l'instrument (« en Ut » compris) ; les autres types gardent leur libellé automatique (libelles.json) ; des libellés courts identiques reprennent leur libellé automatique.",
         "« total » compte toutes les parties en service du morceau, conducteur compris."
@@ -124,6 +142,17 @@ contrat = {
          "pupitres": [pupitre(1, U, E1, "Trombone"), pupitre(2, U, E2, "Flûte")],
          "utilisateur": U, "ensemble": None, "attendu": ["Flûtes", "Trombones"]},
         {"nom": "aucun pupitre nulle part", "pupitres": [pupitre(1, V, E1, "Trompette")],
+         "utilisateur": U, "ensemble": E1, "attendu": []},
+    ],
+    "mes_instruments": [
+        {"nom": "l'instrument d'un pupitre principal, puis l'ordre du conducteur, un instrument une seule fois",
+         "pupitres": [pupitre(1, U, E1, "Trompette"), pupitre(2, U, E1, "Clarinette basse"), pupitre(3, U, E1, "Trompette", pupitre="2", principal=True),
+                      pupitre(4, U, E1, "Clarinette"), pupitre(5, V, E1, "Flûte"), pupitre(6, U, E2, "Cor")],
+         "utilisateur": U, "ensemble": E1, "attendu": [I("Trompette"), I("Clarinette"), I("Clarinette basse")]},
+        {"nom": "aucun pupitre ici : tous les siens, sauf ceux à la corbeille",
+         "pupitres": [pupitre(1, U, E2, "Trombone"), pupitre(2, U, E2, "Flûte"), pupitre(3, U, E1, "Cor", supprime=True)],
+         "utilisateur": U, "ensemble": E1, "attendu": [I("Flûte"), I("Trombone")]},
+        {"nom": "aucun pupitre nulle part", "pupitres": [pupitre(1, V, E1, "Trompette", principal=True)],
          "utilisateur": U, "ensemble": E1, "attendu": []},
     ],
     "groupes_choisis": [
@@ -192,6 +221,34 @@ contrat = {
         cas("égalité parfaite : l'uuid départage",
             [partie(2, "Clarinette", "1", 0, libelle="B"), partie(1, "Clarinette", "1", 0, libelle="A")],
             ["Clarinettes"], None, None, [(1, "A"), (2, "B")], 2),
+        cas("alto : l'autre alto, les saxophones qui le suivent, puis le soprano qui le précède", SAXOPHONES, SAX, P(2), P(2),
+            [(2, "Alto 1"), (3, "Alto 2"), (4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano"), (9, "Grille")], 9, [ALTO]),
+        cas("second alto : le premier alto juste après le mien", SAXOPHONES, SAX, P(3), P(3),
+            [(3, "Alto 2"), (2, "Alto 1"), (4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano"), (9, "Grille")], 9, [ALTO]),
+        cas("baryton, le dernier de sa famille : tous les autres le précèdent, dans l'ordre du conducteur", SAXOPHONES, SAX, P(6), P(6),
+            [(6, "Baryton"), (1, "Soprano"), (2, "Alto 1"), (3, "Alto 2"), (4, "Ténor 1"), (5, "Ténor 2"), (9, "Grille")], 9,
+            ["Saxophone baryton"]),
+        cas("deux instruments à moi : à partir de celui de ma partie", SAXOPHONES, SAX, P(4), P(4),
+            [(4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano"), (2, "Alto 1"), (3, "Alto 2"), (9, "Grille")], 9, [ALTO, TENOR]),
+        cas("pas de partie pour moi : à partir de mon instrument, comme les autres morceaux", SANS_ALTO, SAX, None, None,
+            [(4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano"), (9, "Grille")], 7, [ALTO]),
+        cas("tacet, deux instruments à moi : à partir du premier", SAXOPHONES, SAX, "tacet", "tacet",
+            [(4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano"), (2, "Alto 1"), (3, "Alto 2"), (9, "Grille")], 9, [TENOR, ALTO]),
+        cas("ma partie est une grille : à partir de mon instrument", SAXOPHONES, SAX, P(9), P(9),
+            [(9, "Grille"), (2, "Alto 1"), (3, "Alto 2"), (4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (1, "Soprano")], 9, [ALTO]),
+        cas("aucun instrument à moi : l'ordre du conducteur", SAXOPHONES, SAX, None, None,
+            [(1, "Soprano"), (2, "Alto 1"), (3, "Alto 2"), (4, "Ténor 1"), (5, "Ténor 2"), (6, "Baryton"), (9, "Grille")], 9),
+        cas("une autre famille choisie : l'ordre du conducteur", SAXOPHONES, SAX, P(8), P(8),
+            [(8, "Clarinette basse"), (1, "Saxophone soprano"), (2, "Saxophone alto 1"), (3, "Saxophone alto 2"), (4, "Saxophone ténor 1"),
+             (5, "Saxophone ténor 2"), (6, "Saxophone baryton"), (9, "Grille")], 9, ["Clarinette basse"]),
+        cas("toutes les parties : l'ordre du conducteur", SAXOPHONES, None, P(2), P(2),
+            [(2, "Saxophone alto 1"), (7, "Clarinette 1"), (8, "Clarinette basse"), (1, "Saxophone soprano"), (3, "Saxophone alto 2"),
+             (4, "Saxophone ténor 1"), (5, "Saxophone ténor 2"), (6, "Saxophone baryton"), (9, "Grille")], 9, [ALTO]),
+        cas("deux familles à moi : celle de ma partie d'abord", SAXOPHONES, ["Clarinettes", "Saxophones"], P(2), P(2),
+            [(2, "Saxophone alto 1"), (3, "Saxophone alto 2"), (4, "Saxophone ténor 1"), (5, "Saxophone ténor 2"), (6, "Saxophone baryton"),
+             (1, "Saxophone soprano"), (7, "Clarinette 1"), (8, "Clarinette basse"), (9, "Grille")], 9, ["Clarinette", ALTO]),
+        cas("même règle pour une autre famille : clarinette basse", [*HARMONIE, partie(12, "Clarinette basse", ordre=110)], ["Clarinettes"], P(12), P(12),
+            [(12, "Clarinette basse"), (4, "Clarinette 1"), (3, "Clarinette 2")], 12, ["Clarinette basse"]),
     ],
 }
 ecrire(sys.argv[1], contrat)

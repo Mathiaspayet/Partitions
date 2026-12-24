@@ -48,7 +48,7 @@ internal fun <P> PagesLiseuse(cle: String, decouper: (Dp) -> List<P>, modifier: 
             Box(Modifier.weight(1f).fillMaxWidth()) { pages.getOrNull(numero)?.let { page(it) } }
             if (pages.size > 1) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = margePage(this@BoxWithConstraints.maxWidth), vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

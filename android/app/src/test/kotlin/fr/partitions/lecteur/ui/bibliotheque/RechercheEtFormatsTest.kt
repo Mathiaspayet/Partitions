@@ -1,6 +1,5 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -107,12 +106,5 @@ class RechercheEtFormatsTest {
         assertEquals("le 18 décembre à 21 h 15", Formats.moment(Instant.parse("2026-12-18T20:15:00Z"), maintenant, paris))
         assertEquals("le 18 décembre 2025 à 21 h 15", Formats.moment(Instant.parse("2025-12-18T20:15:00Z"), maintenant, paris))
         assertNull(Formats.instant("pas une date"))
-    }
-
-    @Test
-    fun `couleurs des formations`() {
-        assertEquals(Color(0xFF1F3A5F), lireCouleur("#1F3A5F"))
-        assertNull(lireCouleur("bleu"))
-        assertNull(lireCouleur(""))
     }
 }

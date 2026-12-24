@@ -100,7 +100,11 @@ function brancher() {
     });
     const nombre = trouves.filter(Boolean).length;
     const archives = repertoire.querySelector(".morceaux-archives");
-    if (archives) archives.hidden = !archives.querySelector("li.morceau:not([hidden])");
+    if (archives) {
+      const nombreArchives = archives.querySelectorAll("li.morceau:not([hidden])").length;
+      archives.hidden = !nombreArchives;
+      archives.querySelector("[data-nombre]").textContent = nombreArchives; // pendant une recherche : ceux qu'elle montre
+    }
     const toutArchive = repertoire.querySelector(".tout-archive");
     if (toutArchive) toutArchive.hidden = Boolean(demande);
     const aucun = repertoire.querySelector(".aucun-morceau");
@@ -124,7 +128,7 @@ function brancher() {
       adresse.hash = "";
       history.replaceState(history.state, "", adresse);
     }
-    for (const lien of document.querySelectorAll(".bascule a")) {
+    for (const lien of document.querySelectorAll(".affichage a")) {
       const suite = new URL(lien.href);
       if (demande) suite.searchParams.set("q", demande);
       else suite.searchParams.delete("q");
@@ -211,14 +215,6 @@ function brancher() {
 
   // --- Le menu d'un morceau ----------------------------------------------------
 
-  function lien(partie, libelle, mienne) {
-    const a = document.createElement("a");
-    a.href = partie;
-    a.className = mienne ? "partie mienne" : "partie";
-    a.append(libelle);
-    if (mienne) a.append(Object.assign(document.createElement("small"), { textContent: "ma partie" }));
-    return a;
-  }
   function montrer(cas, oui, non) {
     menu.querySelector(`[data-si="${oui}"]`).hidden = !cas;
     menu.querySelector(`[data-si="${non}"]`).hidden = cas;
@@ -229,14 +225,24 @@ function brancher() {
     const favori = "favori" in ligne.dataset;
     menu.querySelector("h2").textContent = titre.textContent;
     menu.querySelector(".auteur").textContent = ligne.querySelector(".auteur")?.textContent ?? "";
-    menu.querySelector(".apercu").replaceChildren(ligne.querySelector(".apercu").firstElementChild.cloneNode(true));
-    const parties = [...ligne.querySelectorAll(".autres .partie:not(.plus)")].map((p) => lien(p.href, p.textContent.trim(), false));
-    if (parties.length && ligne.dataset.mienne) parties.unshift(lien(titre.href, ligne.dataset.mienne, true));
-    menu.querySelector(".bloc-parties").hidden = !parties.length;
-    menu.querySelector(".parties").replaceChildren(...parties);
-    menu.querySelector("[data-fiche]").href = ligne.querySelector(".points").href;
-    menu.querySelector("[data-total]").textContent = ligne.dataset.total;
-    montrer(Number(ligne.dataset.total) > Math.max(1, parties.length), "toutes", "fiche");
+    const apercu = ligne.querySelector(".apercu").firstElementChild;
+    menu.querySelector(".apercu").hidden = !apercu.matches("img"); // pas encore de page, ou « Tacet » : rien à montrer
+    menu.querySelector(".apercu").replaceChildren(apercu.cloneNode(true));
+    const mienne = ligne.dataset.mienne;
+    const ouvrirMaPartie = menu.querySelector(".ouvrir");
+    ouvrirMaPartie.hidden = !mienne;
+    ouvrirMaPartie.href = titre.href;
+    ouvrirMaPartie.querySelector("b").textContent = mienne ?? "";
+    const autres = [...ligne.querySelectorAll(".autres .partie:not(.plus)")].map((partie) =>
+      Object.assign(document.createElement("a"), { href: partie.href, textContent: partie.textContent.trim() }));
+    menu.querySelector(".parties").hidden = !autres.length;
+    menu.querySelector(".parties").replaceChildren(...autres);
+    const total = Number(ligne.dataset.total);
+    const encore = total > Math.max(1, autres.length + (mienne ? 1 : 0)); // d'autres instruments, montrés par la fiche
+    menu.querySelector(".fiche").href = ligne.querySelector(".points").href;
+    menu.querySelector(".fiche .total").textContent = encore ? total : "";
+    montrer(encore, "toutes", "fiche");
+    menu.toggleAttribute("data-favori", favori);
     montrer(favori, "retirer", "ajouter");
     montrer(archive, "remettre", "archiver");
     for (const oeuvre of menu.querySelectorAll('[name="oeuvre"]')) oeuvre.value = ligne.id.replace("morceau-", "");

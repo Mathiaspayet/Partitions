@@ -32,18 +32,20 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.ui.composants.hauteurTexte
+import fr.partitions.lecteur.ui.composants.margeCartes
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
@@ -51,15 +53,11 @@ import fr.partitions.noyau.regles.Normalisation
 
 /** Le titre d'un morceau dans une liste. `grand` : tablette et liseuse, lues de plus loin. */
 @Composable
-internal fun styleTitre(grand: Boolean): TextStyle = MaterialTheme.typography.titleMedium.copy(
-    fontSize = if (grand) 17.sp else 16.sp, lineHeight = if (grand) 21.sp else 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp,
-)
+internal fun styleTitre(grand: Boolean): TextStyle = MaterialTheme.typography.titleSmall.copy(fontSize = if (grand) 16.5.sp else 16.sp, lineHeight = if (grand) 21.sp else 20.sp)
 
 /** Le compositeur, ma partie : une taille en dessous. */
 @Composable
-internal fun styleDetail(grand: Boolean): TextStyle = MaterialTheme.typography.bodyMedium.copy(
-    fontSize = if (grand) 14.sp else 13.sp, lineHeight = if (grand) 19.sp else 17.sp, letterSpacing = 0.sp,
-)
+internal fun styleDetail(grand: Boolean): TextStyle = MaterialTheme.typography.bodySmall.copy(fontSize = if (grand) 14.sp else 13.sp, lineHeight = if (grand) 19.sp else 17.sp)
 
 private val PREMIER_MOT = Regex("^\\s*(\\p{L}+)(\\s+|['’]\\s*)(?=\\S)")
 
@@ -67,31 +65,48 @@ private val PREMIER_MOT = Regex("^\\s*(\\p{L}+)(\\s+|['’]\\s*)(?=\\S)")
 internal fun longueurArticle(titre: String): Int =
     PREMIER_MOT.find(titre)?.takeIf { Normalisation.normaliser(it.groupValues[1]) in Normalisation.ARTICLES }?.value?.length ?: 0
 
-/** « La **bicyclette** » : l'article en retrait, car la liste est rangée au mot qui suit. */
-@Composable
+/** « La **bicyclette** » : l'article plus léger, car la liste est rangée au mot qui suit. */
 internal fun titreAllege(titre: String): AnnotatedString {
     val fin = longueurArticle(titre)
     if (fin == 0) return AnnotatedString(titre)
     return buildAnnotatedString {
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Normal)) { append(titre.take(fin)) }
+        withStyle(SpanStyle(fontWeight = Graisses.COURANT)) { append(titre.take(fin)) }
         append(titre.drop(fin))
     }
 }
 
+/**
+ * Instrument Sans serre ses espaces : un peu d'air autour de « · », et entre les mots d'un grand titre (`mots`), dont les
+ * lettres sont serrées aussi. Comme sur le site.
+ */
+internal fun aere(texte: String, mots: Boolean = false): AnnotatedString = buildAnnotatedString {
+    append(texte)
+    // Android met la moitié de cet air de chaque côté du signe.
+    if (mots) ESPACE.findAll(texte).forEach { addStyle(SpanStyle(letterSpacing = 0.05.em), it.range.first, it.range.last + 1) }
+    POINT.findAll(texte).forEach { addStyle(SpanStyle(letterSpacing = 0.22.em), it.range.first, it.range.last + 1) }
+}
+
+private val ESPACE = Regex(" ")
+private val POINT = Regex("(?<= )·(?= )")
+
 /** Les mesures d'une ligne, selon la place et l'écran. */
 internal data class MesuresLigne(val vignette: DpSize, val marge: Dp, val ecart: Dp, val grand: Boolean, val lignesTitre: Int = 2, val hauteur: Dp = 60.dp, val fixe: Boolean = false)
+
+/** La même que celle du haut de la page. */
+private val margeListe: Dp
+    @Composable get() = if (ecranEtroit) 16.dp else if (estEink) 20.dp else 28.dp
 
 /** Une ligne ordinaire : le titre sur deux lignes au plus, et une ligne de détail. */
 @Composable
 internal fun mesuresLigne(grand: Boolean): MesuresLigne = when {
-    estEink -> MesuresLigne(DpSize(76.dp, 48.dp), 12.dp, 10.dp, grand = true, hauteur = hauteurFixe(2), fixe = true)
-    grand -> MesuresLigne(DpSize(96.dp, 56.dp), 24.dp, 16.dp, grand = true, hauteur = 64.dp)
-    else -> MesuresLigne(DpSize(80.dp, 52.dp), 12.dp, 12.dp, grand = false)
+    estEink -> MesuresLigne(DpSize(76.dp, 48.dp), margeListe, 12.dp, grand = true, hauteur = hauteurFixe(2), fixe = true)
+    grand -> MesuresLigne(DpSize(96.dp, 56.dp), margeListe, 16.dp, grand = true, hauteur = 64.dp)
+    else -> MesuresLigne(DpSize(80.dp, 52.dp), margeListe, 12.dp, grand = false)
 }
 
 /** La même ligne parmi d'autres rubriques (accueil, morceaux, recherche) : alignée sur leurs titres. */
 @Composable
-internal fun mesuresLigneRubrique(): MesuresLigne = mesuresLigne(grand = !ecranEtroit).copy(marge = 16.dp)
+internal fun mesuresLigneRubrique(): MesuresLigne = mesuresLigne(grand = !ecranEtroit).copy(marge = margeCartes)
 
 /** La hauteur d'une ligne sur liseuse, toujours la même : les pages sont remplies d'avance. */
 @Composable
@@ -101,8 +116,8 @@ internal fun hauteurFixe(lignesTitre: Int, pastilles: Boolean = false): Dp =
 /** Un morceau avec ses pastilles sous le titre : la page prend toute la hauteur de la ligne. */
 @Composable
 internal fun mesuresPastilles(grand: Boolean): MesuresLigne = when {
-    estEink -> hauteurFixe(1, pastilles = true).let { MesuresLigne(DpSize(86.dp, it - 12.dp), 12.dp, 12.dp, grand = true, lignesTitre = 1, hauteur = it, fixe = true) }
-    else -> MesuresLigne(DpSize(if (grand) 96.dp else 80.dp, 76.dp), if (grand) 24.dp else 12.dp, if (grand) 16.dp else 12.dp, grand, hauteur = 88.dp)
+    estEink -> hauteurFixe(1, pastilles = true).let { MesuresLigne(DpSize(86.dp, it - 12.dp), margeListe, 12.dp, grand = true, lignesTitre = 1, hauteur = it, fixe = true) }
+    else -> MesuresLigne(DpSize(if (grand) 96.dp else 80.dp, 76.dp), margeListe, if (grand) 16.dp else 12.dp, grand, hauteur = 88.dp)
 }
 
 /**
@@ -138,7 +153,7 @@ internal fun LignePartition(
             .fillMaxWidth()
             .then(if (mesures.fixe) Modifier.height(mesures.hauteur) else Modifier.heightIn(min = mesures.hauteur))
             .combinedClickable(onLongClickLabel = stringResource(R.string.bibliotheque_actions), onLongClick = ouvrirFeuille, onClick = surOuvrir)
-            .padding(start = mesures.marge, end = if (mesures.grand && !estEink) 12.dp else 0.dp)
+            .padding(start = mesures.marge, end = if (mesures.grand && !estEink) 14.dp else 2.dp)
             .testTag(etiquette),
         verticalAlignment = if (haut) Alignment.Top else Alignment.CenterVertically,
     ) {
@@ -148,7 +163,7 @@ internal fun LignePartition(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     titreAllege(titre), style = styleTitre(mesures.grand), color = if (discret) schema.onSurfaceVariant else schema.onSurface,
-                    fontWeight = if (discret) FontWeight.Normal else null, maxLines = mesures.lignesTitre, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (discret) Graisses.CHOIX else null, maxLines = mesures.lignesTitre, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (favori) EtoileFavori(Modifier.padding(top = 1.dp))
@@ -177,7 +192,7 @@ internal fun EtoileFavori(modifier: Modifier = Modifier, taille: Dp = 18.dp) {
 internal fun BoutonActions(titre: String, oeuvre: String, ouverte: Boolean, surClic: () -> Unit, feuille: @Composable () -> Unit) {
     Box {
         IconButton(onClick = surClic, modifier = Modifier.widthIn(min = 48.dp).testTag("actions:$oeuvre")) {
-            Icon(painterResource(R.drawable.bibliotheque_points), contentDescription = stringResource(R.string.bibliotheque_actions_titre, titre), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(painterResource(R.drawable.bibliotheque_points), contentDescription = stringResource(R.string.bibliotheque_actions_titre, titre), tint = LocalNuancier.current.discret, modifier = Modifier.size(20.dp))
         }
         if (ouverte) feuille()
     }
@@ -198,14 +213,14 @@ internal val MorceauFormation.enRetrait: Boolean get() = archive || oeuvre.maPar
 @Composable
 internal fun detailMorceau(morceau: MorceauFormation, nommerMaPartie: Boolean, jyJoue: Boolean): AnnotatedString {
     val o = morceau.oeuvre
-    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
-    val alerte = SpanStyle(color = LocalNuancier.current.attention, fontWeight = FontWeight.Medium)
+    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = Graisses.FORT)
+    val alerte = SpanStyle(color = LocalNuancier.current.attention, fontWeight = Graisses.FORT)
     val mienne = morceau.parties.firstOrNull { it.mienne }?.libelle
     val tacet = stringResource(R.string.bibliotheque_tacet)
     val aucune = stringResource(R.string.bibliotheque_pas_de_partie)
     val aCopier = stringResource(R.string.bibliotheque_a_copier)
     return buildAnnotatedString {
-        fun suite(texte: String) = append(if (length > 0) " · $texte" else texte)
+        fun suite(texte: String) = if (length > 0) append(aere(" · $texte")) else append(texte)
         when {
             o.maPartie == MaPartie.Tacet -> append(tacet)
             o.maPartie == MaPartie.Aucune -> if (jyJoue) withStyle(alerte) { append(aucune) }
@@ -223,7 +238,6 @@ internal fun LigneMorceau(
     plusieurs: Boolean,
     jyJoue: Boolean,
     mesures: MesuresLigne,
-    legende: String?,
     actions: ActionsMorceau,
     surOuvrir: () -> Unit,
     modifier: Modifier = Modifier,
@@ -237,7 +251,7 @@ internal fun LigneMorceau(
             mesures = mesures,
             sha256 = morceau.vitrine,
             surOuvrir = surOuvrir,
-            feuille = { fermer -> FeuilleMorceau(deFeuille(morceau, legende), actions, fermer) },
+            feuille = { fermer -> FeuilleMorceau(deFeuille(morceau), actions, fermer) },
             etiquette = "oeuvre:${o.uuid}",
             favori = o.favori,
             absente = morceau.attendue,
@@ -248,7 +262,7 @@ internal fun LigneMorceau(
     }
 }
 
-internal fun deFeuille(morceau: MorceauFormation, legende: String?): MorceauDeFeuille {
+internal fun deFeuille(morceau: MorceauFormation): MorceauDeFeuille {
     val o = morceau.oeuvre
-    return MorceauDeFeuille(o.uuid, o.titre, o.compositeur, morceau.vitrine, o.favori, morceau.archive, morceau.parties, morceau.nbParties, legende)
+    return MorceauDeFeuille(o.uuid, o.titre, o.compositeur, morceau.vitrine, o.favori, morceau.archive, morceau.parties, morceau.nbParties)
 }

@@ -8,6 +8,7 @@ import fr.partitions.lecteur.donnees.LignePartie
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.donnees.SetlistResume
+import fr.partitions.lecteur.donnees.ligneLocale
 import fr.partitions.lecteur.donnees.objetJson
 import fr.partitions.lecteur.ui.setlists.CalculEtatSetlist
 import fr.partitions.lecteur.ui.setlists.EtatSetlistHorsLigne
@@ -15,6 +16,10 @@ import fr.partitions.noyau.modeles.DonneesInstrument
 import fr.partitions.noyau.modeles.DonneesPartie
 import fr.partitions.noyau.modeles.DonneesPupitre
 import fr.partitions.noyau.modeles.JsonApi
+import fr.partitions.noyau.modeles.TypesObjet
+import fr.partitions.noyau.perimetre.Correspondance
+import fr.partitions.noyau.perimetre.Familles
+import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.regles.Libelles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -29,7 +34,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Un pupitre de la personne de la tablette (« Clarinette en Si♭ 1 » à l'harmonie). */
-data class MonPupitre(val uuid: String, val ensemble: String?, val libelle: String, val principal: Boolean)
+data class MonPupitre(val uuid: String, val ensemble: String?, val libelle: String, val principal: Boolean, val instrument: String = "")
 
 /** Une formation sur l'écran d'accueil : la taille de son répertoire (dont ce que j'ai archivé) et mes pupitres. */
 data class FormationAccueil(val formation: Formation, val nbOeuvres: Int, val mesPupitres: List<MonPupitre>, val nbArchives: Int = 0) {
@@ -42,8 +47,8 @@ data class FormationAccueil(val formation: Formation, val nbOeuvres: Int, val me
 /** Les œuvres et toutes les parties, lues ENSEMBLE (pas de libellé « Ma partie » provisoire à l'affichage). */
 data class Catalogue(val oeuvres: List<OeuvreResume>, val parties: Map<String, PartieResume>)
 
-/** Une partie ouverte récemment sur cette tablette, avec le titre de son œuvre. */
-data class Recente(val partie: PartieResume, val titreOeuvre: String, val derniere: Instant)
+/** Une partie ouverte récemment sur cette tablette, avec le titre de son œuvre. `court` : son nom sous une vignette (« Alto 1 »). */
+data class Recente(val partie: PartieResume, val titreOeuvre: String, val derniere: Instant, val court: String = partie.libelle)
 
 /**
  * Les lectures propres aux écrans de la bibliothèque, en plus de [fr.partitions.lecteur.donnees.LectureBibliotheque] :
@@ -111,6 +116,7 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
                 ensemble = p.ensemble,
                 libelle = if (instrument == null) d.pupitre.trim() else Libelles.libelleAuto("partie", d.transposition, d.cle, d.pupitre, "", instrument),
                 principal = d.principal,
+                instrument = instrument?.nom.orEmpty(),
             )
         }.sortedWith(compareBy({ !it.principal }, { it.libelle }, { it.uuid }))
     }.distinctUntilChanged()
@@ -141,13 +147,29 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
         lecture.recentes(limite),
         parties(),
         base.oeuvres().fluxActives(),
-    ) { recentes, parties, oeuvres ->
+        base.parties().fluxActives(),
+        base.instruments().fluxToutes(),
+    ) { recentes, parties, oeuvres, lignes, instruments ->
         val titres = oeuvres.associate { it.uuid to it.titre }
+        val siennes = recentes.mapNotNullTo(HashSet()) { parties[it.partie]?.oeuvre }
+        val donnees = LignesPerimetre.depuis(
+            lignes.filter { it.oeuvre in siennes }.map { ligneLocale(TypesObjet.PARTIE, it.uuid, it.sync) } +
+                instruments.map { ligneLocale(TypesObjet.INSTRUMENT, it.uuid, it.sync) },
+        ).correspondance
         recentes.mapNotNull { r ->
             val p = parties[r.partie] ?: return@mapNotNull null
             val titre = titres[p.oeuvre] ?: return@mapNotNull null
-            Recente(p, titre, r.derniere)
+            Recente(p, titre, r.derniere, libelleCourt(donnees, p.uuid) ?: p.libelle)
         }
+    }.flowOn(Dispatchers.Default)
+
+    /** « Alto 1 » : le même nom court que dans la page d'une formation (§7.4), parmi les parties de sa famille d'instruments. */
+    private fun libelleCourt(donnees: Correspondance.Donnees, uuid: String): String? {
+        val instruments = donnees.instrumentsParUuid
+        val partie = donnees.partiesParUuid[uuid] ?: return null
+        val famille = instruments[partie.instrument]?.let(Familles::groupeDe)
+        val parentes = donnees.parties.filter { it.oeuvre == partie.oeuvre && Familles.enService(it) && instruments[it.instrument]?.let(Familles::groupeDe) == famille }
+        return Familles.libellesCourts(parentes, instruments).getOrNull(parentes.indexOf(partie))
     }
 
     /** Les partitions reçues sur la tablette et pas encore rangées (rubrique « Reçues »). */

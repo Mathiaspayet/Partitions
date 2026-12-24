@@ -406,6 +406,9 @@
       window.visualViewport.addEventListener("resize", suivreLeClavier);
       window.visualViewport.addEventListener("scroll", suivreLeClavier);
     }
+    // « /comptes/#ajouter » : la rangée visée s'ouvre.
+    const visee = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    if (visee && visee.matches("details[data-ouvrir-ancre]")) visee.open = true;
     montrerMessages();
     // Un formulaire renvoyé avec ses erreurs dans un dialogue : le dialogue se rouvre tout seul.
     document.querySelectorAll("dialog[data-ouvrir]").forEach(function (dialogue) {

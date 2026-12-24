@@ -14,10 +14,11 @@
     {% for resultat in page.object_list %}
     <li>
       <a class="miniature{% if not resultat.vignette %} sans-page{% elif resultat.tacet %} tacet{% endif %}" href="{% url 'web:oeuvre' resultat.oeuvre.uuid %}">
-        <span class="page">{% if resultat.vignette %}<img src="{% vignette_titre resultat.vignette %}" alt="" loading="lazy" width="560" height="728">{% else %}<span class="sans-vignette">{% icone "partition" 28 %}</span>{% endif %}</span>
-        {% with titre=resultat.titre %}<span class="legende-titre{% if resultat.favori %} favori{% endif %}"><span class="texte"><span class="article">{{ titre.0 }}</span>{{ titre.1 }}</span>{% if resultat.favori %}{% icone "etoile" 16 classe="etoile-favori" titre="Favori" %}{% endif %}</span>{% endwith %}
+        <span class="page">{% if resultat.vignette %}<img src="{% vignette_titre resultat.vignette %}" alt="" loading="lazy" width="560" height="728">{% else %}<span class="sans-vignette">{% icone "partition" 28 %}</span>{% endif %}{% if resultat.favori %}<span class="etoile-page">{% icone "etoile" 14 titre="Favori" %}</span>{% endif %}</span>
+        {% with titre=resultat.titre %}<span class="legende-titre"><span class="article">{{ titre.0 }}</span>{{ titre.1 }}</span>{% endwith %}
         {% if resultat.oeuvre.compositeur %}<span class="legende-meta">{{ resultat.oeuvre.compositeur }}</span>{% endif %}
-        <span class="legende-meta">{% if resultat.ma_partie %}{{ resultat.libelle }}{% elif resultat.nb_parties %}{% if resultat.tacet %}Tacet · {% endif %}{{ resultat.nb_parties }} partie{{ resultat.nb_parties|pluralize }}{% else %}Pas encore de partie{% endif %}</span>
+        {# Ma partie est trouvée : rien à dire, la page montrée est la sienne. #}
+        {% if not resultat.ma_partie %}<span class="legende-meta">{% if resultat.nb_parties %}{% if resultat.tacet %}Tacet · {% endif %}{{ resultat.nb_parties }} partie{{ resultat.nb_parties|pluralize }}{% else %}Pas encore de partie{% endif %}</span>{% endif %}
       </a>
     </li>
     {% endfor %}
@@ -34,14 +35,13 @@
   <div class="vide compact">
     <span class="medaillon">{% icone "recherche" %}</span>
     <h3>{% if mode_jeu %}Aucun morceau{% else %}Aucune œuvre{% endif %} ne correspond</h3>
-    <p>Essayez un autre mot, ou retirez un filtre.</p>
     <div class="actions"><a class="bouton secondaire" href="{% url 'web:bibliotheque' %}">Tout afficher</a></div>
   </div>
   {% else %}
   <div class="vide">
     <span class="medaillon">{% icone "bibliotheque" %}</span>
     <h3>Votre bibliothèque est vide</h3>
-    <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.{% if not est_administrateur %} Les morceaux d'un groupe arrivent dès que l'administrateur vous l'ouvre.{% endif %}</p>
+    <p>Déposez vos PDF ou vos photos.{% if not est_administrateur %} Les morceaux d'un groupe arrivent dès que l'administrateur vous l'ouvre.{% endif %}</p>
     <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
   </div>
   {% endif %}

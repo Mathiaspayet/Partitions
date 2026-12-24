@@ -1,143 +1,28 @@
 {% extends "web/page.html" %}
+{# L'accueil de l'administrateur : ce qui attend quelque chose de lui, une rangée chacun, puis ce qu'on joue. Ce qui va bien ne se dit pas. #}
 {% block titre %}Accueil{% endblock %}
 {% block contenu %}
-<div class="entete-page">
-  <div>
-    <h1>Bonjour {{ profil.nom_affiche|default:user.get_username }}</h1>
-    <p class="sous-titre">Votre bibliothèque de partitions, rangée et prête à jouer.</p>
-  </div>
-  <div class="actions">
-    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a>
-    <a class="bouton secondaire" href="{% url 'web:setlists' %}">{% icone "setlists" %}Préparer une setlist</a>
-  </div>
-</div>
-
-{% if imports_a_verifier or alertes or taches_en_erreur or fichiers_manquants or fichiers_alteres or imports_en_erreur or alerte_disque or comptes_a_verifier %}
-<section class="section pile" aria-label="Alertes">
-  {% include "exploitation/_alerte_disque.html" %}
-  {% if comptes_a_verifier %}
-  <div class="alerte attention">{% icone "attention" %}
-    <p class="sans-marge"><strong>Vérifiez la page Comptes.</strong> Une sauvegarde a été restaurée : les rôles et les groupes visibles de chacun
-      sont ceux du jour de cette sauvegarde. <a href="{% url 'comptes:comptes' %}">Ouvrir la page Comptes</a></p>
-  </div>
-  {% endif %}
-  {% if imports_a_verifier %}
-  <div class="alerte attention">{% icone "attention" %}
-    <p class="sans-marge"><strong>{{ imports_a_verifier }} import{{ imports_a_verifier|pluralize }} attend{{ imports_a_verifier|pluralize:"ent" }} votre vérification.</strong>
-      Relisez le découpage proposé, puis validez-le. <a href="{% url 'importation:liste' %}">Voir les imports à vérifier</a></p>
-  </div>
-  {% endif %}
-  {% for alerte in alertes %}
-  <div class="alerte danger">{% icone "erreur" %}
-    <p class="sans-marge"><strong>{{ alerte.texte }}.</strong> <a href="{% url 'web:setlist' alerte.setlist.uuid %}">Ouvrir la setlist</a> pour choisir une partie ou importer ce qui manque.</p>
-  </div>
-  {% endfor %}
-  {% if imports_en_erreur %}
-  <div class="alerte danger">{% icone "erreur" %}
-    <p class="sans-marge"><strong>{{ imports_en_erreur }} import{{ imports_en_erreur|pluralize }} n'{{ imports_en_erreur|pluralize:"a,ont" }} pas pu être lu{{ imports_en_erreur|pluralize }}.</strong> <a href="{% url 'importation:liste' %}">Voir les imports</a></p>
-  </div>
-  {% endif %}
-  {% if taches_en_erreur %}
-  <div class="alerte danger">{% icone "erreur" %}
-    <p class="sans-marge"><strong>{{ taches_en_erreur }} tâche{{ taches_en_erreur|pluralize }} en erreur.</strong> La page État dit laquelle et permet de la relancer. <a href="{% url 'exploitation:etat' %}">Ouvrir l'état du serveur</a></p>
-  </div>
-  {% endif %}
-  {% if fichiers_manquants or fichiers_alteres %}
-  <div class="alerte danger">{% icone "erreur" %}
-    <p class="sans-marge"><strong>{% if fichiers_manquants %}{{ fichiers_manquants }} fichier{{ fichiers_manquants|pluralize }} manquant{{ fichiers_manquants|pluralize }}{% endif %}{% if fichiers_manquants and fichiers_alteres %} et {% endif %}{% if fichiers_alteres %}{{ fichiers_alteres }} fichier{{ fichiers_alteres|pluralize }} altéré{{ fichiers_alteres|pluralize }}{% endif %} sur le NAS.</strong>
-      Un fichier a été déplacé ou abîmé : remettez-le à sa place ou remplacez la partie. <a href="{% url 'exploitation:etat' %}">Voir le détail</a></p>
-  </div>
-  {% endif %}
-</section>
+{% include "web/_tete_accueil.html" %}
+{% include "exploitation/_alerte_disque.html" with marge=True %}
+{% if comptes_a_verifier or imports_a_verifier or imports_en_erreur or taches_en_erreur or fichiers_manquants or fichiers_alteres or tablettes_incompletes or sauvegarde_a_voir %}
+<ul class="lot section a-faire" aria-label="À faire">
+  {% if comptes_a_verifier %}<li><a class="entree" href="{% url 'comptes:comptes' %}">{% icone "attention" %}<span class="texte"><span class="titre">Vérifiez la page Comptes</span><span class="valeur">Une sauvegarde a été restaurée : rôles et groupes sont ceux de ce jour-là</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% if taches_en_erreur %}<li><a class="entree danger" href="{% url 'exploitation:etat' %}">{% icone "erreur" %}<span class="texte"><span class="titre">{{ taches_en_erreur }} tâche{{ taches_en_erreur|pluralize }} en erreur</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% if fichiers_manquants %}<li><a class="entree danger" href="{% url 'exploitation:etat' %}">{% icone "erreur" %}<span class="texte"><span class="titre">{{ fichiers_manquants }} fichier{{ fichiers_manquants|pluralize }} manquant{{ fichiers_manquants|pluralize }} sur le NAS</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% if fichiers_alteres %}<li><a class="entree danger" href="{% url 'exploitation:etat' %}">{% icone "erreur" %}<span class="texte"><span class="titre">{{ fichiers_alteres }} fichier{{ fichiers_alteres|pluralize }} altéré{{ fichiers_alteres|pluralize }} sur le NAS</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% if sauvegarde_a_voir %}<li><a class="entree" href="{% url 'exploitation:sauvegardes' %}">{% icone "attention" %}<span class="texte"><span class="titre">{% if not sauvegarde or not sauvegarde.date %}Aucune sauvegarde{% elif sauvegarde.verifiee is False %}Sauvegarde abîmée{% else %}Sauvegarde trop ancienne{% endif %}</span>{% if sauvegarde.date %}<span class="valeur">{{ sauvegarde.date|date:"j F à H:i" }}</span>{% endif %}</span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% for ligne in tablettes_incompletes %}<li><a class="entree" href="{% url 'synchro:tablettes' %}">{% icone "attention" %}<span class="texte"><span class="titre">{{ ligne.appareil.nom }}</span><span class="valeur">{{ ligne.manquants }} fichier{{ ligne.manquants|pluralize }} manquant{{ ligne.manquants|pluralize }}</span></span>{% icone "chevron_droite" %}</a></li>{% endfor %}
+  {% if imports_en_erreur %}<li><a class="entree danger" href="{% url 'importation:liste' %}">{% icone "erreur" %}<span class="texte"><span class="titre">{{ imports_en_erreur }} import{{ imports_en_erreur|pluralize }} illisible{{ imports_en_erreur|pluralize }}</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  {% if imports_a_verifier %}<li><a class="entree" href="{% url 'importation:liste' %}">{% icone "import" %}<span class="texte"><span class="titre">{{ imports_a_verifier }} import{{ imports_a_verifier|pluralize }} à vérifier</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+</ul>
 {% endif %}
-
-<section class="section" aria-labelledby="titre-chiffres">
-  <h2 id="titre-chiffres" class="visuellement-cache">En chiffres</h2>
-  <div class="chiffres">
-    <a class="chiffre" href="{% url 'web:bibliotheque' %}"><span class="valeur">{{ compteurs.oeuvres }}</span><span class="libelle">œuvre{{ compteurs.oeuvres|pluralize }}</span></a>
-    <a class="chiffre" href="{% url 'web:bibliotheque' %}"><span class="valeur">{{ compteurs.parties }}</span><span class="libelle">partie{{ compteurs.parties|pluralize }}</span></a>
-    <a class="chiffre" href="{% url 'web:ensembles' %}"><span class="valeur">{{ compteurs.ensembles }}</span><span class="libelle">formation{{ compteurs.ensembles|pluralize }}</span></a>
-    <a class="chiffre" href="{% url 'web:setlists' %}"><span class="valeur">{{ compteurs.setlists }}</span><span class="libelle">setlist{{ compteurs.setlists|pluralize }}</span></a>
-  </div>
-</section>
-
-<div class="grille deux">
-  <section class="carte" aria-labelledby="titre-setlists">
-    <div class="carte-entete">
-      <h2 id="titre-setlists">Prochaines setlists</h2>
-      <a href="{% url 'web:setlists' %}">Toutes les setlists</a>
-    </div>
-    {% if prochaines_setlists %}
-    <ul class="liste sans-cadre">
-      {% for setlist in prochaines_setlists %}
-      <li>
-        {% icone "calendrier" 20 classe="discret" %}
-        <div class="principal">
-          <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
-          <span class="meta">{{ setlist.jour|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}{% include "web/setlists/_proprietaire.html" %}</span>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <p class="discret sans-marge">Aucune setlist datée à venir. <a href="{% url 'web:setlists' %}">Préparer un concert</a></p>
-    {% endif %}
-  </section>
-
-  <section class="carte" aria-labelledby="titre-tablettes">
-    <div class="carte-entete">
-      <h2 id="titre-tablettes">Tablettes et sauvegardes</h2>
-      <a href="{% url 'synchro:tablettes' %}">Tablettes</a>
-    </div>
-    <ul class="liste sans-cadre">
-      {% for ligne in tablettes %}
-      <li>
-        {% icone "tablettes" 20 classe="discret" %}
-        <div class="principal">
-          <span class="titre">{{ ligne.appareil.nom }}</span>
-          <span class="meta">{% if ligne.appareil.derniere_synchro_reussie %}Synchronisée {{ ligne.appareil.derniere_synchro_reussie|timesince }} plus tôt{% else %}Jamais synchronisée{% endif %}</span>
-        </div>
-        {% if ligne.manquants %}<span class="badge attention">{{ ligne.manquants }} fichier{{ ligne.manquants|pluralize }} manquant{{ ligne.manquants|pluralize }}</span>{% else %}<span class="badge succes point">Prête</span>{% endif %}
-      </li>
-      {% empty %}
-      <li>{% icone "tablettes" 20 classe="discret" %}<div class="principal"><span class="titre">Aucune tablette reliée</span><span class="meta"><a href="{% url 'synchro:ajouter_tablette' %}">Ajouter une tablette ou un téléphone</a></span></div></li>
-      {% endfor %}
-      <li>
-        {% icone "historique" 20 classe="discret" %}
-        <div class="principal">
-          <span class="titre">Sauvegarde de la base</span>
-          <span class="meta">{% if sauvegarde and sauvegarde.date %}Dernière : {{ sauvegarde.date|date:"j F à H:i" }}{% if sauvegarde.verifiee %}, vérifiée{% elif sauvegarde.verifiee is False %}, vérification en échec{% endif %}{% else %}Aucune sauvegarde pour l'instant{% endif %}</span>
-        </div>
-        {% if not sauvegarde or sauvegarde.trop_vieille or sauvegarde.verifiee is False %}<a class="badge attention" href="{% url 'exploitation:sauvegardes' %}">À voir</a>{% else %}<span class="badge succes point">À jour</span>{% endif %}
-      </li>
-    </ul>
-  </section>
-
-  <section class="carte" aria-labelledby="titre-ajouts">
-    <div class="carte-entete">
-      <h2 id="titre-ajouts">Derniers ajouts</h2>
-      {% if dernieres_oeuvres %}<a href="{% url 'web:bibliotheque' %}?tri=recent">Toute la bibliothèque</a>{% endif %}
-    </div>
-    {% if dernieres_oeuvres %}
-    <ul class="liste sans-cadre">
-      {% for oeuvre in dernieres_oeuvres %}
-      <li>
-        {% icone "note" 20 classe="discret" %}
-        <div class="principal">
-          <a class="titre" href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>
-          <span class="meta">{{ oeuvre.compositeur|default:"Compositeur inconnu" }}{% if oeuvre.arrangeur %} · arr. {{ oeuvre.arrangeur }}{% endif %}</span>
-        </div>
-      </li>
-      {% endfor %}
-    </ul>
-    {% else %}
-    <div class="vide compact">
-      <span class="medaillon">{% icone "bibliotheque" %}</span>
-      <h3>Votre bibliothèque est vide</h3>
-      <p>Déposez vos PDF ou vos photos de partitions : Partitions repère les parties et les range pour vous.</p>
-      <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
-    </div>
-    {% endif %}
-  </section>
+{% include "web/_accueil.html" %}
+{% if not derniers_ajouts %}
+<div class="vide compact">
+  <span class="medaillon">{% icone "bibliotheque" %}</span>
+  <h2>Votre bibliothèque est vide</h2>
+  <p>Déposez vos PDF ou vos photos : Partitions repère les parties et les range.</p>
+  <div class="actions"><a class="bouton" href="{% url 'importation:deposer' %}">{% icone "import" %}Importer des partitions</a></div>
 </div>
+{% endif %}
 {% endblock %}

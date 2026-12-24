@@ -12,33 +12,30 @@
 .texte-attention { color: var(--attention); }
 .petit-titre {
   margin: 1.25rem 0 0.6rem;
-  font-family: var(--police-texte);
   font-size: 1rem;
-  font-weight: 650;
-  color: var(--encre-2);
+  font-weight: 620;
 }
-.bouton.petit {
-  min-height: 2.25rem;
-  padding: 0 0.8rem;
-  font-size: 0.875rem;
+/* « 48 min · arr. X · note » : le point se met entre ce qui est là. */
+.points > * + *::before { content: "\00a0· "; }
+.points > .nombre { white-space: nowrap; }
+.points:not(:has(> *)) { display: none; }
+/* Une phrase ou deux sous une carte : ce qui évite une erreur, rien d'autre. */
+.note-lot { max-width: var(--largeur-texte); margin: 0.75rem 1.25rem 1.25rem; color: var(--encre-2); font-size: 0.875rem; line-height: 1.45; }
+/* Un titre et un seul bouton : une ligne, même au téléphone, où « Nouvelle setlist » devient « Nouvelle » (le nom entier
+   reste lu à voix haute). */
+@media (max-width: 37.5em) {
+  .entete-page.en-ligne { flex-flow: row; align-items: center; }
+  .entete-page.en-ligne h1 { min-width: 0; }
+  .entete-page.en-ligne > .bouton { flex: none; }
+  .en-ligne .mot-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* « Setlists › Grande soirée de… » : le titre est écrit en grand juste dessous, une seule ligne suffit. */
+.fil ol:not(:has(li:nth-child(3))) { flex-wrap: nowrap; }
+.fil li:last-child { min-width: 0; }
+.fil li + li::before { flex: none; }
+.fil [aria-current="page"] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .indicateur.actif { display: inline-block; }
 .icone.retourne { transform: rotate(180deg); }
-.pastille-couleur {
-  display: inline-block;
-  flex: none;
-  width: 0.9rem;
-  height: 0.9rem;
-  border-radius: 50%;
-  background: var(--couleur, var(--accent));
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12);
-}
-.pastille-couleur.grande {
-  width: 1.1rem;
-  height: 1.1rem;
-  margin-right: 0.6rem;
-  vertical-align: 0.05em;
-}
 
 /* Filtres de la bibliothèque et de l'historique -------------------------------------------- */
 
@@ -58,8 +55,8 @@
   flex-direction: column;
   gap: 0.25rem;
   min-width: 9rem;
-  font-size: 0.85rem;
-  color: var(--discret);
+  color: var(--encre-2);
+  font-size: 0.875rem;
 }
 .filtre.large { flex: 1 1 16rem; }
 .filtre > span { font-weight: 550; }
@@ -68,80 +65,84 @@
   min-height: var(--cible);
 }
 .filtres .case { min-height: var(--cible); }
+/* Historique : la recherche et ses deux filtres sur une ligne, posés au-dessus de la liste, sans cadre. */
+.filtres-historique { margin-bottom: 1rem; }
+.filtres-historique .recherche { flex: 1 1 16rem; }
 
 /* Bibliothèque : une seule bande (titre, recherche, filtres, gestion), qui reste en haut quand on descend ------ */
 
-.contenu.sous-bande {
-  max-width: var(--largeur-large);
-  padding-top: 0;
-}
-.sous-bande > .messages { margin: 1rem 0 0.5rem; }
+.contenu.sous-bande { padding-top: 0; }
+.sous-bande > .messages { margin: 1rem 0 0; }
 .recherche-morceaux { display: contents; } /* la bande reste collée sur toute la page, pas seulement sur le formulaire */
 .bande-page {
-  --hauteur-titre: 4.25rem;
+  --filet: var(--ligne);
   position: sticky;
-  top: 0;
+  top: -1rem; /* une fois collée, elle rend une partie de sa marge du haut */
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 0.75rem;
-  min-height: var(--hauteur-titre);
-  margin-bottom: 1rem;
+  gap: 0.625rem;
+  margin-bottom: 0.375rem;
+  padding: 1.625rem 0 1rem;
   /* Fond et filet d'un bord à l'autre de l'écran, sans élargir la page. */
-  border-image: linear-gradient(0deg, var(--ligne) 1px, var(--papier) 1px) fill 0 / 0 / 0 100vmax;
+  border-image: linear-gradient(0deg, var(--filet) 1px, var(--papier) 1px) fill 0 / 0 / 0 100vmax;
+}
+/* Posée sur la table comme le reste ; le filet ne vient que si des morceaux passent dessous. */
+@supports (animation-timeline: scroll()) {
+  .bande-page { --filet: transparent; animation: bande-collee linear both; animation-timeline: scroll(); animation-range: 0 2rem; }
+  @keyframes bande-collee { to { --filet: var(--ligne); } }
 }
 .quoi { flex: 1 1 0; min-width: min-content; }
-.quoi h1 { margin: 0; font-size: 1.6rem; line-height: 1.15; }
+.quoi h1 { margin: 0; font-size: 2rem; font-weight: 660; letter-spacing: -0.026em; line-height: 1.19; }
 /* Une seule ligne, coupée s'il le faut : elle ne pousse ni la recherche ni les boutons (width et min-width). */
 .quoi p {
   width: 0;
   min-width: 100%;
-  margin: 0.1rem 0 0;
+  margin: 1px 0 0;
   overflow: hidden;
-  color: var(--discret);
-  font-size: 0.875rem;
+  color: var(--encre-2);
+  font-size: 0.9375rem;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bande-page .recherche { flex: 0 1 26rem; min-width: 8rem; }
-.bande-page .recherche input {
-  border-color: var(--trait-champ);
-  border-radius: var(--rayon);
-}
-.bande-page .recherche input:focus { border-color: var(--accent); }
+.bande-page .recherche { flex: 0 1 21.25rem; min-width: 8rem; margin-left: auto; }
 .bande-page .recherche kbd {
   position: absolute;
   top: 50%;
   right: 0.7rem;
+  min-width: 1.5rem;
+  padding: 0.1rem 0.4rem;
   transform: translateY(-50%);
-  border-width: 1px;
-  color: var(--discret);
-  font-family: var(--police-texte);
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--encre-2);
+  font: 600 0.8125rem/1.35 var(--police-texte);
+  text-align: center;
   pointer-events: none;
 }
-.bande-page .recherche input:placeholder-shown { text-overflow: ellipsis; }
+.bande-page .recherche input:placeholder-shown { padding-right: 2.75rem; text-overflow: ellipsis; } /* à droite, « / » */
+.bande-page .recherche input::-webkit-search-cancel-button { filter: grayscale(1); } /* bleue dans Chrome */
 /* « / » : seulement là où il y a un clavier, et tant que rien n'est tapé (la croix qui efface prend sa place). */
 .bande-page .recherche:focus-within kbd,
 .bande-page .recherche input:not(:placeholder-shown) ~ kbd { display: none; }
 @media (max-width: 68.75em), (hover: none) {
   .bande-page .recherche kbd { display: none; }
+  .bande-page .recherche input:placeholder-shown { padding-right: 0.5rem; }
 }
 @media (max-width: 68.75em) {
-  .bande-page .recherche { flex-basis: 20rem; }
+  .quoi h1 { font-size: 1.8125rem; line-height: 1.17; }
 }
-@media (max-width: 56.25em) {
-  .bande-page .recherche { flex-basis: 17rem; }
-}
-.bande-page .bouton { flex: none; padding: 0 0.9rem; border-radius: var(--rayon-petit); }
+.bande-page .bouton { flex: none; padding: 0 0.9rem; }
 #nb-filtres:not(:has(.pastille)) { display: none; }
-.bande-page .bouton-filtres[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-doux); color: var(--accent); }
+.bande-page .bouton-filtres[aria-expanded="true"] { background: var(--surface-2); }
 .gerer > summary .telephone { display: none; }
 .panneau-filtres {
-  margin-bottom: 1rem;
-  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+  padding: 0.25rem 0 1.25rem;
   border-bottom: 1px solid var(--ligne);
-  scroll-margin-top: 5.5rem;
+  scroll-margin-top: 6rem;
 }
 
 /* Les filtres en place, même panneau replié ; en toucher un le retire. */
@@ -158,18 +159,20 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--cible); /* le dessin fait 32 px : le reste est transparent */
-  font-size: 0.9rem;
+  font-size: 0.9375rem;
 }
 .filtres-poses a:not(.tout) {
   gap: 0.35rem;
   padding: 0 0.6rem 0 0.8rem;
   border: solid transparent;
   border-width: 6px 0;
-  border-radius: var(--cible);
-  background: var(--accent-doux) padding-box;
+  border-radius: calc(var(--rayon-petit) + 6px) / calc(var(--rayon-petit) + 6px);
+  background: var(--partie-fond) padding-box;
+  color: var(--partie-texte);
   font-weight: 550;
   text-decoration: none;
 }
+.filtres-poses a:not(.tout) .icone { color: var(--encre-3); }
 .filtres-poses a:not(.tout):hover { text-decoration: line-through; }
 .filtres-poses .tout { padding: 0 0.4rem; }
 /* Panneau ouvert, les champs les disent déjà : il ne reste que « Tout afficher ». */
@@ -177,39 +180,35 @@
 
 @media (max-width: 37.5em) {
   .bande-page {
+    --hauteur-titre: 4rem;
+    top: calc(-1 * var(--hauteur-titre) + 0.5rem); /* en descendant, seule la recherche reste à l'écran */
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 0 0.5rem;
-    --hauteur-titre: 3.75rem;
-    top: calc(-1 * var(--hauteur-titre)); /* en descendant, seule la recherche reste à l'écran */
-    grid-template-rows: var(--hauteur-titre) auto;
-    align-items: center;
-    margin-bottom: 0.5rem;
-    padding-bottom: 0.5rem;
-    border-image-source: linear-gradient(var(--papier), var(--papier));
+    grid-template-rows: minmax(var(--hauteur-titre), auto) auto;
+    gap: 0 0.625rem;
+    margin-bottom: 0.375rem;
+    padding: 0 0 0.625rem;
   }
-  .contenu.sous-bande { padding-right: 0.75rem; padding-left: 0.75rem; }
-  .quoi { grid-row: 1; grid-column: 1 / -1; padding-right: calc(var(--cible) + 0.5rem); }
-  .quoi h1 { font-size: 1.35rem; }
+  .quoi { grid-row: 1; grid-column: 1 / -1; padding: 0.5rem calc(var(--cible) + 0.5rem) 0.5rem 0; }
+  .quoi h1 { font-size: 1.5625rem; letter-spacing: -0.021em; line-height: 1.2; }
+  .quoi p { margin-top: 0; font-size: 0.875rem; line-height: 1.3; }
   .bande-page .recherche { grid-row: 2; }
-  .bande-page .recherche input { padding-right: 0.5rem; padding-left: 2.5rem; }
-  .bande-page .recherche .icone { left: 0.7rem; }
-  .bande-page .bouton-filtres { grid-row: 2; }
+  .bande-page .recherche input { padding-right: 0.5rem; }
+  .bande-page .bouton-filtres { grid-row: 2; align-self: stretch; } /* haut comme la recherche, texte agrandi compris */
   .bouton-filtres:has(.pastille) > .icone { display: none; } /* « Filtres 2 » : la place va à la recherche */
-  .gerer { grid-row: 1; grid-column: 2; justify-self: end; }
+  .gerer { grid-row: 1; grid-column: 2; justify-self: end; margin-right: -0.6rem; }
   .bande-page .gerer > summary {
     width: var(--cible);
     padding: 0;
     border-color: transparent;
     background: transparent;
-    color: var(--accent);
   }
   .gerer > summary .grand-ecran { display: none; }
   .gerer > summary .telephone { display: block; }
   .panneau-filtres .filtres-champs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem 0.75rem; }
   .panneau-filtres .filtre { min-width: 0; }
   .panneau-filtres .filtre:has([name="tri"]) { grid-column: 1 / -1; }
-  .panneau-filtres { margin-bottom: 0.75rem; padding-bottom: 0.75rem; scroll-margin-top: 4rem; }
+  .panneau-filtres { margin-bottom: 0.75rem; padding-bottom: 0.75rem; scroll-margin-top: 5rem; }
 }
 @media (max-width: 21.875em) {
   .bouton-filtres > .icone { display: none; }
@@ -225,157 +224,277 @@
   color: var(--ligne-forte);
 }
 
-/* Fiche d'une œuvre : cartes des parties --------------------------------------------------- */
+/* Fiche d'une œuvre : ses parties, une par ligne --------------------------------------------- */
 
-.cartes-parties {
+/* Le haut d'une page, en tout petit : au début d'une ligne (partie, morceau d'une setlist, import). */
+.vignette-partie,
+.apercu {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr));
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.carte-partie {
-  display: flex;
-  gap: 1rem;
-  align-items: flex-start;
-}
-.carte-partie.la-mienne {
-  border-color: var(--succes);
-  box-shadow: inset 4px 0 0 var(--succes), var(--ombre-1);
-}
-.vignette-partie {
   flex: none;
-  width: 6.5rem;
-  aspect-ratio: 1 / 1.414;
+  place-items: center;
+  width: 4.75rem;
+  aspect-ratio: 1.37;
   overflow: hidden;
-  border: 1px solid var(--ligne);
-  border-radius: 3px;
-  background: var(--page-pdf);
+  isolation: isolate;
+  border-radius: 4px;
+  background: var(--page-vignette);
+  box-shadow: var(--page-ombre);
+  color: var(--trait-champ);
 }
-.vignette-partie img {
+.vignette-partie img,
+.apercu img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: top;
+  filter: var(--page-filtre);
+  mix-blend-mode: var(--page-melange);
 }
-.ordre-partie {
-  display: inline-flex;
-  gap: 0.25rem;
-  margin-left: auto;
+.apercu:not(:has(img)) { background: none; box-shadow: inset 0 0 0 1px var(--ligne); }
+/* Rangée de boutons d'un titre de page : un bouton dans son formulaire s'étire comme les autres. */
+@media (max-width: 37.5em) {
+  .entete-page .actions > form { flex: 1 1 auto; }
+  .entete-page .actions > form > .bouton { width: 100%; }
 }
-.corps-partie {
-  flex: 1;
-  min-width: 0;
+
+.tete-fiche { display: block; margin-bottom: 1.125rem; }
+.tete-fiche .sous-titre { max-width: none; }
+.tete-fiche .sous-titre > span:not(:last-child)::after { content: " · "; }
+.titre-favori { fill: currentColor; color: var(--etoile); vertical-align: -0.05em; }
+
+/* Le haut de la fiche : ma page et ce qui l'ouvre ; à droite, les formations qui jouent ce morceau. */
+.jouer {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: 1.375rem 1.75rem;
+  align-items: start;
 }
-.corps-partie h3 {
-  font-family: var(--police-texte);
-  font-size: 1.05rem;
+.jouer > :first-child:nth-last-child(1) { grid-column: 1 / -1; max-width: 32rem; }
+.jouer > .ouvrir-fiche:first-child { grid-column: 1 / -1; }
+.jouer > #au-repertoire { grid-column: 1 / -1; }
+@media (min-width: 68.8125em) {
+  .jouer { grid-template-columns: minmax(0, 24rem) minmax(0, 1fr) minmax(0, 25rem); }
+  .jouer > #au-repertoire { grid-column: 3; }
+  .jouer > .ouvrir-fiche:first-child { grid-column: 1 / 3; }
 }
+.page-fiche {
+  aspect-ratio: 1.55;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: var(--rayon-vignette);
+  background: var(--page-vignette);
+  box-shadow: var(--page-ombre);
+}
+.page-fiche img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  filter: var(--page-filtre);
+  mix-blend-mode: var(--page-melange);
+}
+.page-fiche.tacet img { opacity: 0.38; }
+.ouvrir-fiche { display: grid; gap: 0.5rem; }
+.dit-tacet { margin: 0 0 0.25rem; color: var(--encre-2); }
+.ouvrir-fiche .lire-ma-partie {
+  justify-content: flex-start;
+  gap: 0.35rem 0.6rem;
+  min-height: 3.5rem;
+  padding: 0.4rem 0.9rem 0.4rem 1.125rem;
+  border-radius: 15px;
+  text-align: left;
+}
+.lire-ma-partie b { font-size: 1.0625rem; overflow-wrap: anywhere; }
+.lire-ma-partie span { flex: 1; font-size: 0.9375rem; font-weight: 450; white-space: nowrap; }
+/* Les autres parties : trois de front ; un nom long prend la place qu'il lui faut. */
+.boutons-parties { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.boutons-parties .bouton { flex: 1 1 28%; min-width: max-content; min-height: 3rem; padding: 0 0.75rem; }
+.boutons-parties .bouton:first-child:nth-last-child(4),
+.boutons-parties .bouton:first-child:nth-last-child(4) ~ .bouton { flex-basis: 40%; }
+.boutons-parties:has(> :nth-child(7)) .bouton { flex: none; max-width: 100%; }
+.autres-parties > summary { min-height: 3rem; padding-block: 0.5rem; border-radius: var(--rayon-petit); background: var(--surface); font-size: 0.9375rem; font-weight: 560; }
+.autres-parties .boutons-parties { margin-top: 0.5rem; }
+.entree > .nombre { color: var(--encre-2); font-size: 0.9375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
+.entree > .nombre + .icone { margin-left: -0.5rem; }
+/* Favori, Livret, Modifier : l'icône au-dessus du mot, comme dans le menu « ⋮ » d'un morceau. */
+.gestes-fiche { display: flex; gap: 0.5rem; max-width: 34rem; margin-top: 0.25rem; }
+.gestes-fiche > * { flex: 1 1 0; }
+.gestes-fiche .bouton { flex-direction: column; gap: 0.25rem; width: 100%; min-height: 3.875rem; padding: 0.4rem 0.5rem; background: transparent; font-size: 0.8125rem; font-weight: 540; }
+.gestes-fiche .bouton:hover { border-color: transparent; background: var(--survol); }
+.gestes-fiche .icone { color: var(--encre-2); }
+.gestes-fiche .favori-mis .icone { fill: currentColor; color: var(--etoile); }
+.entree.archive .titre { color: var(--encre-2); }
+.entree a.titre { color: inherit; text-decoration: none; }
+.entree a.titre:hover { color: var(--accent); }
+.entree form { flex: none; }
+/* Écran étroit ou texte agrandi : le bouton passe dessous plutôt que d'écraser le nom. */
+#au-repertoire .entree { flex-wrap: wrap; row-gap: 0.4rem; }
+#au-repertoire .texte { flex: 1 1 7.5rem; }
+#au-repertoire form { margin-left: auto; }
+@media (max-width: 47.9375em) {
+  .jouer { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .page-fiche { aspect-ratio: auto; height: 10.5rem; }
+}
+
+/* Les parties, une par ligne : la toucher l'ouvre, « ⋮ » fait le reste. */
+.lots > .large { grid-column: 1 / -1; }
+.lots > section + .large { margin-top: 0; }
+.liste-parties { --bord-champ: var(--trait-champ); --bord-bouton: var(--ligne); border-radius: var(--rayon); background: var(--surface); } /* pas de « overflow: hidden » : le menu d'une ligne en sort */
+.liste-parties > ul { margin: 0; padding: 0; list-style: none; }
+.liste-parties > .entree::before { content: ""; position: absolute; top: 0; right: 0; left: 1.125rem; border-top: 1px solid var(--ligne); }
+.liste-parties > summary::before { display: none; }
+.carte-partie {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 1rem;
+  align-items: center;
+  padding: 0.6rem 0.6rem 0.6rem 1.125rem;
+  scroll-margin-top: 5rem;
+}
+.carte-partie::before { content: ""; position: absolute; top: 0; right: 0; left: 1.125rem; border-top: 1px solid var(--ligne); }
+.corps-partie h3 { margin: 0; font-size: 1rem; line-height: 1.35; overflow-wrap: anywhere; }
+.corps-partie p { margin: 0; color: var(--encre-2); font-size: 0.875rem; line-height: 1.4; }
+.corps-partie p b { color: var(--accent); font-weight: 600; }
+.corps-partie .lire::after { content: ""; position: absolute; inset: 0; } /* toute la ligne */
+.corps-partie .lire:focus-visible { outline: 0; }
+.corps-partie .lire:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -3px; border-radius: var(--rayon); }
+.carte-partie > .deroulant,
+.suite-partie { position: relative; z-index: 1; }
+.carte-partie > .deroulant[open] { z-index: 2; }
+@media (hover: hover) {
+  .carte-partie:has(.lire:hover) h3 { color: var(--accent); }
+}
+.suite-partie { grid-column: 2 / -1; }
+.suite-partie > form { margin: 0.4rem 0; }
+.suite-partie > form > .bouton { white-space: normal; text-align: left; }
+.suite-partie > details > form:first-of-type { margin-top: 0.75rem; }
+.suite-partie > details > :last-child { margin-bottom: 0.5rem; }
+.suite-partie .bouton.discret { margin-left: -0.9rem; }
+.modifier-partie { scroll-margin-top: 9rem; } /* sous le nom de sa partie */
+/* « Modifier cette partie » est dans « ⋮ », qui l'ouvre ici (morceaux.js). */
+@media (scripting: enabled) {
+  .modifier-partie:not([open]) { display: none; }
+}
+@media (scripting: none) {
+  .si-script { display: none; }
+}
+
 .grille-champs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
   gap: 1rem;
 }
 .grille-champs .champ:has(textarea) { grid-column: 1 / -1; }
-.choix-partie {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
+
+/* « Ma partie », « Répertoire des formations » : le nom, puis le menu ; dessous au téléphone. */
+.choix-partie > .titre { flex: 0 1 11rem; min-width: 0; overflow-wrap: anywhere; }
+.choix-partie > select { flex: 1; width: auto; min-width: 0; }
+.choix-partie > .bouton-icone { flex: none; color: var(--encre-2); }
+.choix-partie:has(option:checked:not([selected])) > .bouton-icone { border-color: transparent; background: var(--accent-fond); color: var(--sur-accent); }
+.au-choix select { width: auto; max-width: 15rem; }
+@media (max-width: 37.5em) {
+  .choix-partie { flex-wrap: wrap; gap: 0.4rem 0.6rem; padding-block: 0.8rem; }
+  .choix-partie > .titre { flex: 1 0 100%; }
+  .choix-partie > select { flex-basis: 9.5rem; }
+  .choix-partie > .bouton-icone { margin-left: auto; }
+  .au-choix { flex-wrap: wrap; gap: 0.6rem 1rem; padding-block: 0.8rem; }
+  .au-choix > .titre { flex: 1 1 60%; }
+  .au-choix > form { flex: 1 0 100%; }
+  .au-choix select { width: 100%; max-width: none; }
 }
-.choix-partie select { min-height: 2.25rem; max-width: 18rem; }
+
 .fiche {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 0.45rem 1rem;
+  gap: 0.45rem 1.25rem;
   margin: 0;
+  font-size: 0.9375rem;
 }
-.fiche dt { color: var(--discret); font-size: 0.9rem; }
+.fiche dt { color: var(--encre-2); }
 .fiche dd { margin: 0; }
+.lot > .fiche { padding: 1rem 1.125rem; }
+.lot > .fiche + .entree::before { content: ""; position: absolute; top: 0; right: 0; left: 1.125rem; border-top: 1px solid var(--ligne); }
 dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
-.rangee-vignette {
-  display: flex;
-  gap: 1rem;
-  align-items: flex-start;
+/* Remplacer le PDF : la page actuelle, puis le nouveau fichier. Le bouton du navigateur prend l'air des nôtres. */
+.remplacement input[type="file"] { width: 100%; font-size: 0.9375rem; color: var(--encre-2); }
+.remplacement input[type="file"]::file-selector-button {
+  min-height: var(--commande);
+  margin-right: 0.875rem;
+  padding: 0 1.125rem;
+  border: 1px solid var(--ligne);
+  border-radius: var(--rayon-petit);
+  background: transparent;
+  color: var(--encre);
+  font: 560 0.9375rem/1 var(--police-texte);
+  cursor: pointer;
 }
+.remplacement input[type="file"]::file-selector-button:hover { background: var(--survol); }
+@media (min-width: 37.5em) {
+  .remplacement { display: grid; align-content: start; grid-template-columns: auto minmax(0, 1fr); column-gap: 1.75rem; }
+  .remplacement > * { grid-column: 2; align-self: start; }
+  .remplacement > .vignette-actuelle { grid-column: 1; grid-row: 1 / span 3; }
+}
+
 .vignette-actuelle {
   flex: none;
-  border: 1px solid var(--ligne);
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--page-pdf);
+  box-shadow: var(--page-ombre);
 }
-.rangee-vignette ul { padding-left: 1.1rem; }
 
-/* Formations -------------------------------------------------------------------------------- */
+/* Formations : le sigle, le nom, une ligne ou deux --------------------------------------------- */
 
 .grille-cartes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 0.8rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .carte.lien.carte-formation {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  gap: 0.9rem;
+  align-items: flex-start;
   height: 100%;
-  border-top: 4px solid var(--couleur, var(--accent));
+  padding: 1rem 1.1rem;
 }
-.titre-formation {
-  font-family: var(--police-titre);
-  font-size: 1.2rem;
-  font-weight: 600;
-  color: var(--encre);
-}
-.pupitres-formation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-}
-.avatar-petit {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-  border-radius: 50%;
-  background: var(--couleur, var(--accent));
-  color: #fff;
-  font-weight: 700;
-}
-.pupitres-membre {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.9rem;
-}
+.carte-formation .sigle { --cote: 2.75rem; }
+.carte-formation .principal { flex: 1; min-width: 0; }
+.carte-formation .titre { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.carte-formation .meta { display: block; color: var(--encre-2); font-size: 0.875rem; line-height: 1.45; }
+.carte-formation .meta.texte-attention { color: var(--attention); }
+
+/* Un pupitre : une étiquette et sa croix, 24 px à l'œil et 44 au doigt. */
+.entree .pupitres-membre { display: flex; flex-wrap: wrap; gap: 0.75rem 0.5rem; margin-top: 0.3rem; overflow: visible; white-space: normal; }
 .pupitre {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: 1rem;
+  background: var(--surface-2);
 }
-.pupitre .bouton-icone { width: 2rem; height: 2rem; min-height: 2rem; }
-.ajout-repertoire { align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
-
-/* Boutons des parties et formations qui jouent un morceau (sa fiche) ; la page d'une formation : formation.css --- */
-
-.titre-morceaux { margin: 0 0 0.75rem; font-size: 1.3rem; }
-.liste > li.morceau { gap: 0.5rem 0.9rem; }
-.liste > .morceau .principal { flex: 1 1 10rem; }
-.liste > .morceau .titre { font-size: 1.1rem; }
-.favori[aria-pressed="true"] { color: var(--attention); }
-.favori[aria-pressed="true"] .icone { fill: currentColor; }
-.boutons-parties { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.boutons-parties .bouton { min-width: var(--cible); padding: 0 0.95rem; }
-.autres-parties { margin-top: 1rem; }
-.autres-parties .boutons-parties { margin-top: 0.6rem; }
-
-.liste .morceau.archive .titre { color: var(--discret); font-weight: 500; }
+.pupitre .bouton-icone { position: relative; width: 1.75rem; height: 2rem; margin-right: -0.5rem; background: none; }
+.pupitre .bouton-icone::after { content: ""; position: absolute; inset: -6px -8px; }
+.entree > .avatar { margin-inline: calc((24px - 2.5rem) / 2); } /* les noms sous les autres titres */
+.ajout-repertoire { display: flex; flex-wrap: wrap; gap: 0.6rem; padding: 0.9rem 1rem 0.9rem 1.125rem; }
+.ajout-repertoire > select:first-of-type { flex: 1 1 14rem; }
+.ajout-repertoire > select { flex: 1 1 8rem; width: auto; min-width: 0; }
+.statuts > .liste > li { padding-inline: 1.125rem 1rem; }
+.statuts > summary::before,
+.statuts + .entree::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(1.125rem + 24px + 1rem);
+  border-top: 1px solid var(--ligne);
+}
+.statuts select { width: auto; max-width: 14rem; }
 
 /* « … archivé pour vous. [Annuler] » : en bas de l'écran, là où est le pouce, sans déplacer la liste. */
 .bandeau-annuler:empty { display: none; }
@@ -395,8 +514,8 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
   align-items: center;
   gap: 1rem;
   max-width: 100%;
-  padding: 0.6rem 0.6rem 0.6rem 1.1rem;
-  border: 2px solid var(--encre-2);
+  padding: 0.5rem 0.5rem 0.5rem 1.1rem;
+  border: 1px solid var(--ligne-forte);
   border-radius: var(--rayon);
   background: var(--surface);
   box-shadow: var(--ombre-2);
@@ -408,81 +527,240 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
 .invitation { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
 .lien-invitation { color: var(--accent); }
 
-.gestion > summary {
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--ligne-forte);
-  cursor: pointer;
+/* « Gérer la formation », « Modifier ce morceau » : une rangée blanche ; ouverte, ses lots viennent dessous. */
+.gestion > summary { border-radius: var(--rayon); background: var(--surface); }
+summary.entree { list-style: none; cursor: pointer; }
+summary.entree::-webkit-details-marker { display: none; }
+@media (hover: hover) {
+  summary.entree:hover { background-image: linear-gradient(var(--survol) 0 0); }
 }
-.gestion > summary h2 { display: inline; font-size: 1.3rem; }
-.gestion > .carte,
-.gestion > summary + .section { margin-top: 1rem; }
+details[open] > summary.entree > .icone:last-child { transform: rotate(180deg); }
+.gestion > .lots { padding-top: 1.375rem; }
+/* Les lots d'une page de gestion : l'un sous l'autre ; côte à côte dès qu'il y a la place. */
+.lots { display: grid; gap: 1.375rem 1.5rem; align-items: start; }
+.lots > * { min-width: 0; }
+@media (min-width: 62.5em) {
+  .lots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lots:has(> #gestion-repertoire) { grid-template-rows: auto 1fr; } /* la colonne de droite, plus haute, n'écarte pas celles de gauche */
+  .lots > #gestion-repertoire { grid-row: 1 / span 2; grid-column: 2; }
+}
 
 /* Setlists ---------------------------------------------------------------------------------- */
 
-.notes-setlist { color: var(--encre-2); }
+/* Le jour, en deux lignes, au début d'une ligne : on parcourt les dates d'un coup d'œil. */
+.jour {
+  display: grid;
+  flex: none;
+  justify-items: center;
+  width: 2.75rem;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+}
+.jour strong {
+  color: var(--encre);
+  font-size: 1.25rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.jour .icone { color: var(--encre-3); }
+.liste-setlists .entree { gap: 0.875rem; padding-left: 0.875rem; }
+.liste-setlists .entree::before { left: calc(0.875rem + 2.75rem + 0.875rem); }
+.liste-setlists .formation { display: flex; align-items: center; gap: 0.6rem; min-width: 0; color: var(--encre-2); font-size: 0.875rem; line-height: 1.3; }
+.liste-setlists .formation .sigle { --cote: 1.75rem; }
+.accueil .liste-setlists .nom { display: none; }
+@media (min-width: 64em) {
+  .liste-setlists .formation { width: 15rem; } /* les noms s'alignent d'une rangée à l'autre */
+  .accueil .liste-setlists .formation { width: auto; }
+}
+@media (max-width: 63.9375em) { .liste-setlists .nom { display: none; } }
+@media (max-width: 37.5em) { .liste-setlists .badge ~ .formation { display: none; } } /* la place va au titre */
+
+.notes-setlist { max-width: var(--largeur-texte); color: var(--encre-2); }
 .mise-en-page-setlist {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 18rem;
-  gap: 1.25rem;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  gap: 1.375rem 1.5rem;
   align-items: start;
 }
-.colonne-laterale {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
+.colonne-principale { display: grid; gap: 0.75rem; min-width: 0; }
+.colonne-laterale { display: grid; gap: 1.375rem; min-width: 0; }
+.autres-actions .icone { color: var(--encre-2); }
+.ajouter { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.75rem 1.25rem; }
+.ajouter > :first-child { grid-column: 1 / -1; }
+.ajout-element { display: flex; gap: 0.6rem; min-width: 0; }
+.ajout-element > input { flex: 1; min-width: 0; }
+.ajout-element > .bouton { flex: none; min-width: 6.25rem; }
+@media (max-width: 37.5em) { .ajouter { grid-template-columns: minmax(0, 1fr); } }
+#elements > .alerte { margin-bottom: 0.75rem; }
+
+/* Une ligne : [poignée] n° page, titre et partie, [actions]. « Modifier » est au bout de la ligne ; son formulaire s'ouvre
+   dessous, sur toute la largeur. */
+.liste-setlist > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.4rem 4.75rem minmax(0, 1fr);
+  gap: 0 0.85rem;
+  align-items: center;
+  scroll-margin-top: 5rem; /* « Annuler » revient au morceau, avec celui d'avant */
 }
-.liste-boutons { list-style: none; padding: 0; }
-.liste-boutons .bouton { width: 100%; justify-content: flex-start; }
-.ajout-element { align-items: flex-end; flex-wrap: wrap; gap: 0.6rem; }
-.liste-setlist { margin-top: 0.75rem; }
-.liste-setlist > li { align-items: flex-start; flex-wrap: nowrap; scroll-margin-top: 5rem; } /* « Annuler » revient au morceau, avec celui d'avant */
-.liste-setlist .principal { flex: 1; min-width: 0; }
-.liste-setlist .numero,
-.liste-setlist .poignee { margin-top: 0.3rem; }
-.liste-setlist .sans-numero { display: inline-flex; justify-content: flex-end; color: var(--discret); }
-.liste-setlist > li.element-pause,
-.liste-setlist > li.element-texte { background: var(--surface-2); }
+.liste-setlist.modifiable > li { grid-template-columns: 1.25rem 1.4rem 4.75rem minmax(0, 1fr) auto; }
+.liste-setlist > li > :is(.poignee, .numero, .apercu, .principal, .actions-element) { grid-row: 1; }
+.liste-setlist .actions-element { grid-column: -2; }
+.liste-setlist .numero { width: auto; }
+.liste-setlist .sans-numero { display: inline-flex; justify-content: flex-end; }
+.liste-setlist .sans-numero .icone { color: var(--encre-3); }
+.liste-setlist .sans-numero + .principal { grid-column: span 2; } /* pas de page : le texte prend sa place */
+.liste-setlist > li:is(.element-pause, .element-texte) { min-height: 3rem; padding-block: 0.3rem; background: var(--surface-2); }
+.liste-setlist .element-pause .titre { font-weight: 500; }
 .texte-element { font-style: italic; font-weight: 500; }
-.parties-comptes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin-top: 0.35rem;
-}
-/* La place du bouton « Lire » (_lire.html) : sans elle, une setlist vide laisserait un espace. */
+.parties-comptes { display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; padding: 0; color: var(--encre-2); font-size: 0.875rem; line-height: 1.4; list-style: none; }
+.parties-comptes .qui { color: var(--encre-3); }
+.parties-comptes [class^="texte-"] .qui { color: inherit; }
+/* La place du bouton « Jouer » (_lire.html) : sans elle, une setlist vide laisserait un espace. */
 #lire-setlist { display: contents; }
 
 .actions-element {
   display: flex;
   flex: none;
-  gap: 0.1rem;
+  padding-left: var(--cible); /* la place de « Modifier », posé dessus */
 }
 .actions-element .bouton-icone[disabled] { opacity: 0.35; cursor: default; }
+.modifier-element { grid-column: 1 / -1; }
+.element-fichier .actions-element { padding-left: 0; }
+.modifier-element > summary {
+  position: absolute;
+  top: calc(50% - var(--cible) / 2);
+  right: calc(1.1rem + 3 * var(--cible));
+  list-style: none;
+  cursor: pointer;
+}
+.modifier-element > summary::-webkit-details-marker { display: none; }
+.modifier-element[open] > summary { top: calc((4.75rem / 1.37 - var(--cible)) / 2 + 0.6rem); color: var(--accent); }
+.modifier-element > form { align-items: flex-end; padding: 0.6rem 0 0.5rem; }
+
+@media (max-width: 63.9375em) { .mise-en-page-setlist { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 48em) {
+  /* Téléphone : la poignée sous le numéro, « Modifier » au bout de la ligne. Il ouvre aussi monter, descendre et retirer :
+     un morceau tient en deux lignes de texte. */
+  .liste-setlist > li,
+  .liste-setlist.modifiable > li { grid-template-columns: 1.5rem 4rem minmax(0, 1fr); gap: 0 0.75rem; padding-inline: 0.875rem 1rem; }
+  .liste-setlist.modifiable > li:not(.element-fichier) { padding-right: calc(var(--cible) + 0.75rem); }
+  .liste-setlist .apercu { width: 4rem; }
+  .liste-setlist > li > .numero { grid-column: 1; justify-content: center; text-align: center; }
+  .liste-setlist.modifiable > li:not(.element-pause, .element-texte) > .numero { align-self: start; }
+  .liste-setlist > li > .poignee { grid-column: 1; align-self: end; justify-self: center; }
+  .liste-setlist > li:is(.element-pause, .element-texte) > .poignee { display: none; } /* une ligne : pas la place des deux */
+  .modifier-element > summary { top: calc(50% - var(--cible) / 2); right: 0.5rem; }
+  .modifier-element[open] > summary { top: 0.4rem; }
+  .liste-setlist > li > .actions-element { grid-row: 2; grid-column: 1 / -1; justify-self: end; padding-left: 0; }
+  .liste-setlist > li:has(> .modifier-element:not([open])) > .actions-element { display: none; }
+  .liste-setlist > li:not(.element-fichier) > :is(.actions-element, .modifier-element) { margin-right: calc(-1 * var(--cible)); }
+}
+
+/* Accueil ------------------------------------------------------------------------------------- */
+
+/* La date et la recherche ; un groupe a pour titre son h2 et, au bout, « Tous » ou « Toutes ». */
+.tete-accueil { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+.tete-accueil h1 { margin: 0; color: var(--encre-2); font-size: 1.0625rem; font-weight: 500; letter-spacing: -0.008em; word-spacing: 0; }
+.tete-accueil .recherche { max-width: 21.25rem; }
+.tete-accueil .bouton-icone { display: none; margin-right: -0.4rem; color: var(--encre); }
+@media (max-width: 43.75em) {
+  .tete-accueil { margin-bottom: 0.4rem; }
+  .tete-accueil .recherche { display: none; }
+  .tete-accueil .bouton-icone { display: inline-flex; }
+}
+.contenu > .a-faire { margin-bottom: 0.75rem; }
+@media (min-width: 64em) {
+  /* Côte à côte : un trait à droite et en dessous de chaque case, caché par le bord de la carte. */
+  .a-faire,
+  .sujets-aide { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); overflow: hidden; }
+  .sujets-aide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :is(.a-faire, .sujets-aide) > li { box-shadow: 1px 1px 0 var(--ligne); }
+  :is(.a-faire, .sujets-aide) .entree { height: 100%; }
+  :is(.a-faire, .sujets-aide) > li + li .entree::before { content: none; }
+}
+.accueil { display: grid; gap: 1.5rem; align-items: start; }
+.accueil > .colonne { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.accueil > .colonne:not(:has(> *)) { display: none; }
+.accueil .carte-entete { align-items: center; margin: 0 0.125rem 0.25rem; }
+.accueil .carte-entete > a { display: inline-flex; align-items: center; min-height: var(--cible); }
+.accueil .carte-entete h2 { font-size: 1.125rem; }
+@media (min-width: 64em) {
+  .accueil:not(:has(> .colonne:empty)) { grid-template-columns: minmax(0, 1fr) 24rem; gap: 2rem; }
+}
+
+/* Autant de pages que l'écran en montre de front : tableau.DERNIERS_AJOUTS, et trois sur un téléphone. */
+.une-rangee { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (min-width: 64em) and (max-width: 77em) {
+  .une-rangee { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .une-rangee > li:nth-child(5) { display: none; }
+}
+@media (max-width: 37.5em) {
+  .une-rangee { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .une-rangee > li:nth-child(n + 4) { display: none; }
+}
+.mes-formations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5rem), 1fr));
+  gap: 0.625rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mes-formations .carte.lien.carte-formation { gap: 0.625rem; align-items: center; padding: 0.8rem 0.75rem; }
+.mes-formations .sigle { --cote: 2.5rem; }
+.mes-formations .titre { font-size: 0.9375rem; line-height: 1.25; hyphens: auto; }
+@media (max-width: 37.5em) {
+  .mes-formations .carte.lien.carte-formation { gap: 0.5rem; padding-inline: 0.625rem; }
+  .mes-formations .sigle { --cote: 2.25rem; }
+}
+
+/* La prochaine setlist : toute la carte ouvre la setlist, sauf les pages (chacune ouvre son morceau) et le bouton. */
+.a-la-une { position: relative; padding: 1.125rem 1.125rem 1.25rem; overflow: hidden; }
+.a-la-une .quand { margin: 0; color: var(--accent); font-weight: 600; }
+.a-la-une h2 { margin: 0.1rem 0 0.15rem; font-size: 1.875rem; font-weight: 660; letter-spacing: -0.027em; line-height: 1.16; overflow-wrap: anywhere; }
+.a-la-une h2 a { color: inherit; text-decoration: none; }
+.a-la-une h2 a::after { content: ""; position: absolute; inset: 0; }
+.a-la-une .ou { margin: 0; color: var(--encre-2); }
+.a-la-une .ou:empty { display: none; }
+.bande-pages {
+  position: relative;
+  display: grid;
+  grid-auto-columns: 9.25rem;
+  grid-auto-flow: column;
+  justify-content: start;
+  gap: 0.75rem;
+  margin: 0.9rem -1.125rem 0; /* la dernière page est coupée par le bord : il y en a d'autres */
+  padding: 0.125rem 1.125rem 0.25rem;
+  overflow-x: auto;
+  list-style: none;
+  scroll-padding-inline: 1.125rem;
+  scrollbar-width: none;
+}
+@media (hover: hover) { .bande-pages { scrollbar-width: thin; } } /* à la souris, il faut de quoi la faire défiler */
+.bande-pages .legende-titre { font-weight: 500; }
+.bande-pages .rang { margin-right: 0.2rem; color: var(--encre-2); font-weight: 450; }
+.bande-pages .sans-vignette { font-size: 0.875rem; }
+.a-la-une .jouer { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-top: 1rem; }
+.a-la-une .jouer > * { position: relative; }
+.a-la-une .bouton { min-width: 10.75rem; min-height: 3.125rem; padding-inline: 1.25rem; }
+@media (max-width: 48em) {
+  .bande-pages { grid-auto-columns: 6.6rem; }
+}
+@media (max-width: 37.5em) {
+  .a-la-une .jouer { gap: 0.75rem; }
+  .a-la-une .bouton { min-width: 10rem; padding-inline: 0.9rem; } /* « 2 parties manquantes » tient à côté */
+}
 
 /* Aide ---------------------------------------------------------------------------------------- */
 
-.carte.lien.carte-aide {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  height: 100%;
-}
-.numero-aide {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: 50%;
-  background: var(--accent-doux);
-  color: var(--accent);
-  font-weight: 700;
-}
 .mise-en-page-aide {
   display: grid;
   grid-template-columns: minmax(0, var(--largeur-texte)) 15rem;
-  gap: 2.5rem;
+  gap: 3rem;
   align-items: start;
 }
 .texte-aide { line-height: 1.6; }
@@ -496,111 +774,37 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
      un téléphone, toute la page défilerait de côté. Seul le code se coupe ainsi, pas le texte. */
   overflow-wrap: anywhere;
 }
-.sommaire-aide {
-  position: sticky;
-  top: 1rem;
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon);
-  background: var(--surface);
-}
+.sommaire-aide { position: sticky; top: calc(var(--haut-colle) + 1rem); font-size: 0.9375rem; }
 .sommaire-aide ul { margin: 0; padding: 0; list-style: none; }
-.sommaire-aide li { margin: 0.15rem 0; }
-.sommaire-aide a {
-  display: block;
-  padding: 0.35rem 0;
-  text-decoration: none;
-}
-.sommaire-aide a[aria-current="page"] { font-weight: 700; color: var(--encre); }
+.sommaire-aide a { display: block; padding: 0.35rem 0.75rem; border-left: 2px solid var(--ligne); color: var(--encre-2); text-decoration: none; }
+.sommaire-aide a:hover { color: var(--accent); }
+.sommaire-aide a[aria-current="page"] { border-left-color: var(--accent); color: var(--encre); font-weight: 600; }
 
 /* Petits écrans ------------------------------------------------------------------------------ */
 
 @media (max-width: 960px) {
-  .mise-en-page-setlist,
   .mise-en-page-aide { grid-template-columns: minmax(0, 1fr); }
-  .sommaire-aide { position: static; }
+  .sommaire-aide { display: none; } /* « Aide », en haut de la page, y mène */
 }
 
 @media (max-width: 600px) {
-  .carte-partie { gap: 0.75rem; }
-  .vignette-partie { width: 4.5rem; }
-  .liste-setlist > li { flex-wrap: wrap; }
-  .actions-element { width: 100%; justify-content: flex-end; }
+  .carte-partie { grid-template-columns: 4rem minmax(0, 1fr) auto; gap: 0 0.75rem; padding: 0.6rem 0.4rem 0.6rem 1rem; }
+  .suite-partie { grid-column: 1 / -1; padding-right: 0.6rem; } /* le formulaire prend toute la largeur */
+  .vignette-partie { width: 4rem; }
   .filtre { min-width: calc(50% - 0.5rem); flex: 1 1 calc(50% - 0.5rem); }
-  .fiche { grid-template-columns: 1fr; }
-  .fiche dt { margin-top: 0.4rem; }
+  .fiche { grid-template-columns: 1fr; gap: 0; }
+  .fiche dd { margin-bottom: 0.5rem; }
 }
 
-/* Bouton discret d'une action destructrice (« Mettre à la corbeille »). */
-.bouton.discret.texte-danger,
-.bouton.discret.texte-danger:hover { color: var(--danger); }
-.colonne-principale {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.colonne-principale > .section { margin-top: 0; }
-.colonne-laterale .bouton { white-space: normal; text-align: left; }
-
-/* Fiche d'une œuvre : « Reprendre mes annotations de l'ancienne version » (CDC B2). */
-.reprendre-annotations {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem 1rem;
-  margin: 0.6rem 0;
+/* Très étroit, ou texte très agrandi : le nom garde toute la largeur. */
+@media (max-width: 22.5em) {
+  .vignette-partie { display: none; }
+  .carte-partie { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
-.reprendre-annotations p {
-  margin: 0;
-}
+/* Bouton d'une action destructrice (« Mettre à la corbeille »). */
+.bouton:is(.discret, .secondaire).texte-danger,
+.bouton:is(.discret, .secondaire).texte-danger:hover { color: var(--danger); }
 
-/* Le bouton est long : il passe à la ligne plutôt que de dépasser de la carte. */
-.reprendre-annotations .bouton {
-  max-width: 100%;
-  white-space: normal;
-  text-align: left;
-  padding-block: 0.45rem;
-}
-
-/* Page Comptes et « Qui voit cette formation ? » : une carte par compte, des cases à cocher. */
-.tete-compte { display: flex; align-items: center; gap: 0.9rem; }
-.tete-compte .principal { min-width: 0; }
-.tete-compte h2 { font-size: 1.2rem; overflow-wrap: anywhere; }
-.tete-compte .badge { font-family: var(--police-texte, inherit); vertical-align: 0.15em; }
-.tete-compte + .fiche { margin-block: 0.9rem 0.5rem; }
-.carte-compte { scroll-margin-top: 5rem; }
-.carte-compte.desactive .tete-compte .avatar { filter: grayscale(1); }
-.carte-compte > .aide-repliable[open] + .actions { margin-top: 1.2rem; }
-.carte-compte > .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
-.cases-choix { margin: 0; padding: 0; border: 0; min-width: 0; }
-.cases-choix legend { padding: 0; font-weight: 600; }
-.cases-choix .case { font-size: 1rem; }
-.cases-choix .case + .case { margin-top: 0; }
-.cases-choix .aide-champ { margin: 0.15rem 0 0.25rem; }
-/* Un administrateur voit tout : ses cases ne servent à rien tant qu'il l'est. */
-.droits-compte:has(input[name="role"][value="administrateur"]:checked) .groupes-visibles { display: none; }
-.liste-acces .case { flex: 1; align-items: center; }
-
-/* Accueil du mode jeu. */
-.liste-jeu .titre { font-size: 1.1rem; }
-.formations-jeu {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
-  gap: 0.8rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.formations-jeu .carte {
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  height: 100%;
-  color: inherit;
-  text-decoration: none;
-}
-.formations-jeu .carte:hover { border-color: var(--accent); }
-.formations-jeu .principal { flex: 1; min-width: 0; }
-.formations-jeu .titre { display: block; font-weight: 600; overflow-wrap: anywhere; }
-.formations-jeu .meta { display: block; color: var(--discret); font-size: 0.9rem; }
+/* Réglages, Mon compte : le formulaire à gauche, tous les liens à droite, sans carte étirée. */
+.deux-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }

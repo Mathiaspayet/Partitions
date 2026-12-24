@@ -1,15 +1,15 @@
 {# Contenu de #au-repertoire (_jouer.html) : les formations qui jouent ce morceau, et « Archiver » pour soi (rechargé seul par htmx). #}
 {% url 'web:oeuvre' oeuvre.uuid as adresse_oeuvre %}
-  <h2 class="titre-morceaux">Au répertoire de</h2>
-  <ul class="liste">
+  <h2 class="titre-lot">Au répertoire de</h2>
+  <ul class="lot">
     {% for f in au_repertoire %}
-    <li class="morceau{% if f.archive %} archive{% endif %}">
-      <span class="pastille-couleur" style="--couleur: {{ f.ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
-      <div class="principal"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
-        <span class="meta">{% if f.archive %}Archivé pour vous{% elif f.ligne.statut == 'a_travailler' %}En cours, à travailler{% else %}En cours{% endif %}</span></div>
+    <li class="entree{% if f.archive %} archive{% endif %}">
+      {% sigle f.ensemble %}
+      <div class="texte"><a class="titre" href="{% url 'web:ensemble' f.ensemble.uuid %}">{{ f.ensemble.nom }}</a>
+        {% if f.archive or f.ligne.statut == 'a_travailler' %}<span class="valeur">{% if f.archive %}Archivé pour vous{% else %}À travailler{% endif %}</span>{% endif %}</div>
       <form method="post" action="{{ adresse_oeuvre }}" hx-post="{{ adresse_oeuvre }}">{% csrf_token %}
         <input type="hidden" name="action" value="archiver_morceau"><input type="hidden" name="ensemble" value="{{ f.ensemble.uuid }}"><input type="hidden" name="archive" value="{% if f.archive %}0{% else %}1{% endif %}">
-        <button type="submit" class="bouton secondaire" id="archiver-{{ f.ensemble.uuid }}">{% if f.archive %}Remettre en cours{% else %}{% icone "dossier" 18 %}Archiver{% endif %}<span class="visuellement-cache"> dans « {{ f.ensemble.nom }} »</span></button>
+        <button type="submit" class="bouton secondaire" id="archiver-{{ f.ensemble.uuid }}">{% if f.archive %}Remettre en cours{% else %}Archiver{% endif %}<span class="visuellement-cache"> dans « {{ f.ensemble.nom }} »</span></button>
       </form>
     </li>
     {% endfor %}

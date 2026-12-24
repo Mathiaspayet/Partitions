@@ -63,7 +63,7 @@ object TextesRecues {
         lignes += if (envoi.envoyeLe != null) {
             "Le fichier reste gardé sur le NAS."
         } else {
-            "Elle n'a pas encore été envoyée au NAS : elle ne le sera pas. Le fichier reste sur la tablette jusqu'à « Libérer de la place » (Réglages, Tablette)."
+            "Elle n'a pas encore été envoyée au NAS : elle ne le sera pas. Le fichier reste sur la tablette jusqu'à « Libérer de la place » (Plus, Tablette)."
         }
         return lignes.joinToString("\n")
     }
@@ -95,7 +95,7 @@ object TextesRecues {
         MotifRefus.TYPE -> "« ${refus.nom} » n'a pas été ajouté : seuls les PDF et les photos (JPEG, PNG, HEIC) sont acceptés."
         MotifRefus.VIDE -> "« ${refus.nom} » n'a pas été ajouté : le fichier est vide."
         MotifRefus.ILLISIBLE -> "« ${refus.nom} » n'a pas pu être lu. Partagez-le à nouveau depuis l'autre appli."
-        MotifRefus.PLACE -> "« ${refus.nom} » n'a pas été ajouté : la tablette n'a plus de place. Libérez-en dans Réglages, Tablette."
+        MotifRefus.PLACE -> "« ${refus.nom} » n'a pas été ajouté : la tablette n'a plus de place. Libérez-en dans Plus, Tablette."
         MotifRefus.DEJA_RECUE -> "« ${refus.nom} » est déjà dans les partitions reçues."
         MotifRefus.DEJA_RANGEE -> "« ${refus.nom} » a déjà été reçue et rangée dans la bibliothèque : retrouvez-la dans " +
             (refus.oeuvre?.let { "l'œuvre « $it »." } ?: "la Bibliothèque.")
@@ -112,11 +112,12 @@ object TextesRecues {
         return listOfNotNull(type, pages, taille(envoi.taille)).joinToString(" · ")
     }
 
-    /** Taille lisible : « 850 ko », « 2,4 Mo ». */
+    /** Taille lisible : « 850 ko », « 2,4 Mo », « 412 Mo ». */
     fun taille(octets: Long): String = when {
         octets < 1000 -> "$octets octets"
         octets < 1_000_000 -> "${(octets + 500) / 1000} ko"
-        octets < 1_000_000_000 -> String.format(java.util.Locale.FRANCE, "%.1f Mo", octets / 1_000_000.0)
+        octets < 10_000_000 -> String.format(java.util.Locale.FRANCE, "%.1f Mo", octets / 1_000_000.0)
+        octets < 1_000_000_000 -> "${(octets + 500_000) / 1_000_000} Mo"
         else -> String.format(java.util.Locale.FRANCE, "%.1f Go", octets / 1_000_000_000.0)
     }
 }

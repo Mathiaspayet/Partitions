@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.test.onAllNodesWithText
@@ -45,11 +52,15 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.Puce
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.NavigationPartitions
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
+import fr.partitions.lecteur.ui.theme.AccentFormation
+import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.feuille
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -98,6 +109,17 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
         Ligne("When the Saints Go Marching In", "Traditionnel · Saxophone alto"),
     )
 
+    /** Un papier blanc et cinq lignes noires, comme l'image d'une partition. */
+    private object PageDEssai : Painter() {
+        override val intrinsicSize = Size.Unspecified
+        private var filtre: ColorFilter? = null
+        override fun applyColorFilter(colorFilter: ColorFilter?) = true.also { filtre = colorFilter }
+        override fun DrawScope.onDraw() {
+            drawRect(Color.White, colorFilter = filtre)
+            for (i in 1..5) drawRect(Color.Black, Offset(size.width * 0.1f, size.height * (0.25f + 0.1f * i)), Size(size.width * 0.8f, 1.dp.toPx()), colorFilter = filtre)
+        }
+    }
+
     @Composable
     private fun Galerie() {
         EcranAvecBarre(
@@ -110,14 +132,28 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
             },
         ) {
             Column {
-                BandeauInfo("Dernière synchronisation hier à 18 h 02. Les partitions sont à jour sur la tablette.", ton = TonBandeau.SUCCES)
-                BandeauInfo(
-                    "Le NAS ne répond pas. Vous pouvez lire et annoter normalement ; la synchronisation reprendra seule.",
-                    ton = TonBandeau.ATTENTION,
-                    action = "Réessayer",
-                )
-                BandeauInfo("Concert de Noël ce soir à 20 h 30.", action = "Ouvrir la setlist")
-                BandeauInfo("Une partition n'a pas pu être téléchargée. Elle le sera à la prochaine synchronisation.", ton = TonBandeau.ERREUR)
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BandeauInfo("Dernière synchronisation hier à 18 h 02. Les partitions sont à jour sur la tablette.", ton = TonBandeau.SUCCES)
+                    BandeauInfo(
+                        "Le NAS ne répond pas. Vous pouvez lire et annoter normalement ; la synchronisation reprendra seule.",
+                        ton = TonBandeau.ATTENTION,
+                        action = "Réessayer",
+                    )
+                    BandeauInfo("Concert de Noël ce soir à 20 h 30.", action = "Ouvrir la setlist")
+                    BandeauInfo("Une partition n'a pas pu être téléchargée. Elle le sera à la prochaine synchronisation.", ton = TonBandeau.ERREUR)
+                }
+                FlowRow(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    for (couleur in listOf(null, "#F2C14E")) {
+                        AccentFormation(couleur) {
+                            // Une page et ses notes : la nuit, le filtre l'assombrit.
+                            Box(Modifier.size(104.dp, 76.dp).feuille(), contentAlignment = Alignment.Center) {
+                                Image(PageDEssai, contentDescription = null, colorFilter = LocalNuancier.current.filtrePage, modifier = Modifier.fillMaxSize())
+                            }
+                            Puce("Alto 1", choisie = true) {}
+                        }
+                    }
+                    Puce("Ténor", choisie = false) {}
+                }
                 Row(
                     Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -129,7 +165,7 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
                     BoutonPrincipal("Indisponible", {}, actif = false)
                 }
                 ListeAdaptee(oeuvres, cle = { it.titre }, parPage = 6, modifier = Modifier.weight(1f)) { o ->
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         Text(o.titre, style = MaterialTheme.typography.titleMedium)
                         Text(o.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -141,6 +177,10 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
     @Test
     fun galerie() {
         capture.capturer("socle-galerie") { Galerie() }
+        if (profil.profil != ProfilEcran.EINK) {
+            capture.sombre = true
+            capture.photographier("socle-galerie-nuit")
+        }
         if (profil.profil == ProfilEcran.EINK) {
             // En e-ink, la liste est découpée en pages (pas de défilement).
             capture.compose.onNodeWithText("Page 1 sur 2").assertExists()
@@ -172,8 +212,8 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
         // La base répond sur un autre fil : on attend l'écran chargé (tablette pas encore reliée).
         capture.compose.waitUntil(10_000) { capture.compose.onAllNodesWithText("Relier la tablette").fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("socle-bibliotheque")
-        // Sur la liseuse, les réglages sont derrière « Plus » (barre du bas).
-        if (profil == ProfilsCapture.LISEUSE) capture.compose.ouvrirRubrique(Rubriques.PLUS)
+        // Les réglages sont derrière « Plus », sur la liseuse comme dans la colonne de la tablette.
+        capture.compose.ouvrirRubrique(Rubriques.PLUS)
         capture.compose.onNodeWithText("Réglages").performClick()
         capture.photographier("socle-reglages")
     }

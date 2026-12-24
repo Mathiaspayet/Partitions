@@ -1,0 +1,28 @@
+{% extends "web/base.html" %}
+{# Ce qui ne tient pas dans la barre du téléphone (ni dans les onglets d'un iPad debout) : §8.2. Une rangée = un mot et, s'il y a lieu, sa valeur ; jamais une explication. #}
+{% block titre %}Plus{% endblock %}
+{% block classe_contenu %}conteneur contenu page-plus{% endblock %}
+{% block contenu %}
+<h1>Plus</h1>
+<ul class="lot">
+  <li><a class="entree" href="{% url 'importation:liste' %}">{% icone "import" %}<span class="texte"><span class="titre">{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</span></span>{% if nb_a_verifier %}<span class="badge accent">{{ nb_a_verifier }} à vérifier</span>{% endif %}{% icone "chevron_droite" %}</a></li>
+  <li><a class="entree" href="{% url 'synchro:tablettes' %}">{% icone "tablettes" %}<span class="texte"><span class="titre">Tablettes</span><span class="valeur">{% if nb_tablettes %}{{ nb_tablettes }} reliée{{ nb_tablettes|pluralize }}{% else %}Aucune{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
+  <li><a class="entree" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}<span class="texte"><span class="titre">Corbeille</span></span>{% icone "chevron_droite" %}</a></li>
+</ul>
+<ul class="lot">
+  <li><a class="entree" href="{% url 'web:mon_compte' %}">{% icone "utilisateur" %}<span class="texte"><span class="titre">Mon compte</span><span class="valeur">{{ profil.nom_affiche|default:user.get_username }}</span></span>{% icone "chevron_droite" %}</a></li>
+  {% if est_administrateur and not mode_jeu %}<li><a class="entree" href="{% url 'web:reglages' %}">{% icone "reglages" %}<span class="texte"><span class="titre">Réglages</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  <li><a class="entree" href="{% url 'web:aide' %}">{% icone "aide" %}<span class="texte"><span class="titre">Aide</span></span>{% icone "chevron_droite" %}</a></li>
+</ul>
+<div class="lot">
+  {% if est_administrateur %}<form method="post" action="{% url 'web:mode' %}">{% csrf_token %}
+    <input type="hidden" name="mode" value="{% if mode_jeu %}administration{% else %}jeu{% endif %}">
+    <button type="submit" class="entree">{% if mode_jeu %}{% icone "reglages" %}{% else %}{% icone "lire" %}{% endif %}<span class="texte"><span class="titre">{% if mode_jeu %}Administration{% else %}Mode jeu{% endif %}</span></span></button>
+  </form>{% endif %}
+  <form method="post" action="{% url 'comptes:deconnexion' %}">{% csrf_token %}
+    <button type="submit" class="entree">{% icone "deconnexion" %}<span class="texte"><span class="titre">Se déconnecter</span></span></button>
+  </form>
+</div>
+{% if version %}<p class="version">Version {% if version_date %}{{ version_date|date:"d/m/Y à H:i" }} · {% endif %}{{ version }}</p>{% endif %}
+{% endblock %}
+{% block pied %}{% endblock %}

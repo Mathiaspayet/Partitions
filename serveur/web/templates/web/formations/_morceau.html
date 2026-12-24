@@ -8,7 +8,7 @@ sans JavaScript. ?formation= : la fiche et le lecteur ramènent ici, à ce morce
 <li class="morceau{% if m.archive %} archive{% endif %}{% if m.tacet %} tacet{% elif not m.ma_partie and morceaux.avec_pupitre %} sans-partie{% endif %}{% if m.autres %} multi{% endif %}" id="morceau-{{ m.oeuvre.uuid }}" data-cherche="{{ m.cherche }}" data-total="{{ m.total }}"{% if m.ma_partie %} data-mienne="{{ m.mon_libelle }}"{% endif %}{% if m.favori %} data-favori{% endif %}{% if m.masque %} hidden{% endif %}>
   <span class="apercu" aria-hidden="true">{% if m.tacet and affichage == 'vignettes' %}<span class="mot-tacet">Tacet</span>{% elif m.apercu %}<img src="{% vignette_titre m.apercu %}" alt="" loading="lazy" width="560" height="728">{% else %}{% icone "note" 20 %}{% endif %}</span>
   <div class="principal">
-    <span class="ligne-titre"><a class="titre" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}">{% if m.article %}<span class="article">{{ m.article }}</span>{% endif %}{{ m.titre }}</a>{% if m.favori %}{% icone "etoile" 16 classe="etoile" titre="Favori" %}{% endif %}</span>
+    <span class="ligne-titre"><a class="titre" href="{% if m.ma_partie %}{{ lecture }}{% else %}{{ fiche }}{% endif %}?formation={{ ensemble.uuid }}">{% if m.article %}<span class="article">{{ m.article }}</span>{% endif %}{{ m.titre }}</a>{% if m.favori %}<span class="etoile-page">{% icone "etoile" 14 titre="Favori" %}</span>{% endif %}</span>
     <span class="meta">{% if m.tacet %}<span>Je ne joue pas ce morceau</span>{% elif m.ma_partie %}{% if m.autres %}<b class="mienne">{{ m.mon_libelle }}</b>{% endif %}{% elif morceaux.avec_pupitre %}<b class="manque">Pas de partie pour moi</b>{% endif %}{% if m.ligne.statut == 'a_travailler' %}<span class="statut">À travailler</span>{% endif %}{% if m.oeuvre.compositeur and not m.tacet %}<span class="auteur">{{ m.oeuvre.compositeur }}</span>{% endif %}</span>
   </div>
   {% if m.autres %}
@@ -18,5 +18,5 @@ sans JavaScript. ?formation= : la fiche et le lecteur ramènent ici, à ce morce
   </div>
   {% endif %}
   {% if affichage == 'liste' and morceaux.plusieurs %}<a class="toutes" href="{{ fiche }}?formation={{ ensemble.uuid }}">{{ m.total }} partie{{ m.total|pluralize }}<span class="visuellement-cache"> : {{ m.oeuvre.titre }}</span>{% icone "chevron_droite" 16 %}</a>{% endif %}
-  <a class="points" id="actions-{{ m.oeuvre.uuid }}" href="{{ fiche }}?formation={{ ensemble.uuid }}" data-actions title="Autres actions">{% icone "points" 22 %}<span class="visuellement-cache">Actions : {{ m.oeuvre.titre }}</span></a>
+  <a class="points" id="actions-{{ m.oeuvre.uuid }}" href="{{ fiche }}?formation={{ ensemble.uuid }}" data-actions title="Autres actions">{% icone "points" 20 %}<span class="visuellement-cache">Actions : {{ m.oeuvre.titre }}</span></a>
 </li>

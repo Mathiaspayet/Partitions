@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,7 +53,9 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.donnees.PartieBouton
+import fr.partitions.lecteur.ui.composants.LocalSurTable
 import fr.partitions.lecteur.ui.composants.hauteurTexte
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
@@ -73,7 +74,7 @@ internal val hauteurPastilles: Dp
 
 @Composable
 internal fun stylePastille(grande: Boolean): TextStyle =
-    MaterialTheme.typography.labelLarge.copy(fontSize = if (grande) 14.sp else 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.sp)
+    MaterialTheme.typography.labelLarge.copy(fontSize = if (grande) 14.sp else 13.sp, lineHeight = 18.sp, fontWeight = Graisses.BOUTON)
 
 /** Un contour en pointillés : cette partie, ou cette page, n'est pas encore sur l'appareil. */
 internal fun Modifier.pointilles(couleur: Color, epaisseur: Dp, forme: CornerBasedShape): Modifier = drawBehind {
@@ -87,16 +88,22 @@ internal fun Modifier.pointilles(couleur: Color, epaisseur: Dp, forme: CornerBas
     )
 }
 
-private enum class Genre { PARTIE, PLUS, ABSENTE }
+/** Le fond du bouton d'une partie : blanc sur la table, gris dans une feuille ou une carte, cerné sur liseuse ; en pointillés si elle n'est pas encore sur l'appareil. */
+@Composable
+internal fun Modifier.fondPartie(absente: Boolean, forme: CornerBasedShape = LocalFormes.current.pastille): Modifier {
+    val n = LocalNuancier.current
+    return clip(forme).then(
+        when {
+            absente -> Modifier.background(MaterialTheme.colorScheme.surface).pointilles(n.bordFort, n.bordure, forme)
+            estEink -> Modifier.border(n.bordure, n.cadre, forme)
+            else -> Modifier.background(if (LocalSurTable.current) n.partie else n.partieEnFeuille)
+        },
+    )
+}
 
 @Composable
-private fun Pastille(texte: String, genre: Genre, description: String?, surClic: () -> Unit, modifier: Modifier, grande: Boolean) {
-    val schema = MaterialTheme.colorScheme
-    val n = LocalNuancier.current
-    val eink = estEink
+private fun Pastille(texte: String, absente: Boolean, description: String?, surClic: () -> Unit, modifier: Modifier, grande: Boolean) {
     val source = remember { MutableInteractionSource() }
-    val forme = LocalFormes.current.pastille
-    val encre = if (genre == Genre.PARTIE) schema.primary else schema.onSurfaceVariant
     Box(
         modifier
             .heightIn(min = LocalMinimumInteractiveComponentSize.current)
@@ -111,21 +118,17 @@ private fun Pastille(texte: String, genre: Genre, description: String?, surClic:
                 .then(if (grande) Modifier.fillMaxWidth() else Modifier)
                 .widthIn(min = 40.dp)
                 .heightIn(min = if (grande) 32.dp else HAUTEUR_DESSIN)
-                .clip(forme)
+                .fondPartie(absente)
                 .indication(source, LocalIndication.current)
-                .then(
-                    when {
-                        genre == Genre.ABSENTE -> Modifier.pointilles(if (eink) schema.onSurfaceVariant else schema.outline, n.bordure, forme)
-                        eink -> Modifier.border(n.bordure, if (genre == Genre.PLUS) n.ligne else schema.outline, forme)
-                        else -> Modifier.background(if (genre == Genre.PLUS) n.fondDiscret else n.accentFond)
-                    },
-                )
-                .padding(horizontal = if (genre == Genre.ABSENTE) MARGE_TEXTE - 1.dp else MARGE_TEXTE, vertical = 4.dp),
+                .padding(horizontal = if (absente) MARGE_TEXTE - 1.dp else MARGE_TEXTE, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
-            if (genre == Genre.ABSENTE) Nuage(TAILLE_NUAGE)
-            Text(texte, style = stylePastille(grande), color = encre, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (absente) Nuage(TAILLE_NUAGE)
+            Text(
+                texte, style = stylePastille(grande), color = if (absente) MaterialTheme.colorScheme.onSurfaceVariant else LocalNuancier.current.surPartie,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -136,7 +139,7 @@ internal fun PastillePartie(partie: PartieBouton, surOuvrir: (String) -> Unit, m
     val conteneur = LocalConteneur.current
     Pastille(
         texte = partie.libelle,
-        genre = if (partie.presente) Genre.PARTIE else Genre.ABSENTE,
+        absente = !partie.presente,
         description = if (partie.presente) null else stringResource(R.string.bibliotheque_partie_absente, partie.libelle),
         surClic = { if (partie.presente) surOuvrir(partie.uuid) else direAbsente(conteneur, partie.libelle) },
         modifier = modifier.testTag("bouton-partie:${partie.uuid}"),
@@ -153,7 +156,7 @@ internal fun direAbsente(conteneur: Conteneur, libelle: String) =
 internal fun PastillePlus(nombre: Int, oeuvre: String, surClic: () -> Unit, modifier: Modifier = Modifier, grande: Boolean = false) {
     Pastille(
         texte = stringResource(R.string.bibliotheque_plus, nombre),
-        genre = Genre.PLUS,
+        absente = false,
         description = pluralStringResource(R.plurals.bibliotheque_autres_parties, nombre, nombre),
         surClic = surClic,
         modifier = modifier.testTag("plus:$oeuvre"),

@@ -1,23 +1,33 @@
-{# Haut de la fiche d'un morceau : ouvrir une partie d'un toucher, l'archiver pour soi. boutons : web.repertoire.parties_de_la_fiche. #}
-<div class="grille deux section jouer">
-  {% if boutons.miennes or boutons.autres %}
-  <div>
-    <h2 class="titre-morceaux">{{ boutons.titre }}</h2>
-    {% if boutons.miennes %}<div class="boutons-parties">
-      {% for partie in boutons.miennes %}<a class="bouton {% if partie.mienne %}mienne{% else %}secondaire{% endif %}" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}{% if partie.mienne %}<span class="visuellement-cache"> (ma partie)</span>{% endif %}</a>
-      {% endfor %}
-    </div>{% else %}<p class="discret sans-marge">Aucune partie de cette famille pour ce morceau.</p>{% endif %}
-    {% if boutons.autres %}
-    <details class="aide-repliable autres-parties"{% if not boutons.miennes %} open{% endif %}>
-      <summary>Autres instruments ({{ boutons.autres|length }})</summary>
+{% comment %}
+Haut de la fiche d'un morceau : le haut de ma page, l'ouvrir, une autre partie d'un toucher, les gestes, l'archiver pour soi.
+boutons : web.repertoire.parties_de_la_fiche (la mienne d'abord).
+{% endcomment %}
+<div class="jouer section">
+  {% if apercu %}<div class="page-fiche{% if tacet %} tacet{% endif %}" aria-hidden="true"><img src="{% vignette_titre apercu %}" alt="" width="560" height="728"></div>{% endif %}
+  <div class="ouvrir-fiche">
+    {% if tacet %}<p class="dit-tacet">Vous ne jouez pas ce morceau. <a href="#choix">Changer</a></p>{% endif %}
+    {% if ma_partie %}<a class="bouton lire-ma-partie" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}"><b>{{ boutons.miennes.0.libelle }}</b> <span>Lire ma partie</span>{% icone "chevron_droite" %}</a>{% endif %}
+    {% if boutons.miennes or boutons.autres %}<h2 class="visuellement-cache">{{ boutons.titre }}</h2>{% endif %}
+    {% if boutons.miennes|length > 1 or boutons.miennes and not ma_partie %}<div class="boutons-parties">
+      {% for partie in boutons.miennes %}{% if not partie.mienne %}<a class="bouton secondaire" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}</a>
+      {% endif %}{% endfor %}
+    </div>{% endif %}
+    {% if boutons.autres %}{% if boutons.miennes %}<details class="autres-parties">
+      <summary class="entree"><span class="texte">Autres instruments</span><span class="nombre">{{ boutons.autres|length }}</span>{% icone "chevron_bas" 20 %}</summary>{% endif %}
       <div class="boutons-parties">
         {% for partie in boutons.autres %}<a class="bouton secondaire" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}</a>
         {% endfor %}
       </div>
-    </details>
-    {% endif %}
+    {% if boutons.miennes %}</details>{% endif %}{% endif %}
+    <div class="gestes-fiche">
+      <form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
+        <button type="submit" class="bouton secondaire{% if favori %} favori-mis{% endif %}">{% icone "etoile" 22 %}<span aria-hidden="true">Favori</span><span class="visuellement-cache">{% if favori %}Retirer des favoris{% else %}Ajouter aux favoris{% endif %}</span></button>
+      </form>
+      {% if ma_partie and profil_uuid %}<a class="bouton secondaire" href="{% url 'web:livret_oeuvre' oeuvre.uuid profil_uuid %}">{% icone "telecharger" 22 %}<span>Livret<span class="visuellement-cache"> PDF</span></span></a>{% endif %}
+      {% if not mode_jeu %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" 22 %}<span>Modifier<span class="visuellement-cache"> la fiche</span></span></button>{% endif %}
+    </div>
   </div>
-  {% endif %}
   {% if au_repertoire %}<div id="au-repertoire" hx-target="#au-repertoire">
 {% include "web/bibliotheque/_au_repertoire.html" %}
   </div>{% endif %}

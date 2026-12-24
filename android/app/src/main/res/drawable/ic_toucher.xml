@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Un doigt qui touche. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M9.6 13.6V7.4a1.7,1.7 0 0,1 3.4,0v4.4l3.7,.8a2.2,2.2 0 0,1 1.7,2.5l-.5,3a3,3 0 0,1 -3,2.5h-2.6a3.6,3.6 0 0,1 -2.9,-1.5l-3,-4a1.45,1.45 0 0,1 2.2,-1.9z M6.6 8.4a4.9,4.9 0 0,1 9.4,0" />
+</vector>

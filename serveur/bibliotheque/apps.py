@@ -12,3 +12,4 @@ class BibliothequeConfig(AppConfig):
         from . import taches  # noqa: F401
         from . import signaux  # noqa: F401  (crée le Profil de chaque nouveau compte)
         from . import corbeille  # noqa: F401  (gestionnaire de la tâche « vider_corbeille », §4.0.5)
+        from . import miniatures  # noqa: F401  (gestionnaire de la tâche « miniatures », §10.1)

@@ -36,6 +36,23 @@ object Formats {
         }
     }
 
+    /** « Mercredi 23 décembre », en haut de l'accueil. */
+    fun dateDuJour(date: LocalDate): String = JOUR.format(date).replace(" 1 ", " 1er ").replaceFirstChar { it.uppercase(FRANCAIS) }
+
+    /**
+     * Quand joue-t-on la setlist à la une ? « Ce soir, 20 h 30 », « Aujourd'hui, 15 h », « Demain, 20 h », « Lundi 21 juin,
+     * 18 h ». L'année n'est dite qu'à un an et plus : avant, le jour suffit.
+     */
+    fun quand(date: LocalDate, heure: String?, aujourdHui: LocalDate): String {
+        val leSoir = runCatching { LocalTime.parse(heure.orEmpty().take(5)).hour >= 18 }.getOrDefault(false)
+        val jour = when {
+            date == aujourdHui && leSoir -> "Ce soir"
+            date == aujourdHui || date == aujourdHui.plusDays(1) -> jour(date, aujourdHui)
+            else -> dateDuJour(date) + if (date < aujourdHui.plusYears(1)) "" else " ${date.year}"
+        }
+        return listOfNotNull(jour, heure(heure)).joinToString(", ")
+    }
+
     /** « Aujourd'hui à 20 h 30 · Salle des fêtes » (les morceaux absents sont sautés). */
     fun quandEtOu(date: LocalDate?, heure: String?, lieu: String?, aujourdHui: LocalDate): String {
         val quand = jour(date, aujourdHui) + (heure(heure)?.let { " à $it" } ?: "")

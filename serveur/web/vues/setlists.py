@@ -26,6 +26,7 @@ from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEnt
 from .. import setlists_etat
 from ..formulaires import FormulaireSetlist
 from ..pdf import feuille
+from ..tableau import quand
 from .confirmer import (
     CHANGER_LA_FORMATION,
     JETER_LA_SETLIST,
@@ -56,7 +57,7 @@ def setlists(request):
     for setlist in toutes:
         setlist.a_confirmer = setlist.deposee_par_id is not None and droits.peut_modifier_setlist(regard, setlist)
         setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
-        setlist.nb_morceaux = sum(1 for e in setlist.elements or [] if e.get("type") in ("oeuvre", "fichier"))
+        setlist.quand = quand(setlist, aujourd_hui, court=True)
     a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
     sans_date = [s for s in toutes if not s.date]
     passees = sorted((s for s in toutes if s.date and s.date < aujourd_hui), key=lambda s: s.date, reverse=True)
@@ -141,15 +142,38 @@ def _contexte(request, setlist, *, formulaire=None):
         .only("uuid", "titre", "sous_titre", "compositeur", "arrangeur", "editeur")
     )
     libelles = libelles_distincts(oeuvres, regard)
+    je_joue = any(bilan["compte"] == request.user and not bilan["sans_pupitre"] for bilan in etat["comptes"])
+    for element in etat["elements"]:
+        # La petite page de la ligne : ma partie, sinon celle de quelqu'un d'autre.
+        parties = {ligne["compte"].pk: ligne["partie"] for ligne in element["comptes"] if ligne["partie"]}
+        element["apercu"] = parties.get(request.user.pk) or next(iter(parties.values()), None)
+        moi = next((ligne for ligne in element["comptes"] if ligne["compte"] == request.user), None)
+        element["ma_partie"] = moi["libelle"] or moi["motif"] if moi and moi["etat"] in ("partie", "tacet") else ""
+        # Puis ce qui manque, à moi ou aux autres. Je n'y joue pas ? La partie de chacun.
+        element["parties"] = [
+            ligne for ligne in element["comptes"]
+            if (ligne["classe"] in ("attention", "danger") or not je_joue and ligne is not moi)
+            and not (ligne["etat"] == "sans_partie" and ligne["sans_pupitre"])
+        ] if element["oeuvre_etat"] == "" and element["type"] == "oeuvre" else []  # sinon, la ligne le dit déjà
+    fiches = {e["cle"]: reverse("web:oeuvre", args=[e["oeuvre"].uuid]) for e in etat["elements"] if e["oeuvre"]}
+    en_manque = [bilan for bilan in etat["comptes"] if bilan["nb_manques"]]
+    a_inviter = [bilan for bilan in en_manque if bilan["sans_pupitre"] and bilan["compte"] == request.user]
+    for bilan in en_manque:
+        for manque in bilan["manques"]:
+            manque["fiche"] = fiches.get(manque["cle"])  # là où l'on choisit, ou importe, la partie
     for oeuvre in oeuvres:
         oeuvre.deja = str(oeuvre.uuid) in deja
         oeuvre.libelle = libelles[oeuvre.pk]
     return {
         "setlist": setlist,
+        "quand": quand(setlist),
         "formation": setlist.ensemble if setlist.ensemble_id and regard.est_visible(setlist.ensemble) else None,
         # L'ordre que la page affiche, renvoyé avec un glisser-déposer (§8.3 : refus si le NAS a changé).
         "ordre_affiche": json.dumps([e.get("cle") for e in setlist.elements or []]),
         "etat": etat,
+        # C'est son instrument qui manque, pas ses parties : on le lui demande.
+        "inviter_pupitre": bool(a_inviter),
+        "sans_partie": [bilan for bilan in en_manque if bilan not in a_inviter],
         "se_lit": setlists_etat.se_lit(setlist),
         "oeuvres": oeuvres,
         "comptes": comptes(request.user),

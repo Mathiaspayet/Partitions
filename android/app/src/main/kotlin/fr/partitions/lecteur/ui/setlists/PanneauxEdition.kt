@@ -50,7 +50,7 @@ import androidx.compose.ui.zIndex
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.OeuvreResume
-import fr.partitions.lecteur.ui.bibliotheque.ChampRecherche
+import fr.partitions.lecteur.ui.composants.ChampRecherche
 import fr.partitions.lecteur.ui.bibliotheque.FormationAccueil
 import fr.partitions.lecteur.ui.bibliotheque.LigneSimple
 import fr.partitions.lecteur.ui.bibliotheque.Recherche
@@ -330,7 +330,7 @@ private fun LigneEdition(
                     souleve -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
                     !choisie -> Modifier.background(MaterialTheme.colorScheme.background)
                     estEink -> Modifier.border(n.bordure * 2, MaterialTheme.colorScheme.onSurface, forme)
-                    else -> Modifier.background(n.accentFond)
+                    else -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                 },
             )
             .clickable { actions.selectionner(e.cle) }

@@ -87,6 +87,7 @@ ADRESSES = {
     "web:feuille_setlist": 200,
     "web:manquants": 200,
     "web:mon_compte": 200,
+    "web:plus": 200,
     "web:mode": 302,  # l'accueil ; le bouton lui-même (POST) reste à l'administrateur
     "web:manifeste": 200,
     "web:reglages": 302,  # vers « Mon compte »
@@ -495,6 +496,47 @@ class ModeJeuTests(Base):
         self.assertNotContains(page, reverse("web:mode"))
         self.assertEqual(self.client.post(reverse("web:mode"), {"mode": "administration"}).status_code, RESERVEE)
         self.assertEqual(self.client.get(reverse("exploitation:etat")).status_code, 403)
+
+    def test_la_barre_du_telephone_est_la_meme_pour_tous(self):
+        attendu = [reverse(nom) for nom in ("web:accueil", "web:ensembles", "web:setlists", "web:bibliotheque", "web:plus")]
+        for compte, cookie in ((self.sacha, "administration"), (self.camille, "administration"), (self.camille, "jeu")):
+            with self.subTest(compte=compte.username, cookie=cookie):
+                self.client.force_login(compte)
+                self.client.cookies["mode"] = cookie
+                texte = self.client.get(reverse("web:setlists")).content.decode()
+                debut = texte.index('<nav class="barre-bas"')
+                self.assertEqual(re.findall(r'href="(/[^"]*)"', texte[debut:texte.index("</nav>", debut)]), attendu)
+
+    def test_plus_montre_ce_que_le_role_permet(self):
+        """Tout ce que la barre du téléphone ne montre pas s'atteint de là : rien ne reste sans chemin."""
+        pour_tous = ["importation:liste", "synchro:tablettes", "web:corbeille", "web:mon_compte", "web:aide", "comptes:deconnexion"]
+        for compte, cookie, en_plus, absents in (
+            (self.sacha, "administration", [], ["web:reglages", "web:mode"]),
+            (self.camille, "administration", ["web:reglages", "web:mode"], []),
+            (self.camille, "jeu", ["web:mode"], ["web:reglages"]),
+        ):
+            with self.subTest(compte=compte.username, cookie=cookie):
+                self.client.force_login(compte)
+                self.client.cookies["mode"] = cookie
+                texte = self.client.get(reverse("web:plus")).content.decode()
+                texte = texte[texte.index("<main"):texte.index("</main>")]
+                self.assertCountEqual(re.findall(r'(?:href|action)="(/[^"]*)"', texte), [reverse(nom) for nom in pour_tous + en_plus])
+                for nom in absents:
+                    self.assertNotIn(f'"{reverse(nom)}"', texte)
+                self.assertIn("Ajouter" if cookie == "jeu" or compte == self.sacha else "Import", texte)
+
+    def test_plus_dit_ce_qui_attend(self):
+        """Le nombre d'imports à vérifier dans la page, un point sur « Plus » dans la barre ; les tablettes, les siennes."""
+        page = self.client.get(reverse("web:plus"))
+        self.assertNotContains(page, "à vérifier")
+        self.assertContains(page, '<span class="valeur">Aucune</span>')
+        Import.objects.create(utilisateur=self.sacha, source="web", nom_origine="Valse.pdf", etat=Import.Etat.A_VERIFIER)
+        for compte in (self.sacha, self.camille):
+            Appareil.objects.create(nom="Pupitre", utilisateur=compte, jeton_empreinte=compte.username)
+        page = self.client.get(reverse("web:plus"))
+        self.assertContains(page, '<span class="badge accent">1 à vérifier</span>', html=True)
+        self.assertContains(page, '<span class="a-voir"></span>', html=True)
+        self.assertContains(page, '<span class="valeur">1 reliée</span>')
 
     def test_l_administrateur_bascule_et_revient(self):
         self.client.force_login(self.camille)

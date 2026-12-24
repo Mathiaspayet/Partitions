@@ -4,18 +4,14 @@
 {% block classe_contenu %}accueil-connexion{% endblock %}
 {% block contenu %}
 <div class="carte">
-  {% include "comptes/_blason.html" with devise="Bienvenue ! Créez votre compte pour commencer." %}
-  <p>Cette page n'existe que tant qu'aucun compte n'a été créé. Vous pourrez en ajouter d'autres
-     ensuite, depuis les réglages.</p>
+  {% include "comptes/_blason.html" with devise="Bienvenue ! Créez votre compte." %}
   {% if code_requis %}
   <div class="alerte attention">
     {% icone "cadenas" %}
     <div>
-      <p>Vous passez par Internet : pour prouver que vous administrez le NAS, recopiez le
-         <strong>code de création</strong> que l'appli vient d'écrire dans son journal.</p>
-      <p>Dans DSM : <strong>Container Manager</strong>, <strong>Conteneur</strong>,
-         <strong>partitions-app</strong>, <strong>Détails</strong>, onglet <strong>Journal</strong>,
-         ligne « Code pour créer le compte depuis l'extérieur ».</p>
+      <p>Vous passez par Internet : recopiez le <strong>code de création</strong> que l'appli vient d'écrire dans son journal.</p>
+      <p>Dans DSM : <strong>Container Manager</strong> › <strong>Conteneur</strong> › <strong>partitions-app</strong> ›
+         <strong>Détails</strong> › <strong>Journal</strong>, ligne « Code pour créer le compte depuis l'extérieur ».</p>
     </div>
   </div>
   {% endif %}

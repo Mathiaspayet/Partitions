@@ -171,7 +171,7 @@ class PremierAppuiPedaleTest {
         ActivityScenario.launch(ActivitePrincipale::class.java).use { scenario ->
             attendreBibliotheque()
             conteneur.navigationDemandee.value = RoutePedale
-            attendre(hasTestTag("ecran:Pédale et tourne-page"))
+            attendre(hasTestTag("ecran:Tourne-page"))
             banc.recepteur.commencerApprentissage(ActionPedale.SUIVANTE)
             scenario.onActivity { EntreesFenetre(it).apply { effleurer(); touche(KeyEvent.KEYCODE_DPAD_RIGHT) } }
             assertEquals(ToucheApprise(KeyEvent.KEYCODE_DPAD_RIGHT, ActionPedale.SUIVANTE, null), banc.recepteur.apprentissageEnCours.value?.apprise)
@@ -265,7 +265,7 @@ class PremierAppuiPedaleTest {
             attendreBibliotheque()
             for (code in listOf(KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_LEFT)) {
                 conteneur.navigationDemandee.value = RoutePedale
-                attendre(hasTestTag("ecran:Pédale et tourne-page"))
+                attendre(hasTestTag("ecran:Tourne-page"))
                 scenario.onActivity { activite ->
                     val entrees = EntreesFenetre(activite)
                     entrees.effleurer()

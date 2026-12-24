@@ -1,89 +1,93 @@
-{# Sous les morceaux : membres et pupitres, répertoire (ajout, statut, partie de chacun), formation entière. #}
-<details class="section gestion" id="gestion"{% if not mode_jeu %} open{% endif %}>
-  <summary><h2>Gérer la formation</h2></summary>
+{% comment %}
+Sous les morceaux : membres et pupitres, répertoire (ajout, statut, partie de chacun), formation entière. Replié : un lien
+vers un de ses endroits le déplie (morceaux.js).
+{% endcomment %}
+<details class="section gestion" id="gestion">
+  <summary class="entree">{% icone "reglages" %}<h2 class="titre texte">Gérer la formation</h2>{% icone "chevron_bas" 20 %}</summary>
+  <div class="lots">
 
-  <section class="carte" id="membres" aria-labelledby="titre-membres">
-    <div class="carte-entete"><h3 id="titre-membres">Membres et pupitres</h3>
-      <button type="button" class="bouton secondaire petit" data-ouvrir-dialogue="dialogue-pupitre">{% icone "plus" 18 %}Ajouter un pupitre</button></div>
-    <ul class="liste sans-cadre">
+  <section id="membres" aria-labelledby="titre-membres">
+    <h3 class="titre-lot" id="titre-membres">Membres</h3>
+    <ul class="lot">
       {% for membre in membres %}
-      <li>
-        <span class="avatar-petit" style="--couleur: {{ membre.compte.profil.couleur|default:'#1f3a5f' }}" aria-hidden="true">{{ membre.compte.profil.nom_affiche|default:membre.compte.get_username|slice:":1"|upper }}</span>
-        <div class="principal">
+      <li class="entree">
+        <span class="avatar" style="{% couleurs_formation membre.compte.profil.couleur %}" aria-hidden="true">{{ membre.compte.profil.nom_affiche|default:membre.compte.get_username|slice:":1"|upper }}</span>
+        <div class="texte">
           <span class="titre">{{ membre.compte.profil.nom_affiche|default:membre.compte.get_username }}</span>
           {% if membre.pupitres %}
-          <span class="meta pupitres-membre">
+          <span class="valeur pupitres-membre">
             {% for pupitre in membre.pupitres %}
-            <span class="pupitre">{{ pupitre }}{% if pupitre.principal %} <span class="badge accent">principal</span>{% endif %}
+            <span class="pupitre">{{ pupitre }}{% if pupitre.principal and membre.pupitres|length > 1 %} (principal){% endif %}
               {% if pupitre.retirable %}<form method="post" class="en-ligne" data-confirmer="Retirer le pupitre « {{ pupitre }} » ? La tablette ne saura plus trouver cette partie dans cette formation." data-confirmer-bouton="Retirer">{% csrf_token %}
                 <input type="hidden" name="action" value="retirer_pupitre"><input type="hidden" name="pupitre" value="{{ pupitre.uuid }}">
                 <button type="submit" class="bouton-icone petit" title="Retirer ce pupitre">{% icone "fermer" 16 titre="Retirer ce pupitre" %}</button>
               </form>{% endif %}</span>
             {% endfor %}
           </span>
-          {% else %}<span class="meta">Vous n'avez pas encore de pupitre ici : ajoutez le vôtre pour que Partitions trouve votre partie.</span>{% endif %}
+          {% else %}<span class="valeur texte-attention">Aucun pupitre</span>{% endif %}
         </div>
       </li>
       {% endfor %}
+      <li><button type="button" class="entree" data-ouvrir-dialogue="dialogue-pupitre">{% icone "plus" %}<span class="texte"><span class="titre">Ajouter un pupitre</span></span></button></li>
+      {% if vue_par is not None %}<li><a class="entree" href="{% url 'web:acces_formation' ensemble.uuid %}">{% icone "oeil" %}<span class="texte"><span class="titre">Qui voit cette formation ?</span><span class="valeur">{% for compte in vue_par %}{{ compte.profil.nom_affiche|default:compte.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>{% icone "chevron_droite" 20 %}</a></li>{% endif %}
     </ul>
-    {% if vue_par is not None %}<p class="discret sans-marge">Vue par {% for compte in vue_par %}{{ compte.profil.nom_affiche|default:compte.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}. <a class="bouton secondaire petit" href="{% url 'web:acces_formation' ensemble.uuid %}">{% icone "cadenas" 18 %}Qui voit cette formation ?</a></p>{% endif %}
   </section>
 
-  <section class="carte" id="gestion-repertoire" aria-labelledby="titre-repertoire">
-    <div class="carte-entete"><h3 id="titre-repertoire">Répertoire ({{ nb_repertoire }})</h3>
-      <a class="bouton discret petit" href="{% url 'web:bibliotheque' %}?formation={{ ensemble.uuid }}">{% icone "bibliotheque" 18 %}Voir dans la bibliothèque</a></div>
-    <form method="post" class="rangee ajout-repertoire">{% csrf_token %}
-      <input type="hidden" name="action" value="ajouter_oeuvre">
-      <label class="filtre large"><span>Ajouter une œuvre</span>
-        <select name="oeuvre" required>
-          <option value="">Choisir une œuvre de la bibliothèque…</option>
+  <section id="gestion-repertoire" aria-labelledby="titre-repertoire">
+    <h3 class="titre-lot" id="titre-repertoire">Répertoire</h3>
+    <div class="lot">
+      <form method="post" class="ajout-repertoire">{% csrf_token %}
+        <input type="hidden" name="action" value="ajouter_oeuvre">
+        <select name="oeuvre" required aria-label="Ajouter une œuvre">
+          <option value="">Ajouter une œuvre…</option>
           {% for oeuvre in oeuvres_a_ajouter %}<option value="{{ oeuvre.uuid }}">{{ oeuvre.titre }}{% if oeuvre.compositeur %} ({{ oeuvre.compositeur }}){% endif %}</option>{% endfor %}
-        </select></label>
-      <label class="filtre"><span>Statut</span>
-        <select name="statut">{% for valeur, libelle in statuts %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}</select></label>
-      <button type="submit" class="bouton">{% icone "plus" %}Ajouter</button>
-    </form>
-    {% if lignes %}
-    <details class="aide-repliable">
-      <summary>Statut et partie de chacun, morceau par morceau</summary>
-      <ul class="liste sans-cadre">
-        {% for ligne in lignes %}
-        <li>
-          <div class="principal">
-            <a class="titre" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">{{ ligne.oeuvre.titre }}</a>
-            <span class="meta">{% for p in ligne.parties %}{{ p.compte.profil.nom_affiche|default:p.compte.get_username }} : {% if p.partie %}{{ p.partie.libelle_affiche }}{% elif p.tacet %}tacet{% else %}<strong class="texte-attention">pas de partie</strong>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
-          </div>
-          {% if ligne.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
-            <input type="hidden" name="action" value="statut"><input type="hidden" name="ligne" value="{{ ligne.uuid }}">
-            <label class="visuellement-cache" for="statut-{{ ligne.pk }}">Statut de {{ ligne.oeuvre.titre }}</label>
-            <select id="statut-{{ ligne.pk }}" name="statut" onchange="this.form.requestSubmit()">
-              {% for valeur, nom in statuts %}<option value="{{ valeur }}"{% if ligne.statut == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}
-              <option value="retirer">Retirer du répertoire</option>
-            </select>
-            <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
-          </form>{% else %}<span class="discret">{{ ligne.get_statut_display }}</span>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </details>
-    {% endif %}
+        </select>
+        <select name="statut" aria-label="Statut">{% for valeur, libelle in statuts %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}</select>
+        <button type="submit" class="bouton">Ajouter</button>
+      </form>
+      {% if lignes %}
+      <details class="statuts">
+        <summary class="entree">{% icone "liste" %}<span class="texte"><span class="titre">Statuts et parties</span><span class="valeur">{{ nb_repertoire }} morceau{{ nb_repertoire|pluralize:"x" }}</span></span>{% icone "chevron_bas" 20 %}</summary>
+        <ul class="liste sans-cadre">
+          {% for ligne in lignes %}
+          <li>
+            <div class="principal">
+              <a class="titre" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">{{ ligne.oeuvre.titre }}</a>
+              <span class="meta">{% for p in ligne.parties %}{% if ligne.parties|length > 1 %}{{ p.compte.profil.nom_affiche|default:p.compte.get_username }} : {% endif %}{% if p.partie %}{{ p.partie.libelle_affiche }}{% elif p.tacet %}tacet{% else %}<strong class="texte-attention">pas de partie</strong>{% endif %}{% if not forloop.last %} · {% endif %}{% endfor %}</span>
+            </div>
+            {% if ligne.modifiable %}<form method="post" class="en-ligne">{% csrf_token %}
+              <input type="hidden" name="action" value="statut"><input type="hidden" name="ligne" value="{{ ligne.uuid }}">
+              <label class="visuellement-cache" for="statut-{{ ligne.pk }}">Statut de {{ ligne.oeuvre.titre }}</label>
+              <select id="statut-{{ ligne.pk }}" name="statut" onchange="this.form.requestSubmit()">
+                {% for valeur, nom in statuts %}<option value="{{ valeur }}"{% if ligne.statut == valeur %} selected{% endif %}>{{ nom }}</option>{% endfor %}
+                <option value="retirer">Retirer du répertoire</option>
+              </select>
+              <noscript><button type="submit" class="bouton secondaire petit">OK</button></noscript>
+            </form>{% else %}<span class="discret">{{ ligne.get_statut_display }}</span>{% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </details>
+      {% endif %}
+      <a class="entree" href="{% url 'web:bibliotheque' %}?formation={{ ensemble.uuid }}">{% icone "bibliotheque" %}<span class="texte"><span class="titre">Voir dans la bibliothèque</span></span>{% icone "chevron_droite" 20 %}</a>
+    </div>
   </section>
 
   {% if peut_modifier %}
-  <section class="carte" aria-label="La formation entière">
-    <div class="rangee espace-entre">
-      <div class="actions">
-        <button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}Modifier la formation</button>
-        <form method="post" class="en-ligne">{% csrf_token %}
-          <input type="hidden" name="action" value="archiver"><input type="hidden" name="archive" value="{% if ensemble.archive %}0{% else %}1{% endif %}">
-          <button type="submit" class="bouton secondaire">{% icone "dossier" %}{% if ensemble.archive %}Sortir des archives{% else %}Archiver la formation{% endif %}</button>
-        </form>
-      </div>
-      <form method="post" class="en-ligne" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire, pour tous ses membres. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+  <section aria-label="La formation entière">
+    <h3 class="titre-lot">Formation</h3>
+    <ul class="lot">
+      <li><button type="button" class="entree" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" %}<span class="texte"><span class="titre">Modifier la formation</span></span></button></li>
+      <li><form method="post">{% csrf_token %}
+        <input type="hidden" name="action" value="archiver"><input type="hidden" name="archive" value="{% if ensemble.archive %}0{% else %}1{% endif %}">
+        <button type="submit" class="entree">{% if ensemble.archive %}{% icone "remettre" %}{% else %}{% icone "archiver" %}{% endif %}<span class="texte"><span class="titre">{% if ensemble.archive %}Sortir des archives{% else %}Archiver la formation{% endif %}</span></span></button>
+      </form></li>
+      <li><form method="post" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire, pour tous ses membres. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
         <input type="hidden" name="action" value="corbeille">
-        <button type="submit" class="bouton discret texte-danger">{% icone "corbeille" %}Mettre à la corbeille</button>
-      </form>
-    </div>
+        <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre à la corbeille</span></span></button>
+      </form></li>
+    </ul>
   </section>
   {% endif %}
+  </div>
 </details>

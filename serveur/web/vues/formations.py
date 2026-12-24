@@ -7,19 +7,19 @@ from functools import partial
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Q
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits
-from bibliotheque.models import Ensemble, MorceauArchive, Oeuvre, Pupitre, Repertoire, Transposition
+from bibliotheque.models import Ensemble, Oeuvre, Pupitre, Repertoire, Transposition
 
 from .. import ecritures, repertoire
 from ..correspondances import TACET, Correspondances
 from ..formulaires import FormulaireEnsemble, FormulairePupitre
 from ..mode import est_en_mode_jeu
+from ..tableau import presenter_formations
 from .confirmer import JETER_LA_FORMATION, RETIRER_DU_REPERTOIRE, confirmer_les_pertes
 from .outils import (
     EcritureRefusee, comptes, erreur, est_htmx, fragment, maintenant_lu, objet_ou_404, retour, retour_fiche, visibles,
@@ -37,30 +37,14 @@ def ensembles(request):
                 request, reverse("web:ensemble", args=[ensemble.uuid]),
                 f"Formation « {ensemble.nom} » créée. Dites maintenant ce que vous y jouez.",
             )
-    liste = visibles(request, Ensemble).annotate(
-        nb_oeuvres=Count("repertoire", filter=Q(repertoire__supprime=False), distinct=True),
-    ).order_by("archive", "nom")
-    pupitres = {}
-    for pupitre in Pupitre.objets_actifs.select_related("utilisateur__profil", "instrument"):
-        pupitres.setdefault(pupitre.ensemble_id, []).append(pupitre)
-    ranges = set(MorceauArchive.objets_actifs.filter(utilisateur=request.user).values_list("ensemble", "oeuvre"))
-    archives = {}
-    if ranges:
-        for paire in Repertoire.objets_actifs.values_list("ensemble", "oeuvre"):
-            if paire in ranges:
-                archives[paire[0]] = archives.get(paire[0], 0) + 1
-    actives, archivees = [], []
-    for ensemble in liste:
-        ensemble.liste_pupitres = pupitres.get(ensemble.pk, [])
-        ensemble.nb_archives = archives.get(ensemble.pk, 0)
-        ensemble.nb_en_cours = ensemble.nb_oeuvres - ensemble.nb_archives
-        (archivees if ensemble.archive else actives).append(ensemble)
+    liste = list(visibles(request, Ensemble).order_by("nom"))
+    presenter_formations(liste, request.user)
     return render(
         request,
         "web/formations/liste.html",
         {
-            "actives": actives,
-            "archivees": archivees,
+            "actives": [ensemble for ensemble in liste if not ensemble.archive],
+            "archivees": [ensemble for ensemble in liste if ensemble.archive],
             "formulaire": formulaire,
             "ouvrir_creation": request.method == "POST",
             "rubrique": "formations",
@@ -110,6 +94,11 @@ def _formulaire_pupitre(request, donnees=None):
     return formulaire
 
 
+def _dans_une_phrase(nom):
+    """« Saxophone alto en Mi♭ 1 » -> « saxophone alto en Mi♭ 1 » : seule la première lettre change."""
+    return nom[:1].lower() + nom[1:]
+
+
 def _contexte_gestion(request, ensemble, lignes, correspondances):
     """Sous les morceaux : les membres et leurs pupitres, puis le statut et la partie de chacun, ligne par ligne."""
     regard = droits.Regard(request.user)
@@ -130,7 +119,7 @@ def _contexte_gestion(request, ensemble, lignes, correspondances):
     deja = {ligne.oeuvre_id for ligne in lignes}
     return {
         "membres": membres,
-        "mes_pupitres": par_compte.get(request.user.pk, []),
+        "mes_pupitres": [_dans_une_phrase(str(pupitre)) for pupitre in par_compte.get(request.user.pk, [])],
         "lignes": lignes,
         "peut_modifier": droits.peut_modifier_formation(request.user, ensemble),
         # Seul un administrateur ouvre une formation à d'autres, dans la page Comptes.
@@ -146,7 +135,6 @@ def _page(request, ensemble, *, status=200, **autres):
     morceaux = _contexte_morceaux(request, ensemble, lignes, correspondances)
     contexte = {
         **morceaux,
-        "carre": repertoire.carre(ensemble),
         "formations": repertoire.formations_du_menu(request.user, ensemble),
         # En administration, on gère aussi des groupes où l'on ne joue pas : rien à demander, sauf dans le sien, ou
         # tant qu'on n'a dit nulle part ce qu'on joue (la page Comptes le promet au nouveau compte).

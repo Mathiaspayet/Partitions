@@ -3,6 +3,8 @@ package fr.partitions.lecteur.ui.bibliotheque
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -105,7 +107,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         afficher { EcranBibliotheque(NavigateurInerte) }
         attendreTag("carte-du-jour")
         attendreTexte("Prête hors ligne")
-        attendreTexte("Ouvertes récemment")
+        attendreTexte("Reprendre") // « Ouvertes récemment » avant le modèle « Cartes »
         capture.photographier("bibliotheque-accueil")
     }
 
@@ -194,7 +196,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun ficheMaPartie() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(RADETZKY, HARMONIE), NavigateurInerte) }
-        attendreTexte("Lire ma partie")
+        attendreTexte("Ouvrir ma partie")
         capture.photographier("oeuvre-ma-partie")
     }
 
@@ -205,7 +207,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
         EssaiBibliotheque.saxophones(essai.conteneur)
         EssaiBibliotheque.auBigBand(essai.conteneur, "ode")
         afficher { EcranOeuvre(RouteOeuvre(oeuvreSax("ode"), HARMONIE_SAX), NavigateurInerte) }
-        attendreTexte("Lire ma partie")
+        attendreTexte("Ouvrir ma partie")
         capture.photographier("oeuvre-archivee")
     }
 
@@ -213,7 +215,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun fichePasSurLaTablette() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(uuid("oeuvre:saints"), BIG_BAND), NavigateurInerte) }
-        attendreTexte("Pas encore sur la tablette")
+        attendreTexte("Pas encore sur cet appareil")
         capture.photographier("oeuvre-pas-sur-tablette")
     }
 
@@ -221,7 +223,7 @@ class CapturesBibliothequeTest(private val profil: ProfilsCapture) {
     fun ficheTacet() {
         remplir()
         afficher { EcranOeuvre(RouteOeuvre(CANON, GROUPE_POP), NavigateurInerte) }
-        attendreTexte("Je joue ce morceau")
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("tacet") and isOn()).fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("oeuvre-tacet")
     }
 

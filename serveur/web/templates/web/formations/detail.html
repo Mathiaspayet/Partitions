@@ -1,7 +1,10 @@
 {% extends "web/page.html" %}
 {% load static %}
 {% block titre %}{{ ensemble.nom }}{% endblock %}
-{% block classe_contenu %}conteneur contenu sous-bande{% endblock %}
+{# La couleur de la formation vaut pour toute la page, menus et fenêtres compris : posée sur <main> (base.html ferme l'attribut). #}
+{% block classe_contenu %}conteneur contenu sous-bande" style="{% couleurs_formation ensemble.couleur %}{% endblock %}
+{# L'en-tête et la barre du bas aussi : « display: contents » ne change rien à leur place. #}
+{% block entete %}<div style="display: contents; {% couleurs_formation ensemble.couleur %}">{{ block.super }}</div>{% endblock %}
 {% block tete_page %}<link rel="stylesheet" href="{% static 'web/formation.css' %}">{% endblock %}
 {% block contenu %}
 {% include "web/formations/_icones.html" %}
@@ -9,7 +12,7 @@
 
 {% if inviter_pupitre %}
 <div class="alerte info section">{% icone "info" %}
-  <div class="invitation"><p class="sans-marge"><strong>Dites ce que vous jouez ici, et Partitions ouvrira votre partie.</strong></p>
+  <div class="invitation"><p class="sans-marge"><strong>Que jouez-vous ici ?</strong></p>
     <button type="button" class="bouton" data-ouvrir-dialogue="dialogue-pupitre">Choisir mon instrument</button></div></div>
 {% endif %}
 {# Cette zone reste en place, htmx n'en change que le contenu ; les demandes du menu y passent une à une (formation.mjs). #}
@@ -36,7 +39,6 @@
     <div class="dialogue-entete"><h2 id="dialogue-pupitre-titre">Ajouter un pupitre</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
     <div class="dialogue-corps formulaire">
-      <p class="discret sans-marge">Ce que {% if est_administrateur %}cette personne joue{% else %}vous jouez{% endif %} dans « {{ ensemble.nom }} ». La tablette s'en sert pour ouvrir la bonne partie.</p>
       {% include "web/_formulaire.html" with formulaire=formulaire_pupitre %}
     </div>
     <div class="dialogue-actions"><button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button><button type="submit" class="bouton">Ajouter</button></div>

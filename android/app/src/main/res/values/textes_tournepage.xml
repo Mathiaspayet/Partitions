@@ -1,14 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Textes du module « tournepage ». Seul ce module modifie ce fichier (préfixe tournepage_). -->
 <resources>
-    <string name="tournepage_titre">Pédale et tourne-page</string>
-
-    <!-- Rubriques de l'écran -->
-    <string name="tournepage_onglet_pedale">Pédale</string>
-    <string name="tournepage_onglet_toucher">Toucher</string>
-    <string name="tournepage_onglet_tete">Tête</string>
-    <string name="tournepage_onglet_minute">Minuté</string>
-
     <!-- Indicateurs du lecteur -->
     <string name="tournepage_pedale_deconnectee">Pédale déconnectée</string>
     <string name="tournepage_camera_active">Caméra active</string>
@@ -16,81 +8,60 @@
     <!-- Assistant d'apprentissage -->
     <string name="tournepage_assistant_titre">Apprendre la pédale</string>
     <string name="tournepage_assistant_etape">Étape %1$d sur 2</string>
-    <string name="tournepage_assistant_suivante">Appuyez sur la pédale (ou le bouton de la liseuse) qui doit tourner la page vers l\'avant.</string>
-    <string name="tournepage_assistant_precedente">Appuyez maintenant sur la pédale qui doit revenir à la page précédente.</string>
-    <string name="tournepage_assistant_autre">Appuyez sur la touche qui servira à « %1$s ».</string>
+    <string name="tournepage_assistant_consigne">Appuyez sur la pédale qui fera cela.</string>
     <string name="tournepage_assistant_attente">En attente d\'une touche…</string>
-    <string name="tournepage_assistant_deja_prise">« %1$s » sert déjà à « %2$s ». Appuyez sur une autre touche, ou passez cette étape.</string>
+    <string name="tournepage_assistant_deja_prise">« %1$s » sert déjà à « %2$s ». Appuyez sur une autre touche.</string>
     <string name="tournepage_assistant_retenue">« %1$s » : %2$s.</string>
-    <string name="tournepage_assistant_passer_etape">Passer cette étape</string>
+    <string name="tournepage_assistant_passer_etape">Passer</string>
     <string name="tournepage_assistant_plus_tard">Plus tard</string>
-    <string name="tournepage_assistant_pret">Votre pédale est prête.</string>
-    <string name="tournepage_assistant_rien">Aucune touche apprise. Vous pourrez le faire plus tard dans les réglages, rubrique « Tourne-page ».</string>
-    <string name="tournepage_assistant_autres">Une 3e ou 4e touche peut servir à :</string>
+    <string name="tournepage_assistant_pret">Pédale prête</string>
+    <string name="tournepage_assistant_rien">Aucune touche apprise</string>
+    <string name="tournepage_assistant_autres">Une touche de plus</string>
     <string name="tournepage_assistant_terminer">Terminer</string>
     <string name="tournepage_assistant_annuler">Annuler</string>
-    <string name="tournepage_assistant_aide">Pas de pédale ? Les zones tactiles de l\'écran tournent aussi les pages.</string>
 
-    <!-- Essai -->
-    <string name="tournepage_essai_titre">Essayez</string>
-    <string name="tournepage_essai_attente">Appuyez sur la pédale : l\'action reçue s\'affiche ici.</string>
+    <!-- Pédale (T2) -->
+    <string name="tournepage_pedale_titre">Pédale</string>
+    <string name="tournepage_pedale_etat_connectee">Connectée</string>
+    <string name="tournepage_pedale_etat_deconnectee">Déconnectée : allumez-la</string>
+    <string name="tournepage_pedale_etat_aucune">Pas encore apprise</string>
+    <string name="tournepage_pedale_pas_a_pas">Apprendre pas à pas</string>
+    <string name="tournepage_pedale_touches">Touches</string>
+    <string name="tournepage_pedale_aucune_touche">Aucune touche</string>
+    <string name="tournepage_pedale_attente_action">Appuyez sur la touche…</string>
+    <string name="tournepage_pedale_apprendre">Apprendre</string>
+    <string name="tournepage_pedale_oublier">Oublier la touche : %1$s</string>
+    <string name="tournepage_anti_rebond">Délai entre deux appuis</string>
+    <string name="tournepage_anti_rebond_explication">Plus long si la pédale tourne deux pages</string>
+    <string name="tournepage_millisecondes">%1$d ms</string>
+    <string name="tournepage_essai_titre">Essai</string>
+    <string name="tournepage_essai_attente">Appuyez sur la pédale</string>
     <string name="tournepage_essai_recu">Reçu : %1$s</string>
 
-    <!-- Rubrique Pédale -->
-    <string name="tournepage_pedale_titre">Pédale Bluetooth et boutons de page</string>
-    <string name="tournepage_pedale_explication">Toute pédale qui se comporte comme un clavier convient, ainsi que les boutons de page des liseuses. Les touches s\'apprennent en appuyant dessus.</string>
-    <string name="tournepage_pedale_etat_connectee">Pédale connectée.</string>
-    <string name="tournepage_pedale_etat_deconnectee">La pédale apprise n\'est pas connectée. Allumez-la : elle se reconnecte seule.</string>
-    <string name="tournepage_pedale_etat_aucune">Aucune pédale Bluetooth apprise pour l\'instant.</string>
-    <string name="tournepage_pedale_aucune_touche">Aucune touche</string>
-    <string name="tournepage_pedale_apprendre">Apprendre</string>
-    <string name="tournepage_pedale_oublier">Oublier</string>
-    <string name="tournepage_pedale_pas_a_pas">Apprendre pas à pas</string>
-    <string name="tournepage_pedale_attente_action">Appuyez sur la touche pour « %1$s »…</string>
-    <string name="tournepage_anti_rebond_titre">Pédale qui rebondit</string>
-    <string name="tournepage_anti_rebond">Délai entre deux appuis</string>
-    <string name="tournepage_anti_rebond_explication">Un second appui sur la même touche plus rapide que ce délai est ignoré : une pédale qui « rebondit » ne tourne pas deux pages.</string>
-    <string name="tournepage_millisecondes">%1$d ms</string>
-
-    <!-- Rubrique Volume (T3) -->
-    <string name="tournepage_volume_titre">Boutons de volume</string>
-    <string name="tournepage_volume_reglage">Tourner les pages avec les boutons de volume</string>
-    <string name="tournepage_volume_explication">Volume − : page suivante. Volume + : page précédente. Seulement pendant la lecture ; ailleurs, ils règlent le son.</string>
-
-    <!-- Rubrique Toucher (T1) -->
-    <string name="tournepage_zones_titre">Zones tactiles</string>
-    <string name="tournepage_zones_explication">Un toucher sur le bord de la partition tourne la page. Le milieu reste libre.</string>
-    <string name="tournepage_zones_actives">Tourner les pages en touchant l\'écran</string>
-    <string name="tournepage_zones_sens">Sens des zones</string>
-    <string name="tournepage_zones_taille">Taille de chaque zone</string>
-    <string name="tournepage_zones_taille_explication">En pourcentage de la largeur (ou de la hauteur) de l\'écran.</string>
+    <!-- Toucher (T1) -->
+    <string name="tournepage_zones_titre">Toucher</string>
+    <string name="tournepage_zones_actives">Toucher les bords</string>
+    <string name="tournepage_zones_taille">Taille des zones</string>
     <string name="tournepage_pourcent">%1$d %%</string>
-    <string name="tournepage_zones_balayage">Balayer pour tourner la page</string>
-    <string name="tournepage_zones_balayage_explication">Glisser le doigt comme dans un livre : vers la gauche (ou vers le haut) pour la page suivante.</string>
-    <string name="tournepage_zones_scene_titre">Sur scène</string>
-    <string name="tournepage_zones_scene">En scène, pédale seulement</string>
-    <string name="tournepage_zones_scene_explication">Sur scène, toucher l\'écran ne tourne plus les pages : un geste involontaire ne peut rien changer. Si la pédale se déconnecte, le toucher reprend le relais.</string>
+    <string name="tournepage_zones_balayage">Balayer la page</string>
     <string name="tournepage_zones_apercu_precedente">Précédente</string>
     <string name="tournepage_zones_apercu_suivante">Suivante</string>
     <string name="tournepage_zones_apercu_milieu">Libre</string>
 
-    <!-- Rubrique Tête (T4) -->
-    <string name="tournepage_tete_titre">Geste de la tête</string>
-    <string name="tournepage_tete_explication">Tournez nettement la tête à droite pour la page suivante, à gauche pour la précédente, puis revenez face à la partition. L\'image de la caméra est analysée sur la tablette et n\'est jamais enregistrée ; une pastille « Caméra active » le rappelle.</string>
-    <string name="tournepage_tete_reglage">Tourner les pages d\'un geste de la tête</string>
+    <!-- Autres gestes (T3, T4, T5) -->
+    <string name="tournepage_autres_titre">Autres gestes</string>
+    <string name="tournepage_volume_reglage">Boutons de volume</string>
+    <string name="tournepage_volume_explication">Pendant la lecture</string>
+    <string name="tournepage_tete_reglage">Geste de la tête</string>
+    <string name="tournepage_tete_explication">Aucune image n\'est enregistrée</string>
     <string name="tournepage_tete_inverser">Inverser la droite et la gauche</string>
-    <string name="tournepage_tete_inverser_explication">Si la page recule quand vous tournez la tête à droite.</string>
-    <string name="tournepage_tete_sans_camera">Cette tablette n\'a pas de caméra frontale : le geste de la tête n\'est pas disponible. La pédale et les zones tactiles marchent normalement.</string>
-    <string name="tournepage_tete_refusee">Sans l\'accès à la caméra, le geste de la tête ne peut pas marcher. Vous pouvez l\'autoriser dans les réglages d\'Android : Applications, Partitions, Autorisations.</string>
-    <string name="tournepage_tete_conseil">Conseil : bonne lumière sur le visage, tablette posée face à vous.</string>
-
-    <!-- Rubrique Minuté (T5) -->
-    <string name="tournepage_minute_titre">Tourne-page minuté</string>
-    <string name="tournepage_minute_explication">L\'appli apprend le temps passé sur chaque page pendant un filage, puis tourne seule au même rythme. La pédale et le toucher restent prioritaires.</string>
-    <string name="tournepage_minute_reglage">Tourner les pages au rythme du filage</string>
+    <string name="tournepage_tete_sans_camera">Pas de caméra frontale</string>
+    <string name="tournepage_tete_refusee">Caméra refusée</string>
+    <string name="tournepage_tete_refusee_aide">Autorisez-la dans Android : Applications, Partitions</string>
+    <string name="tournepage_minute_reglage">Tourne-page minuté</string>
+    <string name="tournepage_minute_explication">Au rythme du dernier filage</string>
     <string name="tournepage_minute_vitesse">Vitesse</string>
-    <string name="tournepage_minute_vitesse_explication">100 % : le rythme du filage. Au-dessus, les pages tournent plus vite.</string>
-    <string name="tournepage_minute_comment">Pour apprendre le rythme d\'un morceau : en répétition, ouvrez sa partition à la première page, touchez « Filage », puis jouez jusqu\'au bout sans vous arrêter en tournant les pages comme d\'habitude.</string>
+    <!-- Le tourne-page minuté, dans le lecteur -->
     <string name="tournepage_minute_demarrer">Démarrer le minuté</string>
     <string name="tournepage_minute_pause">Pause du minuté</string>
 

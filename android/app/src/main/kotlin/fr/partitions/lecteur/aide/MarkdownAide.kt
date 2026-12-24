@@ -1,5 +1,7 @@
 package fr.partitions.lecteur.aide
 
+
+
 /**
  * Le Markdown simple de l'aide (les fichiers `.md` du dossier `aide/`, partagés avec le site : architecture §8.2), lu de la même
  * façon que le serveur (`serveur/web/aide.py`) : titres `#` à `####`, paragraphes, listes à puces et

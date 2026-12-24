@@ -2,53 +2,11 @@
 {# L'accueil court du mode jeu (§8.2) : ce qu'on ouvre pour jouer, rien d'autre. #}
 {% block titre %}Accueil{% endblock %}
 {% block contenu %}
-<div class="entete-page"><div>
-  <h1>Bonjour {{ profil.nom_affiche|default:user.get_username }}</h1>
-</div></div>
-
-{% if alertes %}
-<section class="section pile" aria-label="Alertes">
-  {% for alerte in alertes %}
-  <div class="alerte attention">{% icone "attention" %}
-    <p class="sans-marge"><strong>{{ alerte.setlist.titre }} : il vous manque une partie sur {{ alerte.nombre }} morceau{{ alerte.nombre|pluralize:"x" }}.</strong> <a href="{% url 'web:setlist' alerte.setlist.uuid %}">Voir lesquels</a></p>
-  </div>
-  {% endfor %}
-</section>
+{% include "web/_tete_accueil.html" %}
+{% include "web/_accueil.html" %}
+{% if not formations %}
+<div class="vide compact"><span class="medaillon">{% icone "formations" %}</span><h2>Pas encore de formation</h2>
+  <p>Créez la vôtre, ou demandez à l'administrateur de vous ouvrir celle où vous jouez.</p>
+  <div class="actions"><a class="bouton" href="{% url 'web:ensembles' %}">{% icone "plus" %}Créer une formation</a></div></div>
 {% endif %}
-
-<section class="section" aria-labelledby="titre-setlists">
-  <div class="carte-entete"><h2 id="titre-setlists">Prochaines setlists</h2><a href="{% url 'web:setlists' %}">Toutes les setlists</a></div>
-  {% if prochaines_setlists %}
-  <ul class="liste liste-jeu">
-    {% for setlist in prochaines_setlists %}
-    <li>
-      <div class="principal">
-        <a class="titre" href="{% url 'web:setlist' setlist.uuid %}">{{ setlist.titre }}</a>
-        <span class="meta">{{ setlist.jour|capfirst }}{% if setlist.heure %} à {{ setlist.heure|time:"H \h i" }}{% endif %}{% if setlist.lieu %} · {{ setlist.lieu }}{% endif %} · {{ setlist.nb_morceaux }} morceau{{ setlist.nb_morceaux|pluralize:"x" }}</span>
-      </div>
-      {% if setlist.se_lit %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-  {% else %}<p class="discret sans-marge">Aucune setlist datée à venir.</p>{% endif %}
-</section>
-
-<section class="section" aria-labelledby="titre-formations">
-  <div class="carte-entete"><h2 id="titre-formations">Mes formations</h2><a href="{% url 'web:ensembles' %}">Toutes les formations</a></div>
-  {% if formations %}
-  <ul class="formations-jeu">
-    {% for ensemble in formations %}
-    <li><a class="carte" href="{% url 'web:ensemble' ensemble.uuid %}">
-      <span class="pastille-couleur" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}" aria-hidden="true"></span>
-      <span class="principal"><span class="titre">{{ ensemble.nom }}</span>
-        <span class="meta">{% if ensemble.mes_pupitres %}{{ ensemble.mes_pupitres|join:", " }}{% else %}<strong class="lien-invitation">Choisir mon instrument</strong>{% endif %}</span></span>
-      {% icone "chevron_droite" 20 classe="discret" %}</a></li>
-    {% endfor %}
-  </ul>
-  {% else %}
-  <div class="vide compact"><span class="medaillon">{% icone "formations" %}</span><h3>Pas encore de formation</h3>
-    <p>Créez la vôtre, ou demandez à l'administrateur de vous ouvrir une formation qui existe déjà.</p>
-    <div class="actions"><a class="bouton" href="{% url 'web:ensembles' %}">{% icone "plus" %}Créer une formation</a></div></div>
-  {% endif %}
-</section>
 {% endblock %}

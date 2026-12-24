@@ -4,15 +4,14 @@
   {% icone "succes" %}
   <div>
     <p class="sans-marge"><strong>{% if appareil %}L'appareil « {{ appareil.nom }} » est relié au NAS.{% else %}L'appareil est relié au NAS.{% endif %}</strong>
-      Sa première synchronisation commence : gardez-le allumé, appli ouverte, jusqu'à la fin.</p>
-    <p class="sans-marge"><a href="{% url 'synchro:tablettes' %}">Voir les tablettes</a></p>
+      Gardez l'appli ouverte pendant la première synchronisation.</p>
+    <p><a href="{% url 'synchro:tablettes' %}">Voir les tablettes</a></p>
   </div>
 </div>
 {% elif etat == "expire" %}
 <div class="alerte attention" role="status">
   {% icone "attention" %}
-  <p class="sans-marge"><strong>Ce code n'est plus valable</strong> (10 minutes passées, ou un autre code a été affiché).
-    Touchez « Afficher un autre code » pour recommencer.</p>
+  <p><strong>Ce code n'est plus valable.</strong> Touchez « Afficher un autre code ».</p>
 </div>
 {% elif etat == "aucun" %}
 {% else %}

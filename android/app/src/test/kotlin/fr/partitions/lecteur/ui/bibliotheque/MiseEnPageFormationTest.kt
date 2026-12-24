@@ -33,8 +33,8 @@ class MiseEnPageFormationTest {
         val cases = ColonnesInstruments.ranger(
             listOf(
                 morceau("a", "Alto 1", "Alto 2", "Ténor", "Baryton"),
-                morceau("b", "Alto 1", "Soprano", "Alto 2", "Ténor", "Baryton"),
-                morceau("c", "Alto 1/2", "Soprano", "Ténor 1/2", "Baryton"),
+                morceau("b", "Alto 1", "Alto 2", "Ténor", "Baryton", "Soprano"),
+                morceau("c", "Alto 1/2", "Ténor 1/2", "Baryton", "Soprano"),
                 morceau("d", "Alto 1", "Alto 2", "Ténor 1/2", "Baryton", "Alto 1 (solo alto)", "Ténor (solo)"),
                 morceau("e", "Alto 1", "Alto 2", "Ténor", "Baryton"),
             ),
@@ -43,6 +43,21 @@ class MiseEnPageFormationTest {
         assertEquals("Alto 2 | Ténor | Baryton | Soprano", texte(cases["b"]))
         assertEquals("· | Ténor 1/2 | Baryton | Soprano", texte(cases["c"]))
         assertEquals("« +2 » prend la case libre du bout", "Alto 2 | Ténor 1/2 | Baryton | +2", texte(cases["d"]))
+    }
+
+    @Test
+    fun `les colonnes suivent l'ordre des parties, a partir de mon instrument`() {
+        val cases = ColonnesInstruments.ranger(
+            listOf(
+                morceau("a", "Alto 1", "Alto 2", "Ténor", "Baryton", "Soprano"),
+                morceau("b", "Alto 1", "Ténor", "Soprano"),
+                morceau("c", "Alto 1", "Alto 2", "Ténor", "Baryton", "Soprano"),
+                morceau("d", "Alto 1", "Alto 2", "Baryton"),
+            ),
+        )
+        assertEquals("Alto 2 | Ténor | Baryton | Soprano", texte(cases["a"]))
+        assertEquals("· | Ténor | · | Soprano", texte(cases["b"]))
+        assertEquals("Alto 2 | · | Baryton | ·", texte(cases["d"]))
     }
 
     @Test

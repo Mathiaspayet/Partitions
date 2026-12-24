@@ -34,6 +34,7 @@ import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.synchro.EtapeSynchro
 import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.Progression
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.IssueSynchro
@@ -99,7 +100,7 @@ private fun Repere(etat: PullToRefreshState, enCours: Boolean, modifier: Modifie
         if (!enCours && !assezTire) return
         Surface(
             modifier = modifier.padding(top = 8.dp).testTag("tirer:repere"),
-            shape = MaterialTheme.shapes.medium,
+            shape = LocalFormes.current.menu,
             border = BorderStroke(LocalNuancier.current.bordure, MaterialTheme.colorScheme.outline),
         ) {
             Text(

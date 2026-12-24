@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.commun.Signalement
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -84,10 +85,10 @@ fun MessagesPassagers(modifier: Modifier = Modifier) {
             .widthIn(max = 600.dp)
             .testTag("message-passager")
             .semantics { liveRegion = LiveRegionMode.Polite },
-        shape = MaterialTheme.shapes.medium,
+        shape = LocalFormes.current.menu,
         color = if (m.grave) schema.errorContainer else schema.surface,
         contentColor = if (m.grave) schema.onErrorContainer else schema.onSurface,
-        border = BorderStroke(LocalNuancier.current.bordure, schema.outline),
+        border = BorderStroke(LocalNuancier.current.bordure, if (m.grave) schema.error else LocalNuancier.current.bordFort),
     ) {
         Row(Modifier.clickable { message = null }, verticalAlignment = Alignment.CenterVertically) {
             Text(m.texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f, fill = false).padding(horizontal = 16.dp, vertical = 12.dp))

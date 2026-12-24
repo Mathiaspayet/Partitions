@@ -15,8 +15,7 @@ Quelques conventions :
   désigne l'appli Android installée sur les tablettes.
 - Dans les exemples, les comptes s'appellent Sacha et Camille. Remplacez par vos prénoms.
 - L'aide est aussi dans l'appli et sur le site : sur le site, l'icône **?** en haut de chaque page
-  ouvre l'aide de cette page ; dans l'appli, touchez **Aide** dans la colonne de gauche de la
-  bibliothèque. Les mêmes
+  ouvre l'aide de cette page ; dans l'appli, touchez **Plus**, puis **Aide**. Les mêmes
   pages sont dans le dossier [`aide/`](../aide/) du projet.
 
 ## Sommaire
@@ -43,7 +42,8 @@ du NAS que vous pouvez ouvrir avec File Station, même sans l'appli. Il fait aus
 qui sert à tout organiser : importer, vérifier, créer les formations et les setlists, suivre les
 tablettes. Le site s'ouvre à la maison à l'adresse `http://<IP du NAS>:8050`, et de partout à
 l'adresse `https://partitions.<votre domaine>` (installation, étape 7). Son menu principal :
-**Bibliothèque**, **Import**, **Formations**, **Setlists**, **Tablettes**, **Réglages**.
+**Bibliothèque**, **Import**, **Formations**, **Setlists**, **Tablettes**, **Réglages**. Sur un téléphone, une barre en bas de
+l'écran : **Accueil**, **Formations**, **Setlists**, **Morceaux**, et **Plus** pour le reste.
 
 **Les tablettes Android, pour jouer.** L'appli copie sur chaque tablette tout ce qu'il vous faut :
 vos parties, celles des setlists à venir, vos annotations. Elle lit, tourne les pages et annote
@@ -131,14 +131,14 @@ d'abord synchroniser sa tablette. 12 comptes actifs au plus.
 voient les annotations, les favoris et les choix de partie l'un de l'autre.
 
 **Mode jeu** : un utilisateur a un site plus court (prochaine setlist, formations, morceaux, **Mon compte**). Un
-administrateur y passe avec le bouton **Mode jeu**, en haut de la page (« Jeu » sur un iPad ; sur un téléphone, en bas du
-menu), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
+administrateur y passe avec le bouton **Mode jeu**, en haut de la page (sur un téléphone, dans
+**Plus**), et revient avec **Administration** ; chaque appareil garde son choix. La fiche d'un morceau y montre seulement ce
 que vous jouez ; le reste est replié sous **Modifier ce morceau**. Sur un iPad, ajoutez Partitions à l'écran d'accueil depuis Safari (voir
 [Sur iPad, iPhone ou ordinateur](../aide/ipad.md)).
 
 Pour changer votre nom ou votre couleur : **Réglages**, bloc **Mon profil**, puis **Enregistrer**.
-Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc ou dans le menu qui
-s'ouvre en cliquant sur votre nom, en haut à droite.
+Pour changer votre mot de passe : **Changer mon mot de passe**, dans le même bloc (en mode jeu, dans
+**Mon compte**).
 
 ### 2.2 Les formations
 
@@ -423,7 +423,7 @@ Pour un seul morceau, le bouton **Livret PDF** est sur sa fiche.
 
 ### 4.4 Les setlists sur la tablette
 
-Dans l'appli, **Setlists** (en bas de la colonne de gauche de la bibliothèque), ou la carte
+Dans l'appli, **Setlists** (à gauche sur une tablette, en bas sur un téléphone), ou la carte
 **Aujourd'hui** de l'accueil :
 
 - en haut de la setlist, « Prête hors ligne » (tout est sur la tablette) ou « 2 problèmes » (ce qui
@@ -517,8 +517,7 @@ La synchronisation se fait toute seule quand la tablette a du réseau et que le 
 l'ouverture de l'appli, puis régulièrement. **Jamais en mode scène.** Hors de la maison, elle passe
 par l'adresse en `https://` si elle a été configurée.
 
-Pour la voir ou la lancer : en bas de la colonne de gauche de la bibliothèque, touchez
-**Synchronisation**. L'écran « État de
+Pour la voir ou la lancer : touchez **Plus**, puis **Synchronisation**. L'écran « État de
 la synchronisation » montre la dernière synchronisation réussie et ce qui attend d'être envoyé ;
 **Synchroniser maintenant** la lance tout de suite.
 
@@ -753,6 +752,10 @@ Dans **Réglages**, **Affichage**, **Thème de lecture** : **Original**, **Sépi
 **Anthracite**, **Noir** et **Contraste élevé**. Le contraste élevé rend nets les scans pâles ; le
 noir repose les yeux dans une salle sombre. Pendant la lecture, le bouton **Affichage** du lecteur
 change les **Couleurs** à tout moment.
+
+Ces thèmes sont ceux des partitions. L'appli elle-même est claire ou sombre comme votre appareil ; pour
+choisir, **Réglages**, **Affichage**, **Apparence** : **Comme l'appareil**, **Claire** ou **Sombre** (pas
+sur une liseuse).
 
 ### 5.11 La liseuse e-ink
 

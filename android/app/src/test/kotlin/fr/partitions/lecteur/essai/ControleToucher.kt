@@ -22,6 +22,8 @@ fun ComposeContentTestRule.defautsDeToucher(): List<String> {
     val defauts = mutableListOf<String>()
 
     fun visiter(n: SemanticsNode, cadre: Rect, defileX: Boolean, defileY: Boolean) {
+        // Une ligne qu'une liste prépare d'avance, pas encore posée : jamais dessinée ni touchée, ses mesures ne disent rien.
+        if (!n.layoutInfo.isPlaced) return
         if (SemanticsActions.OnClick in n.config) {
             val place = Rect(n.positionInRoot, Size(n.size.width.toFloat(), n.size.height.toFloat()))
             val horsX = place.left < cadre.left - 1 || place.right > cadre.right + 1

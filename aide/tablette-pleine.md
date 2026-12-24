@@ -27,8 +27,7 @@ inutiles. Elle ne retire jamais :
 Vos annotations restent toujours sur la tablette, et le NAS garde toutes les partitions : une
 partition retirée revient à la synchronisation si vous en avez de nouveau besoin.
 
-Le même bouton existe dans l'écran de la synchronisation (lien **Synchronisation**, en bas de la
-bibliothèque).
+Le même bouton existe dans l'écran de la synchronisation (**Plus**, puis **Synchronisation**).
 
 ## 3. Garder moins de partitions
 

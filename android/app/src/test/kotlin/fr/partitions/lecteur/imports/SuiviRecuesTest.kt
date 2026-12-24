@@ -275,7 +275,7 @@ class SuiviRecuesTest {
         assertEquals("le concert du jour la contient", listOf(DonneesEssai.CONCERT_DU_JOUR), runBlocking { gestion.setlistsAvec(r) })
         assertEquals(
             "Vos 2 annotations sur cette partition seront effacées.\nElle sera retirée de la setlist où vous l'aviez ajoutée.\n" +
-                "Elle n'a pas encore été envoyée au NAS : elle ne le sera pas. Le fichier reste sur la tablette jusqu'à « Libérer de la place » (Réglages, Tablette).",
+                "Elle n'a pas encore été envoyée au NAS : elle ne le sera pas. Le fichier reste sur la tablette jusqu'à « Libérer de la place » (Plus, Tablette).",
             TextesRecues.confirmation(r, 2, 1),
         )
         assertEquals(2, runBlocking { gestion.supprimer(RECUE) })
@@ -409,6 +409,7 @@ class SuiviRecuesTest {
         assertEquals("e8", nouvelleCle(listOf(e("x"), e("e7"))))
         assertEquals("850 ko", TextesRecues.taille(850_000))
         assertEquals("2,4 Mo", TextesRecues.taille(2_400_000))
+        assertEquals("412 Mo", TextesRecues.taille(412_300_000))
         assertEquals("12 octets", TextesRecues.taille(12))
     }
 

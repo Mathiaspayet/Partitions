@@ -5,20 +5,17 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -28,7 +25,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -42,13 +38,16 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.ColonnePage
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
+import fr.partitions.lecteur.ui.composants.LocalMargePage
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.etat.MessagesEtat
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
+import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.IssueSynchro
 import kotlinx.coroutines.delay
@@ -115,19 +114,20 @@ fun ContenuPremiereSynchro(
 ) {
     val titre = stringResource(R.string.synchro_titre_premiere)
     EcranAvecBarre(titre = titre, modifier = Modifier.testTag("ecran:$titre")) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        // Pas de bouton retour : le titre, et le texte dessous, commencent au bord.
+        CompositionLocalProvider(LocalMargePage provides 16.dp) {
+            ColonnePage {
                 if (resultat == null) {
-                    Text(stringResource(R.string.synchro_en_cours_titre), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.synchro_en_cours_titre), style = MaterialTheme.typography.titleLarge)
                     Text(stringResource(R.string.synchro_en_cours_explication), style = MaterialTheme.typography.bodyLarge)
                     Avancement(progression)
-                    return@Column
+                    return@ColonnePage
                 }
                 val continuer = stringResource(R.string.synchro_continuer_sans_attendre)
                 when {
                     !resultat.appairee -> {
                         BandeauInfo(stringResource(R.string.synchro_pas_appairee), ton = TonBandeau.ATTENTION)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_relier), surRelier)
                             BoutonTexte(continuer, surTerminer)
                         }
@@ -135,16 +135,16 @@ fun ContenuPremiereSynchro(
                     resultat.issue == IssueSynchro.TERMINEE && resultat.attenteWifi != null -> {
                         // Données mobiles (§12.4) : jamais « Vos partitions sont sur la tablette », c'est faux.
                         val attente = resultat.attenteWifi
-                        Text(stringResource(R.string.synchro_attente_wifi_titre), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.synchro_attente_wifi_titre), style = MaterialTheme.typography.titleLarge)
                         BandeauInfo(MessagesEtat.attenteWifi(attente), ton = TonBandeau.ATTENTION)
                         Text(stringResource(R.string.synchro_attente_wifi_explication), style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_ouvrir_bibliotheque), surTerminer)
                             BoutonSecondaire(stringResource(R.string.synchro_telecharger_maintenant, Formats.taille(attente.octets)), surTelecharger)
                         }
                     }
                     resultat.issue == IssueSynchro.TERMINEE -> {
-                        Text(stringResource(R.string.synchro_terminee_titre), style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.synchro_terminee_titre), style = MaterialTheme.typography.titleLarge)
                         BandeauInfo(stringResource(R.string.synchro_terminee), ton = TonBandeau.SUCCES)
                         if (resultat.placeManquante != null) {
                             BandeauInfo(resultat.message ?: "", ton = TonBandeau.ATTENTION)
@@ -158,14 +158,14 @@ fun ContenuPremiereSynchro(
                     }
                     resultat.issue == IssueSynchro.JETON_REFUSE -> {
                         BandeauInfo(resultat.message ?: OrchestrateurSynchro.TEXTE_JETON_REFUSE, ton = TonBandeau.ATTENTION)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_relier_de_nouveau), surRelier)
                             BoutonTexte(continuer, surTerminer)
                         }
                     }
                     resultat.issue == IssueSynchro.MAJ_REQUISE -> {
                         BandeauInfo(resultat.message ?: OrchestrateurSynchro.TEXTE_MAJ_REQUISE, ton = TonBandeau.ATTENTION)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_mettre_a_jour), surMettreAJour)
                             BoutonTexte(continuer, surTerminer)
                         }
@@ -176,7 +176,7 @@ fun ContenuPremiereSynchro(
                         else resultat.message ?: OrchestrateurSynchro.TEXTE_ERREUR
                         BandeauInfo(texte, ton = TonBandeau.INFO)
                         Text(stringResource(R.string.synchro_reprise_seule), style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             BoutonPrincipal(stringResource(R.string.synchro_reessayer), surReessayer)
                             BoutonSecondaire(continuer, surTerminer)
                         }
@@ -197,11 +197,11 @@ fun Avancement(progression: Progression, modifier: Modifier = Modifier) {
         } else {
             ""
         }
-        Text(etape.texte + detail, style = MaterialTheme.typography.titleMedium)
+        Text(etape.texte + detail, style = MaterialTheme.typography.titleSmall.chiffres)
         val fraction = progression.fraction
         when {
-            fraction != null -> LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
-            !estEink -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            fraction != null -> LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth().height(6.dp), gapSize = 0.dp, drawStopIndicator = {})
+            !estEink -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(6.dp), gapSize = 0.dp)
         }
     }
 }

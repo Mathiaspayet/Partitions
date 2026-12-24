@@ -148,7 +148,7 @@ class OuvertureDesPagesTests(Base):
         page = self.client.get(reverse("web:bibliotheque"))
         self.assertContains(page, '<a class="miniature" href="' + reverse("web:oeuvre", args=[self.oeuvre.uuid]))
         self.assertContains(page, '<span class="legende-meta">Clarinette 1</span>', html=True)
-        self.assertContains(page, "etoile-favori", count=1)
+        self.assertContains(page, "etoile-page", count=1)
         self.assertContains(page, '<a class="miniature tacet" href="' + reverse("web:oeuvre", args=[self.oeuvre_sans.uuid]))
         self.assertContains(page, "Tacet · 1 partie")
         self.assertContains(page, '<span class="article">La </span>Bicyclette')
@@ -238,7 +238,8 @@ class FicheOeuvreTests(Base):
     def test_reordonner_les_parties(self):
         flute = creer_partie(self.oeuvre, "Flûte", ordre=5)
         page = self.client.get(self.adresse())
-        self.assertContains(page, 'value="deplacer_partie"', count=6)
+        # Dans le menu de chaque partie : rien avant la première, rien après la dernière.
+        self.assertContains(page, 'value="deplacer_partie"', count=4)
         self.assertEqual([p.pk for p in page.context["parties"]], [self.clarinette.pk, self.trompette.pk, flute.pk])
         # Monter la flûte : elle passe avant la trompette ; seules les parties déplacées sont réécrites.
         reponse = self.client.post(self.adresse(), {"action": "deplacer_partie", "partie": str(flute.uuid), "sens": "monter"})

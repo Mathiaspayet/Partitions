@@ -22,6 +22,7 @@ import fr.partitions.lecteur.AppliPartitions
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.essai.ConteneurEssai
 import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.ui.bibliotheque.Rubriques
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
@@ -88,6 +89,7 @@ class RepereSceneTest {
             assertTrue("« Quitter la scène » dans la bibliothèque", present("quitter-scene"))
 
             // L'écran Synchronisation dit pourquoi le bouton est grisé, et comment en sortir.
+            compose.ouvrirRubrique(Rubriques.PLUS)
             compose.onNodeWithText("Synchronisation").performClick()
             attendre("etat:synchroniser")
             compose.onNode(hasTestTag("etat:synchroniser") and isNotEnabled()).assertExists()
@@ -110,6 +112,7 @@ class RepereSceneTest {
             compose.waitUntil(5_000) { !conteneur.etatScene.enScene }
             compose.waitForIdle()
             assertFalse(present("repere-scene"))
+            compose.ouvrirRubrique(Rubriques.PLUS)
             compose.onNodeWithText("Synchronisation").performClick()
             attendre("etat:synchroniser")
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("etat:synchroniser") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }

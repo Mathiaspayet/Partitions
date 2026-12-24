@@ -25,7 +25,7 @@
     <string name="annotations_barre_haut">Barre en haut</string>
     <string name="annotations_page_precedente">Page précédente</string>
     <string name="annotations_page_suivante">Page suivante</string>
-    <string name="annotations_pas_appairee">Tablette pas encore reliée au NAS : vous pourrez annoter après la liaison (Réglages).</string>
+    <string name="annotations_pas_appairee">Tablette pas encore reliée au NAS : vous pourrez annoter après la liaison (Plus, Synchronisation).</string>
 
     <!-- Aide de chaque outil -->
     <string name="annotations_aide_stylo">Écrivez sur la page.</string>

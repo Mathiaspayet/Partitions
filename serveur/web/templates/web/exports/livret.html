@@ -12,27 +12,18 @@
 </div></div>
 
 {% if sans_partie %}
-<div class="alerte attention">{% icone "attention" %}<p class="sans-marge">Pas de partie de ce morceau pour {{ nom_compte }}. Choisissez-en une sur la <a href="{{ retour }}#choix">fiche de l'œuvre</a>.</p></div>
+<div class="alerte attention">{% icone "attention" %}<p class="sans-marge">{{ nom_compte }} n'a pas de partie. <a href="{{ retour }}#choix">Choisir sa partie</a></p></div>
 {% else %}
-<div class="carte">
-  {% if nom_vue == "web:exporter_annote" %}
-  <p>Un PDF au format A4 avec la partition telle quelle et vos annotations dessinées par-dessus : à imprimer, ou à envoyer à quelqu'un qui n'a pas l'appli. Le PDF d'origine n'est pas modifié.</p>
-  {% elif nom_vue == "web:livret" %}
-  <p>Un seul PDF avec toutes les parties de la setlist dans l'ordre : un sommaire cliquable, puis chaque morceau, avec l'en-tête « n° · titre · partie · page » en haut. Une page « Tacet » ou « Pas de partie » remplace ce qui manque. Pour l'iPad (ouvert dans Fichiers ou Livres) ou à imprimer en secours.</p>
-  {% else %}
-  <p>Votre partie de ce morceau en PDF A4, avec l'en-tête en haut de chaque page : pour l'iPad, ou à imprimer.</p>
-  {% endif %}
-  <form method="post" class="formulaire">{% csrf_token %}
-    {% if avec_annotations %}<label class="case"><input type="checkbox" name="annotations" value="1" checked> <span>Inclure les annotations de {{ nom_compte }}</span></label>{% endif %}
-    <div class="actions-formulaire">
-      <a class="bouton secondaire" href="{{ retour }}">Retour</a>
-      {% include "web/exports/_bouton.html" %}
-    </div>
-  </form>
-</div>
+<form method="post" class="section">{% csrf_token %}
+  {% if avec_annotations %}<div class="lot"><label class="entree"><span class="texte"><span class="titre">Avec les annotations</span><span class="valeur">{{ nom_compte }}</span></span>
+    <input class="interrupteur" type="checkbox" name="annotations" value="1" checked></label></div>{% endif %}
+  <div class="actions marge-haut">{% include "web/exports/_bouton.html" %}</div>
+</form>
 {% include "web/exports/_taches.html" %}
 {% if autres_comptes and nom_vue != "web:exporter_annote" %}
-<p class="discret marge-haut">{% if autres_comptes|length > 1 %}Pour un autre compte{% else %}Pour l'autre compte{% endif %} : {% for c in autres_comptes %}{% if c.profil %}<a href="{% if nom_vue == 'web:livret' %}{% url 'web:livret' objet.uuid c.profil.uuid %}{% else %}{% url 'web:livret_oeuvre' objet.uuid c.profil.uuid %}{% endif %}">livret de {{ c.profil.nom_affiche|default:c.get_username }}</a>{% if not forloop.last %}, {% endif %}{% endif %}{% endfor %}.</p>
+<ul class="lot section">
+  {% for c in autres_comptes %}{% if c.profil %}<li><a class="entree" href="{% if nom_vue == 'web:livret' %}{% url 'web:livret' objet.uuid c.profil.uuid %}{% else %}{% url 'web:livret_oeuvre' objet.uuid c.profil.uuid %}{% endif %}">{% icone "partition" %}<span class="texte"><span class="titre">Livret de {{ c.profil.nom_affiche|default:c.get_username }}</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}{% endfor %}
+</ul>
 {% endif %}
 {% endif %}
 {% endblock %}

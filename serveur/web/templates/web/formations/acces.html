@@ -7,34 +7,26 @@
   <li><a href="{% url 'web:ensemble' ensemble.uuid %}">{{ ensemble.nom }}</a></li>
   <li><span aria-current="page">Qui voit cette formation ?</span></li>
 </ol></nav>
-<div class="entete-page"><div>
-  <h1>Qui voit « {{ ensemble.nom }} » ?</h1>
-  <p class="sous-titre">Les personnes cochées voient ses morceaux et ses setlists, et les reçoivent sur leur tablette.</p>
-</div></div>
+<div class="entete-page"><h1>Qui voit « {{ ensemble.nom }} » ?</h1></div>
 
-<form method="post" class="carte section formulaire">{% csrf_token %}
-  {% if utilisateurs %}
-  <ul class="liste sans-cadre liste-acces">
+{% if utilisateurs %}
+<form method="post" class="section">{% csrf_token %}
+  <ul class="lot">
     {% for ligne in utilisateurs %}
-    <li><label class="case">
-        <input type="checkbox" name="comptes" value="{{ ligne.compte.pk }}"{% if ligne.voit %} checked{% endif %}>
-        <span class="principal"><span class="titre">{{ ligne.compte.profil.nom_affiche|default:ligne.compte.get_username }}</span>
-          <span class="meta">{% if ligne.pupitres %}Joue : {{ ligne.pupitres|join:", " }}{% else %}Aucun pupitre dans cette formation{% endif %}{% if ligne.createur %} · a créé cette formation{% endif %}</span></span>
+    <li><label class="entree">
+        <span class="texte"><span class="titre">{{ ligne.compte.profil.nom_affiche|default:ligne.compte.get_username }}</span>
+          <span class="valeur">{% if ligne.pupitres %}{{ ligne.pupitres|join:", " }}{% else %}Aucun pupitre{% endif %}{% if ligne.createur %} · a créé cette formation{% endif %}</span></span>
+        <input class="interrupteur" type="checkbox" name="comptes" value="{{ ligne.compte.pk }}"{% if ligne.voit %} checked{% endif %}>
       </label>{% if ligne.voit %}<input type="hidden" name="vus" value="{{ ligne.compte.pk }}">{% endif %}</li>
     {% endfor %}
   </ul>
-  <p class="discret petit sans-marge">Décocher quelqu'un n'efface rien : ses annotations et ses pupitres sont gardés, et reviennent si vous le cochez de nouveau.</p>
-  <div class="actions-formulaire">
-    <a class="bouton secondaire" href="{% url 'web:ensemble' ensemble.uuid %}">Retour à la formation</a>
-    <button type="submit" class="bouton">Enregistrer</button>
-  </div>
-  {% else %}
-  <p class="sans-marge">Il n'y a pas encore de simple utilisateur. <a href="{% url 'comptes:comptes' %}#ajouter">Ajouter un utilisateur</a></p>
-  {% endif %}
+  <p class="note-lot">Ses morceaux et ses setlists vont aussi sur leur tablette. Retirer quelqu'un n'efface rien : ses annotations et ses pupitres reviennent avec lui.</p>
+  <div class="actions"><button type="submit" class="bouton">Enregistrer</button></div>
 </form>
+{% endif %}
 
-<section class="section" aria-labelledby="titre-administrateurs">
-  <h2 id="titre-administrateurs" class="petit-titre">Administrateurs</h2>
-  <p class="discret">Ils voient toutes les formations : {% for ligne in administrateurs %}{{ ligne.compte.profil.nom_affiche|default:ligne.compte.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}. Le rôle se change sur la page <a href="{% url 'comptes:comptes' %}">Comptes</a>.</p>
-</section>
+<ul class="lot">
+  {% if not utilisateurs %}<li><a class="entree" href="{% url 'comptes:comptes' %}#ajouter">{% icone "plus" %}<span class="texte"><span class="titre">Ajouter un utilisateur</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
+  <li><a class="entree" href="{% url 'comptes:comptes' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Administrateurs</span><span class="valeur">Ils voient tout : {% for ligne in administrateurs %}{{ ligne.compte.profil.nom_affiche|default:ligne.compte.get_username }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></span>{% icone "chevron_droite" %}</a></li>
+</ul>
 {% endblock %}

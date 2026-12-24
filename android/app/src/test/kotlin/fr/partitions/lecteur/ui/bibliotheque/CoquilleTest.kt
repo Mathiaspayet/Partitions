@@ -18,12 +18,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -40,21 +42,23 @@ import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.defautsDeToucher
+import fr.partitions.lecteur.essai.degager
 import fr.partitions.lecteur.essai.motsCoupes
 import fr.partitions.lecteur.essai.ouvrirRubrique
 import fr.partitions.lecteur.synchro.ResultatSynchro
 import fr.partitions.lecteur.ui.etat.LocalPlaceDesMessages
 import fr.partitions.lecteur.ui.etat.MessagesPassagers
 import fr.partitions.lecteur.ui.etat.SituationSynchro
-import fr.partitions.lecteur.ui.navigation.RouteAide
-import fr.partitions.lecteur.ui.navigation.RouteEtatSynchro
 import fr.partitions.lecteur.ui.navigation.RouteRecues
-import fr.partitions.lecteur.ui.navigation.RouteReglages
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.reglages.Rubrique
+import fr.partitions.lecteur.ui.reglages.ValeurRubrique
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.synchro.EtatSynchro
 import fr.partitions.noyau.synchro.IssueSynchro
 import fr.partitions.noyau.synchro.LigneLocale
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -69,8 +73,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
-import java.time.ZoneId
 
 /** Tout ce qu'il faut pour essayer la coquille de l'appli : la bibliothèque de démonstration de Camille. */
 abstract class EssaiCoquille(val regle: RegleCapture) {
@@ -141,6 +143,25 @@ abstract class EssaiCoquille(val regle: RegleCapture) {
     protected fun cadre(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
     protected fun retenue() = runBlocking { conteneur.reglages.fluxModule(CLE_DERNIERE_FORMATION, "").first() }
+
+    /**
+     * Chaque ligne de « Plus » mène quelque part. Il n'y a plus de ligne « Réglages » : ses rubriques y sont directement.
+     * Sur liseuse, le dernier groupe est à la seconde page ; sur un grand écran, une rubrique s'ouvre à côté de la liste.
+     */
+    protected fun ouvrirChaqueRubrique() {
+        for (rubrique in Rubrique.entries) {
+            val ligne = "rangee:${rubrique.name}"
+            if (!existe(ligne)) compose.onNodeWithText("Suivante").performClick()
+            if (existe("barre-bas")) compose.degager(hasTestTag(ligne)) else compose.onNodeWithTag(ligne).performScrollTo()
+            navigateur.routes.clear()
+            compose.onNodeWithTag(ligne).performClick()
+            if (navigateur.routes.isEmpty()) {
+                attendre("${rubrique.titre} à côté de la liste") { existe("rubrique:${rubrique.titre}") }
+            } else {
+                assertEquals(rubrique.route, navigateur.routes.single())
+            }
+        }
+    }
 
     protected fun retourAndroid() {
         compose.runOnUiThread { retourSysteme.onBackPressed() }
@@ -260,17 +281,19 @@ class CoquilleBarreTest(profil: ProfilsCapture) : EssaiCoquille(RegleCapture(pro
     }
 
     @Test
-    fun `Plus - la synchronisation et son etat, les recues, les reglages, l'aide`() {
+    fun `Plus - tous les reglages en cartes, chacun avec sa valeur, et chaque ligne ouvre sa page`() {
         afficher()
         compose.ouvrirRubrique(Rubriques.PLUS)
         attendre("la page Plus") { existe("page-plus") }
-        assertTrue("l'état de la synchronisation est écrit", existe("etat-synchro"))
+        attendre("l'état de la synchronisation et les reçues à ranger") { ecrit("À jour, ") && ecrit("1 à ranger") }
         if (!couche) regle.photographier("coquille-plus")
-        assertEquals(emptyList<String>(), compose.defautsDeToucher())
-        for ((texte, route) in listOf("Synchronisation" to RouteEtatSynchro, "Partitions reçues" to RouteRecues, "Réglages" to RouteReglages, "Aide" to RouteAide)) {
-            compose.onNodeWithText(texte).performClick()
-            assertEquals(route, navigateur.routes.last())
+        if (regle.profil == ProfilsCapture.TELEPHONE) {
+            regle.sombre = true
+            regle.photographier("coquille-plus-nuit")
+            regle.sombre = false
         }
+        assertEquals(emptyList<String>(), compose.defautsDeToucher())
+        ouvrirChaqueRubrique()
     }
 
     @Test
@@ -387,14 +410,14 @@ class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture
         assertEquals(emptyList<String>(), compose.defautsDeToucher())
         if (largeur < 840) return
 
-        // Les formations sont à un toucher, avec leur nombre de morceaux ; pas de feuille.
+        // Les formations sont à un toucher ; pas de feuille.
         compose.ouvrirRubrique(Rubriques.formation(BIG_BAND))
         attendre("le big band") { existe("oeuvre:" + DonneesEssai.uuid("oeuvre:maple-leaf")) }
         compose.onNodeWithTag("rubrique:formation:$BIG_BAND").assertIsSelected()
         assertTrue("rien pour changer de formation dans la page", compose.onAllNodesWithContentDescription("Choisir une formation").fetchSemanticsNodes().isEmpty())
         attendre("le big band retenu") { retenue() == BIG_BAND }
 
-        // « Récents » n'a pas de ligne à lui : « Morceaux » reste allumé.
+        // Les filtres n'ont pas d'entrée à eux : « Morceaux » reste allumé.
         compose.ouvrirRubrique(Rubriques.RECENTS)
         attendre("les récents") { existe("recente:${DonneesEssai.RADETZKY_CLARINETTE}") }
         compose.onNodeWithTag("rubrique:toutes").assertIsSelected()
@@ -402,11 +425,30 @@ class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture
         compose.ouvrirRubrique(Rubriques.SETLISTS)
         attendre("les setlists") { existe("setlist:$CONCERT_DU_JOUR") }
         assertTrue("la colonne reste", existe("rubrique:accueil"))
-        assertTrue("l'état de la synchronisation est écrit", existe("etat-synchro"))
-        for ((texte, route) in listOf("Synchronisation" to RouteEtatSynchro, "Réglages" to RouteReglages, "Aide" to RouteAide)) {
-            compose.onNodeWithText(texte).performClick()
-            assertEquals(route, navigateur.routes.last())
-        }
+        // La synchronisation, les reçues, les réglages et l'aide sont dans « Plus », comme au téléphone.
+        compose.ouvrirRubrique(Rubriques.PLUS)
+        attendre("la page Plus") { existe("page-plus") && ecrit("À jour, ") }
+        if (largeur == 1280) regle.photographier("coquille-plus")
+        ouvrirChaqueRubrique()
+    }
+}
+
+/** La colonne sur une fenêtre basse (téléphone couché assez large), le texte agrandi, avec plus de formations qu'elle n'en montre. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CoquilleColonneBasseTest : EssaiCoquille(RegleCapture(ProfilsCapture.TABLETTE, 1.3f, "w860dp-h400dp-land-hdpi")) {
+    @get:Rule val regleDuTest = regle
+
+    @Test
+    fun `« Plus » reste a portee, et tout le reste se rejoint en faisant defiler`() {
+        autreFormation()
+        afficher()
+        attendre("l'accueil") { existe("accueil") }
+        compose.onNodeWithTag("rubrique:plus").assertIsDisplayed()
+        assertEquals(emptyList<String>(), compose.motsCoupes())
+        compose.onNodeWithTag("rubrique:setlists").performScrollTo().assertIsDisplayed()
+        toucher("rubrique:setlists")
+        attendre("les setlists") { existe("setlist:$CONCERT_DU_JOUR") }
     }
 }
 
@@ -462,13 +504,14 @@ class ReglesCoquilleTest {
     fun `etat de la synchronisation - A jour seulement si elle a reussi aujourd'hui`() {
         val aujourdHui = EtatSynchro(utilisateur = "camille", derniereSynchro = "2026-12-21T16:30:00Z")
         val hier = aujourdHui.copy(derniereSynchro = "2026-12-20T18:11:00Z")
-        assertEquals(ResumeSynchro("À jour, aujourd'hui à 17 h 30"), resume(aujourdHui))
-        assertEquals(ResumeSynchro("À jour, aujourd'hui à 17 h 30"), resume(aujourdHui, dernier = ResultatSynchro(IssueSynchro.TERMINEE, maintenant)))
-        assertEquals(ResumeSynchro("Synchronisée hier à 19 h 11"), resume(hier))
-        assertEquals(ResumeSynchro("NAS éteint ou hors de portée", derniere = "hier à 19 h 11"), resume(hier, nas = true))
-        assertEquals(ResumeSynchro("Pas encore synchronisée"), resume(EtatSynchro(utilisateur = "camille")))
-        assertEquals(ResumeSynchro("Tablette pas encore reliée au NAS"), resume(EtatSynchro(), jeton = false))
-        assertEquals(ResumeSynchro("À relier de nouveau au NAS", attention = true, derniere = "hier à 19 h 11"), resume(hier.copy(jetonRefuse = true)))
+        // « À jour » veut déjà dire aujourd'hui : l'heure suffit.
+        assertEquals(ValeurRubrique("À jour, 17 h 30"), resume(aujourdHui))
+        assertEquals(ValeurRubrique("À jour, 17 h 30"), resume(aujourdHui, dernier = ResultatSynchro(IssueSynchro.TERMINEE, maintenant)))
+        assertEquals(ValeurRubrique("Synchronisée hier à 19 h 11"), resume(hier))
+        assertEquals(ValeurRubrique("NAS éteint ou hors de portée"), resume(hier, nas = true))
+        assertEquals(ValeurRubrique("Pas encore synchronisée"), resume(EtatSynchro(utilisateur = "camille")))
+        assertEquals(ValeurRubrique("Tablette pas encore reliée au NAS"), resume(EtatSynchro(), jeton = false))
+        assertEquals(ValeurRubrique("À relier de nouveau au NAS", attention = true), resume(hier.copy(jetonRefuse = true)))
         assertEquals("À relier de nouveau au NAS", resume(hier, jeton = false).texte)
         assertEquals("Attend la mise à jour de l'appli", resume(hier.copy(majRequise = true)).texte)
         assertEquals("Attend votre réponse", resume(aujourdHui.copy(gardeFou = true)).texte)

@@ -45,7 +45,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -58,7 +57,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -66,9 +64,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.Formation
+import fr.partitions.lecteur.ui.composants.Poignee
+import fr.partitions.lecteur.ui.composants.TitreGroupe
+import fr.partitions.lecteur.ui.composants.placeBarreFlottante
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.fondSigle
 import fr.partitions.noyau.regles.Normalisation
 import kotlin.math.roundToInt
 
@@ -91,26 +94,22 @@ fun sigleFormation(nom: String): String {
 internal fun nombreMorceaux(nombre: Int): String = pluralStringResource(R.plurals.accueil_nb_morceaux, nombre, nombre)
 
 /**
- * Le carré coloré d'une formation, avec son sigle : on la reconnaît sans lire son nom. Sur liseuse, un carré
+ * Le carré d'une formation, à sa couleur calmée, avec son sigle : on la reconnaît sans lire son nom. Sur liseuse, un carré
  * noir et blanc. Le nom est toujours écrit à côté : TalkBack ne lit pas le sigle.
  */
 @Composable
 fun CarreFormation(formation: Formation, taille: Dp, modifier: Modifier = Modifier) {
-    val schema = MaterialTheme.colorScheme
-    val fond = if (estEink) schema.surface else formation.couleur?.let { lireCouleur(it) } ?: schema.primary
-    // Une formation peut avoir une couleur claire (jaune) : le plus lisible du blanc et de l'encre, comme sur le site.
-    val clair = fond.luminance() + 0.05f
-    val encre = if (estEink || clair / 0.05f > 1.05f / clair) schema.onSurface else Color.White
+    val encre = if (estEink) MaterialTheme.colorScheme.onSurface else Color.White
     val forme = LocalFormes.current.carre
     // La lettre suit le carré, pas la taille de texte d'Android : agrandie, elle en sortirait.
     val lettre = with(LocalDensity.current) { (taille * 0.38f).toSp() }
     Box(
-        modifier.size(taille).background(fond, forme)
-            .then(if (estEink) Modifier.border(LocalNuancier.current.bordure, schema.onSurface, forme) else Modifier)
+        modifier.size(taille).background(fondSigle(formation.couleur), forme)
+            .then(if (estEink) Modifier.border(LocalNuancier.current.bordure, encre, forme) else Modifier)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
-        Text(sigleFormation(formation.nom), style = MaterialTheme.typography.labelLarge.copy(fontSize = lettre, lineHeight = lettre), fontWeight = FontWeight.Bold, color = encre, maxLines = 1)
+        Text(sigleFormation(formation.nom), style = MaterialTheme.typography.labelLarge.copy(fontSize = lettre, lineHeight = lettre), fontWeight = Graisses.TITRE, color = encre, maxLines = 1)
     }
 }
 
@@ -137,10 +136,10 @@ fun FeuilleFormations(
         if (ouverte) {
             Box(modifier.fillMaxSize()) {
                 Voile(Color.Transparent, surFermer)
-                BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = hauteurBarreBas).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+                BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = placeBarreFlottante).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
                     Surface(
                         shape = LocalFormes.current.menu,
-                        border = BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.bordFort),
+                        border = BorderStroke(LocalNuancier.current.bordure, LocalNuancier.current.cadre),
                         modifier = Modifier.widthIn(max = LARGEUR_MAX).fillMaxWidth().heightIn(max = maxHeight),
                     ) {
                         ListeFormations(formations, choisie, surChoix, Modifier.padding(vertical = 12.dp))
@@ -209,7 +208,7 @@ private fun ListeFormations(formations: List<FormationAccueil>, choisie: String?
             for (f in miennes) LigneFormation(f, f.formation.uuid == choisie) { surChoix(f.formation.uuid) }
             // Le titre du groupe ne sert que s'il y a deux groupes.
             if (autres.isNotEmpty() && miennes.isNotEmpty()) {
-                TitreGroupe(stringResource(R.string.bibliotheque_autres_formations), Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp))
+                TitreGroupe(stringResource(R.string.bibliotheque_autres_formations))
             }
             for (f in autres) LigneFormation(f, f.formation.uuid == choisie) { surChoix(f.formation.uuid) }
         }
@@ -223,7 +222,7 @@ private fun LigneFormation(f: FormationAccueil, choisie: Boolean, surClic: () ->
     Row(
         Modifier
             .fillMaxWidth()
-            .background(if (choisie) LocalNuancier.current.accentFond else schema.surface)
+            .background(if (choisie) schema.primaryContainer else schema.surface)
             .clickable(role = Role.Button, onClick = surClic)
             .semantics { selected = choisie }
             .heightIn(min = 56.dp)
@@ -238,7 +237,7 @@ private fun LigneFormation(f: FormationAccueil, choisie: Boolean, surClic: () ->
             Text(
                 f.formation.nom,
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (choisie) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (choisie) Graisses.TITRE else null,
                 color = if (choisie) schema.primary else schema.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

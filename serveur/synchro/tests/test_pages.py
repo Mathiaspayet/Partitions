@@ -465,7 +465,7 @@ class PagesTests(AvecTablette, TestCase):
         self.assertEqual(
             set(re.findall(r'<a [^>]*href="([^"]+)"', contenu)), {"#contenu", reverse("synchro:telecharger_appli") + requete}
         )
-        for absent in ("192.168.1.10", "partitions.exemple.org", "camille", "pied-site", "entete-site"):
+        for absent in ("192.168.1.10", "partitions.exemple.org", "camille", "pied-site", "entete-site", "barre-bas"):
             self.assertNotIn(absent, contenu)
         self.assertEqual(page["Referrer-Policy"], "no-referrer", "Le jeton ne suit pas dans l'en-tête Referer.")
         self.assertIn("no-store", page["Cache-Control"])

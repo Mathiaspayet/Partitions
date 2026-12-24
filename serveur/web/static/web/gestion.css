@@ -1,0 +1,178 @@
+/*
+ * Pages de gestion (réglages, état, sauvegardes, comptes, tablettes, import, corbeille, historique, Claude) :
+ * ce qu'elles ajoutent à la charte (partitions.css). Aucune couleur en dur.
+ */
+
+/* Une rangée qui se déplie : <details class="depliable"><summary class="entree">…</summary><div class="detail">.
+   Repliée, elle dit la valeur ; dépliée, le reste. Dans un <li> de .lot, ou seule sur un .lot. */
+.depliable > summary {
+  list-style: none;
+  cursor: pointer;
+  transition: background var(--transition);
+}
+
+.depliable > summary::-webkit-details-marker { display: none; }
+.depliable > summary:hover { background: var(--survol); }
+.depliable > summary > .icone:last-child { transition: transform var(--transition); }
+.depliable[open] > summary > .icone:last-child { transform: rotate(180deg); }
+.depliable[open] > summary .valeur { white-space: normal; } /* ouverte : la valeur en entier */
+.depliable { scroll-margin-top: 5rem; }
+
+.detail {
+  padding: 0.35rem 1.125rem 1.25rem;
+  font-size: 0.9375rem;
+}
+
+.detail > :last-child { margin-bottom: 0; }
+.detail > p { max-width: var(--largeur-texte); }
+.detail > .actions { margin-top: 1rem; }
+.detail > * + .formulaire { margin-top: 1rem; }
+
+/* Au large, le détail commence sous le titre de sa rangée. */
+@media (min-width: 37.51em) {
+  .depliable:has(> summary > .icone:first-child) > .detail { padding-left: calc(1.125rem + 24px + 1rem); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .depliable > summary > .icone:last-child { transition: none; }
+}
+
+/* La même chose derrière une pastille de compte (la tablette de Camille, le compte de Sacha). */
+.entree > .avatar:first-child { flex: none; width: 2.25rem; height: 2.25rem; }
+.depliable > .entree:has(> .avatar:first-child)::before,
+:is(li, .entree) .entree:has(> .avatar:first-child)::before { left: calc(1.125rem + 2.25rem + 1rem); }
+
+@media (min-width: 37.51em) {
+  .depliable:has(> summary > .avatar:first-child) > .detail { padding-left: calc(1.125rem + 2.25rem + 1rem); }
+}
+
+/* Tout va bien : un point vert et rien d'autre (le mot reste pour un lecteur d'écran). */
+.point-bon {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--succes);
+}
+
+/* Deux colonnes de cartes au large, une seule au téléphone. */
+.colonnes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 0.75rem 1.5rem;
+  align-items: start;
+}
+
+.colonnes > * { min-width: 0; }
+
+@media (max-width: 52em) {
+  .colonnes { row-gap: 1.375rem; } /* l'une sous l'autre : l'écart entre deux groupes */
+}
+
+/* « mot · valeur », une ligne chacun. */
+.faits { margin: 0; }
+
+.faits > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  justify-content: space-between;
+  padding: 0.5rem 0;
+}
+
+.faits > div + div { border-top: 1px solid var(--ligne); }
+.faits dt { color: var(--encre-2); }
+.faits dd { margin: 0; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+
+/* Le mot à gauche, une phrase courte à droite. */
+.faits.droits > div { flex-wrap: nowrap; justify-content: flex-start; }
+.faits.droits dt { flex: 0 0 4.75rem; }
+.faits.droits dd { font-weight: 400; }
+
+/* Chemin d'un fichier : long, sans espace, il se coupe n'importe où. */
+.chemin,
+.detail code {
+  overflow-wrap: anywhere;
+}
+
+.vide code { white-space: nowrap; } /* « --partages » coupé après les tirets ne se recopie pas */
+
+/* Ce qui se copie (adresse, commande), son bouton à droite. */
+.a-copier {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.35rem 0.35rem 0.9rem;
+  border-radius: var(--rayon-petit);
+  background: var(--creux);
+}
+
+.a-copier > code {
+  flex: 1;
+  padding: 0;
+  background: none;
+  user-select: all; /* un clic prend l'adresse entière */
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Titre d'un groupe dans un détail déplié, et ses chemins de fichiers. */
+.detail .groupe {
+  margin: 1.1rem 0 0.35rem;
+  color: var(--encre-2);
+  font-size: 0.8125rem;
+  font-weight: 560;
+  line-height: 1.4;
+}
+
+.detail > .groupe:first-child { margin-top: 0.35rem; }
+
+.chemins { margin: 0; padding: 0; list-style: none; }
+.chemins > li { padding: 0.4rem 0; }
+.chemins .chemin { display: block; font-weight: 500; }
+
+/* Un titre et un bouton court : ils restent sur la même ligne, au téléphone aussi. */
+.entete-page.titre-et-bouton { flex-direction: row; align-items: center; }
+.entete-page.titre-et-bouton > :is(form, .actions, .bouton) { flex: none; }
+
+.entree .valeur.entiere { white-space: normal; }
+.entree > form { flex: none; }
+
+/* Grand texte : le bouton d'une rangée passe dessous plutôt que de couper son titre au milieu d'un mot. */
+.entree:has(> form) { flex-wrap: wrap; }
+.entree:has(> form) > .texte { flex-basis: 9rem; }
+
+@media (max-width: 22em) {
+  .depliable > .entree { gap: 0.6rem; }
+}
+
+/* Une phrase sous une carte, rarement. */
+.note { margin: 0.75rem 1.25rem 0; color: var(--encre-2); font-size: 0.875rem; }
+
+/* Comptes : un choix par bloc, ses cases côte à côte s'il y a la place. */
+.carte-compte { scroll-margin-top: 5rem; }
+.droits-compte { margin-top: 1.25rem; }
+.cases-choix legend { font-weight: 600; }
+.cases-choix .aide-champ { margin: 0.35rem 0 0; }
+.cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: 0 1rem; }
+.cases .case { margin: 0; }
+/* Un administrateur voit tout : ses cases ne servent à rien tant qu'il l'est. */
+.droits-compte:has(input[name="role"][value="administrateur"]:checked) .groupes-visibles { display: none; }
+
+/* Historique : une phrase par ligne, plus légère qu'un titre. */
+.jours .titre { font-size: 1rem; font-weight: 500; }
+
+/* Au large : recherche, listes, « Filtrer », sur une ligne. Au téléphone, « Filtrer » suit la recherche, les listes sont dessous. */
+.filtres-historique > .chercher { display: contents; }
+.filtres-historique .bouton { order: 1; }
+.filtres-historique .bouton-lien { order: 2; }
+
+@media (max-width: 37.5em) {
+  .filtres-historique { gap: 0.6rem; }
+  .filtres-historique > .chercher { display: flex; flex: 1 1 100%; gap: 0.6rem; }
+  .filtres-historique .recherche { flex: 1; min-width: 0; }
+  .filtres-historique .filtre { flex: 1 1 40%; min-width: 0; }
+}
+
+/* Grand texte : un mot long se coupe avec un trait d'union, pas n'importe où. */
+.depliable > .entree .titre { hyphens: auto; }

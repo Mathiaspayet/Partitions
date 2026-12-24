@@ -1,18 +1,23 @@
-{% extends "web/base.html" %}
+{% extends "web/page.html" %}
 {% load static %}
 {% block titre %}{% if mode_jeu %}Ajouter{% else %}Import{% endif %}{% endblock %}
-{% block tete %}<link rel="stylesheet" href="{% static 'importation/importation.css' %}">{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}"><link rel="stylesheet" href="{% static 'importation/importation.css' %}">{% endblock %}
 {% block contenu %}
-<div class="entete-page">
-  <div>
-    <h1>{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</h1>
-    <p class="sous-titre">Les partitions reçues sont analysées, puis attendent votre vérification avant d'entrer dans la bibliothèque.</p>
-  </div>
-  <div class="actions">
-    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "televerser" %}Déposer des fichiers</a>
-    {% if est_administrateur and not mode_jeu %}<a class="bouton secondaire" href="{% url 'importation:explorer' %}">{% icone "dossier" %}Importer un dossier du NAS</a>{% endif %}
-  </div>
+<div class="entete-page titre-et-bouton">
+  <h1>{% if mode_jeu %}Ajouter{% else %}Import{% endif %}</h1>
+  {% if not vide %}<div class="actions">
+    {# Au téléphone, le dossier du NAS est sur la page « Déposer ». #}
+    {% if est_administrateur and not mode_jeu %}<a class="bouton secondaire au-large" href="{% url 'importation:explorer' %}">Dossier du NAS</a>{% endif %}
+    <a class="bouton" href="{% url 'importation:deposer' %}">{% icone "plus" %}Déposer<span class="visuellement-cache"> des fichiers</span></a>
+  </div>{% endif %}
 </div>
 {% include "exploitation/_alerte_disque.html" with marge=True %}
 {% include "importation/_sections.html" %}
+{# Hors du bloc rechargé toutes les 3 s : ouverte, la rangée le reste. Son contenu suit (_recents.html, hx-swap-oob). #}
+<div class="lot derniers-imports">
+  <details class="depliable">
+    <summary class="entree">{% icone "historique" %}<span class="texte"><span class="titre">Derniers imports traités</span></span>{% icone "chevron_bas" %}</summary>
+    <div class="detail">{% include "importation/_recents.html" %}</div>
+  </details>
+</div>
 {% endblock %}

@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.etat
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -19,13 +19,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.synchro.GardeFou
 import fr.partitions.lecteur.ui.composants.BandeauInfo
-import fr.partitions.lecteur.ui.composants.BoutonPrincipal
+import fr.partitions.lecteur.ui.composants.BoutonDanger
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.BilanSynchro
@@ -96,26 +96,26 @@ fun BandeauGardeFou(
 @Composable
 private fun QuestionGardeFou(enCours: Boolean, surAnnuler: () -> Unit, surRetirer: () -> Unit) {
     val n = LocalNuancier.current
-    Surface(color = n.attentionFond, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth().testTag("garde-fou:question")) {
-        Column {
-            Column(Modifier.padding(16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Retirer de la tablette ce qui n'est plus sur le NAS ?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Faites-le seulement si ces partitions ont vraiment été supprimées de la bibliothèque sur le site. " +
-                        "Les changements pas encore envoyés partent d'abord au NAS et ne sont jamais retirés.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (enCours) Text("Retrait en cours…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("garde-fou:en-cours"))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BoutonPrincipal("Retirer de la tablette", surRetirer, actif = !enCours, modifier = Modifier.testTag("garde-fou:retirer"))
-                    BoutonSecondaire("Annuler", surAnnuler, actif = !enCours, modifier = Modifier.testTag("garde-fou:annuler"))
-                }
+    Surface(
+        color = n.attentionFond, contentColor = MaterialTheme.colorScheme.onSurface, shape = LocalFormes.current.bouton,
+        border = if (estEink) BorderStroke(n.bordure, MaterialTheme.colorScheme.outline) else null,
+        modifier = Modifier.fillMaxWidth().testTag("garde-fou:question"),
+    ) {
+        Column(Modifier.padding(16.dp).widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Retirer de la tablette ce qui n'est plus sur le NAS ?",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                "Faites-le seulement si ces partitions ont vraiment été supprimées de la bibliothèque sur le site. " +
+                    "Les changements pas encore envoyés partent d'abord au NAS et ne sont jamais retirés.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (enCours) Text("Retrait en cours…", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("garde-fou:en-cours"))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BoutonDanger("Retirer de la tablette", surRetirer, actif = !enCours, modifier = Modifier.testTag("garde-fou:retirer"))
+                BoutonSecondaire("Annuler", surAnnuler, actif = !enCours, modifier = Modifier.testTag("garde-fou:annuler"))
             }
-            HorizontalDivider(thickness = n.bordure, color = if (estEink) MaterialTheme.colorScheme.outline else n.ligne)
         }
     }
 }

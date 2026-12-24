@@ -13,7 +13,7 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 
 Le **Mode jeu** ne montre que ce qui sert à jouer : la prochaine setlist, vos formations, les morceaux et
 **Mon compte**. Un utilisateur y est toujours. Un administrateur y passe avec le bouton **Mode jeu**, en haut de
-la page (« Jeu » sur un iPad ; sur un téléphone, en bas du menu), et en revient avec le bouton **Administration** : l'iPad s'en
+la page (sur un téléphone, dans **Plus**), et en revient avec le bouton **Administration** : l'iPad s'en
 souvient, et l'ordinateur garde son propre choix.
 
 ### Une icône sur l'écran d'accueil

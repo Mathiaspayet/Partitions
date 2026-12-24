@@ -48,16 +48,16 @@
     <string name="bibliotheque_relier">Relier la tablette</string>
     <string name="bibliotheque_vide_titre">Aucune partition sur la tablette pour l\'instant</string>
     <string name="bibliotheque_vide_message">Elles arriveront à la prochaine synchronisation avec le NAS. Vérifiez dans les réglages les formations copiées sur cette tablette.</string>
-    <string name="bibliotheque_favoris_vide_titre">Aucun favori pour l\'instant</string>
-    <string name="bibliotheque_favoris_vide_message">Touchez « ⋮ » à côté d\'un morceau, puis « Ajouter aux favoris » : il s\'ajoutera ici.</string>
-    <string name="bibliotheque_recents_vide_titre">Aucune partition ouverte récemment</string>
-    <string name="bibliotheque_recents_vide_message">Les partitions que vous ouvrez apparaîtront ici.</string>
-    <string name="bibliotheque_recues_vide_titre">Aucune partition reçue en attente</string>
-    <string name="bibliotheque_recues_vide_message">Les partitions reçues par courriel ou par partage arrivent ici en attendant d\'être rangées sur le NAS.</string>
-    <string name="bibliotheque_repertoire_vide_titre">Le répertoire de cette formation est vide sur la tablette</string>
-    <string name="bibliotheque_repertoire_vide_message">Ses œuvres arriveront à la prochaine synchronisation avec le NAS.</string>
+    <string name="bibliotheque_favoris_vide_titre">Aucun favori</string>
+    <string name="bibliotheque_favoris_vide_message">Touchez « ⋮ » à côté d\'un morceau, puis « Favori ».</string>
+    <string name="bibliotheque_recents_vide_titre">Aucune partition récente</string>
+    <string name="bibliotheque_recents_vide_message">Celles que vous ouvrez apparaîtront ici.</string>
+    <string name="bibliotheque_recues_vide_titre">Aucune partition reçue</string>
+    <string name="bibliotheque_recues_vide_message">Elles arrivent ici par courriel ou par partage.</string>
+    <string name="bibliotheque_repertoire_vide_titre">Aucun morceau ici</string>
+    <string name="bibliotheque_repertoire_vide_message">Ils arriveront à la prochaine synchronisation avec le NAS.</string>
     <string name="bibliotheque_formation_absente_titre">Cette formation n\'est plus sur la tablette</string>
-    <string name="bibliotheque_formation_absente_message">Elle a peut-être été archivée ou retirée des formations copiées. Revenez à la bibliothèque pour choisir une autre formation.</string>
+    <string name="bibliotheque_formation_absente_message">Elle a été archivée, ou retirée des formations copiées ici.</string>
     <string name="bibliotheque_retour_bibliotheque">Revenir à la bibliothèque</string>
 
     <!-- Partitions reçues -->
@@ -70,7 +70,8 @@
 
     <!-- Lignes d'œuvres -->
     <string name="bibliotheque_ma_partie">Ma partie</string>
-    <string name="bibliotheque_ma_partie_petit">ma partie</string>
+    <string name="bibliotheque_ouvrir_ma_partie">Ouvrir ma partie</string>
+    <string name="bibliotheque_ma_partie_absente">Pas encore sur cet appareil</string>
     <string name="bibliotheque_a_copier">à copier</string>
     <string name="bibliotheque_tacet">Je ne joue pas ce morceau</string>
     <!-- En vignette : à la place de la page, puis dessous (la place y est comptée) -->
@@ -98,9 +99,9 @@
 
     <!-- Page d'une formation : le haut -->
     <string name="bibliotheque_changer_formation">Changer de formation</string>
+    <string name="bibliotheque_formation_montree">Formation montrée : %1$s. Changer</string>
     <string name="bibliotheque_chercher">Chercher</string>
     <string name="bibliotheque_chercher_morceau">Chercher un morceau</string>
-    <string name="bibliotheque_chercher_titre">Chercher un titre, un compositeur</string>
     <string name="bibliotheque_afficher_liste">Afficher en liste</string>
     <string name="bibliotheque_afficher_vignettes">Afficher en vignettes</string>
 
@@ -110,7 +111,7 @@
     <string name="bibliotheque_page_precedente">Précédente</string>
     <string name="bibliotheque_page_suivante">Suivante</string>
     <string name="bibliotheque_page_sur">Page %1$d sur %2$d</string>
-    <string name="bibliotheque_aucun_en_cours">Aucun morceau en cours : vous les avez tous archivés. Remettez en cours ceux que vous rejouez.</string>
+    <string name="bibliotheque_aucun_en_cours">Aucun morceau en cours : vous les avez tous archivés.</string>
     <string name="bibliotheque_aucun_en_cours_recherche">Aucun morceau en cours ne correspond ; en voici parmi vos archivés.</string>
     <string name="bibliotheque_archiver">Archiver</string>
     <string name="bibliotheque_archiver_titre">Archiver « %1$s »</string>
@@ -125,7 +126,7 @@
 
     <!-- Pastilles des parties, et feuille d'un morceau -->
     <string name="bibliotheque_partie_absente">%1$s, pas encore sur cet appareil</string>
-    <string name="bibliotheque_partie_attendue">« %1$s » n\'est pas encore sur cet appareil. Cette partie arrivera à la prochaine synchronisation avec le NAS.</string>
+    <string name="bibliotheque_partie_attendue">« %1$s » n\'est pas encore sur cet appareil : elle arrivera à la prochaine synchronisation avec le NAS.</string>
     <string name="bibliotheque_plus">+%1$d</string>
     <plurals name="bibliotheque_autres_parties">
         <item quantity="one">%1$d autre partie</item>
@@ -135,7 +136,6 @@
     <string name="bibliotheque_toutes_parties">Toutes les parties</string>
     <string name="bibliotheque_toutes_parties_detail">Les %1$d parties et la fiche du morceau</string>
     <string name="bibliotheque_fiche">Fiche du morceau</string>
-    <string name="bibliotheque_fiche_detail">Compositeur, parties, formations</string>
 
     <!-- Sélecteur d'instruments -->
     <string name="bibliotheque_mes_instruments">Mes instruments</string>
@@ -147,9 +147,9 @@
     <string name="bibliotheque_recherche_indication">Rechercher une œuvre, un compositeur…</string>
     <string name="bibliotheque_recherche_effacer">Effacer la recherche</string>
     <string name="bibliotheque_recherche_vide_titre">Que cherchez-vous ?</string>
-    <string name="bibliotheque_recherche_vide_message">Tapez quelques lettres du titre, du compositeur ou de l\'arrangeur. Les accents et les majuscules ne comptent pas.</string>
+    <string name="bibliotheque_recherche_vide_message">Un titre, un compositeur, un arrangeur.</string>
     <string name="bibliotheque_recherche_rien">Rien ne correspond à « %1$s »</string>
-    <string name="bibliotheque_recherche_rien_message">Vérifiez l\'orthographe ou tapez moins de lettres. Seules les partitions copiées sur cette tablette sont cherchées.</string>
+    <string name="bibliotheque_recherche_rien_message">Seules les partitions copiées sur cet appareil sont cherchées.</string>
     <plurals name="bibliotheque_resultats">
         <item quantity="one">%1$d résultat</item>
         <item quantity="many">%1$d résultats</item>

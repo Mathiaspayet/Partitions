@@ -30,6 +30,7 @@ class ReglagesTest {
         val r = reglages(ProfilEcran.EINK).actuels()
         assertEquals(ProfilEcran.EINK, r.profilEcran)
         assertFalse(r.profilEcranChoisi)
+        assertEquals(Apparence.APPAREIL, r.apparence)
         assertEquals(ThemeLecture.ORIGINAL, r.themeLecture)
         assertEquals(5, r.nettoyageEinkPages)
         assertEquals(Perimetres.MES_PARTIES, r.perimetre)
@@ -41,7 +42,7 @@ class ReglagesTest {
     fun `chaque reglage est garde, la pedale comprise`() = runBlocking {
         val reglages = reglages()
         val voulu = ReglagesAppareil(
-            profilEcran = ProfilEcran.EINK, profilEcranChoisi = true, themeLecture = ThemeLecture.SEPIA,
+            profilEcran = ProfilEcran.EINK, profilEcranChoisi = true, apparence = Apparence.SOMBRE, themeLecture = ThemeLecture.SEPIA,
             modePage = ModePage(ModePage.DEUX_PAGES, 2),
             pedale = ReglagesPedale(mapOf(92 to ActionPedale.PRECEDENTE, 93 to ActionPedale.SUIVANTE), antiRebondMs = 250, volume = true, appareil = "PageFlip"),
             zones = ZonesTactiles(actives = false, largeurPourcent = 25, balayage = false), pedaleSeulementEnScene = true,

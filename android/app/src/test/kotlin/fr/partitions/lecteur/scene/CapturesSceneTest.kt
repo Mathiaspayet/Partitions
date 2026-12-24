@@ -30,6 +30,8 @@ import fr.partitions.lecteur.tournepage.PageFactice
 import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.MontageEssai
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
+import fr.partitions.lecteur.ui.reglages.EcranRubrique
+import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.noyau.tournepage.ActionPedale
 import fr.partitions.noyau.tournepage.ReglagesPedale
 import kotlinx.coroutines.flow.first
@@ -177,7 +179,7 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
     @Test
     fun reglagesScene() {
         // Robolectric : l'accès à « Ne pas déranger » n'est pas accordé (cas du premier lancement refusé).
-        avecConteneur { EcranReglagesScene(NavigateurInerte) }
+        avecConteneur { EcranRubrique(Rubrique.SCENE, NavigateurInerte) }
         capture.compose.onNodeWithTag("ecran:Mode scène").assertExists()
         capture.compose.onNodeWithTag("npd-autoriser").assertExists()
         capture.photographier("scene-reglages")
@@ -186,8 +188,9 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
     @Test
     fun reglagesNePasDerangerAccorde() {
         val faux = FauxNePasDeranger(acces = true, filtre = NotificationManager.INTERRUPTION_FILTER_ALL)
-        avecConteneur { Box(Modifier.padding(24.dp)) { SectionNePasDeranger(nePasDeranger = faux) } }
-        capture.compose.onNodeWithTag("npd-accorde").assertExists()
+        avecConteneur { ContenuScene(nePasDeranger = faux) }
+        // Accordé : c'est l'état normal, il ne se dit pas ; seul l'interrupteur reste.
+        capture.compose.onNodeWithTag("reglage-npd").assertExists()
         capture.compose.onNodeWithTag("npd-autoriser").assertDoesNotExist()
     }
 }

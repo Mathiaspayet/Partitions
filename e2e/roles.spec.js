@@ -16,7 +16,7 @@ async function capture(page, nom, options = { fullPage: true }) {
   if (process.env.E2E_CAPTURES) await page.screenshot({ path: `${process.env.E2E_CAPTURES}/roles_${nom}.png`, ...options });
 }
 
-/** Les rubriques du menu, sans leur pastille « 2 à vérifier » (la page en a deux copies : barre d'ordinateur et menu replié). */
+/** Les onglets de l'en-tête, sans leur pastille « 2 à vérifier ». */
 async function navigation(page) {
   return page.$$eval(".navigation", ([menu]) => [...menu.querySelectorAll("a")].map((lien) => lien.textContent.replace(/\d+/g, "").trim()));
 }
@@ -37,12 +37,15 @@ async function toutesLargeurs(page) {
   expect(fautes, `${page.url()} déborde en largeur`).toEqual([]);
 }
 
-/** Le bouton « Mode jeu » ou « Administration » : dans l'en-tête, ou dans le menu sur un téléphone. */
+/** Le bouton « Mode jeu » ou « Administration » : dans l'en-tête ; sur un téléphone, dans la page « Plus » de sa barre. */
 async function changerDeMode(page, nom, libelle) {
-  if (nom === "telephone") await page.locator(".menu-mobile > summary").click();
+  if (nom === "telephone") {
+    await page.locator(".barre-bas").getByRole("link", { name: "Plus" }).click();
+    await page.waitForURL("**/plus/");
+  }
   const bouton = page.getByRole("button", { name: libelle, exact: true });
   await expect(bouton).toHaveCount(1);
-  if (nom === "telephone") await capture(page, `menu_${libelle.replace(" ", "_")}_${nom}`, {});
+  if (nom === "telephone") await capture(page, `plus_${libelle.replace(" ", "_")}_${nom}`, {});
   await bouton.click();
 }
 
@@ -491,16 +494,16 @@ test.describe.serial("administrateur et utilisateur", () => {
     }
   });
 
-  test("iPad couché : le bouton du mode garde un texte et se touche du doigt", async ({ browser }) => {
+  test("iPad : le bouton du mode garde un texte et se touche du doigt", async ({ browser }) => {
     const contexte = await browser.newContext({ ...IPAD, viewport: { width: 1180, height: 820 } });
     const page = await contexte.newPage();
     await connecter(page);
     for (const [libelle, court] of [["Mode jeu", "Jeu"], ["Administration", "Admin"]]) {
       const bouton = page.locator(".outils-entete > .bascule-mode button");
-      for (const largeur of [1024, 1080, 1133, 1180, 1181, 1194, 1240, 1241, 1366, 1370, 1371]) {
+      for (const largeur of [820, 834, 1023, 1024, 1080, 1133, 1180, 1194, 1200, 1201, 1366]) {
         await page.setViewportSize({ width: largeur, height: 820 });
         await sansDebordement(page);
-        const texte = bouton.getByText(largeur > 1370 ? libelle : court, { exact: true });
+        const texte = bouton.getByText(largeur > 1023 ? libelle : court, { exact: true });
         expect((await texte.boundingBox()).width, `${libelle} à ${largeur} px`).toBeGreaterThan(20);
         expect((await bouton.boundingBox()).height).toBeGreaterThanOrEqual(44);
         await expect(page.getByRole("button", { name: libelle, exact: true })).toHaveCount(1); // le nom lu reste entier

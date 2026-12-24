@@ -11,7 +11,6 @@
     {{ page.html|safe }}
   </article>
   <nav class="sommaire-aide" aria-label="Autres sujets d'aide">
-    <h2 class="petit-titre">Autres sujets</h2>
     <ul>{% for sujet in sujets %}{% if sujet.existe %}<li><a href="{% url 'web:aide_sujet' sujet.slug %}"{% if sujet.slug == page.slug %} aria-current="page"{% endif %}>{{ sujet.titre }}</a></li>{% endif %}{% endfor %}</ul>
   </nav>
 </div>

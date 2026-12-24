@@ -68,7 +68,7 @@ Par prudence, la tablette n'a rien retiré. Cela arrive après une restauration 
 beaucoup de partitions ont été supprimées d'un coup sur le site.
 
 1. Sur l'ordinateur, vérifiez la bibliothèque : ces partitions ont-elles vraiment été supprimées ?
-2. Si oui, sur la tablette, ouvrez **Synchronisation** (en bas de la bibliothèque), touchez
+2. Si oui, sur la tablette, ouvrez **Plus**, **Synchronisation** ; touchez
    **Retirer quand même…**, puis **Retirer de la tablette**.
 
 Les changements pas encore envoyés partent d'abord au NAS : ils ne sont jamais retirés.

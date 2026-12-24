@@ -144,8 +144,8 @@ internal fun EcranRecues(navigateur: Navigateur, scannerDisponible: Boolean) {
         actions = { BoutonAide(navigateur, "importer") },
     ) {
         Column(Modifier.fillMaxSize()) {
-            message?.let { m -> BandeauInfo(m.texte, ton = m.ton, action = "Fermer", surAction = { message = null }) }
-            if (enCours) BandeauInfo("Copie des fichiers sur la tablette…")
+            message?.let { m -> BandeauInfo(m.texte, Modifier.padding(horizontal = 16.dp), ton = m.ton, action = "Fermer", surAction = { message = null }) }
+            if (enCours) BandeauInfo("Copie des fichiers sur la tablette…", Modifier.padding(horizontal = 16.dp))
             when (val p = panneau) {
                 is Panneau.Supprimer -> ConfirmationSuppression(
                     p,

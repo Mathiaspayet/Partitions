@@ -9,27 +9,27 @@
 {% block contenu %}
 <div class="carte installer-public">
   {% include "comptes/_blason.html" with devise="L'appli des tablettes, liseuses et téléphones Android." %}
-  <h1 class="petit-titre">Installer l'appli Partitions</h1>
+  <h1>Installer l'appli</h1>
   {% if apk %}
   <ol class="etapes">
-    <li><span class="repere" aria-hidden="true">1</span><div class="principal"><span class="titre">Touchez « Télécharger l'appli »</span></div></li>
-    <li><span class="repere" aria-hidden="true">2</span><div class="principal"><span class="titre">Ouvrez le fichier téléchargé</span>
-      <span class="meta">Android demande d'autoriser l'installation depuis le navigateur : acceptez, une seule fois.</span></div></li>
-    <li><span class="repere" aria-hidden="true">3</span><div class="principal"><span class="titre">Ouvrez Partitions et reliez l'appareil</span>
-      <span class="meta">Sur l'ordinateur, ouvrez la page Tablettes, puis « Ajouter une tablette ou un téléphone » : scannez le QR code affiché, ou tapez l'adresse et le code.</span></div></li>
+    <li><span class="repere" aria-hidden="true">1</span><div class="principal"><span class="titre">Télécharger, puis ouvrir le fichier</span>
+      <span class="meta">Android demande une autorisation : acceptez.</span></div></li>
+    <li><span class="repere" aria-hidden="true">2</span><div class="principal"><span class="titre">Ouvrir Partitions et relier l'appareil</span>
+      <span class="meta">Le code est sur l'ordinateur, page « Ajouter une tablette ou un téléphone ».</span></div></li>
   </ol>
   <a class="bouton large marge-haut" href="{{ telechargement }}" download>{% icone "telecharger" %}Télécharger l'appli ({{ apk.taille|taille_lisible }})</a>
-  <p class="petit discret">Version {{ apk.version_nom }} (n° {{ apk.version_code }}).
-    Empreinte SHA-256 : <code class="empreinte">{{ apk.sha256 }}</code></p>
+  <details class="aide-repliable">
+    <summary>Version {{ apk.version_nom }}</summary>
+    <p>N° {{ apk.version_code }} · empreinte SHA-256 <code class="empreinte">{{ apk.sha256 }}</code></p>
+  </details>
   {% else %}
   <div class="alerte attention">{% icone "attention" %}<p class="sans-marge"><strong>L'appli n'est pas encore disponible sur ce NAS.</strong>
-    Elle arrive avec la prochaine mise à jour du serveur : réessayez plus tard.</p></div>
+    Réessayez après sa prochaine mise à jour.</p></div>
   {% endif %}
   {% if par_lien %}
-  <p class="petit discret marge-haut">Ce lien marche 30 minutes et ne donne accès à rien d'autre.</p>
+  <p class="petit discret marge-haut">Ce lien marche 30 minutes.</p>
   {% else %}
-  <p class="petit discret marge-haut">À la maison, cette page s'ouvre sans se connecter. Elle ne donne accès à rien d'autre :
-    pour le reste du site, <a href="{% url 'comptes:connexion' %}">connectez-vous</a>.</p>
+  <p class="petit marge-haut"><a href="{% url 'comptes:connexion' %}">Se connecter au site</a></p>
   {% endif %}
 </div>
 {% endblock %}

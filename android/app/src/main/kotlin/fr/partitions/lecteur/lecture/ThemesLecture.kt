@@ -102,27 +102,31 @@ object ThemesLecture {
     /** Matrice 4 × 5 du thème (20 nombres) ; `seuil` ne sert qu'au contraste élevé ; null pour original. */
     fun matrice(theme: ThemeLecture, seuil: Int = SEUIL_PAR_DEFAUT): FloatArray? {
         if (theme == ThemeLecture.ORIGINAL) return null
+        if (theme != ThemeLecture.CONTRASTE) return COULEURS.getValue(theme).let { teinter(it.papier, it.encre) }
         val m = FloatArray(20)
-        if (theme == ThemeLecture.CONTRASTE) {
-            for (canal in 0 until 3) {
-                val i = canal * 5
-                m[i] = (0.299 * GAIN_CONTRASTE).toFloat()
-                m[i + 1] = (0.587 * GAIN_CONTRASTE).toFloat()
-                m[i + 2] = (0.114 * GAIN_CONTRASTE).toFloat()
-                m[i + 4] = (-GAIN_CONTRASTE * seuil).toFloat()
-            }
-        } else {
-            val c = COULEURS.getValue(theme)
-            for (canal in 0 until 3) {
-                val k = (c.papier[canal] - c.encre[canal]) / 255.0
-                val i = canal * 5
-                m[i] = (0.299 * k).toFloat()
-                m[i + 1] = (0.587 * k).toFloat()
-                m[i + 2] = (0.114 * k).toFloat()
-                m[i + 4] = c.encre[canal].toFloat()
-            }
+        for (canal in 0 until 3) {
+            val i = canal * 5
+            m[i] = (0.299 * GAIN_CONTRASTE).toFloat()
+            m[i + 1] = (0.587 * GAIN_CONTRASTE).toFloat()
+            m[i + 2] = (0.114 * GAIN_CONTRASTE).toFloat()
+            m[i + 4] = (-GAIN_CONTRASTE * seuil).toFloat()
         }
         m[18] = 1f // l'alpha ne change jamais
+        return m
+    }
+
+    /** Le blanc devient `papier` et le noir `encre` (r, v, b). Sert aussi aux images de page de l'appli en sombre (ui/theme). */
+    fun teinter(papier: IntArray, encre: IntArray): FloatArray {
+        val m = FloatArray(20)
+        for (canal in 0 until 3) {
+            val k = (papier[canal] - encre[canal]) / 255.0
+            val i = canal * 5
+            m[i] = (0.299 * k).toFloat()
+            m[i + 1] = (0.587 * k).toFloat()
+            m[i + 2] = (0.114 * k).toFloat()
+            m[i + 4] = encre[canal].toFloat()
+        }
+        m[18] = 1f
         return m
     }
 

@@ -50,7 +50,7 @@ ADRESSES = {
     "web:livret_oeuvre": ("oeuvre", "profil"), "web:partie_remplacer": ("partie",), "web:exporter_annote": ("partie",),
     "web:telecharger": ("tache",), "web:ensembles": (), "web:ensemble": ("ensemble",), "web:acces_formation": ("ensemble",),
     "web:setlists": (), "web:setlist": ("setlist",), "web:livret": ("setlist", "profil"), "web:feuille_setlist": ("setlist",),
-    "web:manquants": (), "web:mon_compte": (), "web:mode": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
+    "web:manquants": (), "web:mon_compte": (), "web:plus": (), "web:mode": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
     "web:historique": (), "web:aide": (), "web:styles": (), "web:aide_sujet": ("sujet",),
     "comptes:comptes": (), "comptes:connexion": (), "comptes:deconnexion": (), "comptes:premiere_connexion": (),
     "comptes:changer_mot_de_passe": (), "comptes:reinitialiser": ("compte",),

@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +28,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,6 +46,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.commun.ActionLecture
 import fr.partitions.lecteur.commun.CommandeLecture
 import fr.partitions.lecteur.commun.SourceCommande
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.tournepage.DetecteurGesteTete
 import java.util.concurrent.ExecutorService
@@ -226,16 +225,15 @@ private fun cameraPourLecteur(conteneur: Conteneur, contexte: Context, inverse: 
 /** Pastille « Caméra active » : un point rouge et le texte, discrets, tant que la caméra regarde. */
 @Composable
 fun PastilleCamera(modifier: Modifier = Modifier) {
-    val point = if (estEink) Color.Black else Color(0xFFC62828)
     Row(
         modifier
             .testTag("pastille-camera")
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f), MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (estEink) 1f else 0.9f), MaterialTheme.shapes.small)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(10.dp).background(point, CircleShape))
+        Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.error, LocalFormes.current.puce))
         Text(stringResource(R.string.tournepage_camera_active), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
     }
 }

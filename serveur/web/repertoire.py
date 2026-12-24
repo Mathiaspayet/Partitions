@@ -10,6 +10,7 @@ Ce qu'une personne voit d'un répertoire (architecture §8.3), présenté comme 
 Lecture seule, sauf basculer_archive() (qui passe par web.ecritures). Les parties sont lues en dictionnaires, sans
 objet Django : une harmonie a facilement 300 morceaux de 25 parties.
 """
+import re
 import uuid as uuidlib
 from collections import Counter
 from urllib.parse import quote, unquote
@@ -167,14 +168,44 @@ def _ajouter_parties_d_ailleurs(parties, trouvees):
                 parties.setdefault(pk, []).append(connues[uuid])
 
 
-def _mes_groupes(utilisateur, instruments, ensemble=None):
+def _abreger(libelle, instrument, instruments):
+    """« Saxophone alto 1 + solo (alto) » -> « Alto 1 + solo » : l'instrument en court, et pas deux fois."""
+    nom, court = instrument["nom"], familles.nom_court(instrument, instruments)
+    if not re.match(rf"{re.escape(nom)}(?!\w)", libelle, re.IGNORECASE):
+        return libelle
+    return re.sub(rf"\s*\((?:{re.escape(nom)}|{re.escape(court)})\)$", "", court + libelle[len(nom) :], flags=re.IGNORECASE)
+
+
+def _parties_montrees(parties, instruments, *choix):
+    """
+    familles.parties_montrees, où un libellé écrit à la main (la règle partagée ne le change jamais) suit les autres :
+    « Alto 1 + solo » à côté de « Alto 2 » et de « Baryton ». Deux libellés semblables restent entiers. « entier » : le vrai.
+    """
+    montrees = familles.parties_montrees(parties, instruments, *choix)
+    donnees = {p["uuid"]: p for p in parties}
+    a_abreger = [instruments.get(donnees[p["uuid"]]["instrument"]) for p in montrees["parties"]]
+    if len({familles.groupe_de(instrument) for instrument in a_abreger if instrument}) != 1:
+        a_abreger = [None] * len(a_abreger)
+    courts = [
+        _abreger(p["libelle"], instrument, instruments) if instrument and donnees[p["uuid"]]["libelle"] else p["libelle"]
+        for p, instrument in zip(montrees["parties"], a_abreger, strict=True)
+    ]
+    for p, court in zip(montrees["parties"], courts, strict=True):
+        p["entier"] = p["libelle"]
+        p["libelle"] = court if courts.count(court) == 1 else p["entier"]
+    return montrees
+
+
+def _miens(utilisateur, instruments, ensemble=None):
+    """(mes familles, mes instruments) dans cette formation (§7.4)."""
     pupitres = Pupitre.objets_actifs.filter(utilisateur=utilisateur).select_related(
         "ensemble", "instrument", "utilisateur__profil"
     )
     donnees = [correspondance.donnees_pupitre(pupitre) for pupitre in pupitres]
     if not donnees:
-        return []
-    return familles.mes_groupes(donnees, instruments, donnees[0]["utilisateur"], str(ensemble.uuid) if ensemble else None)
+        return [], []
+    ici = (donnees, instruments, donnees[0]["utilisateur"], str(ensemble.uuid) if ensemble else None)
+    return familles.mes_groupes(*ici), familles.mes_instruments(*ici)
 
 
 # ---------------------------------------------------------------------------
@@ -185,39 +216,22 @@ _MOTS_VIDES = {*ARTICLES, "de", "du", "d", "et", "en", "au", "aux"}
 
 
 def sigle(nom):
-    """Dans le carré de la formation : « Harmonie de démonstration » -> « HD », « Quintette » -> « QU »."""
+    """Dans le carré d'une formation ({% sigle %}) : « Harmonie de démonstration » -> « HD », « Quintette » -> « QU »."""
     mots = [mot for mot in normaliser(nom).split() if mot not in _MOTS_VIDES] or normaliser(nom).split()
     lettres = "".join(mot[0] for mot in mots[:2]) if len(mots) > 1 else "".join(mots)[:2]
     return lettres.upper()
 
 
-def encre_sur(couleur):
-    """Blanc ou noir : le plus lisible sur la couleur choisie pour la formation (contraste WCAG)."""
-    try:
-        composantes = [int(couleur[i : i + 2], 16) / 255 for i in (1, 3, 5)]
-    except (TypeError, ValueError):
-        return "#ffffff"
-    lineaires = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in composantes]
-    luminance = 0.2126 * lineaires[0] + 0.7152 * lineaires[1] + 0.0722 * lineaires[2]
-    return "#ffffff" if 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 else "#1d1b17"
-
-
-def carre(ensemble):
-    """Le carré coloré d'une formation (_carre.html)."""
-    couleur = ensemble.couleur or "#1f3a5f"
-    return {"sigle": sigle(ensemble.nom), "couleur": couleur, "encre": encre_sur(couleur)}
-
-
 def formations_du_menu(utilisateur, ensemble):
     """
-    Le menu ouvert par le nom de la formation : [{"ensemble", "carre", "ici"}], celle de la page comprise. Un
-    administrateur voit toutes les formations : ici, celles où il joue ou qu'il a créées, et « Toutes » pour les autres.
+    Le menu ouvert par le nom de la formation : [{"ensemble", "ici"}], celle de la page comprise. Un administrateur voit
+    toutes les formations : ici, celles où il joue ou qu'il a créées, et « Toutes » pour les autres.
     """
     formations = droits.visibles(utilisateur, Ensemble).filter(Q(archive=False) | Q(pk=ensemble.pk), supprime=False).order_by("nom")
     if droits.est_administrateur(utilisateur):
         les_miennes = Pupitre.objets_actifs.filter(utilisateur=utilisateur).values("ensemble")
         formations = formations.filter(Q(pk__in=les_miennes) | Q(cree_par=utilisateur) | Q(pk=ensemble.pk))
-    return [{"ensemble": f, "carre": carre(f), "ici": f.pk == ensemble.pk} for f in formations]
+    return [{"ensemble": f, "ici": f.pk == ensemble.pk} for f in formations]
 
 
 # ---------------------------------------------------------------------------
@@ -258,11 +272,11 @@ def _ajouter_apercus(morceaux):
             m["apercu"] = {"sha256": m["apercu"]["sha256"], **pages.get(m["apercu"]["uuid"], {})}
 
 
-def _colonnes(morceaux, instruments):
+def _colonnes(morceaux, instruments, depart=None):
     """
     Range chaque autre partie dans la colonne de son instrument (« colonne », un indice) et renvoie la largeur de ces
-    colonnes : dans l'ordre du conducteur, les instruments rares (moins d'un morceau sur deux) à la fin. Un second
-    pupitre du même instrument a sa propre colonne.
+    colonnes : dans l'ordre de la rangée (§7.4, à partir de l'instrument de départ), les instruments rares (moins d'un
+    morceau sur deux) à la fin. Un second pupitre du même instrument a sa propre colonne.
     """
     presences, lettres = Counter(), Counter()
     for m in morceaux:
@@ -278,14 +292,14 @@ def _colonnes(morceaux, instruments):
 
     def rang(cle):
         instrument = instruments.get(cle[0])
-        ordre = (0, instrument.get("ordre") or 0) if instrument else (1, 0)
+        ordre = (0, *familles.rang_instrument(instrument, depart)) if instrument else (1, 0, 0)
         return (presences[cle] * 2 < len(morceaux), ordre, cle[0] or "", cle[1])
 
     ordre = {cle: indice for indice, cle in enumerate(sorted(presences, key=rang))}
     for m in morceaux:
         for partie in m["autres"]:
             partie["colonne"] = ordre.get(partie["colonne"])
-        # Dans la page, l'ordre du conducteur (téléphone, vignettes, menu) ; les colonnes se placent par leur numéro.
+        # Dans la page, l'ordre du §7.4 (téléphone, vignettes, menu) ; les colonnes se placent par leur numéro.
         m["autres"].sort(key=lambda p: p["variante"])
     return [max(LARGEUR_COLONNE, round(0.5 * lettres[cle] + 1.5, 2)) for cle in ordre]
 
@@ -322,11 +336,11 @@ def _autres_parties(montrees, donnees):
     va derrière « +n ».
     """
     cles = {p["uuid"]: donnees[p["uuid"]]["instrument"] or donnees[p["uuid"]]["type"] for p in montrees}
-    deja = {cles[p["uuid"]] for p in montrees if "(" not in p["libelle"]}
+    deja = {cles[p["uuid"]] for p in montrees if "(" not in p["entier"]}
     return [
         {
             "uuid": p["uuid"], "libelle": p["libelle"], "instrument": cles[p["uuid"]], "colonne": None, "ecrans": [],
-            "variante": "(" in p["libelle"] and cles[p["uuid"]] in deja,
+            "variante": "(" in p["entier"] and cles[p["uuid"]] in deja,
         }
         for p in montrees if not p["mienne"]
     ]  # fmt: skip
@@ -342,31 +356,33 @@ def morceaux_de_la_formation(utilisateur, ensemble, lignes, correspondances, cho
     - "avec_pupitre" (sans pupitre ici, « pas de partie pour moi » n'apprendrait rien : la page demande l'instrument) ;
     - "plusieurs" : au moins un morceau a une autre partie à montrer, d'où une ligne par morceau même sur un écran large ;
       "colonnes" : {écran: largeurs} de leurs boutons, alignés d'un morceau à l'autre ;
-    - "peu" : assez peu de morceaux pour de grandes vignettes ; "aucun" : la recherche n'a rien trouvé
-      ("archives_masquees" : rien parmi les archivés).
+    - "peu" : assez peu de morceaux pour de grandes vignettes ; "aucun" : la recherche n'a rien trouvé ;
+      "nb_archives" : combien d'archivés elle montre (tous, sans recherche).
 
     Un morceau : "oeuvre", "ligne", "article" et "titre", "archive", "favori", "ma_partie" (uuid ou None), "mon_libelle",
     "tacet", "apercu" (pour {% vignette_titre %}), "parties" ([{"uuid", "libelle", "mienne"}]), "autres" (sans la mienne,
-    dans l'ordre du conducteur), "plus" (dans la liste d'un écran large, combien sont derrière « +n »), "total", "cherche",
+    dans l'ordre du §7.4), "plus" (dans la liste d'un écran large, combien sont derrière « +n »), "total", "cherche",
     "masque".
     """
     instruments = _instruments()
     oeuvres = [ligne.oeuvre for ligne in lignes]
     parties = _parties_en_service([oeuvre.pk for oeuvre in oeuvres])
     trouvees = {oeuvre.pk: correspondances.uuid_partie(utilisateur, oeuvre, ensemble) for oeuvre in oeuvres}
-    miens = _mes_groupes(utilisateur, instruments, ensemble)
+    miens, mes_instruments = _miens(utilisateur, instruments, ensemble)
     presents = familles.groupes_presents([p for liste in parties.values() for p in liste], instruments)
     _ajouter_parties_d_ailleurs(parties, trouvees)
     groupes = familles.groupes_choisis(choix, miens, presents)
     archives = set(MorceauArchive.objets_actifs.filter(utilisateur=utilisateur, ensemble=ensemble).values_list("oeuvre", flat=True))
     favoris = set(Favori.objets_actifs.filter(utilisateur=utilisateur).values_list("oeuvre", flat=True))
-    morceaux = []
+    morceaux, departs = [], Counter()
     for ligne in lignes:
         oeuvre = ligne.oeuvre
         donnees = {p["uuid"]: p for p in parties.get(oeuvre.pk, [])}
-        montrees = familles.parties_montrees(list(donnees.values()), instruments, groupes, trouvees[oeuvre.pk])
+        montrees = _parties_montrees(list(donnees.values()), instruments, groupes, trouvees[oeuvre.pk], mes_instruments)
         tacet = montrees["ma_partie"] == TACET
         mienne = None if tacet else montrees["ma_partie"]
+        depart = familles.instrument_de_depart(donnees.get(mienne), instruments, groupes, mes_instruments)
+        departs.update([depart["uuid"]] if depart else [])
         premiere = montrees["parties"][0]["uuid"] if montrees["parties"] else next(iter(donnees), None)
         article, titre = separer_article(oeuvre.titre)
         morceaux.append(
@@ -389,7 +405,8 @@ def morceaux_de_la_formation(utilisateur, ensemble, lignes, correspondances, cho
             }
         )
     _ajouter_apercus(morceaux)
-    largeurs = _colonnes(morceaux, instruments)
+    # Les colonnes sont les mêmes pour tous : qui joue deux instruments les a dans l'ordre de celui qu'il joue le plus.
+    largeurs = _colonnes(morceaux, instruments, instruments[departs.most_common(1)[0][0]] if departs else None)
     colonnes = {ecran: _repartir(morceaux, largeurs, ecran) for ecran in PLACE_COLONNES}
     for m, trouve in zip(morceaux, trouver([m["cherche"] for m in morceaux], demande), strict=True):
         m["masque"] = not trouve
@@ -407,7 +424,7 @@ def morceaux_de_la_formation(utilisateur, ensemble, lignes, correspondances, cho
         "colonnes": colonnes,
         "peu": len(en_cours) <= PEU_DE_MORCEAUX,
         "aucun": bool(morceaux) and all(m["masque"] for m in morceaux),
-        "archives_masquees": all(m["masque"] for m in ranges),
+        "nb_archives": sum(not m["masque"] for m in ranges),
     }
 
 
@@ -423,13 +440,13 @@ def parties_de_la_fiche(utilisateur, oeuvre, ma_partie, ensemble=None):
     (sinon, ses instruments dans toutes ses formations). Sans aucun pupitre : tout est dans « miennes ».
     """
     instruments = _instruments()
-    miens = _mes_groupes(utilisateur, instruments, ensemble)
+    miens, mes_instruments = _miens(utilisateur, instruments, ensemble)
     parties = _parties_en_service([oeuvre.pk])
     _ajouter_parties_d_ailleurs(parties, {oeuvre.pk: ma_partie})
     siennes = parties.get(oeuvre.pk, [])
-    montrees = familles.parties_montrees(siennes, instruments, miens or None, ma_partie)["parties"]
+    montrees = _parties_montrees(siennes, instruments, miens or None, ma_partie, mes_instruments)["parties"]
     deja = {partie["uuid"] for partie in montrees}
-    autres = familles.parties_montrees([p for p in siennes if p["uuid"] not in deja], instruments, None)["parties"]
+    autres = _parties_montrees([p for p in siennes if p["uuid"] not in deja], instruments, None)["parties"]
     return {"titre": ", ".join(miens) if miens else "Parties", "miennes": montrees, "autres": autres}
 
 

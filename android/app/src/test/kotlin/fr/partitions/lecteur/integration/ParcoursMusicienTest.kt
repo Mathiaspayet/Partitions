@@ -410,10 +410,8 @@ class ParcoursMusicienTest {
 
     private fun texte(o: JsonObject, cle: String) = (o[cle] as? JsonPrimitive)?.contentOrNull
 
-    /** « Plus » (barre du bas de la liseuse) : la synchronisation, les réglages, l'aide. La tablette les a dans sa colonne. */
-    private fun ouvrirPlus() {
-        if (existe("rubrique:plus")) toucherTag("rubrique:plus")
-    }
+    /** « Plus » : la synchronisation, les réglages, l'aide. */
+    private fun ouvrirPlus() = toucherTag("rubrique:plus")
 
     /** Écran d'état de la synchro, « Synchroniser maintenant », puis attente de la fin. */
     private fun synchroniserMaintenant(t: Tablette, quoi: String) {
@@ -535,6 +533,7 @@ class ParcoursMusicienTest {
         // Témoin du film image par image (étape 8) : sur la tablette classique, le changement d'écran
         // est un fondu de 150 ms. Pendant ce temps les deux écrans sont là ensemble, et l'image change
         // à presque chaque trame. Le film sait donc voir une animation.
+        ouvrirPlus()
         val filmTablette = filmer("film-tablette", "Bibliothèque", "Aide") { toucher(compose.onAllNodesWithText("Aide")[0]) }
         assertTrue("tablette classique : le fondu se voit image par image $filmTablette", filmTablette.deuxEcrans.size >= 3 && filmTablette.changements.size >= 5)
         attendre("aide") { existe("ecran:Aide") }
@@ -619,8 +618,11 @@ class ParcoursMusicienTest {
         // On quitte la partie : une synchro est tentée (annotations en attente), elle échoue sans bruit.
         retour()
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
+        // Dit sur l'accueil et « Morceaux » seulement : la page d'une formation garde sa place pour les morceaux (§12.11).
+        toucherTag("rubrique:accueil")
         attendre("NAS injoignable signalé") { texteVisible("NAS éteint ou hors de portée") }
         photo("12-bibliotheque-hors-ligne")
+        toucherTag(rubriqueHarmonie)
 
         // Une autre partie, jamais ouverte : elle s'ouvre depuis le PDF de la tablette et se tourne.
         // (« The Washington Post » : sa partie de clarinette 1 a trois pages dans les données de démo.)
@@ -964,6 +966,7 @@ class ParcoursMusicienTest {
                 },
             )
         }
+        ouvrirPlus()
         toucherTexte("Synchronisation")
         attendre("pas de synchro en cours") { !t1.orchestrateur.occupee }
         toucherTag("etat:synchroniser")

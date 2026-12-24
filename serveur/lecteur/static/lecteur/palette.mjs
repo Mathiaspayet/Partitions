@@ -136,7 +136,7 @@ export function formulaireLien({ existe, lien, nbPages, valider, supprimer, ferm
     { classe: "formulaire-lien", "aria-label": existe ? "Modifier le lien" : "Lien de saut" },
     element("strong", { classe: "titre-panneau", texte: existe ? "Modifier le lien" : "Lien de saut" }),
     element("label", { classe: "choix" }, "Mène à la page", liste),
-    element("span", { classe: "choix" }, "Arrivée sur la page", groupe("Arrivée sur la page", ...arrivees)),
+    element("span", { classe: "choix" }, element("span", { texte: "Arrivée sur la page" }), groupe("Arrivée sur la page", ...arrivees)),
     libelle,
     ...actions,
   );

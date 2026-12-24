@@ -9,6 +9,18 @@
     <string name="accueil_onglet_plus">Plus</string>
     <string name="accueil_recherche">Chercher un morceau</string>
 
+    <!-- L'accueil -->
+    <string name="accueil_fermer_recherche">Fermer la recherche</string>
+    <string name="accueil_reprendre">Reprendre</string>
+    <string name="accueil_toutes">Toutes</string>
+    <plurals name="accueil_recues_a_ranger">
+        <item quantity="one">%1$d à ranger</item>
+        <item quantity="many">%1$d à ranger</item>
+        <item quantity="other">%1$d à ranger</item>
+    </plurals>
+    <string name="accueil_rien_titre">Rien à reprendre pour l\'instant</string>
+    <string name="accueil_rien_message">Ouvrez un morceau dans une de vos formations : il restera ici, avec vos prochaines setlists.</string>
+
     <!-- Choix d'une formation -->
     <string name="accueil_choisir_formation">Choisir une formation</string>
     <string name="accueil_fermer_choix">Fermer sans changer de formation</string>
@@ -27,12 +39,17 @@
     <string name="accueil_filtre_nombre">%1$s %2$d</string>
 
     <!-- « Plus » -->
+    <string name="accueil_plus_attente">quelque chose vous attend</string>
     <string name="accueil_plus_recues">Partitions reçues</string>
-    <string name="accueil_plus_recues_aucune">Importer, scanner, ou recevoir d\'une autre appli</string>
-    <string name="accueil_plus_reglages_detail">Affichage, tourne-page, partitions gardées ici</string>
-    <string name="accueil_plus_aide_detail">Le mode d\'emploi, sujet par sujet</string>
 
-    <!-- L'état de la synchronisation, en une ligne (« Plus » et colonne de gauche) -->
+    <!-- Les bandeaux, au-dessus d'une page -->
+    <plurals name="accueil_bandeau_annotations">
+        <item quantity="one">%1$d annotation attend le NAS depuis plus d\'un jour. Elle est bien gardée ici.</item>
+        <item quantity="many">%1$d annotations attendent le NAS depuis plus d\'un jour. Elles sont bien gardées ici.</item>
+        <item quantity="other">%1$d annotations attendent le NAS depuis plus d\'un jour. Elles sont bien gardées ici.</item>
+    </plurals>
+
+    <!-- L'état de la synchronisation, en une ligne (« Plus ») -->
     <string name="accueil_synchro_scene">En pause pendant le mode scène</string>
     <string name="accueil_synchro_relier">À relier de nouveau au NAS</string>
     <string name="accueil_synchro_maj">Attend la mise à jour de l\'appli</string>
@@ -53,5 +70,4 @@
     </plurals>
     <string name="accueil_synchro_a_jour">À jour, %1$s</string>
     <string name="accueil_synchro_ancienne">Synchronisée %1$s</string>
-    <string name="accueil_synchro_derniere">Dernière synchronisation réussie : %1$s</string>
 </resources>

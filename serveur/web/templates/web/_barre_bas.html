@@ -1,0 +1,8 @@
+{# Téléphone : la barre flottante, comme dans l'appli, la même pour tous et dans les deux modes ; le reste est dans « Plus » (web:plus). Cachée ailleurs (partitions.css). #}
+<nav class="barre-bas" aria-label="Menu du téléphone">
+  <a href="{% url 'web:accueil' %}"{% if rubrique == 'accueil' %} aria-current="page"{% endif %}>{% icone "accueil" %}Accueil</a>
+  <a href="{% url 'web:ensembles' %}"{% if rubrique == 'formations' %} aria-current="page"{% endif %}>{% icone "formations" %}Formations</a>
+  <a href="{% url 'web:setlists' %}"{% if rubrique == 'setlists' %} aria-current="page"{% endif %}>{% icone "setlists" %}Setlists</a>
+  <a href="{% url 'web:bibliotheque' %}"{% if rubrique == 'bibliotheque' %} aria-current="page"{% endif %}>{% icone "note" %}Morceaux</a>
+  <a href="{% url 'web:plus' %}"{% if rubrique not in 'accueil formations setlists bibliotheque' or not rubrique %} aria-current="page"{% endif %}>{% icone "suite" %}Plus{% if nb_a_verifier %}<span class="a-voir"></span><span class="visuellement-cache"> ({{ nb_a_verifier }} à vérifier)</span>{% endif %}</a>
+</nav>

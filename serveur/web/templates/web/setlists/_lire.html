@@ -1,2 +1,2 @@
-{# Le bouton « Lire » d'une setlist, à sa place en haut de la page : il suit la liste quand elle se vide ou se remplit. #}
-<span id="lire-setlist"{% if oob %} hx-swap-oob="true"{% endif %}>{% if se_lit %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "lire" %}Lire</a>{% endif %}</span>
+{# Le bouton « Jouer » d'une setlist, à sa place en haut de la page : il suit la liste quand elle se vide ou se remplit. #}
+<span id="lire-setlist"{% if oob %} hx-swap-oob="true"{% endif %}>{% if se_lit %}<a class="bouton" href="{% url 'lecteur:setlist' setlist.uuid %}">{% icone "jouer" %}Jouer</a>{% endif %}</span>

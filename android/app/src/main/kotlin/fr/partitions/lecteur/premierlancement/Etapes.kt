@@ -6,7 +6,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,12 +30,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -47,9 +47,14 @@ import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.PerimetreLocal
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
+import fr.partitions.lecteur.ui.composants.Rond
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.reglages.nombreAutresComptes
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.chiffres
+import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.modeles.Perimetres
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,19 +99,25 @@ fun OptionChoix(
     detail: String? = null,
 ) {
     val n = LocalNuancier.current
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(if (choisie) n.bordure * 2 else n.bordure, if (choisie) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = modifier.fillMaxWidth().selectable(selected = choisie, onClick = surChoix, role = Role.RadioButton),
+    val schema = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(LocalFormes.current.carte)
+            .background(if (choisie) schema.primaryContainer else schema.surface)
+            // Choisie, le cadre prend l'accent, comme pour une puce ; deux fois plus épais sur liseuse, où il est déjà noir.
+            .border(if (choisie && estEink) n.bordure * 2 else n.bordure, if (choisie) schema.primary else n.cadre, LocalFormes.current.carte)
+            .selectable(selected = choisie, onClick = surChoix, role = Role.RadioButton)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .heightIn(min = if (estEink) 56.dp else 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(Modifier.padding(12.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = choisie, onClick = null)
-            Column(Modifier.padding(start = 12.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(titre, style = MaterialTheme.typography.titleMedium, fontWeight = if (choisie) FontWeight.SemiBold else FontWeight.Normal)
-                Text(explication, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-            }
+        Rond(choisie)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(titre, style = MaterialTheme.typography.titleSmall)
+            Text(explication, style = MaterialTheme.typography.bodyMedium, color = schema.onSurfaceVariant)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium.chiffres, fontWeight = Graisses.BOUTON)
         }
     }
 }
@@ -118,7 +129,7 @@ fun ChoixProfilEcran(modifier: Modifier = Modifier) {
     val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
     val portee = rememberCoroutineScope()
     fun choisir(p: ProfilEcran) = portee.launch { conteneur.reglages.modifier { it.copy(profilEcran = p, profilEcranChoisi = true) } }
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.premierlancement_liseuse_question), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.premierlancement_liseuse_explication), style = MaterialTheme.typography.bodyLarge)
         OptionChoix(
@@ -168,7 +179,7 @@ fun ChoixPerimetre(modifier: Modifier = Modifier) {
         Triple(Perimetres.TOUT, R.string.premierlancement_perimetre_tout, R.string.premierlancement_perimetre_tout_detail),
         Triple(Perimetres.AUCUN, R.string.premierlancement_perimetre_aucun, R.string.premierlancement_perimetre_aucun_detail),
     )
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(R.string.premierlancement_perimetre_question), style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.premierlancement_perimetre_explication), style = MaterialTheme.typography.bodyLarge)
         for ((valeur, titre, detail) in options) {
@@ -201,7 +212,7 @@ fun ChoixPerimetre(modifier: Modifier = Modifier) {
             ) {
                 Checkbox(checked = reglages.inclureAutreCompte, onCheckedChange = null)
                 Column(Modifier.padding(start = 12.dp)) {
-                    Text(pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte, autres ?: 1), style = MaterialTheme.typography.titleMedium)
+                    Text(pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte, autres ?: 1), style = MaterialTheme.typography.titleSmall)
                     Text(
                         pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte_detail, autres ?: 1),
                         style = MaterialTheme.typography.bodyMedium,

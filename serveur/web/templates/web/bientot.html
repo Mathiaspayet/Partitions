@@ -4,12 +4,7 @@
 <div class="vide">
   <span class="medaillon">{% icone "note" %}</span>
   <h1>Bientôt disponible</h1>
-  <p>Cette page n'est pas encore prête : elle arrivera avec une prochaine version de Partitions.
-     En attendant, revenez à l'accueil ou consultez l'aide.</p>
-  <div class="actions">
-    <a class="bouton" href="{% url 'web:accueil' %}">{% icone "accueil" %}Revenir à l'accueil</a>
-    <a class="bouton secondaire" href="{% url 'web:aide' %}">{% icone "aide" %}Ouvrir l'aide</a>
-  </div>
-  {% if nom_vue %}<p class="petit discret marge-haut sans-marge">Adresse prévue : <code>{{ nom_vue }}</code></p>{% endif %}
+  <p>Cette page arrivera avec une prochaine version.</p>
+  <div class="actions"><a class="bouton" href="{% url 'web:accueil' %}">Retour à l'accueil</a></div>
 </div>
 {% endblock %}

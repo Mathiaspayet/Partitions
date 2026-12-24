@@ -26,10 +26,12 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
+import fr.partitions.lecteur.ui.composants.ChampRecherche
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.estEink
@@ -120,7 +122,7 @@ fun EcranRecherche(navigateur: Navigateur) {
         modifier = Modifier.testTag("ecran:Rechercher"),
     ) {
         Column(Modifier.fillMaxSize()) {
-            ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(focus))
+            ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = margeCartes, vertical = 8.dp).focusRequester(focus))
             val liste = oeuvres
             val recues = recuesLues
             when {

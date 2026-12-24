@@ -1,0 +1,259 @@
+package fr.partitions.lecteur.ui.bibliotheque
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import fr.partitions.lecteur.LocalConteneur
+import fr.partitions.lecteur.donnees.EtatsEnvoi
+import fr.partitions.lecteur.donnees.OuverturePartie
+import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.DonneesEssai
+import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
+import fr.partitions.lecteur.essai.DonneesEssai.HARMONIE
+import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY_CLARINETTE
+import fr.partitions.lecteur.essai.DonneesEssai.uuid
+import fr.partitions.lecteur.essai.ProfilsCapture
+import fr.partitions.lecteur.essai.RegleCapture
+import fr.partitions.lecteur.essai.defautsDeToucher
+import fr.partitions.lecteur.essai.motsCoupes
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.partieSax
+import fr.partitions.lecteur.ui.navigation.RouteLecture
+import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.ParameterizedRobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/** L'accueil (§12.11), affiché en vrai : à la une, reprendre, mes formations, setlists à venir, reçues. */
+abstract class EssaiAccueil(val regle: RegleCapture) {
+    protected val compose get() = regle.compose
+    protected lateinit var essai: ConteneurEssai
+    protected val conteneur get() = essai.conteneur
+    protected val navigateur = NavigateurEnregistreur()
+    private val montage = MontageEssai()
+    private val fuseau = TimeZone.getDefault()
+
+    @Before
+    fun preparer() {
+        TimeZone.setDefault(TimeZone.getTimeZone("Europe/Paris"))
+        essai = ConteneurEssai.creer(regle.profil.profil)
+    }
+
+    @After
+    fun fermer() {
+        montage.demonter(compose)
+        essai.fermer()
+        TimeZone.setDefault(fuseau)
+    }
+
+    /** Les données d'essai ; `recentes` : ce qui a été ouvert, du plus ancien au plus récent, sinon celles des données d'essai. */
+    protected fun remplir(vararg recentes: String) {
+        DonneesEssai.remplir(conteneur)
+        EssaiBibliotheque.saxophones(conteneur)
+        EssaiBibliotheque.miniatures(conteneur)
+        recentes.forEachIndexed { i, partie -> conteneur.base.ouvertures().ecrire(OuverturePartie(partie, "2026-12-21T18:%02d:00Z".format(i))) }
+    }
+
+    protected fun retirer(vararg uuids: String) = uuids.forEach { conteneur.depot.ecrire(conteneur.depot.ligne(it)!!.copy(supprime = true)) }
+
+    protected fun sansSetlist() = retirer(CONCERT_DU_JOUR, uuid("setlist:repetition-jeudi"), uuid("setlist:fete-musique"), uuid("setlist:printemps"))
+
+    protected fun afficher(contenu: @Composable () -> Unit = { EcranBibliotheque(navigateur) }) {
+        regle.afficher { montage.Contenu { CompositionLocalProvider(LocalConteneur provides conteneur) { contenu() } } }
+    }
+
+    protected fun existe(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun ecrit(texte: String) = compose.onAllNodesWithText(texte, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    protected fun attendre(quoi: String, condition: () -> Boolean) = try {
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            condition()
+        }
+    } catch (e: androidx.compose.ui.test.ComposeTimeoutException) {
+        throw AssertionError("Jamais vu : $quoi", e)
+    }
+
+    protected fun cadre(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+
+    /** Rien hors de portée du doigt, aucun mot coupé ; puis la photo. */
+    protected fun controler(nom: String) {
+        // Les miniatures sont lues à côté de l'écran : la photo les attend.
+        Thread.sleep(200)
+        compose.waitForIdle()
+        assertEquals(nom, emptyList<String>(), compose.defautsDeToucher())
+        assertEquals("$nom : mots coupés", emptyList<String>(), compose.motsCoupes())
+        regle.photographier(nom)
+    }
+}
+
+/** Ce que l'accueil montre selon ce qu'il y a sur la tablette, au téléphone, sur tablette et sur liseuse. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AccueilTest(profil: ProfilsCapture) : EssaiAccueil(RegleCapture(profil)) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun parametres(): List<Array<Any>> = listOf(ProfilsCapture.TELEPHONE, ProfilsCapture.TABLETTE, ProfilsCapture.LISEUSE).map { arrayOf(it) }
+    }
+
+    @get:Rule val regleDuTest = regle
+
+    private val telephone get() = regle.profil == ProfilsCapture.TELEPHONE
+    private val tablette get() = regle.profil == ProfilsCapture.TABLETTE
+    private val liseuse get() = regle.profil == ProfilsCapture.LISEUSE
+
+    @Test
+    fun `a la une - la prochaine setlist, ses pages numerotees, et la carte y mene`() {
+        remplir()
+        afficher()
+        attendre("l'état de la setlist") { existe("etat-setlist") }
+        assertTrue(ecrit("Prête hors ligne"))
+        assertTrue("la date, sans titre « Bibliothèque »", ecrit("Lundi 21 décembre") && !ecrit("Bibliothèque"))
+        for (texte in listOf("Ce soir, 20 h 30", "Concert de Noël", "Harmonie de démonstration · Salle des fêtes")) assertTrue(texte, ecrit(texte))
+        // Les morceaux seulement, dans l'ordre : « Entracte » n'est pas une page.
+        assertTrue(ecrit("Marche de Radetzky") && ecrit("Le Beau Danube bleu") && !ecrit("Entracte"))
+        assertFalse("elle n'est pas répétée dans « Setlists à venir »", existe("setlist:$CONCERT_DU_JOUR"))
+        compose.onNodeWithTag("carte-du-jour").performClick()
+        assertEquals(RouteSetlist(CONCERT_DU_JOUR), navigateur.routes.last())
+        compose.onNodeWithText("Jouer la setlist").performClick()
+        assertEquals(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e1"), navigateur.routes.last())
+    }
+
+    @Test
+    fun `sans setlist - on reprend ou on en etait, sans partie vide`() {
+        remplir(uuid("partie:maple-leaf:saxophone-alto"), RADETZKY_CLARINETTE, partieSax("jupiter", "baryton"), partieSax("bolero", "alto-2"), partieSax("bolero", "alto-1"))
+        sansSetlist()
+        afficher()
+        attendre("l'accueil") { existe("accueil") }
+        assertTrue(ecrit("Reprendre"))
+        assertFalse(existe("carte-du-jour") || ecrit("Setlists à venir") || ecrit("Aucune setlist"))
+        // Un morceau n'y est qu'une fois, avec la partie ouverte en dernier et son nom court.
+        assertTrue(existe("recente:" + partieSax("bolero", "alto-1")) && !existe("recente:" + partieSax("bolero", "alto-2")))
+        assertTrue(ecrit("Alto 1 · Maurice Ravel") && ecrit("Baryton · Gustav Holst"))
+        assertEquals("sur un grand écran, les formations sont dans la colonne", !tablette, ecrit("Mes formations"))
+        controler("accueil-sans-setlist")
+    }
+
+    @Test
+    fun `rien d'ouvert, rien de prevu - les formations, ou un mot d'explication`() {
+        remplir()
+        sansSetlist()
+        retirer(*runBlocking { SourceBibliotheque(conteneur).recentes().first() }.map { it.partie.uuid }.toTypedArray())
+        conteneur.base.envois().run { tous().forEach { ecrire(it.copy(etat = EtatsEnvoi.RANGEE)) } }
+        afficher()
+        attendre("la page") { if (tablette) ecrit("Rien à reprendre pour l'instant") else ecrit("Mes formations") }
+        assertFalse(ecrit("Reprendre") || ecrit("Setlists à venir"))
+        controler("accueil-rien")
+    }
+
+    @Test
+    fun `mes formations - une carte ouvre la sienne`() {
+        if (tablette) return
+        remplir()
+        afficher()
+        attendre("l'accueil") { existe("accueil") }
+        if (liseuse) {
+            // Rien n'est coupé en bas de l'écran : ce qui n'y tient pas entier est à la page suivante.
+            compose.onNodeWithTag("carte:$HARMONIE").assertIsNotDisplayed()
+            compose.onNodeWithText("Suivante").performClick()
+            attendre("la seconde page") { ecrit("Page 2 sur 2") }
+            compose.onNodeWithTag("carte-du-jour").assertIsNotDisplayed()
+            controler("accueil-page-2")
+            compose.onNodeWithTag("carte:$HARMONIE").performClick()
+        } else {
+            compose.onNodeWithTag("carte:$HARMONIE").performScrollTo().performClick()
+        }
+        attendre("l'harmonie") { !existe("accueil") && ecrit("Harmonie de démonstration") }
+    }
+
+    @Test
+    fun `la loupe ouvre la recherche a la place de la date, rien ne bouge dessous`() {
+        remplir()
+        afficher()
+        attendre("l'accueil") { existe("carte-du-jour") }
+        val avant = cadre("carte-du-jour").top
+        if (!telephone) {
+            assertTrue("la place ne manque pas : le champ est là", existe("recherche") && !existe("chercher"))
+            return
+        }
+        compose.onNodeWithTag("chercher").performClick()
+        compose.onNodeWithTag("recherche").assertIsFocused()
+        assertEquals(avant, cadre("carte-du-jour").top)
+        compose.onNodeWithTag("recherche").performTextInput("bolero")
+        attendre("les résultats") { existe("resultats") && ecrit("Boléro") }
+        compose.onNodeWithContentDescription("Fermer la recherche").performClick()
+        attendre("l'accueil") { existe("carte-du-jour") && !existe("recherche") }
+        assertTrue(ecrit("Lundi 21 décembre"))
+    }
+
+    @Test
+    fun `Plus porte une pastille quand quelque chose attend, jamais en scene`() {
+        remplir()
+        afficher()
+        attendre("une partition reçue attend") { existe("attente") }
+        assertEquals("TalkBack le dit avec l'entrée", listOf("quelque chose vous attend"), compose.onNodeWithTag("rubrique:plus").fetchSemanticsNode().config[SemanticsProperties.ContentDescription])
+        val plus = cadre("rubrique:plus")
+        runBlocking { conteneur.etatScene.entrer() }
+        attendre("la scène") { !existe("attente") }
+        runBlocking { conteneur.etatScene.sortir() }
+        attendre("fin de la scène") { existe("attente") }
+        assertEquals("la barre ne bouge pas", plus, cadre("rubrique:plus"))
+    }
+}
+
+/** L'accueil complet, photographié : de jour, la nuit, une tablette debout, un texte agrandi, un petit téléphone. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CapturesAccueilTest(private val nom: String, profil: ProfilsCapture, police: Float, qualificatifs: String?) : EssaiAccueil(RegleCapture(profil, police, qualificatifs ?: profil.qualificatifs)) {
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0} {1}")
+        fun parametres(): List<Array<Any?>> = listOf(
+            arrayOf("accueil", ProfilsCapture.TELEPHONE, 1f, null),
+            arrayOf("accueil-police", ProfilsCapture.TELEPHONE, 1.3f, null),
+            arrayOf("accueil-320", ProfilsCapture.TELEPHONE, 1f, "w320dp-h640dp-port-hdpi"),
+            arrayOf("accueil", ProfilsCapture.TELEPHONE_COUCHE, 1f, null),
+            arrayOf("accueil", ProfilsCapture.TABLETTE, 1f, null),
+            arrayOf("accueil-portrait", ProfilsCapture.TABLETTE, 1f, "w800dp-h1280dp-port-mdpi"),
+            arrayOf("accueil", ProfilsCapture.LISEUSE, 1f, null),
+        )
+    }
+
+    @get:Rule val regleDuTest = regle
+
+    @Test
+    fun `accueil complet, de jour puis de nuit`() {
+        remplir(
+            uuid("partie:maple-leaf:saxophone-alto"), partieSax("gayaneh", "alto-1"), partieSax("espana", "alto-1"), RADETZKY_CLARINETTE,
+            partieSax("jupiter", "baryton"), partieSax("bolero", "alto-1"),
+        )
+        afficher()
+        attendre("l'état de la setlist") { existe("etat-setlist") }
+        controler(nom)
+        if (nom == "accueil" && regle.profil in setOf(ProfilsCapture.TELEPHONE, ProfilsCapture.TABLETTE)) {
+            regle.sombre = true
+            controler("accueil-nuit")
+        }
+    }
+}

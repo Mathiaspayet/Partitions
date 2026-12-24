@@ -7,10 +7,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -195,8 +200,9 @@ class FormationTest(private val profil: ProfilsCapture, police: Float, private v
         afficherFormation()
         ouvrirFeuille("bolero")
         for (cle in listOf("alto-1", "alto-2", "tenor-1", "tenor-2", "baryton", "soprano")) tag("partie:${partieSax("bolero", cle)}").assertExists()
-        compose.onNodeWithText("ma partie", useUnmergedTree = true).assertExists()
-        compose.onNodeWithText("Les 13 parties et la fiche du morceau", useUnmergedTree = true).assertExists()
+        // Modèle « Cartes » : ma partie est le bouton plein, et « Toutes les parties » n'écrit que leur nombre (dit en entier à TalkBack).
+        compose.onNodeWithTag("partie:${partieSax("bolero", "alto-1")}").assertTextContains("Ouvrir ma partie")
+        compose.onNodeWithTag("toutes:${oeuvreSax("bolero")}").assertTextContains("13").assertContentDescriptionEquals("Les 13 parties et la fiche du morceau")
         tag("partie:${partieSax("bolero", "soprano")}").performScrollTo().performClick()
         assertEquals(RouteLecture(partie = partieSax("bolero", "soprano")), navigateur.routes.last())
         attendre { !present("feuille-morceau") }
@@ -204,7 +210,8 @@ class FormationTest(private val profil: ProfilsCapture, police: Float, private v
         agir("bolero", "favori")
         attendre { compose.onAllNodesWithContentDescription("Favori", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
         ouvrirFeuille("bolero")
-        compose.onNodeWithText("Retirer des favoris", useUnmergedTree = true).assertExists()
+        // Le geste s'appelle toujours « Favori » (l'étoile est pleine) : ce qu'il fera est dit à TalkBack.
+        tag("favori:${oeuvreSax("bolero")}").assert(SemanticsMatcher("retire des favoris") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Retirer des favoris" })
     }
 
     @Test
@@ -342,7 +349,7 @@ class FormationTest(private val profil: ProfilsCapture, police: Float, private v
         attendre { present("archiver:$BIG_BAND") }
         tag("archiver:$HARMONIE_SAX").performClick()
         attendre { present("remettre:$HARMONIE_SAX") }
-        compose.onNodeWithText("Archivé, pour vous seulement").assertIsDisplayed()
+        compose.onNodeWithText("Archivé pour vous").assertIsDisplayed()
         tag("archiver:$BIG_BAND").assertIsDisplayed()
         assertNull(archive("bolero", BIG_BAND))
         tag("message-action").performClick()

@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -61,6 +64,9 @@ enum class ProfilsCapture(val qualificatifs: String, val profil: ProfilEcran, va
 class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, private val qualificatifs: String = profil.qualificatifs) : TestRule {
     val compose: ComposeContentTestRule = createComposeRule()
 
+    /** L'appli en sombre ; peut changer en cours de test. Sans effet sur la liseuse. */
+    var sombre by mutableStateOf(false)
+
     private val chaine: RuleChain = RuleChain.outerRule { base, _ ->
         object : Statement() {
             override fun evaluate() {
@@ -76,7 +82,7 @@ class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, p
     /** Affiche `contenu` dans le thème du profil, sur le fond de l'appli (sans le capturer). */
     fun afficher(contenu: @Composable () -> Unit) {
         compose.setContent {
-            ThemePartitions(profil.profil) {
+            ThemePartitions(profil.profil, sombre) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { contenu() }
             }
         }

@@ -4,11 +4,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -17,12 +14,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
@@ -35,9 +29,11 @@ import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Instant
@@ -133,7 +129,7 @@ fun LigneRecue(recue: EnvoiImport, maintenant: Instant, navigateur: Navigateur, 
 fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, modifier: Modifier = Modifier) {
     val partie = recente.partie
     val absente = !partie.presente
-    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+    val fort = SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = Graisses.FORT)
     val suite = listOfNotNull(
         if (absente) stringResource(R.string.bibliotheque_a_copier) else null,
         stringResource(R.string.bibliotheque_ouverte, Formats.moment(recente.derniere, maintenant)),
@@ -143,7 +139,7 @@ fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, 
         titre = recente.titreOeuvre,
         detail = buildAnnotatedString {
             withStyle(fort) { append(partie.libelle) }
-            append(" · $suite")
+            append(aere(" · $suite"))
         },
         mesures = mesuresLigneRubrique(),
         sha256 = partie.sha256,
@@ -170,37 +166,10 @@ private fun FeuilleRecente(recente: Recente, surFiche: () -> Unit, surFermer: ()
     )
 }
 
-/**
- * Le champ de recherche instantanée (la liste se filtre à chaque lettre, sans réseau).
- */
-@Composable
-fun ChampRecherche(texte: String, surChangement: (String) -> Unit, modifier: Modifier = Modifier, indication: String? = null) {
-    OutlinedTextField(
-        value = texte,
-        onValueChange = surChangement,
-        modifier = modifier.fillMaxWidth().testTag("recherche"),
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge,
-        placeholder = { Text(indication ?: stringResource(R.string.bibliotheque_recherche_indication), maxLines = 1) },
-        leadingIcon = { Icon(painterResource(R.drawable.ic_recherche), contentDescription = null) },
-        trailingIcon = if (texte.isNotEmpty()) {
-            {
-                IconButton(onClick = { surChangement("") }) {
-                    Icon(painterResource(R.drawable.setlists_retirer), contentDescription = stringResource(R.string.bibliotheque_recherche_effacer))
-                }
-            }
-        } else {
-            null
-        },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        shape = MaterialTheme.shapes.small,
-    )
-}
-
 /** « 3 résultats pour « jesus » » (au-dessus des résultats). */
 @Composable
 fun LigneCompte(texte: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Row(modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 4.dp)) {
         Text(texte, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

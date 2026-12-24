@@ -469,7 +469,7 @@ async function debordement(page, largeur) {
 }
 
 async function adressesAVisiter(page) {
-  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/tablettes/ajouter/", "/tablettes/installer/", "/import/"];
+  const adresses = ["/", "/bibliotheque/", "/formations/", "/setlists/", "/il-me-manque/", "/reglages/", "/corbeille/", "/historique/", "/aide/", "/etat/", "/etat/sauvegardes/", "/tablettes/", "/tablettes/ajouter/", "/tablettes/installer/", "/import/", "/plus/", "/aide/styles/"];
   // Toutes les pages d'aide, lues sur /aide/ : une adresse d'exemple trop longue (« http://… ») ne
   // doit faire déborder aucune d'elles sur un téléphone.
   await page.goto("/aide/");
@@ -534,28 +534,88 @@ test.describe("petits écrans", () => {
     }
   });
 
-  test("en-tête du site : une ligne basse ; iPad debout en mode jeu, les rubriques sans passer par le menu", async ({ page, context, baseURL }) => {
+  test("en-tête du site : une ligne basse ; iPad debout en mode jeu, toutes les rubriques sans détour", async ({ page, context, baseURL }) => {
     await connecter(page);
     const hauteur = () => page.locator(".entete-site").evaluate((entete) => entete.offsetHeight);
     const debut = () => page.locator(".bande-page").evaluate((bande) => bande.getBoundingClientRect().top);
-    for (const [largeur, attendue] of [[1440, 57], [820, 57], [390, 53]]) { // 56 et 52 px, plus le filet
+    for (const [largeur, attendue] of [[1440, 64], [820, 64], [390, 0]]) { // sur un téléphone, la page commence en haut
       await page.setViewportSize({ width: largeur, height: 800 });
       await page.goto("/bibliotheque/");
       expect(await hauteur(), `à ${largeur} px`).toBeLessThanOrEqual(attendue);
       expect(await debut(), `à ${largeur} px : la bande touche l'en-tête`).toBeLessThanOrEqual(attendue);
+    }
+    // Il reste à l'écran, opaque, sauf si la page a sa propre bande collée : jamais deux.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    for (const [adresse, reste] of [["/aide/styles/", true], ["/bibliotheque/", false]]) {
+      await page.goto(adresse);
+      await page.evaluate(() => window.scrollTo(0, 600));
+      const entete = page.locator(".entete-site");
+      if (reste) await expect(entete).toBeInViewport({ ratio: 1 });
+      else await expect(entete).not.toBeInViewport();
+      expect(await entete.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
     }
     await context.addCookies([{ name: "mode", value: "jeu", url: baseURL }]);
     await page.setViewportSize({ width: 820, height: 1100 });
     await page.goto("/bibliotheque/");
     const liens = page.locator(".navigation-principale .navigation a:visible");
     await expect(liens).toHaveText([/Formations/, /Morceaux/, /Setlists/, /Ajouter/]);
-    await expect(page.locator(".menu-mobile")).toBeHidden();
+    await expect(page.locator(".barre-bas")).toBeHidden();
     const [navigation, outils] = [await page.locator(".navigation-principale").boundingBox(), await page.locator(".outils-entete").boundingBox()];
     expect(outils.x - (navigation.x + navigation.width), "marge entre les rubriques et les boutons").toBeGreaterThanOrEqual(40);
     // Accueil et Mon compte restent à un toucher : la marque et le menu du compte.
     await expect(page.locator(".entete-site .marque")).toHaveAttribute("href", "/");
     await page.locator(".compte-resume").click();
     await expect(page.getByRole("link", { name: "Mon compte" }).filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("téléphone : la barre du bas mène partout et ne couvre rien", async ({ page, context, baseURL }) => {
+    await connecter(page);
+    const barre = page.locator(".barre-bas");
+    const haut = async () => (await barre.boundingBox()).y;
+    for (const mode of ["administration", "jeu"]) {
+      await context.addCookies([{ name: "mode", value: mode, url: baseURL }]);
+      for (const [nom, adresse] of [["Accueil", "/"], ["Formations", "/formations/"], ["Setlists", "/setlists/"], ["Morceaux", "/bibliotheque/"], ["Plus", "/plus/"]]) {
+        await barre.getByRole("link", { name: nom }).click();
+        await page.waitForURL((url) => url.pathname === adresse);
+        await expect(barre.locator("[aria-current=page]")).toContainText(nom);
+        await expect(page.locator(".entete-site")).toBeHidden();
+        const cibles = await barre.locator("a").evaluateAll((liens) => liens.map((lien) => [lien.offsetWidth, lien.offsetHeight]));
+        for (const cible of cibles) expect(Math.min(...cible)).toBeGreaterThanOrEqual(44);
+        // Tout en bas, ce que la page a de dernier s'arrête au-dessus d'elle.
+        await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        const dernier = await page.evaluate(() => Math.max(...[...document.querySelectorAll("main, .pied-site")].map((e) => e.getBoundingClientRect().bottom)));
+        expect(dernier, adresse).toBeLessThanOrEqual(await haut());
+      }
+    }
+    // Petit écran : les cinq mots tiennent. Téléphone couché : elle est plus basse. Ordinateur, impression : pas de barre.
+    for (const taille of [{ width: 320, height: 568 }, { width: 667, height: 375 }]) {
+      await page.setViewportSize(taille);
+      const boites = await barre.locator("a").evaluateAll((liens) => liens.map((lien) => [lien.scrollWidth - lien.clientWidth, lien.offsetHeight]));
+      for (const [trop, hauteur] of boites) {
+        expect(trop, `${taille.width} px`).toBeLessThanOrEqual(0);
+        expect(hauteur, `${taille.width} px`).toBeGreaterThanOrEqual(44);
+      }
+    }
+    await page.setViewportSize({ width: 375, height: 800 });
+    await page.emulateMedia({ media: "print" });
+    await expect(barre).toBeHidden();
+    await page.emulateMedia({ media: "screen" });
+    await page.setViewportSize({ width: 700, height: 800 });
+    await expect(barre).toBeHidden();
+    await expect(page.locator(".entete-site")).toBeVisible();
+  });
+
+  test("téléphone : pas de barre sur la connexion, ni par-dessus la validation d'un import", async ({ page }) => {
+    await page.goto("/comptes/connexion/");
+    await expect(page.locator(".barre-bas")).toHaveCount(0);
+    await connecter(page);
+    await page.goto("/import/");
+    await page.goto(await page.locator('main a[href^="/import/"]', { hasText: "Vérifier" }).first().getAttribute("href"));
+    await expect(page.locator(".barre-validation")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".barre-bas")).toBeHidden();
+    await page.locator(".fil").getByRole("link", { name: "Import" }).click(); // le chemin du retour
+    await page.waitForURL("**/import/");
+    await expect(page.locator(".barre-bas")).toBeVisible();
   });
 
   test("bibliothèque sur téléphone : les premiers morceaux se voient sans défiler, tout se touche du doigt", async ({ page }) => {
@@ -565,7 +625,10 @@ test.describe("petits écrans", () => {
       await page.goto("/bibliotheque/?mes_parties=1&favoris=&tri=recent");
       const mesure = await debordement(page, largeur);
       expect(mesure.largeur, `à ${largeur} px : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(largeur);
-      const entiers = await page.$$eval(".miniature", (liens) => liens.filter((lien) => lien.getBoundingClientRect().bottom <= innerHeight).length);
+      const entiers = await page.$$eval(".miniature", (liens) => {
+        const bas = document.querySelector(".barre-bas").getBoundingClientRect().top; // la barre flotte par-dessus la page
+        return liens.filter((lien) => lien.getBoundingClientRect().bottom <= bas).length;
+      });
       expect(entiers, `morceaux entiers à l'écran, ${largeur} x ${hauteur}`).toBeGreaterThanOrEqual(6);
       const petits = await page.$$eval(".bande-page summary, .bande-page button:not(.deroulant button), .bande-page input, .filtres-poses a", (cibles) =>
         cibles.map((cible) => [cible.textContent.trim(), cible.offsetHeight, cible.offsetWidth]).filter(([, h, l]) => h < 44 || l < 44));

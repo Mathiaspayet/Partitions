@@ -175,6 +175,7 @@ class LectureBibliotheque(
             val parOeuvre = c.parties.groupBy { it.oeuvre }
             val familles = Familles.groupesPresents(siennes.flatMap { parOeuvre[it.uuid].orEmpty() }, c.instrumentsParUuid)
             val miennes = ctx.moi?.let { Familles.mesGroupes(c.pupitres, c.instrumentsParUuid, it, ensemble) }.orEmpty()
+            val mesInstruments = ctx.moi?.let { Familles.mesInstruments(c.pupitres, c.instrumentsParUuid, it, ensemble) }.orEmpty()
             val groupes = Familles.groupesChoisis(choisi, miennes, familles)
             ListeFormation(
                 morceaux = siennes.map { o ->
@@ -184,7 +185,7 @@ class LectureBibliotheque(
                     val mienne = (ma as? MaPartie.Partie)?.let { c.partiesParUuid[it.uuid] }
                     val montrees = Familles.partiesMontrees(
                         if (mienne != null && mienne.oeuvre != o.uuid) parties + mienne else parties, // choisie dans une autre œuvre
-                        c.instrumentsParUuid, groupes, if (ma == MaPartie.Tacet) Correspondance.TACET else mienne?.uuid,
+                        c.instrumentsParUuid, groupes, if (ma == MaPartie.Tacet) Correspondance.TACET else mienne?.uuid, mesInstruments,
                     )
                     val resumees = parties.mapNotNull { ctx.parties[it.uuid] }.sortedBy { it.ordre }
                     MorceauFormation(

@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thème de la fenêtre (avant que Compose ne dessine) : fond papier, sans barre d'action. -->
+<!-- La fenêtre avant que Compose ne dessine (écran de lancement) : le fond de l'appli, sans barre d'action. En sombre :
+     values-night. Ensuite, ui/theme/Apparence.kt l'accorde au réglage « Apparence ». -->
 <resources>
     <style name="Theme.Partitions" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/papier</item>
+        <item name="android:windowBackground">@color/fond</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>

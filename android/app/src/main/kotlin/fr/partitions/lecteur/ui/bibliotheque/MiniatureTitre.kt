@@ -3,9 +3,9 @@ package fr.partitions.lecteur.ui.bibliotheque
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -19,10 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -35,7 +35,10 @@ import fr.partitions.lecteur.donnees.Dossiers
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.feuille
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -82,26 +85,64 @@ private object CacheMiniatures {
     }
 }
 
+/** Au-delà, la page s'affiche avec ce qui est lu : le reste apparaît en douceur. */
+private const val PATIENCE_MS = 700L
+
+/**
+ * Vrai quand les miniatures de la première page sont en mémoire : à montrer à ce moment-là seulement, pour que la page
+ * arrive entière, sans feuilles blanches qui se remplissent ensuite. Décidé une fois pour toutes : une recherche ou une
+ * synchro ne vide jamais la page ouverte.
+ */
+@Composable
+internal fun miniaturesPretes(sha256: List<String?>, largeur: Dp): Boolean {
+    val conteneur = LocalConteneur.current
+    val points = with(LocalDensity.current) { largeur.roundToPx() }
+    val attendues = sha256.filterNotNull().filter { it.isNotEmpty() }.distinct()
+    var pretes by remember { mutableStateOf(attendues.all { CacheMiniatures.dejaLue(conteneur.dossiers, it, points) != null }) }
+    if (!pretes) {
+        LaunchedEffect(Unit) {
+            withTimeoutOrNull(PATIENCE_MS) {
+                withContext(conteneur.io) {
+                    for (sha in attendues) {
+                        ensureActive()
+                        CacheMiniatures.charger(conteneur.dossiers, sha, points)
+                    }
+                }
+            }
+            pretes = true
+        }
+    }
+    return pretes
+}
+
+/** L'image, et si elle vient d'arriver (à faire apparaître) ou si elle était déjà là. */
+private class ImageLue(val image: ImageBitmap, val arrivee: Boolean)
+
 /**
  * L'image, lue à côté de l'écran pour qu'une longue grille défile sans à-coup. Sur liseuse au contraire, avant de rien
  * montrer : la page arrive entière, en un seul rafraîchissement (§12.9).
  */
 @Composable
-private fun imageMiniature(sha256: String?, largeur: Dp): ImageBitmap? {
+private fun imageMiniature(sha256: String?, largeur: Dp): ImageLue? {
     if (sha256.isNullOrEmpty()) return null
     val conteneur = LocalConteneur.current
     val dossiers = conteneur.dossiers
     // Une synchro vient d'en poser de nouvelles : elles apparaissent sans quitter l'écran.
     val arrivage by dossiers.miniaturesPosees.collectAsState()
     val points = with(LocalDensity.current) { largeur.roundToPx() }
-    if (estEink) return remember(sha256, arrivage, points) { CacheMiniatures.charger(dossiers, sha256, points) }
-    var image by remember(sha256, points) { mutableStateOf(CacheMiniatures.dejaLue(dossiers, sha256, points)) }
-    LaunchedEffect(sha256, arrivage, points) { image = withContext(conteneur.io) { CacheMiniatures.charger(dossiers, sha256, points) } }
-    return image
+    if (estEink) return remember(sha256, arrivage, points) { CacheMiniatures.charger(dossiers, sha256, points)?.let { ImageLue(it, arrivee = false) } }
+    var lue by remember(sha256, points) { mutableStateOf(CacheMiniatures.dejaLue(dossiers, sha256, points)?.let { ImageLue(it, arrivee = false) }) }
+    LaunchedEffect(sha256, arrivage, points) {
+        val image = withContext(conteneur.io) { CacheMiniatures.charger(dossiers, sha256, points) }
+        if (image !== lue?.image) lue = image?.let { ImageLue(it, arrivee = true) }
+    }
+    return lue
 }
 
 /** L'opacité de la page d'un morceau archivé : présente, mais en retrait. Son titre, lui, garde une encre lisible. */
-private const val OPACITE_ARCHIVE = 0.42f
+private const val OPACITE_ARCHIVE = 0.38f
+
+private const val DUREE_APPARITION_MS = 160
 
 /**
  * L'image seule, sans cadre : « couvrir, aligné en haut », la même sert à toutes les proportions. `largeur` : celle de la
@@ -109,10 +150,13 @@ private const val OPACITE_ARCHIVE = 0.42f
  */
 @Composable
 internal fun ImageTitre(sha256: String?, largeur: Dp, modifier: Modifier = Modifier, pale: Boolean = false) {
-    val image = imageMiniature(sha256, largeur) ?: return
+    val lue = imageMiniature(sha256, largeur) ?: return
+    val opacite = if (pale && !estEink) OPACITE_ARCHIVE else 1f
+    val apparition = remember(lue) { Animatable(if (lue.arrivee) 0f else 1f) }
+    LaunchedEffect(lue) { apparition.animateTo(1f, tween(DUREE_APPARITION_MS)) }
     Image(
-        image, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
-        alpha = if (pale && !estEink) OPACITE_ARCHIVE else 1f, modifier = modifier,
+        lue.image, contentDescription = null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
+        colorFilter = LocalNuancier.current.filtrePage, modifier = modifier.graphicsLayer { alpha = opacite * apparition.value },
     )
 }
 
@@ -129,7 +173,7 @@ fun MiniatureTitre(sha256: String?, taille: DpSize, modifier: Modifier = Modifie
         Box(modifier.size(taille).pointilles(n.bordFort, n.bordure, forme), contentAlignment = Alignment.Center) { Nuage(22.dp) }
         return
     }
-    Box(modifier.size(taille).clip(forme).background(n.page).border(n.bordure, n.bordPage, forme)) {
+    Box(modifier.size(taille).feuille(forme)) {
         ImageTitre(sha256, taille.width, Modifier.matchParentSize(), pale)
     }
 }

@@ -7,14 +7,18 @@ Pages et API JSON du lecteur web (architecture §8.2, §8.4).
   appliquer_changements(via="web", appareil=None) ; 401, 403 CSRF, 413, 400, 503 ;
 - miniatures, symboles et police des annotations ;
 - sélecteur des autres parties (CDC L10) et partitions reçues lisibles dans une setlist
-  (/fichiers/imports/<uuid>.pdf).
+  (/fichiers/imports/<uuid>.pdf) ;
+- aspect : la police du site préchargée, les couleurs de la charte.
 """
 import json
+import re
 import shutil
 import uuid
+from pathlib import Path
 from unittest import mock
 
 from django.conf import settings
+from django.contrib.staticfiles import finders
 from django.db import OperationalError
 from django.test import Client, TestCase
 
@@ -474,12 +478,59 @@ class MiniaturesEtRessourcesTests(DossiersTemporaires, TestCase):
         self.assertEqual(contenu, (settings.PARTITIONS_CONTRATS / "polices" / "NotoSans-Regular.ttf").read_bytes())
 
 
+def variables_css(chemin, debut):
+    """Les variables du premier bloc qui suit `debut` dans une feuille de style (sans les commentaires)."""
+    css = re.sub(r"/\*.*?\*/", "", Path(finders.find(chemin)).read_text(encoding="utf-8"), flags=re.S)
+    bloc = css[css.index(debut) :]
+    bloc = bloc[bloc.index("--") : bloc.index("}")]
+    return {nom: " ".join(valeur.split()) for nom, valeur in re.findall(r"--([a-z0-9-]+):\s*([^;]+);", bloc)}
+
+
+class AspectTests(TestCase):
+    """Le lecteur a sa propre feuille de style : elle doit rester accordée à celle du site (§8.4)."""
+
+    JOUR = ":root {"
+    NUIT = "@media (prefers-color-scheme: dark)"
+    # Propres au lecteur, ou écrites autrement exprès (la charte a une police d'attente en plus).
+    PROPRES = {"annonce", "sur-annonce", "contour-encre", "fond-lecture", "encre-lecture", "accent-lecture", "ombre-lecture"}
+    PROPRES |= {"police-texte"}
+
+    def test_memes_couleurs_que_le_site(self):
+        for moment in (self.JOUR, self.NUIT):
+            charte, lecteur = variables_css("web/partitions.css", moment), variables_css("lecteur/lecteur.css", moment)
+            self.assertIn("surface", lecteur)
+            for nom in set(lecteur) - self.PROPRES:
+                with self.subTest(moment=moment, variable=nom):
+                    self.assertEqual(lecteur[nom], charte.get(nom))
+
+    def test_page_sombre_barres_de_nuit(self):
+        """Page anthracite ou noire, même le jour : exactement les barres de la nuit."""
+        nuit = variables_css("lecteur/lecteur.css", self.NUIT)
+        sombre = variables_css("lecteur/lecteur.css", 'body[data-theme="anthracite"],')
+        self.assertEqual({nom: sombre[nom] for nom in nuit}, nuit)
+
+    def test_la_nuit_ne_change_pas_la_page(self):
+        """Le papier et ce qui est écrit dessus suivent le thème de lecture, jamais l'heure (scène, règle d'or 6)."""
+        nuit = variables_css("lecteur/lecteur.css", self.NUIT)
+        self.assertEqual([nom for nom in nuit if nom.endswith("-lecture")], [])
+
+    def test_police_du_site_prechargee(self):
+        """Demandée dès l'ouverture : le menu et la palette l'ont déjà si le réseau tombe ensuite."""
+        compte = creer_compte()
+        partie = creer_partie(creer_oeuvre("Marche d'essai"), "Clarinette", pupitre="1")
+        self.client.login(username=compte.username, password=MOT_DE_PASSE)
+        police = settings.STATIC_URL + "web/polices/instrument-sans.woff2"
+        page = self.client.get(f"/lecteur/parties/{partie.uuid}/")
+        self.assertContains(page, f'<link rel="preload" href="{police}" as="font" type="font/woff2" crossorigin>', html=True)
+        css = Path(finders.find("lecteur/lecteur.css")).read_text(encoding="utf-8")
+        self.assertIn('url("../web/polices/instrument-sans.woff2")', css)
+        self.assertEqual(self.client.get(police).status_code, 200)
+
+
 class PdfjsEmbarqueTests(TestCase):
     """pdf.js est copié tel quel (version 6.5.438, variante legacy), avec sa licence."""
 
     def test_copie_complete(self):
-        from pathlib import Path
-
         dossier = Path(views.__file__).resolve().parent / "static" / "lecteur" / "vendor" / "pdfjs"
         for nom in ("LICENSE", "LISEZMOI.md", "pdf.min.mjs", "pdf.worker.min.mjs", "wasm/openjpeg.wasm", "wasm/jbig2.wasm"):
             self.assertTrue((dossier / nom).is_file(), nom)

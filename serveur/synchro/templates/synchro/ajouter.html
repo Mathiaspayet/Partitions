@@ -1,84 +1,81 @@
 {% extends "web/base.html" %}
 {% load static synchro_affichage %}
 {% block titre %}Ajouter une tablette ou un téléphone{% endblock %}
-{% block tete %}<link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block tete %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}"><link rel="stylesheet" href="{% static 'synchro/synchro.css' %}">{% endblock %}
+{% block classe_contenu %}conteneur contenu{% if not code %} moyen{% endif %}{% endblock %}
 {% block contenu %}
 <nav class="fil" aria-label="Fil d'Ariane"><ol>
   <li><a href="{% url 'synchro:tablettes' %}">Tablettes</a></li>
-  <li><span aria-current="page">Ajouter une tablette ou un téléphone</span></li>
+  <li><span aria-current="page">Ajouter</span></li>
 </ol></nav>
-<div class="entete-page">
-  <div>
-    <h1>Ajouter une tablette ou un téléphone</h1>
-    <p class="sous-titre">Reliez l'appareil au NAS : il recevra vos partitions et les gardera pour jouer sans réseau.</p>
-  </div>
-</div>
+<div class="entete-page"><h1>Ajouter une tablette ou un téléphone</h1></div>
 
 {% if not adresses %}
 <div class="alerte attention section">
   {% icone "attention" %}
   <div>
-    <p class="sans-marge"><strong>Aucune adresse du NAS n'est enregistrée pour les tablettes.</strong>
-      Sans elle, l'appli ne saura pas où joindre le NAS.</p>
-    <p class="sans-marge">Relancez l'installation avec l'option <code>--adresses</code> (guide d'installation, « Changer
-      une adresse ou un dossier partagé »), ou saisissez l'adresse du NAS à la main dans l'appli.</p>
+    <p class="sans-marge"><strong>Aucune adresse du NAS n'est enregistrée pour les tablettes.</strong></p>
+    <p>Relancez l'installation avec l'option <code>--adresses</code> (guide d'installation, « Changer
+      une adresse ou un dossier partagé »), ou tapez l'adresse du NAS dans l'appli.</p>
   </div>
 </div>
 {% endif %}
 
 {% if adresses and not adresse_distante %}
-<div class="alerte info section" role="note">
+<div class="alerte section" role="note">
   {% icone "info" %}
   <div>
     <p class="sans-marge"><strong>L'appareil doit être à la maison, sur le même Wi-Fi que le NAS.</strong></p>
-    <p class="sans-marge">Pour en ajouter un à distance, il faut d'abord l'accès depuis l'extérieur (une adresse en
-      <code>https://</code>) : guide d'installation, étape 7, «&nbsp;Accès depuis l'extérieur : proxy inversé et certificat&nbsp;».</p>
-    <p class="sans-marge">Le site s'ouvre déjà par une adresse en <code>https://</code> ? Il reste à la déclarer : ajoutez-la à
-      l'option <code>--adresses</code> de la tâche d'installation (guide d'installation, étape 5f).</p>
+    <details>
+      <summary>Et à distance ?</summary>
+      <p>Pour en ajouter un à distance, il faut d'abord l'accès depuis l'extérieur (une adresse en
+        <code>https://</code>) : guide d'installation, étape 7.</p>
+      <p>Le site s'ouvre déjà par une adresse en <code>https://</code> ? Ajoutez-la à l'option <code>--adresses</code>
+        de la tâche d'installation (étape 5f).</p>
+    </details>
   </div>
 </div>
 {% endif %}
 
 {% if code %}
-<div class="grille deux section appairage">
+<div class="grille deux">
   <section class="carte centre" aria-labelledby="titre-qr">
     <h2 id="titre-qr">Scanner le QR code</h2>
-    <p class="discret">Sur l'appareil à ajouter, ouvrez l'appli Partitions et touchez «&nbsp;Scanner le QR code&nbsp;».
-      {% if code_distant %}Il marche à la maison comme ailleurs (4G, autre Wi-Fi).{% endif %}</p>
+    <p class="discret">Dans l'appli, touchez « Scanner le QR code »{% if code_distant %}, à la maison comme ailleurs{% endif %}.</p>
     <div class="qr">{{ qr }}</div>
-    <p class="petit discret">Il sert une seule fois et reste valable jusqu'à {{ objet_code.expire_le|time:"H \h i" }} (10 minutes).
-      Afficher un nouveau code annule le précédent.</p>
+    <p class="petit discret">Valable une fois, jusqu'à {{ objet_code.expire_le|time:"H \h i" }}</p>
     <div id="etat-appairage" hx-get="{% url 'synchro:etat_code' %}" hx-trigger="every 3s" hx-swap="innerHTML">
       {% include "synchro/_etat_code.html" with etat="valable" %}
     </div>
     <div class="rangee centree marge-haut">
-      <a class="bouton" href="{{ lien }}">{% icone "lien" %}Ouvrir dans l'appli Partitions</a>
+      <a class="bouton" href="{{ lien }}">Ouvrir dans l'appli<span class="visuellement-cache">, sur cet appareil</span></a>
       <form method="post" action="{% url 'synchro:ajouter_tablette' %}">
         {% csrf_token %}
-        <button type="submit" class="bouton secondaire">{% icone "rafraichir" %}Afficher un autre code</button>
+        <button type="submit" class="bouton secondaire">Afficher un autre code</button>
       </form>
     </div>
-    <p class="petit discret marge-haut">« Ouvrir dans l'appli » relie l'appareil sur lequel cette page est ouverte, si l'appli y est installée.</p>
     {% if code_distant %}
-    <p class="petit discret">L'appli répond qu'une tablette se relie «&nbsp;seulement depuis la maison&nbsp;», ou n'accepte qu'un code de 8 caractères ?
-      C'est une ancienne version : <a href="{% url 'synchro:installer_appli' %}">installez la dernière version</a> par-dessus, puis scannez un nouveau code.</p>
+    <details class="aide-repliable">
+      <summary>L'appli refuse le code ?</summary>
+      <p>Si elle répond « seulement depuis la maison », ou ne prend que 8 caractères, elle est ancienne :
+        <a href="{% url 'synchro:installer_appli' %}">installez la dernière version</a> par-dessus, puis affichez un autre code.</p>
+    </details>
     {% endif %}
   </section>
 
   <section class="carte" aria-labelledby="titre-saisie">
-    <h2 id="titre-saisie">Ou taper l'adresse et le code</h2>
-    <p class="discret">Pour un appareil sans appareil photo (beaucoup de liseuses).
-      {% if code_distant and adresse_maison %}Prenez l'adresse et le code du même cadre : ils vont ensemble.{% endif %}</p>
+    <h2 id="titre-saisie">Ou le taper</h2>
+    {% if code_distant and adresse_maison %}<p class="discret">L'adresse et le code d'un même cadre vont ensemble.</p>{% endif %}
     {% if code_distant %}
     <div class="cadre-saisie" id="saisie-ailleurs">
       <h3>Ailleurs qu'à la maison</h3>
       <dl class="saisie">
         <div>
-          <dt>Adresse du NAS</dt>
+          <dt>Adresse</dt>
           <dd class="valeur-saisie adresse">{{ adresse_distante|adresse_coupable }}</dd>
         </div>
         <div>
-          <dt>Code (16 caractères)</dt>
+          <dt>Code</dt>
           <dd class="valeur-saisie code-long" aria-label="Code : {{ code_distant|make_list|join:' ' }}"><span>{{ code_distant|slice:":10" }}</span><span>{{ code_distant|slice:"10:" }}</span></dd>
         </div>
       </dl>
@@ -90,12 +87,12 @@
       <dl class="saisie">
         {% if adresse_maison %}
         <div>
-          <dt>Adresse du NAS</dt>
+          <dt>Adresse</dt>
           <dd class="valeur-saisie adresse">{{ adresse_maison|adresse_coupable }}</dd>
         </div>
         {% endif %}
         <div>
-          <dt>Code (8 caractères)</dt>
+          <dt>Code</dt>
           <dd class="valeur-saisie code" aria-label="Code : {{ code|make_list|join:' ' }}">{{ code }}</dd>
         </div>
       </dl>
@@ -104,46 +101,31 @@
   </section>
 </div>
 {% else %}
-<div class="grille deux section">
-  <section class="carte" aria-labelledby="titre-etapes">
-    <h2 id="titre-etapes">En trois étapes</h2>
-    <ol class="etapes">
-      <li>
-        <span class="repere" aria-hidden="true">1</span>
-        <div class="principal">
-          <a class="titre" href="{% url 'synchro:installer_appli' %}">Installer l'appli sur l'appareil</a>
-          <span class="meta">Même si l'appli y est déjà, installez la dernière version par-dessus : les mises à jour n'arrivent toutes seules qu'une fois l'appareil relié.</span>
-        </div>
-      </li>
-      <li>
-        <span class="repere" aria-hidden="true">2</span>
-        <div class="principal">
-          <span class="titre">Afficher un code ici</span>
-          <span class="meta">Un QR code, et une adresse et un code à taper pour les appareils sans appareil photo. Valables 10 minutes.</span>
-        </div>
-      </li>
-      <li>
-        <span class="repere" aria-hidden="true">3</span>
-        <div class="principal">
-          <span class="titre">Scanner le QR code dans l'appli</span>
-          <span class="meta">Ou taper l'adresse et le code. La première synchronisation commence aussitôt.</span>
-        </div>
-      </li>
-    </ol>
-    <form method="post" action="{% url 'synchro:ajouter_tablette' %}" class="marge-haut">
-      {% csrf_token %}
-      <button type="submit" class="bouton large">{% icone "cadenas" %}Afficher un code</button>
-    </form>
-  </section>
-  <section class="carte" aria-labelledby="titre-bon-a-savoir">
-    <h2 id="titre-bon-a-savoir">Bon à savoir</h2>
-    <ul class="texte">
-      {% if adresse_distante %}<li>À la maison comme ailleurs : l'appareil peut être sur le Wi-Fi de la maison, sur un autre Wi-Fi ou en 4G. En 4G, les partitions attendent le Wi-Fi, sauf si vous demandez dans l'appli de les télécharger.</li>{% endif %}
-      <li>L'appareil est relié à votre compte : vos annotations et vos choix de partie le suivent.</li>
-      <li>Ensuite, il joint le NAS sur le réseau local{% if adresse_maison %} (<code>{{ adresse_maison }}</code>){% endif %} à la maison ; ailleurs, par l'adresse extérieure{% if adresse_distante %} (<code>{{ adresse_distante }}</code>){% else %}, si elle est configurée{% endif %}.</li>
-      <li>Un appareil perdu se déconnecte depuis la page Tablettes : il ne peut plus rien recevoir ni envoyer.</li>
-    </ul>
-  </section>
-</div>
+<section class="carte" aria-label="En trois étapes">
+  <ol class="etapes">
+    <li>
+      <span class="repere" aria-hidden="true">1</span>
+      <div class="principal">
+        <a class="titre" href="{% url 'synchro:installer_appli' %}">Installer l'appli</a>
+        <span class="meta">Déjà installée ? Mettez quand même la dernière version.</span>
+      </div>
+    </li>
+    <li>
+      <span class="repere" aria-hidden="true">2</span>
+      <div class="principal"><span class="titre">Afficher un code ici</span></div>
+    </li>
+    <li>
+      <span class="repere" aria-hidden="true">3</span>
+      <div class="principal">
+        <span class="titre">Le scanner dans l'appli</span>
+        {% if adresse_distante %}<span class="meta">À la maison comme ailleurs.</span>{% endif %}
+      </div>
+    </li>
+  </ol>
+  <form method="post" action="{% url 'synchro:ajouter_tablette' %}" class="marge-haut">
+    {% csrf_token %}
+    <button type="submit" class="bouton large">Afficher un code</button>
+  </form>
+</section>
 {% endif %}
 {% endblock %}

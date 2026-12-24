@@ -1,65 +1,29 @@
-/* Pages « Tablettes » : complète web/partitions.css (mêmes variables, thème clair et sombre). */
+/* Pages « Tablettes », en plus de web/gestion.css. Aucune couleur en dur. */
 
-.liste-tablettes {
-  align-items: start;
+/* Une carte par appareil. */
+.appareils { gap: 0.75rem; }
+.appareils > .lot { margin: 0; }
+.autres-appareils { margin-top: 1.375rem; }
+
+.texte-attention { color: var(--attention); font-weight: 560; }
+.texte-bon { color: var(--succes); }
+
+/* Ce qui demande une action se voit sans déplier la carte. */
+.souci {
+  display: flex;
+  gap: 0.6rem;
+  margin: 0 0.6rem 0.6rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--rayon-petit);
+  background: var(--attention-doux);
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
-.nom-tablette {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
+.souci > .icone { flex: none; margin-top: 0.1rem; color: var(--attention); }
+.souci a { color: inherit; font-weight: 560; }
 
-.badge.proprietaire {
-  gap: 0.4rem;
-  padding-left: 0.2rem;
-}
-
-.petit-avatar {
-  width: 1.4rem;
-  height: 1.4rem;
-  font-size: 0.75rem;
-}
-
-/* Faits d'une tablette : libellé discret au-dessus, valeur en dessous, sur deux colonnes. */
-.faits {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: 0.75rem 1.25rem;
-  margin: 1rem 0;
-}
-
-.faits dt {
-  color: var(--discret);
-  font-size: 0.85rem;
-}
-
-.faits dd {
-  margin: 0.1rem 0 0;
-  font-weight: 600;
-}
-
-.texte-attention {
-  color: var(--attention);
-}
-
-.petit-titre {
-  font-size: 1rem;
-  margin: 1rem 0 0.5rem;
-}
-
-.liste.compacte > li {
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-}
-
-.tablette .alerte {
-  margin-top: 0.75rem;
-}
-
-.actions-tablette {
-  margin-top: 1rem;
-}
+.installer-public h1 { margin: 0.5rem 0; font-size: 1.25rem; text-align: center; }
 
 /* Une adresse à taper (« http://192.168.100.200:8050/tablettes/installer/ ») passe à la ligne au lieu
    d'élargir la page sur un téléphone. */
@@ -71,11 +35,11 @@
 .saisie {
   display: grid;
   gap: 1rem;
-  margin: 1rem 0;
+  margin: 0.75rem 0 0;
 }
 
 .saisie dt {
-  color: var(--discret);
+  color: var(--encre-2);
   font-size: 0.9rem;
 }
 
@@ -111,8 +75,7 @@
 .cadre-saisie {
   margin-top: 1rem;
   padding: 0.9rem 1.1rem;
-  border: 1px solid var(--ligne);
-  border-radius: var(--rayon);
+  border-radius: var(--rayon-petit);
   background: var(--surface-2);
 }
 
@@ -135,20 +98,7 @@
   justify-content: center;
 }
 
-.adresses-a-taper {
-  margin-top: 1rem;
-  text-align: left;
-}
-
-.adresses-a-taper .saisie {
-  margin: 0.5rem 0 0.75rem;
-  gap: 0.6rem;
-}
-
-.adresses-a-taper dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
+.saisie dd { margin: 0; overflow-wrap: anywhere; }
 
 /* Le QR code reste noir sur blanc, même en thème sombre (sinon la caméra ne le lit pas). */
 .qr {

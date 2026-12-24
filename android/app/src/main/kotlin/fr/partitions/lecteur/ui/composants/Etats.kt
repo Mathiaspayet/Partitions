@@ -36,7 +36,7 @@ fun EcranVide(
     // Sur un téléphone couché, le bouton « quoi faire » serait sous le bord : l'écran vide défile.
     val defile = if (ecranBas || ecranEtroit) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(
-        modifier.fillMaxSize().then(defile).padding(if (ecranBas) 16.dp else 32.dp),
+        modifier.fillMaxSize().then(defile).margeBasse().padding(if (ecranBas) 16.dp else 32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -64,7 +64,7 @@ fun EcranVide(
 @Composable
 fun Chargement(modifier: Modifier = Modifier, texte: String = "Chargement…") {
     Column(
-        modifier.fillMaxSize().padding(32.dp),
+        modifier.fillMaxSize().margeBasse().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -72,7 +72,14 @@ for (const [ecran, options] of Object.entries(ECRANS)) {
       });
       await rag.getByRole("button", { name: "Actions : Maple Leaf Rag" }).click();
       const menu = page.locator("#actions-morceau");
-      await expect(menu.locator(".parties a")).toHaveText([/^Alto 1\s*ma partie$/, "Alto 2", /^Ténor/]);
+      // Ma partie est le bouton plein ; les autres dessous, puis tout le reste.
+      await expect(menu.locator(".ouvrir")).toHaveText(/^\s*Alto 1\s*Ouvrir ma partie\s*$/);
+      await expect(menu.locator(".parties a")).toHaveText(["Alto 2", /^Ténor/]);
+      await expect(menu.getByRole("link", { name: /^Toutes les parties\s*9$/ })).toBeVisible();
+      const boutons = await menu.locator("a:visible, button:visible").evaluateAll((tous) => tous.map((e) => e.getBoundingClientRect().toJSON()));
+      for (const { width, height } of boutons) expect(Math.min(width, height)).toBeGreaterThanOrEqual(43.5);
+      // Sur un téléphone, une feuille en bas de l'écran, avec le haut de la page.
+      await expect(menu.locator(".apercu")).toBeVisible({ visible: ecran === "téléphone" });
       await capture(page, `${ecran}-menu`);
       await menu.getByRole("button", { name: /^Archiver/ }).click();
       await expect(menu).toBeHidden();
@@ -112,13 +119,13 @@ for (const [ecran, options] of Object.entries(ECRANS)) {
       await choisir(page, "Maple Leaf Rag", "Ajouter aux favoris");
       const etoile = rag.getByRole("img", { name: "Favori" });
       await expect(etoile).toBeVisible();
-      // Rien sur la page que l'étoile, dans son coin : les autres parties sont à son pied, « ⋮ » à droite du titre.
-      const [image, onglet, barre, titre, points] = await Promise.all(
-        [rag.locator(".apercu"), etoile, rag.locator(".autres"), rag.locator(".titre"), rag.locator(".points .icone")].map((e) => e.boundingBox()),
+      // Rien sur la page que l'étoile, dans un rond à 5 px de son coin : les autres parties sont dessous, « ⋮ » à droite du titre.
+      const [image, rond, barre, titre, points] = await Promise.all(
+        [rag.locator(".apercu"), rag.locator(".etoile-page"), rag.locator(".autres"), rag.locator(".titre"), rag.locator(".points .icone")].map((e) => e.boundingBox()),
       );
-      expect(onglet.x + onglet.width).toBeCloseTo(image.x + image.width, 0);
-      expect(onglet.y).toBeCloseTo(image.y, 0);
-      expect(onglet.width).toBeLessThanOrEqual(24);
+      expect(image.x + image.width - rond.x - rond.width).toBeCloseTo(5, 0);
+      expect(rond.y - image.y).toBeCloseTo(5, 0);
+      expect(rond.width).toBeLessThanOrEqual(26);
       expect(barre.y).toBeGreaterThanOrEqual(image.y + image.height - 1);
       expect(titre.y).toBeGreaterThanOrEqual(barre.y + barre.height);
       expect(points.y).toBeGreaterThanOrEqual(barre.y + barre.height);
@@ -127,7 +134,7 @@ for (const [ecran, options] of Object.entries(ECRANS)) {
       expect(cible.y).toBeGreaterThanOrEqual(barre.y + barre.height - 1);
       expect(Math.min(cible.width, cible.height)).toBeGreaterThanOrEqual(43.5);
       // L'étoile se touche comme le reste de la page : ma partie s'ouvre.
-      await page.mouse.click(onglet.x + onglet.width / 2, onglet.y + onglet.height / 2);
+      await page.mouse.click(rond.x + rond.width / 2, rond.y + rond.height / 2);
       await page.waitForURL(/\/lecteur\/parties\//);
       await page.goBack();
       await choisir(page, "Maple Leaf Rag", "Retirer des favoris");
@@ -174,7 +181,7 @@ for (const [largeur, affichage] of [[320, "vignettes"], [360, "vignettes"], [320
     expect(Math.max(...cadres.map(({ right }) => right))).toBeLessThanOrEqual(largeur);
     expect(await largeurEnTrop(page)).toBeLessThanOrEqual(0);
     await plus.click();
-    await expect(page.locator("#actions-morceau .parties a")).toHaveCount(total);
+    await expect(page.locator("#actions-morceau .parties a")).toHaveCount(total - 1); // la mienne a son bouton
     await page.keyboard.press("Escape");
     // Sur un écran plus large, il en tient davantage ; sous une vignette, au moins le nom de la première en entier.
     await page.setViewportSize({ width: affichage === "liste" ? 640 : 820, height: 600 });
@@ -407,6 +414,11 @@ test("trois morceaux archivés coup sur coup : chacun l'est, et l'écran dit la 
   await page.unroute("**/formations/*/");
   expect(await titres(page, ARCHIVES)).toEqual(rafale);
   await expect(page.locator(".bandeau")).toContainText(`« ${rafale.at(-1)} » est archivé pour vous.`);
+  // « Archivés » compte ce que la recherche en montre.
+  await page.fill("#chercher-morceau", "03");
+  await expect(page.locator("#archives")).toHaveText(/^Archivés 1/);
+  await page.fill("#chercher-morceau", "");
+  await expect(page.locator("#archives")).toHaveText(/^Archivés 3/);
   const affiches = await titres(page, ARCHIVES);
   await page.reload();
   expect(await titres(page, ARCHIVES)).toEqual(affiches);

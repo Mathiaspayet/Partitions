@@ -1,13 +1,14 @@
 # Régler la tablette
 
-Les réglages de l'appli sont propres à chaque tablette. Ouvrez **Réglages** depuis la bibliothèque
-de l'appli. En mode scène, les réglages qui ouvriraient une fenêtre d'Android sont désactivés : réglez
+Les réglages de l'appli sont propres à chaque tablette. Dans la bibliothèque,
+touchez **Plus**, puis **Réglages**. En mode scène, les réglages qui ouvriraient une fenêtre d'Android sont désactivés : réglez
 la tablette avant le concert.
 
 ## Affichage
 
 - **Type d'écran** : **Tablette classique**, ou **Liseuse à encre électronique (e-ink)** pour une
   liseuse. Voir [Sur une liseuse](liseuse.md).
+- **Apparence** : l'appli **Claire**, **Sombre**, ou **Comme l'appareil**. Ce choix n'existe pas sur une liseuse.
 - **Thème de lecture** : **Original**, **Sépia**, **Gris clair**, **Anthracite**, **Noir**,
   **Contraste élevé**. Le contraste élevé rend les scans pâles bien nets, surtout sur une liseuse.
 - **Mode de page** : **Une page à la fois** ; **Deux pages côte à côte** (tablette à l'horizontale),

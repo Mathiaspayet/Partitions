@@ -1,43 +1,40 @@
 {% extends "web/page.html" %}
 {% block titre %}Formations{% endblock %}
 {% block contenu %}
-<div class="entete-page">
-  <div>
-    <h1>Formations</h1>
-    <p class="sous-titre">Les groupes où vous jouez, vos pupitres et leur répertoire.</p>
-  </div>
-  <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}Nouvelle formation</button></div>
+<div class="entete-page en-ligne">
+  <h1>Formations</h1>
+  {% if actives or archivees %}<button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}<span>Nouvelle<span class="mot-long"> formation</span></span></button>{% endif %}
 </div>
 
 {% if actives %}
 <ul class="grille-cartes section">
   {% for ensemble in actives %}
   <li>
-    <a class="carte lien carte-formation" href="{% url 'web:ensemble' ensemble.uuid %}" style="--couleur: {{ ensemble.couleur|default:'#1f3a5f' }}">
-      <span class="titre-formation">{{ ensemble.nom }}</span>
-      <span class="discret petit">{{ ensemble.get_type_display }} · {% if ensemble.nb_archives %}{{ ensemble.nb_en_cours }} en cours, {{ ensemble.nb_archives }} archivé{{ ensemble.nb_archives|pluralize }}{% else %}{{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }} au répertoire{% endif %}</span>
-      <span class="pupitres-formation">
-        {% for pupitre in ensemble.liste_pupitres %}<span class="badge">{{ pupitre.utilisateur.profil.nom_affiche|default:pupitre.utilisateur.get_username }} : {{ pupitre }}</span> {% empty %}<span class="badge attention">Aucun pupitre</span>{% endfor %}
+    <a class="carte lien carte-formation" href="{% url 'web:ensemble' ensemble.uuid %}">
+      {% sigle ensemble %}
+      <span class="principal">
+        <span class="titre">{{ ensemble.nom }}</span>
+        <span class="meta">{% if ensemble.mes_pupitres %}{{ ensemble.mes_pupitres|join:", " }} · {% elif mode_jeu %}<span class="lien-invitation">Choisir mon instrument</span> · {% endif %}{{ ensemble.nb_en_cours }}&nbsp;morceau{{ ensemble.nb_en_cours|pluralize:"x" }}</span>
       </span>
     </a>
   </li>
   {% endfor %}
 </ul>
-{% else %}
+{% elif not archivees %}
 <div class="vide section">
   <span class="medaillon">{% icone "formations" %}</span>
-  <h3>Aucune formation pour l'instant</h3>
-  <p>Créez l'harmonie, le big band ou le groupe où vous jouez, puis indiquez votre pupitre : la tablette saura ouvrir votre partie.{% if not est_administrateur %} Si votre groupe existe déjà, demandez à l'administrateur de vous l'ouvrir.{% endif %}</p>
+  <h2>Aucune formation</h2>
+  <p>Créez le groupe où vous jouez, puis dites votre instrument.{% if not est_administrateur %} S'il existe déjà, demandez à l'administrateur de vous l'ouvrir.{% endif %}</p>
   <div class="actions"><button type="button" class="bouton" data-ouvrir-dialogue="dialogue-formation">{% icone "plus" %}Nouvelle formation</button></div>
 </div>
 {% endif %}
 
 {% if archivees %}
-<section class="section">
-  <h2>Formations archivées</h2>
-  <ul class="liste">
+<section class="section" aria-labelledby="titre-archivees">
+  <h2 class="titre-lot" id="titre-archivees">Archivées</h2>
+  <ul class="lot">
     {% for ensemble in archivees %}
-    <li>{% icone "dossier" 20 classe="discret" %}<div class="principal"><a class="titre" href="{% url 'web:ensemble' ensemble.uuid %}">{{ ensemble.nom }}</a><span class="meta">{{ ensemble.get_type_display }} · {{ ensemble.nb_oeuvres }} œuvre{{ ensemble.nb_oeuvres|pluralize }}</span></div></li>
+    <li><a class="entree" href="{% url 'web:ensemble' ensemble.uuid %}">{% sigle ensemble %}<span class="texte"><span class="titre">{{ ensemble.nom }}</span></span>{% icone "chevron_droite" %}</a></li>
     {% endfor %}
   </ul>
 </section>

@@ -255,7 +255,7 @@ fun LigneElement(e: ElementEtat, surAller: (() -> Unit)?, surChoisir: (() -> Uni
                 .fillMaxWidth()
                 .heightIn(min = if (estEink) 56.dp else 48.dp)
                 .padding(horizontal = 16.dp, vertical = 4.dp)
-                .background(if (estEink) MaterialTheme.colorScheme.surface else n.accentFond, MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.small)
                 .testTag("element:${e.cle}"),
             verticalAlignment = Alignment.CenterVertically,
         ) {

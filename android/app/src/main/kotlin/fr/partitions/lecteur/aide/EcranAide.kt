@@ -11,10 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +25,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -38,23 +41,28 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
-import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.LARGEUR_REGLAGES
+import fr.partitions.lecteur.ui.composants.LARGEUR_TEXTE
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.margePage
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAide
 import fr.partitions.lecteur.ui.navigation.RouteSujetAide
+import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.estEink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -86,7 +94,7 @@ fun EcranAide(navigateur: Navigateur) {
                     "Ces pages se lisent sans réseau. Certaines parlent du site du NAS, à ouvrir sur un ordinateur.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    modifier = Modifier.padding(start = margePage, end = margePage, bottom = 8.dp).widthIn(max = LARGEUR_TEXTE),
                 )
                 ListeAdaptee(liste, cle = { it.sujet }, modifier = Modifier.weight(1f), parPage = if (estEink) 8 else 12) { s ->
                     LigneSujet(s) { navigateur.aller(RouteSujetAide(s.sujet)) }
@@ -101,18 +109,26 @@ private fun LigneSujet(sujet: SujetAide, surClic: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 60.dp)
             .clickable(role = Role.Button, onClick = surClic)
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(horizontal = margePage, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(sujet.titre, style = MaterialTheme.typography.titleMedium)
             if (sujet.resume.isNotEmpty()) {
-                Text(sujet.resume, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text(
+                    sujet.resume,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = LARGEUR_REGLAGES),
+                )
             }
         }
-        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
+        Icon(painterResource(R.drawable.bibliotheque_suite), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -148,7 +164,7 @@ fun EcranSujetAide(route: RouteSujetAide, navigateur: Navigateur) {
 fun ContenuPage(page: PageAide, navigateur: Navigateur) {
     val ouvrir: (String) -> Unit = { navigateur.aller(RouteSujetAide(it)) }
     Column(
-        Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+        Modifier.padding(start = margePage, end = margePage, top = 4.dp, bottom = 24.dp).widthIn(max = LARGEUR_TEXTE).fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         for (bloc in page.blocs) {
@@ -160,7 +176,7 @@ fun ContenuPage(page: PageAide, navigateur: Navigateur) {
                         3 -> MaterialTheme.typography.titleMedium
                         else -> MaterialTheme.typography.titleSmall
                     },
-                    modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+                    modifier = Modifier.padding(top = if (bloc.niveau == 2) 14.dp else 8.dp).semantics { heading() },
                 )
                 is BlocAide.Paragraphe -> Text(texteMisEnForme(bloc.texte, ouvrir), style = MaterialTheme.typography.bodyLarge)
                 is BlocAide.Liste -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -168,9 +184,10 @@ fun ContenuPage(page: PageAide, navigateur: Navigateur) {
                         Row {
                             Text(
                                 if (bloc.numerotee) "${i + 1}." else "•",
-                                style = MaterialTheme.typography.bodyLarge,
+                                style = MaterialTheme.typography.bodyLarge.chiffres,
                                 textAlign = TextAlign.End,
-                                modifier = Modifier.widthIn(min = 28.dp).padding(end = 8.dp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.widthIn(min = 26.dp).padding(end = 9.dp),
                             )
                             Text(texteMisEnForme(element, ouvrir), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                         }
@@ -179,30 +196,31 @@ fun ContenuPage(page: PageAide, navigateur: Navigateur) {
                 is BlocAide.Encadre -> Box(
                     Modifier
                         .fillMaxWidth()
-                        .background(LocalNuancier.current.accentFond, RoundedCornerShape(8.dp))
-                        .border(LocalNuancier.current.bordure, LocalNuancier.current.ligne, RoundedCornerShape(8.dp))
-                        .padding(16.dp),
+                        .background(MaterialTheme.colorScheme.surface, LocalFormes.current.ligne)
+                        // Sur liseuse le fond est blanc : un cadre gris, ce n'est pas un bouton.
+                        .then(if (estEink) Modifier.border(LocalNuancier.current.bordure, LocalNuancier.current.ligne, LocalFormes.current.ligne) else Modifier)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                 ) {
                     Text(texteMisEnForme(bloc.texte, ouvrir), style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
-        BoutonTexte("Tous les sujets d'aide", { navigateur.aller(RouteAide) }, Modifier.padding(top = 8.dp))
+        BoutonSecondaire("Tous les sujets d'aide", { navigateur.aller(RouteAide) }, Modifier.padding(top = 12.dp))
     }
 }
 
 /** Gras, italique, code, et liens vers un autre sujet (soulignés, dans la couleur d'accent). */
 @Composable
 fun texteMisEnForme(segments: List<Segment>, ouvrir: (String) -> Unit): AnnotatedString {
-    val lien = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, fontWeight = FontWeight.Medium))
-    val fondCode = LocalNuancier.current.accentFond
+    val lien = TextLinkStyles(SpanStyle(color = MaterialTheme.colorScheme.primary, textDecoration = TextDecoration.Underline, fontWeight = Graisses.CHOIX))
+    val fondCode = MaterialTheme.colorScheme.surface
     return buildAnnotatedString {
         for (s in segments) {
             val style = SpanStyle(
-                fontWeight = if (s.gras) FontWeight.Bold else null,
+                fontWeight = if (s.gras) Graisses.FORT else null,
                 fontStyle = if (s.italique) FontStyle.Italic else null,
                 fontFamily = if (s.code) FontFamily.Monospace else null,
-                background = if (s.code) fondCode else androidx.compose.ui.graphics.Color.Unspecified,
+                background = if (s.code) fondCode else Color.Unspecified,
             )
             val sujet = s.sujet
             if (sujet != null) {
@@ -222,13 +240,13 @@ fun texteMisEnForme(segments: List<Segment>, ouvrir: (String) -> Unit): Annotate
 internal fun PageDefilee(contenu: @Composable () -> Unit) {
     val defilement = rememberScrollState()
     if (!estEink) {
-        Box(Modifier.fillMaxSize().verticalScroll(defilement), contentAlignment = Alignment.TopCenter) { contenu() }
+        Box(Modifier.fillMaxSize().verticalScroll(defilement), contentAlignment = Alignment.TopStart) { contenu() }
         return
     }
     val portee = rememberCoroutineScope()
     val recouvrement = with(LocalDensity.current) { 32.dp.roundToPx() }
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(defilement, enabled = false), contentAlignment = Alignment.TopCenter) { contenu() }
+        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(defilement, enabled = false), contentAlignment = Alignment.TopStart) { contenu() }
         val max = defilement.maxValue
         if (max in 1 until Int.MAX_VALUE) {
             // Chaque saut garde une ligne de l'écran précédent, pour ne pas perdre le fil.

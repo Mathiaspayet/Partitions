@@ -1,22 +1,16 @@
 package fr.partitions.lecteur.premierlancement
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +25,9 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.ColonnePage
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
+import fr.partitions.lecteur.ui.composants.LocalMargePage
 import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RoutePedale
@@ -84,11 +80,9 @@ fun EcranPremierLancement(etape: EtapePremierLancement, surEtape: (EtapePremierL
         // L'écran garde son identité (« Bienvenue ») d'une étape à l'autre.
         modifier = Modifier.testTag("ecran:$ecran"),
     ) {
-        Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(24.dp).testTag("etape:${etape.name.lowercase()}"),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
+        // La première étape n'a pas de bouton retour : son titre commence plus à gauche, son texte aussi.
+        CompositionLocalProvider(LocalMargePage provides if (precedente == null) 16.dp else null) {
+            ColonnePage(Modifier.testTag("etape:${etape.name.lowercase()}")) {
                 when (etape) {
                     EtapePremierLancement.BIENVENUE -> Bienvenue(::suivante)
                     EtapePremierLancement.APPAIRAGE -> EtapeAppairage(conteneur, ::suivante)
@@ -112,8 +106,8 @@ fun EcranPremierLancement(etape: EtapePremierLancement, surEtape: (EtapePremierL
                         Text(stringResource(R.string.premierlancement_pedale_question), style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(R.string.premierlancement_pedale_explication), style = MaterialTheme.typography.bodyLarge)
                         BoutonSecondaire(stringResource(R.string.premierlancement_pedale_apprendre), { navigateur.aller(RoutePedale) })
-                        Text(stringResource(R.string.premierlancement_pedale_ensuite), style = MaterialTheme.typography.bodyMedium)
-                        BoutonPrincipal(stringResource(R.string.premierlancement_vers_synchro), ::suivante)
+                        Text(stringResource(R.string.premierlancement_pedale_ensuite), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BoutonPrincipal(stringResource(R.string.premierlancement_vers_synchro), ::suivante, Modifier.padding(top = 8.dp))
                     }
                 }
             }
@@ -123,11 +117,11 @@ fun EcranPremierLancement(etape: EtapePremierLancement, surEtape: (EtapePremierL
 
 @Composable
 private fun Bienvenue(suivante: () -> Unit) {
-    Text(stringResource(R.string.premierlancement_bienvenue_titre), style = MaterialTheme.typography.headlineMedium)
+    Text(stringResource(R.string.premierlancement_bienvenue_titre), style = MaterialTheme.typography.titleLarge)
     Text(stringResource(R.string.premierlancement_bienvenue_1), style = MaterialTheme.typography.bodyLarge)
     Text(stringResource(R.string.premierlancement_bienvenue_2), style = MaterialTheme.typography.bodyLarge)
     Text(stringResource(R.string.premierlancement_bienvenue_3), style = MaterialTheme.typography.bodyLarge)
-    BoutonPrincipal(stringResource(R.string.premierlancement_commencer), suivante)
+    BoutonPrincipal(stringResource(R.string.premierlancement_commencer), suivante, Modifier.padding(top = 8.dp))
 }
 
 @Composable
@@ -159,7 +153,7 @@ private fun EtapeAppairage(conteneur: Conteneur, suivante: () -> Unit) {
 
 @Composable
 private fun Boutons(suivante: () -> Unit, passer: String? = null) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         BoutonPrincipal(stringResource(R.string.premierlancement_continuer), suivante)
         if (passer != null) BoutonTexte(passer, suivante)
     }
