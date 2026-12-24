@@ -3,7 +3,7 @@
  *
  * Deux familles de couleurs, à ne pas mélanger :
  * - les barres, la palette, les fenêtres et les messages sont ceux du site : mêmes noms et mêmes valeurs que la
- *   charte (web/partitions.css, un test les compare), clairs ou sombres selon l'appareil ;
+ *   charte (web/partitions.css, un test les compare), clairs ou sombres (nuit.css) selon le choix fait sur l'appareil ;
  * - ce qui est posé sur la page (repère, bouton du menu, agrandissement, page de pause) suit le thème de lecture
  *   choisi par le musicien : --encre-lecture, --accent-lecture, --ombre-lecture et --fond-lecture (la couleur
  *   « papier » de themes.mjs, posée par le JavaScript). La nuit ne change jamais seule la page qu'on joue.
@@ -56,37 +56,8 @@
   --ombre-lecture: 0 0 0 1px rgba(18, 22, 28, 0.07), 0 6px 22px -6px rgba(18, 22, 28, 0.22);
 }
 
-@media screen and (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --surface: #1c1e21;
-    --surface-2: #282b2f;
-    --encre: #f3f4f5;
-    --encre-2: #a9aeb5;
-    --ligne: #2a2d31;
-    --ligne-forte: #454a51;
-    --trait-champ: #6d737b;
-    --accent: #98c2ed;
-    --accent-fond: #98c2ed;
-    --accent-fond-survol: #b3d3f3;
-    --accent-doux: #323c46;
-    --sur-accent: #0f1113;
-    --focus: #98c2ed;
-    --danger: #f2a7a0;
-    --danger-doux: #3a2220;
-    --attention: #e6bd6a;
-    --attention-doux: #35290f;
-    --voile: rgba(0, 0, 0, 0.6);
-    --ombre-2: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-    --annonce: #282b2f;
-    --sur-annonce: #f3f4f5;
-    --contour-encre: rgba(255, 255, 255, 0.34);
-  }
-}
-
 /* Page sombre choisie dans le lecteur : des barres sombres aussi, même le jour. Dans une salle noire, ouvrir le menu
-   ne doit pas éblouir. (Mêmes valeurs que ci-dessus.) */
+   ne doit pas éblouir. (Mêmes valeurs que nuit.css.) */
 body[data-theme="anthracite"],
 body[data-theme="noir"] {
   color-scheme: dark;

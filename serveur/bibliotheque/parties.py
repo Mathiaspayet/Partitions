@@ -8,6 +8,9 @@ Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'opti
 - l'ancienne reçoit remplacee_par et reste lisible dans « Anciennes versions », avec ses annotations ;
 - les choix de partie (« ma partie pour ce morceau ») qui la visaient passent à la nouvelle.
 
+remettre_en_premier() fait le chemin inverse, sans rien effacer : une ancienne version redevient l'actuelle, et
+celle qui l'était devient à son tour une ancienne version.
+
 Les annotations ne suivent pas toutes seules : chacun peut « reprendre » les siennes de l'ancienne
 version (reprendre_annotations, CDC B2), une fois, tant qu'il n'a pas annoté la nouvelle.
 
@@ -24,9 +27,10 @@ import uuid as uuidlib
 from django.db import transaction
 from django.utils import timezone
 
-from . import echanges, fichiers, geometrie, historique, identifiants, ordre_lecture, transposition
+from . import droits, echanges, fichiers, geometrie, historique, identifiants, ordre_lecture, transposition
 from .fiches import ChampsModifies, ModificationImpossible, comparable, lisible, tracer_conflit, trier
 from .models import Annotation, ChoixPartie, Fichier, Partie
+from .taches import planifier_rangement
 
 CHAMPS_RECOPIES = (
     "oeuvre_id",
@@ -43,6 +47,13 @@ CHAMPS_RECOPIES = (
     # Remplacer le PDF d'un autre ne fait pas de quelqu'un l'auteur de sa partie (droits.py).
     "cree_par_id",
 )
+
+
+# Ce qui dit QUELLE partie c'est, quel que soit le PDF : une nouvelle version le recopie, donc un écart vient d'une
+# correction faite depuis sur la version actuelle. Elle suit la version remise en premier.
+CHAMPS_IDENTITE = (
+    "type", "instrument_id", "transposition", "cle", "pupitre", "tonalite", "libelle", "ordre", "notes",
+)  # fmt: skip
 
 
 class RemplacementImpossible(ValueError):
@@ -105,12 +116,7 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
         ancienne.remplacee_par = nouvelle
         ancienne.save()
 
-        choix_rediriges = 0
-        for choix in ChoixPartie.objets_actifs.filter(partie=ancienne):
-            choix.partie = nouvelle
-            choix.save()
-            choix_rediriges += 1
-
+        choix_rediriges = _rediriger_les_choix(ancienne, nouvelle)
         historique.tracer(
             "remplacer",
             nouvelle,
@@ -135,6 +141,89 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
     return nouvelle
 
 
+def _rediriger_les_choix(de, vers):
+    """« Ma partie pour ce morceau » suit la version actuelle. Renvoie le nombre de choix changés."""
+    choix_a_changer = list(ChoixPartie.objets_actifs.filter(partie=de))
+    for choix in choix_a_changer:
+        choix.partie = vers
+        choix.save()
+    return len(choix_a_changer)
+
+
+def version_actuelle(partie):
+    """La version en cours de « partie » : elle-même si rien ne l'a remplacée."""
+    vues = set()
+    while partie.remplacee_par_id is not None and partie.pk not in vues:
+        vues.add(partie.pk)
+        partie = Partie.objects.select_related("fichier").get(pk=partie.remplacee_par_id)
+    return partie
+
+
+def remettre_en_premier(ancienne, *, par, via, appareil=None):
+    """
+    L'ancienne version redevient l'actuelle ; l'actuelle passe dans les anciennes versions. Rien n'est effacé ni
+    copié : chaque version garde son PDF, ses réglages et ses annotations, et l'on peut revenir en arrière de la même
+    façon. Les choix « ma partie » suivent, comme le nom, l'instrument et la place dans la liste (CHAMPS_IDENTITE), que
+    quelqu'un a pu corriger depuis. Renvoie la version remise en premier.
+
+    Les versions restent une seule file : A → B → C (chacune remplacée par la suivante) devient A → C → B quand on
+    remet B ; ou C → A → B si B est née de la découpe de A : les deux ne se séparent pas, car ce qu'une tablette hors
+    ligne envoie sur A doit encore arriver sur B (echanges). Les écritures vont dans un ordre tel qu'une tablette qui
+    reçoit la suite en deux fois ne voie jamais une boucle. Lève RemplacementImpossible, ou droits.ActionInterdite (même droit que pour remplacer le PDF).
+    """
+    with transaction.atomic():
+        ancienne = Partie.objects.select_related("fichier", "oeuvre").get(pk=ancienne.pk)
+        if ancienne.supprime:
+            raise RemplacementImpossible("Cette version est à la corbeille : restaurez-la d'abord.")
+        if ancienne.remplacee_par_id is None:
+            raise RemplacementImpossible("Cette version est déjà en premier.")
+        if ancienne.fichier.etat != Fichier.Etat.OK:
+            raise RemplacementImpossible(
+                f"Le PDF de cette version n'est plus lisible sur le NAS ({ancienne.fichier.get_etat_display().lower()}) : "
+                "la version actuelle reste en premier."
+            )
+        actuelle = version_actuelle(ancienne)
+        if actuelle.supprime:
+            raise RemplacementImpossible("La version actuelle est à la corbeille : restaurez-la d'abord.")
+        if par is not None:
+            droits.verifier_remplacement(par, actuelle)
+        if actuelle.pk == ancienne.remplacee_par_id and nee_de_la_decoupe(actuelle, ancienne):
+            raise RemplacementImpossible(
+                "La version actuelle montre ces mêmes feuilles, coupées en deux : utilisez « Revenir aux feuilles entières »."
+            )
+        suivante = ancienne.remplacee_par_id
+        ancienne.remplacee_par = None
+        for champ in CHAMPS_IDENTITE:
+            setattr(ancienne, champ, getattr(actuelle, champ))
+        ancienne.save()
+        apres_l_actuelle = ancienne
+        for precedente in Partie.objects.filter(remplacee_par=ancienne).select_related("fichier"):  # même à la corbeille
+            if apres_l_actuelle is ancienne and nee_de_la_decoupe(ancienne, precedente):
+                apres_l_actuelle = precedente  # sa feuille entière reste juste avant elle
+                continue
+            precedente.remplacee_par_id = suivante
+            precedente.save(contenu=False)
+        actuelle.remplacee_par = apres_l_actuelle
+        actuelle.save()
+        choix_rediriges = _rediriger_les_choix(actuelle, ancienne)
+        historique.tracer(
+            "remplacer",
+            ancienne,
+            par=par,
+            via=via,
+            appareil=appareil,
+            resume=f"Ancienne version de « {ancienne} » remise en premier : l'autre passe dans les versions précédentes.",
+            details={
+                "avant": str(actuelle.uuid),
+                "fichier_ancien": actuelle.fichier.sha256,
+                "fichier_nouveau": ancienne.fichier.sha256,
+                "choix_rediriges": choix_rediriges,
+            },
+        )
+        planifier_rangement(f"ancienne version remise en premier ({ancienne.libelle_affiche})")
+    return ancienne
+
+
 # ---------------------------------------------------------------------------------------------
 # Reprendre ses annotations de l'ancienne version (CDC B2)
 # ---------------------------------------------------------------------------------------------
@@ -155,6 +244,15 @@ def coupee_depuis(partie, ancienne):
     if partie.fichier.import_origine_id == ancienne.fichier.import_origine_id:
         return True  # la découpe garde l'import d'origine de la feuille (importation.pages_doubles)
     return memes_feuilles(partie.pages, partie.fichier.chemin, ancienne)
+
+
+def nee_de_la_decoupe(partie, ancienne):
+    """
+    Vrai si « partie » est venue après « ancienne » pour montrer ses feuilles coupées en deux : tout ce qui est écrit
+    sur les feuilles passe d'office sur les pages coupées. Faux pour une version coupée plus ancienne, remise en
+    premier devant une copie entière des mêmes feuilles : là, chacun choisit de reprendre ses annotations ou non.
+    """
+    return ancienne is not None and partie.pk > ancienne.pk and coupee_depuis(partie, ancienne)
 
 
 def memes_feuilles(pages, chemin, ancienne):
@@ -208,9 +306,16 @@ def _transposees(partie, anciennes):
 
 
 def _anciennes_annotations(partie, utilisateur):
-    """Toutes les annotations de ce compte sur la version précédente de « partie » ([] s'il n'y en a pas)."""
+    """
+    Toutes les annotations de ce compte sur la version précédente de « partie » ([] s'il n'y en a pas). Celles de
+    pages coupées ne vont pas sur des feuilles entières remises en premier : avec un autre nombre de pages, elles ne
+    se correspondent plus (même règle que la tablette, architecture §12.11).
+    """
     ancienne = version_precedente(partie)
     if ancienne is None:
+        return []
+    recollee = transposition.est_coupee(ancienne.pages) and not transposition.est_coupee(partie.pages)
+    if recollee and ancienne.fichier.nb_pages != partie.fichier.nb_pages:
         return []
     return list(Annotation.objets_actifs.filter(partie=ancienne, utilisateur=utilisateur).order_by("revision", "id"))
 

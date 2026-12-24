@@ -20,7 +20,7 @@
     <div class="recherche">
       {% icone "recherche" %}
       <label class="visuellement-cache" for="recherche-q">Chercher un morceau : titre, compositeur, genre, étiquette</label>
-      <input id="recherche-q" type="search" name="q" value="{{ criteres.texte }}" placeholder="Chercher un morceau" autocomplete="off" enterkeyhint="search">
+      <input id="recherche-q" type="search" name="q" value="{{ criteres.texte }}" placeholder="Chercher" autocomplete="off" enterkeyhint="search">
       <kbd aria-hidden="true">/</kbd>
     </div>
     <button type="button" class="bouton secondaire bouton-filtres" aria-expanded="false" aria-controls="panneau-filtres">{% icone "filtre" 18 %}Filtres<span id="nb-filtres">{% include "web/bibliotheque/_nb_filtres.html" %}</span></button>

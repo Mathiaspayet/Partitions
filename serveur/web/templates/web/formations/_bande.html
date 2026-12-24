@@ -18,7 +18,7 @@
   <form class="recherche" id="recherche-formation" role="search" method="get" action="{% url 'web:ensemble' ensemble.uuid %}">
     {% icone "recherche" %}
     <label class="visuellement-cache" for="chercher-morceau">Chercher dans {{ ensemble.nom }} : titre, compositeur</label>
-    <input id="chercher-morceau" type="search" name="q" value="{{ demande }}" placeholder="Chercher un morceau" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="aide-recherche">
+    <input id="chercher-morceau" type="search" name="q" value="{{ demande }}" placeholder="Chercher" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="aide-recherche">
     <span class="visuellement-cache" id="aide-recherche">La liste se réduit pendant la frappe ; la touche Entrée ouvre le premier morceau.</span>
     <kbd aria-hidden="true">/</kbd>
   </form>

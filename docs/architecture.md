@@ -562,6 +562,28 @@ affichée, sur la tablette comme sur le site, un trait écrit avant de toucher �
 pas : seules des copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`,
 `parties.reprendre_annotations`).
 
+**Remettre une ancienne version en premier** (`parties.remettre_en_premier`, bouton de « Versions précédentes » sur la
+fiche de l'œuvre) : l'ancienne redevient l'actuelle (`remplacee_par` vidé), l'actuelle est remplacée par elle, et les
+`ChoixPartie` suivent. Elle reprend le nom, l'instrument, le pupitre et la place de l'actuelle (`CHAMPS_IDENTITE`), que
+quelqu'un a pu corriger depuis ; ses pages, son ordre de lecture et ses annotations restent les siens. Rien n'est
+effacé. Les versions forment toujours **une seule file** : A → B → C devient A → C → B quand on remet B (A est rebranchée
+sur C) ; mais C → A → B si B est née de la découpe de A (`parties.nee_de_la_decoupe`) : les deux restent voisines, pour que
+le report ci-dessous marche encore. Les écritures vont dans l'ordre (celle qui revient, ses précédentes, puis
+l'actuelle) : une tablette qui reçoit la suite en deux fois ne voit jamais de boucle. Même droit que « Remplacer le PDF ».
+Refusé si le PDF de l'ancienne n'est plus lisible sur le NAS (`Fichier.etat`), et quand l'actuelle est née de la découpe de
+ces feuilles : c'est « Revenir aux feuilles entières » (§5.6.8). Une version coupée **plus ancienne** que la copie entière
+des mêmes feuilles n'en est pas la découpe : on va de l'une à l'autre, rien n'est recopié d'office, et chacun peut
+reprendre ses annotations. Celles de pages coupées ne sont pas proposées sur une version entière d'un autre nombre de
+pages. Le rangement (§10.1) échange les noms des deux fichiers.
+
+**De quand est chaque version ?** (`importation/dates.py`) La date du fichier est notée à la réception dans
+`Import.originaux` : date de modification du fichier déposé ou lu sur le NAS, ou `File.lastModified` envoyé par la page
+(champ `date`, en millisecondes) et porté jusqu'au worker par la date de l'arrivée. Elle n'est pas montrée si c'est le jour
+même de la réception. À côté d'elle, la date de création écrite dans le PDF original (jamais sa date de modification) :
+pour un fichier téléchargé, la première ne dit que le jour du téléchargement. À défaut des deux, le jour de la réception.
+Elles sont montrées à la vérification (`parties_oeuvre`, `donnees.import.date`) et sur la fiche. « Ce fichier semble plus
+ancien » ne compare que deux dates de PDF, ou à défaut deux dates de fichier ; rien n'est jamais choisi d'après elles.
+
 **Exception : une version dont les feuilles doubles ont été coupées en deux** (`decoupe` dans ses `pages`,
 §5.3, §5.6.8). La mise en page est la même : l'ordre de lecture, les réglages des pages et les annotations de
 **chaque** compte sont transposés sur la bonne moitié (`bibliotheque/transposition.py`) sans rien demander, par
@@ -602,7 +624,7 @@ l'import reste visible dans la page Import.
 
 | Modèle | Champs |
 | --- | --- |
-| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille"}]`, chemins dans `Originaux/`), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `indications` (JSON §5.2.1, `{}` le plus souvent), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
+| `Import` | `uuid` (fourni par la tablette ou tiré), `utilisateur` FK null, `source` (`web`, `depot`, `dossier`, `appli`, `claude`), `nom_origine`, `originaux` (JSON : `[{"chemin", "sha256", "taille", "date"}]`, chemins dans `Originaux/` ; `date` : celle du fichier chez la personne, ISO 8601 en UTC, absente si elle n'est pas croyable ou si l'import est antérieur à cette règle, §4.1), `chemin_pdf` (PDF analysé : l'original, ou sa conversion rangée à côté), `nb_pages`, `etat` (`recu`, `analyse`, `a_verifier`, `valide`, `ecarte`, `erreur`), `analyse` (JSON §5.1), `proposition` (JSON §5.2), `indications` (JSON §5.2.1, `{}` le plus souvent), `doublon_de` FK `bibliotheque.Fichier` null, `doublon_import` FK `Import` null (l'import qui avait déjà reçu ce fichier, §6.1), `uuid_partie` (UUID null, fourni par la tablette, §12.11), `oeuvres` (JSON : uuids des œuvres créées ou complétées), `parties` (JSON : uuids des parties créées), `message`, `cree_le`, `analyse_le`, `valide_le`, `valide_par` FK null |
 
 Un import est un doublon si l'empreinte d'un de ses originaux est déjà celle d'un original d'un import
 non écarté ou d'un `Fichier` hors corbeille : il est signalé, pas réimporté. Pour un envoi ou un dépôt,
@@ -2198,7 +2220,7 @@ Noms réservés (chaque module implémente les siens) :
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
   (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:ajouter_a_une_setlist` (`oeuvres/<uuid>/setlist/`, §8.3),
   `web:mon_compte` (`mon-compte/`), `web:plus` (`plus/`), `web:mode`
-  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
+  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée), `web:apparence` (`apparence/`, POST ; en GET, « Mon compte ») et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -2293,8 +2315,15 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   - **Rangées** : `.lot` (carte) et `.entree` (toute la ligne se touche), `.titre-lot` (titre d'un groupe) ; plusieurs gestes par
     ligne : `.liste`. **Réglages** : `.interrupteur` (oui ou non), `.segment` (deux ou trois mots), `.menu` (au-delà). Un exemple de
     chacun dans `/aide/styles/`. Un champ ou un bouton n'a de trait que dans une carte (`--bord-champ`, `--bord-bouton`).
-  - **Variables** en tête de `partitions.css`, une par rôle, redéfinies pour la nuit (réglage de l'appareil) ; jamais une
+  - **Variables** en tête de `partitions.css`, une par rôle, redéfinies pour la nuit dans `nuit.css` ; jamais une
     couleur en dur ailleurs. `/aide/styles/` les lit dans la feuille elle-même ; un test vérifie les contrastes AA, jour et nuit.
+  - **Apparence** (`web/apparence.py`) : claire, sombre ou comme l'appareil (par défaut), dans Réglages et Mon compte ; mêmes mots
+    que l'appli (`Apparence.kt`). Retenue un an, appareil par appareil, par le cookie `partitions_apparence` (effacé par « Comme
+    l'appareil ») ; le serveur le lit, donc la page arrive d'emblée comme il faut, connexion comprise. Aucune feuille ne teste
+    `prefers-color-scheme` : le gabarit branche `web/nuit.css` (et `lecteur/nuit.css` pour les barres du lecteur) avec
+    `media="screen"` (sombre), `media="screen and (prefers-color-scheme: dark)"` (comme l'appareil), ou pas du tout (claire).
+    Toujours « screen » : on imprime avec les couleurs du jour. Le papier des partitions n'en dépend jamais (§8.4). La page
+    d'erreur 500, sans gabarit ni cookie, suit l'appareil.
   - **Couleur d'une formation** : `style="{% couleurs_formation … %}"` sur un élément suffit, `--accent`, le bouton plein,
     les liens et `--sigle` y prennent cette couleur, jour et nuit. Ailleurs, le bleu de l'appli.
   - **Police** : Instrument Sans (graisses 400 à 700), servie par le NAS (`web/static/web/polices/`, licence OFL à côté),
@@ -2800,7 +2829,7 @@ Précisions (module lecteur) :
   refermée sans rien changer ; elles restent à la liste si ses choix sont encore déroulés ou si l'on y est
   arrivé au clavier (Tab). Toucher : bande du haut = menu, tiers gauche = précédente, reste =
   suivante, lien = saut ; balayage horizontal ; molette (défile en défilement continu, tourne la page
-  ailleurs). « Tourner la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
+  ailleurs). « Pivoter la page » et le déplacement de la coupure écrivent `Partie.pages` (changement
   `partie` avec `base`). Hors setlist,
   la position est mémorisée (`Lecture`, uuid déterministe, 4 s après le dernier changement) et la
   partie rouvre à `derniere_position`. Le repère court (« n°/total », « p. 2/3 ») reste affiché ; le
@@ -4190,7 +4219,8 @@ des contrats font foi pour les cas limites résumés ici).
   version » : copie avec de nouveaux uuid, mêmes coordonnées et numéros de page (celles au-delà du nombre
   de pages sont signalées). L'ancienne version est la plus proche, en remontant les `remplacee_par`, qui
   porte des annotations à moi, sans remonter au-delà d'une version dont les pages portent `decoupe` (§5.3 :
-  les coordonnées n'y correspondent plus, le NAS transpose lui-même). Le bandeau (`PropositionReprise`) est affiché par le calque de la première
+  les coordonnées n'y correspondent plus, le NAS transpose lui-même) ; celle-ci ne compte que si la version ouverte a
+  autant de pages (sinon ce sont des feuilles entières remises en premier, §4.1). Le bandeau (`PropositionReprise`) est affiché par le calque de la première
   page de la partie, jamais en scène ; accepté ou refusé, il ne revient plus (réglage de module
   `annotations.reprise.<partie>`) ; la reprise s'annule d'un seul « Annuler ». Ce réglage est propre à
   l'appareil : la règle qui compte est celle du NAS (§4.1), rien n'est **proposé** dès que la nouvelle

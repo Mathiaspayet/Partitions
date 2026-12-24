@@ -1,4 +1,4 @@
-"""Le bouton « Mode jeu » / « Administration » (web:mode) et le manifeste de l'icône d'accueil (web:manifeste), §8.2."""
+"""Le mode jeu (web:mode), les couleurs du site (web:apparence) et le manifeste de l'icône d'accueil (web:manifeste), §8.2."""
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect
@@ -8,7 +8,7 @@ from django.views.decorators.http import require_http_methods, require_safe
 
 from bibliotheque import droits
 
-from .. import mode
+from .. import apparence, mode
 
 
 @login_required
@@ -32,6 +32,23 @@ def _changer_mode(request):
         mode.COOKIE, voulu, max_age=mode.DUREE_COOKIE, samesite="Lax", secure=request.is_secure(), httponly=True
     )
     return reponse
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def changer_apparence(request):
+    """
+    Claire, sombre ou comme l'appareil : retenu sur cet appareil, pour tous les comptes. On revient à la page où
+    l'on a choisi, sa rangée ouverte. GET (après une connexion redemandée) : la même page, sans rien changer.
+    """
+    depuis = "web:reglages" if request.POST.get("depuis") == "reglages" else "web:mon_compte"
+    reponse = redirect(reverse(depuis) + "#apparence")
+    if request.method == "GET":
+        return reponse
+    voulue = request.POST.get("apparence")
+    if voulue not in apparence.MEDIA_NUIT:
+        return HttpResponseBadRequest("Apparence inconnue.")
+    return apparence.retenir(request, reponse, voulue)
 
 
 @require_safe

@@ -14,6 +14,7 @@
   {# La police du site, demandée d'emblée : le menu et la palette l'ont déjà, même si le réseau tombe ensuite. #}
   <link rel="preload" href="{% static 'web/polices/instrument-sans.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'lecteur/lecteur.css' %}">
+  {% if nuit %}<link rel="stylesheet" href="{% static 'lecteur/nuit.css' %}" media="{{ nuit }}">{% endif %}
   <style>
     @font-face {
       font-family: "Partitions Noto Sans";
@@ -97,7 +98,7 @@
           <button id="bouton-agrandir" class="bouton-barre icone-seule" type="button" title="Agrandir la page" aria-label="Agrandir la page" disabled>{% icone "plus" 18 %}</button>
         </span>
         <span class="barre-ensemble">
-          <button id="bouton-rotation" class="bouton-barre" type="button" aria-label="Tourner la page">{% icone "rafraichir" 20 %}<span>Tourner<span class="mot-fin"> la page</span></span></button>
+          <button id="bouton-rotation" class="bouton-barre" type="button" aria-label="Pivoter la page">{% icone "rafraichir" 20 %}<span>Pivoter<span class="mot-fin"> la page</span></span></button>
           <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
         </span>
       </div>

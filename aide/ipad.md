@@ -16,6 +16,12 @@ Le **Mode jeu** ne montre que ce qui sert à jouer : la prochaine setlist, vos f
 la page (sur un téléphone, dans **Plus**), et en revient avec le bouton **Administration** : l'iPad s'en
 souvient, et l'ordinateur garde son propre choix.
 
+### Clair ou sombre
+
+Le site est clair ou sombre comme votre appareil. Pour choisir : **Réglages** (ou **Mon compte** en mode jeu),
+**Apparence**, puis **Claire**, **Sombre** ou **Comme l'appareil**. Chaque appareil garde son propre choix. Les
+partitions ne changent pas : leur fond se choisit dans le lecteur, avec **Papier**.
+
 ### Une icône sur l'écran d'accueil
 
 Dans Safari, ouvrez Partitions, touchez le bouton de partage, puis **Sur l'écran d'accueil**. Partitions
@@ -39,7 +45,7 @@ Dans le menu :
 - les boutons − et +, pour agrandir sans pincer ;
 - **Autres parties** : un coup d'œil à la grille ou à une autre partie du même morceau ;
 - **Aller à** (dans une setlist) : aller directement à un morceau ;
-- **Plein écran** et **Tourner la page**.
+- **Plein écran** et **Pivoter la page**.
 
 Au clavier (ou à la pédale) : flèches, Page suivante / Page précédente ou espace pour tourner, N et P pour le morceau
 suivant ou précédent, R pour revenir après un lien, F pour le plein écran.

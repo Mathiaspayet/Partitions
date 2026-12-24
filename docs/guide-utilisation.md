@@ -331,6 +331,8 @@ Sur la fiche d'un morceau, chaque partie a ses boutons :
 - **Remplacer le PDF** : pour une meilleure version (**Envoyer la nouvelle version**). L'ancienne est
   gardée avec ses annotations, et le bouton **Reprendre mes N annotations de l'ancienne version** les
   recopie sur la nouvelle ;
+- **Versions précédentes** : la liste des anciennes versions, avec leur date. **Remettre en premier** redonne sa place à
+  l'une d'elles ; l'autre passe dans la liste, rien n'est effacé ;
 - **Export annoté** : la partie en PDF avec vos annotations, pour l'imprimer ou l'envoyer ;
 - les flèches **Placer avant** et **Placer après** changent l'ordre des parties.
 
@@ -564,7 +566,7 @@ est disponible hors ligne. » C'est normal.
   entier), les derniers morceaux ouverts (**Reprendre**), vos formations et les setlists à venir.
 - **Formations** : chaque morceau montre la première page de votre partie ; touchez-la pour jouer. Dessous, un bouton
   par autre partie de votre famille d'instruments. Une page pâle avec un nuage n'est pas encore copiée sur la tablette.
-  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher un morceau** (dans
+  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher** (dans
   cette formation), la famille d'instruments (une autre, ou **Tous les instruments**), et le choix entre vignettes
   et liste.
 - « ⋮ » à côté d'un morceau ouvre sa feuille : votre partie, les autres, **Toutes les parties** (la fiche),
@@ -764,7 +766,8 @@ du lecteur pour changer de **Papier** à tout moment.
 
 Ces thèmes sont ceux des partitions. L'appli elle-même est claire ou sombre comme votre appareil ; pour
 choisir, **Plus**, **Apparence** : **Comme l'appareil**, **Claire** ou **Sombre** (pas
-sur une liseuse).
+sur une liseuse). Le site a le même choix, dans **Réglages** (en mode jeu : **Mon compte**), **Apparence** ;
+chaque appareil garde le sien.
 
 ### 5.11 La liseuse e-ink
 
@@ -842,7 +845,7 @@ façons.
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le
-**Papier**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
+**Papier**, **Pivoter la page** (un quart de tour, pour une page de travers), **Plein écran**,
 **Aller à** (un morceau de la setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
 marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent, R revient après un lien, F
 met en plein écran.

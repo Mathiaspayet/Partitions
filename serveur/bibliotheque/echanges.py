@@ -1794,6 +1794,8 @@ def _reporter_sur_les_pages_coupees(ligne, changement, ctx):
     nouvelle = partie.remplacee_par
     if nouvelle is None or not transposition.est_coupee(nouvelle.pages) or transposition.est_coupee(partie.pages):
         return
+    if nouvelle.pk < partie.pk:
+        return  # une version coupée plus ancienne, remise en premier : pas la découpe de ces feuilles
     placee = transposition.transposer_annotation(ligne.type, ligne.page, ligne.donnees, nouvelle.pages)
     # Effacée (pas seulement partie à la corbeille avec l'ancienne version), ou déplacée sur une moitié non montrée.
     efface = ligne.suppression_directe or placee is None

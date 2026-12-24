@@ -124,16 +124,15 @@ class NomsReservesTests(TestCase):
                 self.assertRedirects(reponse, f"{connexion}?next={adresse}")
 
 
-def feuille_de_style():
-    return Path(finders.find("web/partitions.css")).read_text(encoding="utf-8")
+def feuille_de_style(nom="web/partitions.css"):
+    return Path(finders.find(nom)).read_text(encoding="utf-8")
 
 
 def variables(nuit=False):
-    """Les variables de couleur de la charte : {nom: "#rrggbb"}, telles que la nuit les redéfinit."""
-    jour, _, sombre = feuille_de_style().partition("@media screen and (prefers-color-scheme: dark) {")
-    couleurs = dict(re.findall(r"^  --([a-z0-9-]+): (#[0-9a-f]{6});", jour, re.M))
+    """Les variables de couleur de la charte : {nom: "#rrggbb"}, telles que la nuit (nuit.css) les redéfinit."""
+    couleurs = dict(re.findall(r"^  --([a-z0-9-]+): (#[0-9a-f]{6});", feuille_de_style(), re.M))
     if nuit:
-        couleurs.update(re.findall(r"^    --([a-z0-9-]+): (#[0-9a-f]{6});", sombre, re.M))
+        couleurs.update(re.findall(r"^  --([a-z0-9-]+): (#[0-9a-f]{6});", feuille_de_style("web/nuit.css"), re.M))
     return couleurs
 
 
@@ -239,6 +238,7 @@ class FichiersStatiquesTests(TestCase):
     def test_fichiers_du_socle(self):
         for chemin in (
             "web/partitions.css",
+            "web/nuit.css",
             "web/partitions.js",
             "web/icone.svg",
             "web/vendor/htmx/htmx.min.js",
@@ -253,10 +253,12 @@ class FichiersStatiquesTests(TestCase):
         sortable = Path(finders.find("web/vendor/sortable/Sortable.min.js")).read_text(encoding="utf-8")
         self.assertIn("1.15.7", sortable)
 
-    def test_le_css_a_les_deux_themes(self):
-        css = Path(finders.find("web/partitions.css")).read_text(encoding="utf-8")
-        self.assertIn("@media screen and (prefers-color-scheme: dark)", css)  # jamais sur le papier
-        self.assertIn("prefers-reduced-motion", css)
+    def test_le_css_ne_choisit_pas_la_nuit_lui_meme(self):
+        """Les couleurs de nuit sont dans nuit.css, branchée d'après le choix fait sur l'appareil (test_apparence)."""
+        for nom in ("web/partitions.css", "web/nuit.css", "web/pages.css", "web/gestion.css", "web/formation.css", "lecteur/lecteur.css", "lecteur/nuit.css"):
+            with self.subTest(feuille=nom):
+                self.assertNotIn("prefers-color-scheme", feuille_de_style(nom))
+        self.assertIn("prefers-reduced-motion", feuille_de_style())
 
     @override_settings(WHITENOISE_AUTOREFRESH=False)
     def test_police_du_site(self):

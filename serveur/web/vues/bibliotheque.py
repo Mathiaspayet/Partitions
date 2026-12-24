@@ -17,9 +17,9 @@ from django.utils import timezone
 from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods
 
-from bibliotheque import corbeille, droits, parties as versions
+from bibliotheque import corbeille, droits, parties as versions, transposition
 from bibliotheque.models import ChoixPartie, Ensemble, Favori, Oeuvre, Partie, Pupitre, Repertoire, Tache
-from importation import pages_doubles
+from importation import dates, pages_doubles
 from importation.services import ImportRefuse
 
 from .. import ecritures, recherche, remplacements, repertoire
@@ -163,6 +163,11 @@ def _contexte_oeuvre(request, oeuvre, *, formulaire=None, formulaires_parties=No
         partie.a_couper = partie in doubles
         partie.formulaire = formulaires_parties.get(partie.pk) or FormulairePartie(instance=partie, prefix=f"p{partie.pk}")
         partie.anciennes = _versions(partie)
+        if partie.anciennes:  # de quand est chaque version : pour savoir laquelle garder en premier
+            recus = dates.des_fichiers(version.fichier for version in [partie, *partie.anciennes])
+            for version in [partie, *partie.anciennes]:
+                version.date = recus[version.fichier_id]
+                version.coupee = transposition.est_coupee(version.pages)  # même date que ses feuilles entières
         partie.a_reprendre = len(versions.annotations_a_reprendre(partie, request.user)) if partie.anciennes else 0
         partie.feuille_entiere = pages_doubles.feuille_entiere_de(partie) if partie.anciennes else None
         partie.peut_supprimer = droits.peut_supprimer(regard, partie)  # ce qui est impossible n'est pas proposé (§4.7)
@@ -356,6 +361,15 @@ def _action_oeuvre(request, objet, adresse):
         return retour(request, adresse + f"#partie-{entiere.uuid}",
                       f"« {entiere.libelle_affiche} » montre de nouveau ses feuilles entières. La version coupée est à la corbeille.")
 
+    if action == "version_en_premier":
+        ancienne = objet_ou_404(Partie.objets_actifs, request.POST.get("partie"), oeuvre=objet)
+        try:
+            remise = versions.remettre_en_premier(ancienne, par=par, via="web")
+        except versions.RemplacementImpossible as refus:  # double clic, ou page ouverte avant un autre changement
+            return erreur(request, adresse, str(refus))
+        return retour(request, adresse + f"#partie-{remise.uuid}",
+                      f"« {remise.libelle_affiche} » : cette version est de nouveau en premier. L'autre reste dans « Versions précédentes ».")
+
     if action == "choix":
         compte = next((c for c in comptes(request.user) if str(c.pk) == request.POST.get("compte")), None)
         if compte is None:
@@ -439,7 +453,9 @@ def partie_remplacer(request, uuid):
     if request.method == "POST" and formulaire.is_valid():
         fichier = formulaire.cleaned_data["fichier"]
         try:
-            remplacements.demander(partie, fichier, fichier.name, par=request.user)
+            remplacements.demander(
+                partie, fichier, fichier.name, par=request.user, horodatage=dates.du_navigateur(request.POST.get("date"))
+            )
         except (remplacements.RemplacementRefuse, EcritureRefusee) as refus:
             formulaire.add_error("fichier", str(refus))
         except ImportRefuse as refus:  # format, taille, fichier illisible : message lisible
@@ -452,5 +468,8 @@ def partie_remplacer(request, uuid):
     return render(
         request,
         "web/bibliotheque/remplacer.html",
-        {"partie": partie, "formulaire": formulaire, "rubrique": "bibliotheque", "sujet_aide": "verifier"},
+        {
+            "partie": partie, "date": dates.des_fichiers([partie.fichier])[partie.fichier_id], "formulaire": formulaire,
+            "rubrique": "bibliotheque", "sujet_aide": "verifier",
+        },
     )

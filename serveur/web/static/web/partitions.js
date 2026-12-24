@@ -268,6 +268,13 @@
     if (champ) champ.addEventListener("change", afficher);
   }
 
+  /* « Remplacer le PDF » : la date du fichier choisi, que le formulaire seul n'envoie pas (importation/dates.py). */
+  document.addEventListener("change", function (evenement) {
+    const champ = evenement.target;
+    const date = champ.type === "file" && champ.form && champ.form.querySelector("[data-date-du-fichier]");
+    if (date) date.value = champ.files.length ? champ.files[0].lastModified : "";
+  });
+
   /*
    * Listes réordonnables à la main ou au doigt (Sortable, à charger dans la page) :
    *   <ul class="liste" data-triable> <li data-uuid="…"> <span class="poignee">…</span> … </li> </ul>
@@ -421,6 +428,20 @@
       });
     }
   });
+  /*
+   * « Retour » après un changement d'apparence : le navigateur (Safari surtout) ressort la page gardée en mémoire, dans
+   * les couleurs d'avant. Elle se recharge si une page plus récente de l'onglet n'a pas les mêmes.
+   */
+  window.addEventListener("pageshow", function (evenement) {
+    const ici = document.querySelector('meta[name="color-scheme"]').content;
+    try {
+      if (evenement.persisted && sessionStorage.getItem("apparence") !== ici) location.reload();
+      else sessionStorage.setItem("apparence", ici);
+    } catch (erreur) {
+      // Stockage refusé par le navigateur : la page garde ses couleurs jusqu'au prochain chargement.
+    }
+  });
+
   // Contenus ajoutés par htmx.
   document.addEventListener("htmx:load", function (evenement) {
     preparer(evenement.target);

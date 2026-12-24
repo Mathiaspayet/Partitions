@@ -859,7 +859,7 @@
       "aria-controls": listeId,
       autocomplete: "off",
       spellcheck: "false",
-      placeholder: "Choisir un instrument",
+      placeholder: "Choisir",
       value: segment.instrument || "",
       "data-focus": "segment-" + segment.debut + "-instrument",
     });
@@ -987,17 +987,42 @@
   function rendreChampRemplace(segment, oeuvre) {
     const conteneur = el("div", { classe: "champ large" });
     const identifiant = "remplace-" + segment.debut;
+    const explication = el("p", { classe: "aide-champ", id: identifiant + "-dates" });
+    let connues = [];
+    /* De quand sont les deux versions ? Montré pour choisir : la date ne décide jamais toute seule. */
+    function expliquer() {
+      const enPlace = connues.find(function (partie) { return partie.uuid === segment.remplace; });
+      const nouvelle = D.import.date;
+      explication.textContent = "";
+      explication.hidden = !enPlace || !enPlace.date || !nouvelle; // page ouverte avant une mise à jour : sans dates
+      if (explication.hidden) return;
+      explication.append("Nouveau : " + nouvelle.texte + " · Déjà rangé : " + enPlace.date.texte + ".");
+      // Une date de PDF ne se compare qu'à une date de PDF, une date de fichier qu'à une date de fichier.
+      const genre = ["pdf", "fichier"].find(function (g) { return nouvelle[g] && enPlace.date[g]; });
+      if (genre && nouvelle[genre] < enPlace.date[genre]) {
+        explication.append(
+          " ",
+          el("strong", { texte: "Ce fichier semble plus ancien." }),
+          " Une fois validé, il passera en premier ; la fiche du morceau permet de remettre l'autre en premier."
+        );
+      }
+    }
     const liste = el("select", {
       id: identifiant,
+      "aria-describedby": identifiant + "-dates",
       "data-focus": "segment-" + segment.debut + "-remplace",
       onchange: function (evenement) {
         if (segment.remplace) segment.remplace_propose = segment.remplace;
         segment.remplace = evenement.target.value || null;
         changer({ segment: segment });
+        expliquer();
+        if (!explication.hidden) annoncer(explication.textContent);
       },
     }, [el("option", { value: "", texte: "Non : une partie de plus" })]);
     conteneur.appendChild(el("label", { for: identifiant, texte: "Nouvelle version d'une partie existante ?" }));
     conteneur.appendChild(liste);
+    conteneur.appendChild(explication);
+    expliquer();
     if (!partiesOeuvres.has(oeuvre.existante)) {
       partiesOeuvres.set(
         oeuvre.existante,
@@ -1013,10 +1038,12 @@
           el("option", {
             value: partie.uuid,
             selected: segment.remplace === partie.uuid,
-            texte: "Oui, remplace « " + partie.libelle + " » (" + pluriel(partie.nb_pages || 0, "page") + ")",
+            texte: "Oui, remplace « " + partie.libelle + " » (" + pluriel(partie.nb_pages || 0, "page") + (partie.date ? ", " + partie.date.texte : "") + ")",
           })
         );
       });
+      connues = parties;
+      expliquer();
     });
     return conteneur;
   }

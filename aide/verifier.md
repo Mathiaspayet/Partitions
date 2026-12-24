@@ -89,6 +89,21 @@ L'ancienne version est gardée avec ses annotations, et un bouton vous propose d
 annotations** sur la nouvelle. Sur le NAS, la nouvelle version prend le nom habituel du fichier ;
 l'ancienne est rangée dans le sous-dossier **Anciennes versions** du morceau.
 
+## Plusieurs versions d'une même partie
+
+À la vérification, sous **Nouvelle version d'une partie existante ?**, Partitions écrit la date des deux fichiers : le
+nouveau et celui qui est déjà rangé. Si le nouveau semble plus ancien, la page le dit. C'est vous qui choisissez :
+
+- « Oui, remplace… » : le nouveau passe en premier, l'ancien est gardé ;
+- « Non : une partie de plus » : les deux restent côte à côte.
+
+Deux dates peuvent être montrées : celle du fichier (pour un fichier téléchargé, c'est le jour du téléchargement) et celle
+de la création du PDF, souvent plus parlante. Si aucune n'est connue, Partitions écrit le jour où il a reçu le fichier.
+
+Pour remettre une ancienne version en premier : ouvrez la fiche du morceau, puis **Versions précédentes** sous la
+partie, et touchez **Remettre en premier**. L'autre version prend sa place dans la liste : rien n'est effacé, chacune garde
+ses annotations, et vous pouvez revenir en arrière de la même façon. Les tablettes suivent à la synchronisation d'après.
+
 ## Couper en deux des pages doubles déjà rangées
 
 Un morceau a été rangé au format A3, avec deux pages par feuille ? Ouvrez sa fiche : le bouton **Couper les pages

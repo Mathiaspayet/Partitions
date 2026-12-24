@@ -1,0 +1,7 @@
+{# Les couleurs du site sur cet appareil (web/apparence.py), dans Réglages et Mon compte : la rangée dit le choix et se déplie pour en changer. #}
+<li><details class="depliable" id="apparence" data-ouvrir-ancre>
+  <summary class="entree">{% icone "soleil" %}<span class="texte"><span class="titre">Apparence</span><span class="valeur">{% for choix, libelle in choix_apparence %}{% if choix == apparence %}{{ libelle }}{% endif %}{% endfor %}</span></span>{% icone "chevron_bas" %}</summary>
+  <form method="post" action="{% url 'web:apparence' %}" class="choix-apparence">{% csrf_token %}<input type="hidden" name="depuis" value="{{ depuis }}">
+    {% for choix, libelle in choix_apparence %}<button type="submit" name="apparence" value="{{ choix }}" class="entree" aria-pressed="{% if choix == apparence %}true{% else %}false{% endif %}"><span class="texte"><span class="titre">{{ libelle }}</span></span>{% if choix == apparence %}{% icone "coche" %}{% endif %}</button>{% endfor %}
+  </form>
+</details></li>
