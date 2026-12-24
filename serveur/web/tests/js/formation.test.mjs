@@ -16,10 +16,10 @@ test("normaliser : les cas partagés avec le serveur et l'appli", () => {
 });
 
 test("trouver : au début d'un mot, sinon à l'intérieur", () => {
-  const textes = ["l homme a la moto jerry leiber lhomme a la moto", "the final countdown", "down by the riverside"];
+  const textes = ["l homme a la valise jeanne leroux lhomme a la valise", "the last countdown", "down by the riverside"];
   const rangs = (demande) => trouver(textes, demande).flatMap((trouve, rang) => (trouve ? [rang] : []));
   assert.deepEqual(rangs("L’HOM"), [0]);
-  assert.deepEqual(rangs("lhomme moto"), [0]);
+  assert.deepEqual(rangs("lhomme valise"), [0]);
   assert.deepEqual(rangs("down"), [2]);
   assert.deepEqual(rangs("ountdown"), [1]);
   assert.deepEqual(rangs("  "), [0, 1, 2]);
@@ -33,7 +33,7 @@ test("passages : ce qui est surligné, accents et ligatures compris", () => {
   assert.deepEqual(surligne("Cœur de loup", "coeu lo"), ["Cœu", "lo"]);
   assert.deepEqual(surligne("Cœur", "co"), ["Cœ"]);
   assert.deepEqual(surligne("Bole\u0301ro", "bolé"), ["Bole\u0301"]);
-  assert.deepEqual(surligne("L'Homme à la moto", "l'ho"), ["L", "Ho", "l"]);
-  assert.deepEqual(surligne("The Final Countdown", "down"), []);
+  assert.deepEqual(surligne("L'Homme à la valise", "l'ho"), ["L", "Ho", "l"]);
+  assert.deepEqual(surligne("The Last Countdown", "down"), []);
   assert.deepEqual(surligne("Marche", ""), []);
 });

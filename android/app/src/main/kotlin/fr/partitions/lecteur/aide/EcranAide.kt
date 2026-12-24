@@ -40,8 +40,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -247,6 +249,7 @@ internal fun PageDefilee(contenu: @Composable () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier.weight(1f).fillMaxWidth().clipToBounds().onSizeChanged { vue = it.height }
+                .semantics { verticalScrollAxisRange = ScrollAxisRange({ ecran.first.toFloat() }, { ecrans.last().first.toFloat() }) }
                 .drawWithContent { clipRect(bottom = (ecran.last - ecran.first).toFloat()) { this@drawWithContent.drawContent() } },
         ) {
             Box(

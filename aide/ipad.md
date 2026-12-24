@@ -5,8 +5,8 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 ## Le lecteur web (avec le NAS allumé)
 
 1. Ouvrez l'adresse de Partitions dans le navigateur (Safari, Chrome…) et connectez-vous.
-2. Dans **Formations**, ouvrez votre groupe et touchez la partie à lire. Ou cliquez sur **Lire**, sur la
-   fiche d'un morceau, ou sur **Jouer**, sur une setlist.
+2. Dans **Formations**, ouvrez votre groupe et touchez la partie à lire. Ou cliquez
+   sur **Lire ma partie**, sur la fiche d'un morceau, ou sur **Jouer**, sur une setlist.
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 ### Le mode jeu

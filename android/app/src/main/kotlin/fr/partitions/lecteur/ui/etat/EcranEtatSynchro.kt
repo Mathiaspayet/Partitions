@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -49,7 +48,6 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BlocCarte
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
-import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.CartePage
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
@@ -417,7 +415,6 @@ private fun Rejet(r: LigneRejet, d: DonneesEtatSynchro, surVu: (() -> Unit)?) {
     BlocCarte(modifier = Modifier.testTag("etat:rejet:${r.id}")) {
         Text(listOfNotNull(MessagesEtat.libelleType(r.type), quand).joinToString(", "), style = MaterialTheme.typography.titleSmall)
         Text(r.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        // Son texte s'aligne sur celui du dessus.
-        if (surVu != null) BoutonTexte(stringResource(R.string.etat_rejet_vu), surVu, Modifier.offset(x = (-20).dp).padding(top = 2.dp))
+        if (surVu != null) BoutonSecondaire(stringResource(R.string.etat_rejet_vu), surVu, Modifier.padding(top = 8.dp), serre = true)
     }
 }

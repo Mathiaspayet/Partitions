@@ -4538,7 +4538,7 @@ est illisible, rien n'est effacé, la tablette demande un ré-appairage.
 épaisseur de bordure), `LocalFormes` (les arrondis, par usage). L'habillage se change dans `ui/theme/` seulement. Composants :
 les briques de la charte (§12.9), `EcranAvecBarre`, `BoutonPrincipal` / `BoutonSecondaire` / `BoutonTexte`, `Puce`, `BandeauInfo`
 (quatre tons ; en e-ink, fond blanc, en gras pour « attention », ou fond noir), `ListeAdaptee` (défilement en classique,
-deux colonnes possibles sur grand écran ; pages avec `BoutonsPages`, « Précédente / Suivante », en e-ink), `ListeInegale` (pareil, lignes de hauteurs différentes : une page ne coupe
+deux colonnes possibles sur grand écran ; pages avec `BoutonsPages`, « Précédente / Suivante », en e-ink), `ListeInegale` (en e-ink, lignes de hauteurs différentes : une page ne coupe
 jamais une ligne et ne finit jamais sur un titre), `EcranVide` (titre, explication, action), `Chargement` (texte seul
 en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
 e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
@@ -4600,7 +4600,8 @@ comptes dont une en attente ; une partition reçue) ; `ProfilsCapture` (TABLETTE
 LISEUSE e-ink portrait, pour tous les modules ; TELEPHONE 360 × 780 dp et TELEPHONE_COUCHE, pour
 `EcransTelephoneTest` seulement) et `RegleCapture` (captures Roborazzi dans `src/test/screenshots/`) ;
 `ReseauEssai` (Wi-Fi, posé par `ConteneurEssai`, ou données mobiles) ; `defautsDeToucher()` (boutons hors
-de l'écran, rognés ou de moins de 48 dp) et `motsCoupes()` (colonnes trop étroites). `EcransTelephoneTest`
+de l'écran, rognés ou de moins de 48 dp), `motsCoupes()` (colonnes trop étroites) et `boutonsMuets()` (sans nom pour
+TalkBack) : `RegleCapture.photographier` les vérifie avant chaque capture. `EcransTelephoneTest`
 contrôle ainsi les écrans principaux sur le téléphone, droit et couché, avec la police normale et
 agrandie (1,3) ; une quinzaine de captures de référence seulement, pour ne pas alourdir la CI. Un nouvel écran
 important s'y ajoute (contrôle sans capture) ;

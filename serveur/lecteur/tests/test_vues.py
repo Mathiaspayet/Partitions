@@ -490,7 +490,7 @@ class AspectTests(TestCase):
     """Le lecteur a sa propre feuille de style : elle doit rester accordée à celle du site (§8.4)."""
 
     JOUR = ":root {"
-    NUIT = "@media (prefers-color-scheme: dark)"
+    NUIT = "@media screen and (prefers-color-scheme: dark)"
     # Propres au lecteur, ou écrites autrement exprès (la charte a une police d'attente en plus).
     PROPRES = {"annonce", "sur-annonce", "contour-encre", "fond-lecture", "encre-lecture", "accent-lecture", "ombre-lecture"}
     PROPRES |= {"police-texte"}

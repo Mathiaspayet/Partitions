@@ -489,7 +489,7 @@
   }
   .en-vignettes.a-parties { --proportions: 2.53; --haut-partie: 2rem; --texte-partie: 0.8125rem; --pile: 3px; --retrait: 5px; }
   .en-vignettes .partie > span:first-child { padding: 0 0.3rem; }
-  /* « ⋮ » au bord de la tuile : un mot de douze lettres (« Désenchantée ») tient entier à côté de lui. */
+  /* « ⋮ » au bord de la tuile : un mot de douze lettres (« Appassionata ») tient entier à côté de lui. */
   .en-vignettes .ligne-titre { padding-right: 0.75rem; }
   .en-vignettes .points { margin-right: -0.9375rem; }
 }

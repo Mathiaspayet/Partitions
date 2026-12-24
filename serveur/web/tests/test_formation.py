@@ -377,15 +377,15 @@ class RechercheTests(Base):
         textes = [
             repertoire._texte_cherche(creer_oeuvre(titre, compositeur=compositeur, arrangeur=arrangeur))
             for titre, compositeur, arrangeur in (
-                ("L'Homme à la moto", "Jerry Leiber", ""), ("The Final Countdown", "Joey Tempest", "Åke Ørsted"),
+                ("L'Homme à la valise", "Jeanne Leroux", ""), ("The Last Countdown", "Nora Field", "Åke Ørsted"),
                 ("Cœur de loup", "", ""), ("Down by the Riverside", "Traditionnel", ""),
             )
         ]  # fmt: skip
         for demande, attendus in (
-            ("homme", [0]), ("lhomme", [0]), ("l’hom", [0]), ("moto leiber", [0]), ("coeur", [2]), ("orsted ake", [1]),
+            ("homme", [0]), ("lhomme", [0]), ("l’hom", [0]), ("valise leroux", [0]), ("coeur", [2]), ("orsted ake", [1]),
             ("down", [3]),  # au début d'un mot d'abord…
             ("ountdown", [1]),  # … et à l'intérieur seulement si rien d'autre ne va
-            ("", [0, 1, 2, 3]), ("!", [0, 1, 2, 3]), ("moto loup", []),
+            ("", [0, 1, 2, 3]), ("!", [0, 1, 2, 3]), ("valise loup", []),
         ):  # fmt: skip
             with self.subTest(demande):
                 trouves = repertoire.trouver(textes, demande)

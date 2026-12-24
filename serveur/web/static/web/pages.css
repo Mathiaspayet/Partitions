@@ -816,3 +816,9 @@ details[open] > summary.entree > .icone:last-child { transform: rotate(180deg); 
 
 /* Réglages, Mon compte : le formulaire à gauche, tous les liens à droite, sans carte étirée. */
 .deux-colonnes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }
+
+/* Un répertoire imprimé : la liste, sans ses commandes. */
+@media print {
+  .bande-page { position: static; border-image: none; }
+  .bande-page :is(.recherche, .segment, .bouton, .choix-instruments), .morceau .points { display: none; }
+}

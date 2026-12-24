@@ -59,8 +59,8 @@ ni les effacer. C'est pareil sur la tablette et dans le lecteur web.
 
 ## Sur l'ordinateur ou l'iPad
 
-Le lecteur web (bouton **Lire** sur un morceau ou une setlist) affiche aussi les annotations. Le
-bouton **Annoter** y propose les mêmes outils, au doigt, au stylet ou à la souris : ce que vous écrivez
+Le lecteur web (**Lire ma partie** sur un morceau, **Jouer** sur une setlist) affiche aussi les
+annotations. Le bouton **Annoter** y propose les mêmes outils, au doigt, au stylet ou à la souris : ce que vous écrivez
 sur l'iPad se retrouve à l'identique sur la tablette, et l'inverse. Pincez avec deux doigts pour agrandir
 la page et écrire plus finement : deux doigts n'écrivent jamais. Il faut être en ligne : hors ligne, les
 outils se grisent.

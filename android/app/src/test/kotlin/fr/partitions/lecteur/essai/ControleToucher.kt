@@ -24,7 +24,7 @@ fun ComposeContentTestRule.defautsDeToucher(): List<String> {
     fun visiter(n: SemanticsNode, cadre: Rect, defileX: Boolean, defileY: Boolean) {
         // Une ligne qu'une liste prépare d'avance, pas encore posée : jamais dessinée ni touchée, ses mesures ne disent rien.
         if (!n.layoutInfo.isPlaced) return
-        if (SemanticsActions.OnClick in n.config) {
+        if (SemanticsActions.OnClick in n.config && !n.estLien) {
             val place = Rect(n.positionInRoot, Size(n.size.width.toFloat(), n.size.height.toFloat()))
             val horsX = place.left < cadre.left - 1 || place.right > cadre.right + 1
             val horsY = place.top < cadre.top - 1 || place.bottom > cadre.bottom + 1
@@ -86,13 +86,16 @@ fun ComposeContentTestRule.boutonsMuets(): List<String> {
         val dit = n.config.getOrNull(SemanticsProperties.Text)?.any { it.text.isNotBlank() } == true ||
             n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.isNotBlank() } == true ||
             SemanticsProperties.EditableText in n.config
-        if (SemanticsActions.OnClick in n.config && !dit) muets += "${nom(n)} ${n.boundsInRoot}"
+        if (SemanticsActions.OnClick in n.config && !n.estLien && !dit) muets += "${nom(n)} ${n.boundsInRoot}"
         n.children.forEach(::visiter)
     }
 
     for (racine in onAllNodes(isRoot()).fetchSemanticsNodes()) visiter(racine)
     return muets
 }
+
+/** Un lien dans une phrase (l'aide) : haut comme sa ligne, et TalkBack le lit avec elle. */
+private val SemanticsNode.estLien get() = config.any { it.key.name == "LinkTestMarker" }
 
 private fun nom(n: SemanticsNode): String =
     n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }

@@ -76,8 +76,8 @@ TEXTES_DU_CODE = {
     "Tourne-page": KOTLIN + "ui/reglages/EcranReglages.kt",
     "Synchronisation": KOTLIN + "ui/reglages/EcranReglages.kt",
     "À propos": KOTLIN + "ui/reglages/EcranReglages.kt",
-    "Relier à nouveau au NAS": KOTLIN + "ui/reglages/Rubriques.kt",
-    "Ces pages se lisent sans réseau": KOTLIN + "aide/EcranAide.kt",
+    "Aide": KOTLIN + "ui/reglages/EcranReglages.kt",
+    "Bien démarrer": "aide/demarrer.md",
     "Utiliser une pédale tourne-page": "aide/pedale.md",
     "Une pédale Bluetooth": "aide/pedale.md",
     "Chargement…": KOTLIN + "ui/composants/Etats.kt",
@@ -276,6 +276,14 @@ class Ecran:
                 if contenu:
                     lignes.append(contenu + ("" if n.actif else " (grisé)"))
         return lignes
+
+    def sous_la_barre(self, noeud: Noeud, onglet: str) -> bool:
+        """La barre du bas flotte sur la page : ce texte est-il dessous ? `onglet` : le nom de l'un de ses onglets."""
+        barre = max((n for n in self.noeuds if n.texte == normaliser(onglet) and n.surface > 0), key=lambda n: n.haut, default=None)
+        if barre is None or abs(noeud.haut - barre.haut) < 4:  # pas de barre, ou l'un de ses onglets
+            return False
+        # Au-dessus du nom de l'onglet, son icône et le bord de la barre : trois fois la hauteur du nom.
+        return noeud.centre[1] > barre.haut - 3 * (barre.bas - barre.haut)
 
     def paquets(self) -> set[str]:
         return {n.paquet for n in self.noeuds if n.paquet}
@@ -613,6 +621,7 @@ class Appli:
         self.pid: int | None = None  # le processus attendu ; None : l'appli n'a pas à tourner
         self.dernier_ecran: Ecran | None = None
         self.largeur, self.hauteur = 0, 0
+        self.onglet = ""  # un onglet de la barre du bas (Ecran.sous_la_barre)
 
     # --- Lire l'écran ---
 
@@ -731,18 +740,24 @@ class Appli:
         return resultat
 
     def voir(self, texte: str, delai: float = 30, contient: bool = False, defiler: bool = True) -> Noeud:
-        """Attend un texte ; s'il n'est pas là, fait défiler l'écran jusqu'en bas, puis jusqu'en haut."""
+        """
+        Attend un texte ; s'il n'est pas là, ou s'il est sous la barre du bas (le toucher ouvrirait un onglet),
+        fait défiler l'écran jusqu'en bas, puis jusqu'en haut.
+        """
         etat = {"lectures": 0, "sens": 1, "avant": None}
 
         def condition(ecran: Ecran) -> Noeud | None:
-            if noeud := ecran.trouver(texte, contient):
+            zone = ecran.zone_defilable() if defiler else None
+            noeud = ecran.trouver(texte, contient)
+            if noeud and (zone is None or not ecran.sous_la_barre(noeud, self.onglet)):
                 return noeud
             etat["lectures"] += 1
-            zone = ecran.zone_defilable() if defiler else None
             if zone is None or etat["lectures"] < 2 or ecran.paquets() != {PAQUET}:
                 return None
             textes = ecran.textes()
             if textes == etat["avant"]:
+                if noeud:
+                    return noeud  # la page ne va pas plus loin
                 etat["sens"] = -etat["sens"]
             etat["avant"] = textes
             x = (zone.gauche + zone.droite) // 2
@@ -808,6 +823,7 @@ class Parcours:
         self.serveur = serveur
         self.apk = apk
         self.t = textes
+        appli.onglet = textes("accueil_onglet_accueil")
         self.etape = "préparation"
         self.durees: list[tuple[str, float]] = []
 
@@ -893,7 +909,7 @@ class Parcours:
     def premier_lancement(self) -> None:
         t, appli = self.t, self.appli
         appli.lancer()
-        appli.voir(t("premierlancement_bienvenue_titre"), delai=90)
+        appli.voir(t("premierlancement_bienvenue_relier"), delai=90)
         appli.toucher_texte(t("premierlancement_commencer"), montre(t("appairage_relier")), "l'écran de liaison au NAS")
 
     def relier(self) -> None:
@@ -932,9 +948,9 @@ class Parcours:
     def choisir_reglages(self) -> None:
         t, appli = self.t, self.appli
         continuer = t("premierlancement_continuer")
-        appli.toucher_texte(continuer, montre(t("premierlancement_liseuse_question")), "la question de la liseuse")
+        appli.toucher_texte(continuer, montre(t("premierlancement_liseuse_non")), "la question de la liseuse")
         appli.toucher(*appli.voir(t("premierlancement_liseuse_non")).centre)
-        appli.toucher_texte(continuer, montre(t("premierlancement_perimetre_question")), "le choix des partitions gardées")
+        appli.toucher_texte(continuer, montre(t("premierlancement_etape_perimetre")), "le choix des partitions gardées")
         appli.toucher_texte(continuer, montre(t("premierlancement_npd_question")), "l'étape « Ne pas déranger »")
         plus_tard = t("premierlancement_plus_tard")
         appli.toucher_texte(plus_tard, montre(t("premierlancement_batterie_question")), "l'étape « Batterie »")
@@ -942,13 +958,13 @@ class Parcours:
 
     def apprendre_pedale(self) -> None:
         t, appli = self.t, self.appli
-        appli.toucher_texte(t("premierlancement_pedale_apprendre"), montre(t("tournepage_titre")), "l'écran de la pédale")
+        appli.toucher_texte(t("premierlancement_pedale_apprendre"), montre(t("tournepage_pedale_pas_a_pas")), "l'écran de la pédale")
         appli.toucher_texte(t("tournepage_pedale_pas_a_pas"), montre(t("tournepage_assistant_etape", 1)), "la 1re étape de l'assistant")
         appli.touche(TOUCHE_PAGE_SUIVANTE)
         appli.attendre("la 2e étape de l'assistant", montre(t("tournepage_assistant_etape", 2)))
         appli.touche(TOUCHE_PAGE_PRECEDENTE)
         appli.attendre("« Votre pédale est prête »", montre(t("tournepage_assistant_pret")))
-        appli.toucher_texte(t("tournepage_assistant_terminer"), montre(t("tournepage_pedale_titre")), "les touches apprises")
+        appli.toucher_texte(t("tournepage_assistant_terminer"), montre(t("tournepage_pedale_touches")), "les touches apprises")
         appli.touche(TOUCHE_RETOUR)
         appli.attendre("le retour au premier lancement", montre(t("premierlancement_pedale_question")))
 
@@ -957,16 +973,16 @@ class Parcours:
         ouvrir = t("synchro_ouvrir_bibliotheque")
         appli.toucher_texte(t("premierlancement_vers_synchro"), montre(ouvrir), "la fin de la première synchronisation", 120)
         appli.voir(t("synchro_terminee_titre"), delai=10)
-        appli.toucher_texte(ouvrir, montre(t("bibliotheque_titre")), "la bibliothèque")
+        appli.toucher_texte(ouvrir, montre(t("accueil_onglet_plus")), "la bibliothèque")
 
     # --- Bibliothèque et lecture ---
 
     def bibliotheque(self) -> None:
-        t, appli = self.t, self.appli
-        synchronisee = t("bibliotheque_synchronisee", "").strip()
-        appli.attendre(
-            f"« {COMPTE} · {synchronisee}… »", lambda e: e.motif(rf"^{re.escape(COMPTE)} · {re.escape(synchronisee)}"), 45
-        )
+        """« Plus » dit à qui est la tablette, et que la synchronisation est faite."""
+        a_jour = self.t("accueil_synchro_a_jour", "").strip()
+        self.ouvrir_plus()
+        self.appli.voir(COMPTE)
+        self.appli.attendre(f"« {a_jour} »", lambda e: e.motif(rf"^{re.escape(a_jour)} \d"), 45)
         self.montrer_oeuvre()
 
     def montrer_oeuvre(self) -> None:
@@ -1115,21 +1131,20 @@ class Parcours:
 
     def ouvrir_plus(self) -> None:
         """« Plus » (barre du bas) : la synchronisation, les réglages, l'aide."""
-        self.appli.toucher_texte(self.t("accueil_onglet_plus"), montre(self.t("bibliotheque_lien_reglages")), "la page « Plus »")
+        self.appli.toucher_texte(self.t("accueil_onglet_plus"), montre("Synchronisation"), "la page « Plus »")
 
     def reglages(self) -> None:
-        t, appli = self.t, self.appli
+        appli = self.appli
         self.ouvrir_plus()
-        appli.toucher_texte(t("bibliotheque_lien_reglages"), montre("Tourne-page"), "les réglages")
         appli.toucher_texte("À propos", montre(self.version), f"« {self.version} »")
         appli.touche(TOUCHE_RETOUR)
-        appli.attendre("la liste des rubriques", montre("Tourne-page"))
+        appli.attendre("la page « Plus »", montre(self.t("accueil_onglet_plus")))
 
     def scanner(self) -> None:
         """L'aperçu de l'appareil photo et la lecture des QR codes (CameraX et ML Kit)."""
         t, appli = self.t, self.appli
-        appli.toucher_texte("Synchronisation", montre("Relier à nouveau au NAS"), "la rubrique « Synchronisation »")
-        appli.toucher_texte("Relier à nouveau au NAS", montre(t("appairage_relier")), "l'écran de liaison au NAS")
+        appli.toucher_texte("Synchronisation", montre(t("etat_synchroniser")), "la page « Synchronisation »")
+        appli.toucher_texte(t("etat_relier"), montre(t("appairage_relier")), "l'écran de liaison au NAS")
         if self.adb.coquille("pm has-feature android.hardware.camera.any").strip() == "false":
             dire("::warning::Cet émulateur n'a pas d'appareil photo : la lecture d'un QR code n'a pas été essayée.")
             self.revenir_a_la_bibliotheque()
@@ -1206,10 +1221,9 @@ class Parcours:
         self.verifier_bibliotheque("libink.so", "l'encre du stylet")
 
     def aide(self) -> None:
-        t, appli = self.t, self.appli
-        liste = montre("Ces pages se lisent sans réseau", contient=True)
+        appli = self.appli
         self.ouvrir_plus()
-        appli.toucher_texte(t("bibliotheque_lien_aide"), liste, "la liste des sujets d'aide")
+        appli.toucher_texte("Aide", montre("Bien démarrer"), "la liste des sujets d'aide")
         appli.toucher_texte("Utiliser une pédale tourne-page", montre("Une pédale Bluetooth", contient=True), "la page d'aide")
         appli.voir("Pendant la lecture")
         self.revenir_a_la_bibliotheque()
@@ -1238,8 +1252,9 @@ class Parcours:
         self.serveur.arreter()
         appli.arreter_de_force()
         appli.lancer()
-        appli.attendre(f"la bibliothèque de {COMPTE}", lambda e: e.motif(rf"^{re.escape(COMPTE)} · "), 90)
-        appli.attendre("le bandeau « NAS éteint »", montre(t("bibliotheque_nas_injoignable")), 60)
+        appli.attendre("le bandeau « NAS éteint »", montre(t("bibliotheque_nas_injoignable")), 90)
+        self.ouvrir_plus()
+        appli.voir(COMPTE)
         self.montrer_oeuvre()
         page = self.ouvrir_oeuvre()
         self.page_rendue()
@@ -1261,8 +1276,7 @@ class Parcours:
             return
         self.adb.coquille(f"pm grant {PAQUET} android.permission.CAMERA", obligatoire=True)
         self.ouvrir_plus()
-        appli.toucher_texte(t("bibliotheque_lien_reglages"), montre("Tourne-page"), "les réglages")
-        appli.toucher_texte("Tourne-page", montre(t("tournepage_pedale_titre")), "la rubrique « Tourne-page »")
+        appli.toucher_texte("Tourne-page", montre(t("tournepage_pedale_pas_a_pas")), "la rubrique « Tourne-page »")
         reglage = t("tournepage_tete_reglage")
         appli.toucher_texte(reglage, lambda e: (n := e.trouver(reglage)) and n.coche, "le geste de la tête activé")
         self.revenir_a_la_bibliotheque()

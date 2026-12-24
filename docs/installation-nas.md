@@ -684,12 +684,12 @@ choisir le matériel. Gardez-le sous la main : chaque partie renvoie à l'aide d
 - **« already in use »** dans `installation.log` ou `restauration.log`, à propos de `partitions-app` ou de
   `partitions-worker` : le projet a sans doute été créé sous un autre nom que `partitions`. Voir « Si
   quelque chose ne va pas », à la fin de l'étape 5d.
-- **« Le worker ne donne plus signe de vie »** (ou **« Le worker n'a encore jamais donné signe de
-  vie »**) sur la page État : il redémarre peut-être après une mise à jour. Attendez deux minutes,
-  puis rechargez la page. Sinon, redémarrez Partitions (ci-dessus).
-- **« Le worker s'est arrêté brutalement »** sur la page État : il a été coupé sans qu'on le lui
-  demande (le plus souvent un fichier trop gros pour sa mémoire, ou abîmé ; parfois une coupure de
-  courant). Il a redémarré tout seul. La tâche coupée est réessayée plus tard (les autres continuent
+- **« Les tâches automatiques ne répondent plus »** (ou **« Les tâches automatiques n'ont pas encore
+  démarré »**) sur la page État : le worker redémarre peut-être après une mise à jour. Attendez deux
+  minutes, puis rechargez la page. Sinon, redémarrez Partitions (ci-dessus).
+- **« Le serveur s'est arrêté brutalement »** sur la page État : le worker a été coupé sans qu'on
+  le lui demande (le plus souvent un fichier trop gros pour sa mémoire, ou abîmé ; parfois une coupure
+  de courant). Il a redémarré tout seul. La tâche coupée est réessayée plus tard (les autres continuent
   en attendant), puis passe « en erreur » si cela recommence ; s'il s'agit d'un import, supprimez-le
   et envoyez une version plus légère (un scan à 300 ppp). Un fichier déposé dans `À importer` qui l'a
   fait tomber est mis de côté dans `À importer/_erreurs`, avec une note.

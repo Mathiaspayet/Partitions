@@ -144,7 +144,7 @@ class OuvertureDesPagesTests(Base):
         Favori(utilisateur=self.camille, oeuvre=self.oeuvre).save()
         creer_partie(self.oeuvre_sans, "Trompette", transposition="sib")
         ChoixPartie(utilisateur=self.camille, oeuvre=self.oeuvre_sans, partie=None).save()
-        creer_oeuvre("La Bicyclette")
+        creer_oeuvre("La Balançoire")
         page = self.client.get(reverse("web:bibliotheque"))
         self.assertContains(page, '<a class="miniature" href="' + reverse("web:oeuvre", args=[self.oeuvre.uuid]))
         # La page montrée est la sienne : son libellé n'est pas redit sous le titre, seul le compositeur y est.
@@ -152,7 +152,7 @@ class OuvertureDesPagesTests(Base):
         self.assertContains(page, "etoile-page", count=1)
         self.assertContains(page, '<a class="miniature tacet" href="' + reverse("web:oeuvre", args=[self.oeuvre_sans.uuid]))
         self.assertContains(page, "Tacet · 1 partie")
-        self.assertContains(page, '<span class="article">La </span>Bicyclette')
+        self.assertContains(page, '<span class="article">La </span>Balançoire')
         self.assertContains(page, '<a class="miniature sans-page"', count=1)
         self.assertContains(page, "Pas encore de partie")
 

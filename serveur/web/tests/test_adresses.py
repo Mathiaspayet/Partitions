@@ -129,7 +129,7 @@ def feuille_de_style():
 
 def variables(nuit=False):
     """Les variables de couleur de la charte : {nom: "#rrggbb"}, telles que la nuit les redéfinit."""
-    jour, _, sombre = feuille_de_style().partition("@media (prefers-color-scheme: dark) {")
+    jour, _, sombre = feuille_de_style().partition("@media screen and (prefers-color-scheme: dark) {")
     couleurs = dict(re.findall(r"^  --([a-z0-9-]+): (#[0-9a-f]{6});", jour, re.M))
     if nuit:
         couleurs.update(re.findall(r"^    --([a-z0-9-]+): (#[0-9a-f]{6});", sombre, re.M))
@@ -254,7 +254,7 @@ class FichiersStatiquesTests(TestCase):
 
     def test_le_css_a_les_deux_themes(self):
         css = Path(finders.find("web/partitions.css")).read_text(encoding="utf-8")
-        self.assertIn("prefers-color-scheme: dark", css)
+        self.assertIn("@media screen and (prefers-color-scheme: dark)", css)  # jamais sur le papier
         self.assertIn("prefers-reduced-motion", css)
 
     @override_settings(WHITENOISE_AUTOREFRESH=False)

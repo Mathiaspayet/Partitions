@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.ui.theme.ThemePartitions
+import org.junit.Assert.assertEquals
 import org.junit.rules.RuleChain
 import org.junit.rules.TestRule
 import org.junit.runner.Description
@@ -95,11 +96,12 @@ class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, p
         photographier(nom)
     }
 
-    /** Capture ce qui est affiché. */
+    /** Capture ce qui est affiché, après l'avoir contrôlé : chaque écran photographié se touche, se lit et se dit. */
     fun photographier(nom: String) {
         compose.waitForIdle()
-        for ((quoi, liste) in listOf("toucher" to compose.defautsDeToucher(), "coupes" to compose.motsCoupes(), "muets" to compose.boutonsMuets()))
-            for (d in liste) java.io.File("/tmp/claude-0/s/876517858557/scratchpad/controle/audit.txt").appendText("$nom-${profil.suffixe} $quoi $d\n")
+        assertEquals("$nom : hors de portée du doigt", emptyList<String>(), compose.defautsDeToucher())
+        assertEquals("$nom : mots coupés", emptyList<String>(), compose.motsCoupes())
+        assertEquals("$nom : boutons sans nom pour TalkBack", emptyList<String>(), compose.boutonsMuets())
         compose.onRoot().captureRoboImage("src/test/screenshots/$nom-${profil.suffixe}.png")
     }
 }

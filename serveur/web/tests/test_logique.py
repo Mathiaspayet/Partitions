@@ -139,11 +139,11 @@ class RechercheTests(Donnees):
 
     def test_apostrophes(self):
         """« l'homme », « homme », « lhomme », « jveux » : l'apostrophe, droite ou courbe, ne gêne jamais."""
-        homme = creer_oeuvre("L'homme à la moto")
-        soleil = creer_oeuvre("J’veux du soleil")
+        homme = creer_oeuvre("L'homme à la valise")
+        silence = creer_oeuvre("J’veux du silence")
         for texte, attendues in (
-            ("l'homme", [homme]), ("l’homme", [homme]), ("homme", [homme]), ("lhomme moto", [homme]),
-            ("jveux", [soleil]), ("j'veux", [soleil]), ("veux soleil", [soleil]), ("jhomme", []),
+            ("l'homme", [homme]), ("l’homme", [homme]), ("homme", [homme]), ("lhomme valise", [homme]),
+            ("jveux", [silence]), ("j'veux", [silence]), ("veux silence", [silence]), ("jhomme", []),
         ):  # fmt: skip
             with self.subTest(texte=texte):
                 trouvees = recherche.chercher(recherche.Criteres(texte=texte), self.camille)
@@ -151,11 +151,11 @@ class RechercheTests(Donnees):
 
     def test_article_allege(self):
         for titre, attendu in (
-            ("La bicyclette", ("La ", "bicyclette")),
-            ("L'homme à la moto", ("L'", "homme à la moto")),
-            ("L’Encantada", ("L’", "Encantada")),
-            ("The Final Countdown", ("The ", "Final Countdown")),
-            ("J’veux du soleil", ("", "J’veux du soleil")),
+            ("La balançoire", ("La ", "balançoire")),
+            ("L'homme à la valise", ("L'", "homme à la valise")),
+            ("L’Escapade", ("L’", "Escapade")),
+            ("The Last Countdown", ("The ", "Last Countdown")),
+            ("J’veux du silence", ("", "J’veux du silence")),
             ("Laura", ("", "Laura")),
             ("La", ("", "La")),
             ("", ("", "")),

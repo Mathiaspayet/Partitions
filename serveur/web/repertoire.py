@@ -256,7 +256,7 @@ def formations_du_menu(utilisateur, ensemble):
 def _texte_cherche(oeuvre):
     """Ce que fouille la recherche de la page : seulement ce qu'on y lit, ou presque (sous-titre, arrangeur)."""
     texte = " ".join(t for t in (oeuvre.titre, oeuvre.sous_titre, oeuvre.compositeur, oeuvre.arrangeur) if t)
-    # « J'veux du soleil » se trouve aussi en tapant « jveux », « L'homme » en tapant « lhomme ».
+    # « J'veux du silence » se trouve aussi en tapant « jveux », « L'homme » en tapant « lhomme ».
     colle = texte.translate({ord(a): None for a in APOSTROPHES})
     return normaliser(texte) + (f" {normaliser(colle)}" if colle != texte else "")
 

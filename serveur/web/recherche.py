@@ -102,7 +102,7 @@ class Resultat:
 
 
 def separer_article(titre):
-    """« La bicyclette » -> (« La », « bicyclette ») ; « L'homme à la moto » -> (« L' », « homme à la moto »)."""
+    """« La balançoire » -> (« La », « balançoire ») ; « L'homme à la valise » -> (« L' », « homme à la valise »)."""
     trouve = re.match(rf"\s*([^\W\d_]+)(\s+|[{APOSTROPHES}]\s*)(?=\S)", titre)
     if trouve is None or normaliser(trouve[1]) not in ARTICLES:
         return "", titre
@@ -115,7 +115,7 @@ def texte_de(oeuvre):
         oeuvre.tonalite, oeuvre.editeur, oeuvre.reference, " ".join(str(e) for e in oeuvre.etiquettes or []),
     ]  # fmt: skip
     texte = " ".join(m for m in morceaux if m)
-    # « J'veux du soleil » se trouve aussi en tapant « jveux », « L'homme » en tapant « lhomme ».
+    # « J'veux du silence » se trouve aussi en tapant « jveux », « L'homme » en tapant « lhomme ».
     colle = texte.translate({ord(a): None for a in APOSTROPHES})
     return normaliser(texte) + (f" {normaliser(colle)}" if colle != texte else "")
 

@@ -168,7 +168,7 @@
   --sigle: var(--f-clair);
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) { /* « screen » : sur le papier, toujours les couleurs du jour */
   :root {
     --papier: #111214;
     --surface: #1c1e21;
@@ -309,6 +309,10 @@ a:hover {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* Un lien nu s'entoure d'un cadre doux ; un champ, un bouton ou une carte garde ses propres coins. */
+:where(:focus-visible) {
   border-radius: 4px;
 }
 
@@ -2427,7 +2431,7 @@ dialog.dialogue::backdrop {
   overflow-wrap: anywhere;
 }
 
-/* « La bicyclette » : l'article s'allège devant le mot qui range le morceau. */
+/* « La balançoire » : l'article s'allège devant le mot qui range le morceau. */
 .legende-titre .article {
   font-weight: 450;
 }
@@ -2753,7 +2757,7 @@ dialog.dialogue::backdrop {
 .sommaire a {
   display: inline-flex;
   align-items: center;
-  min-height: 2.25rem;
+  min-height: 2.75rem;
   color: var(--encre-2);
   font-size: 0.9375rem;
   text-decoration: none;
