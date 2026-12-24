@@ -14,7 +14,7 @@
 
 <div class="entete-page tete-fiche">
   <h1>{{ oeuvre.titre }}{% if favori %} {% icone "etoile" 22 classe="titre-favori" titre="Favori" %}{% endif %}</h1>
-  {% if oeuvre.sous_titre or oeuvre.compositeur or oeuvre.arrangeur or oeuvre.genre or oeuvre.tonalite or oeuvre.duree_secondes %}<p class="sous-titre">{% if oeuvre.sous_titre %}<span>{{ oeuvre.sous_titre }}</span>{% endif %}{% if oeuvre.compositeur %}<span>{{ oeuvre.compositeur }}</span>{% endif %}{% if oeuvre.arrangeur %}<span>arr. {{ oeuvre.arrangeur }}</span>{% endif %}{% if oeuvre.genre %}<span>{{ oeuvre.genre }}</span>{% endif %}{% if oeuvre.tonalite %}<span>{{ oeuvre.tonalite }}</span>{% endif %}{% if oeuvre.duree_secondes %}<span>{{ oeuvre.duree_secondes|duree }}</span>{% endif %}</p>{% endif %}
+  {% if oeuvre.sous_titre or oeuvre.compositeur or oeuvre.arrangeur or oeuvre.genre or oeuvre.tonalite or oeuvre.duree_secondes %}<p class="sous-titre points">{% if oeuvre.sous_titre %}<span>{{ oeuvre.sous_titre }}</span>{% endif %}{% if oeuvre.compositeur %}<span>{{ oeuvre.compositeur }}</span>{% endif %}{% if oeuvre.arrangeur %}<span>arr. {{ oeuvre.arrangeur }}</span>{% endif %}{% if oeuvre.genre %}<span>{{ oeuvre.genre }}</span>{% endif %}{% if oeuvre.tonalite %}<span>{{ oeuvre.tonalite }}</span>{% endif %}{% if oeuvre.duree_secondes %}<span>{{ oeuvre.duree_secondes|duree }}</span>{% endif %}</p>{% endif %}
 </div>
 
 {% for demande in demandes %}
@@ -129,9 +129,8 @@
 
 {% if parties %}
 <section id="choix" aria-labelledby="titre-choix">
-  <h2 class="titre-lot" id="titre-choix">Ma partie</h2>
   {% for bloc in choix %}
-  {% if choix|length > 1 %}<h3 class="titre-lot">{{ bloc.compte.profil.nom_affiche|default:bloc.compte.get_username }}</h3>{% endif %}
+  <h2 class="titre-lot"{% if forloop.first %} id="titre-choix"{% endif %}>{% if bloc.compte == user %}Ma partie{% else %}Partie de {{ bloc.compte.profil.nom_affiche|default:bloc.compte.get_username }}{% endif %}</h2>
   <ul class="lot">
     {% for ligne in bloc.lignes %}
     <li>
@@ -140,7 +139,7 @@
         <input type="hidden" name="ensemble" value="{% if ligne.ensemble %}{{ ligne.ensemble.uuid }}{% endif %}">
         <label class="titre" for="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}">{% if ligne.ensemble %}{{ ligne.ensemble.nom }}{% else %}Partout{% endif %}</label>
         <select id="choix-{{ bloc.compte.pk }}-{{ forloop.counter }}" name="partie">
-          <option value="auto"{% if ligne.valeur == 'auto' %} selected{% endif %}>Auto{% if ligne.valeur == 'auto' %} : {% if ligne.trouvee %}{{ ligne.trouvee.libelle_affiche }}{% elif ligne.tacet %}tacet{% else %}aucune partie{% endif %}{% endif %}</option>
+          <option value="auto"{% if ligne.valeur == 'auto' %} selected{% endif %}>Auto{% if ligne.valeur == 'auto' %} : {% if ligne.trouvee %}{{ ligne.court }}{% elif ligne.tacet %}tacet{% else %}aucune partie{% endif %}{% endif %}</option>
           {% for partie in parties %}<option value="{{ partie.uuid }}"{% if ligne.valeur == partie.uuid|stringformat:"s" %} selected{% endif %}>{{ partie.libelle_affiche }}</option>{% endfor %}
           <option value="tacet"{% if ligne.valeur == 'tacet' %} selected{% endif %}>Je ne joue pas ce morceau</option>
         </select>
@@ -192,7 +191,7 @@
     <a class="entree" href="{% url 'web:historique' %}?objet={{ oeuvre.uuid }}">{% icone "historique" %}<span class="texte"><span class="titre">{% if est_administrateur %}Voir les changements{% else %}Vos changements{% endif %}</span></span>{% icone "chevron_droite" 20 %}</a>
     {% if peut_supprimer %}<form method="post" data-confirmer="« {{ oeuvre.titre }} » ira à la corbeille, avec ses parties et leurs annotations. Vous pourrez la restaurer depuis la corbeille." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
       <input type="hidden" name="action" value="corbeille">
-      <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre l'œuvre à la corbeille</span></span></button>
+      <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre à la corbeille</span></span></button>
     </form>{% endif %}
   </div>
 </section>

@@ -4,10 +4,11 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.WindowManager
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,15 +38,19 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
-import fr.partitions.lecteur.ui.composants.ColonnePage
+import fr.partitions.lecteur.ui.composants.BoutonsCartes
+import fr.partitions.lecteur.ui.composants.CarteMessage
+import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
-import fr.partitions.lecteur.ui.composants.LocalMargePage
+import fr.partitions.lecteur.ui.composants.PageCartes
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.etat.MessagesEtat
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteAppairage
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
 import fr.partitions.lecteur.ui.navigation.RouteMiseAJour
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.IssueSynchro
@@ -114,77 +118,72 @@ fun ContenuPremiereSynchro(
 ) {
     val titre = stringResource(R.string.synchro_titre_premiere)
     EcranAvecBarre(titre = titre, modifier = Modifier.testTag("ecran:$titre")) {
-        // Pas de bouton retour : le titre, et le texte dessous, commencent au bord.
-        CompositionLocalProvider(LocalMargePage provides 16.dp) {
-            ColonnePage {
-                if (resultat == null) {
-                    Text(stringResource(R.string.synchro_en_cours_titre), style = MaterialTheme.typography.titleLarge)
-                    Text(stringResource(R.string.synchro_en_cours_explication), style = MaterialTheme.typography.bodyLarge)
-                    Avancement(progression)
-                    return@ColonnePage
+        PageCartes {
+            if (resultat == null) {
+                CarteMessage(stringResource(R.string.synchro_en_cours_titre), icone = R.drawable.accueil_recues, texte = stringResource(R.string.synchro_en_cours_explication)) {
+                    Avancement(progression, Modifier.padding(top = 6.dp))
                 }
-                val continuer = stringResource(R.string.synchro_continuer_sans_attendre)
-                when {
-                    !resultat.appairee -> {
-                        BandeauInfo(stringResource(R.string.synchro_pas_appairee), ton = TonBandeau.ATTENTION)
-                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BoutonPrincipal(stringResource(R.string.synchro_relier), surRelier)
-                            BoutonTexte(continuer, surTerminer)
-                        }
-                    }
-                    resultat.issue == IssueSynchro.TERMINEE && resultat.attenteWifi != null -> {
-                        // Données mobiles (§12.4) : jamais « Vos partitions sont sur la tablette », c'est faux.
-                        val attente = resultat.attenteWifi
-                        Text(stringResource(R.string.synchro_attente_wifi_titre), style = MaterialTheme.typography.titleLarge)
-                        BandeauInfo(MessagesEtat.attenteWifi(attente), ton = TonBandeau.ATTENTION)
-                        Text(stringResource(R.string.synchro_attente_wifi_explication), style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BoutonPrincipal(stringResource(R.string.synchro_ouvrir_bibliotheque), surTerminer)
-                            BoutonSecondaire(stringResource(R.string.synchro_telecharger_maintenant, Formats.taille(attente.octets)), surTelecharger)
-                        }
-                    }
-                    resultat.issue == IssueSynchro.TERMINEE -> {
-                        Text(stringResource(R.string.synchro_terminee_titre), style = MaterialTheme.typography.titleLarge)
-                        BandeauInfo(stringResource(R.string.synchro_terminee), ton = TonBandeau.SUCCES)
-                        if (resultat.placeManquante != null) {
-                            BandeauInfo(resultat.message ?: "", ton = TonBandeau.ATTENTION)
-                        } else if (resultat.fichiersManquants > 0) {
-                            BandeauInfo(
-                                pluralStringResource(R.plurals.synchro_manquants_plus_tard, resultat.fichiersManquants, resultat.fichiersManquants),
-                                ton = TonBandeau.INFO,
-                            )
-                        }
+                return@PageCartes
+            }
+            val continuer = stringResource(R.string.synchro_continuer_sans_attendre)
+            when {
+                !resultat.appairee -> Issue(R.string.synchro_pas_appairee_titre, stringResource(R.string.synchro_pas_appairee), R.drawable.ic_lien, attention = true) {
+                    BoutonPrincipal(stringResource(R.string.synchro_relier), surRelier)
+                    BoutonTexte(continuer, surTerminer)
+                }
+                // Données mobiles (§12.4) : jamais « Vos partitions sont sur la tablette », c'est faux.
+                resultat.issue == IssueSynchro.TERMINEE && resultat.attenteWifi != null -> {
+                    val attente = resultat.attenteWifi
+                    Issue(
+                        R.string.synchro_attente_wifi_titre, stringResource(R.string.synchro_attente_wifi_explication), R.drawable.ic_reseau, attention = true,
+                        detail = { Text(MessagesEtat.attenteWifi(attente), style = MaterialTheme.typography.bodyLarge, fontWeight = Graisses.FORT) },
+                    ) {
                         BoutonPrincipal(stringResource(R.string.synchro_ouvrir_bibliotheque), surTerminer)
+                        BoutonSecondaire(stringResource(R.string.synchro_telecharger_maintenant, Formats.taille(attente.octets)), surTelecharger)
                     }
-                    resultat.issue == IssueSynchro.JETON_REFUSE -> {
-                        BandeauInfo(resultat.message ?: OrchestrateurSynchro.TEXTE_JETON_REFUSE, ton = TonBandeau.ATTENTION)
-                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BoutonPrincipal(stringResource(R.string.synchro_relier_de_nouveau), surRelier)
-                            BoutonTexte(continuer, surTerminer)
-                        }
+                }
+                resultat.issue == IssueSynchro.TERMINEE -> {
+                    // Ce qui manque encore se dit, sans gâcher ce qui est arrivé.
+                    val manque = when {
+                        resultat.placeManquante != null -> resultat.message
+                        resultat.fichiersManquants > 0 -> pluralStringResource(R.plurals.synchro_manquants_plus_tard, resultat.fichiersManquants, resultat.fichiersManquants)
+                        else -> null
                     }
-                    resultat.issue == IssueSynchro.MAJ_REQUISE -> {
-                        BandeauInfo(resultat.message ?: OrchestrateurSynchro.TEXTE_MAJ_REQUISE, ton = TonBandeau.ATTENTION)
-                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BoutonPrincipal(stringResource(R.string.synchro_mettre_a_jour), surMettreAJour)
-                            BoutonTexte(continuer, surTerminer)
-                        }
-                    }
-                    else -> {
-                        // NAS éteint ou hors de portée (jamais présenté comme une faute), ou autre souci.
-                        val texte = if (resultat.issue == IssueSynchro.NAS_INJOIGNABLE) stringResource(R.string.synchro_nas_injoignable)
-                        else resultat.message ?: OrchestrateurSynchro.TEXTE_ERREUR
-                        BandeauInfo(texte, ton = TonBandeau.INFO)
-                        Text(stringResource(R.string.synchro_reprise_seule), style = MaterialTheme.typography.bodyLarge)
-                        FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BoutonPrincipal(stringResource(R.string.synchro_reessayer), surReessayer)
-                            BoutonSecondaire(continuer, surTerminer)
-                        }
+                    Issue(
+                        R.string.synchro_terminee_titre, stringResource(R.string.synchro_terminee), R.drawable.accueil_coche,
+                        detail = manque?.let { { BandeauInfo(it, ton = TonBandeau.ATTENTION) } },
+                    ) { BoutonPrincipal(stringResource(R.string.synchro_ouvrir_bibliotheque), surTerminer) }
+                }
+                resultat.issue == IssueSynchro.JETON_REFUSE -> Issue(R.string.synchro_refusee_titre, resultat.message ?: OrchestrateurSynchro.TEXTE_JETON_REFUSE, R.drawable.ic_lien, attention = true) {
+                    BoutonPrincipal(stringResource(R.string.synchro_relier_de_nouveau), surRelier)
+                    BoutonTexte(continuer, surTerminer)
+                }
+                resultat.issue == IssueSynchro.MAJ_REQUISE -> Issue(R.string.synchro_maj_titre, resultat.message ?: OrchestrateurSynchro.TEXTE_MAJ_REQUISE, R.drawable.accueil_recues, attention = true) {
+                    BoutonPrincipal(stringResource(R.string.synchro_mettre_a_jour), surMettreAJour)
+                    BoutonTexte(continuer, surTerminer)
+                }
+                else -> {
+                    // NAS éteint ou hors de portée (jamais présenté comme une faute), ou autre souci.
+                    val eteint = resultat.issue == IssueSynchro.NAS_INJOIGNABLE
+                    Issue(
+                        if (eteint) R.string.synchro_nas_injoignable_titre else R.string.synchro_erreur_titre,
+                        if (eteint) stringResource(R.string.synchro_nas_injoignable) else resultat.message ?: OrchestrateurSynchro.TEXTE_ERREUR,
+                        R.drawable.ic_reseau,
+                    ) {
+                        BoutonPrincipal(stringResource(R.string.synchro_reessayer), surReessayer)
+                        BoutonSecondaire(continuer, surTerminer)
                     }
                 }
             }
         }
     }
+}
+
+/** Comment la première synchronisation s'est finie, et ce qu'on peut faire. */
+@Composable
+private fun Issue(@StringRes titre: Int, texte: String, @DrawableRes icone: Int, attention: Boolean = false, detail: (@Composable () -> Unit)? = null, boutons: @Composable () -> Unit) {
+    CarteMessage(stringResource(titre), icone = icone, texte = texte, attention = attention, contenu = detail?.let { { it() } })
+    BoutonsCartes(Modifier.padding(horizontal = margeCartes).padding(top = ENTRE_GROUPES), boutons)
 }
 
 /** L'étape en cours et son avancement ; en e-ink, du texte seulement (pas d'animation). */

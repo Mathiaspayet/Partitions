@@ -38,8 +38,8 @@ vers un de ses endroits le déplie (morceaux.js).
     <div class="lot">
       <form method="post" class="ajout-repertoire">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter_oeuvre">
-        <select name="oeuvre" required aria-label="Ajouter une œuvre">
-          <option value="">Ajouter une œuvre…</option>
+        <select name="oeuvre" required aria-label="Ajouter un morceau">
+          <option value="">Ajouter un morceau…</option>
           {% for oeuvre in oeuvres_a_ajouter %}<option value="{{ oeuvre.uuid }}">{{ oeuvre.titre }}{% if oeuvre.compositeur %} ({{ oeuvre.compositeur }}){% endif %}</option>{% endfor %}
         </select>
         <select name="statut" aria-label="Statut">{% for valeur, libelle in statuts %}<option value="{{ valeur }}">{{ libelle }}</option>{% endfor %}</select>
@@ -82,7 +82,7 @@ vers un de ses endroits le déplie (morceaux.js).
         <input type="hidden" name="action" value="archiver"><input type="hidden" name="archive" value="{% if ensemble.archive %}0{% else %}1{% endif %}">
         <button type="submit" class="entree">{% if ensemble.archive %}{% icone "remettre" %}{% else %}{% icone "archiver" %}{% endif %}<span class="texte"><span class="titre">{% if ensemble.archive %}Sortir des archives{% else %}Archiver la formation{% endif %}</span></span></button>
       </form></li>
-      <li><form method="post" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire, pour tous ses membres. Les œuvres restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
+      <li><form method="post" data-confirmer="La formation « {{ ensemble.nom }} » ira à la corbeille, avec ses pupitres et son répertoire, pour tous ses membres. Les morceaux restent dans la bibliothèque." data-confirmer-titre="Mettre à la corbeille ?" data-confirmer-bouton="Mettre à la corbeille" data-danger>{% csrf_token %}
         <input type="hidden" name="action" value="corbeille">
         <button type="submit" class="entree danger">{% icone "corbeille" %}<span class="texte"><span class="titre">Mettre à la corbeille</span></span></button>
       </form></li>

@@ -476,7 +476,7 @@ Si la connexion affiche « Le formulaire a expiré » à chaque essai, vérifiez
 
 Une fois cette adresse en place, vous pouvez brancher Claude sur Partitions : le pas à pas est dans
 [`connecteur-claude.md`](connecteur-claude.md) (adresse à donner à Claude dans **Réglages**, puis
-**Connexions de Claude**).
+**Claude**).
 
 ## Étape 8 — Ajouter Partitions à Hyper Backup
 
@@ -550,19 +550,21 @@ Dans l'appli : **Réglages**, puis **État du serveur** (ou directement `http://
 Ce que montre la page dépend de l'heure : chaque jour, la sauvegarde de la base se fait à 8 h 45, la
 vérification de la bibliothèque (et l'index CSV) à 13 h, le nettoyage des fichiers techniques à
 13 h 30. Une tâche dont l'heure est passée se fait dans les minutes qui suivent l'installation ; celle
-dont l'heure n'est pas encore venue attend son heure. Le tableau **Chaque jour**, en bas de la page,
+dont l'heure n'est pas encore venue attend son heure. La liste **Chaque jour**, sous **Tâches automatiques**,
 le rappelle.
 
-- **Worker** : « En marche ».
-- **Dernière sauvegarde** : « À jour » (et « faite aujourd'hui » dans le tableau **Chaque jour**).
-  Si vous installez **avant 8 h 45**, la carte affiche « Aucune » et le bandeau du haut est orange :
-  « Aucune sauvegarde récente de la base. » C'est normal : cliquez sur **Sauvegarder maintenant**
-  (dans la carte), attendez une minute, puis rechargez la page.
-- **Vérification de la bibliothèque** : « Pas encore faite » (en orange) tant que 13 h n'est pas
-  passé : c'est normal. Après 13 h, elle devient « En ordre » quelques minutes après l'installation.
-  Pour ne pas attendre : **Vérifier maintenant**, en haut de la page, puis rechargez la page quelques
-  minutes plus tard.
-- **Place sur le NAS** : « Suffisante ».
+Chaque ligne en ordre porte un point vert ; touchez une ligne pour voir le détail.
+
+- **Tâches automatiques** : « En marche ». « Arrêté » pendant les deux premières minutes : attendez, puis
+  rechargez la page.
+- **Sauvegarde** : la date de la dernière, avec un point vert (et « faite aujourd'hui » dans la liste
+  **Chaque jour**). Si vous installez **avant 8 h 45**, la ligne dit « Aucune » et le bandeau du haut est
+  orange : « Aucune sauvegarde récente de la base. » C'est normal : cliquez sur **Sauvegarder maintenant**
+  (sous la ligne), attendez une minute, puis rechargez la page.
+- **Bibliothèque** : « Pas encore faite » tant que 13 h n'est pas passé : c'est normal. Après 13 h, le point
+  vert arrive quelques minutes après l'installation. Pour ne pas attendre : **Vérifier maintenant**, sous la
+  ligne, puis rechargez la page quelques minutes plus tard.
+- **Place sur le NAS** : la place libre, avec un point vert. « Presque plein » : libérez de la place avant d'importer.
 - Le bandeau du haut est **vert** : « Tout va bien. » (orange avant la première sauvegarde, voir
   plus haut).
 
@@ -570,7 +572,7 @@ Ce qui n'a pas pu se faire à l'heure (NAS éteint) se fait dès le démarrage d
 
 L'étape suivante, installer l'appli sur les tablettes, se fait depuis l'appli web : menu
 **Tablettes**, puis **Installer l'appli** : un QR code à scanner avec la tablette ou le téléphone. Puis
-**Ajouter une tablette ou un téléphone** pour relier l'appareil au NAS. Avec l'accès depuis l'extérieur
+**Ajouter** pour relier l'appareil au NAS. Avec l'accès depuis l'extérieur
 (étape 7), les deux marchent aussi hors de la maison.
 
 ## Étape 11 — Essai sur appareils réels
@@ -587,8 +589,7 @@ suffit pour les points 13 à 15).
 
 1. **Installer l'appli** sur chaque tablette (aide de l'appli : « Relier une tablette », partie 1).
    Elle s'installe sans message d'erreur.
-2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter une tablette ou un téléphone** sur
-   l'ordinateur) : une fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le
+2. **Relier** chaque tablette (**Tablettes**, puis **Ajouter** sur l'ordinateur) : une fois avec le QR code sur la tablette classique, une fois en tapant l'adresse et le
    code du cadre « À la maison » sur la liseuse. Si vous avez un téléphone Android, coupez son Wi-Fi et
    reliez-le en 4G avec le QR code : c'est l'essai de l'accès depuis l'extérieur.
 3. Au premier lancement, à l'étape **Synchroniser aussi en arrière-plan ?**, touchez **Autoriser en

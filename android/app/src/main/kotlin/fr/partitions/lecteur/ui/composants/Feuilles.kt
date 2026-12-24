@@ -67,7 +67,8 @@ private fun FeuilleSelonEcran(surFermer: () -> Unit, modifier: Modifier, largeur
             Box(
                 Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = stringResource(R.string.bibliotheque_fermer), onClick = surFermer)
                     .windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp),
-                contentAlignment = Alignment.BottomCenter,
+                // Au milieu : en bas, il cacherait la moitié de la barre de navigation.
+                contentAlignment = Alignment.Center,
             ) {
                 Surface(
                     // Toucher le panneau entre deux boutons ne le ferme pas.

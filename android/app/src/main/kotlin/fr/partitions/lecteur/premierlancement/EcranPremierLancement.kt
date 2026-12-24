@@ -1,18 +1,13 @@
 package fr.partitions.lecteur.premierlancement
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -21,14 +16,17 @@ import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.appairage.ContenuAppairage
-import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
-import fr.partitions.lecteur.ui.composants.ColonnePage
+import fr.partitions.lecteur.ui.composants.BoutonsCartes
+import fr.partitions.lecteur.ui.composants.CarteMessage
+import fr.partitions.lecteur.ui.composants.CartePage
+import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
-import fr.partitions.lecteur.ui.composants.LocalMargePage
-import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.PageCartes
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RoutePedale
 import fr.partitions.lecteur.ui.navigation.RoutePremiereSynchro
@@ -80,48 +78,46 @@ fun EcranPremierLancement(etape: EtapePremierLancement, surEtape: (EtapePremierL
         // L'écran garde son identité (« Bienvenue ») d'une étape à l'autre.
         modifier = Modifier.testTag("ecran:$ecran"),
     ) {
-        // La première étape n'a pas de bouton retour : son titre commence plus à gauche, son texte aussi.
-        CompositionLocalProvider(LocalMargePage provides if (precedente == null) 16.dp else null) {
-            ColonnePage(Modifier.testTag("etape:${etape.name.lowercase()}")) {
-                when (etape) {
-                    EtapePremierLancement.BIENVENUE -> Bienvenue(::suivante)
-                    EtapePremierLancement.APPAIRAGE -> EtapeAppairage(conteneur, ::suivante)
-                    EtapePremierLancement.LISEUSE -> {
-                        ChoixProfilEcran()
-                        Boutons(::suivante)
+        PageCartes(Modifier.testTag("etape:${etape.name.lowercase()}")) {
+            when (etape) {
+                EtapePremierLancement.BIENVENUE -> Bienvenue(::suivante)
+                EtapePremierLancement.APPAIRAGE -> EtapeAppairage(conteneur, ::suivante)
+                EtapePremierLancement.LISEUSE -> {
+                    ChoixProfilEcran()
+                    Boutons(::suivante)
+                }
+                EtapePremierLancement.PERIMETRE -> {
+                    ChoixPerimetre()
+                    Boutons(::suivante)
+                }
+                EtapePremierLancement.NE_PAS_DERANGER -> {
+                    EtapeNePasDeranger()
+                    Boutons(::suivante, passer = stringResource(R.string.premierlancement_plus_tard))
+                }
+                EtapePremierLancement.BATTERIE -> {
+                    EtapeBatterie()
+                    Boutons(::suivante, passer = stringResource(R.string.premierlancement_plus_tard))
+                }
+                EtapePremierLancement.PEDALE -> {
+                    CarteMessage(stringResource(R.string.premierlancement_pedale_question), icone = R.drawable.ic_pedale, texte = stringResource(R.string.premierlancement_pedale_explication)) {
+                        BoutonSecondaire(stringResource(R.string.premierlancement_pedale_apprendre), { navigateur.aller(RoutePedale) }, Modifier.padding(top = 6.dp))
                     }
-                    EtapePremierLancement.PERIMETRE -> {
-                        ChoixPerimetre()
-                        Boutons(::suivante)
-                    }
-                    EtapePremierLancement.NE_PAS_DERANGER -> {
-                        EtapeNePasDeranger()
-                        Boutons(::suivante, passer = stringResource(R.string.premierlancement_plus_tard))
-                    }
-                    EtapePremierLancement.BATTERIE -> {
-                        EtapeBatterie()
-                        Boutons(::suivante, passer = stringResource(R.string.premierlancement_plus_tard))
-                    }
-                    EtapePremierLancement.PEDALE -> {
-                        Text(stringResource(R.string.premierlancement_pedale_question), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.premierlancement_pedale_explication), style = MaterialTheme.typography.bodyLarge)
-                        BoutonSecondaire(stringResource(R.string.premierlancement_pedale_apprendre), { navigateur.aller(RoutePedale) })
-                        Text(stringResource(R.string.premierlancement_pedale_ensuite), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        BoutonPrincipal(stringResource(R.string.premierlancement_vers_synchro), ::suivante, Modifier.padding(top = 8.dp))
-                    }
+                    Boutons(::suivante, continuer = R.string.premierlancement_vers_synchro)
                 }
             }
         }
     }
 }
 
+/** Ce que fait l'appli, et ce qui vient : trois lignes. */
 @Composable
 private fun Bienvenue(suivante: () -> Unit) {
-    Text(stringResource(R.string.premierlancement_bienvenue_titre), style = MaterialTheme.typography.titleLarge)
-    Text(stringResource(R.string.premierlancement_bienvenue_1), style = MaterialTheme.typography.bodyLarge)
-    Text(stringResource(R.string.premierlancement_bienvenue_2), style = MaterialTheme.typography.bodyLarge)
-    Text(stringResource(R.string.premierlancement_bienvenue_3), style = MaterialTheme.typography.bodyLarge)
-    BoutonPrincipal(stringResource(R.string.premierlancement_commencer), suivante, Modifier.padding(top = 8.dp))
+    CartePage {
+        Rangee(stringResource(R.string.premierlancement_bienvenue_lire), icone = R.drawable.ic_page, valeur = stringResource(R.string.premierlancement_bienvenue_lire_detail))
+        Rangee(stringResource(R.string.premierlancement_bienvenue_relier), icone = R.drawable.ic_lien, valeur = stringResource(R.string.premierlancement_bienvenue_relier_detail))
+        Rangee(stringResource(R.string.premierlancement_bienvenue_pedale), icone = R.drawable.ic_pedale, valeur = stringResource(R.string.premierlancement_bienvenue_pedale_detail))
+    }
+    Boutons(suivante, continuer = R.string.premierlancement_commencer)
 }
 
 @Composable
@@ -132,8 +128,8 @@ private fun EtapeAppairage(conteneur: Conteneur, suivante: () -> Unit) {
     when {
         relie == null -> Unit
         relie == true && !forcer -> {
-            BandeauInfo(stringResource(R.string.premierlancement_deja_relie), ton = TonBandeau.SUCCES)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CarteMessage(stringResource(R.string.premierlancement_deja_relie), icone = R.drawable.accueil_coche)
+            BoutonsCartes(Modifier.padding(horizontal = margeCartes).padding(top = ENTRE_GROUPES)) {
                 BoutonPrincipal(stringResource(R.string.premierlancement_continuer), suivante)
                 BoutonTexte(stringResource(R.string.premierlancement_relier_autrement), { forcer = true })
             }
@@ -152,9 +148,9 @@ private fun EtapeAppairage(conteneur: Conteneur, suivante: () -> Unit) {
 }
 
 @Composable
-private fun Boutons(suivante: () -> Unit, passer: String? = null) {
-    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        BoutonPrincipal(stringResource(R.string.premierlancement_continuer), suivante)
+private fun Boutons(suivante: () -> Unit, passer: String? = null, @StringRes continuer: Int = R.string.premierlancement_continuer) {
+    BoutonsCartes(Modifier.padding(horizontal = margeCartes).padding(top = ENTRE_GROUPES)) {
+        BoutonPrincipal(stringResource(continuer), suivante)
         if (passer != null) BoutonTexte(passer, suivante)
     }
 }

@@ -83,7 +83,7 @@ fun ResultatsRecherche(
         BoxWithConstraints(Modifier.weight(1f)) {
             // Une partition reçue garde sa ligne ordinaire, plus haute que celle d'un morceau : la page compte la plus haute.
             val parPage = lignesParPage(maxHeight, max(hauteurFixe(2), hauteurLigne) + 4.dp)
-            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage, separateurs = estEink) { r ->
+            ListeAdaptee(resultats, cle = { it.cle }, parPage = parPage, separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
                 when (r) {
                     is Resultat.Oeuvre -> LigneOeuvre(
                         oeuvre = r.oeuvre,

@@ -8,14 +8,14 @@
 </ol></nav>
 <div class="entete-page"><div>
   <h1>{{ titre }}</h1>
-  <p class="sous-titre">{% if nom_vue == "web:exporter_annote" %}{{ partie.libelle_affiche }} · avec les annotations de {{ nom_compte }}{% else %}Parties de {{ nom_compte }}{% if partie %} · {{ partie.libelle_affiche }}{% endif %}{% endif %}</p>
+  {% if partie %}<p class="sous-titre">{{ partie.libelle_affiche }}{% if nom_vue == "web:exporter_annote" %} · avec les annotations de {{ nom_compte }}{% endif %}</p>{% endif %}
 </div></div>
 
 {% if sans_partie %}
 <div class="alerte attention">{% icone "attention" %}<p class="sans-marge">{{ nom_compte }} n'a pas de partie. <a href="{{ retour }}#choix">Choisir sa partie</a></p></div>
 {% else %}
 <form method="post" class="section">{% csrf_token %}
-  {% if avec_annotations %}<div class="lot"><label class="entree"><span class="texte"><span class="titre">Avec les annotations</span><span class="valeur">{{ nom_compte }}</span></span>
+  {% if avec_annotations %}<div class="lot"><label class="entree"><span class="texte"><span class="titre">Avec les annotations</span></span>
     <input class="interrupteur" type="checkbox" name="annotations" value="1" checked></label></div>{% endif %}
   <div class="actions marge-haut">{% include "web/exports/_bouton.html" %}</div>
 </form>

@@ -28,7 +28,7 @@
       <summary class="bouton secondaire" aria-label="Gérer">{% icone "reglages" 18 classe="grand-ecran" %}{% icone "points" 22 classe="telephone" %}<span class="grand-ecran">Gérer</span></summary>
       <div class="deroulant-panneau">
         <a href="{% url 'importation:deposer' %}">{% icone "import" %}Importer</a>
-        <button type="button" data-ouvrir-dialogue="dialogue-oeuvre">{% icone "plus" %}Nouvelle œuvre</button>
+        <button type="button" data-ouvrir-dialogue="dialogue-oeuvre">{% icone "plus" %}Nouveau morceau</button>
         <a href="{% url 'web:manquants' %}">{% icone "attention" %}Il me manque</a>
       </div>
     </details>
@@ -77,16 +77,16 @@
 <dialog class="dialogue" id="dialogue-oeuvre" aria-labelledby="dialogue-oeuvre-titre">
   <form method="post" action="{% url 'web:bibliotheque' %}">{% csrf_token %}
     <div class="dialogue-entete">
-      <h2 id="dialogue-oeuvre-titre">Nouvelle œuvre</h2>
+      <h2 id="dialogue-oeuvre-titre">Nouveau morceau</h2>
       <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button>
     </div>
     <div class="dialogue-corps formulaire">
-      <p class="discret sans-marge">Avec un PDF, importez-le plutôt : l'œuvre est créée toute seule.</p>
+      <p class="discret sans-marge">Avec un PDF, importez-le plutôt : le morceau se crée tout seul.</p>
       {% include "web/_formulaire.html" with formulaire=formulaire_oeuvre %}
     </div>
     <div class="dialogue-actions">
       <button type="button" class="bouton secondaire" data-fermer-dialogue>Annuler</button>
-      <button type="submit" class="bouton">Créer l'œuvre</button>
+      <button type="submit" class="bouton">Créer le morceau</button>
     </div>
   </form>
 </dialog>

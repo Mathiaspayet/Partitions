@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -130,7 +131,8 @@ class ChargementLiseuseTest {
         // L'horloge de Compose est arrêtée : l'arbre est encore celui de la première image.
         assertTrue(
             "la première image des setlists montre déjà leur formation",
-            compose.onAllNodesWithText("Harmonie de démonstration", substring = true).fetchSemanticsNodes().isNotEmpty(),
+            // Son carré remplace son nom écrit ; le lecteur d'écran dit toujours le nom.
+            compose.onAllNodesWithContentDescription("Harmonie de démonstration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty(),
         )
         val auRepos = etiquettesAuRepos()
         assertTrue("des setlists à venir ont un état", auRepos > 0)

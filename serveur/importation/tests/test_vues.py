@@ -88,7 +88,7 @@ class ConnexionTests(ImportsDEssai, TestCase):
 class ListeTests(VuesDEssai, TestCase):
     def test_liste_vide(self):
         reponse = self.client.get(reverse("importation:liste"))
-        self.assertContains(reponse, "Aucun import pour l'instant")
+        self.assertContains(reponse, "<h2>Aucun import</h2>")
         self.assertNotContains(reponse, "every 3s")
 
     def test_liste_par_sections(self):

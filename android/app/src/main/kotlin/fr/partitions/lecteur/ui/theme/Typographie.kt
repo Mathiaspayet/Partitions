@@ -30,8 +30,9 @@ object Graisses {
 }
 
 /**
- * Instrument Sans (licence OFL, `assets/licences/`) : un seul fichier à graisse variable, une entrée par graisse. Elle n'a ni
- * ♭ ni ♯ : la police d'Android les dessine.
+ * Instrument Sans (licence OFL, `assets/licences/`) : un seul fichier à graisse variable, une entrée par graisse. Trois
+ * retouches dans ce fichier : ♭ et ♯, qu'elle n'a pas (ceux d'Android étaient minuscules : « Mi♭ ») ; et l'apostrophe droite des
+ * textes et des titres, dessinée comme la courbe.
  */
 @OptIn(ExperimentalTextApi::class)
 private fun famille(graisses: List<FontWeight>) = FontFamily(
@@ -90,6 +91,16 @@ val valeurRangee: TextStyle
     @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 19.sp)
 val titreGroupe: TextStyle
     @Composable get() = MaterialTheme.typography.labelMedium.copy(lineHeight = 18.sp, fontWeight = Graisses.BOUTON)
+
+/** Le titre d'une carte ou d'un panneau qui porte lui-même ses commandes. */
+val titreBloc: TextStyle
+    @Composable get() = titreRangee.copy(fontSize = 16.sp, lineHeight = 21.sp)
+
+/** Le texte d'un bouton ; celui d'un choix parmi d'autres (une partie, un instrument, un réglage). */
+val texteBouton: TextStyle
+    @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp)
+val texteChoix: TextStyle
+    @Composable get() = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp)
 
 /** Des chiffres tous de la même largeur : une colonne de nombres reste alignée. */
 val TextStyle.chiffres: TextStyle get() = copy(fontFeatureSettings = "tnum")

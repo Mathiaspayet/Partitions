@@ -29,7 +29,7 @@
   {% if par_lien %}
   <p class="petit discret marge-haut">Ce lien marche 30 minutes.</p>
   {% else %}
-  <p class="petit marge-haut"><a href="{% url 'comptes:connexion' %}">Se connecter au site</a></p>
+  <p class="sans-marge"><a class="lien-seul" href="{% url 'comptes:connexion' %}">Se connecter au site</a></p>
   {% endif %}
 </div>
 {% endblock %}

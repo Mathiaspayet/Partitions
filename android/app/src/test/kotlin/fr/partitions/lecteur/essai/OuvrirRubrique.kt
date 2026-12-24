@@ -10,6 +10,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performSemanticsAction
 import fr.partitions.lecteur.ui.bibliotheque.Rubriques
+import java.io.File
+
+/** La place libre qu'écrit « Plus » (`LocalPlaceLibre`) : celle de la machine changerait la photo d'un poste à l'autre. */
+val PLACE_LIBRE_ESSAI: (File) -> Long = { 12_500_000_000L }
 
 private fun ComposeTestRule.existe(tag: String) = onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 

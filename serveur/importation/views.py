@@ -99,7 +99,7 @@ def titre_import(imp, compte):
         return services.nom_affiche(imp)
     if len(oeuvres) > 1:
         autres = len(oeuvres) - 1
-        return f"{titres[0]} et {autres} autre{'s' if autres > 1 else ''} œuvre{'s' if autres > 1 else ''}"
+        return f"{titres[0]} et {autres} autre{'s' if autres > 1 else ''} morceau{'x' if autres > 1 else ''}"
     return titres[0]
 
 

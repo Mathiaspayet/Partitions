@@ -270,7 +270,7 @@ def _action(request, objet, adresse):
         jeter = partial(corbeille.mettre_a_la_corbeille, objet, par=par, via="web")
         return confirmer_les_pertes(request, jeter, adresse, JETER_LA_FORMATION) or retour(
             request, reverse("web:ensembles"),
-            f"Formation « {objet.nom} » mise à la corbeille, avec ses pupitres et son répertoire. Les œuvres restent dans la bibliothèque.",
+            f"Formation « {objet.nom} » mise à la corbeille, avec ses pupitres et son répertoire. Les morceaux restent dans la bibliothèque.",
         )
     return HttpResponseBadRequest("Action inconnue.")
 

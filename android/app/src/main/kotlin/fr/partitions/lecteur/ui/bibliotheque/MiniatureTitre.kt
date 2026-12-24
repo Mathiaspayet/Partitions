@@ -6,7 +6,9 @@ import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,10 +38,10 @@ import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.feuille
+import java.io.File
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import java.io.File
 
 /**
  * Les miniatures déjà lues : rien n'est relu du disque à chaque affichage. Une image de 560 × 728 montrée sur 80 dp
@@ -163,26 +165,22 @@ internal fun ImageTitre(sha256: String?, largeur: Dp, modifier: Modifier = Modif
 /**
  * Le HAUT de la première page (titre et premières portées), téléchargé par la synchro (§12.4), jamais calculé ici. À défaut
  * l'ancienne vignette de la page entière ; sans aucune des deux, une feuille blanche. `absente` : le PDF n'est pas encore
- * sur l'appareil.
+ * sur l'appareil, un nuage est posé sur sa page pâlie.
  */
 @Composable
 fun MiniatureTitre(sha256: String?, taille: DpSize, modifier: Modifier = Modifier, absente: Boolean = false, pale: Boolean = false) {
-    val n = LocalNuancier.current
     val forme = LocalFormes.current.page
-    if (absente) {
-        Box(modifier.size(taille).pointilles(n.bordFort, n.bordure, forme), contentAlignment = Alignment.Center) { Nuage(22.dp) }
-        return
-    }
-    Box(modifier.size(taille).feuille(forme)) {
-        ImageTitre(sha256, taille.width, Modifier.matchParentSize(), pale)
+    Box(modifier.size(taille).feuille(forme), contentAlignment = Alignment.Center) {
+        ImageTitre(sha256, taille.width, Modifier.matchParentSize(), pale || absente)
+        if (absente) NuageSurPage()
     }
 }
+
+/** Le nuage sur un rond de papier : la page dessous, elle, n'est pas pâlie sur une liseuse. */
+@Composable
+internal fun NuageSurPage(taille: Dp = 20.dp) = Box(Modifier.background(LocalNuancier.current.page, LocalFormes.current.puce).padding(taille / 4)) { Nuage(taille) }
 
 /** Pas encore sur l'appareil. Le texte à côté le dit aussi. */
 @Composable
 internal fun Nuage(taille: Dp) =
     Icon(painterResource(R.drawable.bibliotheque_nuage), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(taille))
-
-/** Une petite page, haute comme une feuille (fiche d'un morceau, partitions reçues). */
-@Composable
-fun Miniature(sha256: String?, modifier: Modifier = Modifier, largeur: Dp = 44.dp) = MiniatureTitre(sha256, DpSize(largeur, largeur * 1.35f), modifier)

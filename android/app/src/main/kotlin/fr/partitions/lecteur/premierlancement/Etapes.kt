@@ -6,20 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,14 +18,10 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -45,16 +31,16 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.reglages.ProfilEcran
 import fr.partitions.lecteur.synchro.Formats
 import fr.partitions.lecteur.synchro.PerimetreLocal
-import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
-import fr.partitions.lecteur.ui.composants.Rond
-import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.CarteMessage
+import fr.partitions.lecteur.ui.composants.CartePage
+import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.RangeeChoix
+import fr.partitions.lecteur.ui.composants.RangeeInterrupteur
+import fr.partitions.lecteur.ui.reglages.TextesAutresComptes
+import fr.partitions.lecteur.ui.reglages.TextesPerimetre
 import fr.partitions.lecteur.ui.reglages.nombreAutresComptes
-import fr.partitions.lecteur.ui.theme.Graisses
-import fr.partitions.lecteur.ui.theme.LocalFormes
-import fr.partitions.lecteur.ui.theme.LocalNuancier
-import fr.partitions.lecteur.ui.theme.chiffres
-import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.modeles.Perimetres
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,71 +74,28 @@ object Autorisations {
     }
 }
 
-/** Une option à choisir, sur toute la largeur, avec un titre et une explication (cible de 56 dp en e-ink). */
-@Composable
-fun OptionChoix(
-    titre: String,
-    explication: String,
-    choisie: Boolean,
-    surChoix: () -> Unit,
-    modifier: Modifier = Modifier,
-    detail: String? = null,
-) {
-    val n = LocalNuancier.current
-    val schema = MaterialTheme.colorScheme
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(LocalFormes.current.carte)
-            .background(if (choisie) schema.primaryContainer else schema.surface)
-            // Choisie, le cadre prend l'accent, comme pour une puce ; deux fois plus épais sur liseuse, où il est déjà noir.
-            .border(if (choisie && estEink) n.bordure * 2 else n.bordure, if (choisie) schema.primary else n.cadre, LocalFormes.current.carte)
-            .selectable(selected = choisie, onClick = surChoix, role = Role.RadioButton)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .heightIn(min = if (estEink) 56.dp else 44.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Rond(choisie)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(titre, style = MaterialTheme.typography.titleSmall)
-            Text(explication, style = MaterialTheme.typography.bodyMedium, color = schema.onSurfaceVariant)
-            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium.chiffres, fontWeight = Graisses.BOUTON)
-        }
-    }
-}
-
-/** « Est-ce une liseuse ? » : le choix change aussitôt le thème (§12.9), et la présélection ne revient plus. */
+/** Tablette ou liseuse : le choix change aussitôt le thème (§12.9), et la présélection ne revient plus. */
 @Composable
 fun ChoixProfilEcran(modifier: Modifier = Modifier) {
     val conteneur = LocalConteneur.current
     val reglages by conteneur.reglagesActuels.collectAsStateWithLifecycle()
     val portee = rememberCoroutineScope()
     fun choisir(p: ProfilEcran) = portee.launch { conteneur.reglages.modifier { it.copy(profilEcran = p, profilEcranChoisi = true) } }
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.premierlancement_liseuse_question), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.premierlancement_liseuse_explication), style = MaterialTheme.typography.bodyLarge)
-        OptionChoix(
-            titre = stringResource(R.string.premierlancement_liseuse_oui),
-            explication = stringResource(R.string.premierlancement_liseuse_oui_detail),
-            choisie = reglages.profilEcran == ProfilEcran.EINK,
-            surChoix = { choisir(ProfilEcran.EINK) },
-            modifier = Modifier.testTag("profil:eink"),
-        )
-        OptionChoix(
-            titre = stringResource(R.string.premierlancement_liseuse_non),
-            explication = stringResource(R.string.premierlancement_liseuse_non_detail),
-            choisie = reglages.profilEcran == ProfilEcran.CLASSIQUE,
-            surChoix = { choisir(ProfilEcran.CLASSIQUE) },
-            modifier = Modifier.testTag("profil:classique"),
-        )
+    CartePage(modifier.selectableGroup()) {
+        RangeeChoix(
+            stringResource(R.string.premierlancement_liseuse_non), reglages.profilEcran == ProfilEcran.CLASSIQUE, Modifier.testTag("profil:classique"),
+            icone = R.drawable.ic_tablette, valeur = stringResource(R.string.premierlancement_liseuse_non_detail),
+        ) { choisir(ProfilEcran.CLASSIQUE) }
+        RangeeChoix(
+            stringResource(R.string.premierlancement_liseuse_oui), reglages.profilEcran == ProfilEcran.EINK, Modifier.testTag("profil:eink"),
+            icone = R.drawable.ic_livre, valeur = stringResource(R.string.premierlancement_liseuse_oui_detail),
+        ) { choisir(ProfilEcran.EINK) }
     }
 }
 
 /**
- * Le choix du périmètre (§7.3), avec l'estimation de la taille de chaque choix et la place libre.
- * L'estimation se fait sur les données déjà reçues du NAS (fiches, setlists) : avant la première
- * synchro, la taille n'est pas encore connue et on le dit.
+ * Le choix du périmètre (§7.3), avec la place que prend chaque choix et la place libre. L'estimation se fait sur les données
+ * déjà reçues du NAS (fiches, setlists) : tant qu'elles n'y sont pas, aucune taille n'est dite.
  */
 @Composable
 fun ChoixPerimetre(modifier: Modifier = Modifier) {
@@ -173,77 +116,51 @@ fun ChoixPerimetre(modifier: Modifier = Modifier) {
     val placeLibre by produceState<Long?>(null) {
         value = withContext(conteneur.io) { runCatching { conteneur.declencheursSynchro.placeLibre() }.getOrNull() }
     }
-    val options = listOf(
-        Triple(Perimetres.MES_PARTIES, R.string.premierlancement_perimetre_mes_parties, R.string.premierlancement_perimetre_mes_parties_detail),
-        Triple(Perimetres.MES_ENSEMBLES, R.string.premierlancement_perimetre_mes_ensembles, R.string.premierlancement_perimetre_mes_ensembles_detail),
-        Triple(Perimetres.TOUT, R.string.premierlancement_perimetre_tout, R.string.premierlancement_perimetre_tout_detail),
-        Triple(Perimetres.AUCUN, R.string.premierlancement_perimetre_aucun, R.string.premierlancement_perimetre_aucun_detail),
-    )
-    Column(modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(stringResource(R.string.premierlancement_perimetre_question), style = MaterialTheme.typography.titleLarge)
-        Text(stringResource(R.string.premierlancement_perimetre_explication), style = MaterialTheme.typography.bodyLarge)
-        for ((valeur, titre, detail) in options) {
-            val estimation = estimations?.firstOrNull { it.perimetre == valeur }
-            OptionChoix(
-                titre = stringResource(titre),
-                explication = stringResource(detail),
-                detail = estimation?.let { e ->
-                    val taille = "${Formats.nombre(e.nombre, "partition")} · ${Formats.taille(e.octets)}"
-                    when {
-                        e.nombre == 0 -> stringResource(R.string.premierlancement_perimetre_rien)
-                        // « Aucune » garde quand même les reçues et les parties ouvertes ce mois-ci (§7.3).
-                        valeur == Perimetres.AUCUN -> stringResource(R.string.premierlancement_perimetre_aucun_quand_meme, taille)
-                        else -> taille
-                    }
-                },
-                choisie = reglages.perimetre == valeur,
-                surChoix = { portee.launch { conteneur.reglages.modifier { it.copy(perimetre = valeur) } } },
-                modifier = Modifier.testTag("perimetre:$valeur"),
-            )
+    CartePage(modifier.selectableGroup()) {
+        for (valeur in listOf(Perimetres.MES_PARTIES, Perimetres.MES_ENSEMBLES, Perimetres.TOUT, Perimetres.AUCUN)) {
+            RangeeChoix(
+                TextesPerimetre.libelle(valeur), reglages.perimetre == valeur, Modifier.testTag("perimetre:$valeur"),
+                valeur = valeurPerimetre(valeur, estimations?.firstOrNull { it.perimetre == valeur }),
+            ) { portee.launch { conteneur.reglages.modifier { it.copy(perimetre = valeur) } } }
         }
+    }
+    CartePage(Modifier.padding(top = ENTRE_CARTES)) {
         if (autres != 0) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(
-                    value = reglages.inclureAutreCompte,
-                    role = Role.Checkbox,
-                    onValueChange = { v -> portee.launch { conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) } } },
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Checkbox(checked = reglages.inclureAutreCompte, onCheckedChange = null)
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte, autres ?: 1), style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        pluralStringResource(R.plurals.premierlancement_perimetre_autre_compte_detail, autres ?: 1),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            RangeeInterrupteur(TextesAutresComptes.garder(autres), reglages.inclureAutreCompte, icone = R.drawable.accueil_formations) { v ->
+                portee.launch { conteneur.reglages.modifier { it.copy(inclureAutreCompte = v) } }
             }
         }
-        val infoTaille = when {
-            estimations == null && progression.enCours -> stringResource(R.string.premierlancement_perimetre_calcul)
-            estimations == null -> stringResource(R.string.premierlancement_perimetre_inconnu)
-            else -> null
-        }
-        val texte = listOfNotNull(
-            infoTaille,
-            placeLibre?.takeIf { it > 0 }?.let { stringResource(R.string.premierlancement_place_libre, Formats.taille(it)) },
-        ).joinToString(" ")
-        if (texte.isNotEmpty()) BandeauInfo(texte, ton = TonBandeau.INFO)
+        Rangee(stringResource(R.string.premierlancement_place_libre), icone = R.drawable.ic_stockage, valeur = placeLibre?.takeIf { it > 0 }?.let(Formats::taille) ?: " ")
     }
 }
 
-/** Une autorisation d'Android : explication, état (accordée ou non) et bouton qui ouvre l'écran d'Android. */
+/** Une ligne : ce que le nom ne dit pas, et la place prise si elle est connue. */
+@Composable
+private fun valeurPerimetre(valeur: String, estimation: PerimetreLocal.Estimation?): String? {
+    val precision = when (valeur) {
+        Perimetres.MES_PARTIES -> stringResource(R.string.premierlancement_perimetre_mes_parties_detail)
+        Perimetres.MES_ENSEMBLES -> stringResource(R.string.premierlancement_perimetre_mes_ensembles_detail)
+        // « Aucune » garde quand même les reçues et les parties ouvertes ce mois-ci (§7.3).
+        Perimetres.AUCUN -> stringResource(R.string.premierlancement_perimetre_aucun_detail)
+        else -> null
+    }
+    val taille = estimation?.takeIf { it.nombre > 0 }?.let { e ->
+        val nombre = if (valeur == Perimetres.MES_PARTIES || valeur == Perimetres.TOUT) Formats.nombre(e.nombre, "partition") else null
+        listOfNotNull(nombre, Formats.taille(e.octets)).joinToString(" · ")
+    }
+    return listOfNotNull(precision, taille).joinToString(" · ").ifEmpty { null }
+}
+
+/** Une autorisation d'Android : à quoi elle sert, son état, et le bouton qui ouvre l'écran d'Android. */
 @Composable
 private fun EtapeAutorisation(
+    @DrawableRes icone: Int,
     question: String,
     explication: String,
     accordee: (Context) -> Boolean,
     intent: (Context) -> Intent,
     texteBouton: String,
     texteAccordee: String,
-    texteNonAccordee: String,
     modifier: Modifier = Modifier,
 ) {
     val contexte = LocalContext.current
@@ -252,17 +169,10 @@ private fun EtapeAutorisation(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tour++ }
     val ok = remember(tour) { accordee(contexte) }
     var introuvable by remember { mutableIntStateOf(0) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(question, style = MaterialTheme.typography.titleLarge)
-        Text(explication, style = MaterialTheme.typography.bodyLarge)
-        if (ok) {
-            BandeauInfo(texteAccordee, ton = TonBandeau.SUCCES)
-        } else {
-            BandeauInfo(texteNonAccordee, ton = TonBandeau.INFO)
-            BoutonSecondaire(texteBouton, { if (!Autorisations.ouvrir(contexte, intent(contexte))) introuvable++ })
-            if (introuvable > 0) {
-                Text(stringResource(R.string.premierlancement_ecran_introuvable), style = MaterialTheme.typography.bodyMedium)
-            }
+    CarteMessage(question, modifier, icone = if (ok) R.drawable.accueil_coche else icone, texte = if (ok) texteAccordee else explication) {
+        if (!ok) {
+            BoutonSecondaire(texteBouton, { if (!Autorisations.ouvrir(contexte, intent(contexte))) introuvable++ }, Modifier.padding(top = 6.dp))
+            if (introuvable > 0) Text(stringResource(R.string.premierlancement_ecran_introuvable), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -270,25 +180,25 @@ private fun EtapeAutorisation(
 /** L'accès « Ne pas déranger » : demandé ici, jamais à l'entrée en scène (règle d'or 6). */
 @Composable
 fun EtapeNePasDeranger(modifier: Modifier = Modifier) = EtapeAutorisation(
+    icone = R.drawable.ic_lune,
     question = stringResource(R.string.premierlancement_npd_question),
     explication = stringResource(R.string.premierlancement_npd_explication),
     accordee = Autorisations::nePasDerangerAccorde,
     intent = { Autorisations.intentNePasDeranger() },
     texteBouton = stringResource(R.string.premierlancement_npd_bouton),
     texteAccordee = stringResource(R.string.premierlancement_npd_accorde),
-    texteNonAccordee = stringResource(R.string.premierlancement_npd_non_accorde),
     modifier = modifier,
 )
 
 /** L'exemption d'optimisation de batterie : la synchro en arrière-plan passe mieux. */
 @Composable
 fun EtapeBatterie(modifier: Modifier = Modifier) = EtapeAutorisation(
+    icone = R.drawable.accueil_synchro,
     question = stringResource(R.string.premierlancement_batterie_question),
     explication = stringResource(R.string.premierlancement_batterie_explication),
     accordee = Autorisations::batterieExemptee,
     intent = Autorisations::intentBatterie,
     texteBouton = stringResource(R.string.premierlancement_batterie_bouton),
     texteAccordee = stringResource(R.string.premierlancement_batterie_accorde),
-    texteNonAccordee = stringResource(R.string.premierlancement_batterie_non_accorde),
     modifier = modifier,
 )

@@ -64,7 +64,7 @@ class PagesTests(AvecTablette, TestCase):
 
     def test_liste_vide(self):
         reponse = self.client.get(reverse("synchro:tablettes"))
-        self.assertIn("Aucune tablette reliée pour l'instant", texte(reponse))
+        self.assertIn("Aucune tablette reliée", texte(reponse))
         self.assertContains(reponse, reverse("synchro:ajouter_tablette"))
 
     def test_liste_des_tablettes(self):
@@ -218,7 +218,7 @@ class PagesTests(AvecTablette, TestCase):
         self.assertIn("8 caractères", contenu[contenu.index("« seulement depuis la maison »"):][:120])
         page = " ".join(texte(self.client.get(installer)).split())
         self.assertNotIn("Une seule installation", page)
-        self.assertIn("quand l'appareil est relié au NAS, les mises à jour arrivent toutes seules", page)
+        self.assertIn("Ensuite, les mises à jour arrivent toutes seules", page)
 
     def test_adresse_https_en_service_mais_pas_declaree(self):
         """Le proxy inversé marche, mais --adresses ne connaît que la maison : refaire l'étape 7 ne changerait rien."""
@@ -312,7 +312,7 @@ class PagesTests(AvecTablette, TestCase):
         _jeton, donnees = self.appairer(sacha, nom="Galaxy")
         uuid = donnees["appareil"]["uuid"]
         liste = texte(self.client.get(reverse("synchro:tablettes")))
-        self.assertIn("Vous voyez les tablettes de tous les comptes", liste)
+        self.assertIn('role="img" aria-label="sacha"', liste)  # la pastille du compte dit à qui elle est
         self.client.post(reverse("synchro:renommer", args=[uuid]), {"nom": "Liseuse"})
         trace = Historique.objects.get(action="renommer")
         self.assertEqual(trace.utilisateur, self.camille)
@@ -362,7 +362,7 @@ class PagesTests(AvecTablette, TestCase):
         self.addCleanup(shutil.rmtree, dossier, ignore_errors=True)
         with override_settings(PARTITIONS_APK=str(dossier)):
             sans = self.client.get(reverse("synchro:installer_appli"))
-            self.assertIn("Installer l'appli Partitions", texte(sans))
+            self.assertIn("L'appli n'est pas encore disponible sur ce NAS", texte(sans))
             self.assertNotContains(sans, reverse("synchro:telecharger_appli"))
             octets = b"PK" + b"x" * 3000
             (dossier / "partitions.apk").write_bytes(octets)
@@ -408,7 +408,7 @@ class PagesTests(AvecTablette, TestCase):
             encoding="utf-8",
         )
         liste = texte(self.client.get(reverse("synchro:tablettes")))
-        self.assertIn("ouvrez http://192.168.1.10:8050/tablettes/installer/ dans le navigateur de la tablette", " ".join(liste.replace("<code>", "").replace("</code>", "").split()))
+        self.assertIn(f'href="{reverse("synchro:installer_appli")}"', liste)  # l'adresse à taper est sur cette page
         self.client.logout()
         with override_settings(PARTITIONS_APK=str(dossier)):
             # La tablette, sur le Wi-Fi de la maison, sans session.
@@ -424,7 +424,7 @@ class PagesTests(AvecTablette, TestCase):
         contenu = texte(page)
         self.assertIn("Télécharger l'appli", contenu)
         self.assertIn("1.5.0", contenu)
-        self.assertIn("À la maison, cette page s'ouvre sans se connecter", contenu)
+        self.assertIn("Se connecter au site", contenu)
         self.assertNotIn(reverse("synchro:tablettes") + '"', contenu, "Rien d'autre du site : ni navigation ni liste des tablettes.")
         self.assertNotIn("192.168.1.10", contenu)
         self.assertEqual(apk.status_code, 200)

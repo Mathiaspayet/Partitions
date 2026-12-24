@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -43,6 +46,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,9 +54,7 @@ import androidx.compose.ui.zIndex
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.EnvoiImport
 import fr.partitions.lecteur.donnees.OeuvreResume
-import fr.partitions.lecteur.ui.composants.ChampRecherche
 import fr.partitions.lecteur.ui.bibliotheque.FormationAccueil
-import fr.partitions.lecteur.ui.bibliotheque.LigneSimple
 import fr.partitions.lecteur.ui.bibliotheque.Recherche
 import fr.partitions.lecteur.ui.bibliotheque.defilementVertical
 import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
@@ -60,9 +62,15 @@ import fr.partitions.lecteur.ui.bibliotheque.lignesParPage
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.Carte
+import fr.partitions.lecteur.ui.composants.ChampRecherche
+import fr.partitions.lecteur.ui.composants.ChoixSegments
 import fr.partitions.lecteur.ui.composants.EcranVide
-import fr.partitions.lecteur.ui.composants.ListeAdaptee
-import fr.partitions.lecteur.ui.composants.ListePaginee
+import fr.partitions.lecteur.ui.composants.ListeEnCartes
+import fr.partitions.lecteur.ui.composants.Option
+import fr.partitions.lecteur.ui.composants.Rangee
+import fr.partitions.lecteur.ui.composants.Tranche
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
@@ -80,7 +88,6 @@ data class SaisiesTexte(val date: String, val heure: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FormulaireSetlist(
     brouillon: DonneesSetlist,
@@ -92,73 +99,84 @@ fun FormulaireSetlist(
     surSaisies: (SaisiesTexte) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier.fillMaxWidth().then(defilementVertical()).padding(16.dp).testTag("formulaire"),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        OutlinedTextField(
-            value = brouillon.titre,
-            onValueChange = { surChangement(brouillon.copy(titre = it.take(EditionSetlist.MAX_TITRE))) },
-            label = { Text(stringResource(R.string.setlists_champ_titre)) },
-            supportingText = if (brouillon.titre.isBlank()) {
-                { Text(stringResource(R.string.setlists_titre_obligatoire)) }
-            } else {
-                null
-            },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("champ-titre"),
-        )
-        Text(stringResource(R.string.setlists_champ_formation), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Choix(stringResource(R.string.setlists_aucune_formation), brouillon.ensemble == null) { surChangement(brouillon.copy(ensemble = null)) }
-            for (f in formations) {
-                Choix(f.formation.nom, brouillon.ensemble == f.formation.uuid) { surChangement(brouillon.copy(ensemble = f.formation.uuid)) }
+    Column(modifier.fillMaxWidth().then(defilementVertical()).padding(horizontal = margeCartes, vertical = 8.dp).testTag("formulaire")) {
+        Carte {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Champs(brouillon, saisies, dateInvalide, heureInvalide, formations, surChangement, surSaisies)
             }
         }
-        Text(stringResource(R.string.setlists_champ_type), style = MaterialTheme.typography.titleSmall)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (type in EditionSetlist.TYPES) {
-                Choix(texteType(type), brouillon.type == type) { surChangement(brouillon.copy(type = type)) }
-            }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Champs(
+    brouillon: DonneesSetlist,
+    saisies: SaisiesTexte,
+    dateInvalide: Boolean,
+    heureInvalide: Boolean,
+    formations: List<FormationAccueil>,
+    surChangement: (DonneesSetlist) -> Unit,
+    surSaisies: (SaisiesTexte) -> Unit,
+) {
+    OutlinedTextField(
+        value = brouillon.titre,
+        onValueChange = { surChangement(brouillon.copy(titre = it.take(EditionSetlist.MAX_TITRE))) },
+        label = { Text(stringResource(R.string.setlists_champ_titre)) },
+        supportingText = if (brouillon.titre.isBlank()) {
+            { Text(stringResource(R.string.setlists_titre_obligatoire)) }
+        } else {
+            null
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("champ-titre"),
+    )
+    Text(stringResource(R.string.setlists_champ_formation), style = MaterialTheme.typography.titleSmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Choix(stringResource(R.string.setlists_aucune_formation), brouillon.ensemble == null) { surChangement(brouillon.copy(ensemble = null)) }
+        for (f in formations) {
+            Choix(f.formation.nom, brouillon.ensemble == f.formation.uuid) { surChangement(brouillon.copy(ensemble = f.formation.uuid)) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(
-                value = saisies.date,
-                onValueChange = { surSaisies(saisies.copy(date = it.take(20))) },
-                label = { Text(stringResource(R.string.setlists_champ_date)) },
-                placeholder = { Text(stringResource(R.string.setlists_exemple_date)) },
-                isError = dateInvalide,
-                supportingText = { Text(stringResource(if (dateInvalide) R.string.setlists_date_invalide else R.string.setlists_date_aide)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("champ-date"),
-            )
-            OutlinedTextField(
-                value = saisies.heure,
-                onValueChange = { surSaisies(saisies.copy(heure = it.take(10))) },
-                label = { Text(stringResource(R.string.setlists_champ_heure)) },
-                placeholder = { Text(stringResource(R.string.setlists_exemple_heure)) },
-                isError = heureInvalide,
-                supportingText = { Text(stringResource(if (heureInvalide) R.string.setlists_heure_invalide else R.string.setlists_heure_aide)) },
-                singleLine = true,
-                modifier = Modifier.weight(1f).testTag("champ-heure"),
-            )
-        }
+    }
+    Text(stringResource(R.string.setlists_champ_type), style = MaterialTheme.typography.titleSmall)
+    ChoixSegments(EditionSetlist.TYPES.map { Option(it, texteType(it)) }, brouillon.type) { surChangement(brouillon.copy(type = it)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
-            value = brouillon.lieu,
-            onValueChange = { surChangement(brouillon.copy(lieu = it.take(EditionSetlist.MAX_LIEU))) },
-            label = { Text(stringResource(R.string.setlists_champ_lieu)) },
+            value = saisies.date,
+            onValueChange = { surSaisies(saisies.copy(date = it.take(20))) },
+            label = { Text(stringResource(R.string.setlists_champ_date)) },
+            placeholder = { Text(stringResource(R.string.setlists_exemple_date)) },
+            isError = dateInvalide,
+            supportingText = if (dateInvalide) ({ Text(stringResource(R.string.setlists_date_invalide)) }) else null,
             singleLine = true,
-            modifier = Modifier.fillMaxWidth().testTag("champ-lieu"),
+            modifier = Modifier.weight(1f).testTag("champ-date"),
         )
         OutlinedTextField(
-            value = brouillon.notes,
-            onValueChange = { surChangement(brouillon.copy(notes = it.take(EditionSetlist.MAX_NOTES))) },
-            label = { Text(stringResource(R.string.setlists_champ_notes)) },
-            minLines = 3,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth().testTag("champ-notes"),
+            value = saisies.heure,
+            onValueChange = { surSaisies(saisies.copy(heure = it.take(10))) },
+            label = { Text(stringResource(R.string.setlists_champ_heure)) },
+            placeholder = { Text(stringResource(R.string.setlists_exemple_heure)) },
+            isError = heureInvalide,
+            supportingText = if (heureInvalide) ({ Text(stringResource(R.string.setlists_heure_invalide)) }) else null,
+            singleLine = true,
+            modifier = Modifier.weight(1f).testTag("champ-heure"),
         )
     }
+    OutlinedTextField(
+        value = brouillon.lieu,
+        onValueChange = { surChangement(brouillon.copy(lieu = it.take(EditionSetlist.MAX_LIEU))) },
+        label = { Text(stringResource(R.string.setlists_champ_lieu)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("champ-lieu"),
+    )
+    OutlinedTextField(
+        value = brouillon.notes,
+        onValueChange = { surChangement(brouillon.copy(notes = it.take(EditionSetlist.MAX_NOTES))) },
+        label = { Text(stringResource(R.string.setlists_champ_notes)) },
+        minLines = 3,
+        maxLines = 6,
+        modifier = Modifier.fillMaxWidth().testTag("champ-notes"),
+    )
 }
 
 @Composable
@@ -172,7 +190,8 @@ private fun Choix(texte: String, choisi: Boolean, surClic: () -> Unit) {
         selected = choisi,
         onClick = surClic,
         label = { Text(texte, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        modifier = Modifier.heightIn(min = if (estEink) 48.dp else 40.dp),
+        modifier = Modifier.heightIn(min = 40.dp),
+        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
     )
 }
 
@@ -245,7 +264,7 @@ fun ListeElementsEdition(
     if (estEink) {
         // Liseuse : pas de glisser (illisible) ; des boutons ▲ ▼, liste par pages.
         BoxWithConstraints(modifier.fillMaxSize()) {
-            ListePaginee(elements, parPage = lignesParPage(maxHeight, 84.dp)) { a ->
+            ListeEnCartes(elements, cle = { it.element.cle }, parPage = lignesParPage(maxHeight, 84.dp)) { a ->
                 val index = elements.indexOf(a)
                 LigneEdition(a, a.element.cle == selection, actions, index, elements.size, poignee = null)
             }
@@ -260,8 +279,8 @@ fun ListeElementsEdition(
 private fun ListeGlissable(elements: List<ElementAffiche>, selection: String?, actions: ActionsElements, modifier: Modifier) {
     var glisse by remember { mutableStateOf<String?>(null) }
     var decalage by remember { mutableFloatStateOf(0f) }
-    LazyColumn(modifier.fillMaxSize().testTag("elements")) {
-        items(elements, key = { it.element.cle }) { a ->
+    LazyColumn(modifier.fillMaxSize().testTag("elements"), contentPadding = PaddingValues(start = margeCartes, end = margeCartes, top = 4.dp, bottom = 16.dp)) {
+        itemsIndexed(elements, key = { _, a -> a.element.cle }) { index, a ->
             val cle = a.element.cle
             var hauteur by remember { mutableIntStateOf(1) }
             val poignee = Modifier.pointerInput(cle) {
@@ -283,14 +302,14 @@ private fun ListeGlissable(elements: List<ElementAffiche>, selection: String?, a
                     }
                 }
             }
-            Column(
+            Tranche(
                 Modifier
                     .onSizeChanged { hauteur = it.height.coerceAtLeast(1) }
                     .zIndex(if (glisse == cle) 1f else 0f)
                     .graphicsLayer { translationY = if (glisse == cle) decalage else 0f },
+                haut = index == 0, bas = index == elements.lastIndex,
             ) {
-                LigneEdition(a, cle == selection, actions, elements.indexOf(a), elements.size, poignee = poignee, souleve = glisse == cle)
-                HorizontalDivider(color = LocalNuancier.current.ligne)
+                LigneEdition(a, cle == selection, actions, index, elements.size, poignee = poignee, souleve = glisse == cle)
             }
         }
     }
@@ -313,11 +332,14 @@ private fun LigneEdition(
     // Écran étroit : « Enchaîner » passe sous le titre, qui n'est plus réduit à deux lettres.
     val etroit = ecranEtroit
     val enchainer: @Composable () -> Unit = {
+        // La case toute seule garde autour d'elle la place d'un doigt : elle serait en retrait du titre.
         Row(
-            Modifier.clickable { actions.enchainer(e.cle, e.enchainer != true) }.padding(end = 4.dp).testTag("enchainer:${e.cle}"),
+            Modifier.toggleable(e.enchainer == true, role = Role.Checkbox) { actions.enchainer(e.cle, it) }
+                .heightIn(min = LocalMinimumInteractiveComponentSize.current).padding(end = 8.dp).testTag("enchainer:${e.cle}"),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Checkbox(checked = e.enchainer == true, onCheckedChange = { actions.enchainer(e.cle, it) })
+            Checkbox(checked = e.enchainer == true, onCheckedChange = null)
             Text(stringResource(R.string.setlists_enchainer), style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -328,16 +350,16 @@ private fun LigneEdition(
             .then(
                 when {
                     souleve -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
-                    !choisie -> Modifier.background(MaterialTheme.colorScheme.background)
+                    !choisie -> Modifier
                     estEink -> Modifier.border(n.bordure * 2, MaterialTheme.colorScheme.onSurface, forme)
                     else -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                 },
             )
             .clickable { actions.selectionner(e.cle) }
-            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
             .testTag("edition:${e.cle}"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (etroit) 0.dp else 4.dp),
     ) {
         if (poignee != null) {
             Icon(
@@ -360,7 +382,9 @@ private fun LigneEdition(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.width(28.dp),
         )
-        Column(Modifier.weight(1f)) {
+        // « Enchaîner » a déjà de l'air sous lui.
+        val dessous = e.type == "oeuvre" && etroit
+        Column(Modifier.weight(1f).padding(top = 6.dp, bottom = if (dessous) 0.dp else 6.dp)) {
             Text(
                 a.titre.ifBlank { " " },
                 style = if (e.type == "texte") MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
@@ -371,7 +395,7 @@ private fun LigneEdition(
             if (a.detail.isNotBlank()) {
                 Text(a.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (e.type == "oeuvre" && etroit) enchainer()
+            if (dessous) enchainer()
         }
         if (e.type == "oeuvre" && !etroit) enchainer()
         if (e.type != "fichier") {
@@ -396,11 +420,11 @@ private fun LigneEdition(
 @Composable
 fun EnTetePanneau(titre: String, fermer: String, surFermer: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(titre, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-        BoutonPrincipal(fermer, surFermer, Modifier.testTag("fermer-panneau"))
+        BoutonSecondaire(fermer, surFermer, Modifier.testTag("fermer-panneau"))
     }
 }
 
@@ -427,9 +451,9 @@ fun PanneauAjoutMorceau(
     }
     Column(Modifier.fillMaxSize().testTag("panneau-morceau")) {
         EnTetePanneau(stringResource(R.string.setlists_ajouter_morceau), stringResource(R.string.setlists_termine), surFermer)
-        ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+        ChampRecherche(texte, { texte = it }, Modifier.padding(horizontal = margeCartes, vertical = 8.dp))
         if (ensemble != null && nomFormation != null) {
-            FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(horizontal = margeCartes), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Choix(stringResource(R.string.setlists_repertoire_de, nomFormation), !toutes) { toutes = false }
                 Choix(stringResource(R.string.setlists_toute_bibliotheque), toutes) { toutes = true }
             }
@@ -438,7 +462,7 @@ fun PanneauAjoutMorceau(
             dernierAjout?.let { stringResource(R.string.setlists_ajoute, it) } ?: stringResource(R.string.setlists_ajout_explication),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("message-ajout"),
+            modifier = Modifier.padding(horizontal = margeCartes, vertical = 6.dp).testTag("message-ajout"),
         )
         if (resultats.isEmpty()) {
             EcranVide(
@@ -448,13 +472,13 @@ fun PanneauAjoutMorceau(
             return@Column
         }
         BoxWithConstraints(Modifier.weight(1f)) {
-            ListeAdaptee(resultats, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { o ->
-                LigneSimple(
+            ListeEnCartes(resultats, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { o ->
+                Rangee(
                     titre = o.titre,
-                    detail = listOfNotNull(
+                    valeur = listOfNotNull(
                         o.compositeur.takeIf { it.isNotBlank() },
                         stringResource(R.string.setlists_deja_dans_setlist).takeIf { o.uuid in dejaLa },
-                    ).joinToString(" · "),
+                    ).joinToString(" · ").ifEmpty { null },
                     surClic = { surAjout(o) },
                     modifier = Modifier.testTag("ajouter:${o.uuid}"),
                     fin = { BoutonTexte(stringResource(R.string.setlists_ajouter), { surAjout(o) }) },
@@ -473,17 +497,17 @@ fun PanneauAjoutRecue(recues: List<EnvoiImport>, dernierAjout: String?, surAjout
             dernierAjout?.let { stringResource(R.string.setlists_ajoute, it) } ?: stringResource(R.string.setlists_recue_explication),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = margeCartes, vertical = 6.dp),
         )
         if (recues.isEmpty()) {
             EcranVide(stringResource(R.string.bibliotheque_recues_vide_titre), stringResource(R.string.bibliotheque_recues_vide_message))
             return@Column
         }
         BoxWithConstraints(Modifier.weight(1f)) {
-            ListeAdaptee(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
-                LigneSimple(
+            ListeEnCartes(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
+                Rangee(
                     titre = titreRecue(r),
-                    detail = pluralStringResource(R.plurals.oeuvre_pages, r.nbPages, r.nbPages).takeIf { r.nbPages > 0 },
+                    valeur = pluralStringResource(R.plurals.oeuvre_pages, r.nbPages, r.nbPages).takeIf { r.nbPages > 0 },
                     surClic = { surAjout(r) },
                     modifier = Modifier.testTag("ajouter-recue:${r.uuid}"),
                     fin = { BoutonTexte(stringResource(R.string.setlists_ajouter), { surAjout(r) }) },
@@ -511,20 +535,24 @@ fun PanneauTexte(
     surAnnuler: () -> Unit,
 ) {
     var texte by rememberSaveable { mutableStateOf(initial) }
-    Column(Modifier.fillMaxSize().padding(16.dp).testTag("panneau-texte"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(titre, style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(
-            value = texte,
-            onValueChange = { texte = it.take(maximum) },
-            label = { Text(etiquette) },
-            supportingText = { Text(stringResource(R.string.setlists_caracteres, texte.length, maximum)) },
-            minLines = 2,
-            maxLines = 6,
-            modifier = Modifier.fillMaxWidth().testTag("champ-texte"),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BoutonPrincipal(stringResource(R.string.setlists_valider), { surValider(texte.trim()) }, Modifier.testTag("valider-texte"), actif = !obligatoire || texte.isNotBlank())
-            BoutonSecondaire(stringResource(R.string.setlists_annuler), surAnnuler)
+    Column(Modifier.fillMaxSize().padding(horizontal = margeCartes, vertical = 8.dp).testTag("panneau-texte")) {
+        Carte {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(titre, style = MaterialTheme.typography.titleLarge)
+                OutlinedTextField(
+                    value = texte,
+                    onValueChange = { texte = it.take(maximum) },
+                    label = { Text(etiquette) },
+                    supportingText = { Text(stringResource(R.string.setlists_caracteres, texte.length, maximum)) },
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth().testTag("champ-texte"),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    BoutonPrincipal(stringResource(R.string.setlists_valider), { surValider(texte.trim()) }, Modifier.testTag("valider-texte"), actif = !obligatoire || texte.isNotBlank())
+                    BoutonSecondaire(stringResource(R.string.setlists_annuler), surAnnuler)
+                }
+            }
         }
     }
 }

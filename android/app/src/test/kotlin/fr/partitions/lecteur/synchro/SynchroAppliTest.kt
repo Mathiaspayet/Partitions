@@ -254,7 +254,7 @@ class SynchroAppliTest {
         assertNotNull(c.coffre.jeton())
         assertTrue(c.depot.etat().jetonRefuse)
         val message = MessagesEtat.principal(SituationSynchro(c.depot.etat(), jetonPresent = true))
-        assertEquals("Tablette déconnectée du NAS : la ré-appairer.", message!!.texte)
+        assertEquals("Tablette déconnectée du NAS : reliez-la de nouveau.", message!!.texte)
         assertEquals("Relier de nouveau", message.action)
 
         // Ré-appairage (nouveau jeton) : tout est gardé, l'annotation part.

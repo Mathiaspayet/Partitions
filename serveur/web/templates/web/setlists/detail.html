@@ -31,10 +31,10 @@
     {% if peut_modifier %}<section class="carte ajouter" aria-label="Ajouter">
       <form method="post" class="ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="oeuvre">
-        <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Ajouter une œuvre…" aria-label="Ajouter une œuvre" autocomplete="off" required data-choix-oeuvre>
+        <input list="liste-oeuvres" id="choix-oeuvre" placeholder="Ajouter un morceau…" aria-label="Ajouter un morceau" autocomplete="off" required data-choix-oeuvre>
         <input type="hidden" name="oeuvre" data-uuid-oeuvre>
         <datalist id="liste-oeuvres">{% for oeuvre in oeuvres %}<option value="{{ oeuvre.libelle }}" data-uuid="{{ oeuvre.uuid }}">{% if oeuvre.deja %}déjà dans la setlist{% endif %}</option>{% endfor %}</datalist>
-        <button type="submit" class="bouton">Ajouter<span class="visuellement-cache"> l'œuvre</span></button>
+        <button type="submit" class="bouton">Ajouter<span class="visuellement-cache"> le morceau</span></button>
       </form>
       <form method="post" class="ajout-element" hx-post="{% url 'web:setlist' setlist.uuid %}" hx-target="#elements" hx-on::after-request="if (event.detail.successful) this.reset()">{% csrf_token %}
         <input type="hidden" name="action" value="ajouter"><input type="hidden" name="type" value="pause">

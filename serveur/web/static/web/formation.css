@@ -390,6 +390,7 @@
   line-clamp: 2;
   padding-right: 1.1rem; /* « ⋮ » */
   overflow: hidden;
+  font-size: var(--corps); /* celle du titre : à 16 px, les lignes descendaient et le bas d'un « g » était rogné */
   line-height: var(--rang);
   text-wrap: wrap;
 }

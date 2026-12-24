@@ -405,16 +405,16 @@ class PersonnelTests(Base):
     def test_les_changements_d_un_morceau_sont_les_siens(self):
         """Corrigé par quelqu'un d'autre : la page ne prétend pas que rien n'a changé."""
         fiche, historique = reverse("web:oeuvre", args=[self.marche.uuid]), {"objet": str(self.marche.uuid)}
-        self.assertContains(self.client.get(fiche), "Vos changements</a>")
+        self.assertContains(self.client.get(fiche), '<span class="titre">Vos changements</span>')
         self.client.force_login(self.camille)
-        self.assertContains(self.client.get(fiche), "Voir les changements</a>")
+        self.assertContains(self.client.get(fiche), '<span class="titre">Voir les changements</span>')
         self.envoyer("web:oeuvre", self.marche.uuid, action="modifier", titre="Marche lente")
         self.assertContains(self.client.get(reverse("web:historique"), historique), "Fiche de « Marche » modifiée")
         self.client.force_login(self.sacha)
         page = self.client.get(reverse("web:historique"), historique)
-        self.assertNotContains(page, "<h3>Aucun changement</h3>")
-        self.assertContains(page, "Vous n'avez rien changé sur ce morceau.")
-        self.assertContains(page, "L'administrateur voit aussi les changements des autres.")
+        self.assertNotContains(page, "<h2>Aucun changement</h2>")
+        self.assertContains(page, "<h2>Aucun changement de votre part</h2>")
+        self.assertContains(page, "L'administrateur voit aussi ceux des autres.")
 
     def test_changer_son_mot_de_passe_ramene_d_ou_l_on_vient(self):
         """Fil d'Ariane et « Annuler » : « Mon compte », sauf pour l'administrateur, qui vient des réglages."""

@@ -9,14 +9,14 @@ function enregistrement(page) {
   return page.waitForRequest((requete) => requete.method() === "POST" && requete.url().endsWith("/enregistrer"));
 }
 
-test("« Créer plutôt une nouvelle œuvre » oublie la partie à remplacer", async ({ page }) => {
+test("« Créer plutôt un nouveau morceau » oublie la partie à remplacer", async ({ page }) => {
   await connecter(page);
   await page.goto(`/import/${DONNEES.import}/`);
   // L'analyse a rattaché l'œuvre connue et proposé de remplacer sa clarinette.
   await expect(page.locator("#remplace-0")).toHaveValue(DONNEES.partie);
 
   const envoi = enregistrement(page);
-  await page.getByRole("button", { name: "Créer plutôt une nouvelle œuvre" }).click();
+  await page.getByRole("button", { name: "Créer plutôt un nouveau morceau" }).click();
   const corps = JSON.parse((await envoi).postData());
   expect(corps.proposition.oeuvres[0].existante).toBeFalsy();
   expect(corps.proposition.segments[0].remplace).toBeNull();
@@ -28,6 +28,6 @@ test("« Créer plutôt une nouvelle œuvre » oublie la partie à remplacer", a
   // En rouvrant la page, c'est toujours une nouvelle œuvre.
   await expect(page.getByText("Enregistré", { exact: false }).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Nouvelle œuvre", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Nouveau morceau", { exact: true }).first()).toBeVisible();
   await expect(page.locator("#remplace-0")).toHaveCount(0);
 });

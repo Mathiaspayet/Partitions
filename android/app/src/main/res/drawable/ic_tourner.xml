@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Une flèche qui tourne : un quart de tour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FF000000" android:strokeWidth="1.65" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M20.4 12a8.4 8.4 0 1 1 -8.4 -8.4c2.4 0 4.6 .95 6.2 2.6L20.4 8.4 M20.4 3.6v4.8h-4.8" />
+</vector>

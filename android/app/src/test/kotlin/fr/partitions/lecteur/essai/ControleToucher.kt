@@ -76,6 +76,24 @@ fun ComposeContentTestRule.motsCoupes(): List<String> {
     return coupes
 }
 
+/** Ce qu'on peut toucher sans que TalkBack sache le nommer : un bouton sans texte ni description. Vide si tout va bien. */
+fun ComposeContentTestRule.boutonsMuets(): List<String> {
+    waitForIdle()
+    val muets = mutableListOf<String>()
+
+    fun visiter(n: SemanticsNode) {
+        if (!n.layoutInfo.isPlaced) return
+        val dit = n.config.getOrNull(SemanticsProperties.Text)?.any { it.text.isNotBlank() } == true ||
+            n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.isNotBlank() } == true ||
+            SemanticsProperties.EditableText in n.config
+        if (SemanticsActions.OnClick in n.config && !dit) muets += "${nom(n)} ${n.boundsInRoot}"
+        n.children.forEach(::visiter)
+    }
+
+    for (racine in onAllNodes(isRoot()).fetchSemanticsNodes()) visiter(racine)
+    return muets
+}
+
 private fun nom(n: SemanticsNode): String =
     n.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
         ?: n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()

@@ -84,6 +84,7 @@ import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranBas
+import fr.partitions.lecteur.ui.theme.encreSigle
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.fondSigle
 import fr.partitions.lecteur.ui.theme.titrePage
@@ -201,7 +202,7 @@ internal fun RangRecherche(c: CommandesFormation, largeur: Dp, replie: Boolean, 
             // Le champ a le blanc de la barre : on n'y voit qu'elle.
             Recherche(c, Modifier.weight(1f))
         }
-        if (c.instruments != null) SelecteurInstruments(c.instruments, c.surInstruments, Modifier.widthIn(max = largeur * 0.42f), hauteur, forme)
+        if (c.instruments != null) SelecteurInstruments(c.instruments, c.surInstruments, Modifier.widthIn(max = largeur * 0.42f * LocalDensity.current.fontScale.coerceIn(1f, 1.25f)), hauteur, forme)
     }
 }
 
@@ -296,7 +297,7 @@ private fun SigleRond(formation: Formation, surClic: () -> Unit) {
         Box(Modifier.padding(end = 2.dp).size(40.dp).clip(rond).background(fondSigle(formation.couleur)).indication(source, LocalIndication.current), contentAlignment = Alignment.Center) {
             Text(
                 sigleFormation(formation.nom), style = MaterialTheme.typography.labelLarge.copy(fontSize = lettre, lineHeight = lettre), fontWeight = Graisses.TITRE,
-                color = Color.White, maxLines = 1, modifier = Modifier.clearAndSetSemantics {},
+                color = encreSigle, maxLines = 1, modifier = Modifier.clearAndSetSemantics {},
             )
         }
     }

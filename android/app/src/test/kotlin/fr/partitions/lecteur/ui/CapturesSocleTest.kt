@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,6 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.essai.ConteneurEssai
+import fr.partitions.lecteur.essai.PLACE_LIBRE_ESSAI
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.ouvrirRubrique
@@ -57,6 +59,7 @@ import fr.partitions.lecteur.ui.composants.TonBandeau
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.navigation.NavigationPartitions
 import fr.partitions.lecteur.ui.navigation.RouteBibliotheque
+import fr.partitions.lecteur.ui.reglages.LocalPlaceLibre
 import fr.partitions.lecteur.ui.theme.AccentFormation
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
@@ -207,14 +210,14 @@ class CapturesSocleTest(private val profil: ProfilsCapture) {
     @Test
     fun ecransProvisoires() {
         capture.afficher {
-            CompositionLocalProvider(LocalConteneur provides essai.conteneur) { NavigationPartitions(depart = RouteBibliotheque) }
+            CompositionLocalProvider(LocalConteneur provides essai.conteneur, LocalPlaceLibre provides PLACE_LIBRE_ESSAI) { NavigationPartitions(depart = RouteBibliotheque) }
         }
         // La base répond sur un autre fil : on attend l'écran chargé (tablette pas encore reliée).
         capture.compose.waitUntil(10_000) { capture.compose.onAllNodesWithText("Relier la tablette").fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("socle-bibliotheque")
-        // Les réglages sont derrière « Plus », sur la liseuse comme dans la colonne de la tablette.
+        // « Plus » est la page des réglages, sur la liseuse comme dans la colonne de la tablette ; elle attend d'avoir toutes ses valeurs.
         capture.compose.ouvrirRubrique(Rubriques.PLUS)
-        capture.compose.onNodeWithText("Réglages").performClick()
+        capture.compose.waitUntil(10_000) { capture.compose.onAllNodesWithTag("rangee:LECTURE").fetchSemanticsNodes().isNotEmpty() }
         capture.photographier("socle-reglages")
     }
 

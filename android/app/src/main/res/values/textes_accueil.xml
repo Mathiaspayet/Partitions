@@ -30,7 +30,7 @@
         <item quantity="other">%1$d morceaux</item>
     </plurals>
     <string name="accueil_aucune_formation_titre">Aucune formation sur la tablette pour l\'instant</string>
-    <string name="accueil_aucune_formation_message">Vos formations arriveront à la prochaine synchronisation avec le NAS. Vérifiez dans les réglages celles qui sont copiées ici.</string>
+    <string name="accueil_aucune_formation_message">Vos formations arriveront à la prochaine synchronisation avec le NAS. Celles qui sont copiées ici se choisissent dans « Plus », puis « Partitions gardées ».</string>
 
     <!-- « Morceaux » -->
     <string name="accueil_filtre_tous">Tous</string>

@@ -48,6 +48,7 @@ import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.feuille
+import fr.partitions.lecteur.ui.theme.texteChoix
 
 /** Ce que l'on peut faire d'un morceau depuis sa feuille. Une action null n'est pas proposée (en scène, rien à archiver). */
 class ActionsMorceau(
@@ -195,7 +196,7 @@ private fun BoutonPartie(partie: PartieBouton, surClic: () -> Unit) {
     ) {
         if (absente) Nuage(18.dp)
         Text(
-            partie.libelle, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), color = if (absente) MaterialTheme.colorScheme.onSurfaceVariant else LocalNuancier.current.surPartie,
+            partie.libelle, style = texteChoix, color = if (absente) MaterialTheme.colorScheme.onSurfaceVariant else LocalNuancier.current.surPartie,
             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }

@@ -97,7 +97,7 @@
           <button id="bouton-agrandir" class="bouton-barre icone-seule" type="button" title="Agrandir la page" aria-label="Agrandir la page" disabled>{% icone "plus" 18 %}</button>
         </span>
         <span class="barre-ensemble">
-          <button id="bouton-rotation" class="bouton-barre" type="button">{% icone "rafraichir" 20 %}<span>Tourner<span class="mot-fin"> la page</span></span></button>
+          <button id="bouton-rotation" class="bouton-barre" type="button" aria-label="Tourner la page">{% icone "rafraichir" 20 %}<span>Tourner<span class="mot-fin"> la page</span></span></button>
           <button id="bouton-plein-ecran" class="bouton-barre" type="button">{% icone "oeil" 20 %}Plein écran</button>
         </span>
       </div>
@@ -181,7 +181,7 @@
     </form>
   </dialog>
 
-  <noscript><style>.chargement { display: none; }</style><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou de l'œuvre.</p></noscript>
+  <noscript><style>.chargement { display: none; }</style><p class="sans-javascript">Le lecteur a besoin de JavaScript. Pour lire sans réseau ni JavaScript, téléchargez le livret PDF depuis la page de la setlist ou du morceau.</p></noscript>
   <script type="module" src="{% static 'lecteur/lecteur.mjs' %}"></script>
 </body>
 </html>

@@ -40,7 +40,7 @@ import fr.partitions.lecteur.ui.composants.CartePage
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.IconeAide
-import fr.partitions.lecteur.ui.composants.LARGEUR_CARTES
+import fr.partitions.lecteur.ui.composants.largeurCartes
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.TitreGroupe
@@ -163,7 +163,7 @@ fun PageRubriques(navigateur: Navigateur, modifier: Modifier = Modifier, valeurs
                 CartesRubriques(toutes, choisie, Modifier.weight(0.4f).widthIn(max = 420.dp).fillMaxHeight()) { if (it.aCote) choisie = it else navigateur.aller(it.route) }
                 Column(Modifier.weight(0.6f).fillMaxHeight()) {
                     Row(
-                        Modifier.widthIn(max = LARGEUR_CARTES).fillMaxWidth().heightIn(min = 60.dp).padding(start = margeCartes + 4.dp, end = margeCartes - 12.dp),
+                        Modifier.widthIn(max = largeurCartes).fillMaxWidth().heightIn(min = 60.dp).padding(start = margeCartes + 4.dp, end = margeCartes - 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(choisie.titre, style = titrePage, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).semantics { heading() })
@@ -180,7 +180,8 @@ fun PageRubriques(navigateur: Navigateur, modifier: Modifier = Modifier, valeurs
 @Composable
 private fun CartesRubriques(valeurs: Map<Rubrique, ValeurRubrique>, ouverte: Rubrique?, modifier: Modifier, surClic: (Rubrique) -> Unit) {
     ListeAdaptee(GroupeRubriques.entries, { it.name }, modifier, parPage = 2, separateurs = false, remplissage = PaddingValues(top = 4.dp, bottom = 24.dp)) { groupe ->
-        Column(Modifier.widthIn(max = LARGEUR_CARTES)) {
+        // Seule à l'écran, la liste va d'un bord à l'autre, comme l'accueil : pas de vide à droite sur une tablette debout.
+        Column {
             groupe.titre?.let { TitreGroupe(it) }
             CartePage {
                 for (rubrique in Rubrique.entries.filter { it.groupe == groupe }) {

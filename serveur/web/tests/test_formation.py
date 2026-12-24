@@ -122,6 +122,25 @@ class PartiesTests(Base):
         self.assertEqual({p["libelle"]: p["colonne"] for p in carmen["autres"]}, {"Alto 2": 0, "Ténor": 1, "Soprano": 2})
         self.assertEqual({p["libelle"]: p["colonne"] for p in bolero["autres"]}, {"Alto 1": 0, "Soprano": 2, "Alto 2": 3})
 
+    def test_un_libelle_ecrit_a_la_main_suit_les_autres(self):
+        """« Saxophone alto 1 + solo (alto) » s'affiche « Alto 1 + solo » ; deux libellés semblables restent entiers."""
+        alto1, alto2 = (self.partie(self.bolero, "Saxophone alto", pupitre) for pupitre in ("1", "2"))
+        alto1.libelle = "Saxophone alto 1 + solo (alto)"
+        alto1.save()
+        parties = self.morceaux()["en_cours"][0]["parties"]
+        self.assertEqual([p["libelle"] for p in parties], ["Alto 1 + solo", "Alto 2", "Ténor"])
+        self.assertEqual(parties[0]["entier"], "Saxophone alto 1 + solo (alto)")
+        alto2.libelle = "Saxophone alto 1 + solo"
+        alto2.save()
+        self.assertEqual(
+            self.libelles(self.morceaux()["en_cours"][0]),
+            ["Saxophone alto 1 + solo (alto)", "Saxophone alto 1 + solo", "Ténor"],
+        )
+        # Un nom qui ne commence pas par l'instrument est laissé tel quel.
+        alto2.libelle = "Solo d'alto"
+        alto2.save()
+        self.assertEqual(self.libelles(self.morceaux()["en_cours"][0]), ["Alto 1 + solo", "Solo d'alto", "Ténor"])
+
     def test_une_partie_remplacee_ou_a_la_corbeille_n_a_pas_de_bouton(self):
         ancienne, tenor = self.partie(self.bolero, "Saxophone alto", "2"), self.partie(self.bolero, "Saxophone ténor")
         ancienne.remplacee_par = creer_partie(self.bolero, "Saxophone alto", transposition="mib", pupitre="2", ordre=9)
@@ -233,7 +252,7 @@ class SelecteurTests(Base):
         self.assertEqual(len(morceaux["en_cours"][0]["parties"]), 7)
 
 
-INVITATION = "Dites ce que vous jouez ici, et Partitions ouvrira votre partie."
+INVITATION = "Que jouez-vous ici ?"
 
 
 class SansPupitreTests(Base):
@@ -306,7 +325,7 @@ class SansPupitreTests(Base):
             par=self.camille, via="web",
         )  # fmt: skip
         page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
-        self.assertContains(page, "Dites ce que vous jouez dans « Harmonie de démonstration »")
+        self.assertContains(page, "Que jouez-vous dans « Harmonie de démonstration » ?")
         self.assertContains(page, f'href="{self.adresse}?pupitre=1"')
         self.assertNotContains(page, "Pas de partie pour")
         self.assertNotContains(page, "importez-la")
@@ -531,7 +550,10 @@ class HautDeLaPageTests(Base):
 
     def test_sans_pupitre_ici(self):
         corbeille.mettre_a_la_corbeille(self.pupitre, par=self.camille, via="web")
-        self.assertContains(self.client.get(self.adresse), '<span class="mon-pupitre"> · aucun pupitre pour moi</span>')
+        # Rien à dire dans la bande : pas de mention, plutôt que « aucun pupitre » à chaque visite.
+        page = self.client.get(self.adresse)
+        self.assertNotContains(page, 'class="mon-pupitre"')
+        self.assertNotContains(page, "aucun pupitre")
 
     def test_gerer_aussi_en_mode_jeu(self):
         for mode in ("", "jeu"):
@@ -644,9 +666,10 @@ class ArchivageTests(Base):
         self.assertTrue(Favori.objets_actifs.filter(utilisateur=self.camille, oeuvre=self.bolero).exists())
 
     def test_compteurs_de_la_liste_des_formations(self):
-        self.assertContains(self.client.get(reverse("web:ensembles")), "2 œuvres au répertoire")
+        """Seulement les morceaux en cours : les archivés se comptent dans la formation."""
+        self.assertContains(self.client.get(reverse("web:ensembles")), "2&nbsp;morceaux<")
         self.archiver(self.bolero)
-        self.assertContains(self.client.get(reverse("web:ensembles")), "1 en cours, 1 archivé<")
+        self.assertContains(self.client.get(reverse("web:ensembles")), "1&nbsp;morceau<")
 
 
 class DroitsTests(Base):

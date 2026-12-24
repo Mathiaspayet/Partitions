@@ -18,6 +18,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -119,7 +120,8 @@ class ParcoursMusicienTest {
     companion object {
         /** Codes d'appairage du compte « camille » : tablette, liseuse, puis ré-appairage de la tablette. */
         private val CODES = listOf("HJKM-NPQR", "PQRS-TVWX", "2345-6789")
-        private const val ECRAN_ETAT = "ecran:État de la synchronisation"
+        /** La rubrique « Synchronisation » : à côté de la liste de « Plus » sur la tablette, seule à l'écran sur la liseuse. */
+        private const val ECRAN_ETAT = "rubrique:Synchronisation"
         private lateinit var serveur: ServeurDeTest
 
         @JvmStatic
@@ -410,14 +412,17 @@ class ParcoursMusicienTest {
 
     private fun texte(o: JsonObject, cle: String) = (o[cle] as? JsonPrimitive)?.contentOrNull
 
-    /** « Plus » : la synchronisation, les réglages, l'aide. */
-    private fun ouvrirPlus() = toucherTag("rubrique:plus")
+    /** « Plus » : la synchronisation, les réglages, l'aide. La page attend d'avoir toutes ses valeurs. */
+    private fun ouvrirPlus() {
+        toucherTag("rubrique:plus")
+        attendre("la page Plus") { existe("rangee:SYNCHRONISATION") }
+    }
 
     /** Écran d'état de la synchro, « Synchroniser maintenant », puis attente de la fin. */
     private fun synchroniserMaintenant(t: Tablette, quoi: String) {
         if (!existe(ECRAN_ETAT)) {
             ouvrirPlus()
-            toucherTexte("Synchronisation")
+            toucherTag("rangee:SYNCHRONISATION")
         }
         attendre("écran d'état de la synchro") { existe(ECRAN_ETAT) }
         attendre("pas de synchro en cours") { !t.orchestrateur.occupee }
@@ -507,7 +512,7 @@ class ParcoursMusicienTest {
         pedale(KeyEvent.KEYCODE_PAGE_DOWN)
         attendre("2e étape de l'assistant") { texteVisible("Étape 2 sur 2") }
         pedale(KeyEvent.KEYCODE_PAGE_UP)
-        attendre("pédale prête") { texteVisible("Votre pédale est prête.") }
+        attendre("pédale prête") { texteVisible("Pédale prête") }
         photo("04-pedale-apprise")
         attendre("pédale enregistrée") {
             t1.c.reglagesActuels.value.pedale.affectations[KeyEvent.KEYCODE_PAGE_DOWN] == ActionPedale.SUIVANTE &&
@@ -534,7 +539,7 @@ class ParcoursMusicienTest {
         // est un fondu de 150 ms. Pendant ce temps les deux écrans sont là ensemble, et l'image change
         // à presque chaque trame. Le film sait donc voir une animation.
         ouvrirPlus()
-        val filmTablette = filmer("film-tablette", "Bibliothèque", "Aide") { toucher(compose.onAllNodesWithText("Aide")[0]) }
+        val filmTablette = filmer("film-tablette", "Bibliothèque", "Aide") { toucher(tag("rangee:AIDE")) }
         assertTrue("tablette classique : le fondu se voit image par image $filmTablette", filmTablette.deuxEcrans.size >= 3 && filmTablette.changements.size >= 5)
         attendre("aide") { existe("ecran:Aide") }
         retour()
@@ -609,7 +614,7 @@ class ParcoursMusicienTest {
         // Le choix est un réglage (écrit à part) : on attend que la barre soit vraiment descendue avant
         // d'écrire là où elle était, comme le musicien qui la voit bouger.
         toucherTag("deplacer-barre")
-        attendre("barre descendue") { texteVisible("Barre en haut") }
+        attendre("barre descendue") { compose.onAllNodesWithContentDescription("Barre en haut").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
         traitAuStylet((0..10).map { i -> 520f + 30f * i to 70f - 3f * i })
         attendre("trait hors ligne enregistré") { annotations(t1.c, partie).size == 3 }
@@ -834,11 +839,14 @@ class ParcoursMusicienTest {
         // (L'ancien écran peut rester composé une trame ou deux, sans être dessiné : seules les images
         // comptent ici, et on les regarde.)
         ouvrirPlus()
-        val filmLiseuse = filmer("film-liseuse", "Bibliothèque", "Aide") { toucher(compose.onAllNodesWithText("Aide")[0]) }
+        toucherTexte("Suivante") // « Aide » est sur la seconde page
+        attendre("la seconde page de Plus") { existe("rangee:AIDE") }
+        val filmLiseuse = filmer("film-liseuse", "Bibliothèque", "Aide") { toucher(tag("rangee:AIDE")) }
         assertTrue("liseuse : changement d'écran sans fondu ni affichage par morceaux $filmLiseuse", filmLiseuse.changements.size in 1..2)
         attendre("aide") { existe("ecran:Aide") }
         retour()
         attendre("bibliothèque") { existe("ecran:Bibliothèque") }
+        toucherTexte("Précédente")
 
         // Pendant que la liseuse est rangée, Sacha fait le ménage sur le site : 16 œuvres à la
         // corbeille, puis « Vider la corbeille ». Il reste 20 parties sur 143 au NAS.
@@ -967,7 +975,7 @@ class ParcoursMusicienTest {
             )
         }
         ouvrirPlus()
-        toucherTexte("Synchronisation")
+        toucherTag("rangee:SYNCHRONISATION")
         attendre("pas de synchro en cours") { !t1.orchestrateur.occupee }
         toucherTag("etat:synchroniser")
         attendre("jeton refusé") { t1.orchestrateur.dernier.value?.issue == IssueSynchro.JETON_REFUSE }

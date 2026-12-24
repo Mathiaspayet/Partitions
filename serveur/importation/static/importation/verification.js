@@ -160,9 +160,9 @@
   }
 
   function titreOeuvre(oeuvre) {
-    if (!oeuvre) return "(œuvre inconnue)";
+    if (!oeuvre) return "(morceau inconnu)";
     if (oeuvre.existante && D.existantes[oeuvre.existante]) return D.existantes[oeuvre.existante].titre;
-    return oeuvre.titre || "Nouvelle œuvre sans titre";
+    return oeuvre.titre || "Nouveau morceau sans titre";
   }
 
   function nouvelleCleOeuvre() {
@@ -688,11 +688,11 @@
               if (!oeuvre.titre) oeuvre.titre = existante.titre;
               changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-titre" });
             },
-          }, ["Créer plutôt une nouvelle œuvre"]),
+          }, ["Créer plutôt un nouveau morceau"]),
         ])
       );
     } else {
-      contenu.push(el("p", { classe: "etiquette-oeuvre" }, [el("span", { texte: "Nouvelle œuvre" })]));
+      contenu.push(el("p", { classe: "etiquette-oeuvre" }, [el("span", { texte: "Nouveau morceau" })]));
       contenu.push(
         el("div", { classe: "grille-champs oeuvre-champs" }, [
           champTexte(oeuvre, "titre", "Titre", { classe: "large", focus: "oeuvre-" + oeuvre.cle + "-titre", max: 300, apres: rafraichirTitresOeuvre }),
@@ -736,7 +736,7 @@
     if (oeuvre.existante !== choix.uuid) oublierRemplacements(oeuvre);
     oeuvre.existante = choix.uuid;
     changer({ rendre: true, focus: "oeuvre-" + oeuvre.cle + "-detacher" });
-    annoncer("Rattachée à l'œuvre existante « " + choix.titre + " ».");
+    annoncer("Rattaché au morceau « " + choix.titre + " ».");
   }
 
   function rendreCandidats(oeuvre) {
@@ -754,7 +754,7 @@
               {
                 type: "button",
                 classe: "puce candidat",
-                title: "Ajouter les parties à cette œuvre au lieu d'en créer une nouvelle",
+                title: "Ajouter les parties à ce morceau au lieu d'en créer un nouveau",
                 onclick: function () {
                   rattacher(oeuvre, candidat);
                 },
@@ -772,8 +772,8 @@
     const recherche = el("div", { classe: "recherche-oeuvre", hidden: true }, [
       el("input", {
         type: "search",
-        placeholder: "Titre ou compositeur d'une œuvre de la bibliothèque",
-        "aria-label": "Chercher une œuvre existante",
+        placeholder: "Titre ou compositeur",
+        "aria-label": "Chercher un morceau de la bibliothèque",
         oninput: debounce(async function (evenement) {
           const texte = evenement.target.value;
           const resultats = recherche.querySelector(".resultats");
@@ -793,7 +793,7 @@
                       ]),
                     ]);
                   })
-                : [el("li", { classe: "discret", texte: "Aucune œuvre trouvée." })]
+                : [el("li", { classe: "discret", texte: "Aucun morceau trouvé." })]
             );
           } catch (erreur) {
             resultats.replaceChildren(el("li", { classe: "discret", texte: erreur.message }));
@@ -812,7 +812,7 @@
           if (!recherche.hidden) recherche.querySelector("input").focus();
         },
         "aria-expanded": "false",
-      }, [candidats.length ? "Une autre œuvre…" : "Rattacher à une œuvre existante…"])
+      }, [candidats.length ? "Un autre morceau…" : "Rattacher à un morceau existant…"])
     );
     bloc.appendChild(recherche);
     return bloc;
@@ -1122,7 +1122,7 @@
       const choixOeuvres = P.oeuvres.map(function (o) {
         return [o.cle, titreOeuvre(o)];
       });
-      choixOeuvres.push(["__nouvelle__", "+ Nouvelle œuvre…"]);
+      choixOeuvres.push(["__nouvelle__", "+ Nouveau morceau…"]);
       const champs = [
         rendreChampInstrument(segment, index),
         selectChoix(segment.transposition || "", D.choix.transpositions, {
@@ -1278,7 +1278,7 @@
     P.segments.forEach(function (segment) { couvertes += segment.fin - segment.debut + 1; });
     const ignorees = NB_PAGES - couvertes;
     const aVerifier = P.segments.filter(estAVerifier).length;
-    const morceaux = [pluriel(gardees.length, "partie") + (oeuvres.size > 1 ? ", " + pluriel(oeuvres.size, "œuvre") : "")];
+    const morceaux = [pluriel(gardees.length, "partie") + (oeuvres.size > 1 ? ", " + oeuvres.size + " morceaux" : "")];
     if (ignorees > 0) morceaux.push(pluriel(ignorees, "page ignorée", "pages ignorées"));
     if (P.segments.length - gardees.length > 0) morceaux.push(pluriel(P.segments.length - gardees.length, "partie écartée", "parties écartées"));
     if (resumeBarre) {
@@ -1371,7 +1371,7 @@
     if (sansTitre) {
       const champ = racine.querySelector('[data-focus="oeuvre-' + sansTitre.cle + '-titre"]');
       if (champ) champ.focus();
-      window.Partitions.message("Une œuvre n'a pas de titre : donnez-lui un titre ou rattachez-la à une œuvre existante.", "error");
+      window.Partitions.message("Un morceau n'a pas de titre : donnez-lui un titre ou rattachez-le à un morceau existant.", "error");
       return;
     }
     validationEnCours = true;

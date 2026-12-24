@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -347,10 +348,11 @@ class CalqueAnnotationsTest {
 
     @Test
     fun `le bouton nomme l'autre compte, et dit « des autres » s'il y en a plusieurs`() {
+        // La barre n'écrit que le prénom ; la phrase entière est pour le lecteur d'écran.
         afficherBarre(conteneur)
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Annotations de Sacha").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Annotations de Sacha").fetchSemanticsNodes().isNotEmpty() }
         DonneesEssai.compte(conteneur, "noa", "Noa")
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("Annotations des autres").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Annotations des autres").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test

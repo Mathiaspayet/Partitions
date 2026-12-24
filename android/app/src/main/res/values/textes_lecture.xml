@@ -30,19 +30,16 @@
     <string name="lecture_page">Page</string>
     <string name="lecture_annoter">Annoter</string>
     <string name="lecture_scene">Scène</string>
-    <string name="lecture_masquer">Masquer</string>
 
     <!-- Panneau « Affichage » -->
-    <string name="lecture_mode_de_page">Mode de page</string>
-    <string name="lecture_mode_une_page">Une page</string>
-    <string name="lecture_mode_deux_pages">Deux pages (avancer d\'une page)</string>
-    <string name="lecture_mode_deux_pages_deux">Deux pages (avancer de deux pages)</string>
-    <string name="lecture_mode_demi_page">Demi-page</string>
-    <string name="lecture_mode_defilement">Défilement continu</string>
-    <string name="lecture_mode_defilement_eink">Défilement continu (déconseillé sur liseuse)</string>
-    <string name="lecture_mode_deux_pages_portrait">En deux pages, la tablette doit être à l\'horizontale : une seule page est montrée à la verticale.</string>
-    <string name="lecture_mode_ecran_bas">Cet écran est trop bas pour une page entière : la partition prend toute la largeur et avance par écran. Redressez l\'appareil pour retrouver votre choix.</string>
-    <string name="lecture_theme">Couleurs</string>
+    <string name="lecture_mode_de_page">Pages</string>
+    <string name="lecture_mode_deux_pages_portrait">Tablette debout : une seule page.</string>
+    <string name="lecture_mode_ecran_bas">Appareil couché : la partition prend toute la largeur.</string>
+    <string name="lecture_mode_defilement_eink">Déconseillé sur liseuse.</string>
+    <string name="lecture_avance">Tourner</string>
+    <string name="lecture_avance_une">Une à la fois</string>
+    <string name="lecture_avance_deux">Deux à la fois</string>
+    <string name="lecture_theme">Papier</string>
 
     <!-- Panneau « Aller à » -->
     <string name="lecture_aller_a_titre">Aller à un morceau</string>
@@ -54,7 +51,6 @@
     <string name="lecture_parties_absente">pas sur la tablette</string>
     <string name="lecture_parties_correspond">mon pupitre</string>
     <string name="lecture_parties_seance">Dans une setlist, le changement vaut pour cette séance seulement.</string>
-    <string name="lecture_parties_choix_impossible">Cette partie n\'est pas sur la tablette. Synchronisez la tablette pour la copier.</string>
 
     <!-- Panneau « Page » -->
     <string name="lecture_page_titre">Page %1$d</string>

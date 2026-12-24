@@ -35,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.ListeFormation
@@ -44,6 +43,7 @@ import fr.partitions.lecteur.ui.composants.cadreCommande
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.texteChoix
 import fr.partitions.noyau.perimetre.Familles
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -113,7 +113,7 @@ internal fun SelecteurInstruments(liste: ListeFormation, surChoix: (String) -> U
         ) {
             Row(Modifier.heightIn(min = hauteur).padding(start = 15.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    texte, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), fontWeight = Graisses.FORT,
+                    texte, style = texteChoix, fontWeight = Graisses.FORT,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                 )
                 Icon(painterResource(R.drawable.bibliotheque_chevron_bas), contentDescription = null, modifier = Modifier.padding(start = 6.dp).size(18.dp))

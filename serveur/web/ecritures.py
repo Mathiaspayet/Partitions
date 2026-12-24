@@ -144,7 +144,7 @@ def archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web"):
             if not (
                 Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
             ):
-                raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
+                raise EcritureRefusee("Cette formation ou ce morceau est à la corbeille : restaurez-le d'abord.")
             objet = existant or MorceauArchive(utilisateur=utilisateur, ensemble=ensemble, oeuvre=oeuvre)
             _reactiver(objet)
             objet.save()
@@ -181,7 +181,7 @@ def mettre_au_repertoire(ensemble, oeuvre, statut, *, par, via="web"):
         if not (
             Ensemble.objets_actifs.filter(pk=ensemble.pk).exists() and Oeuvre.objets_actifs.filter(pk=oeuvre.pk).exists()
         ):
-            raise EcritureRefusee("Cette formation ou cette œuvre est à la corbeille : restaurez-la d'abord.")
+            raise EcritureRefusee("Cette formation ou ce morceau est à la corbeille : restaurez-le d'abord.")
         ligne = Repertoire.objets_actifs.filter(ensemble=ensemble, oeuvre=oeuvre).first()
         if ligne is not None:
             modifier(

@@ -51,6 +51,8 @@ import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.segmentChoisi
+import fr.partitions.lecteur.ui.theme.texteBouton
+import fr.partitions.lecteur.ui.theme.texteChoix
 import fr.partitions.lecteur.ui.theme.valeurRangee
 
 /*
@@ -90,7 +92,7 @@ fun <T> ChoixMenu(options: List<Option<T>>, choisi: T, modifier: Modifier = Modi
             val dessin = option?.icone ?: icone
             if (dessin != null) Icon(painterResource(dessin), contentDescription = null, tint = schema.onSurfaceVariant, modifier = Modifier.size(21.dp))
             Text(
-                option?.libelle.orEmpty(), style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp),
+                option?.libelle.orEmpty(), style = texteBouton,
                 color = if (actif) schema.onSurface else n.discret, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Icon(painterResource(R.drawable.bibliotheque_chevron_bas), contentDescription = null, tint = schema.onSurfaceVariant, modifier = Modifier.size(20.dp))
@@ -147,6 +149,16 @@ fun EntreeMenu(libelle: String, choisie: Boolean, modifier: Modifier = Modifier,
     }
 }
 
+/** Un choix unique dont toutes les réponses se voient, une par rangée (le premier lancement) : la choisie est teintée et cochée. */
+@Composable
+fun RangeeChoix(titre: String, choisie: Boolean, modifier: Modifier = Modifier, @DrawableRes icone: Int? = null, valeur: String? = null, surClic: () -> Unit) = Rangee(
+    titre, modifier, icone = icone, valeur = valeur, choisie = choisie, role = Role.RadioButton, surClic = surClic,
+    fin = {
+        val schema = MaterialTheme.colorScheme
+        if (choisie) Icon(painterResource(R.drawable.accueil_coche), contentDescription = null, tint = if (estEink) schema.surface else schema.onPrimaryContainer, modifier = Modifier.size(22.dp))
+    },
+)
+
 /**
  * Le choix entre deux ou trois mots courts, tous visibles. Trop longs pour tenir côte à côte (texte agrandi), ils passent
  * l'un sous l'autre : aucun mot n'est coupé.
@@ -170,7 +182,7 @@ fun <T> ChoixSegments(options: List<Option<T>>, choisi: T, modifier: Modifier = 
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    o.libelle, style = MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    o.libelle, style = texteChoix, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     fontWeight = if (oui) Graisses.SECTION else Graisses.BOUTON,
                     color = when {
                         !actif -> n.discret

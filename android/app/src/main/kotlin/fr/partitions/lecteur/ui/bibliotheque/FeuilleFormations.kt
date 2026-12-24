@@ -70,6 +70,7 @@ import fr.partitions.lecteur.ui.composants.placeBarreFlottante
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
+import fr.partitions.lecteur.ui.theme.encreSigle
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.fondSigle
 import fr.partitions.noyau.regles.Normalisation
@@ -99,7 +100,7 @@ internal fun nombreMorceaux(nombre: Int): String = pluralStringResource(R.plural
  */
 @Composable
 fun CarreFormation(formation: Formation, taille: Dp, modifier: Modifier = Modifier) {
-    val encre = if (estEink) MaterialTheme.colorScheme.onSurface else Color.White
+    val encre = encreSigle
     val forme = LocalFormes.current.carre
     // La lettre suit le carré, pas la taille de texte d'Android : agrandie, elle en sortirait.
     val lettre = with(LocalDensity.current) { (taille * 0.38f).toSp() }

@@ -28,7 +28,7 @@
         </form>
       </details></li>
       <li><a class="entree" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}<span class="texte"><span class="titre">Corbeille</span><span class="valeur">{% if nb_corbeille %}{{ nb_corbeille }} élément{{ nb_corbeille|pluralize }}{% else %}Vide{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
-      <li><a class="entree" href="{% url 'web:historique' %}">{% icone "calendrier" %}<span class="texte"><span class="titre">Historique</span><span class="valeur">Qui a changé quoi</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'web:historique' %}">{% icone "historique" %}<span class="texte"><span class="titre">Historique</span><span class="valeur">Qui a changé quoi</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
   </div>
 
@@ -36,7 +36,7 @@
     <h2 class="visuellement-cache">Serveur</h2>
     <ul class="lot">
       <li><a class="entree" href="{% url 'exploitation:etat' %}">{% icone "etat" %}<span class="texte"><span class="titre">État du serveur</span><span class="valeur">{% if etat.alertes %}{{ etat.alertes|length }} point{{ etat.alertes|length|pluralize }} à regarder{% else %}Tout va bien{% endif %}</span></span>{% if etat.alertes %}<span class="pastille">{{ etat.alertes|length }}</span>{% endif %}{% icone "chevron_droite" %}</a></li>
-      <li><a class="entree" href="{% url 'exploitation:sauvegardes' %}">{% icone "historique" %}<span class="texte"><span class="titre">Sauvegardes</span><span class="valeur">{% if etat.sauvegarde %}{{ etat.sauvegarde.quand|capfirst }}{% else %}Aucune{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'exploitation:sauvegardes' %}">{% icone "copier" %}<span class="texte"><span class="titre">Sauvegardes</span><span class="valeur">{% if etat.sauvegarde %}{{ etat.sauvegarde.quand|capfirst }}{% else %}Aucune{% endif %}</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
 
     <h2 class="titre-lot">Moi</h2>
@@ -51,7 +51,6 @@
       </details></li>
       {% endif %}
       <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
-      <li><a class="entree" href="{% url 'web:aide' %}">{% icone "aide" %}<span class="texte"><span class="titre">Aide</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
   </div>
 </div>

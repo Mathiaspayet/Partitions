@@ -4,7 +4,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
@@ -90,13 +89,14 @@ class RepereSceneTest {
 
             // L'écran Synchronisation dit pourquoi le bouton est grisé, et comment en sortir.
             compose.ouvrirRubrique(Rubriques.PLUS)
-            compose.onNodeWithText("Synchronisation").performClick()
+            attendre("rangee:SYNCHRONISATION")
+            compose.onNodeWithTag("rangee:SYNCHRONISATION").performClick()
             attendre("etat:synchroniser")
             compose.onNode(hasTestTag("etat:synchroniser") and isNotEnabled()).assertExists()
             compose.onNodeWithTag("etat:scene").assertExists()
             compose.onNodeWithText("Pas de synchronisation en mode scène", substring = true).assertExists()
-            compose.onNode(hasContentDescription("Retour")).performClick()
-            attendreBibliotheque()
+            // Sur la tablette, la synchronisation s'ouvre à côté de la liste : la bibliothèque est restée là, avec son repère.
+            assertTrue(present("quitter-scene"))
 
             // Appui court : on reste en scène.
             compose.onNodeWithTag("quitter-scene").performTouchInput { down(center) }
@@ -113,7 +113,8 @@ class RepereSceneTest {
             compose.waitForIdle()
             assertFalse(present("repere-scene"))
             compose.ouvrirRubrique(Rubriques.PLUS)
-            compose.onNodeWithText("Synchronisation").performClick()
+            attendre("rangee:SYNCHRONISATION")
+            compose.onNodeWithTag("rangee:SYNCHRONISATION").performClick()
             attendre("etat:synchroniser")
             compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("etat:synchroniser") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
             assertFalse(present("etat:scene"))

@@ -130,6 +130,9 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
             Triple("synchro-premiere-donnees-mobiles", TELEPHONE, 1f),
             Triple("synchro-appairage-lien-https", TELEPHONE, 1f),
         )
+
+        /** Les écrans photographiés aussi en sombre. */
+        private val DE_NUIT = setOf("lecture-panneau-affichage", "setlist-probleme", "edition-setlist", "recues-liste", "synchro-premiere-donnees-mobiles")
     }
 
     @get:Rule
@@ -170,6 +173,11 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         assertEquals("$nom ($profil, police $police)", emptyList<String>(), compose.defautsDeToucher())
         assertEquals("$nom : mots coupés ($profil, police $police)", emptyList<String>(), compose.motsCoupes())
         if (Triple(nom, profil, police) in REFERENCES) capture.photographier(nom)
+        if (nom in DE_NUIT && profil == TELEPHONE && police == 1f) {
+            capture.sombre = true
+            capture.photographier("$nom-nuit")
+            capture.sombre = false
+        }
     }
 
     // --- Lecteur ---
@@ -441,7 +449,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
     @Test
     fun `premiere synchro, NAS muet - la 4G suffit, pas besoin d'etre a la maison`() {
         afficher { ContenuPremiereSynchro(ResultatSynchro(IssueSynchro.NAS_INJOIGNABLE, HorlogesEssai().maintenant), Progression(), {}, {}, {}, {}) }
-        compose.onNodeWithText("Le NAS ne répond pas.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Le NAS ne répond pas").assertIsDisplayed()
         compose.onNodeWithText("4G", substring = true).assertExists()
         controler("synchro-premiere-nas-eteint")
     }
@@ -488,7 +496,7 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
             )
         }
         controler("maj-attente-wifi")
-        compose.onNodeWithText("Une nouvelle version (1.5.0) attend le Wi-Fi").assertExists()
+        compose.onNodeWithText("La version 1.5.0 attend le Wi-Fi").assertExists()
         compose.onNodeWithText("38 Mo", substring = true).assertExists()
         compose.onNodeWithText("Télécharger maintenant").performScrollTo().performClick()
         assertEquals(1, demande)

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -114,7 +113,7 @@ private sealed interface Case {
 }
 
 /** Deux colonnes de morceaux à partir de cette largeur (à taille de texte normale), si chaque morceau n'a qu'une partie. */
-private val LARGEUR_DEUX_COLONNES = 680.dp
+internal val LARGEUR_DEUX_COLONNES = 680.dp
 
 /** Le tableau des instruments laisse au moins cette place au titre ; sinon les parties restent en pastilles dessous. */
 private val TITRE_MINIMAL = 240.dp
@@ -281,7 +280,7 @@ private fun Repertoire(
             val mesures = mesuresVignettes(largeur, maxHeight - hauteurHaut - LocalMargeBasse.current, liste.morceaux.size - archives, archives, plusieurs)
             // Un seul mesureur pour toute la grille : « Ténor 1 » n'est mesuré qu'une fois.
             val mesureur = rememberTextMeasurer(cacheSize = 64)
-            val vignette: @Composable (MorceauFormation) -> Unit = { m -> VignetteMorceau(m, plusieurs, formation.mienne, mesures, mesureur, legende = null, actions(m), { ouvrir(m) }) }
+            val vignette: @Composable (MorceauFormation) -> Unit = { m -> VignetteMorceau(m, plusieurs, formation.mienne, mesures, mesureur, actions(m), { ouvrir(m) }) }
             when {
                 estEink -> PagesVignettes(cases, filtre, mesures, vignette)
                 !miniaturesPretes(aMontrer(cases, etat, mesures.colonnes, maxHeight, mesures.hauteur + mesures.rang), mesures.largeur) -> EnAttendant(haut)
@@ -466,16 +465,18 @@ private fun PagesLignes(cases: List<Case>, filtre: String, hauteur: Dp, colonnes
     PagesLiseuse(filtre, decouper, modifier.testTag("repertoire")) { page ->
         Row(Modifier.fillMaxSize()) {
             for (c in 0 until colonnes) {
-                if (c > 0) VerticalDivider(Modifier.fillMaxHeight(), thickness = n.bordure, color = n.ligne)
+                val colonne = page.getOrNull(c).orEmpty()
                 Column(Modifier.weight(1f)) {
-                    for (case in page.getOrNull(c).orEmpty()) {
+                    colonne.forEachIndexed { i, case ->
                         when (case) {
                             null -> Box(Modifier.height(hauteur))
                             Case.AucunEnCours -> Box(Modifier.height(hauteur).padding(horizontal = marge), contentAlignment = Alignment.CenterStart) { AucunEnCours(filtre) }
                             is Case.Archives -> Box(Modifier.height(hauteur).padding(horizontal = marge), contentAlignment = Alignment.CenterStart) { SeparateurArchives(case.nombre) }
                             is Case.Morceau -> ligne(case.morceau)
                         }
-                        HorizontalDivider(thickness = n.bordure, color = n.ligne)
+                        // Entre deux morceaux seulement : ni sous le dernier, ni autour d'une place vide.
+                        val entre = case != null && colonne.getOrNull(i + 1) != null
+                        HorizontalDivider(Modifier.padding(horizontal = marge), thickness = n.bordure, color = if (entre) n.ligne else Color.Transparent)
                     }
                 }
             }

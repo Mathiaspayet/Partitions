@@ -12,8 +12,8 @@
 
 {% if not adresse_mcp %}
 <div class="alerte attention section">{% icone "attention" %}<div>
-  <p class="sans-marge"><strong>Partitions n'a pas encore d'adresse https.</strong> Claude ne se connecte qu'à une adresse sécurisée,
-     joignable depuis Internet : guide d'installation, étape 7.</p>
+  <p class="sans-marge"><strong>Partitions n'a pas encore d'adresse https.</strong> Claude en a besoin. Guide d'installation :
+     étape 7, ou « Changer une adresse ou un dossier partagé » si vous en avez déjà une.</p>
   {% if adresse_essai %}<p class="petit">Mode développement : adresse d'essai <code>{{ adresse_essai }}</code>.</p>{% endif %}
 </div></div>
 {% endif %}
@@ -56,14 +56,14 @@
     {% for ligne in envois %}
     <li class="entree">{% icone "televerser" %}
       <span class="texte"><span class="titre">{{ ligne.appli }}, {{ ligne.compte }}</span>
-        <span class="valeur entiere">{{ ligne.envoi.nombre_recus }} sur {{ ligne.envoi.nombre_max }} reçus · se ferme à {{ ligne.envoi.expire_le|time:"H \h i" }}</span></span>
+        <span class="valeur entiere">{{ ligne.envoi.nombre_recus }} sur {{ ligne.envoi.nombre_max }} reçus · se ferme à {{ ligne.envoi.expire_le|time:"H \h i" }}</span></span>
       <form method="post" action="{% url 'connecteur:fermer_envoi' ligne.envoi.pk %}">{% csrf_token %}
         <button type="submit" class="bouton secondaire">Fermer</button>
       </form>
     </li>
     {% endfor %}
   </ul>
-  <p class="note">Claude envoie des fichiers dans Import, où ils attendent votre vérification. Vous n'attendez rien ? Fermez.</p>
+  <p class="note">Les fichiers arrivent dans Import, à vérifier.</p>
 </section>
 {% endif %}
 

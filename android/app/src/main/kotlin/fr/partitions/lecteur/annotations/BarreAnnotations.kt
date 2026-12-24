@@ -2,6 +2,7 @@ package fr.partitions.lecteur.annotations
 
 import android.graphics.RectF
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +10,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,10 +54,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +71,7 @@ import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.PanneauFlottant
+import fr.partitions.lecteur.ui.composants.RangeePartagee
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
@@ -96,6 +100,18 @@ private fun libelleOutil(outil: Outil): String = stringResource(
         Outil.AUCUN -> R.string.annotations_annoter
     },
 )
+
+/** Le dessin d'un outil. */
+@DrawableRes
+private fun dessinOutil(outil: Outil): Int = when (outil) {
+    Outil.SURLIGNEUR -> R.drawable.ic_surligneur
+    Outil.GOMME -> R.drawable.ic_gomme
+    Outil.SELECTION -> R.drawable.ic_lasso
+    Outil.TEXTE -> R.drawable.ic_texte
+    Outil.SYMBOLE -> R.drawable.accueil_morceaux
+    Outil.LIEN -> R.drawable.ic_lien
+    else -> R.drawable.setlists_modifier
+}
 
 /**
  * La barre d'annotations, pour un lecteur qui veut la placer lui-même (sinon, le calque d'annotations
@@ -178,37 +194,41 @@ internal fun BarreAnnotationsInterne(
     // Les outils, les commandes, puis « Terminer ».
     val outils: @Composable () -> Unit = {
         for (o in OUTILS) {
-            BoutonOutil(libelleOutil(o), choisi = choix.outil == o, onClick = { service.choisirOutil(o) }, modifier = Modifier.testTag("outil-${o.name.lowercase()}"))
+            // Au téléphone, le dessin seul : les sept outils tiennent côte à côte. Ailleurs, le nom aussi.
+            BoutonOutil(libelleOutil(o), choisi = choix.outil == o, onClick = { service.choisirOutil(o) }, modifier = Modifier.testTag("outil-${o.name.lowercase()}"), icone = dessinOutil(o), sansTexte = compacte)
         }
     }
+    // D'un seul tenant : si la place manque, elles passent ensemble à la ligne.
     val commandes: @Composable () -> Unit = {
-        BoutonOutil(stringResource(R.string.annotations_annuler), choisi = false, actif = annulation.peutAnnuler, onClick = { portee.launch { service.annuler() } }, modifier = Modifier.testTag("annuler"))
-        BoutonOutil(stringResource(R.string.annotations_retablir), choisi = false, actif = annulation.peutRefaire, onClick = { portee.launch { service.refaire() } }, modifier = Modifier.testTag("retablir"))
-        if (autres.isNotEmpty()) {
-            Separateur()
-            BoutonOutil(
-                autres.singleOrNull()?.let { stringResource(R.string.annotations_autre_compte, it.nomAffiche) } ?: stringResource(R.string.annotations_autres_comptes),
-                choisi = reglages.annotationsAutreCompte,
-                onClick = { portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = !it.annotationsAutreCompte) } } },
-                modifier = Modifier.testTag("autre-compte"),
-            )
-        }
-        if (enBas != null && demande == null) {
-            Separateur()
-            BoutonOutil(
-                stringResource(if (enBas) R.string.annotations_barre_haut else R.string.annotations_barre_bas),
-                choisi = false,
-                onClick = { portee.launch { conteneur.reglages.ecrireModule(ServiceAnnotations.CLE_BARRE, if (enBas) "haut" else "bas") } },
-                modifier = Modifier.testTag("deplacer-barre"),
-            )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            BoutonOutil(stringResource(R.string.annotations_annuler), choisi = false, actif = annulation.peutAnnuler, onClick = { portee.launch { service.annuler() } }, modifier = Modifier.testTag("annuler"), icone = R.drawable.ic_annuler, sansTexte = true)
+            BoutonOutil(stringResource(R.string.annotations_retablir), choisi = false, actif = annulation.peutRefaire, onClick = { portee.launch { service.refaire() } }, modifier = Modifier.testTag("retablir"), icone = R.drawable.ic_retablir, sansTexte = true)
+            if (autres.isNotEmpty()) {
+                val seul = autres.singleOrNull()
+                BoutonOutil(
+                    seul?.let { stringResource(R.string.annotations_autre_compte, it.nomAffiche) } ?: stringResource(R.string.annotations_autres_comptes),
+                    choisi = reglages.annotationsAutreCompte,
+                    onClick = { portee.launch { conteneur.reglages.modifier { it.copy(annotationsAutreCompte = !it.annotationsAutreCompte) } } },
+                    modifier = Modifier.testTag("autre-compte"), icone = R.drawable.accueil_formations,
+                    court = seul?.nomAffiche ?: stringResource(R.string.annotations_autres_court),
+                )
+            }
+            if (enBas != null && demande == null) {
+                BoutonOutil(
+                    stringResource(if (enBas) R.string.annotations_barre_haut else R.string.annotations_barre_bas),
+                    choisi = false,
+                    onClick = { portee.launch { conteneur.reglages.ecrireModule(ServiceAnnotations.CLE_BARRE, if (enBas) "haut" else "bas") } },
+                    modifier = Modifier.testTag("deplacer-barre"), icone = if (enBas) R.drawable.ic_barre_haut else R.drawable.ic_barre_bas, sansTexte = true,
+                )
+            }
         }
     }
     // Le doigt écrit : il ne tourne plus les pages, ces deux boutons le font (toujours visibles).
     val avecPages = pages != null && !reglages.styletSeulement && (pages.precedente || pages.suivante)
     val boutonsPage: @Composable () -> Unit = {
         if (pages != null && avecPages) {
-            BoutonPage("‹", R.string.annotations_page_precedente, pages.precedente, Modifier.testTag("page-precedente")) { pages.tourner(ActionLecture.PRECEDENTE) }
-            BoutonPage("›", R.string.annotations_page_suivante, pages.suivante, Modifier.testTag("page-suivante")) { pages.tourner(ActionLecture.SUIVANTE) }
+            BoutonPage(R.drawable.ic_retour, R.string.annotations_page_precedente, pages.precedente, Modifier.testTag("page-precedente")) { pages.tourner(ActionLecture.PRECEDENTE) }
+            BoutonPage(R.drawable.bibliotheque_suite, R.string.annotations_page_suivante, pages.suivante, Modifier.testTag("page-suivante")) { pages.tourner(ActionLecture.SUIVANTE) }
         }
     }
     val terminer: @Composable () -> Unit = {
@@ -268,7 +288,12 @@ internal fun BarreAnnotationsInterne(
                         terminer()
                     }
                 }
-                if (!ecranBas && part != PartBarre.COMMANDES) LigneGlissante(espace = 4.dp) { outils() }
+                if (!ecranBas && part != PartBarre.COMMANDES) {
+                    BoxWithConstraints {
+                        // Les sept outils se partagent la largeur ; plus étroit que sept boutons, ils se font glisser.
+                        if (maxWidth >= 48.dp * OUTILS.size) RangeePartagee(Modifier.fillMaxWidth()) { outils() } else LigneGlissante(espace = 0.dp) { outils() }
+                    }
+                }
             }
             if (part == PartBarre.COMMANDES) return@Column
             val d = demande
@@ -340,11 +365,11 @@ private fun Aide(texte: String) {
     Text(texte, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** Le fond de ce qui se choisit dans la barre : rien au repos, doux une fois choisi ; noir plein sur liseuse. */
+/** Le fond de ce qui se choisit dans la barre : rien au repos, teinté une fois choisi ; noir plein sur liseuse. */
 @Composable
 private fun Modifier.fondChoix(choisi: Boolean): Modifier {
     val forme = LocalFormes.current.bouton
-    return clip(forme).background(if (!choisi) Color.Transparent else if (estEink) MaterialTheme.colorScheme.primary else LocalNuancier.current.doux, forme)
+    return clip(forme).background(if (!choisi) Color.Transparent else if (estEink) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer, forme)
 }
 
 /** Ce qu'on écrit sur [fondChoix]. */
@@ -352,10 +377,13 @@ private fun Modifier.fondChoix(choisi: Boolean): Modifier {
 private fun encreChoix(choisi: Boolean): Color = when {
     !choisi -> MaterialTheme.colorScheme.onSurface
     estEink -> MaterialTheme.colorScheme.onPrimary
-    else -> MaterialTheme.colorScheme.primary
+    else -> MaterialTheme.colorScheme.onPrimaryContainer
 }
 
-/** Un bouton de la barre, à l'encre ; `encadre` pour une action qui n'est pas un outil. */
+/**
+ * Un bouton de la barre, à l'encre ; `encadre` pour une action qui n'est pas un outil. `sansTexte` : le dessin seul, le nom
+ * étant dit par le lecteur d'écran.
+ */
 @Composable
 internal fun BoutonOutil(
     texte: String,
@@ -365,26 +393,34 @@ internal fun BoutonOutil(
     actif: Boolean = true,
     encadre: Boolean = false,
     largeurMin: Dp = 0.dp,
+    @DrawableRes icone: Int? = null,
+    sansTexte: Boolean = false,
+    /** Ce qui s'écrit à la place de `texte`, que le lecteur d'écran dit en entier. */
+    court: String? = null,
 ) {
     val n = LocalNuancier.current
     val forme = LocalFormes.current.bouton
-    Box(
+    val encre = if (actif) encreChoix(choisi) else n.discret
+    Row(
         modifier
             .heightIn(min = 48.dp)
-            .widthIn(min = largeurMin)
+            .widthIn(min = if (sansTexte) 48.dp else largeurMin)
             .fondChoix(choisi)
             .then(if (encadre) Modifier.border(n.bordure, if (actif) n.cadre else n.ligne, forme) else Modifier)
             .selectable(selected = choisi, enabled = actif, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
+            .then(if (sansTexte || court != null) Modifier.semantics { contentDescription = texte } else Modifier)
+            .then(if (sansTexte) Modifier else Modifier.padding(horizontal = 11.dp, vertical = 10.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
     ) {
-        Text(texte, color = if (actif) encreChoix(choisi) else n.discret, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        if (icone != null) Icon(painterResource(icone), contentDescription = null, tint = encre, modifier = Modifier.size(if (sansTexte) 24.dp else 20.dp))
+        if (!sansTexte) Text(court ?: texte, color = encre, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
     }
 }
 
-/** « ‹ » ou « › » : la page d'à côté, sans quitter les outils. */
+/** La page d'à côté, sans quitter les outils. */
 @Composable
-private fun BoutonPage(signe: String, description: Int, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BoutonPage(@DrawableRes icone: Int, description: Int, actif: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val n = LocalNuancier.current
     val texte = stringResource(description)
     Box(
@@ -396,12 +432,7 @@ private fun BoutonPage(signe: String, description: Int, actif: Boolean, modifier
             .semantics { contentDescription = texte },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            signe,
-            color = if (actif) MaterialTheme.colorScheme.onSurface else n.discret,
-            style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.clearAndSetSemantics { },
-        )
+        Icon(painterResource(icone), contentDescription = null, tint = if (actif) MaterialTheme.colorScheme.onSurface else n.discret, modifier = Modifier.size(24.dp))
     }
 }
 

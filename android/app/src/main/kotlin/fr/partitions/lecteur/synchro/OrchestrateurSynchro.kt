@@ -353,7 +353,7 @@ class OrchestrateurSynchro(
         const val CLE_PLACE_MANQUANTE = "synchro.place_manquante"
 
         const val TEXTE_PAS_APPAIREE = "La tablette n'est pas encore reliée au NAS. Reliez-la pour recevoir vos partitions."
-        const val TEXTE_JETON_REFUSE = "Tablette déconnectée du NAS : la ré-appairer."
+        const val TEXTE_JETON_REFUSE = "Tablette déconnectée du NAS : reliez-la de nouveau."
         const val TEXTE_MAJ_REQUISE = "Mettez à jour l'appli pour synchroniser de nouveau. La lecture continue normalement."
         const val TEXTE_ERREUR = "La synchronisation n'a pas abouti. Elle sera retentée automatiquement."
         const val TEXTE_PANNE =

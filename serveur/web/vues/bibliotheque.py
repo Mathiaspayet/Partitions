@@ -45,7 +45,7 @@ def bibliotheque(request):
         if formulaire.is_valid():
             oeuvre = ecritures.creer_oeuvre(formulaire.cleaned_data, par=request.user)
             return retour(request, reverse("web:oeuvre", args=[oeuvre.uuid]), f"Œuvre « {oeuvre.titre} » créée.")
-        return erreur(request, reverse("web:bibliotheque"), "Pour créer une œuvre, donnez au moins son titre.")
+        return erreur(request, reverse("web:bibliotheque"), "Pour créer un morceau, donnez au moins son titre.")
     criteres = recherche.Criteres.depuis(request.GET)
     resultats = recherche.chercher(criteres, request.user)
     page = Paginator(resultats, recherche.PAR_PAGE).get_page(request.GET.get("page"))
@@ -101,7 +101,8 @@ def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
     for pupitre in Pupitre.objets_actifs.filter(ensemble__in=visibles_ici).select_related("ensemble"):
         formations_par_compte.setdefault(pupitre.utilisateur_id, {})[pupitre.ensemble_id] = pupitre.ensemble
     resultat = []
-    for compte in comptes(compte_qui_lit):
+    courts = repertoire.libelles_courts(parties)  # « Auto : Baryton » : le nom entier est dans la liste
+    for compte in sorted(comptes(compte_qui_lit), key=lambda c: c != compte_qui_lit):  # la sienne d'abord
         lignes = []
         for ensemble in [None] + sorted(formations_par_compte.get(compte.pk, {}).values(), key=lambda e: e.nom):
             trouvee = correspondances.partie(compte, oeuvre, ensemble)
@@ -116,6 +117,7 @@ def _choix_par_formation(oeuvre, parties, correspondances, compte_qui_lit):
                 {
                     "ensemble": ensemble,
                     "trouvee": None if trouvee in (None, TACET) else trouvee,
+                    "court": None if trouvee in (None, TACET) else courts.get(trouvee.pk, trouvee.libelle_affiche),
                     "tacet": trouvee == TACET,
                     "valeur": valeur,
                 }
@@ -312,7 +314,7 @@ def _action_oeuvre(request, objet, adresse):
         actives = _parties_dans_l_ordre(objet)
         rang = next((i for i, partie in enumerate(actives) if str(partie.uuid) == request.POST.get("partie")), None)
         if rang is None:
-            return HttpResponseBadRequest("Cette partie n'est pas (ou plus) dans l'œuvre : rechargez la page.")
+            return HttpResponseBadRequest("Cette partie n'est pas (ou plus) dans ce morceau : rechargez la page.")
         voisin = rang - 1 if request.POST.get("sens") == "monter" else rang + 1
         if 0 <= voisin < len(actives):
             actives[rang], actives[voisin] = actives[voisin], actives[rang]

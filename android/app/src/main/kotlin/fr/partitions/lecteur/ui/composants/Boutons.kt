@@ -14,13 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.texteBouton
 
 private val REMPLISSAGE = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+private val REMPLISSAGE_SERRE = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
 
 /** L'action principale d'un écran (une seule par écran). */
 @Composable
@@ -35,7 +36,7 @@ fun BoutonPrincipal(texte: String, onClick: () -> Unit, modifier: Modifier = Mod
         colors = if (estEink) ButtonDefaults.buttonColors(disabledContainerColor = MaterialTheme.colorScheme.surface, disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant) else ButtonDefaults.buttonColors(),
         // Éteint sur liseuse : cerné de gris, le texte en gris foncé ; un gris pâle ne s'y lit pas.
         border = if (estEink) BorderStroke(LocalNuancier.current.bordure, if (actif) MaterialTheme.colorScheme.outline else LocalNuancier.current.ligne) else null,
-    ) { Text(texte, style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), fontWeight = Graisses.FORT, textAlign = TextAlign.Center) }
+    ) { Text(texte, style = texteBouton, fontWeight = Graisses.FORT, textAlign = TextAlign.Center) }
 }
 
 /** L'action principale quand elle efface : en rouge, et nulle part ailleurs. Noire sur liseuse, comme les autres. */
@@ -45,16 +46,16 @@ fun BoutonDanger(texte: String, onClick: () -> Unit, modifier: Modifier = Modifi
     MaterialTheme(colorScheme = schema.copy(primary = schema.error, onPrimary = schema.onError)) { BoutonPrincipal(texte, onClick, modifier, actif) }
 }
 
-/** Une action secondaire : une surface (cernée hors de la table, [LocalSurTable]), le texte à l'encre. L'accent est pour la principale. */
+/** Une action secondaire : une surface (cernée hors de la table, [LocalSurTable]), le texte à l'encre. L'accent est pour la principale. `serre` : quatre mots courts sur une ligne de téléphone. */
 @Composable
-fun BoutonSecondaire(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, actif: Boolean = true) {
+fun BoutonSecondaire(texte: String, onClick: () -> Unit, modifier: Modifier = Modifier, actif: Boolean = true, serre: Boolean = false) {
     val n = LocalNuancier.current
     OutlinedButton(
         onClick = onClick,
         enabled = actif,
         // La même hauteur que le principal : ils sont souvent côte à côte.
         modifier = modifier.heightIn(min = 50.dp),
-        contentPadding = REMPLISSAGE,
+        contentPadding = if (serre) REMPLISSAGE_SERRE else REMPLISSAGE,
         shape = LocalFormes.current.principal,
         border = cadreCommande?.let { BorderStroke(n.bordure, if (actif) it else n.ligne) },
         colors = ButtonDefaults.outlinedButtonColors(
@@ -62,7 +63,7 @@ fun BoutonSecondaire(texte: String, onClick: () -> Unit, modifier: Modifier = Mo
             contentColor = MaterialTheme.colorScheme.onSurface,
             disabledContentColor = if (estEink) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
         ),
-    ) { Text(texte, style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), textAlign = TextAlign.Center) }
+    ) { Text(texte, style = texteBouton, textAlign = TextAlign.Center) }
 }
 
 /** Une action discrète (« Plus tard », « Passer »). */

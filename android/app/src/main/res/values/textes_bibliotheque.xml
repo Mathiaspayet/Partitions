@@ -1,53 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Textes du module « bibliotheque ». Seul ce module modifie ce fichier (préfixe bibliotheque_). -->
 <resources>
-    <string name="bibliotheque_titre">Bibliothèque</string>
     <string name="bibliotheque_titre_formation">Formation</string>
     <string name="bibliotheque_titre_recherche">Rechercher</string>
 
     <!-- Barre du haut de l'accueil -->
-    <string name="bibliotheque_synchronisee">synchronisée %1$s</string>
-    <string name="bibliotheque_jamais_synchronisee">pas encore synchronisée</string>
     <string name="bibliotheque_pas_reliee">Tablette pas encore reliée au NAS</string>
 
     <!-- Rubriques et liens de la colonne de gauche -->
     <string name="bibliotheque_mes_formations">Mes formations</string>
     <string name="bibliotheque_autres_formations">Autres formations</string>
     <string name="bibliotheque_rubrique_favoris">Favoris</string>
-    <string name="bibliotheque_lien_synchro">Synchronisation</string>
-    <string name="bibliotheque_lien_reglages">Réglages</string>
-    <string name="bibliotheque_lien_aide">Aide</string>
 
     <!-- Bandeaux discrets -->
-    <plurals name="bibliotheque_annotations_en_attente">
-        <item quantity="one">%1$d annotation pas encore envoyée au NAS depuis plus d\'un jour (elle est bien gardée sur la tablette).</item>
-        <item quantity="many">%1$d annotations pas encore envoyées au NAS depuis plus d\'un jour (elles sont bien gardées sur la tablette).</item>
-        <item quantity="other">%1$d annotations pas encore envoyées au NAS depuis plus d\'un jour (elles sont bien gardées sur la tablette).</item>
-    </plurals>
     <string name="bibliotheque_details">Détails</string>
     <string name="bibliotheque_nas_injoignable">NAS éteint ou hors de portée : tout est disponible hors ligne.</string>
 
     <!-- Rubrique Accueil -->
-    <string name="bibliotheque_aujourdhui">Aujourd\'hui</string>
     <string name="bibliotheque_jouer_setlist">Jouer la setlist</string>
     <string name="bibliotheque_voir_setlist">Voir la setlist</string>
     <string name="bibliotheque_setlists_a_venir">Setlists à venir</string>
-    <string name="bibliotheque_toutes_setlists">Toutes les setlists</string>
-    <string name="bibliotheque_aucune_setlist_a_venir">Aucune setlist prévue pour l\'instant.</string>
-    <string name="bibliotheque_ouvertes_recemment">Ouvertes récemment</string>
-    <string name="bibliotheque_voir_tout">Voir tout</string>
-    <plurals name="bibliotheque_recues_attente">
-        <item quantity="one">%1$d partition reçue attend d\'être rangée</item>
-        <item quantity="many">%1$d partitions reçues attendent d\'être rangées</item>
-        <item quantity="other">%1$d partitions reçues attendent d\'être rangées</item>
-    </plurals>
 
     <!-- États vides -->
     <string name="bibliotheque_pas_reliee_titre">Cette tablette n\'est pas encore reliée au NAS</string>
     <string name="bibliotheque_pas_reliee_message">Reliez-la pour y copier vos partitions : sur le site, ouvrez la page des tablettes et scannez le code affiché.</string>
     <string name="bibliotheque_relier">Relier la tablette</string>
     <string name="bibliotheque_vide_titre">Aucune partition sur la tablette pour l\'instant</string>
-    <string name="bibliotheque_vide_message">Elles arriveront à la prochaine synchronisation avec le NAS. Vérifiez dans les réglages les formations copiées sur cette tablette.</string>
+    <string name="bibliotheque_vide_message">Elles arriveront à la prochaine synchronisation avec le NAS. Celles qui sont copiées ici se choisissent dans « Plus », puis « Partitions gardées ».</string>
     <string name="bibliotheque_favoris_vide_titre">Aucun favori</string>
     <string name="bibliotheque_favoris_vide_message">Touchez « ⋮ » à côté d\'un morceau, puis « Favori ».</string>
     <string name="bibliotheque_recents_vide_titre">Aucune partition récente</string>
@@ -61,7 +40,6 @@
     <string name="bibliotheque_retour_bibliotheque">Revenir à la bibliothèque</string>
 
     <!-- Partitions reçues -->
-    <string name="bibliotheque_recues_explication">Lisibles tout de suite ; le NAS les range à la prochaine synchronisation.</string>
     <string name="bibliotheque_gerer_recues">Gérer les partitions reçues</string>
     <string name="bibliotheque_recue_le">reçue %1$s</string>
     <string name="bibliotheque_recue_a_envoyer">pas encore envoyée au NAS</string>
@@ -126,7 +104,7 @@
 
     <!-- Pastilles des parties, et feuille d'un morceau -->
     <string name="bibliotheque_partie_absente">%1$s, pas encore sur cet appareil</string>
-    <string name="bibliotheque_partie_attendue">« %1$s » n\'est pas encore sur cet appareil : elle arrivera à la prochaine synchronisation avec le NAS.</string>
+    <string name="bibliotheque_partie_attendue">« %1$s » n\'est pas encore sur cet appareil. Cette partie arrivera à la prochaine synchronisation avec le NAS.</string>
     <string name="bibliotheque_plus">+%1$d</string>
     <plurals name="bibliotheque_autres_parties">
         <item quantity="one">%1$d autre partie</item>

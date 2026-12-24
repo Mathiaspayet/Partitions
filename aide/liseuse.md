@@ -8,8 +8,8 @@ soleil. Partitions s'y adapte : écran noir et blanc, sans animation, grandes zo
 Au premier lancement, l'appli demande « Est-ce une liseuse ? » et propose déjà la bonne réponse sur
 les marques connues. Pour changer plus tard :
 
-1. Ouvrez **Réglages**, puis **Affichage**.
-2. Choisissez **Liseuse à encre électronique (e-ink)**.
+1. Ouvrez **Plus**, puis **Apparence**.
+2. Sous **Écran**, choisissez **Liseuse**.
 
 ## Ce qui change
 
@@ -24,8 +24,8 @@ les marques connues. Pour changer plus tard :
 Une liseuse garde parfois l'ombre de la page précédente. L'appli nettoie l'écran complètement
 toutes les 5 pages (un bref clignement noir puis blanc).
 
-1. Ouvrez **Réglages**, puis **Affichage**.
-2. Réglez **Nettoyage de l'écran** (toutes les N pages) : moins souvent si le clignement vous gêne, plus
+1. Ouvrez **Plus**, puis **Lecture**.
+2. Réglez **Nettoyer l'écran** (toutes les N pages) : moins souvent si le clignement vous gêne, plus
    souvent si les traces restent (0 = jamais).
 
 ## Conseils

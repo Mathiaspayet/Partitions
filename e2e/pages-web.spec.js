@@ -11,7 +11,7 @@ const { test, expect, connecter } = require("./outils");
 async function ouvrirSetlist(page, titre) {
   await page.goto("/setlists/");
   // Titre exact : « Fête de la musique » ne doit pas ouvrir sa copie « Fête de la musique 2027 ».
-  await page.locator("a.titre").filter({ hasText: new RegExp(`^\\s*${titre}\\s*$`) }).first().click();
+  await page.locator("a.entree").filter({ has: page.locator(".titre", { hasText: new RegExp(`^\\s*${titre}\\s*$`) }) }).first().click();
   await expect(page.locator("#elements")).toBeVisible();
 }
 
@@ -50,7 +50,7 @@ test.describe("pages web", () => {
     expect(await page.evaluate(() => window.pasRecharge), "la page ne doit pas être rechargée").toBe(true);
     await expect(page).toHaveURL(/q=danube/);
     await expect(page.locator(".legende-titre").first()).toContainText("Danube");
-    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé");
     // Les filtres sont repliés derrière leur bouton ; leur nombre s'y voit, et chacun se retire d'un toucher.
     await expect(page.locator("input[name=mes_parties]")).toBeHidden();
     await page.getByRole("button", { name: "Filtres" }).click();
@@ -91,7 +91,7 @@ test.describe("pages web", () => {
     let reponse = page.waitForResponse((r) => r.url().includes("tri=compositeur"));
     await page.selectOption("select[name=tri]", "compositeur");
     await reponse;
-    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée · par compositeur");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé · par compositeur");
 
     await page.goBack();
     await expect(page.locator("select[name=tri]")).toHaveValue("titre");
@@ -99,7 +99,7 @@ test.describe("pages web", () => {
     await page.goBack();
     await expect(page.locator(".legende-titre").first()).toContainText("Danube");
     await expect(champ).toHaveValue("danube");
-    await expect(page.locator("#bilan-recherche")).toHaveText("1 œuvre trouvée");
+    await expect(page.locator("#bilan-recherche")).toHaveText("1 morceau trouvé");
     await page.goForward();
     await expect(page.locator(".legende-titre").first()).toHaveText("Greensleeves");
     await expect(champ).toHaveValue("greensleeves");
@@ -228,7 +228,7 @@ test.describe("pages web", () => {
     await page.click("a:has-text('Livret de Camille')");
     await page.click("button:has-text('Fabriquer le PDF')");
     await expect(page.locator("#bouton-fabriquer")).toBeDisabled();
-    const lien = page.locator("#taches-export a.bouton", { hasText: "Télécharger" }).first();
+    const lien = page.locator("#taches-export a.entree", { hasText: "Camille.pdf" }).first();
     await expect(lien).toBeVisible({ timeout: 30_000 });
     // Le PDF est prêt : le bouton redevient « Fabriquer le PDF » sans recharger la page.
     await expect(page.locator("#bouton-fabriquer")).toBeEnabled();
@@ -255,26 +255,26 @@ test.describe("pages web", () => {
     const onglet = page.waitForEvent("popup");
     await page.click("button:has-text('Feuille A4')");
     await (await onglet).close();
-    const lien = page.locator("a[href*='/exports/']", { hasText: "Exports/Feuilles/" });
+    const lien = page.locator("a[href*='/exports/']", { hasText: "Dernière feuille" });
     await expect(async () => {
       await page.reload();
       await expect(lien).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 30_000 });
-    await expect(lien).toContainText("Fête de la musique 2027.pdf");
+    await expect(lien).toHaveAttribute("title", /^Exports\/Feuilles\/.*Fête de la musique 2027\.pdf$/);
     const [telechargement] = await Promise.all([page.waitForEvent("download"), lien.click()]);
     expect(telechargement.suggestedFilename()).toMatch(/Fête de la musique 2027\.pdf$/);
     expect(fs.readFileSync(await telechargement.path()).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
-  test("setlist : « Ajouter l'œuvre » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
+  test("setlist : « Ajouter un morceau » distingue deux œuvres de même titre, et un second clic n'ajoute rien", async ({ page }) => {
     // Un second arrangement d'« Amazing Grace » (même titre, même compositeur).
     await page.goto("/bibliotheque/");
     await page.click("summary:has-text('Gérer')");
-    await page.click("button:has-text('Nouvelle œuvre')");
+    await page.click("button:has-text('Nouveau morceau')");
     await expect(page.locator(".gerer")).not.toHaveAttribute("open"); // le menu s'est replié derrière la fenêtre
     await page.fill("#dialogue-oeuvre input[name=titre]", "Amazing Grace");
     await page.fill("#dialogue-oeuvre input[name=compositeur]", "John Newton");
-    await page.click("#dialogue-oeuvre button:has-text(\"Créer l'œuvre\")");
+    await page.click("#dialogue-oeuvre button:has-text(\"Créer le morceau\")");
     await expect(page).toHaveURL(/\/oeuvres\/[0-9a-f-]{36}\/$/);
     const nouvelle = page.url().match(/oeuvres\/([0-9a-f-]{36})/)[1];
     // Cet arrangement-là est celui du big band.
@@ -291,24 +291,24 @@ test.describe("pages web", () => {
     const lignes = page.locator("#elements li[data-uuid]");
     const nombre = await lignes.count();
     await page.fill("#choix-oeuvre", choisie.valeur);
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     await expect(lignes).toHaveCount(nombre + 1);
     await expect(lignes.last().locator("a.titre")).toHaveAttribute("href", `/oeuvres/${nouvelle}/`);
     // Le champ est vide : un second clic ne rajoute pas l'œuvre précédente.
     await expect(page.locator("#choix-oeuvre")).toHaveValue("");
     await expect(page.locator("[data-uuid-oeuvre]")).toHaveValue("");
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     await expect(page.locator("#choix-oeuvre:invalid")).toHaveCount(1);
     expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
-      "Tapez le titre d'une œuvre, puis choisissez-la dans la liste.",
+      "Tapez le titre d'un morceau, puis choisissez-le dans la liste.",
     );
     await page.waitForTimeout(500);
     await expect(lignes).toHaveCount(nombre + 1);
     // Un texte qui ne désigne aucune proposition n'est pas envoyé non plus.
     await page.fill("#choix-oeuvre", "Amazing");
-    await page.click("button:has-text(\"Ajouter l'œuvre\")");
+    await page.click("button:has-text(\"Ajouter le morceau\")");
     expect(await page.$eval("#choix-oeuvre", (champ) => champ.validationMessage)).toBe(
-      "Choisissez une œuvre parmi celles proposées sous le champ.",
+      "Choisissez un morceau parmi ceux proposés sous le champ.",
     );
     await page.waitForTimeout(500);
     await expect(lignes).toHaveCount(nombre + 1);
@@ -371,7 +371,7 @@ test.describe("pages web", () => {
   test("corbeille : mettre une œuvre à la corbeille (avec confirmation) puis la restaurer", async ({ page }) => {
     await page.goto("/bibliotheque/?q=greensleeves");
     await page.click(".miniature");
-    await page.click("button:has-text(\"Mettre l'œuvre à la corbeille\")");
+    await page.click("#titre-fiche ~ * button:has-text(\"Mettre à la corbeille\")");
     await expect(page.locator("#dialogue-confirmation[open]")).toBeVisible();
     await page.click("#dialogue-confirmation [data-bouton-oui]");
     // Il est dans une setlist à venir : la page dit laquelle avant de le jeter.
@@ -477,7 +477,7 @@ async function adressesAVisiter(page) {
   await page.goto("/bibliotheque/");
   adresses.push(await page.getAttribute(".miniature", "href"));
   await page.goto("/setlists/");
-  adresses.push(await page.getAttribute(".liste a.titre", "href"));
+  adresses.push(await page.locator('main a[href^="/setlists/"]').evaluateAll((liens) => liens.map((lien) => lien.getAttribute("href")).find((adresse) => /^\/setlists\/[0-9a-f-]{36}\/$/.test(adresse))));
   await page.goto("/formations/");
   adresses.push(await page.getAttribute(".carte-formation", "href"));
   return adresses;
@@ -511,21 +511,21 @@ test.describe("petits écrans", () => {
 
   test("à 375 px, aucune page ne déborde en largeur", async ({ page }) => {
     await connecter(page);
-    // Au moins une sauvegarde, pour que sa page montre son tableau (le worker n'en fait une au
-    // démarrage qu'après 8 h 45) : un tableau large défile dans son cadre, sans élargir la page.
+    // Au moins une sauvegarde, pour que sa page montre sa liste (le worker n'en fait une au
+    // démarrage qu'après 8 h 45).
     await page.goto("/etat/sauvegardes/");
-    if (!(await page.locator("table.tableau").count())) {
+    if (!(await page.locator("[data-ouvrir-dialogue^=restaurer]").count())) {
       await page.click("button:has-text('Sauvegarder maintenant')");
       await expect
-        .poll(async () => (await page.goto("/etat/sauvegardes/")) && page.locator("table.tableau").count(), { timeout: 60_000 })
+        .poll(async () => (await page.goto("/etat/sauvegardes/")) && page.locator("[data-ouvrir-dialogue^=restaurer]").count(), { timeout: 60_000 })
         .toBeGreaterThan(0);
     }
     for (const adresse of await adressesAVisiter(page)) {
       const reponse = await page.goto(adresse);
       expect(reponse.status(), adresse).toBe(200);
       // Les parties repliées aussi (« Modifier cette partie » et son bouton « Mettre cette partie à la
-      // corbeille ») : on les ouvre comme sur le téléphone.
-      await page.evaluate(() => document.querySelectorAll("details.aide-repliable").forEach((d) => (d.open = true)));
+      // corbeille », le détail d'une tablette ou d'un compte) : on les ouvre comme sur le téléphone.
+      await page.evaluate(() => document.querySelectorAll("details.aide-repliable, details.depliable").forEach((d) => (d.open = true)));
       const mesure = await debordement(page, 375);
       expect(mesure.largeur, `${adresse} déborde : ${mesure.trop.join(", ")}`).toBeLessThanOrEqual(375);
       if (process.env.E2E_CAPTURES) {

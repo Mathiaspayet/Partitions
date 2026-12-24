@@ -34,7 +34,7 @@
     {% icone "succes" %}
     <div>
       <p><strong>Cet import est validé :</strong> {{ imp.parties|length }} partie{{ imp.parties|length|pluralize }} rangée{{ imp.parties|length|pluralize }}{% if imp.valide_le %} le {{ imp.valide_le|date:"j F Y" }}{% endif %}.</p>
-      {% if oeuvres %}<p>{% for oeuvre in oeuvres %}<a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+      {% if oeuvres %}<p class="oeuvres-rangees">{% for oeuvre in oeuvres %}<a href="{% url 'web:oeuvre' oeuvre.uuid %}">{{ oeuvre.titre }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
       {% if imp.message %}<p>{{ imp.message }}</p>{% endif %}
     </div>
   </div>
@@ -116,7 +116,7 @@
   {% endif %}
 
   {% if dossier_de_claude %}
-  <p class="discret">Dossier « {{ dossier_de_claude }} » : même titre, une seule œuvre.</p>
+  <p class="discret">Dossier « {{ dossier_de_claude }} » : même titre, un seul morceau.</p>
   {% endif %}
 
   <div id="verification" data-verification>
@@ -167,7 +167,7 @@
         <tbody>
           <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td>Partie suivante / précédente</td></tr>
           <tr><td><kbd>N</kbd></td><td>Prochaine partie à vérifier</td></tr>
-          <tr><td><kbd>I</kbd> · <kbd>P</kbd> · <kbd>T</kbd></td><td>Aller à l'instrument, au pupitre, au titre de l'œuvre</td></tr>
+          <tr><td><kbd>I</kbd> · <kbd>P</kbd> · <kbd>T</kbd></td><td>Aller à l'instrument, au pupitre, au titre du morceau</td></tr>
           <tr><td><kbd>X</kbd></td><td>Écarter la partie (ou la remettre)</td></tr>
           <tr><td><kbd>R</kbd></td><td>Réunir la partie avec la précédente</td></tr>
           <tr><td><kbd>C</kbd></td><td>Couper avant la page choisie (ou réunir)</td></tr>

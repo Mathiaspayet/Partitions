@@ -7,7 +7,7 @@
   {% endif %}
   {% if sans_partie %}
   <div class="alerte attention">{% icone "attention" %}<div>
-    {% for bilan in sans_partie %}<p class="sans-marge"><strong>Pas de partie pour {{ bilan.compte.profil.nom_affiche|default:bilan.compte.get_username }}</strong>{% if bilan.nb_manques > 3 %} sur {{ bilan.nb_manques }} morceaux{% else %} : {% for m in bilan.manques %}{% if m.fiche %}<a href="{{ m.fiche }}">{{ m.titre }}</a>{% else %}{{ m.titre }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>{% endfor %}</div></div>
+    {% for bilan in sans_partie %}<p class="sans-marge"><strong>Pas de partie pour {{ bilan.compte.profil.nom_affiche|default:bilan.compte.get_username }}</strong>{% if bilan.nb_manques > 3 %} sur {{ bilan.nb_manques }} morceaux{% else %}&nbsp;: {% for m in bilan.manques %}{% if m.fiche %}<a href="{{ m.fiche }}">{{ m.titre }}</a>{% else %}{{ m.titre }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</p>{% endfor %}</div></div>
   {% endif %}
   {% if etat.elements %}
   <ol class="liste liste-setlist{% if peut_modifier %} modifiable{% endif %}"{% if peut_modifier %} data-triable aria-label="Éléments de la setlist (faites glisser la poignée pour changer l'ordre)"{% else %} aria-label="Éléments de la setlist"{% endif %}>
@@ -24,15 +24,15 @@
         {% spaceless %}<span class="meta points">
           {% if el.oeuvre_etat == "corbeille" %}<span class="badge attention">À la corbeille</span>{% elif el.oeuvre_etat == "supprimee" %}<span class="badge danger">Supprimée</span>{% endif %}
           {% if el.oeuvre_etat == "cachee" %}<span>Demandez-le à l'administrateur</span>{% endif %}
-          {% if el.oeuvre.arrangeur %}<span>arr. {{ el.oeuvre.arrangeur }}</span>{% endif %}{# deux arrangements d'un même morceau se distinguent #}
+          {% if el.arrangeur %}<span>arr. {{ el.arrangeur }}</span>{% endif %}
           {% if el.ma_partie %}<span>{{ el.ma_partie }}</span>{% endif %}
           {% if el.type == "fichier" %}<span>Partition reçue, à ranger</span>{% endif %}
-          {% if el.duree and el.oeuvre_etat != "cachee" %}<span class="nombre">{{ el.duree|duree }}</span>{% endif %}
-          {% if el.enchainer %}<strong>→ enchaîner</strong>{% endif %}
+          {% if el.duree and el.oeuvre_etat != "cachee" %}<span class="nombre"{% if el.cumul %} title="{{ el.cumul|duree }} depuis le début"{% endif %}>{{ el.duree|duree }}</span>{% endif %}
+          {% if el.enchainer %}<strong>enchaîner</strong>{% endif %}
           {% if el.note %}<span>{{ el.note }}</span>{% endif %}
         </span>{% endspaceless %}
         {% if el.parties %}<ul class="parties-comptes" aria-label="Parties">
-          {% for c in el.parties %}<li{% if c.classe == "attention" or c.classe == "danger" %} class="texte-{{ c.classe }}"{% endif %}>{% if c.compte != user %}<span class="qui">{{ c.compte.profil.nom_affiche|default:c.compte.get_username }}</span> {% endif %}{% if c.etat == "partie" %}{{ c.libelle }}{% else %}{{ c.motif|default:c.libelle }}{% endif %}</li>{% endfor %}
+          {% for c in el.parties %}<li{% if c.classe == "attention" or c.classe == "danger" %} class="texte-{{ c.classe }}"{% endif %}>{{ c.texte }}{% if c.qui %} : {% for compte in c.qui %}{% if compte == user %}vous{% else %}{{ compte.profil.nom_affiche|default:compte.get_username }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% endif %}</li>{% endfor %}
         </ul>{% endif %}
       </div>
       {% if peut_modifier %}<div class="actions-element">

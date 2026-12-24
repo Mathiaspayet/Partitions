@@ -567,7 +567,7 @@ test.describe("jamais une page blanche", () => {
     await page.goto(adresse);
   }
 
-  test("setlist vide : pas de « Lire », et le lecteur ouvert quand même le dit, avec « Fermer »", async ({ page }, testInfo) => {
+  test("setlist vide : pas de « Jouer », et le lecteur ouvert quand même le dit, avec « Fermer »", async ({ page }, testInfo) => {
     const erreurs = [];
     page.on("pageerror", (erreur) => erreurs.push(String(erreur)));
     await page.goto("/setlists/");
@@ -575,7 +575,7 @@ test.describe("jamais une page blanche", () => {
     await page.fill("#dialogue-setlist input[name=titre]", `Setlist vide (${testInfo.project.name})`);
     await page.click("#dialogue-setlist button[type=submit]");
     await expect(page.locator("h1")).toContainText("Setlist vide");
-    const lire = page.locator(".entete-page").getByRole("link", { name: "Lire" });
+    const lire = page.locator(".entete-page").getByRole("link", { name: "Jouer" });
     await expect(lire).toHaveCount(0);
     const adresse = new URL(page.url()).pathname;
 
@@ -602,7 +602,7 @@ test.describe("jamais une page blanche", () => {
     await avis.getByRole("link", { name: "Fermer" }).click();
     await page.waitForURL(`**${adresse}`);
 
-    // Le bouton « Lire » suit la liste sans recharger la page : il revient avec le premier élément, repart avec le dernier.
+    // Le bouton « Jouer » suit la liste sans recharger la page : il revient avec le premier élément, repart avec le dernier.
     await page.fill("input[name=texte][maxlength='1000']", "Discours");
     await page.click("button:has-text('Texte')");
     await expect(lire).toBeVisible();

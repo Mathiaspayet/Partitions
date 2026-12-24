@@ -198,7 +198,7 @@ internal fun BoutonActions(titre: String, oeuvre: String, ouverte: Boolean, surC
     }
 }
 
-/** Ma partie n'est pas encore copiée sur l'appareil : sa page est un nuage en pointillés. */
+/** Ma partie n'est pas encore copiée sur l'appareil : un nuage est posé sur sa page. */
 internal val MorceauFormation.attendue: Boolean
     get() = if (oeuvre.maPartie is MaPartie.Partie) !oeuvre.disponible else parties.isNotEmpty() && parties.none { it.presente }
 

@@ -16,7 +16,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -129,9 +128,9 @@ class LecteurTelephoneTest {
         for (bouton in listOf("page-precedente", "page-suivante", "page-suivante")) {
             compose.onNodeWithTag(bouton).performClick()
             compose.waitForIdle()
-            // Chaque moitié de la barre lit la base de son côté : l'une peut arriver un instant avant l'autre.
+            // Les deux moitiés reçoivent les mêmes comptes, lus une fois : dès que l'une est là, l'autre aussi.
             attendre(hasTestTag("barre-commandes"))
-            attendre(hasTestTag("barre-annotations"))
+            compose.onNodeWithTag("barre-annotations").assertExists()
             val p = cadre("calque-entree")
             hauts.add(p.top)
             assertTrue("commandes au-dessus de $p", cadre("barre-commandes").bottom <= p.top)
@@ -266,7 +265,7 @@ class LecteurTelephoneTest {
     fun `retour pendant la saisie d'un texte - le texte tape est pose, pas perdu`() {
         ouvrir()
         annoter()
-        compose.onNodeWithTag("outil-texte").performScrollTo().performClick()
+        compose.onNodeWithTag("outil-texte").performClick()
         compose.onNodeWithTag("calque-entree").performTouchInput { click(Offset(width * 0.3f, height * 0.3f)) }
         attendre(hasTestTag("champ-texte"))
         compose.onNodeWithTag("champ-texte").performTextInput("rit. ici")

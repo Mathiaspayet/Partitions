@@ -5,7 +5,7 @@
     {% for tache in taches %}
     <li>
       {% if tache.etat == "terminee" and tache.chemin and not tache.remplace and not tache.cachee %}
-      <a class="entree" href="{% url 'web:telecharger' tache.pk %}" title="{{ tache.chemin }}">{% icone "telecharger" %}<span class="texte"><span class="titre">{{ tache.nom_fichier }}</span><span class="valeur">{{ tache.cree_le|date:"j F à H:i" }}</span></span></a>
+      <a class="entree" href="{% url 'web:telecharger' tache.pk %}" title="{{ tache.chemin }}">{% icone "telecharger" titre="Télécharger" %}<span class="texte"><span class="titre">{{ tache.nom_fichier }}</span><span class="valeur">{{ tache.cree_le|date:"j F à H:i" }}</span></span></a>
       {% else %}
       <div class="entree">{% if tache.etat == "terminee" %}{% icone "partition" classe="discret" %}{% elif tache.etat == "erreur" %}{% icone "erreur" classe="texte-danger" %}{% else %}<span class="indicateur actif" aria-hidden="true"></span>{% endif %}
         <span class="texte">

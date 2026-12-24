@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.Formation
@@ -70,8 +69,8 @@ import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.donnees.PartieBouton
 import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.donnees.SetlistResume
-import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.BoutonsPages
 import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.ChampRecherche
 import fr.partitions.lecteur.ui.composants.Chargement
@@ -79,6 +78,7 @@ import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.decouperEnPages
+import fr.partitions.lecteur.ui.composants.hauteurBoutonsPage
 import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.composants.margeBasse
 import fr.partitions.lecteur.ui.composants.margeCartes
@@ -88,6 +88,7 @@ import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
 import fr.partitions.lecteur.ui.setlists.ElementEtat
 import fr.partitions.lecteur.ui.setlists.EtatSetlistHorsLigne
+import fr.partitions.lecteur.ui.setlists.LigneSetlist
 import fr.partitions.lecteur.ui.setlists.Marque
 import fr.partitions.lecteur.ui.setlists.texteEtat
 import fr.partitions.lecteur.ui.setlists.texteMarque
@@ -99,6 +100,7 @@ import fr.partitions.lecteur.ui.theme.chiffres
 import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.texteBouton
 import java.time.LocalDate
 
 /** Un titre posé sur la table commence un peu après le bord des cartes, à l'aplomb de leur arrondi. */
@@ -183,7 +185,7 @@ internal fun Accueil(lu: Lu, setlists: SetlistsAccueil, navigateur: Navigateur, 
             if (setlists.suivantes.isNotEmpty()) add("setlists" to {
                 TitreAccueil(stringResource(R.string.bibliotheque_setlists_a_venir), marge, stringResource(R.string.accueil_toutes), serre = apresVignettes && formations.isEmpty()) { surRubrique(Rubriques.SETLISTS) }
                 Carte(cartes) {
-                    for (s in setlists.suivantes) RangeeSetlist(s, setlists.etats[s.uuid], setlists.aujourdHui, formation[s.ensemble]) { navigateur.aller(RouteSetlist(s.uuid)) }
+                    for (s in setlists.suivantes) LigneSetlist(s, setlists.etats[s.uuid], setlists.aujourdHui, formation[s.ensemble]) { navigateur.aller(RouteSetlist(s.uuid)) }
                 }
             })
             // Une seule rangée, qui dit tout : pas de titre au-dessus.
@@ -232,15 +234,6 @@ private fun PagesAccueil(sections: List<Pair<String, @Composable () -> Unit>>, m
             }
             boutons?.placeRelative(0, place.maxHeight - boutons.height)
         }
-    }
-}
-
-@Composable
-private fun BoutonsPages(ici: Int, nombre: Int, surPage: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        BoutonSecondaire(stringResource(R.string.bibliotheque_page_precedente), { surPage(ici - 1) }, actif = ici > 0)
-        Text(stringResource(R.string.bibliotheque_page_sur, ici + 1, nombre), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-        BoutonSecondaire(stringResource(R.string.bibliotheque_page_suivante), { surPage(ici + 1) }, actif = ici < nombre - 1)
     }
 }
 
@@ -379,7 +372,12 @@ private fun PageNumerotee(morceau: ElementEtat, parties: Map<String, PartieResum
     val n = LocalNuancier.current
     Column(Modifier.width(page.width)) {
         when (val marque = morceau.marque) {
-            Marque.PRETE, Marque.A_TELECHARGER, Marque.RECUE -> MiniatureTitre(morceau.partie?.let { parties[it] }?.sha256, page, absente = marque == Marque.A_TELECHARGER)
+            Marque.PRETE, Marque.A_TELECHARGER -> MiniatureTitre(morceau.partie?.let { parties[it] }?.sha256, page, absente = marque == Marque.A_TELECHARGER)
+            // Elle se joue déjà, mais le NAS n'en a pas encore fait la miniature : sans dessin, elle passerait pour une page vide.
+            Marque.RECUE -> Box(contentAlignment = Alignment.Center) {
+                MiniatureTitre(null, page)
+                Icon(painterResource(R.drawable.accueil_recues), contentDescription = texteMarque(marque), tint = schema.onSurfaceVariant, modifier = Modifier.size(24.dp))
+            }
             // Pas de page à montrer : on dit pourquoi à sa place.
             else -> Box(Modifier.size(page).pointilles(n.bordFort, n.bordure, LocalFormes.current.page).padding(8.dp), contentAlignment = Alignment.Center) {
                 Text(
@@ -410,7 +408,7 @@ private fun BoutonJouer(actif: Boolean, surClic: () -> Unit) {
     ) {
         Icon(painterResource(R.drawable.accueil_jouer), contentDescription = null, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(7.dp))
-        Text(stringResource(R.string.bibliotheque_jouer_setlist), style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, lineHeight = 21.sp), fontWeight = Graisses.FORT)
+        Text(stringResource(R.string.bibliotheque_jouer_setlist), style = texteBouton, fontWeight = Graisses.FORT)
     }
 }
 
@@ -472,7 +470,7 @@ private fun Reprendre(recents: List<MorceauRecent>, largeur: Dp, marge: Dp, navi
             AccentFormation(r.couleur) {
                 Box(Modifier.testTag("recente:${r.partie.uuid}")) {
                     VignetteMorceau(
-                        r.morceau, plusieurs = r.plusieurs, jyJoue = false, mesures, mesureur, legende = null,
+                        r.morceau, plusieurs = r.plusieurs, jyJoue = false, mesures, mesureur,
                         // Pas `rememberCoroutineScope` : la feuille du morceau se ferme avant que l'écriture soit finie.
                         ActionsMorceau(surPartie = {}, surFiche = fiche, surFavori = { basculerFavori(conteneur, conteneur.portee, oeuvre.uuid, !oeuvre.favori) }),
                         surOuvrir = { if (r.partie.presente) navigateur.aller(RouteLecture(partie = r.partie.uuid)) else fiche() },
@@ -544,41 +542,3 @@ private val ECART_CARTES = 10.dp
 private val SIGLE = 40.dp
 
 // --- Setlists à venir -------------------------------------------------------------------------------------------------
-
-/**
- * Une setlist suivante : son titre, quand, et le carré de sa formation, qui évite d'en écrire le nom. Prête, une coche ; sinon
- * « 1 problème » à droite, ou sous le titre au téléphone, où la date n'aurait plus sa place.
- */
-@Composable
-private fun RangeeSetlist(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, aujourdHui: LocalDate, formation: Formation?, surClic: () -> Unit) {
-    val probleme = if (etat != null && !etat.prete) texteEtat(etat) else null
-    val quand = setlist.date?.let { Formats.quand(it, setlist.heure, aujourdHui) } ?: Formats.jour(null, aujourdHui)
-    val ou = setlist.lieu.trim().takeIf { it.isNotEmpty() && !ecranEtroit }
-    Rangee(
-        setlist.titre.ifBlank { stringResource(R.string.setlists_sans_titre) }, Modifier.testTag("setlist:${setlist.uuid}"),
-        valeur = listOfNotNull(quand, ou, probleme?.takeIf { ecranEtroit }).joinToString(" · "), attention = probleme != null && ecranEtroit,
-        debut = {
-            if (formation != null) {
-                // Son nom n'est écrit nulle part ici : TalkBack le dit.
-                CarreFormation(formation, SIGLE, Modifier.semantics { contentDescription = formation.nom })
-            } else {
-                Box(Modifier.size(SIGLE), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.accueil_setlists), contentDescription = null, modifier = Modifier.size(24.dp)) }
-            }
-        },
-        largeurDebut = SIGLE,
-        fin = {
-            // La place de la coche est gardée : elle arrive un instant après le reste.
-            Row(if (etat != null) Modifier.testTag("etat-setlist") else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (probleme != null && !ecranEtroit) {
-                    Text(probleme, style = MaterialTheme.typography.bodyMedium, fontWeight = Graisses.FORT, color = LocalNuancier.current.attention, maxLines = 1)
-                } else {
-                    Box(Modifier.size(20.dp)) {
-                        if (etat != null && etat.prete) Icon(painterResource(R.drawable.accueil_coche), contentDescription = texteEtat(etat), tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-                Icon(painterResource(R.drawable.bibliotheque_suite), contentDescription = null, tint = LocalNuancier.current.discret, modifier = Modifier.size(20.dp))
-            }
-        },
-        surClic = surClic,
-    )
-}

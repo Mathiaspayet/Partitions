@@ -98,6 +98,8 @@ class RegleCapture(val profil: ProfilsCapture, private val police: Float = 1f, p
     /** Capture ce qui est affiché. */
     fun photographier(nom: String) {
         compose.waitForIdle()
+        for ((quoi, liste) in listOf("toucher" to compose.defautsDeToucher(), "coupes" to compose.motsCoupes(), "muets" to compose.boutonsMuets()))
+            for (d in liste) java.io.File("/tmp/claude-0/s/876517858557/scratchpad/controle/audit.txt").appendText("$nom-${profil.suffixe} $quoi $d\n")
         compose.onRoot().captureRoboImage("src/test/screenshots/$nom-${profil.suffixe}.png")
     }
 }

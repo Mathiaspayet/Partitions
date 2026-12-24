@@ -33,7 +33,7 @@ enum class TonBandeau { INFO, SUCCES, ATTENTION, ERREUR }
  * « Le NAS ne répond pas : la synchronisation reprendra seule »). Le texte dit ce qui s'est passé puis
  * ce qu'on peut faire ; l'action est facultative. Jamais dans le lecteur en scène (voir GardienScene).
  *
- * Il est arrondi : l'appelant lui laisse une marge de 16 dp de chaque côté. En e-ink, les tons se distinguent par le fond : blanc (info, succès), gris (attention), noir (erreur).
+ * Il est arrondi : l'appelant lui laisse une marge de 16 dp de chaque côté. Sur liseuse, sans gris derrière un texte : attention a son texte en gras, erreur est sur fond noir.
  */
 @Composable
 fun BandeauInfo(
@@ -73,7 +73,7 @@ fun BandeauInfo(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
+                Text(texte, style = MaterialTheme.typography.bodyMedium, fontWeight = if (estEink && ton == TonBandeau.ATTENTION) Graisses.FORT else null, modifier = Modifier.weight(1f).padding(vertical = 6.dp))
                 if (!dessous) bouton(Modifier)
             }
             if (dessous) bouton(Modifier.align(Alignment.End).padding(end = 8.dp))

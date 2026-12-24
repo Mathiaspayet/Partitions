@@ -3,20 +3,15 @@ package fr.partitions.lecteur.imports
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,8 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
@@ -46,25 +40,30 @@ import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.BoutonPrincipal
 import fr.partitions.lecteur.ui.composants.BoutonSecondaire
 import fr.partitions.lecteur.ui.composants.BoutonTexte
+import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
-import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.ListeEnCartes
+import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.largeurCartes
+import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranBas
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.noyau.synchro.MoteurSynchro
 import fr.partitions.noyau.synchro.OutilsJson
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Un message en haut de l'écran (après une réception, une suppression…). */
 data class MessageRecues(val texte: String, val ton: TonBandeau)
@@ -144,8 +143,8 @@ internal fun EcranRecues(navigateur: Navigateur, scannerDisponible: Boolean) {
         actions = { BoutonAide(navigateur, "importer") },
     ) {
         Column(Modifier.fillMaxSize()) {
-            message?.let { m -> BandeauInfo(m.texte, Modifier.padding(horizontal = 16.dp), ton = m.ton, action = "Fermer", surAction = { message = null }) }
-            if (enCours) BandeauInfo("Copie des fichiers sur la tablette…", Modifier.padding(horizontal = 16.dp))
+            message?.let { m -> BandeauInfo(m.texte, Modifier.padding(horizontal = margeCartes), ton = m.ton, action = "Fermer", surAction = { message = null }) }
+            if (enCours) BandeauInfo("Copie des fichiers sur la tablette…", Modifier.padding(horizontal = margeCartes))
             when (val p = panneau) {
                 is Panneau.Supprimer -> ConfirmationSuppression(
                     p,
@@ -190,7 +189,7 @@ internal fun EcranRecues(navigateur: Navigateur, scannerDisponible: Boolean) {
                     when {
                         liste == null -> Chargement()
                         liste.isEmpty() -> AucuneRecue(scannerDisponible)
-                        else -> ListeAdaptee(
+                        else -> ListeEnCartes(
                             elements = liste,
                             cle = { it.uuid },
                             parPage = if (estEink) 3 else 8,
@@ -228,26 +227,9 @@ private suspend fun rangerSansReseau(conteneur: Conteneur) = withContext(contene
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EnTete(scannerDisponible: Boolean, surImporter: () -> Unit, surScanner: () -> Unit) {
-    if (ecranBas) {
-        // Téléphone couché : les boutons seulement, la liste garde la hauteur.
-        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BoutonPrincipal("Importer des fichiers", surImporter)
-            if (scannerDisponible) BoutonSecondaire("Scanner", surScanner)
-        }
-        return
-    }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            "Les partitions partagées depuis une autre appli, importées ou scannées arrivent ici. Elles se lisent " +
-                "tout de suite, même sans réseau, puis partent au NAS à la prochaine synchronisation pour y être rangées.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 900.dp),
-        )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BoutonPrincipal("Importer des fichiers", surImporter)
-            if (scannerDisponible) BoutonSecondaire("Scanner", surScanner)
-        }
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = margeCartes, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BoutonPrincipal("Importer des fichiers", surImporter)
+        if (scannerDisponible) BoutonSecondaire("Scanner", surScanner)
     }
 }
 
@@ -255,19 +237,21 @@ private fun EnTete(scannerDisponible: Boolean, surImporter: () -> Unit, surScann
 private fun AucuneRecue(scannerDisponible: Boolean) {
     val defile = if (ecranEtroit || ecranBas) defilementVertical() else Modifier
     Column(Modifier.fillMaxSize().then(defile).padding(if (ecranBas) 16.dp else 32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
-        Text("Aucune partition reçue pour l'instant", style = MaterialTheme.typography.titleLarge)
+        Text("Aucune partition reçue pour l'instant", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Text(
             "Depuis une autre appli (courriel, fichiers, navigateur), touchez « Partager » puis « Partitions »" +
                 (if (scannerDisponible) ", ou scannez une partition papier." else "."),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.widthIn(max = 560.dp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.widthIn(max = 520.dp),
         )
     }
 }
 
-private val FORMAT_JOUR = DateTimeFormatter.ofPattern("d MMMM 'à' H 'h' mm", Locale.FRANCE)
-private val FORMAT_JOUR_ANNEE = DateTimeFormatter.ofPattern("d MMMM yyyy 'à' H 'h' mm", Locale.FRANCE)
+// Espaces insécables : « à 22 h 12 » passe en entier à la ligne.
+private val FORMAT_JOUR = DateTimeFormatter.ofPattern("d MMMM 'à'\u00a0H\u00a0'h'\u00a0mm", Locale.FRANCE)
+private val FORMAT_JOUR_ANNEE = DateTimeFormatter.ofPattern("d MMMM yyyy 'à'\u00a0H\u00a0'h'\u00a0mm", Locale.FRANCE)
 
 /** « Reçue le 20 décembre à 22 h 12 » (l'année seulement si ce n'est pas celle d'aujourd'hui). */
 internal fun texteRecueLe(creeLe: String, aujourdHui: LocalDate, zone: ZoneId = ZoneId.systemDefault()): String? {
@@ -283,52 +267,41 @@ private fun LigneRecue(envoi: EnvoiImport, navigateur: Navigateur, surSetlist: (
     val etat = TextesRecues.etat(envoi)
     val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
     val oeuvreDoublon by produceState<String?>(null, envoi) { value = Recues(conteneur).oeuvreDuDoublon(envoi) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(envoi.titre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(
-            listOfNotNull(TextesRecues.details(envoi), texteRecueLe(envoi.creeLe, aujourdHui)).joinToString(" · "),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            etat.texte,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (etat.aRegarder) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurface,
-            fontWeight = if (etat.aRegarder) FontWeight.SemiBold else FontWeight.Normal,
-        )
-        if (!envoi.lisibleSurTablette) {
+    Rangee(
+        envoi.titre, valeur = listOfNotNull(TextesRecues.details(envoi), texteRecueLe(envoi.creeLe, aujourdHui)).joinToString(" · "), lignes = 2,
+        dessous = {
             Text(
-                if (envoi.typeMime == TypeRecu.PDF.mime) "Ce PDF ne s'ouvre pas sur la tablette (protégé ou abîmé) ; il partira quand même au NAS."
-                else "Cette photo ne peut pas s'afficher sur la tablette ; elle partira quand même au NAS.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = LocalNuancier.current.attention,
+                etat.texte, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp),
+                color = if (etat.aRegarder) LocalNuancier.current.attention else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (etat.aRegarder) Graisses.FORT else null,
             )
-        }
-        FlowRow(
-            modifier = Modifier.padding(top = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BoutonPrincipal("Lire", { navigateur.aller(RouteLecture(recue = envoi.uuid)) }, actif = envoi.lisibleSurTablette)
-            BoutonSecondaire("Ajouter à une setlist", surSetlist)
-            oeuvreDoublon?.let { o -> BoutonSecondaire("Voir dans la bibliothèque", { navigateur.aller(RouteOeuvre(o)) }) }
-            BoutonTexte("Supprimer", surSupprimer)
-        }
-    }
+            if (!envoi.lisibleSurTablette) {
+                Text(
+                    if (envoi.typeMime == TypeRecu.PDF.mime) "Ce PDF ne s'ouvre pas sur la tablette (protégé ou abîmé) ; il partira quand même au NAS."
+                    else "Cette photo ne peut pas s'afficher sur la tablette ; elle partira quand même au NAS.",
+                    style = MaterialTheme.typography.bodyMedium, color = LocalNuancier.current.attention,
+                )
+            }
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BoutonSecondaire("Lire", { navigateur.aller(RouteLecture(recue = envoi.uuid)) }, actif = envoi.lisibleSurTablette)
+                BoutonSecondaire("Ajouter à une setlist", surSetlist)
+                oeuvreDoublon?.let { o -> BoutonSecondaire("Voir dans la bibliothèque", { navigateur.aller(RouteOeuvre(o)) }) }
+                BoutonTexte("Supprimer", surSupprimer)
+            }
+        },
+    )
 }
 
 @Composable
 private fun Panneau(titre: String, defilement: Modifier = Modifier, contenu: @Composable () -> Unit) {
     val marge = if (ecranEtroit || ecranBas) 16.dp else 24.dp
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(LocalNuancier.current.bordure, if (estEink) MaterialTheme.colorScheme.outline else LocalNuancier.current.ligne),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.padding(if (ecranBas) 8.dp else 20.dp).widthIn(max = 760.dp).fillMaxWidth(),
-    ) {
-        Column(defilement.padding(marge), verticalArrangement = Arrangement.spacedBy(if (ecranBas) 8.dp else 16.dp)) {
-            Text(titre, style = MaterialTheme.typography.titleLarge)
-            contenu()
+    // Le défilement est autour de la carte : dedans, la carte mesurerait une hauteur sans fin.
+    Column(defilement) {
+        Carte(Modifier.padding(horizontal = margeCartes, vertical = 8.dp).widthIn(max = largeurCartes)) {
+            Column(Modifier.padding(marge), verticalArrangement = Arrangement.spacedBy(if (ecranBas) 8.dp else 14.dp)) {
+                Text(titre, style = MaterialTheme.typography.titleLarge)
+                contenu()
+            }
         }
     }
 }
@@ -357,7 +330,7 @@ private fun ChoixSetlist(envoi: EnvoiImport, surChoisir: (SetlistResume) -> Unit
         Panneau("Ajouter « ${envoi.titre} » à une setlist") {
             // Téléphone couché : la hauteur va à la liste, le titre dit déjà quoi choisir.
             if (!ecranBas) Text(
-                "Choisissez la setlist : la partition y sera ajoutée à la fin. Vous pourrez la déplacer en modifiant la setlist.",
+                "Elle y sera ajoutée à la fin.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             BoutonSecondaire("Annuler", surAnnuler)
@@ -373,20 +346,9 @@ private fun ChoixSetlist(envoi: EnvoiImport, surChoisir: (SetlistResume) -> Unit
             else -> {
                 // Les setlists à venir (et sans date) d'abord, les passées ensuite.
                 val triees = liste.sortedBy { it.date != null && it.date < aujourdHui }
-                ListeAdaptee(triees, cle = { it.uuid }, parPage = if (estEink) 6 else 10, modifier = Modifier.weight(1f)) { s ->
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { surChoisir(s) }.padding(horizontal = 24.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(s.titre, style = MaterialTheme.typography.titleMedium)
-                        val date = s.date?.let { d -> FORMAT_DATE_SETLIST.format(d).replaceFirstChar { it.uppercase() } } ?: "Sans date"
-                        val morceaux = if (s.nbMorceaux == 1) "1 morceau" else "${s.nbMorceaux} morceaux"
-                        Text(
-                            listOf(date, s.lieu.takeIf { it.isNotBlank() }, morceaux).filterNotNull().joinToString(" · "),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                ListeEnCartes(triees, cle = { it.uuid }, parPage = if (estEink) 6 else 10, modifier = Modifier.weight(1f)) { s ->
+                    val date = s.date?.let { d -> FORMAT_DATE_SETLIST.format(d).replaceFirstChar { it.uppercase() } } ?: "Sans date"
+                    Rangee(s.titre, valeur = listOfNotNull(date, s.lieu.ifBlank { null }).joinToString(" · "), surClic = { surChoisir(s) })
                 }
             }
         }

@@ -40,7 +40,7 @@ class MessagesEtatTest {
     @Test
     fun `jeton refuse ou cle perdue, relier de nouveau, avant tout le reste`() {
         val m = principal(relie.copy(jetonRefuse = true, majRequise = true), rejets = 3)!!
-        assertEquals("Tablette déconnectée du NAS : la ré-appairer.", m.texte)
+        assertEquals("Tablette déconnectée du NAS : reliez-la de nouveau.", m.texte)
         assertEquals(TonBandeau.ATTENTION, m.ton)
         assertEquals(RouteAppairage(), m.route)
         // Jeton illisible (clé du Keystore perdue) alors que la tablette connaît son compte : pareil.

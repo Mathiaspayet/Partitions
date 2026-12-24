@@ -1,2 +1,2 @@
-{# « 70 œuvres », « 3 œuvres trouvées · par durée » : sous le titre de la page, remis à jour à chaque recherche. #}
-{% if mode_jeu %}{% if nb_resultats %}{{ nb_resultats }} morceau{{ nb_resultats|pluralize:"x" }}{% if criteres.actifs %} trouvé{{ nb_resultats|pluralize }}{% endif %}{% else %}Aucun morceau{% endif %}{% elif nb_resultats %}{{ nb_resultats }} œuvre{{ nb_resultats|pluralize }}{% if criteres.actifs %} trouvée{{ nb_resultats|pluralize }}{% endif %}{% else %}Aucune œuvre{% endif %}{% if criteres.tri_dit and nb_resultats %} · {{ criteres.tri_dit }}{% endif %}
+{# « 70 morceaux », « 3 morceaux trouvés · par durée » : sous le titre de la page, remis à jour à chaque recherche. #}
+{% if nb_resultats %}{{ nb_resultats }} morceau{{ nb_resultats|pluralize:"x" }}{% if criteres.actifs %} trouvé{{ nb_resultats|pluralize }}{% endif %}{% else %}Aucun morceau{% endif %}{% if criteres.tri_dit and nb_resultats %} · {{ criteres.tri_dit }}{% endif %}

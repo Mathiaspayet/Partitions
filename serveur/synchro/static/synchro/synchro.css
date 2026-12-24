@@ -34,6 +34,7 @@
 /* Ajouter une tablette ou un téléphone : adresse et code en très gros, lisibles de loin. */
 .saisie {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin: 0.75rem 0 0;
 }
@@ -62,7 +63,7 @@
 
 /* Le code à distance (16 caractères) : deux moitiés, qui passent à la ligne d'un bloc si la place manque. */
 .valeur-saisie.code-long {
-  font-size: clamp(1.6rem, 6vw, 2rem);
+  font-size: min(6vw, 2rem); /* suit l'écran : au texte agrandi, chaque moitié tient encore sur une ligne */
   letter-spacing: 0.08em;
 }
 

@@ -352,6 +352,7 @@ body[data-avis] .barre-aide {
 
 .repere.visible {
   opacity: 1;
+  background: var(--fond-lecture); /* le nom entier, quelques secondes : le titre imprimé dessous ne s'y mêle pas */
   transition: none;
 }
 
@@ -815,6 +816,26 @@ select {
   outline-color: var(--accent-lecture);
 }
 
+/* iPad debout et téléphone : le nom d'une liste passe au-dessus de son choix, tous les réglages tiennent sur une rangée. */
+@media (max-width: 900px) {
+  .champ-choix > span {
+    align-self: start;
+    padding-top: 0.4rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+
+  .champ-choix select,
+  .champ-choix.court select {
+    min-height: 3.25rem;
+    padding: 1.2rem 1.75rem 0 0.8rem;
+  }
+
+  .barre-reglages .champ-choix {
+    flex: 0 1 10rem;
+  }
+}
+
 @media (max-width: 560px) {
   /* Téléphone debout : quatre rangées, la partition reste visible dessous. */
   .barre-groupe,
@@ -822,9 +843,12 @@ select {
     display: contents;
   }
 
-  /* Les flèches suffisent, « Tourner » aussi : la phrase entière reste dite par le lecteur d'écran. */
-  .lies > .bouton-barre > .mot-page,
   .mot-fin {
+    display: none;
+  }
+
+  /* Les flèches suffisent : « Page suivante » reste dit par le lecteur d'écran. */
+  .lies > .bouton-barre > .mot-page {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -860,23 +884,9 @@ select {
     flex: none;
   }
 
-  /* Deux listes côte à côte : leur nom passe au-dessus du choix. */
   .barre-reglages .champ-choix {
     flex: 1 1 calc(50% - 4px);
     min-width: 0;
-  }
-
-  .champ-choix > span {
-    align-self: start;
-    padding-top: 0.4rem;
-    font-size: 0.75rem;
-    line-height: 1rem;
-  }
-
-  .champ-choix select,
-  .champ-choix.court select {
-    min-height: 3.25rem;
-    padding: 1.2rem 1.75rem 0 0.8rem;
   }
 
   .barre-reglages .barre-annoter {
@@ -1165,6 +1175,11 @@ select {
   .barre-reglages .bouton-barre:not(.icone-seule) {
     gap: 0.3rem;
     padding: 0 0.15rem;
+  }
+
+  .lies ~ #bouton-sommaire > svg,
+  .lies ~ #bouton-parties > svg {
+    display: none;
   }
 
   .palette {

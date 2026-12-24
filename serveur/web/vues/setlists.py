@@ -6,6 +6,7 @@ bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et histo
 crée une nouvelle setlist avec les mêmes éléments (titre et date à choisir).
 """
 import json
+import re
 from collections import Counter
 from functools import partial
 from urllib.parse import quote
@@ -23,7 +24,7 @@ from bibliotheque.models import Ensemble, Oeuvre, Repertoire, Setlist, Tache
 from bibliotheque.pertes import qui_quittent
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
-from .. import setlists_etat
+from .. import repertoire, setlists_etat
 from ..formulaires import FormulaireSetlist
 from ..pdf import feuille
 from ..tableau import quand
@@ -96,7 +97,7 @@ def titre_de_copie(titre):
 
 def libelles_distincts(oeuvres, regard):
     """
-    Le libellé proposé pour chaque œuvre dans « Ajouter l'œuvre » : « Titre (Compositeur) », précisé
+    Le libellé proposé pour chaque œuvre dans « Ajouter un morceau » : « Titre (Compositeur) », précisé
     seulement quand deux œuvres auraient le même (arrangements d'un même morceau) : arrangeur,
     sous-titre, éditeur, formations (visibles) qui la jouent, puis un numéro. Chaque libellé est unique : choisir
     une proposition désigne une seule œuvre. Renvoie {pk: libellé}.
@@ -133,6 +134,18 @@ def libelles_distincts(oeuvres, regard):
     return libelles
 
 
+def _parties_groupees(lignes, moi, courts):
+    """« Pas de partie : Sacha, Dominique » : une seule fois ce qui se dit de plusieurs personnes."""
+    groupes = {}
+    for ligne in lignes:
+        texte = courts[ligne["partie"].pk] if ligne["etat"] == "partie" else ligne["motif"] or ligne["libelle"]
+        groupes.setdefault((texte, ligne["classe"]), []).append(ligne)
+    return [
+        {"texte": texte, "classe": classe, "qui": [] if groupe == [moi] else [ligne["compte"] for ligne in groupe]}
+        for (texte, classe), groupe in groupes.items()
+    ]
+
+
 def _contexte(request, setlist, *, formulaire=None):
     regard = droits.Regard(request.user)
     etat = setlists_etat.etat_setlist(setlist, pour=regard)
@@ -143,18 +156,32 @@ def _contexte(request, setlist, *, formulaire=None):
     )
     libelles = libelles_distincts(oeuvres, regard)
     je_joue = any(bilan["compte"] == request.user and not bilan["sans_pupitre"] for bilan in etat["comptes"])
+    courts = repertoire.libelles_courts(
+        {ligne["partie"] for element in etat["elements"] for ligne in element["comptes"] if ligne["partie"]}
+    )
+    # Pas une seule partie de toute la setlist : l'alerte du haut le dit une fois, pas chaque ligne.
+    nb_oeuvres = sum(1 for element in etat["elements"] if element["type"] == "oeuvre" and element["oeuvre_etat"] == "")
+    sans_aucune = {bilan["compte"].pk for bilan in etat["comptes"] if bilan["nb_manques"] and bilan["nb_manques"] == nb_oeuvres}
+    titres = Counter(oeuvre.titre for oeuvre in oeuvres)
     for element in etat["elements"]:
+        # L'arrangeur ne sert qu'à distinguer deux arrangements d'un même morceau.
+        element["arrangeur"] = element["oeuvre"].arrangeur if element["oeuvre"] and titres[element["titre"]] > 1 else ""
+
         # La petite page de la ligne : ma partie, sinon celle de quelqu'un d'autre.
         parties = {ligne["compte"].pk: ligne["partie"] for ligne in element["comptes"] if ligne["partie"]}
         element["apercu"] = parties.get(request.user.pk) or next(iter(parties.values()), None)
         moi = next((ligne for ligne in element["comptes"] if ligne["compte"] == request.user), None)
-        element["ma_partie"] = moi["libelle"] or moi["motif"] if moi and moi["etat"] in ("partie", "tacet") else ""
+        ma_partie = ""
+        if moi and moi["etat"] in ("partie", "tacet"):
+            ma_partie = courts[moi["partie"].pk] if moi["partie"] else moi["libelle"] or moi["motif"]
+        element["ma_partie"] = re.sub(r" (?=\S{1,2}$)", "\u00a0", ma_partie)  # le numéro ne passe pas seul à la ligne
         # Puis ce qui manque, à moi ou aux autres. Je n'y joue pas ? La partie de chacun.
-        element["parties"] = [
+        lignes = [
             ligne for ligne in element["comptes"]
             if (ligne["classe"] in ("attention", "danger") or not je_joue and ligne is not moi)
-            and not (ligne["etat"] == "sans_partie" and ligne["sans_pupitre"])
+            and not (ligne["etat"] == "sans_partie" and (ligne["sans_pupitre"] or ligne["compte"].pk in sans_aucune))
         ] if element["oeuvre_etat"] == "" and element["type"] == "oeuvre" else []  # sinon, la ligne le dit déjà
+        element["parties"] = _parties_groupees(lignes, moi, courts)
     fiches = {e["cle"]: reverse("web:oeuvre", args=[e["oeuvre"].uuid]) for e in etat["elements"] if e["oeuvre"]}
     en_manque = [bilan for bilan in etat["comptes"] if bilan["nb_manques"]]
     a_inviter = [bilan for bilan in en_manque if bilan["sans_pupitre"] and bilan["compte"] == request.user]
@@ -302,7 +329,7 @@ def _action(request, objet, adresse):
             try:
                 oeuvre = objet_ou_404(visibles(request, Oeuvre), request.POST.get("oeuvre"))
             except Http404:
-                raise SetlistInvalide("Choisissez une œuvre dans la liste proposée.") from None
+                raise SetlistInvalide("Choisissez un morceau dans la liste proposée.") from None
             nouvel = {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
         elif nature in ("pause", "texte"):
             texte = (request.POST.get("texte") or "").strip() or ("Pause" if nature == "pause" else "")

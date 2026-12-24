@@ -1,36 +1,20 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LocalMinimumInteractiveComponentSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.max
-import fr.partitions.lecteur.R
-import fr.partitions.lecteur.ui.composants.BoutonSecondaire
-import fr.partitions.lecteur.ui.composants.hauteurTexte
-
-/** La place des boutons « Page précédente » et « Page suivante », sous les pages. */
-internal val hauteurBoutonsPage: Dp
-    @Composable get() = max(LocalMinimumInteractiveComponentSize.current, hauteurTexte(MaterialTheme.typography.labelLarge) + 24.dp) + 16.dp
+import fr.partitions.lecteur.ui.composants.BoutonsPages
+import fr.partitions.lecteur.ui.composants.hauteurBoutonsPage
 
 /**
  * Les pages d'une liseuse, remplies d'avance : `decouper` range le contenu pour une hauteur donnée, `page` en dessine une.
@@ -47,18 +31,7 @@ internal fun <P> PagesLiseuse(cle: String, decouper: (Dp) -> List<P>, modifier: 
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) { pages.getOrNull(numero)?.let { page(it) } }
             if (pages.size > 1) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = margePage(this@BoxWithConstraints.maxWidth), vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    BoutonSecondaire(stringResource(R.string.bibliotheque_page_precedente), { numero -= 1 }, actif = numero > 0)
-                    Text(
-                        stringResource(R.string.bibliotheque_page_sur, numero + 1, pages.size),
-                        style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
-                    )
-                    BoutonSecondaire(stringResource(R.string.bibliotheque_page_suivante), { numero += 1 }, actif = numero < pages.lastIndex)
-                }
+                BoutonsPages(numero, pages.size, marge = margePage(this@BoxWithConstraints.maxWidth)) { numero = it }
             }
         }
     }

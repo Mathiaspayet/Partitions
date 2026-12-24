@@ -39,6 +39,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.BIG_BAND
 import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
 import fr.partitions.lecteur.essai.DonneesEssai.HARMONIE
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
+import fr.partitions.lecteur.essai.PLACE_LIBRE_ESSAI
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.defautsDeToucher
@@ -51,6 +52,7 @@ import fr.partitions.lecteur.ui.etat.MessagesPassagers
 import fr.partitions.lecteur.ui.etat.SituationSynchro
 import fr.partitions.lecteur.ui.navigation.RouteRecues
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import fr.partitions.lecteur.ui.reglages.LocalPlaceLibre
 import fr.partitions.lecteur.ui.reglages.Rubrique
 import fr.partitions.lecteur.ui.reglages.ValeurRubrique
 import fr.partitions.noyau.modeles.TypesObjet
@@ -113,7 +115,7 @@ abstract class EssaiCoquille(val regle: RegleCapture) {
         montage.Contenu {
             retourSysteme = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val place = remember { mutableStateOf(0.dp) }
-            CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceDesMessages provides place) {
+            CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceDesMessages provides place, LocalPlaceLibre provides PLACE_LIBRE_ESSAI) {
                 Box(Modifier.fillMaxSize()) {
                     key(lancement) { EcranBibliotheque(navigateur) }
                     MessagesPassagers(Modifier.align(Alignment.BottomCenter))
@@ -408,7 +410,12 @@ class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture
         assertEquals(largeur < 840, existe("barre-bas"))
         assertEquals(largeur >= 840, existe("rubriques"))
         assertEquals(emptyList<String>(), compose.defautsDeToucher())
-        if (largeur < 840) return
+        if (largeur < 840) {
+            compose.ouvrirRubrique(Rubriques.PLUS)
+            attendre("la page Plus") { existe("rangee:LECTURE") }
+            assertEquals("les cartes vont d'un bord à l'autre, sans vide à droite", largeur - 24f, compose.onNodeWithTag("rangee:LECTURE").fetchSemanticsNode().boundsInRoot.right, 1f)
+            return
+        }
 
         // Les formations sont à un toucher ; pas de feuille.
         compose.ouvrirRubrique(Rubriques.formation(BIG_BAND))

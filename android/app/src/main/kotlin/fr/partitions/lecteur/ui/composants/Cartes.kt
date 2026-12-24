@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -51,11 +52,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.titreBloc
 import fr.partitions.lecteur.ui.theme.titreGroupe
 import fr.partitions.lecteur.ui.theme.titreRangee
 import fr.partitions.lecteur.ui.theme.valeurRangee
@@ -96,24 +97,35 @@ private class DebutFilet(val debut: Dp, val plein: Boolean = false) : ParentData
     override fun Density.modifyParentData(parentData: Any?) = this@DebutFilet
 }
 
+/** Pour une ligne qui n'est pas une [Rangee] : son filet part de l'aplomb de son texte. */
+internal fun Modifier.filetDepuis(debut: Dp): Modifier = then(DebutFilet(debut))
+
 private data class Filet(val x: Dp, val y: Int)
 
 /**
  * Une carte : des [Rangee] et des [BlocCarte] l'un sous l'autre, séparés par des filets qu'elle trace elle-même. Ni cadre ni
- * ombre : le blanc sur la table suffit. Sur liseuse, un cadre noir. La marge autour est à l'appelant (16 dp au téléphone).
+ * ombre : le blanc sur la table suffit. Sur liseuse, un cadre noir (`cadre` faux : dans un panneau, qui a déjà le sien). La marge
+ * autour est à l'appelant (16 dp au téléphone).
  */
 @Composable
-fun Carte(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
+fun Carte(modifier: Modifier = Modifier, cadre: Boolean = true, contenu: @Composable () -> Unit) = Tranche(modifier, cadre, haut = true, bas = true, contenu)
+
+/** Une rangée d'une longue liste au doigt : `haut` et `bas` disent si la carte commence et finit avec elle ([ListeEnCartes]). */
+@Composable
+internal fun Tranche(modifier: Modifier = Modifier, cadre: Boolean = true, haut: Boolean, bas: Boolean, contenu: @Composable () -> Unit) {
     val n = LocalNuancier.current
     val schema = MaterialTheme.colorScheme
-    val forme = LocalFormes.current.carte
+    val droit = CornerSize(0.dp)
+    val forme = LocalFormes.current.carte.let { f ->
+        if (haut && bas) f else f.copy(if (haut) f.topStart else droit, if (haut) f.topEnd else droit, if (bas) f.bottomEnd else droit, if (bas) f.bottomStart else droit)
+    }
     // Écrits en plaçant, lus en dessinant : une rangée qui s'en va ou qui grandit déplace son filet sans rien recomposer.
     var filets by remember { mutableStateOf(emptyList<Filet>()) }
     CompositionLocalProvider(LocalSurTable provides false, LocalContentColor provides schema.onSurface) {
         Layout(
             contenu,
             modifier.fillMaxWidth().clip(forme).background(schema.surface)
-                .then(if (estEink) Modifier.border(n.bordure, n.cadre, forme) else Modifier)
+                .then(if (estEink && cadre) Modifier.border(n.bordure, n.cadre, forme) else Modifier)
                 .drawWithContent {
                     drawContent()
                     val trait = n.bordure.toPx()
@@ -128,6 +140,7 @@ fun Carte(modifier: Modifier = Modifier, contenu: @Composable () -> Unit) {
                 // Une rangée cachée (`AnimatedVisibility`) n'a pas de filet.
                 if (places[i].height == 0) return@forEachIndexed
                 val ici = m.parentData as? DebutFilet ?: DebutFilet(BORD)
+                if (avant == null && !haut && !ici.plein) traces += Filet(ici.debut, 0)
                 avant?.let { if (!it.plein && !ici.plein) traces += Filet(minOf(it.debut, ici.debut), y) }
                 avant = ici
                 y += places[i].height
@@ -159,7 +172,8 @@ fun TitreGroupe(texte: String, modifier: Modifier = Modifier) {
  *
  * - `surClic` : toute la rangée se touche, avec un chevron si `fin` ne met rien d'autre à sa place ;
  * - `debut` : à la place de l'icône (le carré d'une formation, une page), large de `largeurDebut` ;
- * - `choisie` : une entrée parmi d'autres (la liste de gauche sur grand écran) ; ouverte, elle prend la teinte.
+ * - `dessous` : sous la valeur, à l'aplomb du titre (les boutons d'une partition reçue) ; `lignes` : si la valeur est une date et un lieu ;
+ * - `choisie` : une entrée parmi d'autres (la liste de gauche sur grand écran) ; ouverte, elle prend la teinte. `role` dit alors ce que c'est.
  */
 @Composable
 fun Rangee(
@@ -173,6 +187,9 @@ fun Rangee(
     debut: (@Composable () -> Unit)? = null,
     largeurDebut: Dp = ICONE,
     fin: (@Composable () -> Unit)? = null,
+    dessous: (@Composable ColumnScope.() -> Unit)? = null,
+    lignes: Int = 1,
+    role: Role = Role.Tab,
     surClic: (() -> Unit)? = null,
 ) {
     val schema = MaterialTheme.colorScheme
@@ -180,7 +197,7 @@ fun Rangee(
     val fond = if (!ouverte) Modifier else Modifier.background(if (estEink) schema.onSurface else schema.primaryContainer)
     val geste = when {
         surClic == null -> Modifier
-        choisie != null -> Modifier.selectable(ouverte, enabled = actif, role = Role.Tab, onClick = surClic)
+        choisie != null -> Modifier.selectable(ouverte, enabled = actif, role = role, onClick = surClic)
         else -> Modifier.clickable(enabled = actif, role = Role.Button, onClick = surClic)
     }
     val encre = when {
@@ -209,8 +226,9 @@ fun Rangee(
         Column(Modifier.weight(1f)) {
             Text(titre, style = titreRangee, color = encre, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (valeur != null) {
-                Text(valeur, style = valeurRangee, color = encreValeur, maxLines = if (attention || LocalDensity.current.fontScale > 1.15f) 2 else 1, overflow = TextOverflow.Ellipsis)
+                Text(valeur, style = valeurRangee, color = encreValeur, maxLines = if (attention || LocalDensity.current.fontScale > 1.15f) 2 else lignes, overflow = TextOverflow.Ellipsis)
             }
+            dessous?.invoke(this)
         }
         when {
             fin != null -> fin()
@@ -245,7 +263,7 @@ fun RangeeInterrupteur(
 fun BlocCarte(titre: String? = null, modifier: Modifier = Modifier, aide: String? = null, contenu: @Composable ColumnScope.() -> Unit) {
     Column(modifier.then(DebutFilet(BORD)).fillMaxWidth().padding(start = BORD, end = 16.dp, top = 15.dp, bottom = 16.dp)) {
         if (titre != null) {
-            Text(titre, style = titreRangee.copy(fontSize = 16.sp, lineHeight = 21.sp), modifier = Modifier.padding(bottom = 10.dp).semantics { heading() })
+            Text(titre, style = titreBloc, modifier = Modifier.padding(bottom = 10.dp).semantics { heading() })
         }
         contenu()
         if (aide != null) Text(aide, style = valeurRangee, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))

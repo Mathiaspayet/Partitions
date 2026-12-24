@@ -161,8 +161,8 @@ internal val SCHEMA_EINK: ColorScheme = lightColorScheme(
 
 internal val NUANCIER_EINK = Nuancier(
     sombre = false,
-    // Les tons se distinguent par le fond : blanc (info, succès), gris clair (attention), noir (erreur).
-    succes = NOIR, succesFond = BLANC, attention = NOIR, attentionFond = GRIS_CLAIR,
+    // Un fond noir pour une erreur ; attention se distingue par son texte en gras, un gris derrière un texte se lit mal.
+    succes = NOIR, succesFond = BLANC, attention = NOIR, attentionFond = BLANC,
     doux = BLANC, fondDiscret = BLANC,
     // Ce qui se touche est cerné de noir ; une page, qui n'est qu'une image, de gris.
     ligne = GRIS_CLAIR, cadre = NOIR, creux = BLANC, segment = NOIR, bordFort = NOIR, discret = GRIS_FONCE, bordure = 2.dp,
@@ -182,13 +182,15 @@ fun accentDe(couleur: String?): Color {
     return Color(if (LocalNuancier.current.sombre) teintes.sombre else teintes.clair)
 }
 
-/** Le fond du carré d'une formation (lettres blanches) ; blanc sur liseuse, où il est cerné et ses lettres noires. */
+/** Le fond du carré d'une formation, et ses lettres ; blanc sur liseuse, où il est cerné et ses lettres noires. */
 @Composable
 fun fondSigle(couleur: String?): Color {
     if (estEink) return MaterialTheme.colorScheme.surface
     val teintes = remember(couleur) { CouleursFormation.de(couleur) }
     return Color(if (LocalNuancier.current.sombre) teintes.sigleSombre else teintes.clair)
 }
+val encreSigle: Color
+    @Composable get() = if (estEink) MaterialTheme.colorScheme.onSurface else Color.White
 
 /**
  * Tout ce qui est dedans prend l'accent de cette formation (`colorScheme.primary` : ma partie, bouton principal, lien, onglet

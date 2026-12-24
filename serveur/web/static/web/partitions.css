@@ -137,12 +137,6 @@
   /* Place prise par ce qui reste à l'écran (plus bas, chapitre 3) : la barre du bas d'un téléphone, l'en-tête collé. */
   --bas-libre: 0px;
   --haut-colle: 0px;
-
-  /* Anciens noms, le temps que les autres feuilles de style n'en aient plus besoin. */
-  --discret: var(--encre-2);
-  --police-titre: var(--police-texte);
-  --ombre-1: 0 0 transparent;
-  --largeur-large: var(--largeur-page);
 }
 
 @media (max-width: 68.75em) {
@@ -330,8 +324,7 @@ hr {
 }
 
 code,
-kbd,
-.chiffres-fixes {
+kbd {
   font-family: var(--police-chiffres);
   font-size: 0.875em;
 }
@@ -783,7 +776,7 @@ body:has(.bande-page) .entete-site {
 }
 
 /* Téléphone couché : une barre basse, l'icône à côté du mot. */
-@media (max-width: 43.6875em) and (max-height: 30em) {
+@media (min-width: 35em) and (max-width: 43.6875em) and (max-height: 30em) { /* couché ; pas un téléphone debout au texte agrandi */
   :root:has(.barre-bas) {
     --bas-libre: calc(max(8px, env(safe-area-inset-bottom)) + 52px + 8px);
   }
@@ -864,7 +857,7 @@ body:has(.bande-page) .entete-site {
 }
 
 .contenu {
-  padding-top: 1.75rem;
+  padding-top: 1.25rem;
   padding-bottom: 2rem;
 }
 
@@ -873,8 +866,10 @@ body:has(.bande-page) .entete-site {
   max-width: 32rem;
 }
 
-.contenu.moyen > * {
-  max-width: 46rem;
+@media (min-width: 56em) { /* sur un iPad debout, il ne manquerait que quelques points : toute la largeur, comme les autres pages */
+  .contenu.moyen > * {
+    max-width: 46rem;
+  }
 }
 
 .entete-page {
@@ -895,6 +890,18 @@ body:has(.bande-page) .entete-site {
   color: var(--encre-2);
   font-size: 0.9375rem;
   max-width: var(--largeur-texte);
+}
+
+/* Un nom de formation ne se coupe pas en fin de ligne ; 44 px au doigt. */
+.sous-titre a {
+  position: relative;
+  display: inline-block;
+}
+
+.sous-titre a::after {
+  content: "";
+  position: absolute;
+  inset: -0.65rem -0.4rem -0.8rem;
 }
 
 .actions {
@@ -935,19 +942,11 @@ body:has(.bande-page) .entete-site {
   gap: 0.75rem;
 }
 
-.espace-entre {
-  justify-content: space-between;
-}
-
 .texte {
   max-width: var(--largeur-texte);
 }
 
 @media (max-width: 37.5em) {
-  .contenu {
-    padding-top: 1.25rem;
-  }
-
   .entete-page {
     align-items: stretch;
     flex-direction: column;
@@ -956,11 +955,6 @@ body:has(.bande-page) .entete-site {
   .entete-page .actions .bouton {
     flex: 1 1 auto;
   }
-}
-
-/* La page « Plus » : une colonne de rangées, au milieu d'un écran plus large qu'un téléphone. */
-.page-plus {
-  max-width: 40rem;
 }
 
 .page-plus h1 {
@@ -1048,12 +1042,19 @@ body:has(.bande-page) .entete-site {
   width: 100%;
 }
 
-/* Dans une ligne de liste ou de tableau ; 44 px au doigt dès qu'il y a la place autour. */
+/* Dans une ligne de liste ou de tableau : 36 px à l'œil, 44 au doigt. */
 .bouton.petit {
+  position: relative;
   min-height: 2.25rem;
   padding: 0 0.8rem;
   border-radius: 11px;
   font-size: 0.875rem;
+}
+
+.bouton.petit::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
 }
 
 .bouton[disabled],
@@ -1755,8 +1756,16 @@ a.chiffre:focus-visible {
   vertical-align: 0.05em;
 }
 
-.liste a.titre {
+.liste a.titre,
+.etapes a.titre {
+  position: relative;
   text-decoration: none;
+}
+
+:is(.liste, .etapes) a.titre::after {
+  content: "";
+  position: absolute;
+  inset: -0.75rem 0; /* 44 px au doigt */
 }
 
 .liste a.titre:hover {
@@ -2024,6 +2033,8 @@ html:has(.messages.suivent) {
 .message .texte-message {
   flex: 1;
   align-self: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .message .bouton-icone {
@@ -2512,11 +2523,18 @@ dialog.dialogue::backdrop {
 }
 
 .fil a {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 2rem;
   color: var(--encre-2);
   text-decoration: none;
+}
+
+.fil a::after {
+  content: "";
+  position: absolute;
+  inset: -6px -10px;
 }
 
 .fil a:hover {
@@ -2668,6 +2686,7 @@ dialog.dialogue::backdrop {
 }
 
 .aide-repliable {
+  margin-top: 0.5rem;
   font-size: 0.9375rem;
   color: var(--encre-2);
 }
@@ -2679,6 +2698,15 @@ dialog.dialogue::backdrop {
   color: var(--accent);
   cursor: pointer;
   font-weight: 550;
+}
+
+.lien-seul {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--cible);
+  font-size: 0.9375rem;
+  font-weight: 550;
+  text-decoration: none;
 }
 
 .aide-repliable[open] > summary {

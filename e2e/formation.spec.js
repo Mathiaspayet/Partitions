@@ -324,7 +324,9 @@ test("depuis la fiche : archiver, annuler, revenir à la formation", async ({ pa
   await expect(page.locator("#au-repertoire")).toContainText("Archivé pour vous");
   await capture(page, "fiche-archivee");
   await page.locator(".bandeau").getByRole("button", { name: "Annuler" }).click();
-  await expect(page.locator("#au-repertoire")).toContainText("En cours");
+  // Un état normal ne se dit pas : la mention disparaît et le bouton redevient « Archiver ».
+  await expect(page.locator("#au-repertoire").getByRole("button", { name: /^Archiver/ })).toBeVisible();
+  await expect(page.locator("#au-repertoire")).not.toContainText("Archivé pour vous");
   await fiche.locator("summary", { hasText: "Autres instruments" }).click();
   await expect(fiche.getByRole("link", { name: "Batterie" })).toBeVisible();
   await page.locator(".fil").getByRole("link", { name: "Big band du jeudi" }).click();

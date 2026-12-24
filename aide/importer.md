@@ -9,7 +9,7 @@ découper.
 
 ## Depuis l'ordinateur, l'iPad ou le téléphone
 
-1. Cliquez sur **Import** (**Ajouter** en mode jeu), puis sur **Déposer des fichiers**.
+1. Cliquez sur **Import** (**Ajouter** en mode jeu), puis sur **Déposer**.
 2. Plusieurs photos d'une même partie ? Cochez d'abord **Ces photos forment une seule partition**. Si
    vous l'oubliez, la page pose la question avant l'envoi.
 3. Glissez vos fichiers dans la zone, ou touchez-la pour les choisir.
@@ -31,7 +31,8 @@ des autres.
 C'est pratique pour un scanner réseau ou une grosse copie depuis l'ordinateur.
 
 1. Ouvrez le dossier partagé des partitions dans **File Station** (ou depuis l'ordinateur).
-2. Copiez vos fichiers dans le dossier **À importer** (les sous-dossiers sont acceptés).
+2. Copiez vos fichiers dans le dossier **À importer** (les sous-dossiers sont acceptés ; le nom d'un sous-dossier
+   sert de titre si l'en-tête de la partition n'en donne pas).
 3. Attendez une minute : Partitions les prend tout seul, puis les range dans **Originaux**.
 
 Le NAS doit être allumé. Un fichier illisible est mis de côté dans **À importer/_erreurs**, avec une
@@ -43,7 +44,7 @@ seconde fois : la page **Import** (**Ajouter** en mode jeu) dit où il est déj�
 Vous avez déjà un dossier de partitions rangé à votre façon ? Partitions peut en faire une **copie**,
 sans toucher au dossier d'origine. C'est réservé à l'administrateur (hors du mode jeu).
 
-1. Cliquez sur **Import**, puis sur **Importer un dossier du NAS**.
+1. Cliquez sur **Import**, puis sur **Dossier du NAS** (sur un téléphone : **Import**, **Déposer**, **Dossier du NAS**).
 2. Ouvrez les dossiers jusqu'au bon. Vous pouvez aussi coller son chemin tel que File Station le
    montre (par exemple « /musique/Harmonie ») dans **Aller directement à un dossier**.
 3. Cliquez sur **Importer ce dossier**.
@@ -53,7 +54,7 @@ ses partitions y sont déjà.
 
 ## Depuis la tablette
 
-Dans l'appli, touchez **Reçues (non rangées)**, puis **Gérer les partitions reçues** :
+Dans l'appli, ouvrez **Plus**, puis **Partitions reçues** :
 
 - **Scanner** : photographiez les pages (le bouton n'apparaît que si la tablette a un appareil photo) ;
 - **Importer des fichiers** : choisissez un PDF ou une photo de la tablette ;
@@ -62,10 +63,10 @@ Dans l'appli, touchez **Reçues (non rangées)**, puis **Gérer les partitions r
 La partition est lisible et annotable **tout de suite**, même sans réseau. Elle part au NAS à la
 prochaine synchronisation, où vous la vérifiez comme les autres. Vos annotations la suivent.
 
-Une fois rangée dans la bibliothèque, elle quitte la liste **Reçues (non rangées)** dès que la
+Une fois rangée dans la bibliothèque, elle quitte la liste **Partitions reçues** dès que la
 partition rangée est sur la tablette. La supprimer de la liste avant ce moment ne fait rien perdre :
 vos annotations restent sur la partition rangée. Si vous recevez de nouveau le même fichier (le chef
-renvoie le même PDF), l'appli vous dit dans quelle œuvre de la bibliothèque il est déjà rangé.
+renvoie le même PDF), l'appli vous dit dans quel morceau de la bibliothèque il est déjà rangé.
 
 ## Pour que Partitions se trompe moins
 

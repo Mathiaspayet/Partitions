@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
+import android.graphics.Color
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -170,6 +173,37 @@ class FormationTest(private val profil: ProfilsCapture, police: Float, private v
         assertFalse("ma partie n'a pas de bouton : la page l'ouvre", present("bouton-partie:${partieSax("bolero", "alto-1")}"))
         agir("bolero", "toutes")
         assertEquals("la fiche garde la formation", RouteOeuvre(oeuvreSax("bolero"), HARMONIE_SAX), navigateur.routes.last())
+    }
+
+    /** Les points sombres (titre, notes, portées) du haut de la page de ce morceau, à l'écran. */
+    private fun encreDeLaPage(cle: String): Int {
+        val image = tag("oeuvre:${oeuvreSax(cle)}").captureToImage().asAndroidBitmap()
+        // Sans le titre du morceau : il est à côté de la page dans une liste, plus bas en vignettes.
+        val (l, h) = with(compose.density) { (if (enListe) 90.dp.roundToPx() else image.width) to 44.dp.roundToPx() }
+        return (0 until l).sumOf { x -> (0 until h).count { y -> Color.luminance(image.getPixel(x, y)) < 0.6f } }
+    }
+
+    @Test
+    fun `les morceaux arrivent avec leur page, jamais une feuille blanche remplie un instant apres`() {
+        // La première image montrait des feuilles vides : les miniatures étaient lues après, une à une.
+        EssaiBibliotheque.miniatures(conteneur)
+        compose.mainClock.autoAdvance = false
+        try {
+            afficher { EcranFormation(RouteFormation(HARMONIE_SAX), navigateur) }
+            val fin = System.currentTimeMillis() + 10_000
+            while (!present("oeuvre:${oeuvreSax("bolero")}")) {
+                assertTrue("aucun morceau affiché", System.currentTimeMillis() < fin)
+                compose.mainClock.advanceTimeByFrame()
+                Thread.sleep(2)
+            }
+            val premiere = encreDeLaPage("bolero")
+            assertTrue("la page est blanche à la première image", premiere > 0)
+            compose.mainClock.autoAdvance = true
+            compose.waitForIdle()
+            assertEquals("la page change encore après la première image", encreDeLaPage("bolero"), premiere)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     @Test

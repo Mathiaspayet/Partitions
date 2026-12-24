@@ -71,6 +71,7 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.MorceauFormation
 import fr.partitions.lecteur.donnees.PartieBouton
+import fr.partitions.lecteur.ui.composants.hauteurBoutonsPage
 import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
@@ -237,8 +238,6 @@ internal fun VignetteMorceau(
     jyJoue: Boolean,
     mesures: MesuresVignettes,
     mesureur: TextMeasurer,
-    // Sans effet : la feuille du morceau n'a plus de légende. À retirer avec son dernier appelant (`Accueil.kt`).
-    @Suppress("UNUSED_PARAMETER") legende: String?,
     actions: ActionsMorceau,
     surOuvrir: () -> Unit,
     modifier: Modifier = Modifier,
@@ -318,8 +317,7 @@ private fun Page(morceau: MorceauFormation, etat: EtatVignette, mesures: Mesures
         when (etat) {
             EtatVignette.PAGE -> {
                 ImageTitre(morceau.vitrine, mesures.largeur, Modifier.matchParentSize(), pale = morceau.enRetrait || morceau.attendue)
-                // Sur un rond de papier : la page dessous, elle, n'est pas pâlie sur une liseuse.
-                if (morceau.attendue) Box(Modifier.background(n.page, formes.puce).padding(6.dp)) { Nuage(24.dp) }
+                if (morceau.attendue) NuageSurPage(24.dp)
             }
             EtatVignette.TACET -> Text(
                 stringResource(R.string.bibliotheque_tacet_page).uppercase(), style = mesures.titre.copy(letterSpacing = 0.14.em), color = schema.onSurfaceVariant, maxLines = 1,

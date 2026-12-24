@@ -16,7 +16,6 @@ import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.SetlistResume
 import fr.partitions.lecteur.scene.RepereScene
-import fr.partitions.lecteur.ui.bibliotheque.EnTeteSection
 import fr.partitions.lecteur.ui.bibliotheque.SourceBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.hauteurLigne
 import fr.partitions.lecteur.ui.bibliotheque.lignesParPage
@@ -24,7 +23,8 @@ import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
-import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.ListeEnCartes
+import fr.partitions.lecteur.ui.composants.TitreGroupe
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -92,7 +92,7 @@ fun EcranSetlists(navigateur: Navigateur, dansCoquille: Boolean = false) {
     // L'état hors ligne n'est calculé que pour les setlists qui comptent encore (pas les passées).
     val aSuivre = remember(groupes) { groupes.filterKeys { it != GroupeSetlists.PASSEES }.values.flatten().map { it.uuid } }
     val etats by remember(aSuivre) { source.etatsSetlists(aSuivre) }.collectAsState(initial = emptyMap())
-    val noms = formations.orEmpty().associate { it.formation.uuid to it.formation.nom }
+    val parUuid = formations.orEmpty().associate { it.formation.uuid to it.formation }
     val lignes = remember(groupes) {
         groupes.flatMap { (g, liste) -> listOf(LigneListe.Titre(g)) + liste.map { LigneListe.Setlist(it, g == GroupeSetlists.PASSEES) } }
     }
@@ -119,16 +119,15 @@ fun EcranSetlists(navigateur: Navigateur, dansCoquille: Boolean = false) {
                         surAction = { navigateur.aller(RouteEditionSetlist()) },
                     )
                     else -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                        ListeAdaptee(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = false) { l ->
+                        ListeEnCartes(lignes, cle = { it.cle }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), horsCarte = { it is LigneListe.Titre }) { l ->
                             when (l) {
-                                is LigneListe.Titre -> EnTeteSection(titreGroupe(l.groupe))
+                                is LigneListe.Titre -> TitreGroupe(titreGroupe(l.groupe))
                                 is LigneListe.Setlist -> LigneSetlist(
                                     setlist = l.setlist,
                                     etat = if (l.passee) null else etats[l.setlist.uuid],
                                     aujourdHui = aujourdHui,
+                                    formation = parUuid[l.setlist.ensemble],
                                     surClic = { navigateur.aller(RouteSetlist(l.setlist.uuid)) },
-                                    formation = noms[l.setlist.ensemble],
-                                    estompee = l.passee,
                                 )
                             }
                         }

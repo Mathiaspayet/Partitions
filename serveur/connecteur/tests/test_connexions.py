@@ -26,14 +26,15 @@ class ConnexionsTests(ConnexionClaude, TestCase):
                 self.assertTrue(reponse["Location"].startswith(reverse("comptes:connexion") + "?next="))
 
     def test_liste_vide_puis_une_connexion(self):
-        reponse = self.client.get(reverse("connecteur:connexions"))
+        with override_settings(PARTITIONS_ADRESSES=["https://partitions.exemple.fr"]):  # sans https : test_adresse_a_donner_a_claude
+            reponse = self.client.get(reverse("connecteur:connexions"))
         self.assertContains(reponse, "Aucune appli Claude connectée")
         self.connecter_claude(self.camille)
         reponse = self.client.get(reverse("connecteur:connexions"))
-        self.assertContains(reponse, "<td>Claude</td>", html=False)
-        self.assertContains(reponse, "camille")
-        self.assertContains(reponse, "Active")
-        self.assertContains(reponse, "jamais")  # pas encore utilisée
+        self.assertNotContains(reponse, "Aucune appli Claude connectée")
+        self.assertContains(reponse, '<span class="titre">Claude</span>')
+        self.assertContains(reponse, "camille · jamais utilisée")
+        self.assertNotContains(reponse, "Expirée")  # une connexion en ordre ne se dit pas
 
     def test_connexion_expiree(self):
         self.connecter_claude(self.camille)

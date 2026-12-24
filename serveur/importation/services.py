@@ -1376,13 +1376,13 @@ def verifier_proposition(proposition, nb_pages, compte=None):
     oeuvres = proposition.get("oeuvres")
     segments = proposition.get("segments")
     if not isinstance(oeuvres, list) or not isinstance(segments, list):
-        raise PropositionInvalide("La proposition doit contenir des œuvres et des parties.")
+        raise PropositionInvalide("La proposition doit contenir des morceaux et des parties.")
 
     oeuvres_propres = []
     cles = set()
     for numero, oeuvre in enumerate(oeuvres, start=1):
         if not isinstance(oeuvre, dict):
-            raise PropositionInvalide("Une œuvre de la proposition n'est pas lisible.")
+            raise PropositionInvalide("Un morceau de la proposition n'est pas lisible.")
         propre = _oeuvre_vide(str(oeuvre.get("cle") or f"o{numero}"))
         for champ in CHAMPS_OEUVRE:
             valeur = oeuvre.get(champ)
@@ -1393,17 +1393,17 @@ def verifier_proposition(proposition, nb_pages, compte=None):
         propre["confiance"] = oeuvre.get("confiance") if isinstance(oeuvre.get("confiance"), dict) else {}
         propre["candidats"] = oeuvre.get("candidats") if isinstance(oeuvre.get("candidats"), list) else []
         if propre["cle"] in cles:
-            raise PropositionInvalide(f"Deux œuvres portent la même clé « {propre['cle']} ».")
+            raise PropositionInvalide(f"Deux morceaux portent la même clé « {propre['cle']} ».")
         cles.add(propre["cle"])
         existante = oeuvre.get("existante")
         if existante:
             try:
                 existante = str(uuid_module.UUID(str(existante)))
             except ValueError:
-                raise PropositionInvalide("Une œuvre existante choisie est inconnue.") from None
+                raise PropositionInvalide("Un morceau existant choisi est inconnu.") from None
             if not actifs(Oeuvre).filter(uuid=existante).exists():
                 raise PropositionInvalide(
-                    "L'œuvre existante choisie n'est plus dans la bibliothèque (corbeille ?) : choisissez-en une autre."
+                    "Le morceau choisi n'est plus dans la bibliothèque (corbeille ?) : choisissez-en un autre."
                 )
             propre["existante"] = existante
         actualisation.reporter_marque(oeuvre, propre, actualisation.MARQUE_OEUVRE)
@@ -1425,7 +1425,7 @@ def verifier_proposition(proposition, nb_pages, compte=None):
             )
         propre = _segment_vide(debut, fin, str(segment.get("oeuvre") or ""))
         if propre["oeuvre"] not in cles:
-            raise PropositionInvalide(f"La partie des pages {debut + 1} à {fin + 1} n'est rattachée à aucune œuvre.")
+            raise PropositionInvalide(f"La partie des pages {debut + 1} à {fin + 1} n'est rattachée à aucun morceau.")
         type_partie = segment.get("type") or "partie"
         if type_partie not in TYPES_PARTIE:
             raise PropositionInvalide(f"Type de partie inconnu : « {type_partie} ».")
@@ -1469,7 +1469,7 @@ def verifier_proposition(proposition, nb_pages, compte=None):
                 )
             if not Partie.objets_actifs.filter(uuid=remplace, oeuvre__uuid=existantes[propre["oeuvre"]]).exists():
                 raise PropositionInvalide(
-                    f"La partie à remplacer (pages {debut + 1} à {fin + 1}) n'appartient pas à l'œuvre choisie : "
+                    f"La partie à remplacer (pages {debut + 1} à {fin + 1}) n'appartient pas au morceau choisi : "
                     "choisissez de nouveau « Nouvelle version d'une partie existante ? »."
                 )
             propre["remplace"] = remplace
@@ -1502,7 +1502,7 @@ def verifier_proposition(proposition, nb_pages, compte=None):
     for numero, oeuvre in enumerate(oeuvres_propres, start=1):
         if not oeuvre["existante"] and not oeuvre["titre"]:
             raise PropositionInvalide(
-                f"L'œuvre n° {numero} n'a pas de titre : donnez-lui un titre ou rattachez-la à une œuvre existante."
+                f"Le morceau n° {numero} n'a pas de titre : donnez-lui un titre ou rattachez-le à un morceau existant."
             )
     return {"oeuvres": oeuvres_propres, "segments": segments_propres, "ensembles": ensembles}
 
@@ -2076,8 +2076,8 @@ def _oeuvres_existantes(oeuvres_prop, a_creer):
         if oeuvre is None or oeuvre.supprime:
             titre = oeuvre.titre if oeuvre is not None else oeuvre_prop["titre"]
             raise ValidationImpossible(
-                f"L'œuvre « {titre} » a été mise à la corbeille pendant ce temps. Restaurez-la depuis la page "
-                "Corbeille, ou choisissez une autre œuvre pour cet import, puis validez de nouveau."
+                f"Le morceau « {titre} » a été mis à la corbeille pendant ce temps. Restaurez-le depuis la page "
+                "Corbeille, ou choisissez un autre morceau pour cet import, puis validez de nouveau."
             )
         existantes[oeuvre_prop["existante"]] = oeuvre
     return existantes

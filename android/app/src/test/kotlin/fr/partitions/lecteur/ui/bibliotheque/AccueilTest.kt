@@ -5,13 +5,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.donnees.EtatsEnvoi
@@ -25,6 +26,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.uuid
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.essai.defautsDeToucher
+import fr.partitions.lecteur.essai.degager
 import fr.partitions.lecteur.essai.motsCoupes
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.partieSax
 import fr.partitions.lecteur.ui.navigation.RouteLecture
@@ -134,6 +136,8 @@ class AccueilTest(profil: ProfilsCapture) : EssaiAccueil(RegleCapture(profil)) {
         // Les morceaux seulement, dans l'ordre : « Entracte » n'est pas une page.
         assertTrue(ecrit("Marche de Radetzky") && ecrit("Le Beau Danube bleu") && !ecrit("Entracte"))
         assertFalse("elle n'est pas répétée dans « Setlists à venir »", existe("setlist:$CONCERT_DU_JOUR"))
+        // Le NAS n'a pas encore fait sa miniature : un dessin le dit, pas une page vide (au téléphone, elle est plus loin dans la rangée).
+        if (!telephone) assertTrue(compose.onAllNodesWithContentDescription("Reçue, pas encore rangée", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag("carte-du-jour").performClick()
         assertEquals(RouteSetlist(CONCERT_DU_JOUR), navigateur.routes.last())
         compose.onNodeWithText("Jouer la setlist").performClick()
@@ -182,7 +186,9 @@ class AccueilTest(profil: ProfilsCapture) : EssaiAccueil(RegleCapture(profil)) {
             controler("accueil-page-2")
             compose.onNodeWithTag("carte:$HARMONIE").performClick()
         } else {
-            compose.onNodeWithTag("carte:$HARMONIE").performScrollTo().performClick()
+            // Au-dessus de la barre qui flotte : amenée seulement au bas de l'écran, la carte serait dessous.
+            compose.degager(hasTestTag("carte:$HARMONIE"))
+            compose.onNodeWithTag("carte:$HARMONIE").performClick()
         }
         attendre("l'harmonie") { !existe("accueil") && ecrit("Harmonie de démonstration") }
     }

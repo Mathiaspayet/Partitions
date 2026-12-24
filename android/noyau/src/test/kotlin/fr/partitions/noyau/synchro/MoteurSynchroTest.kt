@@ -127,7 +127,7 @@ class MoteurSynchroTest {
         nas.erreur = ErreurApi(401, "jeton_invalide")
         val bilan = m.synchroniser()
         assertEquals(IssueSynchro.JETON_REFUSE, bilan.issue)
-        assertEquals("Tablette déconnectée du NAS : la ré-appairer.", bilan.message)
+        assertEquals("Tablette déconnectée du NAS : reliez-la de nouveau.", bilan.message)
         // Le journal s'affiche dans « Derniers événements » : une phrase claire, sans code ni jargon.
         assertTrue(depot.journal.toString(), depot.journal.contains(
             "avertissement : Le NAS ne reconnaît plus cette tablette : synchronisation suspendue, rien n'a été effacé. " +

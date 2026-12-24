@@ -1,33 +1,17 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.ScrollableDefaults
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,19 +19,12 @@ import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.MaPartie
 import fr.partitions.lecteur.donnees.OeuvreResume
 import fr.partitions.lecteur.donnees.PartieResume
-import fr.partitions.lecteur.ui.composants.BoutonTexte
-import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.Graisses
-import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
-import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
-
-/** Opacité d'une ligne « pas sur l'appareil » (grisée : visible, mais on comprend qu'elle n'est pas là). */
-const val OPACITE_ABSENTE = 0.5f
 
 /** Hauteur minimale d'une ligne de liste : 56 dp en e-ink (grandes zones tactiles), 64 dp sinon. */
 val hauteurLigne: Dp
@@ -82,22 +59,6 @@ private object SansElan : FlingBehavior {
 @Composable
 fun defilementVertical(): Modifier =
     Modifier.verticalScroll(rememberScrollState(), flingBehavior = if (estEink) SansElan else ScrollableDefaults.flingBehavior())
-
-/** Titre d'une section (« Setlists à venir »), avec une action discrète à droite (« Toutes les setlists »). */
-@Composable
-fun EnTeteSection(titre: String, modifier: Modifier = Modifier, action: String? = null, surAction: () -> Unit = {}) {
-    Row(
-        modifier.fillMaxWidth().padding(start = margeCartes, end = 8.dp, top = 12.dp, bottom = 2.dp).heightIn(min = 40.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            titre,
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        if (action != null) BoutonTexte(action, surAction)
-    }
-}
 
 /**
  * Un morceau dans une liste qui n'est pas celle d'une formation (favoris, tous, recherche) : la même ligne que dans une
@@ -155,65 +116,5 @@ private fun detailOeuvre(oeuvre: OeuvreResume, partie: PartieResume?): Annotated
         }
         if (oeuvre.maPartie is MaPartie.Partie && !oeuvre.disponible) append(aere(" · $aCopier"))
         if (oeuvre.compositeur.isNotBlank()) append(aere(" · ${oeuvre.compositeur}"))
-    }
-}
-
-/** Une ligne simple (titre, détail) cliquable, pour les setlists, récents et partitions reçues. */
-@Composable
-fun LigneSimple(
-    titre: String,
-    detail: String?,
-    surClic: () -> Unit,
-    modifier: Modifier = Modifier,
-    estompee: Boolean = false,
-    debut: (@Composable () -> Unit)? = null,
-    fin: (@Composable () -> Unit)? = null,
-    /** `fin` est une étiquette : sur un écran étroit, elle passe sous le texte (le titre garde sa place). */
-    finDessous: Boolean = false,
-) {
-    val dessous = finDessous && ecranEtroit
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = hauteurLigne)
-            .clickable(onClick = surClic)
-            .padding(horizontal = margeCartes, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        debut?.invoke()
-        Column(Modifier.weight(1f).alpha(if (estompee) OPACITE_ABSENTE else 1f)) {
-            Text(titre, style = styleTitre(!ecranEtroit), maxLines = if (ecranEtroit) 2 else 1, overflow = TextOverflow.Ellipsis)
-            if (!detail.isNullOrBlank()) {
-                Text(detail, style = styleDetail(!ecranEtroit), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            }
-            if (dessous && fin != null) Box(Modifier.padding(top = 4.dp)) { fin() }
-        }
-        if (!dessous) fin?.invoke()
-    }
-}
-
-/**
- * Une petite étiquette d'état (« Prête hors ligne », « 2 problèmes »). `ok` : ton de succès ;
- * sinon ton d'attention (jamais le rouge des erreurs : rien n'est cassé). En e-ink, noir sur blanc
- * pour « ok », blanc sur noir pour un problème.
- */
-@Composable
-fun Etiquette(texte: String, ok: Boolean, modifier: Modifier = Modifier) {
-    val n = LocalNuancier.current
-    val schema = MaterialTheme.colorScheme
-    val (fond, encre) = when {
-        estEink && ok -> schema.surface to schema.onSurface
-        estEink -> schema.onSurface to schema.surface
-        ok -> n.succesFond to n.succes
-        else -> n.attentionFond to n.attention
-    }
-    Box(
-        modifier
-            .background(fond, LocalFormes.current.pastille)
-            .border(n.bordure, if (estEink) schema.outline else fond, LocalFormes.current.pastille)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    ) {
-        Text(texte, style = MaterialTheme.typography.labelMedium, color = encre, fontWeight = Graisses.FORT, maxLines = 1)
     }
 }

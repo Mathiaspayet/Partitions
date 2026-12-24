@@ -4,7 +4,7 @@
     <string name="setlists_titre">Setlists</string>
     <string name="setlists_titre_setlist">Setlist</string>
     <string name="setlists_titre_nouvelle">Nouvelle setlist</string>
-    <string name="setlists_titre_modifier">Modifier la setlist</string>
+    <string name="setlists_titre_modifier">Modifier</string>
 
     <!-- État hors ligne (§12.11) -->
     <string name="setlists_prete">Prête hors ligne</string>
@@ -12,11 +12,6 @@
         <item quantity="one">%1$d problème</item>
         <item quantity="many">%1$d problèmes</item>
         <item quantity="other">%1$d problèmes</item>
-    </plurals>
-    <plurals name="setlists_morceaux">
-        <item quantity="one">%1$d morceau</item>
-        <item quantity="many">%1$d morceaux</item>
-        <item quantity="other">%1$d morceaux</item>
     </plurals>
     <string name="setlists_sans_titre">Setlist sans titre</string>
 
@@ -33,8 +28,6 @@
     <string name="setlists_modifier">Modifier</string>
     <string name="setlists_dupliquer">Dupliquer</string>
     <string name="setlists_jouer">Jouer la setlist</string>
-    <string name="setlists_prete_explication">Tout est sur la tablette : la setlist se joue sans réseau.</string>
-    <string name="setlists_problemes_explication">Ce qui manque est indiqué en face de chaque morceau.</string>
     <string name="setlists_tout_telecharger">Tout télécharger maintenant</string>
     <plurals name="setlists_a_telecharger">
         <item quantity="one">%1$d partition pas encore copiée sur la tablette.</item>
@@ -83,11 +76,9 @@
     <string name="setlists_type_autre">Autre</string>
     <string name="setlists_champ_date">Date</string>
     <string name="setlists_exemple_date">21/12/2026</string>
-    <string name="setlists_date_aide">Laissez vide si la date n\'est pas fixée.</string>
     <string name="setlists_date_invalide">Date pas comprise : écrivez-la comme 21/12/2026.</string>
     <string name="setlists_champ_heure">Heure</string>
     <string name="setlists_exemple_heure">20 h 30</string>
-    <string name="setlists_heure_aide">Facultative.</string>
     <string name="setlists_heure_invalide">Heure pas comprise : écrivez-la comme 20 h 30.</string>
     <string name="setlists_champ_lieu">Lieu</string>
     <string name="setlists_champ_notes">Notes</string>
@@ -103,14 +94,14 @@
     <string name="setlists_ajouter_recue">Ajouter une partition reçue</string>
     <string name="setlists_ajouter_pause">Ajouter une pause</string>
     <string name="setlists_ajouter_texte">Ajouter un texte</string>
-    <!-- Téléphone : « Ajouter : » puis des boutons courts, sur une ou deux lignes. -->
+    <!-- Où ira ce qu'on ajoute, puis des boutons courts. -->
     <string name="setlists_ajouter_suivi">Ajouter :</string>
     <string name="setlists_court_morceau">Morceau</string>
     <string name="setlists_court_recue">Reçue</string>
     <string name="setlists_court_pause">Pause</string>
     <string name="setlists_court_texte">Texte</string>
-    <string name="setlists_insertion_apres">Les ajouts se placent après « %1$s ». Touchez-le à nouveau pour ajouter à la fin.</string>
-    <string name="setlists_insertion_fin">Les ajouts se placent à la fin. Touchez un élément pour ajouter juste après.</string>
+    <string name="setlists_insertion_apres">Ajouter après « %1$s » :</string>
+    <string name="setlists_insertion_fin">Ajouter à la fin, ou après la ligne touchée :</string>
     <string name="setlists_glisser">Faire glisser « %1$s » pour le déplacer</string>
     <string name="setlists_monter">Monter « %1$s »</string>
     <string name="setlists_descendre">Descendre « %1$s »</string>
@@ -122,7 +113,7 @@
     <string name="setlists_termine">Terminé</string>
     <string name="setlists_ajouter">Ajouter</string>
     <string name="setlists_ajoute">« %1$s » ajouté à la setlist. Continuez, ou touchez « Terminé ».</string>
-    <string name="setlists_ajout_explication">Touchez un morceau pour l\'ajouter ; vous pouvez en ajouter plusieurs à la suite.</string>
+    <string name="setlists_ajout_explication">Touchez un ou plusieurs morceaux.</string>
     <string name="setlists_repertoire_de">Répertoire : %1$s</string>
     <string name="setlists_toute_bibliotheque">Toute la bibliothèque</string>
     <string name="setlists_aucune_oeuvre">Aucune œuvre sur la tablette</string>

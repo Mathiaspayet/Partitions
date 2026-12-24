@@ -409,7 +409,7 @@ class IndicationsTests(EnvoisDeClaude, TestCase):
         page = self.client.get(reverse("importation:verifier", args=[imports[1].uuid]))
         africa = Oeuvre.objects.get()
         self.assertEqual(page.context["donnees"]["proposition"]["oeuvres"][0]["existante"], str(africa.uuid))
-        self.assertContains(page, "une seule œuvre")
+        self.assertContains(page, "un seul morceau")
         for imp in imports[1:]:
             services.valider(imp, None, par=compte, via="claude")
         self.assertEqual(Oeuvre.objects.count(), 1)

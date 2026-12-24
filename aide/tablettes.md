@@ -10,7 +10,7 @@ parties, celles de vos setlists à venir et vos annotations.
    la tablette ou du téléphone, scannez le QR code : la page de téléchargement s'ouvre, à la maison comme
    ailleurs, sans se connecter. Ce QR code marche 30 minutes ; rechargez la page pour en avoir un
    nouveau.
-   Sans appareil photo, ouvrez le navigateur (Chrome) à l'adresse écrite sous le QR code (à la maison,
+   Sans appareil photo, ouvrez le navigateur (Chrome) à l'adresse écrite à côté du QR code (à la maison,
    par exemple `http://192.168.1.10:8050/tablettes/installer/`).
 2. Touchez **Télécharger l'appli**.
 3. Ouvrez le fichier téléchargé. Android demande l'autorisation d'installer des applis venant du
@@ -25,8 +25,8 @@ version, par-dessus l'ancienne : les mises à jour n'arrivent toutes seules qu'u
 Cela marche à la maison comme ailleurs (autre Wi-Fi, 4G). Si le NAS n'a pas d'adresse en `https://`, la
 page le dit : l'appareil doit alors être à la maison, sur le même Wi-Fi que le NAS.
 
-1. Sur l'ordinateur, de nouveau dans **Tablettes**, cliquez sur **Ajouter une tablette ou un téléphone**, puis
-   sur **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
+1. Sur l'ordinateur, de nouveau dans **Tablettes**, cliquez sur **Ajouter**, puis sur
+   **Afficher un code**. La page montre un QR code, valable 10 minutes et une seule fois.
 2. Sur la tablette, ouvrez l'appli. Au premier lancement, touchez **Commencer**.
 3. À l'étape **Relier la tablette au NAS**, touchez **Scanner le QR code**. Sans appareil photo (beaucoup
    de liseuses), tapez l'adresse et le code affichés à côté, puis touchez **Relier la tablette**.
@@ -66,20 +66,23 @@ jamais s'il est dans une setlist à venir.
 
 ## Les morceaux d'une formation
 
-Dans la bibliothèque de l'appli, touchez une formation. Sous chaque morceau, un bouton par partie de votre
-famille d'instruments : la vôtre est pleine, un toucher l'ouvre. Un bouton pâle « pas ici » : cette partie n'est
-pas copiée sur la tablette.
+Dans l'appli, touchez **Formations**. Chaque morceau montre la première page de **votre** partie : touchez-la pour
+jouer. Dessous, un bouton par autre partie de votre famille d'instruments. Une page pâle avec un nuage : elle n'est
+pas encore copiée sur la tablette.
 
-- **Mes instruments**, en haut : pour montrer une autre famille, ou **Tous les instruments**. Le choix est
-  retenu pour cette formation, sur cet appareil.
-- **Archiver** : le morceau descend sous le trait, avec les anciens. C'est pour vous seulement, cela marche
-  sans réseau, et rien n'est retiré de la tablette. Touchez **Annuler** si c'était une erreur, ou
-  **Remettre en cours** plus tard.
+- Pour changer de formation, touchez son nom, en haut.
+- **Mes instruments** : le bouton à côté de la recherche (« Saxophones », par exemple) montre une autre famille, ou
+  **Tous les instruments**. Le choix est retenu pour cette formation, sur cet appareil.
+- Pour voir une liste au lieu des vignettes, le bouton en haut à droite.
+- **Archiver** : touchez « ⋮ » à côté du morceau. Il descend tout en bas, avec les **Archivés**. C'est pour vous
+  seulement, cela marche sans réseau, et rien n'est retiré de la tablette. Touchez **Annuler** si c'était une
+  erreur, ou **Remettre en cours** plus tard.
 
 ## Suivre ses tablettes
 
-La page **Tablettes** (dans **Mon compte** en mode jeu) montre, pour chacune : la dernière synchronisation réussie, les annotations
-reçues, l'état des setlists à venir, et si son horloge est fausse.
+La page **Tablettes** (dans **Mon compte** en mode jeu) montre chaque appareil : la dernière synchronisation réussie, la
+place libre, et ce qui demande une action (horloge fausse, appli trop ancienne…). Touchez son nom pour voir l'état
+des setlists à venir, les annotations reçues, et pour :
 
 - **Renommer** : pour reconnaître chaque tablette (« Tablette de Camille », « Liseuse »).
 - **Déconnecter** : la tablette ne peut plus parler au NAS, mais elle garde ses partitions et ses

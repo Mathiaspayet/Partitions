@@ -46,7 +46,7 @@ fun situationSynchro(conteneur: Conteneur): SituationSynchro? {
 
 /**
  * Le bandeau discret d'état de la synchro, en haut de la bibliothèque (« Tablette déconnectée du NAS :
- * la ré-appairer », « 3 modifications refusées »…). Jamais en scène. Rien quand tout va bien.
+ * reliez-la de nouveau », « 3 modifications refusées »…). Jamais en scène. Rien quand tout va bien.
  * `annotationsEtNas = false` : la page affiche déjà ses propres bandeaux « annotations pas encore
  * envoyées » et « NAS éteint » (bibliothèque) ; ce bandeau ne les répète pas. `situation` : déjà lue par
  * la page, qui l'a attendue pour s'afficher d'un coup (§12.9).

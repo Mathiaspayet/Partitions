@@ -486,7 +486,7 @@ private fun PageMorceaux(filtre: String, lu: Lu, maintenant: Instant, navigateur
                     EcranVide(stringResource(R.string.bibliotheque_recents_vide_titre), stringResource(R.string.bibliotheque_recents_vide_message))
                 } else {
                     BoxWithConstraints(Modifier.fillMaxSize()) {
-                        ListeAdaptee(lu.recentes, cle = { it.partie.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
+                        ListeAdaptee(lu.recentes, cle = { it.partie.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
                             LigneRecente(r, maintenant, navigateur)
                         }
                     }
@@ -534,7 +534,7 @@ private fun PartitionsRecues(recues: List<EnvoiImport>, maintenant: Instant, nav
             EcranVide(stringResource(R.string.bibliotheque_recues_vide_titre), stringResource(R.string.bibliotheque_recues_vide_message))
         } else {
             BoxWithConstraints(Modifier.weight(1f)) {
-                ListeAdaptee(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp)) { r ->
+                ListeAdaptee(recues, cle = { it.uuid }, parPage = lignesParPage(maxHeight, hauteurLigne + 4.dp), separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { r ->
                     LigneRecue(r, maintenant, navigateur)
                 }
             }

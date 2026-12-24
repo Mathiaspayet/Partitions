@@ -176,6 +176,20 @@ def _abreger(libelle, instrument, instruments):
     return re.sub(rf"\s*\((?:{re.escape(nom)}|{re.escape(court)})\)$", "", court + libelle[len(nom) :], flags=re.IGNORECASE)
 
 
+def libelles_courts(parties):
+    """{pk: « Baryton »} pour des Partie prises une à une (les lignes d'une setlist), avec les mots de leurs boutons."""
+    instruments, courts = _instruments(), {}
+    for partie in parties:
+        instrument = str(partie.instrument.uuid) if partie.instrument_id else None
+        donnees = {
+            "type": partie.type, "instrument": instrument, "transposition": partie.transposition,
+            "cle": partie.cle, "pupitre": partie.pupitre, "libelle": partie.libelle,
+        }
+        court = familles.libelles_courts([donnees], instruments)[0]
+        courts[partie.pk] = _abreger(court, instruments[instrument], instruments) if instrument in instruments else court
+    return courts
+
+
 def _parties_montrees(parties, instruments, *choix):
     """
     familles.parties_montrees, où un libellé écrit à la main (la règle partagée ne le change jamais) suit les autres :

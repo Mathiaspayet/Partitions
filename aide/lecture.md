@@ -1,6 +1,6 @@
 # Lire une partition sur la tablette
 
-Dans la bibliothèque de l'appli, touchez une œuvre, puis **Lire ma partie**. Pour une setlist,
+Dans l'appli, touchez un morceau : votre partie s'ouvre. Pour une setlist,
 ouvrez-la, puis **Jouer la setlist** : les morceaux s'enchaînent dans l'ordre. Tout se lit sans
 réseau.
 
@@ -11,7 +11,7 @@ réseau.
 - Ou utilisez une pédale : voir [Utiliser une pédale tourne-page](pedale.md).
 
 La largeur des bords, leur sens (haut et bas au lieu de gauche et droite) et le balayage se
-règlent dans **Réglages**, puis **Tourne-page**, bloc **Zones tactiles**.
+règlent dans **Plus**, puis **Tourne-page**, bloc **Toucher**.
 
 Dans une setlist, la fin d'un morceau montre en bas le bandeau « Ensuite : … » avec le morceau
 suivant ; la page suivante l'ouvre.
@@ -34,18 +34,18 @@ page. Elle propose :
 
 - la flèche en haut à gauche, pour fermer la partition ;
 - **Aller à** (dans une setlist) : la liste des morceaux, pour sauter directement à l'un d'eux ;
-- **Parties** : les autres parties de la même œuvre (par exemple la 2e trompette, ou la grille).
+- **Parties** : les autres parties du même morceau (par exemple la 2e trompette, ou la grille).
   Celle de votre pupitre est marquée « mon pupitre ». Une partie « pas sur la tablette » n'a pas
   encore été copiée : synchronisez la tablette ;
-- **Affichage** : le **Mode de page** (une page, deux pages côte à côte, **Demi-page**,
-  défilement continu) et les **Couleurs** ;
+- **Affichage** : les **Pages** (**Une page**, **Deux pages**, **Demi-page** ou **Défilement**) et le
+  **Papier** (sépia, noir, contraste élevé…) ;
 - **Page** : les réglages de la page affichée (voir plus bas) ;
 - **Annoter** : voir [Annoter une partition](annotations.md) ;
 - **Scène** : voir [Le mode scène](scene.md). En scène, seul **Aller à** reste dans la barre.
 
 Changer de partie dans une setlist ne vaut que pour cette séance. Pour que l'appli ouvre toujours
-une autre partie de cette œuvre, ouvrez l'œuvre dans la bibliothèque et touchez
-**Toujours celle-ci** à côté de la partie voulue.
+une autre partie de ce morceau, touchez « ⋮ » à côté du titre, puis **Toutes les parties**, et cochez le rond
+devant la partie voulue.
 
 ## Sur un téléphone
 
@@ -79,14 +79,13 @@ portées. La nouvelle place est gardée pour cette page.
 
 ## Les favoris
 
-Touchez l'étoile d'une œuvre dans la bibliothèque (**Ajouter aux favoris**), ou
-**Ajouter à mes favoris** sur sa fiche : elle se retrouve dans **Favoris**, et elle n'est jamais
-retirée de la tablette pour faire de la place.
+Touchez « ⋮ » à côté d'un morceau, puis **Favori** : il se retrouve dans **Favoris**, et il n'est jamais
+retiré de la tablette pour faire de la place.
 
 ## Le filage
 
 Le **Filage** apprend le rythme d'un morceau pour que les pages tournent ensuite toutes seules.
-Activez d'abord **Tourner les pages au rythme du filage** (**Réglages**, puis **Tourne-page**). En
+Activez d'abord **Tourne-page minuté** (**Plus**, puis **Tourne-page**). En
 répétition, ouvrez la partition à la première page, touchez **Filage**, puis jouez jusqu'au bout
 sans vous arrêter, en tournant les pages comme d'habitude. À la dernière page, touchez
 **Terminer le filage**.

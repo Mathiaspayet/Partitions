@@ -11,8 +11,7 @@
       <li><a class="entree" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}<span class="texte"><span class="titre">Corbeille</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
     <ul class="lot">
-      <li><a class="entree" href="{% url 'web:aide' %}">{% icone "aide" %}<span class="texte"><span class="titre">Aide</span></span>{% icone "chevron_droite" %}</a></li>
-      <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Changer mon mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
+      <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
       <li><form method="post" action="{% url 'comptes:deconnexion' %}">{% csrf_token %}
         <button type="submit" class="entree">{% icone "deconnexion" %}<span class="texte"><span class="titre">Se déconnecter</span></span></button></form></li>
     </ul>

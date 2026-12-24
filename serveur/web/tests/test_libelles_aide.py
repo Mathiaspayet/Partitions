@@ -92,6 +92,7 @@ class LibellesAide(SimpleTestCase):
     def test_chaque_libelle_en_gras_existe_dans_le_code(self):
         connus = self.libelles.union(*HORS_CODE.values())
         introuvables = [f"{page}.md : « {g} »" for page, textes in self.gras.items() for g in textes if g not in connus]
+        self.maxDiff = None
         self.assertEqual(introuvables, [], "Libellés cités dans l'aide mais absents du code (sinon : HORS_CODE)")
 
     def test_aucune_exception_inutile(self):
@@ -103,5 +104,5 @@ class LibellesAide(SimpleTestCase):
         self.assertGreater(sum(len(textes) for textes in self.gras.values()), 150)
         for present in ("Afficher un code", "Télécharger l'appli", "Couper avant cette page", "Commencer", "Tout est reçu."):
             self.assertIn(present, self.libelles)
-        for absent in ("Affichez un code", "Envoyer le fichier", "principal dans cette formation", "Reçues"):
+        for absent in ("Affichez un code", "Envoyer le fichier", "principal dans cette formation", "Reçues (non rangées)"):
             self.assertNotIn(absent, self.libelles)

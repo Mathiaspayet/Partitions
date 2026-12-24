@@ -1,10 +1,16 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -12,12 +18,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
@@ -34,8 +45,10 @@ import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.Graisses
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
+import fr.partitions.lecteur.ui.theme.feuille
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -64,6 +77,10 @@ fun partieVitrine(oeuvre: OeuvreResume, parParOeuvre: Map<String?, List<PartieRe
     return liste.firstOrNull { it.presente } ?: liste.firstOrNull()
 }
 
+/** Deux colonnes de morceaux sur un grand écran, comme dans une formation. */
+@Composable
+internal fun colonnesMorceaux(largeur: Dp): Int = if (largeur >= LARGEUR_DEUX_COLONNES * LocalDensity.current.fontScale) 2 else 1
+
 /**
  * Une liste d'œuvres (répertoire d'une formation, favoris, toutes, résultats de recherche) :
  * défilement sur tablette classique, pages avec boutons sur liseuse. `ensemble` : la formation d'où
@@ -87,7 +104,7 @@ fun ListeOeuvres(
     }
     BoxWithConstraints(modifier) {
         val parPage = lignesParPage(maxHeight, hauteurFixe(2) + LocalNuancier.current.bordure)
-        ListeAdaptee(oeuvres, cle = { it.uuid }, parPage = parPage, separateurs = estEink) { o ->
+        ListeAdaptee(oeuvres, cle = { it.uuid }, parPage = parPage, separateurs = estEink, colonnes = colonnesMorceaux(maxWidth)) { o ->
             LigneOeuvre(
                 oeuvre = o,
                 partie = partieVitrine(o, parOeuvre, parties),
@@ -115,13 +132,22 @@ fun detailRecue(recue: EnvoiImport, maintenant: Instant): String {
 /** Une partition reçue (pas encore rangée) : la toucher l'ouvre dans le lecteur, hors ligne. */
 @Composable
 fun LigneRecue(recue: EnvoiImport, maintenant: Instant, navigateur: Navigateur, modifier: Modifier = Modifier) {
-    LigneSimple(
-        titre = recue.nom.substringBeforeLast('.').ifBlank { recue.nom },
-        detail = detailRecue(recue, maintenant),
-        surClic = { navigateur.aller(RouteLecture(recue = recue.uuid)) },
-        modifier = modifier.testTag("recue:${recue.uuid}"),
-        debut = { Miniature(null) },
-    )
+    val mesures = mesuresLigneRubrique()
+    Row(
+        modifier.fillMaxWidth().heightIn(min = hauteurLigne).clickable { navigateur.aller(RouteLecture(recue = recue.uuid)) }
+            .padding(horizontal = mesures.marge, vertical = 4.dp).testTag("recue:${recue.uuid}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(mesures.ecart),
+    ) {
+        // Pas encore d'image de sa première page : la boîte des reçues, sur une page aussi large que celles des morceaux.
+        Box(Modifier.size(mesures.vignette).feuille(LocalFormes.current.page), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.accueil_recues), contentDescription = null, tint = LocalNuancier.current.notes, modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(recue.nom.substringBeforeLast('.').ifBlank { recue.nom }, style = styleTitre(mesures.grand), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(detailRecue(recue, maintenant), style = styleDetail(mesures.grand), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
 }
 
 /** Une partie ouverte récemment : la même ligne, avec la partie et quand. */

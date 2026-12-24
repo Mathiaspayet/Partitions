@@ -93,7 +93,7 @@
   {% if resumes %}<li><a class="entree" href="{% url 'synchro:installer_appli' %}">{% icone "telecharger" %}<span class="texte"><span class="titre">Installer l'appli</span></span>{% icone "chevron_droite" %}</a></li>{% endif %}
   {% if revoques %}
   <li><details class="depliable">
-    <summary class="entree">{% icone "historique" %}<span class="texte"><span class="titre">Tablettes déconnectées</span><span class="valeur">{{ revoques|length }}</span></span>{% icone "chevron_bas" %}</summary>
+    <summary class="entree">{% icone "historique" %}<span class="texte"><span class="titre">Tablettes déconnectées</span><span class="valeur">{{ revoques|length }} appareil{{ revoques|pluralize }}</span></span>{% icone "chevron_bas" %}</summary>
     <div class="detail">
       <p>Elles gardent leurs partitions et leurs annotations. Ajoutez-en une de nouveau : ce qu'elle n'avait pas envoyé partira au NAS.</p>
       <dl class="faits">

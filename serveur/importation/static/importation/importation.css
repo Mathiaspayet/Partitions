@@ -78,7 +78,8 @@ code.chemin {
 .recents > li + li { border-top: 1px solid var(--ligne); }
 .texte-recent { min-width: 0; }
 .recents .titre { display: block; font-weight: 500; overflow-wrap: anywhere; }
-.recents .titre a { color: inherit; }
+.recents .titre a { position: relative; color: inherit; }
+.recents .titre a::after { content: ""; position: absolute; inset: -0.8rem 0; } /* 44 px au doigt */
 .recents .meta { color: var(--encre-2); font-size: 0.875rem; }
 .eteinte { color: var(--encre-2); }
 
@@ -110,6 +111,12 @@ code.chemin {
   object-position: top;
 }
 .entree:has(> .vignette-import)::before { left: calc(1.125rem + 4.75rem + 1rem) !important; }
+/* Très petit écran et grand texte : le titre garde la place, sinon il s'écrirait une lettre par ligne. */
+.lot:has(.vignette-import) { container-type: inline-size; }
+@container (max-width: 15rem) {
+  .vignette-import { display: none; }
+  .entree:has(> .vignette-import)::before { left: 1.125rem !important; }
+}
 /* Où en est l'import, au bout de la ligne : un mot, sans pastille. */
 .etat-import {
   display: inline-flex;
@@ -368,7 +375,6 @@ code.chemin {
 .champ kbd {
   margin-left: auto;
   font-size: 0.7rem;
-  opacity: 0.75;
 }
 @media (hover: none) {
   .champ kbd,
@@ -379,6 +385,8 @@ input[aria-invalid="true"] {
   border-color: var(--danger) !important;
   box-shadow: 0 0 0 3px var(--danger-doux) !important;
 }
+
+.oeuvres-rangees a { display: inline-block; padding-block: 0.6rem; }
 
 /* Fiche partie */
 .fiche-partie {
@@ -427,7 +435,7 @@ input[aria-invalid="true"] {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.1rem 0.7rem;
-  min-width: 12rem;
+  min-width: min(12rem, 100%);
 }
 .titre-segment h3 {
   margin: 0;
@@ -446,13 +454,15 @@ input[aria-invalid="true"] {
 }
 .segment-corps {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  grid-template-columns: minmax(0, 40rem) minmax(0, 1fr); /* les champs suivent l'aperçu, sans vide entre les deux */
   gap: 1.1rem 1.4rem;
   padding: 0.4rem 1.1rem 1.1rem 1.25rem;
 }
 .fiche-partie.ecarte .segment-corps {
   grid-template-columns: 1fr;
-  opacity: 0.65;
+}
+.fiche-partie.ecarte :is(.bande-entete, .papier) {
+  opacity: 0.6; /* l'image seulement : le texte reste lisible */
 }
 .fiche-partie.ecarte .titre-segment h3 {
   text-decoration: line-through;
@@ -496,7 +506,6 @@ input[aria-invalid="true"] {
 .bande-entete {
   display: block;
   width: 100%;
-  max-width: 40rem;
   padding: 0;
   overflow: hidden;
   isolation: isolate;
@@ -603,12 +612,6 @@ input[aria-invalid="true"] {
   border-color: var(--danger);
   color: var(--danger);
 }
-@media (hover: none) {
-  .ignorer-page {
-    display: inline-flex;
-  }
-}
-
 /* Coupure possible entre deux pages : une fente discrète, des ciseaux au survol */
 .coupure {
   position: relative;
@@ -657,6 +660,23 @@ input[aria-invalid="true"] {
 .coupure:focus-visible .ciseaux {
   opacity: 1;
   background: var(--danger-doux);
+}
+
+/* Au doigt : 44 px à toucher, sans grossir le dessin. */
+@media (hover: none) {
+  .ignorer-page { z-index: 2; display: inline-flex; }
+  .coupure { z-index: 1; }
+  .ignorer-page::after,
+  .coupure::after,
+  .bouton-jonction::after { content: ""; position: absolute; inset: -0.6rem; }
+  .coupure::after { inset: 0 -0.7rem; }
+  .puce,
+  .petit-bouton,
+  .pages-ignorees .ignorees-entete .bouton,
+  .grille-champs :is(input, select),
+  .combo-liste li { min-height: 2.75rem; }
+  .candidats .bouton-lien { min-height: var(--cible); }
+  .plus-de-details > summary { padding-block: 0.65rem; }
 }
 
 /* Coupure active entre deux parties : « Réunir » */
@@ -794,6 +814,7 @@ input[aria-invalid="true"] {
 }
 .barre-contenu {
   display: flex;
+  flex-wrap: wrap; /* grand texte sur un petit écran : le résumé passe au-dessus des boutons */
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem 1rem;
@@ -807,6 +828,7 @@ input[aria-invalid="true"] {
 }
 .barre-resume {
   display: flex;
+  flex: 1 1 4.5rem;
   flex-direction: column;
   gap: 0.1rem;
   min-width: 0;
@@ -824,7 +846,10 @@ input[aria-invalid="true"] {
 }
 .barre-actions {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-left: auto;
   gap: 0.25rem;
 }
 .barre-actions .bouton {
@@ -876,13 +901,11 @@ input[aria-invalid="true"] {
   .segment-corps {
     grid-template-columns: 1fr;
   }
-  .bande-entete {
-    max-width: none;
-  }
 }
 @media (max-width: 40rem) {
   .grille-champs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.25rem), 1fr)); } /* deux de front, tant qu'on peut lire */
   .oeuvre-champs { grid-template-columns: 1fr; }
+  .oeuvre-connue > .bouton { margin-left: 1.25rem; } /* dessous, son mot s'aligne sur le titre */
   .marge-gauche { margin-left: 0; }
   .raccourci {
     display: none;

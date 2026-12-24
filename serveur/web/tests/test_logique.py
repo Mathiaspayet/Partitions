@@ -278,13 +278,13 @@ class AideTests(SimpleTestCase):
         for attendu in (
             "Place insuffisante",  # le message que la tablette affiche
             "**Libérer de la place…**",
-            "**Choisir les partitions gardées**",
+            "**Partitions gardées**",
             "**Mes parties**",
             "setlist à venir",
             "favori",
             "30 derniers jours",
             "annotations restent",
-            "**Effacer les données…**",
+            "**Effacer la tablette**",
             "Ne désinstallez jamais",
         ):
             with self.subTest(attendu=attendu):
@@ -306,7 +306,7 @@ class AideTests(SimpleTestCase):
             "Déplacer la coupure de la demi-page",
             "**Aller à**",
             "**Parties**",
-            "**Toujours celle-ci**",
+            "**Toutes les parties**",
             "**Filage**",
             "favoris",
         ):
@@ -334,7 +334,7 @@ class AideTests(SimpleTestCase):
         section = source[source.index("## La pédale ne tourne plus les pages") :]
         self.assertIn("**Quitter la scène**", section)
         self.assertIn("**Apprendre pas à pas**", texte)
-        self.assertIn("**Essayez**", texte)
+        self.assertIn("**Essai**", texte)
 
     def test_markdown_sur(self):
         titre, html = aide.rendre(

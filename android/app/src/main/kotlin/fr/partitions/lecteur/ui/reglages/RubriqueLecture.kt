@@ -31,9 +31,17 @@ object TextesLecture {
         else -> "Une page à la fois"
     }
 
+    /** Sous un dessin, dans le lecteur. */
+    fun court(type: String) = when (type) {
+        ModePage.DEUX_PAGES -> "Deux pages"
+        ModePage.DEMI_PAGE -> "Demi-page"
+        ModePage.DEFILEMENT -> "Défilement"
+        else -> "Une page"
+    }
+
     /** Les façons de montrer les pages, avec leur dessin. */
-    val MODES = listOf(ModePage.UNE_PAGE to R.drawable.ic_page, ModePage.DEUX_PAGES to R.drawable.ic_deux_pages, ModePage.DEMI_PAGE to R.drawable.ic_demi_page, ModePage.DEFILEMENT to R.drawable.ic_defiler)
-        .map { (type, icone) -> Option(type, mode(type), if (type == ModePage.DEMI_PAGE) "Le bas de la page, puis le haut de la suivante" else null, tag = "mode:$type", icone = icone) }
+    val ICONES = listOf(ModePage.UNE_PAGE to R.drawable.ic_page, ModePage.DEUX_PAGES to R.drawable.ic_deux_pages, ModePage.DEMI_PAGE to R.drawable.ic_demi_page, ModePage.DEFILEMENT to R.drawable.ic_defiler)
+    val MODES = ICONES.map { (type, icone) -> Option(type, mode(type), if (type == ModePage.DEMI_PAGE) "Le bas de la page, puis le haut de la suivante" else null, tag = "mode:$type", icone = icone) }
 
     val AVANCES = listOf(Option(1, "Une page"), Option(2, "Deux pages"))
 

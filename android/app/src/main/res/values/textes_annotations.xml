@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Textes du module « annotations ». Seul ce module modifie ce fichier (préfixe annotations_). -->
 <resources>
-    <string name="annotations_nom">Annotations</string>
 
     <!-- Messages (bandeau discret de l'appli ; retenus en scène) -->
     <string name="annotations_non_appairee">Annotation non enregistrée : la tablette n\'est pas encore reliée au NAS. Reliez-la dans les réglages, puis recommencez.</string>
@@ -97,4 +96,5 @@
     </plurals>
     <string name="annotations_reprise_deja">Vos annotations sont déjà sur cette version (reprises sur le site ou sur un autre appareil) : rien n\'a été recopié.</string>
     <string name="annotations_reprise_ok">Compris</string>
+    <string name="annotations_autres_court">Les autres</string>
 </resources>

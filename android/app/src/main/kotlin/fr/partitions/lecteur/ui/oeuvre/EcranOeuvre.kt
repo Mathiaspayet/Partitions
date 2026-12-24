@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -68,6 +73,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.Interrupteur
 import fr.partitions.lecteur.ui.composants.ListeInegale
 import fr.partitions.lecteur.ui.composants.LocalMargeBasse
 import fr.partitions.lecteur.ui.composants.Rangee
@@ -251,24 +257,37 @@ private fun Repertoires(fiche: FicheOeuvre, formations: List<FormationAccueil>) 
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val o = fiche.resume
     TitreGroupe(stringResource(R.string.oeuvre_repertoire))
-    Carte(Modifier.padding(horizontal = margeCartes)) {
-        for (f in formations) {
-            val uuid = f.formation.uuid
-            val archive = uuid in o.archiveeDans
-            Rangee(
-                f.formation.nom, Modifier.testTag("repertoire:$uuid"), valeur = stringResource(if (archive) R.string.oeuvre_archive_pour_moi else R.string.oeuvre_en_cours),
-                debut = { CarreFormation(f.formation, SIGLE) }, largeurDebut = SIGLE,
-                fin = if (enScene) null else {
-                    {
-                        val description = if (archive) stringResource(R.string.bibliotheque_remettre) else stringResource(R.string.bibliotheque_archiver_titre, o.titre)
-                        BoutonTexte(
-                            stringResource(if (archive) R.string.oeuvre_remettre else R.string.bibliotheque_archiver),
-                            { changerArchive(conteneur, MorceauDeFormation(o.uuid, o.titre, uuid, f.formation.nom), !archive) },
-                            Modifier.testTag((if (archive) "remettre:" else "archiver:") + uuid).semantics { contentDescription = description },
-                        )
-                    }
-                },
-            )
+    BoxWithConstraints(Modifier.padding(horizontal = margeCartes)) {
+        // Peu de place (téléphone couché, texte agrandi) : elle va au nom, jamais coupé au milieu d'un mot.
+        val echelle = LocalDensity.current.fontScale
+        val sigle = maxWidth >= 240.dp * echelle
+        val enToutesLettres = maxWidth >= 320.dp * echelle
+        Carte {
+            for (f in formations) {
+                val uuid = f.formation.uuid
+                val archive = uuid in o.archiveeDans
+                Rangee(
+                    f.formation.nom, Modifier.testTag("repertoire:$uuid"), valeur = stringResource(if (archive) R.string.oeuvre_archive_pour_moi else R.string.oeuvre_en_cours),
+                    debut = if (sigle) ({ CarreFormation(f.formation, SIGLE) }) else null, largeurDebut = SIGLE,
+                    fin = if (enScene) null else {
+                        { BoutonArchive(archive, o.titre, enToutesLettres, uuid) { changerArchive(conteneur, MorceauDeFormation(o.uuid, o.titre, uuid, f.formation.nom), !archive) } }
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** « Archiver » ou « Remettre » pour cette formation ; sans la place de l'écrire, son dessin (le même que dans la feuille d'un morceau). */
+@Composable
+private fun BoutonArchive(archive: Boolean, titre: String, enToutesLettres: Boolean, ensemble: String, surClic: () -> Unit) {
+    val description = if (archive) stringResource(R.string.bibliotheque_remettre) else stringResource(R.string.bibliotheque_archiver_titre, titre)
+    val modifier = Modifier.testTag((if (archive) "remettre:" else "archiver:") + ensemble)
+    if (enToutesLettres) {
+        BoutonTexte(stringResource(if (archive) R.string.oeuvre_remettre else R.string.bibliotheque_archiver), surClic, modifier.semantics { contentDescription = description })
+    } else {
+        IconButton(surClic, modifier) {
+            Icon(painterResource(if (archive) R.drawable.bibliotheque_remettre else R.drawable.bibliotheque_archiver), contentDescription = description, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
         }
     }
 }
@@ -307,9 +326,18 @@ private fun CarteMaPartie(fiche: FicheOeuvre, ensemble: String?, nomFormation: S
                 icone = R.drawable.ic_info, valeur = stringResource(R.string.oeuvre_choisir_explication).takeIf { fiche.parties.isNotEmpty() }, attention = true,
             )
         }
-        RangeeInterrupteur(
-            stringResource(R.string.bibliotheque_favori), o.favori, Modifier.testTag("favori"), icone = if (o.favori) R.drawable.bibliotheque_etoile else R.drawable.bibliotheque_etoile_vide,
-        ) { basculerFavori(conteneur, portee, o.uuid, it) }
+        Rangee(
+            stringResource(R.string.bibliotheque_favori),
+            Modifier.testTag("favori").toggleable(o.favori, role = Role.Switch) { basculerFavori(conteneur, portee, o.uuid, it) },
+            // Dorée quand il l'est, comme partout ailleurs.
+            debut = {
+                Icon(
+                    painterResource(if (o.favori) R.drawable.bibliotheque_etoile else R.drawable.bibliotheque_etoile_vide), contentDescription = null,
+                    tint = if (o.favori) LocalNuancier.current.etoile else MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp),
+                )
+            },
+            fin = { Interrupteur(o.favori) },
+        )
         RangeeInterrupteur(
             stringResource(R.string.oeuvre_je_ne_joue_pas), tacet, Modifier.testTag("tacet"), icone = R.drawable.oeuvre_silence,
             valeur = if (nomFormation != null) stringResource(R.string.oeuvre_choix_formation, nomFormation) else stringResource(R.string.oeuvre_choix_partout),
@@ -370,12 +398,6 @@ private fun PagesParties(fiche: FicheOeuvre, groupes: List<GroupeParties>, ensem
     val hauteurTitre = ENTRE_GROUPES + hauteurTexte(titreGroupe) + 8.dp
     ListeInegale(
         elements = lignes,
-        cle = {
-            when (it) {
-                is LigneFiche.Titre -> "titre:${it.groupe.autres}"
-                is LigneFiche.Partie -> it.partie.uuid
-            }
-        },
         titre = { it is LigneFiche.Titre },
         hauteur = { if (it is LigneFiche.Titre) hauteurTitre else hauteurPartie },
         modifier = modifier.testTag("parties"),
