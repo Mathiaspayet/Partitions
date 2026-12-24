@@ -4,13 +4,14 @@ ses annotations de l'ancienne version (parties.reprendre_annotations, CDC B2) et
 sa fiche (parties.modifier_partie).
 """
 import uuid
+from unittest import mock
 
 from django.test import TestCase
 
-from bibliotheque import corbeille, parties
-from bibliotheque.models import Annotation, ChoixPartie, Historique, Partie
+from bibliotheque import corbeille, droits, parties
+from bibliotheque.models import Annotation, ChoixPartie, Fichier, Historique, Partie, Tache
 
-from .outils import creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie
+from .outils import creer_compte, creer_ensemble, creer_fichier, creer_oeuvre, creer_partie, instrument
 
 
 class RemplacerPartieTests(TestCase):
@@ -85,6 +86,111 @@ class RemplacerPartieTests(TestCase):
 
 
 TRAIT = {"points": [[0.1, 0.2, 1.0], [0.3, 0.2, 0.8]], "couleur": "#C62828", "epaisseur": 0.003, "opacite": 1.0}
+
+
+class RemettreEnPremierTests(TestCase):
+    """Une ancienne version redevient l'actuelle ; rien n'est effacé, et l'on peut revenir en arrière."""
+
+    def setUp(self):
+        self.camille = creer_compte("camille")
+        self.oeuvre = creer_oeuvre("Africa")
+        self.a = creer_partie(self.oeuvre, "Trompette", fichier=creer_fichier(nb_pages=2), cree_par=self.camille)
+        self.b = self.remplacer(self.a)
+
+    def remplacer(self, partie):
+        return parties.remplacer_partie(partie, creer_fichier(nb_pages=2), par=self.camille, via="web")
+
+    def remettre(self, partie, par=None):
+        return parties.remettre_en_premier(partie, par=par or self.camille, via="web")
+
+    def file(self):
+        """Les versions de la plus ancienne à l'actuelle, en suivant remplacee_par ; échoue s'il y en a deux en premier."""
+        suivante = {p.pk: p.remplacee_par_id for p in Partie.objects.filter(oeuvre=self.oeuvre)}
+        (actuelle,) = [pk for pk, apres in suivante.items() if apres is None]
+        ordre = [actuelle]
+        while avant := [pk for pk, apres in suivante.items() if apres == ordre[0]]:
+            (seule,) = avant  # deux versions remplacées par la même : une des deux disparaîtrait de la fiche
+            ordre.insert(0, seule)
+        self.assertEqual(len(ordre), len(suivante), "Toutes les versions restent dans la file.")
+        return ordre
+
+    def test_l_ancienne_redevient_l_actuelle_puis_retour(self):
+        trait = Annotation(utilisateur=self.camille, partie=self.a, page=0, type="trait", donnees={})
+        trait.save()
+        recent = Annotation(utilisateur=self.camille, partie=self.b, page=1, type="trait", donnees={})
+        recent.save()
+        choix = ChoixPartie(utilisateur=self.camille, oeuvre=self.oeuvre, partie=self.b)
+        choix.save()
+        revisions = {p.pk: p.revision for p in (self.a, self.b)}
+
+        self.assertEqual(self.remettre(self.a), self.a)
+        self.assertEqual(self.file(), [self.b.pk, self.a.pk])
+        for objet in (choix, trait, recent, self.a, self.b):
+            objet.refresh_from_db()
+        self.assertEqual(choix.partie, self.a)
+        self.assertEqual((trait.partie, recent.partie), (self.a, self.b), "Chaque version garde ses annotations.")
+        self.assertFalse(self.b.supprime)
+        for partie in (self.a, self.b):  # les tablettes l'apprennent
+            self.assertGreater(partie.revision, revisions[partie.pk])
+        self.assertGreater(self.b.revision, self.a.revision, "Jamais de boucle, même reçu en deux fois.")
+        ligne = Historique.objects.filter(action="remplacer").latest("id")
+        self.assertEqual((ligne.objet_uuid, ligne.details["avant"]), (self.a.uuid, str(self.b.uuid)))
+        self.assertIn("remise en premier", ligne.resume)
+        self.assertTrue(Tache.objects.filter(type="renommer_fichiers").exists(), "Les noms des fichiers suivent.")
+
+        self.remettre(self.b)
+        self.assertEqual(self.file(), [self.a.pk, self.b.pk])
+
+    def test_les_corrections_faites_depuis_restent(self):
+        """Le nom, l'instrument et la place disent quelle partie c'est ; l'ordre de lecture appartient au PDF."""
+        self.a.refresh_from_db()
+        self.a.ordre_lecture = [0, 1, 0]
+        self.a.save()
+        parties.modifier_partie(
+            self.b, {"libelle": "Bugle solo", "instrument": instrument("Bugle"), "ordre": 30, "ordre_lecture": [1]},
+            par=self.camille, via="web",
+        )  # fmt: skip
+        remise = Partie.objects.get(pk=self.remettre(self.a).pk)
+        self.assertEqual((remise.libelle, remise.instrument.nom, remise.ordre), ("Bugle solo", "Bugle", 30))
+        self.assertEqual(remise.ordre_lecture, [0, 1, 0])
+
+    def test_trois_versions_gardent_une_seule_file(self):
+        c = self.remplacer(self.b)
+        self.remettre(self.b)  # celle du milieu
+        self.assertEqual(self.file(), [self.a.pk, c.pk, self.b.pk])
+        self.remettre(self.a)  # la première
+        self.assertEqual(self.file(), [c.pk, self.b.pk, self.a.pk])
+
+    def test_refus(self):
+        with self.assertRaisesMessage(parties.RemplacementImpossible, "déjà en premier"):
+            self.remettre(self.b)
+        # La partition d'un autre : comme pour « Remplacer le PDF ».
+        with self.assertRaises(droits.ActionInterdite):
+            self.remettre(self.a, par=creer_compte("sacha", administrateur=False))
+        # Son PDF a disparu du NAS : plus personne ne pourrait lire la partie.
+        for etat in (Fichier.Etat.MANQUANT, Fichier.Etat.OK):
+            self.a.fichier.etat = etat
+            self.a.fichier.save()
+            if etat == Fichier.Etat.MANQUANT:
+                with self.assertRaisesMessage(parties.RemplacementImpossible, "plus lisible sur le NAS (manquant)"):
+                    self.remettre(self.a)
+        corbeille.mettre_a_la_corbeille(self.a, par=self.camille, via="web")
+        with self.assertRaisesMessage(parties.RemplacementImpossible, "corbeille"):
+            self.remettre(self.a)
+        self.assertEqual(self.file(), [self.a.pk, self.b.pk])
+
+    def test_les_feuilles_entieres_ont_deja_leur_bouton(self):
+        moities = [{**parties.page_vierge(), "decoupe": {"page": 0, "boite": [x, 0, x + 0.5, 1]}} for x in (0, 0.5)]
+        with mock.patch.object(parties, "coupee_depuis", return_value=True):
+            with self.assertRaisesMessage(parties.RemplacementImpossible, "Revenir aux feuilles entières"):
+                self.remettre(self.a)
+        # Pages coupées puis feuilles entières : les annotations n'iraient pas au bon endroit, rien n'est proposé.
+        self.b.pages = moities
+        self.b.save()
+        Annotation(utilisateur=self.camille, partie=self.b, page=1, type="trait", donnees={}).save()
+        c = parties.remplacer_partie(self.b, creer_fichier(nb_pages=1), par=self.camille, via="web")
+        self.assertEqual(parties.annotations_a_reprendre(c, self.camille), [])
+        self.assertEqual(parties.reprendre_annotations(c, par=self.camille)["reprises"], 0)
 
 
 class ReprendreAnnotationsTests(TestCase):

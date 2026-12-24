@@ -268,6 +268,13 @@
     if (champ) champ.addEventListener("change", afficher);
   }
 
+  /* « Remplacer le PDF » : la date du fichier choisi, que le formulaire seul n'envoie pas (importation/dates.py). */
+  document.addEventListener("change", function (evenement) {
+    const champ = evenement.target;
+    const date = champ.type === "file" && champ.form && champ.form.querySelector("[data-date-du-fichier]");
+    if (date) date.value = champ.files.length ? champ.files[0].lastModified : "";
+  });
+
   /*
    * Listes réordonnables à la main ou au doigt (Sortable, à charger dans la page) :
    *   <ul class="liste" data-triable> <li data-uuid="…"> <span class="poignee">…</span> … </li> </ul>

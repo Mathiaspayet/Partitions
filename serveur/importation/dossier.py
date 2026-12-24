@@ -38,7 +38,7 @@ from django.db import transaction
 from bibliotheque import fichiers, historique
 from bibliotheque.taches import planifier, point_de_controle
 
-from . import services
+from . import dates, services
 from .models import Import
 
 logger = logging.getLogger(__name__)
@@ -439,7 +439,8 @@ def importer(chemin, *, utilisateur=None, tache=None):
 
 
 def _importer_fichier(source, relatif, empreinte, chemin, utilisateur):
-    taille = source.stat().st_size
+    etat_disque = source.stat()
+    taille = etat_disque.st_size
     chemin_rel = fichiers.copier(source, fichiers.chemin_original(source.name))
     copie = fichiers.chemin_absolu(chemin_rel)
     if fichiers.sha256_fichier(copie) != empreinte:  # pragma: no cover - fichier modifié pendant la copie
@@ -449,7 +450,7 @@ def _importer_fichier(source, relatif, empreinte, chemin, utilisateur):
             utilisateur=utilisateur if getattr(utilisateur, "is_authenticated", False) else None,
             source=Import.Source.DOSSIER,
             nom_origine=relatif[:500],
-            originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille}],
+            originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille, **dates.noter(etat_disque.st_mtime)}],
             etat=Import.Etat.RECU,
         )
         historique.tracer(

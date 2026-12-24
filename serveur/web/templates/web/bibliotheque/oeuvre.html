@@ -100,9 +100,17 @@
         {% if partie.anciennes %}
         <details class="aide-repliable">
           <summary>Versions précédentes ({{ partie.anciennes|length }})</summary>
-          <ul class="liste sans-cadre">
+          <p class="discret">En premier : {{ partie.date.texte }}, {{ partie.fichier.nb_pages }} page{{ partie.fichier.nb_pages|pluralize }}.</p>
+          <ul class="liste sans-cadre versions">
             {% for ancienne in partie.anciennes %}
-            <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">Version du {{ ancienne.fichier.cree_le|date:"j F Y" }}</a><span class="meta">{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }}, avec ses annotations</span></div></li>
+            <li><div class="principal"><a class="titre" href="{% url 'lecteur:partie' ancienne.uuid %}">{{ ancienne.date.texte|capfirst }}</a><span class="meta">{% if ancienne.date.connue %}Reçu le {{ ancienne.date.recu|date:"j F Y" }} · {% endif %}{{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }}{% if ancienne.coupee %} (feuilles coupées en deux){% endif %}, avec ses annotations{% if ancienne.fichier.etat != 'ok' %} · <span class="texte-danger">{{ ancienne.fichier.get_etat_display }}</span>{% endif %}</span></div>
+              {% if partie.peut_remplacer and ancienne != partie.feuille_entiere and ancienne.fichier.etat == 'ok' %}
+              <form method="post" data-confirmer="Tout le monde ouvrira de nouveau cette version : {{ ancienne.date.texte }}, {{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }}. L'autre ira dans «&nbsp;Versions précédentes&nbsp;», avec ses annotations." data-confirmer-titre="Remettre cette version en premier ?" data-confirmer-bouton="Remettre en premier">{% csrf_token %}
+                <input type="hidden" name="action" value="version_en_premier"><input type="hidden" name="partie" value="{{ ancienne.uuid }}">
+                <button type="submit" class="bouton discret petit">Remettre en premier<span class="visuellement-cache"> : {{ ancienne.date.texte }}, {{ ancienne.fichier.nb_pages }} page{{ ancienne.fichier.nb_pages|pluralize }}</span></button>
+              </form>
+              {% endif %}
+            </li>
             {% endfor %}
           </ul>
           {% if partie.feuille_entiere and partie.peut_remplacer and partie.peut_supprimer %}

@@ -398,6 +398,12 @@ class ServiceAnnotationsTest {
         assertNull(service.aReprendre(suivante))
         unTrait(nouvelle)
         assertEquals("ce qui est écrit sur la version coupée se reprend", 1, service.aReprendre(suivante)!!.nombre)
+        // Feuilles entières remises en premier : moins de pages que la version coupée, rien ne se correspond.
+        val entiere = ligne(suivante)
+        val fichier = JsonObject(entiere.donnees["fichier"]!!.jsonObject + ("nb_pages" to JsonPrimitive(1)))
+        conteneur.depot.ecrire(entiere.copy(donnees = JsonObject(entiere.donnees + ("fichier" to fichier))))
+        assertNull("une demi-page tomberait au mauvais endroit", service.aReprendre(suivante))
+        assertNull(service.reprendre(suivante))
     }
 
     private suspend fun miennesSur(partie: String) = conteneur.bibliotheque.annotations(partie).first().filter { it.utilisateur == CAMILLE }

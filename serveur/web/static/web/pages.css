@@ -379,6 +379,9 @@
 .suite-partie > details > form:first-of-type { margin-top: 0.75rem; }
 .suite-partie > details > :last-child { margin-bottom: 0.5rem; }
 .suite-partie .bouton.discret { margin-left: -0.9rem; }
+/* Au téléphone, le bouton passe sous la version, aligné sur elle (la liste coupe ce qui dépasse à gauche). */
+.versions .principal { flex-basis: 14rem; }
+.suite-partie .versions .bouton { margin-left: 0; padding-inline: 0; white-space: nowrap; }
 .modifier-partie { scroll-margin-top: 9rem; } /* sous le nom de sa partie */
 /* « Modifier cette partie » est dans « ⋮ », qui l'ouvre ici (morceaux.js). */
 @media (scripting: enabled) {

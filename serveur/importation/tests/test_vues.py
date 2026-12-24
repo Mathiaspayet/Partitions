@@ -249,14 +249,16 @@ class DepotWebTests(VuesDEssai, TestCase):
 
 class VerificationTests(VuesDEssai, TestCase):
     def test_source_et_date_ecrites_sous_le_titre(self):
-        """Lisibles au doigt : une bulle ne s'ouvre qu'à la souris."""
+        """Lisibles au doigt : une bulle ne s'ouvre qu'à la souris. La date du PDF d'essai est fixe (reportlab)."""
         imp = self.import_a_verifier(nom="Marche.pdf")
         Import.objects.filter(pk=imp.pk).update(
             source=Import.Source.DEPOT, cree_le=datetime(2026, 3, 14, 17, 5, tzinfo=timezone.get_current_timezone())
         )
         reponse = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
         self.assertContains(
-            reponse, '<p class="sous-titre">2 pages · Marche.pdf<br>Pris dans « À importer » le 14 mars 2026 à 17:05</p>', html=True
+            reponse,
+            '<p class="sous-titre">2 pages · Marche.pdf<br>Pris dans « À importer » le 14 mars 2026 à 17:05 · PDF créé le 1 janvier 2000</p>',
+            html=True,
         )
 
     def test_page_qui_porte_deux_parties(self):

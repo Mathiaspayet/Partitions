@@ -222,6 +222,43 @@ class FicheOeuvreTests(Base):
         reponse = self.client.post(self.adresse(), {"action": "reprendre_annotations", "partie": str(self.trompette.uuid)})
         self.assertEqual(reponse.status_code, 404)
 
+    def test_remettre_une_ancienne_version_en_premier(self):
+        from bibliotheque import parties
+
+        nouvelle = parties.remplacer_partie(self.trompette, creer_fichier(), par=self.camille, via="web")
+        page = self.client.get(self.adresse())
+        self.assertContains(page, "Versions précédentes (1)")
+        self.assertContains(page, "En premier : reçu le ")
+        self.assertContains(page, 'value="version_en_premier"', count=1)
+        envoi = {"action": "version_en_premier", "partie": str(self.trompette.uuid)}
+        reponse = self.client.post(self.adresse(), envoi, follow=True)
+        self.assertRedirects(reponse, self.adresse() + f"#partie-{self.trompette.uuid}")
+        self.assertContains(reponse, "cette version est de nouveau en premier")
+        self.assertContains(reponse, f'id="partie-{self.trompette.uuid}"')
+        self.assertNotContains(reponse, f'id="partie-{nouvelle.uuid}"')
+        # Un PDF disparu du NAS ne se remet pas en premier, et la liste le dit.
+        nouvelle.fichier.etat = "manquant"
+        nouvelle.fichier.save()
+        page = self.client.get(self.adresse())
+        self.assertNotContains(page, 'value="version_en_premier"')
+        self.assertContains(page, '<span class="texte-danger">Manquant</span>', html=True)
+        # Double clic : rien ne change, et la page le dit.
+        reponse = self.client.post(self.adresse(), envoi, follow=True)
+        self.assertContains(reponse, "Cette version est déjà en premier.")
+
+    def test_un_utilisateur_ne_change_pas_la_version_d_un_autre(self):
+        from bibliotheque import parties
+
+        parties.remplacer_partie(self.trompette, creer_fichier(), par=self.camille, via="web")
+        self.client.force_login(creer_compte("alex", administrateur=False))
+        adresse = self.adresse()
+        reponse = self.client.get(adresse)
+        if reponse.status_code == 200:  # morceau visible : la liste se lit, le bouton n'y est pas
+            self.assertNotContains(reponse, "version_en_premier")
+        reponse = self.client.post(adresse, {"action": "version_en_premier", "partie": str(self.trompette.uuid)})
+        self.trompette.refresh_from_db()
+        self.assertIsNotNone(self.trompette.remplacee_par_id)
+
     def test_reprendre_quand_les_pages_n_existent_plus(self):
         from bibliotheque import parties
         from bibliotheque.models import Annotation

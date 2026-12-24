@@ -710,16 +710,21 @@ class ServiceAnnotations internal constructor(private val conteneur: Conteneur) 
 
     /**
      * L'ancienne version la plus proche qui porte de mes annotations (null : aucune). On ne remonte pas
-     * au-delà d'une version aux feuilles coupées ([coupee]).
+     * au-delà d'une version aux feuilles coupées ([coupee]), et celle-ci ne compte que si [partie] a autant de
+     * pages : sinon [partie] montre les feuilles entières (remises en premier sur le site), où une demi-page
+     * tomberait au mauvais endroit. Même règle que le NAS (`parties._anciennes_annotations`).
      */
     private suspend fun ancienneAnnotee(partie: String, moi: String): Pair<String, List<AnnotationLocale>>? = withContext(conteneur.io) {
         val parties = conteneur.base.parties().toutes()
+        val pagesOuvertes = parties.firstOrNull { it.uuid == partie }?.nbPages
         val vues = HashSet<String>()
         var niveau = listOf(partie)
         while (niveau.isNotEmpty()) {
             vues.addAll(niveau)
             val memesPages = niveau.filter { u -> parties.none { it.uuid == u && coupee(it) } }
-            val precedentes = parties.filter { it.remplaceePar in memesPages && it.uuid !in vues }.map { it.uuid }
+            val precedentes = parties
+                .filter { it.remplaceePar in memesPages && it.uuid !in vues && (!coupee(it) || it.nbPages == pagesOuvertes) }
+                .map { it.uuid }
             val annotees = precedentes.map { p -> p to miennes(p, moi) }.filter { it.second.isNotEmpty() }
             if (annotees.isNotEmpty()) return@withContext annotees.maxBy { it.second.size }
             niveau = precedentes

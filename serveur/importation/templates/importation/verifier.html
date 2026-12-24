@@ -14,7 +14,7 @@
 <div class="entete-page entete-verification">
   <div>
     <h1>{{ titre }}</h1>
-    <p class="sous-titre">{% if imp.nb_pages %}{{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }} · {% endif %}{{ nom }}<br>{{ source|capfirst }} le {{ imp.cree_le|date:"j F Y à H:i" }}</p>
+    <p class="sous-titre">{% if imp.nb_pages %}{{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }} · {% endif %}{{ nom }}<br>{{ source|capfirst }} le {{ imp.cree_le|date:"j F Y à H:i" }}{% if date_fichier.connue %} · {{ date_fichier.texte }}{% endif %}</p>
   </div>
   <div class="actions">
     {% if donnees.file.total > 1 %}<span class="discret">{{ donnees.file.rang }} sur {{ donnees.file.total }}<span class="visuellement-cache"> à vérifier</span></span>{% endif %}

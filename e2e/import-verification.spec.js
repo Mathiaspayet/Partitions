@@ -33,8 +33,9 @@ test("au téléphone : ce qui ne sera pas rangé se lit à côté de « Valider 
 test("« Créer plutôt un nouveau morceau » oublie la partie à remplacer", async ({ page }) => {
   await connecter(page);
   await page.goto(`/import/${DONNEES.import}/`);
-  // L'analyse a rattaché l'œuvre connue et proposé de remplacer sa clarinette.
+  // L'analyse a rattaché l'œuvre connue et proposé de remplacer sa clarinette ; les deux dates sont écrites.
   await expect(page.locator("#remplace-0")).toHaveValue(DONNEES.partie);
+  await expect(page.locator("#remplace-0-dates")).toHaveText(/^Nouveau : PDF créé le 1 janvier 2000 · Déjà rangé : reçu le \d/);
 
   const envoi = enregistrement(page);
   await page.getByRole("button", { name: "Créer plutôt un nouveau morceau" }).click();

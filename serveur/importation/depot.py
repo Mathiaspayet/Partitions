@@ -37,7 +37,7 @@ from django.utils import timezone
 from bibliotheque import fichiers, historique
 from bibliotheque.models import Reglage
 
-from . import services
+from . import dates, services
 from .models import Import
 
 logger = logging.getLogger(__name__)
@@ -191,7 +191,8 @@ def prendre(chemin, relatif):
         return None
 
     empreinte = fichiers.sha256_fichier(chemin)
-    taille = chemin.stat().st_size
+    etat_disque = chemin.stat()
+    taille = etat_disque.st_size
     quand = timezone.now()
     cree = {}
     # « chemin » est le chemin réel (peut-être en NFD, écrit depuis un Mac) : il sert à lire et à
@@ -204,7 +205,7 @@ def prendre(chemin, relatif):
         imp = Import.objects.create(
             source=Import.Source.DEPOT,
             nom_origine=nom_affiche[:500],
-            originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille}],
+            originaux=[{"chemin": chemin_rel, "sha256": empreinte, "taille": taille, **dates.noter(etat_disque.st_mtime)}],
             etat=Import.Etat.RECU,
             cree_le=quand,
         )

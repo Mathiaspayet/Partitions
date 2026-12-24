@@ -33,9 +33,10 @@ class RemplacementRefuse(ValueError):
     """Le remplacement ne peut pas être demandé ; le message dit pourquoi."""
 
 
-def demander(partie, flux, nom, *, par):
+def demander(partie, flux, nom, *, par, horodatage=None):
     """
     Reçoit le nouveau PDF (ou la photo) d'une partie et prépare son remplacement. Renvoie la demande.
+    « horodatage » : date du fichier chez la personne, si le navigateur l'a dite.
     Lève RemplacementRefuse, importation.services.ImportRefuse (fichier refusé : type, taille), ou
     droits.ActionInterdite (la partition d'un autre).
     """
@@ -46,7 +47,7 @@ def demander(partie, flux, nom, *, par):
         raise RemplacementRefuse("Cette partie est à la corbeille : restaurez-la avant de la remplacer.")
     if partie.remplacee_par_id:
         raise RemplacementRefuse("Cette partie a déjà une nouvelle version : remplacez plutôt la plus récente.")
-    imp = services.recevoir(flux, nom, source="web", utilisateur=par)
+    imp = services.recevoir(flux, nom, source="web", utilisateur=par, horodatage=horodatage)
     with transaction.atomic():
         demande, _cree = DemandeRemplacement.objects.get_or_create(
             import_uuid=imp.uuid,

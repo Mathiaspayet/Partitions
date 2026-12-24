@@ -331,6 +331,8 @@ Sur la fiche d'un morceau, chaque partie a ses boutons :
 - **Remplacer le PDF** : pour une meilleure version (**Envoyer la nouvelle version**). L'ancienne est
   gardée avec ses annotations, et le bouton **Reprendre mes N annotations de l'ancienne version** les
   recopie sur la nouvelle ;
+- **Versions précédentes** : la liste des anciennes versions, avec leur date. **Remettre en premier** redonne sa place à
+  l'une d'elles ; l'autre passe dans la liste, rien n'est effacé ;
 - **Export annoté** : la partie en PDF avec vos annotations, pour l'imprimer ou l'envoyer ;
 - les flèches **Placer avant** et **Placer après** changent l'ordre des parties.
 

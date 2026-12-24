@@ -215,6 +215,7 @@
       etat(ligne, "Envoi…", "accent");
       const donnees = new FormData();
       donnees.append("fichier", envoi.fichier, envoi.fichier.name);
+      donnees.append("date", String(envoi.fichier.lastModified || "")); // pour choisir entre deux versions
       if (envoi.groupe) donnees.append("groupe", envoi.groupe);
       const requete = new XMLHttpRequest();
       requete.open("POST", formulaire.action);

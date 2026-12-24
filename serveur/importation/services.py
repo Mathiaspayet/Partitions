@@ -64,7 +64,7 @@ from bibliotheque.models import (
 )
 from bibliotheque.taches import planifier, planifier_rangement, point_de_controle
 
-from . import actualisation
+from . import actualisation, dates
 from . import indications as module_indications
 from .models import Import
 
@@ -198,7 +198,7 @@ def _via(source):
     return VIA_PAR_SOURCE.get(source, "web")
 
 
-def _ecrire_temporaire(flux_ou_chemin):
+def _ecrire_temporaire(flux_ou_chemin, horodatage=None):
     """
     Copie ce qui est reçu dans <DONNEES>/tmp/ (ouverture exclusive) en vérifiant la taille maximale.
     Renvoie (chemin temporaire, taille). Le temporaire est retiré par supprimer_technique().
@@ -222,6 +222,8 @@ def _ecrire_temporaire(flux_ou_chemin):
                 sortie.write(bloc)
             sortie.flush()
             os.fsync(sortie.fileno())
+        if dates.noter(horodatage):
+            os.utime(temporaire, (time.time(), horodatage))  # le nettoyage de tmp/ regarde la plus récente des deux
     except BaseException:
         if temporaire.exists():
             fichiers.supprimer_technique(temporaire)
@@ -264,7 +266,8 @@ def _lier_arrivee(temporaire, dossier, nom, *, suffixer):
 
 
 def recevoir(
-    flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None
+    flux_ou_chemin, nom, *, source, utilisateur, uuid=None, uuid_partie=None, groupe=None, dossier=None, indications=None,
+    horodatage=None,
 ):  # fmt: skip
     """
     Reçoit un fichier envoyé (web, tablette, Claude) : il est écrit dans <DONNEES>/arrivees/<uuid>/,
@@ -276,6 +279,8 @@ def recevoir(
       partition) ; le fichier s'y ajoute et rien n'est planifié avant terminer_groupe().
     - dossier : nom du dossier d'où vient le fichier (envoi de Claude), gardé dans nom_origine comme pour
       un sous-dossier de « À importer » ; indications : contenu de Import.indications (indications.a_garder()).
+    - horodatage : date du fichier chez la personne (secondes), si l'envoi la dit ; portée par l'arrivée, puis notée
+      dans Import.originaux (importation/dates.py).
     Lève ImportRefuse (format non pris en charge, fichier trop gros, groupe inconnu ou fermé).
     """
     if source not in Import.Source.values:
@@ -300,7 +305,7 @@ def recevoir(
                 f"« {nom} » n'est pas une photo : seules des photos peuvent former une partition à plusieurs pages.",
                 statut=422,
             )
-        temporaire, _taille = _ecrire_temporaire(flux_ou_chemin)
+        temporaire, _taille = _ecrire_temporaire(flux_ou_chemin, horodatage)
         try:
             _lier_arrivee(temporaire, dossier_arrivee(imp), nom, suffixer=True)
         finally:
@@ -315,7 +320,7 @@ def recevoir(
             return existant
 
     uuid = uuid or uuid_module.uuid4()
-    temporaire, taille = _ecrire_temporaire(flux_ou_chemin)
+    temporaire, taille = _ecrire_temporaire(flux_ou_chemin, horodatage)
     try:
         lien = _lier_arrivee(temporaire, dossier_arrivees() / str(uuid), nom, suffixer=False)
     finally:
@@ -449,7 +454,7 @@ def terminer_groupe(imp, *, par):
 # ---------------------------------------------------------------------------
 
 
-def _ajouter_original(imp, chemin_rel, empreinte, taille):
+def _ajouter_original(imp, chemin_rel, empreinte, taille, horodatage=None):
     """
     Mise à jour de la base faite par fichiers.deplacer() dans sa transaction courte. Un même contenu
     n'est noté qu'une fois : si l'empreinte est déjà notée (sa copie avait disparu, sinon l'arrivée
@@ -457,7 +462,7 @@ def _ajouter_original(imp, chemin_rel, empreinte, taille):
     """
     imp.refresh_from_db(fields=["originaux"])
     originaux = list(imp.originaux or [])
-    nouveau = {"chemin": chemin_rel, "sha256": empreinte, "taille": taille}
+    nouveau = {"chemin": chemin_rel, "sha256": empreinte, "taille": taille, **dates.noter(horodatage)}
     if not any(original["chemin"] == chemin_rel for original in originaux):
         meme_contenu = [index for index, original in enumerate(originaux) if original.get("sha256") == empreinte]
         if meme_contenu:
@@ -488,7 +493,8 @@ def traiter_arrivee(imp):
         return {"deja_fait": True}
     for arrivee in fichiers_arrives(imp):
         empreinte = fichiers.sha256_fichier(arrivee)
-        taille = arrivee.stat().st_size
+        etat_disque = arrivee.stat()
+        taille, date = etat_disque.st_size, dates.de_l_arrivee(etat_disque, imp)
         if _copie_deja_notee(imp, empreinte, taille):
             # Arrêt brutal entre l'enregistrement de la copie et l'effacement de l'arrivée (ou même
             # photo envoyée deux fois dans un groupe) : la copie est en place et vérifiée, il ne reste
@@ -498,7 +504,7 @@ def traiter_arrivee(imp):
         fichiers.deplacer(
             arrivee,
             fichiers.chemin_original(arrivee.name, quand=imp.cree_le),
-            mise_a_jour=lambda chemin_rel, e=empreinte, t=taille: _ajouter_original(imp, chemin_rel, e, t),
+            mise_a_jour=lambda chemin_rel, e=empreinte, t=taille, d=date: _ajouter_original(imp, chemin_rel, e, t, d),
         )
     imp.refresh_from_db()
     if not imp.originaux:

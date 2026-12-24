@@ -222,7 +222,7 @@ def demander(oeuvre, parties, *, par, via, nommees=False):
 def _version_coupee(partie):
     """La version coupée qui a remplacé cette partie, ou None."""
     suivante = partie.remplacee_par
-    return suivante if suivante is not None and versions.coupee_depuis(suivante, partie) else None
+    return suivante if suivante is not None and versions.nee_de_la_decoupe(suivante, partie) else None
 
 
 def _points_annotes(partie):
@@ -447,7 +447,7 @@ def feuille_entiere_de(partie):
     if partie.supprime or partie.remplacee_par_id is not None or not transposition.est_coupee(partie.pages):
         return None
     ancienne = versions.version_precedente(partie)
-    return ancienne if ancienne is not None and versions.coupee_depuis(partie, ancienne) else None
+    return ancienne if ancienne is not None and versions.nee_de_la_decoupe(partie, ancienne) else None
 
 
 def revenir(partie, *, par, via):

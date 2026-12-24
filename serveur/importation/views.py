@@ -30,7 +30,7 @@ from bibliotheque import droits, fichiers
 from bibliotheque.models import Cle, Ensemble, Instrument, Oeuvre, Partie, Tache, Transposition
 from connecteur import liens
 
-from . import actualisation, dossier, indications, pages_doubles, services
+from . import actualisation, dates, dossier, indications, pages_doubles, services
 from .forms import DepotFormulaire
 from .models import Import
 
@@ -290,8 +290,9 @@ def deposer(request):
         groupe = request.POST.get("groupe") or None
         try:
             imp = services.recevoir(
-                fichier, fichier.name, source=Import.Source.WEB, utilisateur=request.user, groupe=groupe
-            )
+                fichier, fichier.name, source=Import.Source.WEB, utilisateur=request.user, groupe=groupe,
+                horodatage=dates.du_navigateur(request.POST.get("date")),
+            )  # fmt: skip
         except services.ImportRefuse as erreur:
             return _json_erreur(erreur.message, erreur.statut, erreur.code)
         statut = 200 if imp.deja_recu or groupe else 201
@@ -468,6 +469,7 @@ def donnees_verification(imp, compte):
             "etat": imp.etat,
             "nb_pages": imp.nb_pages or 0,
             "sur": services.est_sur(imp, compte=compte),
+            "date": dates.de_l_import(imp).pour_page(),
         },
         "pages": _pages_pour_verification(imp),
         "proposition": proposition,
@@ -535,6 +537,7 @@ def verifier(request, uuid):
         "alerte_disque": alerte_disque(),
     }
     if contexte["editable"]:
+        contexte["date_fichier"] = dates.de_l_import(imp)
         contexte["donnees"] = donnees_verification(imp, request.user)
         contexte["indications"] = indications.pour_affichage(imp, contexte["donnees"]["proposition"])
         contexte["dossier_de_claude"] = services.sous_dossier(imp) if imp.source == Import.Source.CLAUDE else ""
@@ -697,11 +700,13 @@ def parties_oeuvre(request, uuid):
     """Les parties actuelles d'une œuvre existante que ce compte peut remplacer (« Nouvelle version de… »)."""
     regard = droits.Regard(request.user)
     oeuvre = get_object_or_404(regard.visibles(Oeuvre).filter(supprime=False), uuid=uuid)
-    parties = (
-        Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
-        .select_related("instrument", "fichier")
-        .order_by("ordre", "id")
-    )
+    actuelles = Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True)
+    parties = [
+        partie
+        for partie in actuelles.select_related("instrument", "fichier").order_by("ordre", "id")
+        if droits.peut_remplacer(regard, partie)
+    ]
+    recus = dates.des_fichiers(partie.fichier for partie in parties)
     return JsonResponse(
         {
             "oeuvre": {"uuid": str(oeuvre.uuid), "titre": oeuvre.titre, "compositeur": oeuvre.compositeur},
@@ -712,9 +717,9 @@ def parties_oeuvre(request, uuid):
                     "instrument": partie.instrument.nom if partie.instrument_id else "",
                     "pupitre": partie.pupitre,
                     "nb_pages": partie.fichier.nb_pages,
+                    "date": recus[partie.fichier_id].pour_page(),
                 }
                 for partie in parties
-                if droits.peut_remplacer(regard, partie)
             ],
         }
     )

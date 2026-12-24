@@ -7,6 +7,7 @@ from django.test import SimpleTestCase, TestCase
 from bibliotheque import corbeille, echanges, parties, transposition
 from bibliotheque.identifiants import uuid_annotation_coupee
 from bibliotheque.models import Annotation, Historique, Partie, Tache
+from importation import pages_doubles
 
 from .outils import creer_compte, creer_fichier, creer_oeuvre, creer_partie
 
@@ -268,6 +269,38 @@ class VersionCoupeeTests(TestCase):
         self.assertEqual(copie.page, 2)
         self.assertIn("1 reportée sur les pages coupées en deux", Historique.objects.filter(action="synchro").latest("id").resume)
         self.assertFalse(Tache.objects.exists())
+
+    def test_remise_en_premier_la_version_coupee_garde_ses_feuilles_juste_avant_elle(self):
+        """Feuilles → coupée → autre version ; on remet la coupée : autre version → feuilles → coupée."""
+        annotation, copie, coupee = self.coupee_et_copiee()
+        autre = parties.remplacer_partie(coupee, creer_fichier(nb_pages=4), par=self.camille, via="web")
+        parties.remettre_en_premier(coupee, par=self.camille, via="web")
+        for partie in (self.ancienne, coupee, autre):
+            partie.refresh_from_db()
+        self.assertEqual((autre.remplacee_par, self.ancienne.remplacee_par, coupee.remplacee_par), (self.ancienne, coupee, None))
+        self.assertEqual(pages_doubles.feuille_entiere_de(coupee), self.ancienne)
+        # Ce qu'une tablette hors ligne corrige sur la feuille arrive toujours sur les pages coupées.
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        copie.refresh_from_db()
+        self.assertEqual(copie.donnees["points"][0][1], 0.6)
+
+    def test_une_version_coupee_plus_ancienne_que_ses_feuilles_n_en_est_pas_la_decoupe(self):
+        """Coupée dès l'import, remplacée par une copie entière des mêmes feuilles : on va de l'une à l'autre."""
+        coupee = creer_partie(self.oeuvre, "Basson", fichier=creer_fichier(nb_pages=4), pages=copy.deepcopy(PAGES))
+        entiere = parties.remplacer_partie(coupee, creer_fichier(nb_pages=3), par=self.camille, via="web")
+        annotation = self.annoter(self.camille, 1, "trait", trait((0.12, 0.2), (0.24, 0.4)), partie=entiere)
+        parties.remettre_en_premier(coupee, par=self.camille, via="web")
+        coupee.refresh_from_db()
+        self.assertIsNone(pages_doubles.feuille_entiere_de(coupee), "Revenir mettrait la version coupée à la corbeille.")
+        # Rien n'est recopié d'office, mais chacun peut reprendre ses annotations, sur la bonne moitié.
+        self.corriger(annotation, trait((0.12, 0.6), (0.24, 0.8)))
+        self.assertFalse(Tache.objects.filter(type="couper_pages_doubles").exists())
+        self.assertEqual(parties.annotations_a_reprendre(coupee, self.camille), [annotation])
+        self.assertEqual(parties.reprendre_annotations(coupee, par=self.camille)["reprises"], 1)
+        self.assertEqual(Annotation.objets_actifs.get(partie=coupee).page, 1)
+        parties.remettre_en_premier(entiere, par=self.camille, via="web")
+        entiere.refresh_from_db()
+        self.assertIsNone(entiere.remplacee_par)
 
     def test_une_annotation_effacee_apres_coup_l_est_sur_les_pages_coupees(self):
         annotation, copie, nouvelle = self.coupee_et_copiee("texte")
