@@ -764,7 +764,8 @@ du lecteur pour changer de **Papier** à tout moment.
 
 Ces thèmes sont ceux des partitions. L'appli elle-même est claire ou sombre comme votre appareil ; pour
 choisir, **Plus**, **Apparence** : **Comme l'appareil**, **Claire** ou **Sombre** (pas
-sur une liseuse).
+sur une liseuse). Le site a le même choix, dans **Réglages** (en mode jeu : **Mon compte**), **Apparence** ;
+chaque appareil garde le sien.
 
 ### 5.11 La liseuse e-ink
 

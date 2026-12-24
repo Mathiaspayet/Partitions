@@ -5,12 +5,16 @@ Informations disponibles dans toutes les pages (processeur de contexte « web.co
   tablettes, reglages, compte, plus, aide) ;
 - sujet_aide : le sujet d'aide du bouton « ? » (une vue peut le fixer elle-même dans son contexte) ;
 - version, version_date : la version installée, sa date et son heure ; profil : le Profil de la personne connectée ;
+- apparence : les couleurs choisies sur cet appareil (web.apparence), leurs trois choix, et nuit : quand la feuille
+  de nuit s'applique ;
 - est_administrateur : le rôle ; mode_jeu : la présentation courte (web.mode, jamais un droit) ;
 - nb_a_verifier : imports que cette personne a à vérifier (pastille d'Import, point sur « Plus »).
 """
 from datetime import datetime
 
 from django.conf import settings
+
+from . import apparence
 
 # (espace de noms, nom de vue ou None pour « tous ») -> rubrique du menu
 RUBRIQUES = {
@@ -73,7 +77,11 @@ def partitions(request):
     correspondance = getattr(request, "resolver_match", None)
     espace = correspondance.namespace if correspondance else ""
     nom = correspondance.url_name if correspondance else ""
+    choisie = apparence.retenue(request)
     contexte = {
+        "apparence": choisie,
+        "choix_apparence": apparence.CHOIX,
+        "nuit": apparence.MEDIA_NUIT[choisie],
         "version": settings.BUILD_VERSION[:7] if len(settings.BUILD_VERSION) == 40 else settings.BUILD_VERSION,
         "version_date": date_version(),
         "rubrique": _chercher(RUBRIQUES, espace, nom) or "",

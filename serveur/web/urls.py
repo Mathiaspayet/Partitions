@@ -2,7 +2,7 @@
 Pages de l'application « web » (préfixes '' et 'aide/', architecture §8.1).
 
 Noms réservés de §8.1, plus des noms propres au module : web:telecharger (le PDF d'un livret ou d'un
-export annoté fabriqué par le worker), web:ajouter_a_une_setlist, web:acces_formation, web:mon_compte, web:plus, web:mode et web:manifeste (§8.2).
+export annoté fabriqué par le worker), web:ajouter_a_une_setlist, web:acces_formation, web:mon_compte, web:plus, web:mode, web:apparence et web:manifeste (§8.2).
 """
 from django.urls import path
 
@@ -32,6 +32,7 @@ urlpatterns = [
     path("mon-compte/", divers.mon_compte, name="mon_compte"),
     path("plus/", divers.plus, name="plus"),
     path("mode/", presentation.changer_mode, name="mode"),
+    path("apparence/", presentation.changer_apparence, name="apparence"),
     path("manifeste.webmanifest", presentation.manifeste, name="manifeste"),
     path("reglages/", divers.reglages, name="reglages"),
     path("corbeille/", divers.page_corbeille, name="corbeille"),

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="color-scheme" content="light dark">
-  {# --papier (partitions.css) : la barre du navigateur prolonge la table. #}
-  <meta name="theme-color" content="#eeeff1" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#111214" media="(prefers-color-scheme: dark)">
+  {# Claires, sombres, ou comme l'appareil (web/apparence.py). La barre du navigateur prolonge la table : --papier. #}
+  <meta name="color-scheme" content="{% if apparence == "claire" %}light{% elif apparence == "sombre" %}dark{% else %}light dark{% endif %}">
+  {% if apparence != "sombre" %}<meta name="theme-color" content="#eeeff1"{% if apparence != "claire" %} media="(prefers-color-scheme: light)"{% endif %}>{% endif %}
+  {% if apparence != "claire" %}<meta name="theme-color" content="#111214"{% if apparence != "sombre" %} media="(prefers-color-scheme: dark)"{% endif %}>{% endif %}
   <meta name="csrf-token" content="{{ csrf_token }}">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false, "defaultSwapStyle": "outerHTML"}'>
   <title>{% block titre %}Partitions{% endblock %} · Partitions</title>
@@ -17,6 +17,7 @@
   <link rel="manifest" href="{% url 'web:manifeste' %}">
   <link rel="preload" href="{% static 'web/polices/instrument-sans.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'web/partitions.css' %}">
+  {% if nuit %}<link rel="stylesheet" href="{% static 'web/nuit.css' %}" media="{{ nuit }}">{% endif %}
   {% block tete %}{% endblock %}
 </head>
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}' data-adresse-connexion="{% url 'comptes:connexion' %}">

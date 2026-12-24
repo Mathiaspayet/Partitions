@@ -50,7 +50,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light; /* la nuit : nuit.css */
 
   /* Fonds */
   --papier: #eeeff1;            /* fond de page (la table) */
@@ -167,61 +167,6 @@
   --accent-doux: color-mix(in srgb, var(--accent) var(--part-teinte, 11%), var(--surface));
   --focus: var(--accent);
   --sigle: var(--f-clair);
-}
-
-@media screen and (prefers-color-scheme: dark) { /* « screen » : sur le papier, toujours les couleurs du jour */
-  :root {
-    --papier: #111214;
-    --surface: #1c1e21;
-    --surface-2: #282b2f;
-    --survol: rgba(255, 255, 255, 0.08);
-    --fond-archives: #0a0b0c;
-    --encre: #f3f4f5;
-    --encre-2: #a9aeb5;
-    --encre-3: #868d96;
-    --ligne: #2a2d31;
-    --ligne-forte: #454a51;
-    --trait-champ: #6d737b;
-    --accent: #98c2ed;
-    --accent-fond: #98c2ed;
-    --accent-fond-survol: #b3d3f3;
-    --accent-doux: #323c46;
-    --part-teinte: 18%;
-    --creux: var(--papier);
-    --choix-releve: #2f3338;
-    --sur-accent: #0f1113;
-    --sigle: #326798;
-    --focus: #98c2ed;
-    --etoile: #e3b341;
-    --surligneur: rgba(227, 179, 65, 0.32);
-    --danger: #f2a7a0;
-    --danger-doux: #3a2220;
-    --danger-fond: #b3362e;
-    --danger-fond-survol: #c5453c;
-    --succes: #93d1a4;
-    --succes-doux: #1e3125;
-    --attention: #e6bd6a;
-    --attention-doux: #35290f;
-    /* La nuit, la page s'éteint et les notes s'allument : papier --page-vignette, notes #D4D7DB. */
-    --page-vignette: #212326;
-    --page-filtre: invert(1) opacity(0.81);
-    --page-melange: screen;
-    --page-filet: rgba(255, 255, 255, 0.09);
-    --page-ombre: 0 0 0 0.75px var(--page-filet);
-    --page-pile-1: #2b2e32;
-    --page-pile-2: #232528;
-    --partie-fond: #26292d;
-    --partie-texte: #e4e6e9;
-    --voile: rgba(0, 0, 0, 0.6);
-    --ombre-2: 0 0 0 1px rgba(255, 255, 255, 0.07), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
-    --ombre-barre: 0 0 0 0.75px rgba(255, 255, 255, 0.08), 0 8px 24px -6px rgba(0, 0, 0, 0.9);
-    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23868d96' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  }
-
-  [style*="--f-clair"] {
-    --accent: var(--f-nuit);
-    --sigle: var(--f-sigle-nuit);
-  }
 }
 
 /* 2. Base ----------------------------------------------------------------------------------- */

@@ -37,6 +37,13 @@
   .depliable > summary > .icone:last-child { transition: none; }
 }
 
+/* Dépliée sur quelques choix (Apparence) : une rangée par choix, sous le titre, la coche au choix retenu. */
+.choix-apparence { padding-bottom: 0.4rem; }
+.choix-apparence > .entree { min-height: 3rem; padding-left: calc(1.125rem + 24px + 1rem); }
+.depliable .choix-apparence > .entree::before { left: calc(1.125rem + 24px + 1rem); }
+.choix-apparence > .entree .titre { font-size: 1rem; font-weight: 500; }
+.choix-apparence > .entree[aria-pressed="true"] :is(.titre, .icone) { color: var(--accent); font-weight: 600; }
+
 /* La même chose derrière une pastille de compte (la tablette de Camille, le compte de Sacha). */
 .entree > .avatar:first-child { flex: none; width: 2.25rem; height: 2.25rem; }
 .depliable > .entree:has(> .avatar:first-child)::before,

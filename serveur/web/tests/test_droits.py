@@ -90,6 +90,7 @@ ADRESSES = {
     "web:mon_compte": 200,
     "web:plus": 200,
     "web:mode": 302,  # l'accueil ; le bouton lui-même (POST) reste à l'administrateur
+    "web:apparence": 302,  # « Mon compte » ; le choix lui-même (POST) est à tout le monde
     "web:manifeste": 200,
     "web:reglages": 302,  # vers « Mon compte »
     "web:corbeille": 200,

@@ -1,5 +1,7 @@
 {% extends "web/page.html" %}
+{% load static %}
 {% block titre %}Mon compte{% endblock %}
+{% block tete_page %}<link rel="stylesheet" href="{% static 'web/gestion.css' %}">{% endblock %}
 {% block contenu %}
 <div class="entete-page"><h1>Mon compte</h1></div>
 <div class="deux-colonnes">
@@ -11,6 +13,7 @@
       <li><a class="entree" href="{% url 'web:corbeille' %}">{% icone "corbeille" %}<span class="texte"><span class="titre">Corbeille</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
     <ul class="lot">
+      {% include "web/_apparence.html" with depuis="compte" %}
       <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
       <li><form method="post" action="{% url 'comptes:deconnexion' %}">{% csrf_token %}
         <button type="submit" class="entree">{% icone "deconnexion" %}<span class="texte"><span class="titre">Se déconnecter</span></span></button></form></li>

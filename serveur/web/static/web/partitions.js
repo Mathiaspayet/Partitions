@@ -421,6 +421,20 @@
       });
     }
   });
+  /*
+   * « Retour » après un changement d'apparence : le navigateur (Safari surtout) ressort la page gardée en mémoire, dans
+   * les couleurs d'avant. Elle se recharge si une page plus récente de l'onglet n'a pas les mêmes.
+   */
+  window.addEventListener("pageshow", function (evenement) {
+    const ici = document.querySelector('meta[name="color-scheme"]').content;
+    try {
+      if (evenement.persisted && sessionStorage.getItem("apparence") !== ici) location.reload();
+      else sessionStorage.setItem("apparence", ici);
+    } catch (erreur) {
+      // Stockage refusé par le navigateur : la page garde ses couleurs jusqu'au prochain chargement.
+    }
+  });
+
   // Contenus ajoutés par htmx.
   document.addEventListener("htmx:load", function (evenement) {
     preparer(evenement.target);

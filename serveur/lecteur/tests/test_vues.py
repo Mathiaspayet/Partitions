@@ -478,7 +478,7 @@ class MiniaturesEtRessourcesTests(DossiersTemporaires, TestCase):
         self.assertEqual(contenu, (settings.PARTITIONS_CONTRATS / "polices" / "NotoSans-Regular.ttf").read_bytes())
 
 
-def variables_css(chemin, debut):
+def variables_css(chemin, debut=":root {"):
     """Les variables du premier bloc qui suit `debut` dans une feuille de style (sans les commentaires)."""
     css = re.sub(r"/\*.*?\*/", "", Path(finders.find(chemin)).read_text(encoding="utf-8"), flags=re.S)
     bloc = css[css.index(debut) :]
@@ -489,29 +489,27 @@ def variables_css(chemin, debut):
 class AspectTests(TestCase):
     """Le lecteur a sa propre feuille de style : elle doit rester accordée à celle du site (§8.4)."""
 
-    JOUR = ":root {"
-    NUIT = "@media screen and (prefers-color-scheme: dark)"
     # Propres au lecteur, ou écrites autrement exprès (la charte a une police d'attente en plus).
     PROPRES = {"annonce", "sur-annonce", "contour-encre", "fond-lecture", "encre-lecture", "accent-lecture", "ombre-lecture"}
     PROPRES |= {"police-texte"}
 
     def test_memes_couleurs_que_le_site(self):
-        for moment in (self.JOUR, self.NUIT):
-            charte, lecteur = variables_css("web/partitions.css", moment), variables_css("lecteur/lecteur.css", moment)
+        for du_site, du_lecteur in (("web/partitions.css", "lecteur/lecteur.css"), ("web/nuit.css", "lecteur/nuit.css")):
+            charte, lecteur = variables_css(du_site), variables_css(du_lecteur)
             self.assertIn("surface", lecteur)
             for nom in set(lecteur) - self.PROPRES:
-                with self.subTest(moment=moment, variable=nom):
+                with self.subTest(feuille=du_lecteur, variable=nom):
                     self.assertEqual(lecteur[nom], charte.get(nom))
 
     def test_page_sombre_barres_de_nuit(self):
         """Page anthracite ou noire, même le jour : exactement les barres de la nuit."""
-        nuit = variables_css("lecteur/lecteur.css", self.NUIT)
+        nuit = variables_css("lecteur/nuit.css")
         sombre = variables_css("lecteur/lecteur.css", 'body[data-theme="anthracite"],')
         self.assertEqual({nom: sombre[nom] for nom in nuit}, nuit)
 
     def test_la_nuit_ne_change_pas_la_page(self):
         """Le papier et ce qui est écrit dessus suivent le thème de lecture, jamais l'heure (scène, règle d'or 6)."""
-        nuit = variables_css("lecteur/lecteur.css", self.NUIT)
+        nuit = variables_css("lecteur/nuit.css")
         self.assertEqual([nom for nom in nuit if nom.endswith("-lecture")], [])
 
     def test_police_du_site_prechargee(self):

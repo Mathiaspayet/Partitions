@@ -510,6 +510,64 @@ for (const [largeur, hauteur] of [[1024, 768], [1080, 810]]) {
   });
 }
 
+test.describe("apparence : claire, sombre ou comme l'appareil", () => {
+  const TABLE = { jour: "rgb(238, 239, 241)", nuit: "rgb(17, 18, 20)" };
+  const table = (page) => expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor));
+  const choisir = async (page, libelle) => {
+    await page.goto("/mon-compte/");
+    const rangee = page.locator("#apparence");
+    await rangee.locator("summary").click();
+    await rangee.getByRole("button", { name: libelle, exact: true }).click();
+    // De retour sur la page, la rangée est ouverte et dit le nouveau choix.
+    await expect(rangee.locator(".valeur")).toHaveText(libelle);
+    await expect(rangee.getByRole("button", { name: libelle, exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(rangee.getByRole("button", { name: libelle, exact: true })).toBeVisible();
+  };
+
+  test("le choix passe avant l'appareil, reste au rechargement, vaut dans le lecteur, jamais sur le papier", async ({ page }) => {
+    await connecter(page);
+    await page.emulateMedia({ colorScheme: "light" });
+    await choisir(page, "Sombre");
+    await page.goto("/");
+    await table(page).toBe(TABLE.nuit);
+    await page.reload();
+    await table(page).toBe(TABLE.nuit);
+    await page.emulateMedia({ media: "print" });
+    await table(page).toBe("rgb(255, 255, 255)");
+    await page.emulateMedia({ media: "screen" });
+
+    // Le lecteur : ses barres sont de nuit, la page de la partition reste blanche.
+    const fiche = await page.goto("/bibliotheque/").then(() => page.locator("main a[href^='/oeuvres/']").first().getAttribute("href"));
+    await page.goto(fiche);
+    await page.goto(await page.locator("main a[href^='/lecteur/parties/']").first().getAttribute("href"));
+    await expect(page.locator("canvas.page-rendue").first()).toBeVisible();
+    const couleurs = () => page.evaluate(() => {
+      const style = getComputedStyle(document.body);
+      return [style.getPropertyValue("--surface"), style.getPropertyValue("--fond-lecture")].map((v) => v.trim().toLowerCase());
+    });
+    expect(await couleurs()).toEqual(["#1c1e21", "rgb(255, 255, 255)"]);
+
+    // « Retour » vers une page gardée en mémoire dans les couleurs d'avant (Safari) : elle se recharge.
+    await page.goto("/formations/");
+    await page.evaluate(() => {
+      window.ancienne = true;
+      sessionStorage.setItem("apparence", "light");
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    await expect.poll(() => page.evaluate(() => window.ancienne).catch(() => true)).toBeUndefined();
+    await table(page).toBe(TABLE.nuit);
+
+    // L'inverse : un appareil en sombre, le site en clair ; puis de nouveau comme l'appareil.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await choisir(page, "Claire");
+    await table(page).toBe(TABLE.jour);
+    await choisir(page, "Comme l'appareil");
+    await table(page).toBe(TABLE.nuit);
+    await page.emulateMedia({ colorScheme: "light" });
+    await table(page).toBe(TABLE.jour);
+  });
+});
+
 test.describe("petits écrans", () => {
   test.use({ viewport: { width: 375, height: 800 } });
 

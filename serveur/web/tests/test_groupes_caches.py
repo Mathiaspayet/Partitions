@@ -51,7 +51,7 @@ ADRESSES = {
     "web:livret_oeuvre": ("oeuvre", "profil"), "web:partie_remplacer": ("partie",), "web:exporter_annote": ("partie",),
     "web:telecharger": ("tache",), "web:ensembles": (), "web:ensemble": ("ensemble",), "web:acces_formation": ("ensemble",),
     "web:setlists": (), "web:setlist": ("setlist",), "web:livret": ("setlist", "profil"), "web:feuille_setlist": ("setlist",),
-    "web:manquants": (), "web:mon_compte": (), "web:plus": (), "web:mode": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
+    "web:manquants": (), "web:mon_compte": (), "web:plus": (), "web:mode": (), "web:apparence": (), "web:manifeste": (), "web:reglages": (), "web:corbeille": (),
     "web:historique": (), "web:aide": (), "web:styles": (), "web:aide_sujet": ("sujet",),
     "comptes:comptes": (), "comptes:connexion": (), "comptes:deconnexion": (), "comptes:premiere_connexion": (),
     "comptes:changer_mot_de_passe": (), "comptes:reinitialiser": ("compte",),
@@ -246,7 +246,7 @@ class ToutesLesAdressesTests(Base):
             "lecteur:api_annotations": [{"partie": self.trompette.uuid}, {"partie": self.partie.uuid}],
             "lecteur:partie": [{"formation": fanfare.uuid}], "web:ajouter_a_une_setlist": [{"formation": fanfare.uuid}],
             "api:imports": [{"uuids": f"{self.recu.uuid},{self.mon_import.uuid}"}],
-            "web:mode": [{"mode": "admin"}], "api:synchro": [{"depuis": "0", "complet": "1"}, {"depuis": "5", "limite": "3"}],
+            "web:mode": [{"mode": "admin"}], "web:apparence": [{"apparence": "sombre"}], "api:synchro": [{"depuis": "0", "complet": "1"}, {"depuis": "5", "limite": "3"}],
         }  # fmt: skip
 
     # Formulaires : (adresse, valeurs). Chacun vise quelque chose de caché, ou répond par une liste.
@@ -287,6 +287,7 @@ class ToutesLesAdressesTests(Base):
             ],
             "web:livret": [{}, {"annotations": "1"}], "web:livret_oeuvre": [{}, {"annotations": "1"}], "web:exporter_annote": [{}],
             "web:partie_remplacer": [{}], "web:feuille_setlist": [{}], "web:mon_compte": [{"action": "profil"}], "web:mode": [{"mode": "admin"}],
+            "web:apparence": [{"apparence": "sombre"}],
             "web:acces_formation": [{"comptes": moi, "vus": ""}], "web:reglages": [{"action": "seuil"}],
             "comptes:comptes": [{"action": "droits", "compte": moi, "formations": self.fanfare.pk}],
             "comptes:reinitialiser": [{"mot_de_passe": "essai"}],

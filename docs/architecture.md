@@ -2198,7 +2198,7 @@ Noms réservés (chaque module implémente les siens) :
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
   (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:ajouter_a_une_setlist` (`oeuvres/<uuid>/setlist/`, §8.3),
   `web:mon_compte` (`mon-compte/`), `web:plus` (`plus/`), `web:mode`
-  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
+  (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée), `web:apparence` (`apparence/`, POST ; en GET, « Mon compte ») et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
   (dossiers du NAS, par le serveur interne du worker) ; ajoutés par le module import :
@@ -2293,8 +2293,15 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   - **Rangées** : `.lot` (carte) et `.entree` (toute la ligne se touche), `.titre-lot` (titre d'un groupe) ; plusieurs gestes par
     ligne : `.liste`. **Réglages** : `.interrupteur` (oui ou non), `.segment` (deux ou trois mots), `.menu` (au-delà). Un exemple de
     chacun dans `/aide/styles/`. Un champ ou un bouton n'a de trait que dans une carte (`--bord-champ`, `--bord-bouton`).
-  - **Variables** en tête de `partitions.css`, une par rôle, redéfinies pour la nuit (réglage de l'appareil) ; jamais une
+  - **Variables** en tête de `partitions.css`, une par rôle, redéfinies pour la nuit dans `nuit.css` ; jamais une
     couleur en dur ailleurs. `/aide/styles/` les lit dans la feuille elle-même ; un test vérifie les contrastes AA, jour et nuit.
+  - **Apparence** (`web/apparence.py`) : claire, sombre ou comme l'appareil (par défaut), dans Réglages et Mon compte ; mêmes mots
+    que l'appli (`Apparence.kt`). Retenue un an, appareil par appareil, par le cookie `partitions_apparence` (effacé par « Comme
+    l'appareil ») ; le serveur le lit, donc la page arrive d'emblée comme il faut, connexion comprise. Aucune feuille ne teste
+    `prefers-color-scheme` : le gabarit branche `web/nuit.css` (et `lecteur/nuit.css` pour les barres du lecteur) avec
+    `media="screen"` (sombre), `media="screen and (prefers-color-scheme: dark)"` (comme l'appareil), ou pas du tout (claire).
+    Toujours « screen » : on imprime avec les couleurs du jour. Le papier des partitions n'en dépend jamais (§8.4). La page
+    d'erreur 500, sans gabarit ni cookie, suit l'appareil.
   - **Couleur d'une formation** : `style="{% couleurs_formation … %}"` sur un élément suffit, `--accent`, le bouton plein,
     les liens et `--sigle` y prennent cette couleur, jour et nuit. Ailleurs, le bleu de l'appli.
   - **Police** : Instrument Sans (graisses 400 à 700), servie par le NAS (`web/static/web/polices/`, licence OFL à côté),

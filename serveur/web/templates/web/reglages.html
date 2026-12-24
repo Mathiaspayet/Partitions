@@ -50,6 +50,7 @@
         </form>
       </details></li>
       {% endif %}
+      {% include "web/_apparence.html" with depuis="reglages" %}
       <li><a class="entree" href="{% url 'comptes:changer_mot_de_passe' %}">{% icone "cadenas" %}<span class="texte"><span class="titre">Mot de passe</span></span>{% icone "chevron_droite" %}</a></li>
     </ul>
   </div>

@@ -16,6 +16,12 @@ Le **Mode jeu** ne montre que ce qui sert à jouer : la prochaine setlist, vos f
 la page (sur un téléphone, dans **Plus**), et en revient avec le bouton **Administration** : l'iPad s'en
 souvient, et l'ordinateur garde son propre choix.
 
+### Clair ou sombre
+
+Le site est clair ou sombre comme votre appareil. Pour choisir : **Réglages** (ou **Mon compte** en mode jeu),
+**Apparence**, puis **Claire**, **Sombre** ou **Comme l'appareil**. Chaque appareil garde son propre choix. Les
+partitions ne changent pas : leur fond se choisit dans le lecteur, avec **Papier**.
+
 ### Une icône sur l'écran d'accueil
 
 Dans Safari, ouvrez Partitions, touchez le bouton de partage, puis **Sur l'écran d'accueil**. Partitions
