@@ -3,6 +3,7 @@ package fr.partitions.noyau.perimetre
 import fr.partitions.noyau.regles.Motifs
 import fr.partitions.noyau.regles.Motifs.BLANC
 import fr.partitions.noyau.regles.Motifs.LETTRE
+import java.math.BigInteger
 
 /**
  * « Ma partie » (architecture §7.1 et §7.2) : quelle partie d'une œuvre ouvrir pour une personne.
@@ -140,7 +141,7 @@ object Correspondance {
         return false
     }
 
-    /** Clé de tri des couples (pupitre, partie) : la plus petite gagne (§7.2, critères 1 à 8). */
+    /** Clé de tri des couples (pupitre, partie) : la plus petite gagne (§7.2, critères 1 à 9). */
     private class Cle(val valeurs: List<Comparable<*>>) : Comparable<Cle> {
         @Suppress("UNCHECKED_CAST")
         override fun compareTo(other: Cle): Int {
@@ -153,16 +154,36 @@ object Correspondance {
         }
     }
 
+    /**
+     * Critère 6 : la partie sans pupitre (faite pour tous), puis « 1 », « 1 & 2 », « 2 », puis « solo ».
+     * Les textes se comparent par unités UTF-16, comme en Python.
+     */
+    private fun rangNumero(pupitrePartie: String): Cle {
+        val elements = ensemblePupitres(pupitrePartie)
+        val (numeros, autres) = elements.partition { e -> e.all { it in '0'..'9' } }
+        return Cle(
+            listOf(
+                if (elements.isEmpty()) 0 else if (numeros.isNotEmpty()) 1 else 2,
+                numeros.map(::BigInteger).minOrNull() ?: BigInteger.ZERO,
+                numeros.size,
+                autres.sorted().joinToString(" "),
+            ),
+        )
+    }
+
     private fun cleDeClassement(pupitre: Pupitre, partie: Partie, instruments: Map<String, Instrument>): Cle {
         val transposition = transpositionEffective(pupitre, instruments)
         val instrument = instruments[pupitre.instrument]
+        val rangPupitre = categoriePupitre(partie.pupitre, pupitre.pupitre)
         return Cle(
             listOf(
                 if (pupitre.principal) 0 else 1,
                 if (estPartieInstrument(partie)) 0 else 1,
-                categoriePupitre(partie.pupitre, pupitre.pupitre),
+                rangPupitre,
                 if (partie.transposition.isNotEmpty() && partie.transposition == transposition) 0 else 1,
                 if (partie.cle.isNotEmpty() && partie.cle == pupitre.cle) 0 else 1,
+                // Seulement si mon pupitre n'a pas de numéro ; sinon le critère 3 l'a suivi : ici, toutes à égalité.
+                rangNumero(if (rangPupitre == VIDE) partie.pupitre else ""),
                 partie.ordre,
                 instrument?.ordre ?: 0,
                 pupitre.uuid.lowercase(),

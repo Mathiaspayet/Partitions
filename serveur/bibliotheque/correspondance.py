@@ -12,6 +12,7 @@ Précisions (inscrites aussi dans le contrat) :
 - pupitres : « 1 & 2 », « 1+2 », « 1/2 », « 1-2 », « I-II », « 1 et 2 » valent l'ensemble {1, 2} ;
   un pupitre est « exact » s'il est égal à celui de la partie, « combiné » s'il est contenu dans
   celui de la partie (« 1 » dans « 1 & 2 »), « vide » si l'un des deux est vide ;
+- pupitre de la personne sans numéro : la première partie (rang_numero), pas la première arrivée ;
 - un choix de partie qui désigne une partie remplacée mène à sa dernière version ; un choix qui
   désigne une partie à la corbeille est ignoré.
 """
@@ -104,17 +105,31 @@ def correspond_donnees(partie, pupitre, instruments):
     return False
 
 
+def rang_numero(pupitre_partie):
+    """
+    Critère 6 : la partie sans pupitre (faite pour tous), puis « 1 », « 1 & 2 », « 2 », puis « solo ».
+    Les textes se comparent par unités UTF-16, comme en Kotlin.
+    """
+    elements = ensemble_pupitres(pupitre_partie)
+    numeros = [int(element) for element in elements if element.isdecimal()]
+    autres = sorted(element.encode("utf-16-be") for element in elements if not element.isdecimal())
+    return (0 if not elements else 1 if numeros else 2, min(numeros, default=0), len(numeros), autres)
+
+
 def cle_de_classement(pupitre, partie, instruments):
-    """Clé de tri des couples (pupitre, partie) : la plus petite gagne (§7.2, critères 1 à 8)."""
+    """Clé de tri des couples (pupitre, partie) : la plus petite gagne (§7.2, critères 1 à 9)."""
     transposition = transposition_effective(pupitre, instruments)
     instrument = instruments.get(pupitre.get("instrument")) or {}
     cle_partie = partie.get("cle") or ""
+    rang_pupitre = categorie_pupitre(partie.get("pupitre"), pupitre.get("pupitre"))
     return (
         0 if pupitre.get("principal") else 1,
         0 if est_partie_instrument(partie) else 1,
-        categorie_pupitre(partie.get("pupitre"), pupitre.get("pupitre")),
+        rang_pupitre,
         0 if partie.get("transposition") and partie["transposition"] == transposition else 1,
         0 if cle_partie and cle_partie == (pupitre.get("cle") or "") else 1,
+        # Seulement si mon pupitre n'a pas de numéro ; sinon le critère 3 l'a suivi : ici, toutes à égalité.
+        rang_numero(partie.get("pupitre") if rang_pupitre == VIDE else ""),
         partie.get("ordre") or 0,
         instrument.get("ordre") or 0,
         str(pupitre.get("uuid")).lower(),

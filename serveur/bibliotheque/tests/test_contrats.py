@@ -92,6 +92,17 @@ class CorrespondanceBaseTests(TestCase):
         self.assertEqual(correspondance.ma_partie(self.camille, self.oeuvre, self.harmonie), self.trompette_2)
         self.assertEqual(correspondance.ma_partie(self.camille, self.oeuvre), self.trompette_2)
 
+    def test_ma_partie_sans_numero_ouvre_la_premiere_quel_que_soit_l_ordre_d_arrivee(self):
+        creer_pupitre(self.harmonie, self.camille, "Saxophone alto")
+        for arrivee in (["1", "2", "1 & 2"], ["2", "1 & 2", "1"]):
+            with self.subTest(arrivee=arrivee):
+                oeuvre = creer_oeuvre("Libertango")
+                parties = {
+                    pupitre: creer_partie(oeuvre, "Saxophone alto", pupitre=pupitre, transposition="mib", ordre=rang * 10)
+                    for rang, pupitre in enumerate(arrivee)
+                }
+                self.assertEqual(correspondance.ma_partie(self.camille, oeuvre, self.harmonie), parties["1"])
+
     def test_ma_partie_grille_a_defaut_puis_rien(self):
         creer_pupitre(self.harmonie, self.camille, "Flûte")
         self.assertEqual(correspondance.ma_partie(self.camille, self.oeuvre, self.harmonie), self.grille)

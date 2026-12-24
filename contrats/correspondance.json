@@ -5,7 +5,8 @@
   "Transposition effective d'un pupitre : la sienne, sinon la transposition par défaut de son instrument, sinon « ut ».",
   "Pupitres : « 1 & 2 », « 1+2 », « 1/2 », « 1-2 », « I-II », « 1 et 2 » valent l'ensemble {1, 2} (casse ignorée). Exact = ensembles égaux et non vides ; combiné = celui de la personne est strictement contenu dans celui de la partie ; vide = l'un des deux est vide ; sinon incompatible.",
   "Partie d'instrument = type « partie » ou « tablature », ou tout type avec un instrument (sauf conducteur).",
-  "Classement : clé (principal ? 0 : 1, partie d'instrument ? 0 : 1, rang du pupitre exact 0 / combiné 1 / vide 2 / autre 3, transposition égale non vide ? 0 : 1, clé égale non vide ? 0 : 1, ordre de la partie, ordre de l'instrument du pupitre, uuid du pupitre, uuid de la partie) ; la plus petite gagne ; uuid comparés en texte minuscule.",
+  "Classement : clé (principal ? 0 : 1, partie d'instrument ? 0 : 1, rang du pupitre exact 0 / combiné 1 / vide 2 / autre 3, transposition égale non vide ? 0 : 1, clé égale non vide ? 0 : 1, rang du numéro, ordre de la partie, ordre de l'instrument du pupitre, uuid du pupitre, uuid de la partie) ; la plus petite gagne ; uuid comparés en texte minuscule.",
+  "Rang du numéro : seulement si le rang du pupitre est « vide » (sinon le même pour toutes les parties). Partie sans pupitre, puis parties avec au moins un numéro (plus petit numéro en nombre, puis nombre de numéros : « 1 », « 1 & 2 », « 2 »), puis parties sans aucun numéro (« solo ») ; à égalité, les éléments qui ne sont pas des numéros, triés puis joints par une espace, comparés par unités UTF-16.",
   "Un choix de partie désignant une partie remplacée mène à sa dernière version ; s'il désigne une partie à la corbeille, il est ignoré."
  ],
  "instruments": [
@@ -3585,6 +3586,775 @@
      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
      "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : la partie 1, même arrivée après la 2",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "2",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "3",
+      "ordre": 20,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : « 1 » avant « 1 & 2 »",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1 & 2",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : « 1 & 2 » vaut 1, avant « 2 »",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "2",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1 & 2",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : les numéros se comparent en nombres (« 2 » avant « 10 »)",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "10",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "2",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : la partie sans numéro avant les parties numérotées",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : « solo » après les numéros",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "solo",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "3",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : « 1 » avant « 1 solo »",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1 solo",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : « 1 solo », un seul numéro, avant « 1 & 2 »",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1 & 2",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1 solo",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : deux pupitres sans aucun numéro, dans l'ordre du texte",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "solo",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "ripieno",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : ordre du texte par unités UTF-16",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "ﬁn",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "𝄢",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000002"
+    }
+   ]
+  },
+  {
+   "nom": "pupitre sans numéro : le choix mémorisé gagne encore",
+   "donnees": {
+    "parties": [
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "2",
+      "ordre": 0,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000002",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "1",
+      "ordre": 10,
+      "remplacee_par": null,
+      "supprime": false
+     },
+     {
+      "uuid": "b2b2b2b2-0000-4000-8000-000000000003",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "type": "partie",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "mib",
+      "cle": "",
+      "pupitre": "3",
+      "ordre": 20,
+      "remplacee_par": null,
+      "supprime": false
+     }
+    ],
+    "pupitres": [
+     {
+      "uuid": "c3c3c3c3-0000-4000-8000-000000000001",
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "instrument": "a1a1a1a1-0000-4000-8000-000000000006",
+      "transposition": "",
+      "cle": "",
+      "pupitre": "",
+      "principal": false,
+      "supprime": false
+     }
+    ],
+    "choix": [
+     {
+      "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "ensemble": null,
+      "partie": "b2b2b2b2-0000-4000-8000-000000000003",
+      "supprime": false
+     }
+    ],
+    "repertoires": [
+     {
+      "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+      "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+      "statut": "actuel",
+      "supprime": false
+     }
+    ]
+   },
+   "demandes": [
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": "f6f6f6f6-0000-4000-8000-000000000001",
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000003"
+    },
+    {
+     "utilisateur": "d4d4d4d4-0000-4000-8000-000000000001",
+     "oeuvre": "e5e5e5e5-0000-4000-8000-000000000001",
+     "ensemble": null,
+     "attendu": "b2b2b2b2-0000-4000-8000-000000000003"
     }
    ]
   }
