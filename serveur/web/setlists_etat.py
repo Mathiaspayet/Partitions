@@ -164,6 +164,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     - elements : un dictionnaire par élément (cle, type, numero, titre, oeuvre, note, enchainer,
       duree, depuis_le_debut, comptes = [{compte, etat, motif, partie, libelle, classe, sans_pupitre}]) ;
       depuis_le_debut : durée cumulée, sur chaque pause et sur le dernier morceau avant elle ; None ailleurs ;
+      au_moins : un morceau d'avant n'a pas de durée, elle est plus longue que ça ;
     - comptes : [{compte, manques (titres), nb_manques, tacets, sans_pupitre}] ; sans_pupitre : aucun pupitre dans
       cette formation (nulle part, sans formation) : c'est son instrument qui manque, pas ses parties ;
     - duree_totale, nb_sans_duree, tablettes.
@@ -192,7 +193,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     connus = [element for element in elements if element.get("type") in TYPES_CONNUS]
 
     lignes, cumul, sans_duree = [], 0, 0
-    dernier = None  # le dernier morceau depuis la pause précédente
+    dernier, au_moins = None, False  # dernier : le dernier morceau depuis la pause précédente
     for index, element in enumerate(connus):
         oeuvre = oeuvres.get(element.get("oeuvre")) if element.get("type") == "oeuvre" else None
         duree = oeuvre.duree_secondes if oeuvre is not None and oeuvre.duree_secondes else None
@@ -201,6 +202,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
                 cumul += duree
             else:
                 sans_duree += 1
+        au_moins = au_moins or (element["type"] in navigation.NUMEROTES and not duree)
         premier = par_compte[0][index] if par_compte else navigation.preparer_setlist(
             [element], oeuvres={}, ma_partie={}, parties={}, recues={}
         )[0]
@@ -218,6 +220,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
             "import": element.get("import"),
             "duree": duree,
             "depuis_le_debut": (cumul or None) if element["type"] == "pause" else None,
+            "au_moins": au_moins,
             "comptes": [],
         }
         if element["type"] in ("oeuvre", "fichier") and not est_cachee(oeuvre):

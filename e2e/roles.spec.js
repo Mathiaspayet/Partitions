@@ -544,6 +544,47 @@ test.describe.serial("administrateur et utilisateur", () => {
     }
   });
 
+  test("annuler un ajout qui ferait perdre un morceau à quelqu'un : la question, puis « Retirer » le retire vraiment", async ({ page, browser }) => {
+    // Camille met un morceau du big band dans le concert de l'harmonie ; Dominique, qui le voit ainsi, le reprend.
+    const contexte = await browser.newContext(IPAD);
+    const iPad = await contexte.newPage();
+    const bandeau = page.locator(".bandeau");
+    const concert = (qui) => qui.getByRole("dialog", { name: "Ajouter à une setlist" }).getByRole("button", { name: /Concert de printemps/ });
+    await connecter(page);
+    await page.goto("/formations/");
+    await page.locator(".carte-formation", { hasText: "Big band du jeudi" }).first().click();
+    const formation = page.url();
+    const menu = page.locator("li.morceau", { hasText: "Maple Leaf Rag" }).locator(".points");
+    const fiche = await menu.getAttribute("href");
+    for (const depuis of [formation, fiche]) {
+      await page.goto(depuis);
+      if (depuis === formation) await menu.click();
+      await page.locator("[data-choisir-setlist]").click();
+      await concert(page).click();
+      await expect(bandeau).toContainText("Ajouté à « Concert de printemps ».");
+      await bandeau.hover(); // il reste tant que la souris est dessus
+      if (depuis === formation) {
+        await connecterDominique(iPad);
+        await iPad.goto(fiche.split("?")[0]);
+        await iPad.locator("[data-choisir-setlist]").tap();
+        const fenetre = iPad.getByRole("dialog", { name: "Ajouter à une setlist" });
+        if (!(await fenetre.getByLabel("Titre").isVisible())) await fenetre.locator("summary", { hasText: "Nouvelle setlist" }).tap();
+        await fenetre.getByLabel("Titre").fill("Audition de Dominique");
+        await fenetre.getByLabel("Date").fill("2099-02-01");
+        await fenetre.getByRole("button", { name: "Créer et ajouter" }).tap();
+        await expect(iPad.locator(".bandeau")).toContainText("Ajouté à « Audition de Dominique ».");
+      }
+      await bandeau.getByRole("button", { name: "Annuler" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText("Retirer ce morceau avant un autre concert ?");
+      await expect(page.locator("main")).toContainText("Audition de Dominique");
+      await page.getByRole("button", { name: "Retirer de la setlist" }).click();
+      await expect(page.getByRole("heading", { level: 1 })).toContainText("Maple Leaf Rag");
+      await expect(page.locator(".messages")).toContainText("Retiré de « Concert de printemps ».");
+      expect((await iPad.goto(fiche.split("?")[0])).status()).toBe(404);
+    }
+    await contexte.close();
+  });
+
   test("un groupe retiré quitte le site de l'utilisateur, puis revient tel quel", async ({ page, browser }) => {
     const contexte = await browser.newContext(IPAD);
     const iPad = await contexte.newPage();

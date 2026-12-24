@@ -177,9 +177,7 @@ class Recues(private val conteneur: Conteneur) {
             annotations++
         }
         for (s in setlistsAvec(envoi)) {
-            val ligne = base.setlists().parUuid(s) ?: continue
-            val d = elements(ligne.sync.donnees)
-            conteneur.ecritures.modifierSetlist(s, d.copy(elements = d.elements.filterNot { it.type == "fichier" && it.import == envoi.uuid }))
+            conteneur.ecritures.changerSetlist(s) { d -> d.copy(elements = d.elements.filterNot { it.type == "fichier" && it.import == envoi.uuid }) }
         }
         base.envois().ecrire(envoi.copy(etat = EtatsEnvoi.SUPPRIMEE))
         if (envoi.envoyeLe != null) effacerCopies(envoi)
@@ -199,14 +197,14 @@ class Recues(private val conteneur: Conteneur) {
     }
 
     /** Ajoute la reçue à la fin d'une setlist (élément `fichier`, §5.4). Faux si elle y est déjà. */
-    suspend fun ajouterASetlist(envoi: EnvoiImport, setlist: String): Boolean = withContext(conteneur.io) {
-        val ligne = base.setlists().parUuid(setlist) ?: return@withContext false
-        if (ligne.sync.supprime) return@withContext false
-        val d = elements(ligne.sync.donnees)
-        if (d.elements.any { it.type == "fichier" && it.import == envoi.uuid }) return@withContext false
-        val element = ElementSetlist(cle = nouvelleCle(d.elements), type = "fichier", import = envoi.uuid, titre = "${envoi.titre} (reçue)")
-        conteneur.ecritures.modifierSetlist(setlist, d.copy(elements = d.elements + element))
-        true
+    suspend fun ajouterASetlist(envoi: EnvoiImport, setlist: String): Boolean {
+        var ajoutee = false
+        conteneur.ecritures.changerSetlist(setlist) { d ->
+            ajoutee = d.elements.none { it.type == "fichier" && it.import == envoi.uuid }
+            val element = ElementSetlist(cle = nouvelleCle(d.elements), type = "fichier", import = envoi.uuid, titre = "${envoi.titre} (reçue)")
+            if (ajoutee) d.copy(elements = d.elements + element) else null
+        }
+        return ajoutee
     }
 
     /** L'œuvre de la bibliothèque qui a déjà cette partition (doublon), si elle est sur la tablette. */

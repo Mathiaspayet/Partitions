@@ -4319,9 +4319,11 @@ des contrats font foi pour les cas limites résumés ici).
     et les passées, repliées. En toucher une ajoute le morceau à la fin, sans réseau, par la même écriture que l'éditeur ;
     « Ajouté à « … » » propose « Annuler ». Celle qui l'a déjà le dit et ne se touche pas. L'appli ne connaît pas les droits :
     la setlist d'un autre est proposée aussi, comme « Modifier », et le NAS décide (§6.4.3).
-  - `EcrituresLocales.creerSetlist` / `modifierSetlist` écrivent les éléments **sans champ nul** (le NAS
+  - `EcrituresLocales.creerSetlist` / `changerSetlist` écrivent les éléments **sans champ nul** (le NAS
     refuse `null` dans un élément, §5.4). `SetlistResume.nbMorceaux` ne compte que les éléments
     `oeuvre` ; l'écran affiche ce nombre.
+  - `changerSetlist` relit la setlist et la réécrit dans la **même transaction** : une synchro ne peut pas passer entre les
+    deux, donc ce qu'elle vient de poser n'est jamais écrasé. Toute modification d'une setlist passe par elle.
 
 ### 12.12 Tests Android
 
@@ -4536,7 +4538,7 @@ modules.
   (`ScenariosTablettesTest`) sont rejoués dessus.
 - **Écrire** un objet synchronisable : toujours par `conteneur.ecritures` (`EcrituresLocales` :
   `creer`, `modifier`, `supprimer`, `creerAnnotation`, `modifierAnnotation`, `definirFavori`,
-  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `modifierSetlist`, `modifierPages`,
+  `choisirPartie`, `enregistrerLecture`, `creerSetlist`, `changerSetlist`, `modifierPages`,
   `modifierOrdreLecture`, `modifierRognageIndependant`, `definirArchive`), qui applique les règles du `MoteurSynchro` du
   noyau (`version_locale` incrémentée, champs fusionnés, uuid déterministes des favoris, choix,
   lectures et morceaux archivés). Jamais un DAO directement.
@@ -4564,7 +4566,8 @@ les briques de la charte (§12.9), `EcranAvecBarre`, `BoutonPrincipal` / `Bouton
 deux colonnes possibles sur grand écran ; pages avec `BoutonsPages`, « Précédente / Suivante », en e-ink), `ListeInegale` (en e-ink, lignes de hauteurs différentes : une page ne coupe
 jamais une ligne et ne finit jamais sur un titre), `EcranVide` (titre, explication, action), `Chargement` (texte seul
 en e-ink). Navigation : routes typées (`Routes.kt`), `NavigationPartitions` (aucune transition en
-e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran.
+e-ink, fondu de 150 ms sinon), `Navigateur` (`aller`, `retour`, `remplacerTout`) passé à chaque écran. Après une
+mise à jour, l'appli repart de l'accueil (`version`) : la pile d'écrans qu'Android lui rendrait vient de l'ancienne version.
 
 **Page d'une formation** (`PageFormation`, partagée par l'accueil et `EcranFormation`) : tout l'écran, haut compris. Elle
 s'ouvre en **vignettes** ; la **liste** est à un toucher. Un morceau = le haut de sa page, le titre (l'article en retrait), le
@@ -4687,7 +4690,7 @@ fond blanc) pour l'affichage seulement. C'est toujours l'original qui part au NA
 « Importer des fichiers » (`OpenMultipleDocuments`), « Scanner » (`imports/Scanner`, ML Kit, seulement
 si Google Play Services et une caméra). Par reçue : Lire (`RouteLecture(recue = uuid)`, le lecteur
 ouvre `Recues.fichierAffichage`), « Ajouter à une setlist » (élément `fichier` avec `import`, titre
-« <titre> (reçue) », par `ecritures.modifierSetlist`), « Supprimer » après une confirmation qui donne le
+« <titre> (reçue) », par `ecritures.changerSetlist`), « Supprimer » après une confirmation qui donne le
 nombre d'annotations et de setlists touchées. Pas de dialogue : les confirmations sont des panneaux de
 l'écran. **Supprimer** (`Recues.supprimer`) : mes annotations sur la reçue supprimées par
 `ecritures.supprimer` (suppressions synchronisées normalement), élément retiré des setlists, état

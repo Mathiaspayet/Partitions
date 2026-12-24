@@ -22,7 +22,7 @@ avec « confirme ».
 </section>
 <div class="alerte attention section">{% icone "attention" %}
   <div><p class="sans-marge">{{ remede }}</p><p class="sans-marge marge-haut-petite">{{ suite }}</p></div></div>
-<form method="post" class="section">{% csrf_token %}
+<form method="post" action="{{ action }}" class="section">{% csrf_token %}
   {% for nom, valeur in champs %}<input type="hidden" name="{{ nom }}" value="{{ valeur }}">{% endfor %}
   <input type="hidden" name="confirme" value="1">
   <div class="actions-formulaire">

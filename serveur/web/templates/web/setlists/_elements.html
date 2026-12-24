@@ -28,7 +28,7 @@
           {% if el.ma_partie %}<span>{{ el.ma_partie }}</span>{% endif %}
           {% if el.type == "fichier" %}<span>Partition reçue, à ranger</span>{% endif %}
           {% if el.duree and el.oeuvre_etat != "cachee" %}<span class="nombre">{{ el.duree|duree }}</span>{% endif %}
-          {% if el.depuis_le_debut and el.oeuvre_etat != "cachee" %}<span><span class="nombre">{{ el.depuis_le_debut|duree }}</span> depuis le début</span>{% endif %}
+          {% if el.depuis_le_debut and el.oeuvre_etat != "cachee" %}<span>{% if el.au_moins %}au moins {% endif %}<span class="nombre">{{ el.depuis_le_debut|duree }}</span> depuis le début</span>{% endif %}
           {% if el.enchainer %}<strong>enchaîner</strong>{% endif %}
           {% if el.note %}<span>{{ el.note }}</span>{% endif %}
         </span>{% endspaceless %}

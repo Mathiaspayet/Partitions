@@ -69,3 +69,7 @@ ajoutez se place juste après. Sur un téléphone, **Enchaîner** et **Note** ap
 modifiez tous les deux le même soir, rien n'est perdu : une des deux versions devient une setlist
 « (version de <tablette>) ». Si l'autre version venait du site, la copie porte le nom de la personne :
 par exemple « (version de Sacha, site web) » ; si elle venait de Claude, « (version de Claude) ».
+
+Une setlist appartient à la personne qui l'a créée. Si vous changez celle de quelqu'un d'autre sans être administrateur,
+la sienne ne bouge pas : à la synchronisation, vos changements deviennent une copie à votre nom, « (version de
+<tablette>) ».

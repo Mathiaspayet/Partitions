@@ -304,6 +304,8 @@ def demander_confirmation(request, pertes, adresse, *, question, bouton, remede,
     affichee = request.headers.get("HX-Current-URL") or request.get_full_path()
     fois = 2 if QueryDict(urlsplit(affichee).query).get("annuler") == "1" else 1
     contexte = {
+        # L'adresse qui a reçu le formulaire : après un envoi htmx, ce n'est pas celle de la page affichée.
+        "action": request.get_full_path(),
         "pertes": pertes, "champs": champs, "annuler": f"{chemin}{'&' if '?' in chemin else '?'}annuler={fois}#{ancre}",
         "question": question, "bouton": bouton, "remede": remede,
         "suite": suite, "sujet_aide": sujet_aide,

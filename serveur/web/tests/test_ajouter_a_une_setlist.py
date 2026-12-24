@@ -4,6 +4,7 @@ peut changer, l'ajout à la fin, « Annuler », une nouvelle setlist ; et ce qui
 """
 import datetime
 import uuid
+from unittest import mock
 
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -14,6 +15,7 @@ from bibliotheque import corbeille, droits
 from bibliotheque.models import Historique, Setlist
 from bibliotheque.setlists import NOMBRE_MAX_ELEMENTS, enregistrer_setlist
 from bibliotheque.tests.outils import creer_oeuvre
+from web.vues import setlists
 
 from .test_formation import HTMX, Base
 
@@ -90,6 +92,43 @@ class AjouterTests(AjoutBase):
             self.poster("annuler", self.concert, cle=cle)
         self.assertEqual(Setlist.objects.get(pk=self.concert.pk).elements, elements)
 
+    def test_annuler_pendant_qu_une_autre_annulation_passe(self):
+        """Deux « Annuler » en même temps : la seconde ne s'appuie pas sur la setlist lue avant la première."""
+        autre = self.morceau("Danse")
+        cle = self.poster("ajouter", self.concert).context["annuler"]
+        self.client.post(reverse("web:ajouter_a_une_setlist", args=[autre.uuid]), {"action": "ajouter", "setlist": str(self.concert.uuid)}, **HTMX)
+        lire = setlists.objet_ou_404
+
+        def lue_juste_avant(*arguments):
+            lue = lire(*arguments)
+            restants = [e for e in lue.elements if e.get("oeuvre") != str(autre.uuid)]
+            enregistrer_setlist({"uuid": str(lue.uuid), "elements": restants}, par=self.camille, via="web")
+            return lue
+
+        with mock.patch.object(setlists, "objet_ou_404", lue_juste_avant):
+            page = self.poster("annuler", self.concert, cle=cle)
+        self.assertContains(page, "Retiré de « Concert de printemps ».")
+        self.assertEqual(self.morceaux_de(self.concert), [str(self.carmen.uuid)])
+
+    def test_annuler_quand_quelqu_un_y_perd_un_morceau(self):
+        """La question remplace la page d'où l'on vient (formation, fiche) : son formulaire repart à l'adresse qui l'a posée."""
+        swing = creer_oeuvre("Swing")
+        a_eux = self.setlist("Concert de l'harmonie", jours=3, ensemble=self.harmonie)
+        self.setlist("Audition de Sacha", par=self.camille, jours=9, morceaux=[swing], proprietaire=self.sacha)
+        self.adresse = reverse("web:ajouter_a_une_setlist", args=[swing.uuid]) + f"?formation={self.big_band.uuid}"
+        fiche = reverse("web:oeuvre", args=[swing.uuid]) + f"?formation={self.big_band.uuid}"
+        for affichee in (reverse("web:ensemble", args=[self.big_band.uuid]), fiche):
+            with self.subTest(affichee):
+                cle = self.poster("ajouter", a_eux).context["annuler"]
+                page = self.poster("annuler", a_eux, cle=cle, entetes=HTMX | {"HTTP_HX_CURRENT_URL": "http://testserver" + affichee})
+                self.assertContains(page, "Audition de Sacha")
+                self.assertContains(page, f'<form method="post" action="{self.adresse}" class="section">')
+                self.assertEqual(self.morceaux_de(a_eux), [str(swing.uuid)])
+                suite = self.client.post(page.context["action"], dict(page.context["champs"]) | {"confirme": "1"})
+                self.assertRedirects(suite, fiche, fetch_redirect_response=False)
+                self.assertContains(self.client.get(fiche), "Retiré de « Concert de l&#x27;harmonie ».")
+                self.assertEqual(self.morceaux_de(a_eux), [])
+
     def test_deja_dans_la_setlist(self):
         """Deux touchers, ou une page ouverte depuis longtemps : pas de doublon."""
         self.poster("ajouter", self.concert)
@@ -109,6 +148,7 @@ class AjouterTests(AjoutBase):
         self.assertTemplateUsed(page, "web/setlists/ajouter.html")
         self.assertContains(page, "<h1>Ajouter à une setlist</h1>")
         self.assertIn("HX-Request", page["Vary"])
+        self.assertNotContains(page, "hx-post")
         fiche = reverse("web:oeuvre", args=[self.bolero.uuid]) + f"?formation={self.harmonie.uuid}"
         self.assertRedirects(self.poster("ajouter", self.concert, entetes={}), fiche, fetch_redirect_response=False)
         self.assertContains(self.client.get(fiche), "Ajouté à « Concert de printemps ».")

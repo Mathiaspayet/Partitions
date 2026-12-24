@@ -425,6 +425,18 @@ class SetlistsTests(Base):
         page = self.client.get(reverse("web:setlist", args=[self.setlist().uuid]))
         self.assertContains(page, "5 min</span> depuis le début", count=1)
 
+    def test_duree_cumulee_quand_une_duree_manque(self):
+        """3 min, un morceau sans durée, 4 min : « au moins 7 min », comme l'en-tête dit « 1 sans durée »."""
+        elements = [{"type": "oeuvre", "oeuvre": str(oeuvre.uuid)} for oeuvre in (
+            creer_oeuvre("Ouverture", duree_secondes=180), self.oeuvre_sans, creer_oeuvre("Valse", duree_secondes=240),
+        )]  # fmt: skip
+        pause = {"type": "pause", "texte": "Entracte"}
+        page = self.client.get(reverse("web:setlist", args=[self.setlist([elements[0], pause, *elements[1:], pause]).uuid]))
+        self.assertContains(page, '<span class="nombre">3 min</span> depuis le début', count=1)
+        self.assertNotContains(page, 'au moins <span class="nombre">3 min</span>')
+        self.assertContains(page, 'au moins <span class="nombre">7 min</span> depuis le début', count=2)
+        self.assertContains(page, "7 min, 1 sans durée")
+
     def test_lire_seulement_s_il_y_a_quelque_chose_a_montrer(self):
         """« Lire » sur une setlist vide ouvrait une page blanche ; le bouton suit la liste, sans recharger la page."""
         vide = {"titre": "Bal", "ensemble": self.harmonie, "date": "2099-07-14", "elements": []}

@@ -41,8 +41,11 @@
 
   // « Setlist » (menu d'un morceau, fiche) est un lien vers une page (web:ajouter_a_une_setlist) ; ici, il ouvre une fenêtre
   // avec le même contenu. Le menu reste ouvert jusqu'à ce qu'elle soit prête : jamais une fenêtre vide.
+  // Un double toucher ne compte qu'une fois : ni sur ce qui vient de s'ouvrir sous le doigt, ni sur ce que la fenêtre cachait.
+  const DOUBLE_TOUCHER = 400;
   const fenetre = document.getElementById("dialogue-setlists");
   const choix = document.getElementById("choix-setlist");
+  let envoi = 0; // l'heure du toucher, tant qu'un ajout attend sa réponse
   if (fenetre && choix && window.HTMLDialogElement) {
     for (const lien of document.querySelectorAll("[data-choisir-setlist]")) {
       lien.setAttribute("role", "button");
@@ -50,6 +53,12 @@
       lien.addEventListener("click", function (evenement) {
         if (!window.htmx || evenement.ctrlKey || evenement.metaKey || evenement.shiftKey) return;
         evenement.preventDefault();
+        if (envoi) {
+          // Un ajout attend encore sa réponse : la fenêtre le montre.
+          document.getElementById("actions-morceau")?.close();
+          if (!fenetre.open) fenetre.showModal();
+          return;
+        }
         window.htmx.ajax("GET", lien.href, { source: choix, target: choix, swap: "innerHTML" });
       });
       lien.addEventListener("keydown", function (evenement) {
@@ -58,21 +67,44 @@
         lien.click();
       });
     }
-    choix.addEventListener("htmx:afterRequest", function (evenement) {
-      if (evenement.target !== choix) return; // un formulaire de la fenêtre
-      document.getElementById("actions-morceau")?.close(); // un refus s'écrit dans la page, derrière le menu
-      if (evenement.detail.successful && !fenetre.open) fenetre.showModal();
+    // Rien à montrer (session terminée, refus) : pas de fenêtre.
+    choix.addEventListener("htmx:afterSwap", function (evenement) {
+      if (evenement.target !== choix) return;
+      choix.dataset.fige = "";
+      if (!fenetre.open) fenetre.showModal();
       fenetre.scrollTop = 0;
+      window.setTimeout(function () {
+        if (!envoi) delete choix.dataset.fige;
+      }, DOUBLE_TOUCHER);
+    });
+    // Le bouton touché est parfois au-dessus de la fenêtre : le second toucher, sur le voile, la refermerait.
+    fenetre.addEventListener("click", function (evenement) {
+      if (evenement.target === fenetre && "fige" in choix.dataset) evenement.stopPropagation();
+    }, true);
+    // Un ajout : la rangée touchée montre qu'on attend, le reste ne répond plus ; la réponse arrive dans la page.
+    choix.addEventListener("htmx:beforeRequest", function (evenement) {
+      if (evenement.target === choix) return;
+      envoi = performance.now();
+      choix.dataset.fige = "";
+      const attente = document.createElement("span");
+      attente.className = "indicateur actif";
+      evenement.detail.requestConfig.triggeringEvent?.submitter?.append(attente);
+    });
+    choix.addEventListener("htmx:afterRequest", function (evenement) {
+      if (evenement.target === choix) {
+        document.getElementById("actions-morceau")?.close(); // un refus s'écrit dans la page, derrière le menu
+        return;
+      }
+      window.setTimeout(function () {
+        envoi = 0;
+        fenetre.close();
+      }, Math.max(0, envoi + DOUBLE_TOUCHER - performance.now()));
     });
     fenetre.addEventListener("toggle", function (evenement) {
       if (!evenement.target.matches(".nouvelle-setlist[open]")) return;
       evenement.target.scrollIntoView({ block: "start" }); // le formulaire entier, pas sa première ligne
       evenement.target.querySelector('[name="titre"]').focus({ preventScroll: true });
     }, true);
-    // La réponse arrive dans le bandeau : la fenêtre se referme au toucher, et ne peut pas servir deux fois.
-    fenetre.addEventListener("submit", function () {
-      fenetre.close();
-    });
   }
 
   function deplier(ancre) {

@@ -12,7 +12,7 @@ import fr.partitions.noyau.regles.Normalisation
  * Règle : CHAQUE mot tapé doit être le début d'un mot du titre, du compositeur, de l'arrangeur…
  * (« strau » trouve « Strauss », « danube » trouve « Le Beau Danube bleu »).
  *
- * L'apostrophe ne gêne jamais : « L'Homme à la moto » se trouve par « l'homme », « lhomme » et « homme », « J'veux du
+ * L'apostrophe ne gêne jamais : « L'Homme du phare » se trouve par « l'homme », « lhomme » et « homme », « J'veux du
  * soleil » par « jveux » et « veux » ; et « l'homme » trouve aussi « Un homme et une femme ».
  *
  * Ordre des résultats (le plus pertinent d'abord) :

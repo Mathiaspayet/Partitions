@@ -117,6 +117,7 @@ def ajouter_a_une_setlist(request, uuid):
         "sans_date": groupes[1],
         "passees": groupes[2],
         "formulaire": formulaire,
+        "en_fenetre": est_htmx(request),
         "ouvrir_creation": formulaire.is_bound or not any(groupes),
         "rubrique": "formations" if origine else "bibliotheque",
         "sujet_aide": "setlists",
@@ -142,7 +143,7 @@ def _action_ajout(request, oeuvre, fiche):
     if action == "creer":
         formulaire = _formulaire_nouvelle(request, None)
         if not formulaire.is_valid():
-            if est_htmx(request):  # la fenêtre est déjà refermée : la première erreur suffit
+            if est_htmx(request):  # la fenêtre se referme : la première erreur suffit
                 champ, erreurs = next(iter(formulaire.errors.items()))
                 raise EcritureRefusee(f"Setlist pas créée ({formulaire.fields[champ].label.lower()}) : {erreurs[0]}")
             return None
@@ -159,12 +160,9 @@ def _action_ajout(request, oeuvre, fiche):
         cle = ecritures.ajouter_a_la_setlist(setlist, oeuvre, par=par)
         return _reponse_ajout(request, fiche, setlist, f"Ajouté à « {setlist.titre} ».", annuler=cle)
     # Annuler, c'est retirer : même droit et même question que dans la page de la setlist, si quelqu'un y perd un morceau.
-    droits.verifier_setlist(par, setlist)
-    a_retirer = (request.POST.get("cle"), str(oeuvre.uuid))
-    restants = [e for e in setlist.elements or [] if (e["cle"], e.get("oeuvre")) != a_retirer]
+    retirer = partial(ecritures.retirer_de_la_setlist, setlist, oeuvre, request.POST.get("cle"), par=par)
     a_confirmer = confirmer_les_pertes(
-        request, partial(_ecrire_elements, request, setlist, restants), fiche, RETIRER_DE_LA_SETLIST,
-        morceaux=qui_quittent(setlist.elements, restants), setlist=setlist,
+        request, retirer, fiche, RETIRER_DE_LA_SETLIST, morceaux={str(oeuvre.uuid)}, setlist=setlist
     )  # fmt: skip
     return a_confirmer or _reponse_ajout(request, fiche, setlist, f"Retiré de « {setlist.titre} ».")
 

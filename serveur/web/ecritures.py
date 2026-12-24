@@ -228,24 +228,37 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
         )
 
 
+def _setlist_a_ecrire(setlist, par):
+    """La setlist relue dans la transaction qui l'écrit : ce qu'une tablette, Claude ou un autre toucher vient d'y changer reste."""
+    setlist = Setlist.objets_actifs.filter(pk=setlist.pk).first()
+    if setlist is None:
+        raise EcritureRefusee("Cette setlist vient d'être mise à la corbeille : choisissez-en une autre.")
+    droits.verifier_setlist(par, setlist)
+    if setlist.deposee_par_id:  # l'écrire la confirmerait (§4.7), sans que personne l'ait relue
+        raise EcritureRefusee(f"« {setlist.titre} » est à confirmer après une restauration du NAS : ouvrez-la d'abord.")
+    return setlist
+
+
 def ajouter_a_la_setlist(setlist, oeuvre, *, par, via="web"):
-    """
-    Met ce morceau à la fin de la setlist et renvoie la clé de son élément (de quoi annuler). La setlist est relue dans la
-    transaction qui l'écrit : ce qu'une tablette ou Claude vient d'y mettre reste.
-    """
+    """Met ce morceau à la fin de la setlist et renvoie la clé de son élément (de quoi annuler)."""
     with transaction.atomic():
-        setlist = Setlist.objets_actifs.filter(pk=setlist.pk).first()
-        if setlist is None:
-            raise EcritureRefusee("Cette setlist vient d'être mise à la corbeille : choisissez-en une autre.")
-        droits.verifier_setlist(par, setlist)
-        if setlist.deposee_par_id:  # l'écrire la confirmerait (§4.7), sans que personne l'ait relue
-            raise EcritureRefusee(f"« {setlist.titre} » est à confirmer après une restauration du NAS : ouvrez-la d'abord.")
+        setlist = _setlist_a_ecrire(setlist, par)
         elements = list(setlist.elements or [])
         if any(element.get("oeuvre") == str(oeuvre.uuid) for element in elements):  # deux touchers, ou ajouté ailleurs
             raise EcritureRefusee(f"« {oeuvre.titre} » est déjà dans « {setlist.titre} ». Pour l'y mettre deux fois, ouvrez la setlist.")
         elements.append({"type": "oeuvre", "oeuvre": str(oeuvre.uuid)})
         setlist = enregistrer_setlist({"uuid": str(setlist.uuid), "elements": elements}, par=par, via=via)
     return setlist.elements[-1]["cle"]
+
+
+def retirer_de_la_setlist(setlist, oeuvre, cle, *, par, via="web"):
+    """Annule un ajout : retire cet élément-là, s'il est encore dans la setlist et si c'est bien ce morceau."""
+    with transaction.atomic():
+        setlist = _setlist_a_ecrire(setlist, par)
+        elements = list(setlist.elements or [])
+        restants = [e for e in elements if (e["cle"], e.get("oeuvre")) != (cle, str(oeuvre.uuid))]
+        if len(restants) < len(elements):
+            enregistrer_setlist({"uuid": str(setlist.uuid), "elements": restants}, par=par, via=via)
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):

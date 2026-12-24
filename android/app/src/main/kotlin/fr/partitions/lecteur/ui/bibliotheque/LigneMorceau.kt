@@ -65,7 +65,7 @@ private val PREMIER_MOT = Regex("^\\s*(\\p{L}+)(\\s+|['’]\\s*)(?=\\S)")
 internal fun longueurArticle(titre: String): Int =
     PREMIER_MOT.find(titre)?.takeIf { Normalisation.normaliser(it.groupValues[1]) in Normalisation.ARTICLES }?.value?.length ?: 0
 
-/** « La **bicyclette** » : l'article plus léger, car la liste est rangée au mot qui suit. */
+/** « La **mouette** » : l'article plus léger, car la liste est rangée au mot qui suit. */
 internal fun titreAllege(titre: String): AnnotatedString {
     val fin = longueurArticle(titre)
     if (fin == 0) return AnnotatedString(titre)

@@ -62,6 +62,7 @@ class PertesDesSetlistsTests(DossiersTemporaires, Droits):
         self.assertEqual((page["HX-Retarget"], page["HX-Reselect"]), ("#contenu", "#contenu"))
         self.assertIn("outerHTML", page["HX-Reswap"])
         self.assertContains(page, f'href="{self.adresse}?annuler=1#element-s"')
+        self.assertContains(page, f'<form method="post" action="{self.adresse}" class="section">')
         self.assertContains(self.client.get(self.adresse), 'id="element-s"')
         self.assertRedirects(self.accepter(page), self.adresse + "#elements", fetch_redirect_response=False)
         self.assertEqual([e["cle"] for e in Setlist.objects.get(pk=self.vieille.pk).elements], ["m", "p"])

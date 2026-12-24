@@ -468,6 +468,104 @@ for (const ecran of ["téléphone", "ordinateur"]) {
   });
 }
 
+test.describe("« Setlist » sur la fiche, au doigt", () => {
+  test.use(ECRANS.téléphone);
+
+  async function ouvrirFiche(page) {
+    await connecter(page);
+    await ouvrirFormation(page);
+    await page.goto(await morceau(page, "Jelly Roll Blues").getByRole("link", { name: "Actions : Jelly Roll Blues" }).or(
+      morceau(page, "Jelly Roll Blues").getByRole("button", { name: "Actions : Jelly Roll Blues" })).getAttribute("href"));
+  }
+  const fenetreDe = (page) => page.getByRole("dialog", { name: "Ajouter à une setlist" });
+  const boutonDe = (page) => page.getByRole("button", { name: "Ajouter à une setlist" });
+  const rangeeDe = (page) => fenetreDe(page).getByRole("button", { name: /Concert de printemps/ });
+
+  test("un double toucher ne compte qu'une fois : ni en ouvrant la fenêtre, ni en choisissant une setlist", async ({ page }) => {
+    const ajouts = [];
+    page.on("request", (demande) => demande.method() === "POST" && demande.url().includes("/setlist/") && ajouts.push(demande.postData()));
+    await ouvrirFiche(page);
+    // L'horloge de la page est arrêtée : le second toucher arrive toujours juste après le premier.
+    await page.clock.install();
+    await page.reload();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    const adresse = page.url();
+    const toucher = async (cadre) => {
+      await page.touchscreen.tap(cadre.x + cadre.width / 2, cadre.y + cadre.height / 2);
+      await page.waitForTimeout(300); // ce qu'il ferait a le temps de partir
+    };
+
+    await boutonDe(page).tap();
+    await expect(fenetreDe(page)).toBeVisible();
+    const cadre = await rangeeDe(page).boundingBox();
+    await toucher(cadre);
+    await toucher({ x: 0, y: 0, width: 20, height: 20 }); // le voile, au-dessus de la fenêtre
+    expect(ajouts).toEqual([]);
+    await expect(fenetreDe(page)).toBeVisible();
+
+    await page.clock.runFor(400);
+    await toucher(cadre);
+    await expect(page.locator(".bandeau")).toContainText("Ajouté à « Concert de printemps ».");
+    await expect(fenetreDe(page)).toBeVisible(); // la réponse est là, le doigt peut-être encore aussi
+    await toucher(cadre);
+    await page.clock.runFor(400);
+    await expect(fenetreDe(page)).toBeHidden();
+    expect(ajouts).toHaveLength(1);
+    expect(page.url()).toBe(adresse);
+    await page.locator(".bandeau").getByRole("button", { name: "Annuler" }).tap();
+    await expect(page.locator(".bandeau")).toContainText("Retiré de « Concert de printemps ».");
+  });
+
+  test("ajout lent : la fenêtre attend la réponse et le montre, même refermée puis rouverte", async ({ page }) => {
+    await ouvrirFiche(page);
+    let repondre;
+    const reponse = new Promise((resoudre) => (repondre = resoudre));
+    await page.route("**/setlist/**", async (route) => {
+      if (route.request().method() === "POST") await reponse;
+      await route.continue();
+    });
+    await boutonDe(page).tap();
+    await rangeeDe(page).tap();
+    await expect(rangeeDe(page).locator(".indicateur")).toBeVisible();
+    await capture(page, "téléphone-setlist-attente");
+    await page.keyboard.press("Escape");
+    await expect(fenetreDe(page)).toBeHidden();
+    await boutonDe(page).tap();
+    await expect(rangeeDe(page).locator(".indicateur")).toBeVisible();
+    repondre();
+    await expect(fenetreDe(page)).toBeHidden();
+    await page.locator(".bandeau").getByRole("button", { name: "Annuler" }).tap();
+    await expect(page.locator(".bandeau")).toContainText("Retiré de « Concert de printemps ».");
+  });
+
+  test("session terminée : la page de connexion, sans fenêtre vide avant", async ({ page, context, erreursJavascript }) => {
+    await ouvrirFiche(page);
+    await page.evaluate(() => {
+      HTMLDialogElement.prototype.showModal = () => sessionStorage.setItem("fenetre", "ouverte");
+    });
+    await context.clearCookies();
+    await boutonDe(page).tap();
+    await page.waitForURL("**/comptes/connexion/**");
+    expect(await page.evaluate(() => sessionStorage.getItem("fenetre"))).toBeNull();
+    // Les demandes de la page encore ouverte, refusées sans session : le navigateur les note dans la console.
+    erreursJavascript.splice(0, Infinity, ...erreursJavascript.filter((texte) => !texte.includes("status of 401")));
+  });
+
+  test("ouvert dans un autre onglet : une page, qui ramène à la fiche avec le message", async ({ page }) => {
+    await ouvrirFiche(page);
+    await page.goto(await boutonDe(page).getAttribute("href"));
+    await page.getByRole("button", { name: /Concert de printemps/ }).tap();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Jelly Roll Blues");
+    await expect(page.locator(".messages")).toContainText("Ajouté à « Concert de printemps ».");
+    await page.goto("/setlists/");
+    await page.getByRole("link", { name: /Concert de printemps/ }).first().tap();
+    const ligne = page.locator(".liste-setlist > li", { hasText: "Jelly Roll Blues" });
+    await ligne.locator(".modifier-element > summary").tap();
+    await ligne.getByRole("button", { name: "Retirer de la setlist" }).tap();
+    await expect(ligne).toHaveCount(0);
+  });
+});
+
 test("trois morceaux archivés coup sur coup : chacun l'est, et l'écran dit la même chose que le NAS", async ({ page }) => {
   await connecter(page);
   await ouvrirFormation(page, "Orchestre d'essai");

@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -105,6 +106,27 @@ class NavigationTest {
             compose.waitForIdle()
             compose.onNodeWithTag("ecran:$titre").assertIsDisplayed()
         }
+    }
+
+    /** Android peut rendre à l'appli, juste après une mise à jour, la pile d'écrans gardée par la version d'avant. */
+    @Test
+    fun `l'ecran ouvert se retrouve, sauf apres une mise a jour`() {
+        var version = 1L // pas un état observé : il ne change que quand l'appli est fermée
+        val restauration = StateRestorationTester(compose)
+        restauration.setContent {
+            CompositionLocalProvider(LocalConteneur provides essai.conteneur) {
+                ThemePartitions { NavigationPartitions(depart = RouteBibliotheque, version = version) }
+            }
+        }
+        essai.conteneur.navigationDemandee.value = RouteAide
+        compose.waitForIdle()
+        compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
+        restauration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("ecran:Aide").assertIsDisplayed()
+
+        version = 2L
+        restauration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("ecran:Bibliothèque").assertIsDisplayed()
     }
 
     @Test

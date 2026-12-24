@@ -26,28 +26,30 @@ class EnregistrementSetlist(private val conteneur: Conteneur) {
      * il est enregistré comme une nouvelle setlist. Rend l'uuid de la setlist enregistrée.
      */
     suspend fun modifier(uuid: String, origine: DonneesSetlist, brouillon: DonneesSetlist): String {
-        val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return creer(brouillon)
-        val fusion = EditionSetlist.fusionner(actuelle, origine, brouillon)
-        if (fusion == actuelle) return uuid
-        conteneur.ecritures.modifierSetlist(uuid, fusion)
-        return uuid
+        val presente = conteneur.ecritures.changerSetlist(uuid) { actuelle -> EditionSetlist.fusionner(actuelle, origine, brouillon) }
+        return if (presente) uuid else creer(brouillon)
     }
 
     /** Ajoute un morceau à la fin, par-dessus la version actuelle, sauf s'il y est déjà. */
     suspend fun ajouterMorceau(uuid: String, oeuvre: String): AjoutMorceau {
-        val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return AjoutMorceau.Absente
-        if (actuelle.elements.any { it.oeuvre == oeuvre }) return AjoutMorceau.Deja
-        val ajoutee = EditionSetlist.ajouterOeuvre(actuelle, oeuvre)
-        if (ajoutee == actuelle) return AjoutMorceau.Pleine
-        conteneur.ecritures.modifierSetlist(uuid, ajoutee)
-        return AjoutMorceau.Fait(ajoutee.elements.last().cle)
+        var resultat: AjoutMorceau = AjoutMorceau.Absente
+        conteneur.ecritures.changerSetlist(uuid) { actuelle ->
+            val ajoutee = EditionSetlist.ajouterOeuvre(actuelle, oeuvre)
+            resultat = when {
+                actuelle.elements.any { it.oeuvre == oeuvre } -> AjoutMorceau.Deja
+                ajoutee == actuelle -> AjoutMorceau.Pleine
+                else -> AjoutMorceau.Fait(ajoutee.elements.last().cle)
+            }
+            ajoutee.takeIf { resultat is AjoutMorceau.Fait }
+        }
+        return resultat
     }
 
     /** Retire ce que [ajouterMorceau] vient d'ajouter ; rien si, entre-temps, cet élément a disparu ou n'est plus ce morceau. */
     suspend fun retirerMorceau(uuid: String, cle: String, oeuvre: String) {
-        val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return
-        if (actuelle.elements.none { it.cle == cle && it.oeuvre == oeuvre }) return
-        conteneur.ecritures.modifierSetlist(uuid, EditionSetlist.retirer(actuelle, cle))
+        conteneur.ecritures.changerSetlist(uuid) { actuelle ->
+            if (actuelle.elements.any { it.cle == cle && it.oeuvre == oeuvre }) EditionSetlist.retirer(actuelle, cle) else null
+        }
     }
 
     /** Duplique une setlist (titre « … (copie) », même contenu). Rend l'uuid de la copie, null si introuvable. */

@@ -207,8 +207,21 @@ class EcrituresLocales(
         regles.creer(TypesObjet.SETLIST, uuid, jsonSetlist(setlist))
     }
 
-    /** Modifie une setlist : seuls les champs qui ont changé partent au NAS. */
-    suspend fun modifierSetlist(uuid: String, setlist: DonneesSetlist): LigneLocale = modifier(uuid, jsonSetlist(setlist))
+    /**
+     * Change une setlist d'après sa version du moment, lue et réécrite dans la MÊME transaction : ce qu'une synchro
+     * vient de poser n'est jamais écrasé. `changement` rend null (ou la même setlist) s'il n'y a rien à écrire ; seuls
+     * les champs qui ont changé partent au NAS. Faux si la setlist n'est plus sur la tablette.
+     */
+    suspend fun changerSetlist(uuid: String, changement: (DonneesSetlist) -> DonneesSetlist?): Boolean = withContext(io) {
+        depot.transaction {
+            val actuelle = depot.ligne(uuid)?.takeUnless { it.supprime }?.let { ligne ->
+                runCatching { JsonApi.decodeFromJsonElement(DonneesSetlist.serializer(), ligne.donnees) }.getOrNull()
+            }
+            val changee = actuelle?.let(changement)
+            if (changee != null && changee != actuelle) regles.modifier(uuid, jsonSetlist(changee))
+            actuelle != null
+        }
+    }
 
     // ------------------------------------------------------------------------------------------
     // Parties : seulement les réglages de pages, l'ordre de lecture et le rognage indépendant (§6.4.1)

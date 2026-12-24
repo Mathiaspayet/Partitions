@@ -598,6 +598,9 @@ details[open] > summary.entree > .icone:last-child { transform: rotate(180deg); 
 .choix-setlist summary .titre { font-size: 1rem; }
 .nouvelle-setlist > form { padding: 1rem 0 0.25rem; }
 .nouvelle-setlist .grille-champs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+/* Un double toucher, ou un ajout qui attend sa réponse (morceaux.js) : plus rien ne se touche ; le clavier, lui, marche. */
+#choix-setlist[data-fige] > * { pointer-events: none; }
+.choix-setlist .bouton .indicateur { border-color: color-mix(in srgb, currentcolor 35%, transparent); border-top-color: currentcolor; }
 dialog.choix-setlist { scroll-padding-block: 1rem; }
 dialog.choix-setlist .dialogue-corps { padding-top: 0; }
 dialog.choix-setlist .liste-setlists { margin-inline: -1.5rem; border-radius: 0; }

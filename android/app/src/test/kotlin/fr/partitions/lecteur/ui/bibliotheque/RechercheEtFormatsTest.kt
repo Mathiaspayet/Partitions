@@ -70,17 +70,17 @@ class RechercheEtFormatsTest {
 
     @Test
     fun `une apostrophe ne gene jamais`() {
-        val titres = listOf("L'Homme à la moto", "J’veux du soleil", "Un homme et une femme", "Fanfare pour l'homme ordinaire", "Jeux d'enfants", "L'Été indien", "Marche")
+        val titres = listOf("L'Homme du phare", "J’veux danser", "Un homme et une barque", "Marche pour l'homme pressé", "Jeux d'enfants", "L'Été des marins", "Marche")
         fun trouve(texte: String) = Recherche.filtrer(titres, texte, titre = { it })
-        val hommes = setOf("L'Homme à la moto", "Un homme et une femme", "Fanfare pour l'homme ordinaire")
+        val hommes = setOf("L'Homme du phare", "Un homme et une barque", "Marche pour l'homme pressé")
         assertEquals(hommes, trouve("homme").toSet())
-        assertEquals("celui qui commence ainsi d'abord", "L'Homme à la moto", trouve("l'homme").first())
+        assertEquals("celui qui commence ainsi d'abord", "L'Homme du phare", trouve("l'homme").first())
         assertEquals(hommes, trouve("l’homme").toSet())
-        assertEquals("l'apostrophe est oubliée", listOf("L'Homme à la moto", "Fanfare pour l'homme ordinaire"), trouve("lhomme"))
-        for (texte in listOf("jveux", "j'veux", "J’VEUX", "j veux", "veux")) assertEquals(texte, listOf("J’veux du soleil"), trouve(texte))
-        assertEquals(listOf("L'Été indien"), trouve("ete"))
-        assertEquals(listOf("L'Été indien"), trouve("lete"))
-        assertEquals("dès la première lettre", setOf("L'Homme à la moto", "L'Été indien", "Fanfare pour l'homme ordinaire"), trouve("l").toSet())
+        assertEquals("l'apostrophe est oubliée", listOf("L'Homme du phare", "Marche pour l'homme pressé"), trouve("lhomme"))
+        for (texte in listOf("jveux", "j'veux", "J’VEUX", "j veux", "veux")) assertEquals(texte, listOf("J’veux danser"), trouve(texte))
+        assertEquals(listOf("L'Été des marins"), trouve("ete"))
+        assertEquals(listOf("L'Été des marins"), trouve("lete"))
+        assertEquals("dès la première lettre", setOf("L'Homme du phare", "L'Été des marins", "Marche pour l'homme pressé"), trouve("l").toSet())
     }
 
     @Test

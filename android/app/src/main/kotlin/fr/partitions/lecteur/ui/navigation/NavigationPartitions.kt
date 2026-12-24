@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
@@ -42,12 +43,15 @@ private const val FONDU_MS = 150
  * dans le paquet de son module.
  *
  * `depart` : la première route (RoutePremierLancement tant que le premier lancement n'est pas fini).
+ * `version` : après une mise à jour, l'appli repart de `depart`. Android peut rendre la pile d'écrans gardée par la
+ * version d'avant ; un écran retiré depuis ferait planter l'ouverture.
  */
 @Composable
 fun NavigationPartitions(
     depart: Any,
     modifier: Modifier = Modifier,
-    controleur: NavHostController = rememberNavController(),
+    version: Long = LocalConteneur.current.versionCode,
+    controleur: NavHostController = key(version) { rememberNavController() },
 ) {
     val navigateur = remember(controleur) { NavigateurCompose(controleur) }
     val sansAnimation = estEink
