@@ -36,7 +36,18 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
-from bibliotheque import corbeille, correspondance, historique, miniatures, normalisation, ordre_lecture, pertes, setlists
+from bibliotheque import (
+    corbeille,
+    correspondance,
+    geometrie,
+    historique,
+    miniatures,
+    normalisation,
+    ordre_lecture,
+    pertes,
+    setlists,
+)
+from bibliotheque import parties as module_parties
 from bibliotheque.models import (
     Cle,
     Ensemble,
@@ -179,6 +190,7 @@ def _erreurs_attendues():
         setlists.SetlistInvalide,
         services.PropositionInvalide,
         ordre_lecture.ErreurOrdreLecture,
+        module_parties.ModificationImpossible,
         miniatures.PageIntrouvable,
         images.TexteIndisponible,
     )
@@ -739,7 +751,11 @@ def modifier_oeuvre(utilisateur, uuid, champs):
     }
 
 
-CHAMPS_PARTIE = ("type", "instrument", "transposition", "cle", "pupitre", "tonalite", "libelle", "ordre_lecture")
+CHAMPS_PARTIE = ("type", "instrument", "transposition", "cle", "pupitre", "tonalite", "libelle", "ordre_lecture", "rotation")
+ROTATION_ATTENDUE = (
+    "« rotation » : 0, 90, 180 ou 270 (sens horaire, l'orientation finale) pour toutes les pages, ou "
+    "{\"0\": 90} pour certaines (numéros de page à partir de 0)."
+)
 
 
 @outil(
@@ -749,7 +765,10 @@ CHAMPS_PARTIE = ("type", "instrument", "transposition", "cle", "pupitre", "tonal
     "lead_sheet, paroles, tablature, autre), instrument (nom de la liste de l'appli, « » pour aucun), "
     "transposition (« », ut, sib, mib, fa, la, re, sol, reb, lab, mi, autre), cle (« », sol, fa, ut3, ut4, "
     "percussion, tablature), pupitre (« 1 », « 2 », « 1 & 2 »...), tonalite, libelle (« » = libellé "
-    "automatique), ordre_lecture (pages à partir de 1 avec reprises : « 1-3, 1-2, 4 » ; « » = ordre naturel). "
+    "automatique), ordre_lecture (pages à partir de 1 avec reprises : « 1-3, 1-2, 4 » ; « » = ordre naturel), "
+    "rotation (0, 90, 180 ou 270 degrés dans le sens horaire : l'orientation finale de toutes les pages, quelle que "
+    "soit l'actuelle ; ou {\"<page à partir de 0>\": angle} pour certaines pages seulement), pour une page affichée "
+    "couchée ou à l'envers : regarder voir_page avant (il donne la rotation actuelle) et après. "
     "Le PDF n'est jamais modifié.",
     {"uuid": UUID, "champs": {**OBJET, "description": "Champs à changer et leur nouvelle valeur."}},
     requis=["uuid", "champs"],
@@ -791,6 +810,7 @@ def modifier_partie(utilisateur, uuid, champs):
             if valeur is not None and not isinstance(valeur, str):
                 raise ErreurOutil("« ordre_lecture » s'écrit comme dans l'appli : « 1-3, 1-2, 4 » (« » = ordre naturel).")
             valeurs["ordre_lecture"] = ordre_lecture.lire(valeur, partie.fichier.nb_pages)
+    rotations = _rotations(champs["rotation"], partie.fichier.nb_pages) if "rotation" in champs else {}
     with transaction.atomic():
         partie = Partie.objects.select_related("oeuvre", "instrument", "fichier").get(pk=partie.pk)
         avant = {c: _valeur_partie(partie, c) for c in valeurs}
@@ -798,20 +818,41 @@ def modifier_partie(utilisateur, uuid, champs):
             setattr(partie, champ, valeur)
         apres = {c: _valeur_partie(partie, c) for c in valeurs}
         changes = [c for c in valeurs if avant[c] != apres[c]]
-        if not changes:
-            return {"fait": "Rien n'a changé : la partie avait déjà ces valeurs.", "partie": lectures.resume_partie(partie)}
-        partie.save()
-        historique.tracer(
-            "modifier",
-            partie,
-            par=utilisateur,
-            via=VIA,
-            resume=f"Partie « {partie} » modifiée ({', '.join(changes)}).",
-            details={"avant": {c: avant[c] for c in changes}, "apres": {c: apres[c] for c in changes}},
-        )
-    if set(changes) - {"ordre_lecture"}:
+        if changes:
+            partie.save()
+            historique.tracer(
+                "modifier",
+                partie,
+                par=utilisateur,
+                via=VIA,
+                resume=f"Partie « {partie} » modifiée ({', '.join(changes)}).",
+                details={"avant": {c: avant[c] for c in changes}, "apres": {c: apres[c] for c in changes}},
+            )
+        if rotations:
+            # Page par page, sur la ligne relue : ce qu'une tablette a réglé sur les autres pages reste.
+            changes += module_parties.modifier_partie(partie, {"rotation": rotations}, par=utilisateur, via=VIA)
+            partie.refresh_from_db(fields=["pages"])
+    if set(changes) - {"ordre_lecture", "rotation"}:
         planifier_rangement(f"partie « {partie} » modifiée par Claude")
-    return {"fait": f"Partie « {partie} » modifiée : {', '.join(changes)}.", "partie": lectures.resume_partie(partie)}
+    fait = f"Partie « {partie} » modifiée : {', '.join(changes)}." if changes else "Rien n'a changé : la partie avait déjà ces valeurs."
+    resultat = {"fait": fait, "partie": lectures.resume_partie(partie)}
+    if rotations:
+        resultat["rotations"] = [_rotation_partie(partie, page) for page in range(partie.fichier.nb_pages)]
+    return resultat
+
+
+def _rotations(valeur, nb_pages):
+    """« rotation » reçue -> {index de page: angle}, pour les pages citées ou toutes."""
+    par_page = valeur if isinstance(valeur, dict) else {str(page): valeur for page in range(nb_pages)}
+    rotations = {}
+    for page, angle in par_page.items():
+        if type(angle) is not int or angle not in geometrie.ROTATIONS or not re.fullmatch(r"[0-9]{1,6}", page):
+            raise ErreurOutil(ROTATION_ATTENDUE)
+        _page_valable(int(page), nb_pages)
+        rotations[int(page)] = angle
+    if not rotations:
+        raise ErreurOutil(ROTATION_ATTENDUE)
+    return rotations
 
 
 def _valeur_partie(partie, champ):
