@@ -57,6 +57,14 @@ class RemplacerPartieTests(TestCase):
         self.assertEqual(nouvelle.pages, [parties.page_vierge()] * 3)
         self.assertIsNone(nouvelle.ordre_lecture)
 
+    def test_sans_analyse_les_mesures_de_l_ancien_pdf_ne_passent_pas(self):
+        """rognage_auto et coupure_auto décrivent un PDF : ceux de l'ancien ne disent rien du nouveau (§4.1)."""
+        self.ancienne.pages = [{**page, "rognage_auto": [0.1, 0.1, 0.9, 0.9], "coupure_auto": 0.6} for page in self.ancienne.pages]
+        self.ancienne.save()
+        self.assertEqual(
+            self.remplacer().pages, [{**parties.page_vierge(), "rotation": 90}, {**parties.page_vierge(), "coupure": 0.5}]
+        )
+
     def test_uuid_et_pages_fournis(self):
         identifiant = uuid.uuid4()
         pages = [{**parties.page_vierge(), "rognage_auto": [0.1, 0.1, 0.9, 0.9]}] * 2
@@ -306,6 +314,33 @@ class ModifierPartieTests(TestCase):
         self.partie.refresh_from_db()
         self.assertEqual(self.partie.pages[0]["rotation"], 90)
         self.assertEqual(self.partie.notes, "Solo")
+
+    def test_tourner_des_pages(self):
+        """« rotation » : l'angle final de quelques pages ; ce qu'une tablette vient de régler sur elles reste."""
+        partie = Partie.objects.get(pk=self.partie.pk)
+        partie.pages = [{**parties.page_vierge(), "rognage": [0.1, 0.1, 0.9, 0.9], "coupure": 0.4}, {**parties.page_vierge(), "rotation": 90}]
+        partie.save()
+        changes = parties.modifier_partie(self.partie, {"rotation": {0: 90, 1: 90, 3: 180}}, par=self.dominique, via="claude")
+        self.assertEqual(changes, ["rotation"])
+        self.partie.refresh_from_db()
+        vierge = parties.page_vierge()
+        self.assertEqual(
+            self.partie.pages,
+            [{**vierge, "rognage": [0.1, 0.1, 0.9, 0.9], "coupure": 0.4, "rotation": 90}, {**vierge, "rotation": 90}, vierge,
+             {**vierge, "rotation": 180}],
+        )  # fmt: skip
+        self.assertGreater(self.partie.revision, partie.revision)
+        ligne = Historique.objects.get(action="modifier", objet_uuid=self.partie.uuid)
+        self.assertEqual(ligne.details, {"avant": {"rotation": {"0": 0, "3": 0}}, "apres": {"rotation": {"0": 90, "3": 180}}})
+        self.assertIn("(rotation : page 1 à 90°, page 4 à 180°)", ligne.resume)
+        self.assertEqual(parties.modifier_partie(self.partie, {"rotation": {0: 90}}, par=self.dominique, via="claude"), [])
+
+    def test_tourner_une_page_impossible(self):
+        for rotations in ({4: 90}, {-1: 90}, {0: 45}, {0: None}):
+            with self.subTest(rotations=rotations), self.assertRaises(parties.ModificationImpossible):
+                parties.modifier_partie(self.partie, {"rotation": rotations, "notes": "x"}, par=self.dominique, via="claude")
+        self.partie.refresh_from_db()
+        self.assertEqual((self.partie.pages, self.partie.notes), ([], ""))
 
     def test_le_meme_champ_change_des_deux_cotes(self):
         partie = Partie.objects.get(pk=self.partie.pk)

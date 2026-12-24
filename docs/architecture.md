@@ -546,9 +546,9 @@ courant en harmonie, big band ou groupe pop (« alto » = saxophone alto, « té
 
 **Nouvelle version d'une partie.** L'action web « Remplacer le PDF », ou l'option de validation
 d'import « nouvelle version de… » (`remplace` dans un segment, §5.2), crée une **nouvelle** `Partie`
-avec les mêmes champs ; `pages` et `ordre_lecture` sont recopiés si le nombre de pages est le même,
-remis à zéro sinon. L'ancienne reçoit `remplacee_par`, et les `ChoixPartie` qui la visaient sont
-redirigés vers la nouvelle. Une partie remplacée est exclue de la correspondance (§7) ; elle reste
+avec les mêmes champs. `ordre_lecture` suit si le nombre de pages est le même, sinon il est remis à zéro ; `pages`
+vient de l'analyse du nouveau fichier (tableau ci-dessous). L'ancienne reçoit `remplacee_par`, et les
+`ChoixPartie` qui la visaient sont redirigés vers la nouvelle. Une partie remplacée est exclue de la correspondance (§7) ; elle reste
 lisible dans « Anciennes versions » avec ses annotations. Les annotations ne passent pas toutes seules
 d'une version à l'autre (la mise en page peut avoir changé) : la fiche de l'œuvre propose à chaque
 compte « Reprendre mes N annotations de l'ancienne version » tant qu'il n'a rien annoté sur la nouvelle
@@ -561,6 +561,25 @@ l'autre compte n'empêche rien (`ServiceAnnotations.aReprendre`, §12.11). Une f
 affichée, sur la tablette comme sur le site, un trait écrit avant de toucher « Reprendre » ne l'annule
 pas : seules des copies déjà arrivées empêchent la reprise (`ServiceAnnotations.reprendre`,
 `parties.reprendre_annotations`).
+
+*Réglages des pages d'une nouvelle version de même longueur*, page par page (`parties.pages_nouvelle_version`) : le
+nouveau fichier n'a pas forcément la mise en page de l'ancien (scan couché, autres marges).
+
+| Réglage (§5.3) | Valeur dans la nouvelle version |
+|---|---|
+| `rognage_auto`, `coupure_auto` | toujours ceux que l'analyse a mesurés sur le nouveau fichier |
+| `rotation` | celle de l'analyse si `rotation_confiance` ≥ 0,7 (`services.ROTATION_SURE`), ou si elle voit un quart de tour d'écart et que la feuille a changé de sens (debout avant, couchée maintenant, ou l'inverse) ; sinon celle de l'ancienne version, et `coupure_auto` est ramenée dans ce sens (vide si l'écart est d'un quart de tour) |
+| `rognage`, `coupure` (faits par une personne) | recopiés si la page garde la même rotation finale **et** le même format, à 2 % près, sinon `null` |
+
+Pourquoi le quart de tour à part : l'analyse n'est jamais « sûre » d'une page scannée sans portée (grille, paroles, page
+de garde : 0,6), et rarement d'une page en clé de fa sans en-tête (0,4 à 0,6) ; mais son doute porte alors sur le haut et le
+bas, pas sur le côté. Garder l'ancienne rotation montrerait couchée une page que l'on voyait debout.
+
+Le format et le sens (debout, couchée) sont ceux de la page avant toute rotation de l'appli (partie visible, `/Rotate`
+appliqué, §5.5) : un quart de tour est un autre format. `services.valider` compare les deux PDF hors transaction
+(`parties.comparer_formats`) ; l'un des deux illisible, format et sens comptent comme différents. Autre nombre de pages :
+tout vient de l'analyse. L'historique note `rotations_gardees` et `pages_a_regler` (index des pages), et sa phrase dit
+quelles pages sont à régler de nouveau ; l'ancienne version garde ses réglages.
 
 **Remettre une ancienne version en premier** (`parties.remettre_en_premier`, bouton de « Versions précédentes » sur la
 fiche de l'œuvre) : l'ancienne redevient l'actuelle (`remplacee_par` vidé), l'actuelle est remplacée par elle, et les
@@ -608,7 +627,14 @@ Une copie est « jamais touchée » quand son `dernier_changement` est un `id_ch
 (`identifiants.changement_du_nas`, `copie_intacte`). Une correction faite sur le site, où l'on ouvre une ancienne
 version exprès, ne concerne qu'elle.
 
-**Une « nouvelle version de… » coupée à l'import** suit la même règle si ce sont les mêmes feuilles que l'ancienne
+**La place d'une partie ajoutée** (`Partie.ordre`, `services.valider`) : à la fin, dernier ordre + 10. Mais si l'œuvre a
+déjà en service une partie du même instrument et de la même transposition dont le pupitre a un premier numéro plus grand
+(« 2 & 3 » : 2), elle se place juste avant la première d'entre elles, à mi-chemin de sa voisine de devant (10 de moins s'il
+n'y en a pas : un ordre peut être négatif). Pas de numéro, ou plus d'entier libre entre les deux : à la fin. L'ordre des
+parties déjà là n'est jamais modifié. Placée devant une partie qui utilise le même PDF, elle lui donne son nom (§10.1) :
+le rangement des fichiers est alors planifié.
+
+**Une « nouvelle version de… » coupée à l'import** suit la même règle que la découpe si ce sont les mêmes feuilles que l'ancienne
 partie (même nombre, mêmes formats : `parties.memes_feuilles`) : `valider` transpose l'ordre de lecture et les
 réglages, et planifie la tâche pour les annotations. D'autres feuilles : la reprise ordinaire est proposée.
 
@@ -1082,7 +1108,8 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   (« afficher = rogner puis tourner »).
 - `rognage` (choix manuel) prime sur `rognage_auto` ; tous deux dans le repère du §5.5.
 - À la validation d'un import, `rotation`, `rognage` et `coupure` de l'analyse (§5.1) deviennent
-  `rotation`, `rognage_auto` et `coupure_auto`.
+  `rotation`, `rognage_auto` et `coupure_auto` (l'analyse donne la coupure dans le repère du §5.5 : elle est retournée
+  sur une page tournée de 180°). Nouvelle version d'une partie : §4.1.
 - Une page tirée d'une feuille double coupée par le NAS porte en plus `decoupe` (`{"page", "boite"}`), que
   seul le serveur écrit : l'appli la garde, ne l'envoie jamais, et ne reprend pas les annotations (§12.11).
 - `coupure` (choix manuel, ligne déplacée au doigt en répétition) prime sur `coupure_auto`, puis 0,5
@@ -1104,7 +1131,7 @@ l'analyse : seulement les bandes d'en-tête, de pied et de marge (§5.6.2).
   page restée entière. Clé absente ou `null` : page ordinaire. Elle décrit le PDF et **appartient au serveur** :
   un appareil la garde telle quelle, n'en a pas besoin pour afficher, et ne peut pas la changer (envoyée :
   `changement_invalide` ; `pages` envoyées sans elle, par une ancienne appli : elle reste). Une nouvelle version
-  de même longueur recopie les autres réglages, jamais `decoupe`.
+  de même longueur ne la reprend jamais.
 
 `ordre_lecture` : liste d'index de pages, répétitions permises (`[0, 1, 2, 0, 1, 3]`), ou null (ordre
 naturel). Saisi sous la forme « 1-3, 1-2, 4 » (numéros à partir de 1) ; la lecture et l'écriture de
@@ -2150,9 +2177,13 @@ E = l'ensemble de la setlist, ou du répertoire qu'on parcourt ; null sinon.
    3. pupitre exact, puis combiné, puis vide ;
    4. transposition égale avant vide ;
    5. clé égale avant vide ;
-   6. `Partie.ordre` croissant ;
-   7. `instrument.ordre` du pupitre croissant, puis uuid du pupitre croissant ;
-   8. uuid de la partie croissant (texte hexadécimal minuscule).
+   6. si le pupitre de U n'a pas de numéro (« Saxophone alto ») : la partie sans pupitre, faite pour tous, puis les
+      parties numérotées (plus petit numéro, puis le moins de numéros : « 1 », « 1 & 2 », « 2 »), puis celles qui
+      n'ont aucun numéro (« solo »), dans l'ordre du texte. On ouvre donc toujours la première partie, quel que soit
+      l'ordre d'arrivée des fichiers. Si U a un numéro, le critère 3 l'a déjà suivi : celui-ci ne départage rien ;
+   7. `Partie.ordre` croissant ;
+   8. `instrument.ordre` du pupitre croissant, puis uuid du pupitre croissant ;
+   9. uuid de la partie croissant (texte hexadécimal minuscule).
 4. Rien ne correspond : le lecteur n'ouvre **jamais** une autre partie de lui-même. Il affiche « Pas de
    partie pour <pupitre> » avec la liste des parties de l'œuvre ; un toucher ouvre la partie choisie,
    « Toujours celle-ci pour ce morceau » crée le `ChoixPartie` (contexte E), « Je ne joue pas ce
@@ -2934,12 +2965,15 @@ enregistrer_setlist(donnees, *, par, via, appareil=None, base=None, revision_att
 instantane_setlist(setlist) ; auteur_version(setlist) ; garder_version(version, *, source, origine, par, via, …)  # §6.4.3
 remplacer_fichier_recu(uuid_import, uuid_oeuvre, *, par=None, via="systeme")   # §5.4, élément « fichier »
 # bibliotheque/parties.py
-remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, appareil=None, coupee=False)
+remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, comparaison=None, appareil=None, coupee=False)
+    # pages : réglages trouvés par l'analyse ; comparaison : [{"rotation_sure", "meme_format", "meme_sens"}], par page (§4.1)
     # coupee : pages doubles coupées en deux, « pages » porte « decoupe » (§5.3) ; ordre et réglages transposés
+pages_nouvelle_version(anciennes, nouvelles, comparaison) -> (pages, bilan) ; comparer_formats(chemin, nouveau_chemin) -> [{"meme_format", "meme_sens"}]
 memes_feuilles(pages, chemin, ancienne) -> bool   # ces pages coupées montrent-elles les feuilles de l'ancienne ?
 version_precedente(partie) ; annotations_a_reprendre(partie, utilisateur) -> [Annotation]
 reprendre_annotations(partie, *, par, via="web", appareil=None) -> {"reprises", "hors_pages"}   # §4.1
 modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None) -> [champs modifiés]   # fiche ; §8.2
+    # « rotation » : {index: angle final} ; seule la rotation de ces pages change
 # bibliotheque/transposition.py   (d'une feuille double à ses deux pages, §4.1 ; calculs purs)
 est_coupee(pages) ; transposer_ordre(ordre, pages) ; transposer_reglages(anciennes, pages)
 transposer_annotation(type, feuille, donnees, pages) -> (page, donnees) | None
@@ -3033,8 +3067,8 @@ connecteur et le worker n'écrivent que par elles.
   par la vérification quand elle retrouve un fichier déplacé (§10.4) et par la **validation d'un
   import** (dans sa transaction) quand un segment remplace une partie (nouvelle version : l'ancienne
   part dans « Anciennes versions/ »), quand l'import complète le compositeur d'une œuvre existante
-  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ ») ou quand la fiche d'une œuvre a changé
-  pendant l'écriture des PDF ; enfin par la **corbeille vidée** (dans sa transaction) quand la version
+  (son dossier « <Titre>/ » devient « <Titre> (<Compositeur>)/ »), quand une partie ajoutée se place devant
+  une autre qui utilise le même PDF (§4.1) ou quand la fiche d'une œuvre a changé pendant l'écriture des PDF ; enfin par la **corbeille vidée** (dans sa transaction) quand la version
   courante d'une partie est purgée : l'ancienne version redevient la courante et quitte « Anciennes
   versions/ » (§4.0.5). Web, connecteur, validation et corbeille passent par une seule fonction, `bibliotheque.taches.planifier_rangement(raison)` (reprise par
   `web.ecritures` et `exploitation.rangement`) : rien n'est planifié si une tâche `renommer_fichiers`
@@ -4900,7 +4934,7 @@ que le jeton OAuth. Outils (noms figés, paramètres indicatifs) :
 | `etat_bibliotheque()` | Compteurs, imports à vérifier, prochaines setlists, alertes, tâches en erreur. |
 | `chercher_oeuvres(texte?, ensemble?, instrument?, statut?, limite?, decalage?)` | Recherche (`limite` 20 par défaut, 100 au plus ; `total` et, si la liste est coupée, une remarque qui dit comment voir la suite, sans proposer d'augmenter une limite déjà au maximum). |
 | `voir_oeuvre(uuid)` | Fiche, parties (avec « ma partie » de chaque compte), répertoires. Remarque d'une œuvre sans partie courante : à la corbeille (« … on peut la restaurer depuis la page Corbeille de l'appli (Claude ne peut pas la restaurer). »), parties seulement à la corbeille (les restaurer ou en numériser de nouvelles), sinon « à numériser », avec « Il me manque » de <compte> seulement si `web.manquants.oeuvres_manquantes` la donne pour ce compte. |
-| `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture). |
+| `modifier_oeuvre(uuid, champs)`, `modifier_partie(uuid, champs)` | Corrections de fiches (partie : type, instrument, transposition, clé, pupitre, tonalité, libellé, ordre de lecture, rotation). `rotation` : 0, 90, 180 ou 270 (sens horaire, l'orientation **finale**) pour toutes les pages, ou `{"<page à partir de 0>": angle}` pour certaines ; écrite par `parties.modifier_partie` (§9), page par page. Comme « Pivoter la page » du lecteur web, elle ne touche ni au rognage (il tourne avec la page) ni à la coupure. La réponse donne `rotations`, l'angle de chaque page ; `voir_page` montre le résultat. |
 | `lister_ensembles()`, `voir_ensemble(uuid)`, `modifier_repertoire(ensemble, oeuvre, statut?, archive_pour_moi?, confirmer?)` | Formations, membres et pupitres (avec leur uuid dans `voir_ensemble`), répertoire. `archive_pour_moi` archive le morceau pour le compte connecté seulement (`ecritures.archiver_morceau`), ou le remet en cours ; il se lit aussi dans `voir_ensemble`, `voir_oeuvre` et `chercher_oeuvres` (présent seulement s'il est vrai), et `lister_ensembles` en donne le nombre. « retirer » répond `a_confirmer`, sans rien faire, si quelqu'un y perd un morceau d'une setlist à venir (`bibliotheque.pertes`) ; `confirmer=true` après l'accord de la personne. |
 | `enregistrer_ensemble(uuid?, nom?, type?, couleur?, description?, archivee?)` | Sans `uuid` : crée une formation (nom obligatoire). Avec `uuid` (ou nom exact) : modifie seulement les champs donnés. Nom déjà pris : rien n'est créé (ci-dessous). |
 | `enregistrer_pupitre(ensemble, compte, instrument, transposition?, cle?, pupitre?, principal?, uuid?, retirer?)` | Ajoute un pupitre à un compte existant ; avec `uuid`, modifie ce pupitre ; `retirer=true` le retire (corbeille, comme le site). |

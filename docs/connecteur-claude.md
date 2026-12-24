@@ -163,7 +163,7 @@ existante ?** : la remplacer, ou **Non : une partie de plus**.
 | `chercher_oeuvres` | Recherche par titre ou compositeur (fautes de frappe tolérées), formation, statut au répertoire, instrument. |
 | `voir_oeuvre` | La fiche d'une œuvre, ses parties, ses formations, ses setlists, et « ma partie » de chaque compte. Pour une œuvre mise à la corbeille, Claude vous dit de la restaurer depuis la page Corbeille plutôt que de la scanner de nouveau. |
 | `modifier_oeuvre` | Corrige la fiche (titre, compositeur, arrangeur, durée, tonalité, étiquettes…). |
-| `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises). Le PDF n'est jamais modifié. |
+| `modifier_partie` | Corrige une partie (instrument, transposition, clé, pupitre, libellé, ordre de lecture avec reprises) et redresse les pages affichées couchées ou à l'envers, toutes ou certaines (« tourne la page 2 »). Le PDF n'est jamais modifié. |
 | `couper_pages_doubles` | Pour des partitions A3 avec deux pages par feuille : en fait des pages A4, pour tout un morceau ou quelques parties. Au-delà d'une partie, montre d'abord ce qui sera coupé et demande votre accord. Les annotations suivent, l'ancienne version reste. |
 | `lister_ensembles`, `voir_ensemble` | Les formations, leurs membres et pupitres, leur répertoire. |
 | `enregistrer_ensemble` | Crée une formation (nom, type, couleur, description) ou modifie sa fiche ; l'archive ou la ressort des archives. Si une formation porte déjà ce nom (majuscules, accents et espaces mis à part), elle n'est pas créée une seconde fois : Claude vous le dit. Si elle est à la corbeille, il vous dit de la restaurer depuis la page Corbeille. |

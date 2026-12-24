@@ -345,6 +345,62 @@ class ModifierPartieTests(BibliothequeDEssai, TestCase):
         self.assertEqual(partie["ordre_lecture"], "1-2, 1-2")
         self.assertIn("à partir de 1", partie["ordre_lecture_pages"])
 
+    def reglages_poses(self):
+        """Deux pages déjà réglées par une personne et mesurées par l'analyse."""
+        page = {"rognage": [0.1, 0.1, 0.9, 0.9], "rognage_auto": [0.05, 0.05, 0.95, 0.95], "coupure": 0.4, "coupure_auto": 0.5}
+        self.clarinette.pages = [{"rotation": 0, **page}, {"rotation": 180, **page}]
+        self.clarinette.save()
+        return page
+
+    def test_tourner_toutes_les_pages(self):
+        page, uuid = self.reglages_poses(), str(self.clarinette.uuid)
+        revision = self.clarinette.revision
+        resultat = self.outil("modifier_partie", uuid=uuid, champs={"rotation": 90})
+        self.assertIn("modifiée : rotation", resultat["fait"])
+        self.assertEqual(resultat["rotations"], [90, 90])
+        self.clarinette.refresh_from_db()
+        # Comme « Pivoter la page » du lecteur web : seule la rotation change, le rognage tourne avec la page.
+        self.assertEqual(self.clarinette.pages, [{"rotation": 90, **page}] * 2)
+        self.assertGreater(self.clarinette.revision, revision)  # la tablette recevra le changement
+        ligne = self.lignes_claude("modifier").get()
+        self.assertEqual((ligne.utilisateur, ligne.objet_uuid), (self.camille, self.clarinette.uuid))
+        self.assertEqual(ligne.details, {"avant": {"rotation": {"0": 0, "1": 180}}, "apres": {"rotation": {"0": 90, "1": 90}}})
+        self.assertIn("rotation : pages 1-2 à 90°", ligne.resume)
+        self.assertEqual(self.rangements_en_attente(), 0)  # aucun nom de fichier ne change
+        # Redemandée : c'est l'orientation finale, pas un quart de tour de plus.
+        self.assertIn("Rien n'a changé", self.outil("modifier_partie", uuid=uuid, champs={"rotation": 90})["fait"])
+        self.assertEqual(self.lignes_claude("modifier").count(), 1)
+
+    def test_tourner_une_page_et_corriger_la_fiche(self):
+        self.reglages_poses()
+        resultat = self.outil("modifier_partie", uuid=str(self.clarinette.uuid), champs={"pupitre": "2", "rotation": {"1": 270}})
+        self.assertIn("modifiée : pupitre, rotation", resultat["fait"])
+        self.assertEqual(resultat["rotations"], [0, 270])
+        self.clarinette.refresh_from_db()
+        self.assertEqual((self.clarinette.pupitre, [page["rotation"] for page in self.clarinette.pages]), ("2", [0, 270]))
+        resume = self.lignes_claude("modifier").filter(resume__contains="rotation").get().resume
+        self.assertIn("rotation : page 2 à 270°", resume)
+
+    def test_rotation_refusee(self):
+        self.reglages_poses()
+        uuid, avant = str(self.clarinette.uuid), self.clarinette.pages
+        for valeur in (45, "90", True, None, -90, 90.0, [90], {}, {"0": 45}, {"0": None}, {"page 1": 90}, {"-1": 90}):
+            with self.subTest(valeur=valeur):
+                self.assertIn("0, 90, 180 ou 270", self.erreur("modifier_partie", uuid=uuid, champs={"rotation": valeur}))
+        self.assertIn("de 0 à 1", self.erreur("modifier_partie", uuid=uuid, champs={"pupitre": "3", "rotation": {"2": 90}}))
+        self.clarinette.refresh_from_db()
+        self.assertEqual((self.clarinette.pages, self.clarinette.pupitre), (avant, "1"))
+        self.assertFalse(self.lignes_claude().exists())
+
+    def test_la_rotation_est_dans_la_description(self):
+        from connecteur import mcp
+
+        description = mcp_outils.OUTILS["modifier_partie"][0]["description"]
+        self.assertIn("rotation (0, 90, 180 ou 270", description)
+        self.assertIn("voir_page", description)
+        # Et là où Claude lit d'abord ce qu'il peut corriger.
+        self.assertIn("rotation des pages affichées couchées ou à l'envers", " ".join(mcp.INSTRUCTIONS.split()))
+
 
 # ---------------------------------------------------------------------------
 # Formations et répertoires
@@ -627,6 +683,26 @@ class VoirPageTests(BibliothequeDEssai, TestCase):
         donnees = json.loads(resultat["content"][0]["text"])
         self.assertEqual(donnees["libelle"], "Marche des Volontaires – Clarinette en Si♭ 1")
         self.assertEqual(Image.open(io.BytesIO(self.images(resultat)[0])).width, 400)
+
+    def test_la_rotation_corrigee_se_voit(self):
+        """Tourner par modifier_partie, puis regarder : l'image est la page d'avant tournée dans le sens horaire."""
+        def page_montree():
+            resultat = self.appel("voir_page", uuid=str(self.clarinette.uuid), page=0, largeur=400)
+            image = Image.open(io.BytesIO(self.images(resultat)[0])).convert("L")
+            return json.loads(resultat["content"][0]["text"])["rotation"], image
+
+        rotation, droite = page_montree()
+        self.assertEqual((rotation, droite.width < droite.height), (0, True))
+        self.outil("modifier_partie", uuid=str(self.clarinette.uuid), champs={"rotation": {"0": 90}})
+        rotation, tournee = page_montree()
+        self.assertEqual((rotation, tournee.width > tournee.height), (90, True))
+
+        def ecart(image, autre):
+            autre = autre.resize(image.size)
+            return sum(abs(a - b) for a, b in zip(image.tobytes(), autre.tobytes(), strict=True))
+
+        horaire, inverse = droite.transpose(Image.Transpose.ROTATE_270), droite.transpose(Image.Transpose.ROTATE_90)
+        self.assertLess(ecart(tournee, horaire), ecart(tournee, inverse))
 
     def test_refus(self):
         Fichier.objects.filter(pk=self.fichier.pk).update(etat=Fichier.Etat.MANQUANT)

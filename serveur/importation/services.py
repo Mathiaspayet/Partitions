@@ -47,7 +47,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from bibliotheque import droits, fichiers, historique, normalisation, textes
+from bibliotheque import correspondance, droits, fichiers, historique, normalisation, textes
 from bibliotheque import instruments as module_instruments
 from bibliotheque.models import (
     Annotation,
@@ -110,6 +110,11 @@ VIA_PAR_SOURCE = {
 }
 
 TAILLES_MINIATURES = (200, 400, 800, 1600)
+
+# Confiance (§5.1) à partir de laquelle le sens trouvé par l'analyse passe devant celui de l'ancienne version (§4.1).
+# Une page sans portée n'y arrive presque jamais (0,6) : parties.pages_nouvelle_version regarde alors le quart de tour.
+ROTATION_SURE = 0.7
+PAS_ORDRE = 10  # entre deux parties ajoutées à la suite (Partie.ordre) : la place d'en glisser d'autres
 
 
 # ---------------------------------------------------------------------------
@@ -1859,17 +1864,68 @@ def pages_de_partie(imp, debut, fin):
     pages = []
     for index in range(debut, fin + 1):
         page = pages_analyse[index] if index < len(pages_analyse) else {}
-        rotation = page.get("rotation") or 0
+        rotation, coupure = page.get("rotation") or 0, page.get("coupure")
+        if rotation == 180 and coupure is not None:
+            # L'analyse la donne dans le repère du PDF (§5.5) ; coupure_auto est dans celui de lecture (§5.3).
+            coupure = round(1 - coupure, 4)
         pages.append(
             {
                 "rotation": rotation if rotation in (0, 90, 180, 270) else 0,
                 "rognage": None,
                 "rognage_auto": page.get("rognage"),
                 "coupure": None,
-                "coupure_auto": page.get("coupure"),
+                "coupure_auto": coupure,
             }
         )
     return pages
+
+
+def _comparer_a_l_ancienne(imp, preparee, chemin):
+    """
+    Pour chaque page d'une nouvelle version, rangée à « chemin » : le sens trouvé par l'analyse est-il sûr, la feuille
+    a-t-elle gardé son format et son sens ? (parties.pages_nouvelle_version). None : rien à reprendre de l'ancienne
+    version (pas de remplacement, autre nombre de pages, feuilles coupées en deux). Lit les deux PDF : hors transaction.
+    """
+    segment, nb_pages = preparee["segment"], len(preparee["pages"])
+    if not segment["remplace"] or preparee["coupee"]:
+        return None
+    from bibliotheque import parties as module_parties
+
+    ancienne = Partie.objets_actifs.select_related("fichier").filter(uuid=segment["remplace"]).first()
+    if ancienne is None or ancienne.fichier.nb_pages != nb_pages:
+        return None
+    lues = ((imp.analyse or {}).get("pages") or [])[segment["debut"] : segment["fin"] + 1]
+    sures = [(page.get("rotation_confiance") or 0) >= ROTATION_SURE for page in lues]
+    formats = module_parties.comparer_formats(ancienne.fichier.chemin, chemin)
+    inconnu = {"meme_format": False, "meme_sens": False}
+    return [
+        {"rotation_sure": index < len(sures) and sures[index], **(formats[index] if index < len(formats) else inconnu)}
+        for index in range(nb_pages)
+    ]
+
+
+def _premier_numero(pupitre):
+    """Le plus petit numéro d'un pupitre (« 2 & 3 » : 2), ou None (« solo », vide)."""
+    return min((int(n) for n in correspondance.ensemble_pupitres(pupitre) if n.isdecimal()), default=None)
+
+
+def _ordre_avant_les_suivantes(oeuvre, instrument, transposition, pupitre):
+    """
+    Partie.ordre d'une partie ajoutée, pour qu'« Alto 1 » arrivé en dernier se lise avant « Alto 2 » : juste avant
+    la première partie en service du même instrument et de la même transposition au numéro plus grand. None s'il n'y
+    en a pas, ou plus de place : elle va à la fin. Les parties déjà là ne bougent jamais.
+    """
+    numero = _premier_numero(pupitre)
+    if instrument is None or numero is None:
+        return None
+    en_service = Partie.objets_actifs.filter(oeuvre=oeuvre, remplacee_par__isnull=True).order_by("ordre", "id")
+    avant = None
+    for ordre, *identite, autre in en_service.values_list("ordre", "instrument_id", "transposition", "pupitre"):
+        if identite == [instrument.pk, transposition] and (_premier_numero(autre) or 0) > numero:
+            milieu = ordre - PAS_ORDRE if avant is None else (avant + ordre) // 2
+            return milieu if avant is None or avant < milieu < ordre else None
+        avant = ordre
+    return None
 
 
 def _pages_rangees(imp, segment, feuilles):
@@ -2192,6 +2248,7 @@ def valider(imp, proposition, *, par, via):
                     "coupee": preparee["coupee"],
                     # Même document déposé de nouveau, coupé cette fois : ordre, réglages et annotations suivent.
                     "suit_l_ancienne": preparee["coupee"] and _montre_les_feuilles_de(preparee, chemin_rel),
+                    "comparaison": _comparer_a_l_ancienne(imp, preparee, chemin_rel),
                 }
             )
     finally:
@@ -2274,16 +2331,14 @@ def valider(imp, proposition, *, par, via):
                 )
             if segment["remplace"]:
                 ancienne = Partie.objets_actifs.select_related("fichier").get(uuid=segment["remplace"])
-                # Même nombre de pages : remplacer_partie recopie les réglages de l'ancienne version
-                # (rotation, rognage, coupure, ordre de lecture, §4.1) ; sinon, ceux de l'analyse.
-                meme_taille = ancienne.fichier.nb_pages == fichier.nb_pages and len(ancienne.pages or []) == fichier.nb_pages
                 try:
                     partie = module_parties.remplacer_partie(
                         ancienne,
                         fichier,
                         par=par,
                         via=via,
-                        pages=None if meme_taille and not element["coupee"] else element["pages"],
+                        pages=element["pages"],
+                        comparaison=element["comparaison"],
                         coupee=element["suit_l_ancienne"],
                     )
                 except module_parties.RemplacementImpossible as erreur:
@@ -2296,7 +2351,16 @@ def valider(imp, proposition, *, par, via):
             else:
                 if oeuvre.pk not in ordres:
                     derniere = Partie.objets_actifs.filter(oeuvre=oeuvre).order_by("-ordre").values_list("ordre", flat=True).first()
-                    ordres[oeuvre.pk] = (derniere if derniere is not None else -10) + 10
+                    ordres[oeuvre.pk] = derniere + PAS_ORDRE if derniere is not None else 0
+                ordre = _ordre_avant_les_suivantes(oeuvre, element["instrument"], segment["transposition"], segment["pupitre"])
+                if ordre is not None and Partie.objets_actifs.filter(
+                    oeuvre=oeuvre, fichier=fichier, remplacee_par__isnull=True, ordre__gt=ordre
+                ).exists():
+                    # Un fichier partagé porte le nom de la première partie (§10.1) : c'est peut-être celle-ci.
+                    planifier_rangement(f"ordre des parties de « {oeuvre.titre} » changé par un import")
+                if ordre is None:
+                    ordre = ordres[oeuvre.pk]
+                    ordres[oeuvre.pk] += PAS_ORDRE
                 partie = Partie(
                     oeuvre=oeuvre,
                     fichier=fichier,
@@ -2307,11 +2371,10 @@ def valider(imp, proposition, *, par, via):
                     pupitre=segment["pupitre"],
                     tonalite=segment["tonalite"],
                     libelle=segment["libelle"],
-                    ordre=ordres[oeuvre.pk],
+                    ordre=ordre,
                     pages=element["pages"],
                     cree_par=auteur,
                 )
-                ordres[oeuvre.pk] += 10
                 if une_seule and imp.uuid_partie and not Partie.objects.filter(uuid=imp.uuid_partie).exists():
                     partie.uuid = imp.uuid_partie  # §5.2 et §12.11 : la tablette retrouve sa partition reçue
                 partie.save()

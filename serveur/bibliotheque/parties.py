@@ -3,8 +3,8 @@ Nouvelle version d'une partie et correction de sa fiche (architecture §4.1 et �
 
 Le fichier d'une partie ne change jamais. « Remplacer le PDF » (web) ou l'option d'import
 « nouvelle version de… » crée donc une NOUVELLE partie avec les mêmes champs :
-- pages (rotation, rognage, coupure) et ordre de lecture sont recopiés si le nouveau PDF a le même
-  nombre de pages, remis à zéro sinon ;
+- l'ordre de lecture suit si le nouveau PDF a le même nombre de pages ; les réglages des pages viennent de
+  l'analyse du nouveau fichier, et de l'ancienne version seulement ce qui vaut encore (pages_nouvelle_version) ;
 - l'ancienne reçoit remplacee_par et reste lisible dans « Anciennes versions », avec ses annotations ;
 - les choix de partie (« ma partie pour ce morceau ») qui la visaient passent à la nouvelle.
 
@@ -60,12 +60,16 @@ class RemplacementImpossible(ValueError):
     """Le remplacement est refusé ; le message, en français, dit pourquoi."""
 
 
-# Champs de la fiche d'une partie qu'on corrige (web, Claude). Le fichier ne change jamais ; les
-# réglages de pages se règlent dans le lecteur ou sur une tablette (bibliotheque.echanges).
+# Champs de la fiche d'une partie qu'on corrige (web, Claude). Le fichier ne change jamais ; les réglages de
+# pages se règlent dans le lecteur ou sur une tablette (bibliotheque.echanges), sauf la rotation, aussi ici.
 CHAMPS_FICHE = (
     "type", "instrument", "transposition", "cle", "pupitre", "tonalite", "libelle", "notes", "ordre",
-    "ordre_lecture", "rognage_independant",
+    "ordre_lecture", "rognage_independant", "rotation",
 )  # fmt: skip
+
+# Réglages d'une page qu'une personne fait elle-même (§5.3), en plus de la rotation ; les autres viennent de l'analyse.
+REGLAGES_D_UNE_PERSONNE = ("rognage", "coupure")
+TOLERANCE_FORMAT = 0.02  # deux pages de même format, à 2 % près
 
 
 def page_vierge():
@@ -73,14 +77,52 @@ def page_vierge():
     return {"rotation": 0, "rognage": None, "rognage_auto": None, "coupure": None, "coupure_auto": None}
 
 
-def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, coupee=False, appareil=None):
+def pages_nouvelle_version(anciennes, nouvelles, comparaison):
+    """
+    Partie.pages d'une nouvelle version de même longueur (§4.1), page par page : « nouvelles » vient de l'analyse
+    du nouveau fichier, et l'ancienne version ne donne que ce qui vaut encore :
+    - rognage_auto et coupure_auto, mesurés, sont toujours ceux du nouveau fichier ;
+    - la rotation aussi si l'analyse en est sûre ; sinon, celle de l'ancienne version, sauf si elle coucherait la
+      page : feuille debout avant, couchée maintenant (ou l'inverse), et l'analyse voit ce quart de tour. Son doute
+      porte sur le haut et le bas ; et elle n'est jamais sûre d'une page sans portée (grille, paroles, §5.6.1) ;
+    - ce qu'une personne a réglé suit si la page garde sa rotation et son format, sinon il est à refaire.
+    « comparaison » : {"rotation_sure", "meme_format", "meme_sens"} (bool) de chaque page (comparer_formats).
+    Calcul pur. Renvoie (pages, {"rotations_gardees": [index], "pages_a_regler": [index]}, sans liste vide).
+    """
+    pages, gardees, a_regler = copy.deepcopy(list(nouvelles)), [], []
+    for index, (ancienne, page, comparee) in enumerate(zip(anciennes, pages, comparaison, strict=True)):
+        ancienne = ancienne or {}
+        avant, mesuree = ancienne.get("rotation") or 0, page.get("coupure_auto")
+        ecart = (avant - page["rotation"]) % 360
+        if ecart and not comparee["rotation_sure"] and (ecart == 180 or comparee["meme_sens"]):
+            page["rotation"] = avant
+            # Ordonnée du repère de lecture (§5.3) : elle se retourne avec la page ; d'un quart de tour, elle n'a plus de sens.
+            page["coupure_auto"] = round(1 - mesuree, 4) if mesuree is not None and ecart == 180 else None
+            gardees.append(index)
+        if page["rotation"] == avant and comparee["meme_format"]:
+            page.update({cle: copy.deepcopy(ancienne.get(cle)) for cle in REGLAGES_D_UNE_PERSONNE})
+        elif any(ancienne.get(cle) is not None for cle in REGLAGES_D_UNE_PERSONNE):
+            a_regler.append(index)
+    bilan = {"rotations_gardees": gardees, "pages_a_regler": a_regler}
+    return pages, {nom: index for nom, index in bilan.items() if index}
+
+
+def _dire_les_pages(index):
+    """[0, 1, 3] -> « pages 1-2, 4 » (numérotées à partir de 1, comme on les lit)."""
+    return f"page{'s' if len(index) > 1 else ''} {ordre_lecture.ecrire(sorted(index))}"
+
+
+def remplacer_partie(
+    ancienne, nouveau_fichier, *, par, via, uuid=None, pages=None, comparaison=None, coupee=False, appareil=None
+):
     """
     Crée la nouvelle version de « ancienne » avec « nouveau_fichier » (un Fichier déjà rangé) et la
-    renvoie. Facultatif : « uuid » de la nouvelle partie (import venu d'une tablette, §5.2) et
-    « pages » (réglages trouvés par l'analyse du nouveau PDF, §5.3) ; sinon les pages sont recopiées
-    ou remises à zéro selon le nombre de pages. « coupee » : « pages » vient de la découpe des feuilles de
-    « ancienne » (clé « decoupe » de chaque page) : l'ordre de lecture et les réglages faits par une personne
-    sont alors transposés. Lève RemplacementImpossible.
+    renvoie. Facultatif : « uuid » de la nouvelle partie (import venu d'une tablette, §5.2) ; « pages »
+    (réglages trouvés par l'analyse du nouveau PDF, §5.3), et avec elles « comparaison » : même nombre de pages,
+    ce qui vaut encore de l'ancienne version les complète (pages_nouvelle_version). Sans « pages » (aucune
+    analyse), les réglages faits par une personne sont recopiés, ou remis à zéro si le nombre de pages change.
+    « coupee » : « pages » vient de la découpe des feuilles de « ancienne » (clé « decoupe » de chaque page) :
+    l'ordre de lecture et les réglages faits par une personne sont alors transposés. Lève RemplacementImpossible.
     """
     with transaction.atomic():
         ancienne = Partie.objects.select_related("fichier", "oeuvre").get(pk=ancienne.pk)
@@ -98,11 +140,20 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
         nouvelle = Partie(fichier=nouveau_fichier)
         for champ in CHAMPS_RECOPIES:
             setattr(nouvelle, champ, getattr(ancienne, champ))
-        if pages is not None:
-            nouvelle.pages = transposition.transposer_reglages(ancienne.pages, pages) if coupee else copy.deepcopy(pages)
-        elif meme_taille and len(ancienne.pages or []) == nouveau_fichier.nb_pages:
-            # « decoupe » décrit l'ancien PDF : elle ne se recopie pas.
-            nouvelle.pages = [{cle: valeur for cle, valeur in page.items() if cle != "decoupe"} for page in copy.deepcopy(ancienne.pages)]
+        pages_reglees = meme_taille and len(ancienne.pages or []) == nouveau_fichier.nb_pages
+        bilan = {}
+        if pages is not None and coupee:
+            nouvelle.pages = transposition.transposer_reglages(ancienne.pages, pages)
+        elif pages is not None and comparaison and pages_reglees:
+            nouvelle.pages, bilan = pages_nouvelle_version(ancienne.pages, pages, comparaison)
+        elif pages is not None:
+            nouvelle.pages = copy.deepcopy(pages)
+        elif pages_reglees:
+            # Ce que l'analyse a mesuré, et « decoupe », décrivent l'ancien PDF : rien de cela ne se recopie.
+            gardes = ("rotation", *REGLAGES_D_UNE_PERSONNE)
+            nouvelle.pages = [
+                {**page_vierge(), **{cle: copy.deepcopy(page[cle]) for cle in gardes if cle in page}} for page in ancienne.pages
+            ]
         else:
             nouvelle.pages = [page_vierge() for _ in range(nouveau_fichier.nb_pages)]
         if coupee:
@@ -117,6 +168,12 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
         ancienne.save()
 
         choix_rediriges = _rediriger_les_choix(ancienne, nouvelle)
+        a_refaire = ""
+        if "pages_a_regler" in bilan:
+            a_refaire = (
+                f" {_dire_les_pages(bilan['pages_a_regler']).capitalize()} : le rognage et la coupure réglés à la main "
+                "sont à refaire, la mise en page a changé."
+            )
         historique.tracer(
             "remplacer",
             nouvelle,
@@ -128,13 +185,14 @@ def remplacer_partie(ancienne, nouveau_fichier, *, par, via, uuid=None, pages=No
                 f"{'s' if ancienne.fichier.nb_pages > 1 else ''}, {nouveau_fichier.nb_pages} pages. "
                 "La version d'avant reste dans « Anciennes versions »."
                 if coupee
-                else f"Nouvelle version de la partie « {ancienne} » : l'ancienne reste dans « Anciennes versions »."
+                else f"Nouvelle version de la partie « {ancienne} » : l'ancienne reste dans « Anciennes versions ».{a_refaire}"
             ),
             details={
                 "ancienne": str(ancienne.uuid),
                 "fichier_ancien": ancienne.fichier.sha256,
                 "fichier_nouveau": nouveau_fichier.sha256,
                 "pages_recopiees": pages is None and meme_taille,
+                **bilan,
                 "choix_rediriges": choix_rediriges,
             },
         )
@@ -281,6 +339,36 @@ def _formats(chemin):
     with open(fichiers.chemin_absolu(chemin), "rb") as flux:
         boites = [geometrie.normaliser_boite(page.mediabox) for page in PdfReader(flux).pages]
     return [(x1 - x0, y1 - y0) for x0, y0, x1, y1 in boites]
+
+
+def _formats_montres(chemin):
+    """(largeur, hauteur) de chaque page telle qu'on la voit : partie visible, /Rotate du PDF appliqué (§5.5)."""
+    from pypdf import PdfReader
+
+    with open(fichiers.chemin_absolu(chemin), "rb") as flux:
+        return [
+            geometrie.taille_repere(geometrie.boite_visible(page.mediabox, page.cropbox), page.rotation)
+            for page in PdfReader(flux).pages
+        ]
+
+
+def comparer_formats(chemin, nouveau_chemin):
+    """
+    Page par page, avant toute rotation de l'appli, {"meme_format", "meme_sens"} : la page du nouveau PDF a-t-elle le
+    format de l'ancienne (à 2 % près ; un quart de tour n'est pas le même format) ? est-elle debout, ou couchée, comme
+    elle ? [] si l'un des deux PDF est absent ou illisible : rien ne le prouve. Lit les deux PDF : hors transaction.
+    """
+    try:
+        avant, apres = _formats_montres(chemin), _formats_montres(nouveau_chemin)
+    except Exception:  # noqa: BLE001 - même règle que memes_feuilles
+        return []
+    comparees = []
+    for taille, autre in zip(avant, apres, strict=False):
+        meme_format = all(abs(a - b) <= TOLERANCE_FORMAT * max(a, b) for a, b in zip(taille, autre, strict=True))
+        # Une feuille presque carrée n'a pas de sens : son format suffit.
+        meme_sens = meme_format or (taille[0] > taille[1]) == (autre[0] > autre[1])
+        comparees.append({"meme_format": meme_format, "meme_sens": meme_sens})
+    return comparees
 
 
 def _transposees(partie, anciennes):
@@ -435,7 +523,8 @@ def _recopier(partie, copies, hors_pages, *, par, via, appareil, du_nas=False):
 def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resume=None):
     """
     Corrige la fiche d'une partie : « champs » = {nom: valeur du modèle} parmi CHAMPS_FICHE
-    (« instrument » : un Instrument ou None ; « ordre_lecture » : liste d'index ou None). Renvoie la
+    (« instrument » : un Instrument ou None ; « ordre_lecture » : liste d'index ou None ; « rotation » :
+    {index de page: 0, 90, 180 ou 270}, l'orientation finale de ces pages-là, sans « base »). Renvoie la
     liste des champs réellement modifiés (vide : rien n'a changé, aucune écriture), avec « conflits »
     (fiches.ChampsModifies).
 
@@ -445,7 +534,8 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
     changé des deux côtés prend la valeur de la personne, la plus récente, et l'ancienne est notée dans
     l'historique (« conflit », les deux valeurs dans le détail, §6.4.3).
     Seuls les champs modifiés sont enregistrés : les réglages de pages qu'une tablette a envoyés
-    pendant ce temps ne sont jamais remis à l'ancienne valeur. Lève ModificationImpossible.
+    pendant ce temps ne sont jamais remis à l'ancienne valeur. Tourner une page ne change que sa rotation, comme
+    « Pivoter la page » du lecteur : son rognage et sa coupure restent. Lève ModificationImpossible.
     resume (facultatif) : la phrase de l'historique (« Ordre des parties de … changé. ») ; par défaut
     « Partie « … » modifiée (champs). ».
     """
@@ -455,12 +545,14 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
     if inconnus:
         raise ModificationImpossible(f"Champ « {sorted(inconnus)[0]} » inconnu pour une partie.")
     with transaction.atomic():
-        partie = Partie.objects.select_related("oeuvre", "instrument").get(pk=partie.pk)  # relue : l'état du NAS
+        partie = Partie.objects.select_related("oeuvre", "instrument", "fichier").get(pk=partie.pk)  # relue : l'état du NAS
         if partie.supprime:
             raise ModificationImpossible("Cette partie est à la corbeille : restaurez-la avant de la modifier.")
+        champs = dict(champs)
+        tournees = _pages_a_tourner(partie, champs.pop("rotation", None) or {})
         # Mêmes règles que toute fiche ouverte depuis un moment (bibliotheque.fiches, §8.2).
         voulus, conflits = trier(champs, {nom: getattr(partie, nom) for nom in champs}, base)
-        if not voulus:
+        if not voulus and not tournees:
             return ChampsModifies()
         avant = {nom: comparable(getattr(partie, nom)) for nom in voulus}
         anciennes = {
@@ -469,8 +561,15 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
         }
         for nom, valeur in voulus.items():
             setattr(partie, nom, copy.deepcopy(valeur) if isinstance(valeur, (list, dict)) else valeur)
-        partie.save(update_fields=list(voulus))
+        if tournees:
+            avant["rotation"] = _tourner(partie, tournees)
+        partie.save(update_fields=[*voulus, *(["pages"] if tournees else [])])
         apres = {nom: comparable(getattr(partie, nom)) for nom in voulus}
+        dits = list(voulus)
+        if tournees:
+            apres["rotation"] = tournees
+            angles = {angle: [index for index, a in tournees.items() if a == angle] for angle in tournees.values()}
+            dits.append("rotation : " + ", ".join(f"{_dire_les_pages(pages)} à {angle}°" for angle, pages in angles.items()))
         nom_partie = f"{partie.oeuvre.titre} – {partie.libelle_affiche}"
         if conflits:
             tracer_conflit(
@@ -483,7 +582,35 @@ def modifier_partie(partie, champs, *, par, via, base=None, appareil=None, resum
             par=par,
             via=via,
             appareil=appareil,
-            resume=resume or f"Partie « {nom_partie} » modifiée ({', '.join(voulus)}).",
+            resume=resume or f"Partie « {nom_partie} » modifiée ({', '.join(dits)}).",
             details={"avant": avant, "apres": apres},
         )
-    return ChampsModifies(voulus, conflits)
+    return ChampsModifies([*voulus, *(["rotation"] if tournees else [])], conflits)
+
+
+def _rotation(partie, index):
+    """La rotation d'affichage d'une page (0 sans réglage)."""
+    pages = partie.pages or []
+    return ((pages[index] or {}).get("rotation") or 0) if index < len(pages) else 0
+
+
+def _pages_a_tourner(partie, rotations):
+    """Celles de ces pages ({index: angle}) qui changent vraiment d'orientation. Lève ModificationImpossible."""
+    nb_pages = partie.fichier.nb_pages
+    for index, angle in rotations.items():
+        if type(angle) is not int or angle not in geometrie.ROTATIONS:
+            raise ModificationImpossible("Une page se tourne de 0, 90, 180 ou 270 degrés.")
+        if not 0 <= index < nb_pages:
+            raise ModificationImpossible(f"La page {index + 1} n'existe pas : la partie en a {nb_pages}.")
+    return {index: angle for index, angle in sorted(rotations.items()) if angle != _rotation(partie, index)}
+
+
+def _tourner(partie, rotations):
+    """Pose ces rotations dans partie.pages, page par page ; le reste de chaque page ne bouge pas. Renvoie les anciennes."""
+    avant = {index: _rotation(partie, index) for index in rotations}
+    pages = copy.deepcopy(partie.pages or [])
+    pages += [page_vierge() for _ in range(partie.fichier.nb_pages - len(pages))]
+    for index, angle in rotations.items():
+        pages[index] = {**page_vierge(), **(pages[index] or {}), "rotation": angle}
+    partie.pages = pages
+    return avant
