@@ -14,7 +14,7 @@
 <div class="entete-page entete-verification">
   <div>
     <h1>{{ titre }}</h1>
-    <p class="sous-titre" title="{{ source }} le {{ imp.cree_le|date:"j F Y à H:i" }}">{% if imp.nb_pages %}{{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }} · {% endif %}{{ nom }}</p>
+    <p class="sous-titre">{% if imp.nb_pages %}{{ imp.nb_pages }} page{{ imp.nb_pages|pluralize }} · {% endif %}{{ nom }}<br>{{ source|capfirst }} le {{ imp.cree_le|date:"j F Y à H:i" }}</p>
   </div>
   <div class="actions">
     {% if donnees.file.total > 1 %}<span class="discret">{{ donnees.file.rang }} sur {{ donnees.file.total }}<span class="visuellement-cache"> à vérifier</span></span>{% endif %}
@@ -129,7 +129,7 @@
     <div class="conteneur barre-contenu">
       <div class="barre-resume">
         <span data-resume aria-live="polite"></span>
-        <span class="etat-enregistrement" data-etat-enregistrement aria-live="polite"></span>
+        <span class="barre-details"><span class="non-rangees" data-non-rangees aria-live="polite"></span><span class="etat-enregistrement" data-etat-enregistrement aria-live="polite"></span></span>
       </div>
       <div class="barre-actions">
         <button type="button" class="bouton discret" data-action="ecarter-import">Écarter<span class="visuellement-cache"> l'import</span></button>

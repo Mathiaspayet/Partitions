@@ -273,7 +273,8 @@ code.chemin {
 .oeuvre-connue > .icone { flex: none; }
 .oeuvre-connue > .texte { flex: 1 1 10rem; min-width: 0; max-width: none; }
 .oeuvre-connue .titre { display: block; font-size: 1.0625rem; font-weight: 600; overflow-wrap: anywhere; }
-.oeuvre-connue .valeur { color: var(--encre-2); font-size: 0.875rem; }
+.oeuvre-connue .valeur { display: block; color: var(--encre-2); font-size: 0.875rem; line-height: 1.4; }
+.oeuvre-connue .petite { font-size: 0.8125rem; }
 .oeuvre-champs input {
   height: 2.75rem;
 }
@@ -666,6 +667,7 @@ input[aria-invalid="true"] {
 @media (hover: none) {
   .ignorer-page { z-index: 2; display: inline-flex; }
   .coupure { z-index: 1; }
+  .coupure .ciseaux { opacity: 1; } /* sans survol, rien d'autre ne dit que toucher la fente coupe la partie */
   .ignorer-page::after,
   .coupure::after,
   .bouton-jonction::after { content: ""; position: absolute; inset: -0.6rem; }
@@ -833,7 +835,10 @@ input[aria-invalid="true"] {
   gap: 0.1rem;
   min-width: 0;
 }
-.etat-enregistrement {
+.barre-details {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
   color: var(--encre-2);
   font-size: 0.82rem;
 }

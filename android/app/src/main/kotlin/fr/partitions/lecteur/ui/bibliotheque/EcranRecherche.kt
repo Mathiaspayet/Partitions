@@ -31,6 +31,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
+import fr.partitions.lecteur.ui.composants.instantDuJour
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -116,7 +117,7 @@ fun EcranRecherche(navigateur: Navigateur) {
     // null : pas encore lues ; de retour sur une recherche, jamais « Rien ne correspond » à tort (§12.9).
     val recuesLues by remember(source) { source.recues() }.collectAsState(initial = null)
     var texte by rememberSaveable { mutableStateOf("") }
-    val maintenant = remember { conteneur.horloges.maintenant() }
+    val maintenant = instantDuJour()
     val focus = remember { FocusRequester() }
     EcranAvecBarre(
         titre = stringResource(R.string.bibliotheque_titre_recherche),

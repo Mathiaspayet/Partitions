@@ -68,7 +68,8 @@ tesseract-ocr-deu tesseract-ocr-ita tesseract-ocr-spa` (les modèles `eng` et `o
 `tesseract-ocr`). Le `Dockerfile` a deux étages : `sources` range le contexte (déjà filtré par la liste
 blanche) dans `/app` (contenu de `serveur/`, les trois scripts de `docker/` à la racine de `/app`,
 `contrats/`, `aide/` et `apk/` s'ils existent ; sans `.local`, `staticfiles` ni `__pycache__`), puis
-l'image finale le copie et lance `collectstatic`. Aucun nom de propriétaire dans le `Dockerfile` :
+l'image finale le copie et lance `collectstatic` : WhiteNoise sert alors ce seul dossier, `staticfiles/`, avec ses `.gz`
+(`WHITENOISE_USE_FINDERS` ne vaut que sans lui : développement, tests, e2e). Aucun nom de propriétaire dans le `Dockerfile` :
 l'étiquette `org.opencontainers.image.source` est ajoutée par la CI (`github.repository`).
 
 ## 2. Réglages
@@ -2423,7 +2424,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   « Confirmer la setlist » pour son propriétaire et les administrateurs, une phrase pour les autres ;
   pour chaque compte, la partie trouvée (§7.2) de chaque élément et les manques ; l'état de
   chaque tablette (« prête » ou « N fichiers manquants », d'après `Appareil.etat`) ; durée totale et
-  durée cumulée (somme des `duree_secondes`), celle-ci au survol de la durée d'un morceau. Une ligne montre **ma** partie, puis ce
+  durée cumulée (somme des `duree_secondes`), celle-ci écrite sur chaque pause et sur le dernier morceau avant elle
+  (« 9 min 30 · 18 min 10 depuis le début »). Une ligne montre **ma** partie, puis ce
   qui manque, une seule fois pour plusieurs personnes (« Pas de partie : Sacha, Dominique ») ; la partie de chacun si je n'y joue pas.
   Les pauses n'ont pas de numéro (« · » à la place) : les numéros suivent les morceaux. Bouton
   « Dupliquer », proposé aussi sur la setlist d'un autre, qui se lit sans se changer (§4.7) (`POST action=dupliquer`, titre « <titre> (copie) » ou celui saisi, date vide ou
@@ -2557,7 +2559,7 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
   filtre). « / » mène à la recherche (`bibliotheque.js`).
   Recherche instantanée (htmx, titre, compositeur, arrangeur, étiquettes, sans accents ; « l'homme », « homme », « lhomme »
   et « jveux » trouvent), filtres formation, statut au répertoire (toujours présent, désactivé et
-  vidé, avec l'indication « Choisissez d'abord une formation », tant qu'aucune formation n'est
+  vidé, avec l'indication « Par formation », tant qu'aucune formation n'est
   choisie), instrument, genre, « où j'ai une partie », favoris, corbeille exclue ; tris titre,
   compositeur, derniers ajouts, durée ; 48 œuvres par page ; miniature « titre » de ma partie (§6.1, `{% vignette_titre %}`),
   titre à l'article allégé (`recherche.separer_article`), étoile seulement si favori. Page suivante ou
@@ -4264,7 +4266,8 @@ des contrats font foi pour les cas limites résumés ici).
     la page (`BarreBas.kt`), à cinq entrées, « Accueil », « Formations », « Setlists », « Morceaux », « Plus », aux noms
     entiers même à 130 % sur 320 dp de large. À partir de 840 dp : une colonne de 92 dp qui flotte à gauche
     (`ColonneNavigation`), les mêmes entrées, chaque formation à la place de « Formations » ; elle défile, sauf
-    « Plus », toujours en bas. La page ouverte et son entrée prennent la couleur de la formation. « Retour » efface la recherche, puis ramène à l'accueil, puis quitte l'appli.
+    « Plus », toujours en bas. La page ouverte et son entrée prennent la couleur de la formation. « Retour » ferme la
+    feuille ouverte, efface la recherche (celle d'une formation aussi), puis ramène à l'accueil, puis quitte l'appli.
   - « Formations » ouvre la dernière formation ouverte sur l'appareil (réglage de module
     `bibliotheque.derniere_formation`), la première sinon ; un second toucher, ou le nom de la formation dans
     sa page, ouvre le choix (`FeuilleFormations.kt`) : les miennes, puis les autres, avec leur nombre de
@@ -4277,6 +4280,8 @@ des contrats font foi pour les cas limites résumés ici).
     (`PageRubriques` et l'énumération `Rubrique`, dans `ui/reglages/`). La coquille ne donne que deux valeurs : le nombre de
     partitions reçues à ranger et l'état de la synchronisation en une ligne (`resumeSynchro`), ce qui demande quelque chose
     d'abord ; « À jour » seulement si elle a réussi aujourd'hui, sinon la date de la dernière réussie.
+  - Le jour (« Ce soir », « Aujourd'hui », setlists à venir) vient d'`instantDuJour()` ou de `jourPresent()`
+    (`JourPresent.kt`), relu au retour au premier plan et à minuit : une tablette reste ouverte plusieurs jours.
   - Accueil (`Accueil.kt`) : recherche instantanée en tête (normalisation du noyau : accents, `œ`, ordre
     sans importance ; titre qui commence par la recherche en premier) ; à la une, la prochaine setlist avec les pages de
     ses morceaux et « Jouer la setlist » ; « Reprendre » (ouvertes récemment, les mêmes vignettes que dans une formation) ;

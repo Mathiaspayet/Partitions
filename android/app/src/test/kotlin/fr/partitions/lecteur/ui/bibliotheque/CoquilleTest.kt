@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
+import android.content.res.Configuration
 import android.content.res.Resources
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -14,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
@@ -29,6 +31,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import fr.partitions.lecteur.LocalConteneur
@@ -39,6 +45,7 @@ import fr.partitions.lecteur.essai.DonneesEssai.BIG_BAND
 import fr.partitions.lecteur.essai.DonneesEssai.CONCERT_DU_JOUR
 import fr.partitions.lecteur.essai.DonneesEssai.HARMONIE
 import fr.partitions.lecteur.essai.DonneesEssai.RADETZKY
+import fr.partitions.lecteur.essai.HorlogesEssai
 import fr.partitions.lecteur.essai.PLACE_LIBRE_ESSAI
 import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
@@ -90,6 +97,9 @@ abstract class EssaiCoquille(val regle: RegleCapture) {
     /** Change : l'écran est refait à neuf, comme au lancement de l'appli. */
     protected var lancement by mutableIntStateOf(0)
 
+    /** Change : la largeur de l'écran en dp, comme une tablette qu'on tourne. */
+    protected var largeur by mutableStateOf<Int?>(null)
+
     /** Une formation visible sur la tablette, où Camille ne joue pas : son nom la mettrait en tête. */
     protected fun autreFormation() {
         val formation = buildJsonObject { put("nom", "Atelier du samedi"); put("type", "autre"); put("couleur", "#F2C14E"); put("archive", false) }
@@ -111,14 +121,22 @@ abstract class EssaiCoquille(val regle: RegleCapture) {
         java.util.TimeZone.setDefault(fuseau)
     }
 
-    protected fun afficher() = regle.afficher {
+    /** `cycle` : la vie de l'écran, s'il faut l'éteindre et le rallumer. */
+    protected fun afficher(cycle: LifecycleOwner? = null) = regle.afficher {
         montage.Contenu {
             retourSysteme = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             val place = remember { mutableStateOf(0.dp) }
-            CompositionLocalProvider(LocalConteneur provides conteneur, LocalPlaceDesMessages provides place, LocalPlaceLibre provides PLACE_LIBRE_ESSAI) {
-                Box(Modifier.fillMaxSize()) {
-                    key(lancement) { EcranBibliotheque(navigateur) }
-                    MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+            CompositionLocalProvider(
+                LocalConteneur provides conteneur, LocalPlaceDesMessages provides place, LocalPlaceLibre provides PLACE_LIBRE_ESSAI,
+                LocalLifecycleOwner provides (cycle ?: LocalLifecycleOwner.current),
+            ) {
+                val configuration = LocalConfiguration.current
+                val tournee = remember(configuration, largeur) { largeur?.let { l -> Configuration(configuration).apply { screenWidthDp = l } } ?: configuration }
+                CompositionLocalProvider(LocalConfiguration provides tournee) {
+                    Box(Modifier.fillMaxSize()) {
+                        key(lancement) { EcranBibliotheque(navigateur) }
+                        MessagesPassagers(Modifier.align(Alignment.BottomCenter))
+                    }
                 }
             }
         }
@@ -168,6 +186,15 @@ abstract class EssaiCoquille(val regle: RegleCapture) {
     protected fun retourAndroid() {
         compose.runOnUiThread { retourSysteme.onBackPressed() }
         compose.waitForIdle()
+    }
+}
+
+/** Un écran qu'on éteint et qu'on rallume, sans refaire l'activité. */
+private class CycleEssai : LifecycleOwner {
+    override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
+
+    fun etat(etat: Lifecycle.State) {
+        lifecycle.currentState = etat
     }
 }
 
@@ -326,6 +353,59 @@ class CoquilleBarreTest(profil: ProfilsCapture) : EssaiCoquille(RegleCapture(pro
     }
 
     @Test
+    fun `Retour - dans une formation, la feuille d'abord, puis la recherche, puis l'accueil`() {
+        afficher()
+        compose.ouvrirRubrique(Rubriques.formation(HARMONIE))
+        val beau = "morceau:" + DonneesEssai.uuid("oeuvre:danube")
+        attendre("ses morceaux") { existe("morceau:$RADETZKY") && existe(beau) }
+        compose.onNodeWithTag("recherche", useUnmergedTree = true).performTextInput("radetzky")
+        attendre("un seul morceau") { existe("morceau:$RADETZKY") && !existe(beau) }
+        toucher("rubrique:formations")
+        attendre("la feuille") { existe("feuille-formations") }
+        retourAndroid()
+        attendre("la feuille refermée") { !existe("feuille-formations") }
+        assertFalse("la recherche est restée", existe(beau))
+        retourAndroid()
+        attendre("tout le répertoire") { existe(beau) }
+        assertFalse("toujours dans la formation", existe("accueil"))
+        retourAndroid()
+        attendre("l'accueil") { existe("accueil") }
+        toucher("rubrique:formations")
+        attendre("tout le répertoire, au retour") { existe(beau) }
+    }
+
+    @Test
+    fun `laissee ouverte la veille, l'appli dit le bon jour quand on la rallume, puis au passage de minuit`() {
+        val horloge = conteneur.horloges as HorlogesEssai
+        horloge.maintenant = Instant.parse("2026-12-20T20:00:00Z")
+        val cycle = CycleEssai()
+        afficher(cycle)
+        attendre("la veille du concert") { ecrit("Dimanche 20 décembre") && ecrit("Demain, 20 h 30") }
+
+        // La tablette s'éteint le soir et se rallume le lendemain, l'appli toujours ouverte.
+        compose.runOnUiThread { cycle.etat(Lifecycle.State.CREATED) }
+        horloge.maintenant = Instant.parse("2026-12-21T18:00:00Z")
+        compose.runOnUiThread { cycle.etat(Lifecycle.State.RESUMED) }
+        attendre("le jour du concert") { ecrit("Lundi 21 décembre") && ecrit("Ce soir, 20 h 30") }
+        compose.ouvrirRubrique(Rubriques.PLUS)
+        attendre("synchronisée aujourd'hui") { ecrit("À jour, 18 h 30") }
+    }
+
+    @Test
+    fun `restee allumee a minuit, l'appli change de jour`() {
+        val horloge = conteneur.horloges as HorlogesEssai
+        horloge.maintenant = Instant.parse("2026-12-21T22:59:58Z")
+        afficher()
+        attendre("le jour du concert") { ecrit("Lundi 21 décembre") && ecrit("Ce soir, 20 h 30") }
+        horloge.maintenant = Instant.parse("2026-12-21T23:00:01Z")
+        compose.mainClock.advanceTimeBy(4_000)
+        attendre("le lendemain, et la setlist suivante") { ecrit("Mardi 22 décembre") && existe("carte-du-jour") && !ecrit("Concert de Noël") }
+        compose.ouvrirRubrique(Rubriques.PLUS)
+        attendre("plus « À jour » : c'était hier") { ecrit("hier à 18 h 30") }
+        assertFalse(ecrit("À jour"))
+    }
+
+    @Test
     fun `un message passager s'affiche au-dessus de la barre`() {
         afficher()
         attendre("l'accueil") { existe("accueil") }
@@ -394,7 +474,7 @@ class CoquillePetitsEcransTest(qualificatifs: String, police: Float) : EssaiCoqu
 /** Le seuil entre la barre et la colonne, et ce que la colonne a de propre. */
 @RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture(ProfilsCapture.TABLETTE, qualificatifs = "w${largeur}dp-h800dp-land-mdpi")) {
+class CoquilleColonneTest(private val seuil: Int) : EssaiCoquille(RegleCapture(ProfilsCapture.TABLETTE, qualificatifs = "w${seuil}dp-h800dp-land-mdpi")) {
     companion object {
         @JvmStatic
         @ParameterizedRobolectricTestRunner.Parameters(name = "{0} dp")
@@ -407,13 +487,13 @@ class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture
     fun `une barre en bas sous 840 dp, une colonne a partir de 840`() {
         afficher()
         attendre("l'accueil") { existe("accueil") }
-        assertEquals(largeur < 840, existe("barre-bas"))
-        assertEquals(largeur >= 840, existe("rubriques"))
+        assertEquals(seuil < 840, existe("barre-bas"))
+        assertEquals(seuil >= 840, existe("rubriques"))
         assertEquals(emptyList<String>(), compose.defautsDeToucher())
-        if (largeur < 840) {
+        if (seuil < 840) {
             compose.ouvrirRubrique(Rubriques.PLUS)
             attendre("la page Plus") { existe("rangee:LECTURE") }
-            assertEquals("les cartes vont d'un bord à l'autre, sans vide à droite", largeur - 24f, compose.onNodeWithTag("rangee:LECTURE").fetchSemanticsNode().boundsInRoot.right, 1f)
+            assertEquals("les cartes vont d'un bord à l'autre, sans vide à droite", seuil - 24f, compose.onNodeWithTag("rangee:LECTURE").fetchSemanticsNode().boundsInRoot.right, 1f)
             return
         }
 
@@ -435,8 +515,31 @@ class CoquilleColonneTest(private val largeur: Int) : EssaiCoquille(RegleCapture
         // La synchronisation, les reçues, les réglages et l'aide sont dans « Plus », comme au téléphone.
         compose.ouvrirRubrique(Rubriques.PLUS)
         attendre("la page Plus") { existe("page-plus") && ecrit("À jour, ") }
-        if (largeur == 1280) regle.photographier("coquille-plus")
+        if (seuil == 1280) regle.photographier("coquille-plus")
         ouvrirChaqueRubrique()
+    }
+}
+
+/** Une tablette qu'on tourne : la largeur passe d'un côté à l'autre du seuil, sans refaire l'activité. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CoquilleRotationTest : EssaiCoquille(RegleCapture(ProfilsCapture.TABLETTE, qualificatifs = "w800dp-h1280dp-port-mdpi")) {
+    @get:Rule val regleDuTest = regle
+
+    @Test
+    fun `tournee pendant le choix d'une formation - la page se lit, et la feuille ne revient pas toute seule`() {
+        afficher()
+        compose.ouvrirRubrique(Rubriques.formation(HARMONIE))
+        attendre("ses morceaux") { existe("oeuvre:$RADETZKY") }
+        toucher("rubrique:formations")
+        attendre("la feuille") { existe("feuille-formations") }
+        largeur = 1280
+        attendre("la colonne, sans la feuille") { existe("rubriques") && !existe("feuille-formations") }
+        // L'arbre que lit TalkBack : la page n'y est plus cachée.
+        attendre("la page se lit") { existe("oeuvre:$RADETZKY") }
+        largeur = 800
+        attendre("la barre") { existe("barre-bas") && existe("oeuvre:$RADETZKY") }
+        assertFalse("rien ne s'ouvre sans être demandé", existe("feuille-formations"))
     }
 }
 

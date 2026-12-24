@@ -25,6 +25,7 @@ import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeEnCartes
 import fr.partitions.lecteur.ui.composants.TitreGroupe
+import fr.partitions.lecteur.ui.composants.jourPresent
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -87,7 +88,7 @@ fun EcranSetlists(navigateur: Navigateur, dansCoquille: Boolean = false) {
     // null : pas encore lues ; la liste attend les noms des formations de ses lignes (§12.9).
     val formations by remember(source) { source.formations() }.collectAsState(initial = null)
     val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val groupes = remember(setlists, aujourdHui) { grouperSetlists(setlists.orEmpty(), aujourdHui) }
     // L'état hors ligne n'est calculé que pour les setlists qui comptent encore (pas les passées).
     val aSuivre = remember(groupes) { groupes.filterKeys { it != GroupeSetlists.PASSEES }.values.flatten().map { it.uuid } }

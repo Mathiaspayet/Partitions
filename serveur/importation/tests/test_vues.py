@@ -5,11 +5,13 @@ La reconnaissance (importation.analyse et importation.decoupage) est remplacée 
 le worker est simulé en appelant directement les gestionnaires de importation/taches.py.
 """
 import json
+from datetime import datetime
 from unittest import mock
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from bibliotheque import droits, fichiers
 from bibliotheque.models import Historique, Partie, Reglage, Tache
@@ -111,6 +113,11 @@ class ListeTests(VuesDEssai, TestCase):
         sections = reponse.context["a_verifier"], reponse.context["en_cours"], reponse.context["erreurs"], reponse.context["recents"]
         self.assertEqual([len(section) for section in sections], [1, 1, 1, 1])
         self.assertEqual(reponse.context["en_cours"][0]["progression"]["etape"], "analyse")
+
+    def test_date_de_reception_sur_la_ligne(self):
+        imp = self.import_a_verifier(nom="Marche.pdf")
+        Import.objects.filter(pk=imp.pk).update(cree_le=datetime(2026, 3, 14, 17, 5, tzinfo=timezone.get_current_timezone()))
+        self.assertContains(self.client.get(reverse("importation:liste")), "2 pages · 14 mars · Marche.pdf")
 
     def test_fragment_des_sections(self):
         self.import_a_verifier()
@@ -241,6 +248,17 @@ class DepotWebTests(VuesDEssai, TestCase):
 
 
 class VerificationTests(VuesDEssai, TestCase):
+    def test_source_et_date_ecrites_sous_le_titre(self):
+        """Lisibles au doigt : une bulle ne s'ouvre qu'à la souris."""
+        imp = self.import_a_verifier(nom="Marche.pdf")
+        Import.objects.filter(pk=imp.pk).update(
+            source=Import.Source.DEPOT, cree_le=datetime(2026, 3, 14, 17, 5, tzinfo=timezone.get_current_timezone())
+        )
+        reponse = self.client.get(reverse("importation:verifier", args=[imp.uuid]))
+        self.assertContains(
+            reponse, '<p class="sous-titre">2 pages · Marche.pdf<br>Pris dans « À importer » le 14 mars 2026 à 17:05</p>', html=True
+        )
+
     def test_page_qui_porte_deux_parties(self):
         imp = self.import_a_verifier(nom="Marche.pdf")
         imp.analyse["pages"][0]["seconde_partie"] = {"nom": "Saxophone baryton", "texte": "Sax baryton", "titre": "Marche"}

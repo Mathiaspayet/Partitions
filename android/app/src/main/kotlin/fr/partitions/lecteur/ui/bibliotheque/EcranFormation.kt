@@ -1,5 +1,6 @@
 package fr.partitions.lecteur.ui.bibliotheque
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -143,6 +144,8 @@ fun PageFormation(
     // null : le réglage n'est pas encore lu ; la liste ne s'affiche pas un instant avant les vignettes.
     val affichage by remember(conteneur) { ReglageAffichage.vignettes(conteneur) }.collectAsState(initial = null)
     var filtre by rememberSaveable(ensemble) { mutableStateOf("") }
+    // « Retour » rend d'abord tout le répertoire, comme dans « Morceaux ».
+    BackHandler(enabled = filtre.isNotEmpty()) { filtre = "" }
     // Une autre recherche repart du haut ; revenir d'une partition retrouve la liste où on l'a laissée.
     val etat = rememberSaveable(ensemble, filtre, saver = LazyGridState.Saver) { LazyGridState() }
     val echelle = LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -285,7 +288,7 @@ private fun Repertoire(
             val vignette: @Composable (MorceauFormation) -> Unit = { m -> VignetteMorceau(m, plusieurs, formation.mienne, mesures, mesureur, actions(m), { ouvrir(m) }) }
             when {
                 estEink -> PagesVignettes(cases, filtre, mesures, vignette)
-                !miniaturesPretes(aMontrer(cases, etat, mesures.colonnes, maxHeight, mesures.hauteur + mesures.rang), mesures.largeur) -> EnAttendant(haut)
+                !miniaturesPretes(mesures.largeur) { aMontrer(cases, etat, mesures.colonnes, maxHeight, mesures.hauteur + mesures.rang) } -> EnAttendant(haut)
                 else -> GrilleVignettes(cases, filtre, etat, mesures, haut, vignette)
             }
         }
@@ -314,7 +317,7 @@ private fun Repertoire(
         return
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        if (miniaturesPretes(aMontrer(cases, etat, colonnes, maxHeight, mesures.hauteur), mesures.vignette.width)) {
+        if (miniaturesPretes(mesures.vignette.width) { aMontrer(cases, etat, colonnes, maxHeight, mesures.hauteur) }) {
             GrilleLignes(cases, filtre, etat, colonnes, mesures.marge, haut, ligne)
         } else {
             EnAttendant(haut)

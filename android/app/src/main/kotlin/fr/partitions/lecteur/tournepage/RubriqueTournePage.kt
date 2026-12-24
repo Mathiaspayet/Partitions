@@ -278,7 +278,7 @@ private fun CarteAutresGestes() {
     CartePage {
         RangeeInterrupteur(
             stringResource(R.string.tournepage_volume_reglage), reglages.pedale.volume, Modifier.testTag("reglage-volume"),
-            icone = R.drawable.ic_volume, valeur = stringResource(R.string.tournepage_volume_explication),
+            icone = R.drawable.ic_volume, valeur = stringResource(R.string.tournepage_volume_explication), lignes = 2,
         ) { v -> ecrire { r -> r.copy(pedale = r.pedale.copy(volume = v)) } }
 
         val tete = stringResource(R.string.tournepage_tete_reglage)
@@ -286,7 +286,10 @@ private fun CarteAutresGestes() {
             Rangee(tete, Modifier.testTag("tete-sans-camera"), icone = R.drawable.ic_visage, valeur = stringResource(R.string.tournepage_tete_sans_camera), actif = false)
         } else {
             val autorisee = cameraAutorisee(contexte)
-            RangeeInterrupteur(tete, reglages.gesteTete && autorisee, Modifier.testTag("reglage-tete"), icone = R.drawable.ic_visage, valeur = stringResource(R.string.tournepage_tete_explication)) { v ->
+            val allumee = reglages.gesteTete && autorisee
+            // Avant : de quoi se décider. Une fois allumé : le geste à faire, que rien d'autre ne dit.
+            val explication = stringResource(if (allumee) R.string.tournepage_tete_geste else R.string.tournepage_tete_explication)
+            RangeeInterrupteur(tete, allumee, Modifier.testTag("reglage-tete"), icone = R.drawable.ic_visage, valeur = explication, lignes = 2) { v ->
                 when {
                     !v -> ecrire { r -> r.copy(gesteTete = false) }
                     autorisee -> ecrire { r -> r.copy(gesteTete = true) }
@@ -297,7 +300,7 @@ private fun CarteAutresGestes() {
             if (refusee || (reglages.gesteTete && !autorisee)) {
                 Rangee(stringResource(R.string.tournepage_tete_refusee), Modifier.testTag("tete-refusee"), icone = R.drawable.ic_info, attention = true, valeur = stringResource(R.string.tournepage_tete_refusee_aide))
             }
-            if (reglages.gesteTete && autorisee) {
+            if (allumee) {
                 RangeeInterrupteur(stringResource(R.string.tournepage_tete_inverser), inverse == "oui") { v ->
                     conteneur.portee.launch { conteneur.reglages.ecrireModule(CLE_TETE_INVERSE, if (v) "oui" else "non") }
                 }

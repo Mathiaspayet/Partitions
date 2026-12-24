@@ -197,14 +197,21 @@ class CapturesTournePageTest(private val profil: ProfilsCapture) {
         shadowOf(appli.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)
         runBlocking { conteneur.reglages.modifier { it.copy(tourneMinute = true, vitesseMinutePourcent = 90) } }
         banc.attendre { it.tourneMinute }
+        shadowOf(appli).grantPermissions(android.Manifest.permission.CAMERA)
         ouvrirTournePage(2, "vitesse-minute")
+        capture.compose.onNodeWithText("Volume − : page suivante. Volume + : précédente.").assertExists()
+        // De quoi se décider d'abord ; le geste à faire une fois allumé.
+        capture.compose.onNodeWithText("Aucune image n'est enregistrée").assertExists()
+        capture.compose.onNodeWithTag("reglage-tete").performScrollTo().performClick()
+        banc.attendre { it.gesteTete }
+        capture.compose.onNodeWithText("Tête à droite : page suivante. À gauche : précédente.").assertExists()
+        capture.compose.onNodeWithTag("vitesse-minute").performScrollTo()
         capture.photographier("tournepage-reglages-gestes")
         if (profil == ProfilsCapture.LISEUSE) {
             // « − » et « + » à la place du curseur, qui redessinerait l'écran sans arrêt.
             capture.compose.onNodeWithContentDescription("Diminuer : Vitesse").performClick()
             banc.attendre { it.vitesseMinutePourcent == 85 }
         }
-        capture.compose.onNodeWithTag("reglage-tete").assertExists()
     }
 
     /** Un lecteur d'essai : page factice, navigation du noyau, tourne-page minuté en bas. */

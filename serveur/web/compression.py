@@ -6,7 +6,7 @@ ici on le limite aux pages :
 - jamais les fichiers (PDF, images, APK) : déjà compressés, et servis par morceaux (`Range`, `Content-Length`,
   ETag = empreinte), ce qu'une compression casserait ;
 - jamais l'API des tablettes, dont les versions déjà installées doivent recevoir exactement la même chose ;
-- les fichiers statiques ne passent pas ici : WhiteNoise les sert déjà compressés.
+- les fichiers statiques ne passent pas ici : dans l'image, WhiteNoise les sert compressés par « collectstatic » (config/settings.py).
 """
 from django.middleware.gzip import GZipMiddleware
 

@@ -51,9 +51,10 @@
     <!-- Autres gestes (T3, T4, T5) -->
     <string name="tournepage_autres_titre">Autres gestes</string>
     <string name="tournepage_volume_reglage">Boutons de volume</string>
-    <string name="tournepage_volume_explication">Pendant la lecture</string>
+    <string name="tournepage_volume_explication">Volume − : page suivante. Volume + : précédente.</string>
     <string name="tournepage_tete_reglage">Geste de la tête</string>
     <string name="tournepage_tete_explication">Aucune image n\'est enregistrée</string>
+    <string name="tournepage_tete_geste">Tête à droite : page suivante. À gauche : précédente.</string>
     <string name="tournepage_tete_inverser">Inverser la droite et la gauche</string>
     <string name="tournepage_tete_sans_camera">Pas de caméra frontale</string>
     <string name="tournepage_tete_refusee">Caméra refusée</string>

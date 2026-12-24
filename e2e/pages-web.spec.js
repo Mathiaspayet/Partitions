@@ -343,14 +343,14 @@ test.describe("pages web", () => {
     await page.getByRole("button", { name: "Filtres" }).click();
     const statut = page.locator("select[name=statut]");
     await expect(statut).toBeDisabled();
-    const etiquette = page.locator("label.filtre:has(select[name=statut])");
-    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
+    const premierChoix = statut.locator("option").first();
+    await expect(premierChoix).toHaveText("Par formation"); // écrit dans le filtre grisé, pas dans une bulle
     const resultats = page.locator(".grille-miniatures > li");
     let reponse = page.waitForResponse((r) => r.url().includes("formation="));
     await page.selectOption("select[name=formation]", { label: "Harmonie de démonstration" });
     await reponse;
     await expect(statut).toBeEnabled();
-    expect(await etiquette.getAttribute("title")).toBeFalsy();
+    await expect(premierChoix).toHaveText("Tous");
     const toutes = await resultats.count();
     reponse = page.waitForResponse((r) => r.url().includes("statut=a_travailler"));
     await statut.selectOption("a_travailler");
@@ -363,9 +363,13 @@ test.describe("pages web", () => {
     await page.selectOption("select[name=formation]", "");
     await reponse;
     await expect(statut).toBeDisabled();
-    await expect(etiquette).toHaveAttribute("title", "Choisissez d'abord une formation");
+    await expect(premierChoix).toHaveText("Par formation");
     await expect(statut).toHaveValue("");
     await expect(resultats).not.toHaveCount(1);
+    // « Précédent » rend le filtre avec sa formation : il se choisit de nouveau.
+    await page.goBack();
+    await expect(statut).toBeEnabled();
+    await expect(premierChoix).toHaveText("Tous");
   });
 
   test("corbeille : mettre une œuvre à la corbeille (avec confirmation) puis la restaurer", async ({ page }) => {

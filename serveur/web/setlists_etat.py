@@ -162,7 +162,8 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     Tout ce que la page d'une setlist affiche à « pour » (compte ou Regard ; None : sans rien cacher) : les
     comptes concernés qu'il voit, ou lui-même s'il n'y en a aucun. Renvoie un dictionnaire :
     - elements : un dictionnaire par élément (cle, type, numero, titre, oeuvre, note, enchainer,
-      duree, cumul, comptes = [{compte, etat, motif, partie, libelle, classe, sans_pupitre}]) ;
+      duree, depuis_le_debut, comptes = [{compte, etat, motif, partie, libelle, classe, sans_pupitre}]) ;
+      depuis_le_debut : durée cumulée, sur chaque pause et sur le dernier morceau avant elle ; None ailleurs ;
     - comptes : [{compte, manques (titres), nb_manques, tacets, sans_pupitre}] ; sans_pupitre : aucun pupitre dans
       cette formation (nulle part, sans formation) : c'est son instrument qui manque, pas ses parties ;
     - duree_totale, nb_sans_duree, tablettes.
@@ -191,6 +192,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
     connus = [element for element in elements if element.get("type") in TYPES_CONNUS]
 
     lignes, cumul, sans_duree = [], 0, 0
+    dernier = None  # le dernier morceau depuis la pause précédente
     for index, element in enumerate(connus):
         oeuvre = oeuvres.get(element.get("oeuvre")) if element.get("type") == "oeuvre" else None
         duree = oeuvre.duree_secondes if oeuvre is not None and oeuvre.duree_secondes else None
@@ -215,7 +217,7 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
             "texte": element.get("texte") or "",
             "import": element.get("import"),
             "duree": duree,
-            "cumul": cumul if element.get("type") == "oeuvre" else None,
+            "depuis_le_debut": (cumul or None) if element["type"] == "pause" else None,
             "comptes": [],
         }
         if element["type"] in ("oeuvre", "fichier") and not est_cachee(oeuvre):
@@ -232,6 +234,13 @@ def etat_setlist(setlist, *, pour=None, correspondances=None, avec_tablettes=Tru
                         "sans_pupitre": compte.pk not in avec_pupitre,
                     }
                 )
+        if element["type"] == "pause":
+            # Au premier morceau, sa durée le dit déjà.
+            if dernier is not None and dernier["duree"] and dernier["duree"] != cumul:
+                dernier["depuis_le_debut"] = cumul
+            dernier = None
+        elif element["type"] == "oeuvre":
+            dernier = ligne
         lignes.append(ligne)
 
     bilan_comptes = []

@@ -67,6 +67,7 @@ import fr.partitions.lecteur.ui.composants.Puce
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.TitrePage
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.instantDuJour
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.composants.placeBarreFlottante
 import fr.partitions.lecteur.ui.etat.BandeauEtat
@@ -86,6 +87,7 @@ import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /**
@@ -133,12 +135,12 @@ internal const val CLE_DERNIERE_FORMATION = "bibliotheque.derniere_formation"
 val DELAI_ANNOTATIONS: Duration = Duration.ofHours(24)
 
 /** Tout ce que la coquille et l'accueil affichent, lu en continu dans la base locale (jamais sur le réseau). */
-private class DonneesAccueil(conteneur: Conteneur, source: SourceBibliotheque) {
+private class DonneesAccueil(conteneur: Conteneur, source: SourceBibliotheque, aujourdHui: LocalDate) {
     val etat = conteneur.bibliotheque.etatSynchro()
     val profils = conteneur.bibliotheque.profils()
     val formations = source.formations()
     val catalogue = source.catalogue()
-    val setlists = source.setlistsAVenir()
+    val setlists = source.setlistsAVenir(aujourdHui)
     val recentes = source.recentes()
     val recues = source.recues()
     val derniereFormation = conteneur.reglages.fluxModule(CLE_DERNIERE_FORMATION, "")
@@ -227,15 +229,15 @@ internal class SetlistsAccueil(val aujourdHui: LocalDate, val une: SetlistResume
 @Composable
 fun EcranBibliotheque(navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
-    val source = remember(conteneur) { SourceBibliotheque(conteneur) }
-    val flux = remember(source) { DonneesAccueil(conteneur, source) }
     val enScene by conteneur.etatScene.modeScene.collectAsState()
-    val maintenant = remember { conteneur.horloges.maintenant() }
+    val maintenant = instantDuJour()
+    val aujourdHui = remember(maintenant) { maintenant.atZone(ZoneId.systemDefault()).toLocalDate() }
+    val source = remember(conteneur) { SourceBibliotheque(conteneur) }
+    val flux = remember(source, aujourdHui) { DonneesAccueil(conteneur, source, aujourdHui) }
     val lue = lire(conteneur, flux, enScene, maintenant)
-    val aujourdHui = remember(source) { source.aujourdHui() }
     val suivantes = if (estEink) 2 else 3
     // Null jusqu'à la première réponse ; ensuite toujours complètes, jamais une setlist sans son état.
-    val setlistsLues by remember(source, suivantes) { source.setlistsAccueil(suivantes) }.collectAsState(initial = null)
+    val setlistsLues by remember(source, suivantes, aujourdHui) { source.setlistsAccueil(suivantes, aujourdHui) }.collectAsState(initial = null)
     val enColonne = navigationEnColonne
 
     var rubrique by rememberSaveable { mutableStateOf(Rubriques.ACCUEIL) }
@@ -260,6 +262,8 @@ fun EcranBibliotheque(navigateur: Navigateur) {
         cherche = false
         feuille = false
     }
+    // Tablette couchée pendant le choix d'une formation : la colonne les montre déjà toutes.
+    LaunchedEffect(enColonne) { if (enColonne) feuille = false }
     fun ouvrirRecherche(ouverte: Boolean) {
         cherche = ouverte
         if (!ouverte) recherche = ""
@@ -282,7 +286,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     }
 
     val ressources = LocalContext.current.resources
-    val synchro = remember(lu?.avis, enScene) { resumeSynchro(ressources, lu?.avis?.situation, lu?.avis?.nasInjoignable == true, enScene, maintenant) }
+    val synchro = remember(lu?.avis, enScene, maintenant) { resumeSynchro(ressources, lu?.avis?.situation, lu?.avis?.nasInjoignable == true, enScene, maintenant) }
     // Ce que « Plus » a à dire se voit sans l'ouvrir ; jamais en scène.
     val attente = lu != null && !enScene && (synchro.attention || lu.recues.isNotEmpty())
     // Changer de formation : dans la colonne, elles sont déjà toutes là ; une seule, il n'y a rien à choisir.

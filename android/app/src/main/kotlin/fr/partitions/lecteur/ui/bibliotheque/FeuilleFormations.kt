@@ -132,7 +132,8 @@ fun FeuilleFormations(
     surFermer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(enabled = ouverte, onBack = surFermer)
+    // Posé à l'ouverture, donc le dernier : « Retour » ferme la feuille avant d'effacer la recherche de la page derrière.
+    if (ouverte) BackHandler(onBack = surFermer)
     if (estEink) {
         if (ouverte) {
             Box(modifier.fillMaxSize()) {

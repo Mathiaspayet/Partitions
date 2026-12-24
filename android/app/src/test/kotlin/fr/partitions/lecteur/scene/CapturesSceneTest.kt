@@ -28,6 +28,7 @@ import fr.partitions.lecteur.essai.ProfilsCapture
 import fr.partitions.lecteur.essai.RegleCapture
 import fr.partitions.lecteur.tournepage.PageFactice
 import fr.partitions.lecteur.ui.bibliotheque.EcranBibliotheque
+import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque
 import fr.partitions.lecteur.ui.bibliotheque.MontageEssai
 import fr.partitions.lecteur.ui.navigation.NavigateurInerte
 import fr.partitions.lecteur.ui.reglages.EcranRubrique
@@ -154,6 +155,7 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
     fun bibliothequeEnScene() {
         preparer(pedaleDebranchee = false)
         DonneesEssai.remplir(conteneur)
+        EssaiBibliotheque.miniatures(conteneur)
         runBlocking {
             conteneur.etatScene.entrer()
             val place = PlaceScene(
@@ -173,6 +175,7 @@ class CapturesSceneTest(private val profil: ProfilsCapture) {
         }
         capture.compose.onNodeWithTag("repere-scene").assertExists()
         capture.compose.onNodeWithTag("quitter-scene").assertExists()
+        Thread.sleep(200) // Les miniatures se lisent sur un autre fil.
         capture.photographier("scene-bibliotheque")
     }
 

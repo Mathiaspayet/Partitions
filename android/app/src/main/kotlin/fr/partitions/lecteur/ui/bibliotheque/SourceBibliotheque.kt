@@ -180,8 +180,7 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
     fun recues(): Flow<List<EnvoiImport>> = lecture.recues()
 
     /** Les setlists à venir (aujourd'hui compris), par date, puis les sans-date. */
-    fun setlistsAVenir(): Flow<List<SetlistResume>> = lecture.setlists().map { liste ->
-        val jour = aujourdHui()
+    fun setlistsAVenir(jour: LocalDate = aujourdHui()): Flow<List<SetlistResume>> = lecture.setlists().map { liste ->
         liste.filter { it.date == null || !it.date.isBefore(jour) }
     }
 
@@ -191,8 +190,8 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
      * de zéro, et la carte à la une se montrait vide, « Jouer la setlist » éteint, le temps du calcul.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    internal fun setlistsAccueil(suivantes: Int): Flow<SetlistsAccueil> = setlistsAVenir().distinctUntilChanged().flatMapLatest { aVenir ->
-        val choix = SetlistsAccueil.choisir(aVenir, aujourdHui(), suivantes)
+    internal fun setlistsAccueil(suivantes: Int, jour: LocalDate): Flow<SetlistsAccueil> = setlistsAVenir(jour).distinctUntilChanged().flatMapLatest { aVenir ->
+        val choix = SetlistsAccueil.choisir(aVenir, jour, suivantes)
         // Effacée entre les deux lectures, une setlist n'a pas d'état : la liste sans elle suit aussitôt.
         etatsSetlists(choix.montrees).filter { it.keys.containsAll(choix.montrees) }.map(choix::avec)
     }

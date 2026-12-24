@@ -36,7 +36,15 @@ Tout est dans **Tourne-page**.
 - **Pédale seulement** (dans **Mode scène**) : sur scène, pour qu'un frôlement de l'écran ne tourne jamais la page (si la
   pédale se déconnecte, le toucher reprend le relais tant que le voyant « Pédale déconnectée » est
   allumé).
-- **Boutons de volume** : en option, ils peuvent tourner les pages.
+- **Boutons de volume** : pendant la lecture, « Volume − » avance et « Volume + » recule. Ailleurs dans
+  l'appli, ils règlent le son comme d'habitude.
+- **Geste de la tête** : tournez nettement la tête à droite pour avancer, à gauche pour reculer, puis
+  revenez face à la partition. Il faut une caméra à l'avant de la tablette, posée face à vous, et une
+  bonne lumière sur le visage. Aucune image n'est enregistrée ; la pastille « Caméra active » rappelle
+  que la caméra regarde. La page recule quand vous tournez la tête à droite ? Allumez **Inverser la
+  droite et la gauche**.
+- **Tourne-page minuté** : les pages tournent seules, au rythme de votre dernier filage. Voir
+  [Lire une partition sur la tablette](lecture.md).
 
 ## Mode scène
 

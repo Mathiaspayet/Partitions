@@ -32,7 +32,7 @@
       <span class="vignette-import"><img src="{% url 'importation:page' ligne.imp.uuid ligne.page_vignette %}?largeur=200" alt="" loading="lazy" width="76" height="55"></span>
       <span class="texte">
         <span class="titre">{% if ligne.peut_traiter and not ligne.en_validation %}<span class="visuellement-cache">Vérifier </span>{% endif %}{{ ligne.titre }}</span>
-        <span class="valeur">{{ ligne.imp.nb_pages|default:0 }} page{{ ligne.imp.nb_pages|pluralize }}{% if ligne.nb_parties > 1 %} · {{ ligne.nb_parties }} parties{% endif %}{% if ligne.nb_oeuvres > 1 %} · {{ ligne.nb_oeuvres }} morceaux{% endif %} · {{ ligne.nom }}</span>
+        <span class="valeur">{{ ligne.imp.nb_pages|default:0 }} page{{ ligne.imp.nb_pages|pluralize }}{% if ligne.nb_parties > 1 %} · {{ ligne.nb_parties }} parties{% endif %}{% if ligne.nb_oeuvres > 1 %} · {{ ligne.nb_oeuvres }} morceaux{% endif %} · {{ ligne.imp.cree_le|date:"j N" }} · {{ ligne.nom }}</span>
         {% if ligne.imp.message %}<span class="valeur entiere texte-attention">{{ ligne.imp.message }}</span>{% endif %}
         {% if ligne.imp.indications.ecarts %}<span class="valeur entiere texte-attention">La page ne dit pas la même chose que ce qu'a indiqué Claude</span>{% endif %}
       </span>

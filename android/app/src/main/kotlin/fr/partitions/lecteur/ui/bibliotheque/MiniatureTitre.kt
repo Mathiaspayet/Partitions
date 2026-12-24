@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
@@ -100,13 +101,14 @@ private const val PATIENCE_LISEUSE_MS = 3_000L
 /**
  * Vrai quand les miniatures de la première page sont en mémoire : à montrer à ce moment-là seulement, pour que la page
  * arrive entière, sans feuilles blanches qui se remplissent ensuite. Décidé une fois pour toutes : une recherche ou une
- * synchro ne vide jamais la page ouverte.
+ * synchro ne vide jamais la page ouverte. `sha256` n'est donc lu qu'à l'ouverture, et sans abonnement : il dépend de l'endroit
+ * où en est la liste, et chaque rang qui défile redessinerait tout ce qui est à l'écran.
  */
 @Composable
-internal fun miniaturesPretes(sha256: List<String?>, largeur: Dp): Boolean {
+internal fun miniaturesPretes(largeur: Dp, sha256: () -> List<String?>): Boolean {
     val conteneur = LocalConteneur.current
     val points = with(LocalDensity.current) { largeur.roundToPx() }
-    val attendues = sha256.filterNotNull().filter { it.isNotEmpty() }.distinct()
+    val attendues = remember { Snapshot.withoutReadObservation(sha256).filterNotNull().filter { it.isNotEmpty() }.distinct() }
     var pretes by remember { mutableStateOf(attendues.all { CacheMiniatures.dejaLue(conteneur.dossiers, it, points) != null }) }
     if (!pretes) {
         LaunchedEffect(Unit) {

@@ -34,7 +34,7 @@
       const valeur = demande.get(champ.name) || "";
       if (champ.type === "checkbox") champ.checked = valeur === champ.value;
       else champ.value = valeur || (champ.name === "tri" ? "titre" : "");
-      if (champ.hasAttribute("data-statut-formation")) champ.disabled = !demande.get("formation");
     }
+    window.Partitions.majStatutFormation(formulaire);
   });
 })();

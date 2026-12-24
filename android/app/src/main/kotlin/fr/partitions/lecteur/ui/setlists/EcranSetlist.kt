@@ -51,6 +51,7 @@ import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeEnCartes
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.filetDepuis
+import fr.partitions.lecteur.ui.composants.jourPresent
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
@@ -89,7 +90,7 @@ fun EcranSetlist(route: RouteSetlist, navigateur: Navigateur) {
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val portee = rememberCoroutineScope()
     val detail = lue?.valeur?.takeIf { formations != null }
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val formation = formations?.firstOrNull { it.formation.uuid == detail?.resume?.ensemble }?.formation?.nom
     val etroit = ecranEtroit
     val dupliquer: () -> Unit = {

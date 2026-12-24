@@ -168,11 +168,11 @@ fun TitreGroupe(texte: String, modifier: Modifier = Modifier) {
 
 /**
  * Une rangée de carte. `valeur` : UNE ligne, la valeur actuelle (« Une page à la fois »), jamais une explication ; sur deux
- * lignes seulement si elle demande quelque chose (`attention`) ou si le texte est agrandi.
+ * lignes seulement si elle demande quelque chose (`attention`) ; une de plus si le texte est agrandi.
  *
  * - `surClic` : toute la rangée se touche, avec un chevron si `fin` ne met rien d'autre à sa place ;
  * - `debut` : à la place de l'icône (le carré d'une formation, une page), large de `largeurDebut` ;
- * - `dessous` : sous la valeur, à l'aplomb du titre (les boutons d'une partition reçue) ; `lignes` : si la valeur est une date et un lieu ;
+ * - `dessous` : sous la valeur, à l'aplomb du titre (les boutons d'une partition reçue) ; `lignes` : 2 si la valeur est une date et un lieu, ou dit quel bouton fait quoi ;
  * - `choisie` : une entrée parmi d'autres (la liste de gauche sur grand écran) ; ouverte, elle prend la teinte. `role` dit alors ce que c'est.
  */
 @Composable
@@ -226,7 +226,7 @@ fun Rangee(
         Column(Modifier.weight(1f)) {
             Text(titre, style = titreRangee, color = encre, maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (valeur != null) {
-                Text(valeur, style = valeurRangee, color = encreValeur, maxLines = if (attention || LocalDensity.current.fontScale > 1.15f) 2 else lignes, overflow = TextOverflow.Ellipsis)
+                Text(valeur, style = valeurRangee, color = encreValeur, maxLines = if (LocalDensity.current.fontScale > 1.15f) lignes + 1 else if (attention) maxOf(lignes, 2) else lignes, overflow = TextOverflow.Ellipsis)
             }
             dessous?.invoke(this)
         }
@@ -237,7 +237,7 @@ fun Rangee(
     }
 }
 
-/** Un réglage oui / non : toute la rangée se touche. `valeur` : seulement si, sans elle, on se tromperait. */
+/** Un réglage oui / non : toute la rangée se touche. `valeur` : seulement si, sans elle, on se tromperait ; `lignes` : comme [Rangee]. */
 @Composable
 fun RangeeInterrupteur(
     titre: String,
@@ -246,12 +246,13 @@ fun RangeeInterrupteur(
     @DrawableRes icone: Int? = null,
     valeur: String? = null,
     actif: Boolean = true,
+    lignes: Int = 1,
     surChange: (Boolean) -> Unit,
 ) {
     Rangee(
         titre,
         modifier.toggleable(value = coche, enabled = actif, role = Role.Switch, onValueChange = surChange),
-        icone = icone, valeur = valeur, actif = actif, fin = { Interrupteur(coche, actif = actif) },
+        icone = icone, valeur = valeur, actif = actif, lignes = lignes, fin = { Interrupteur(coche, actif = actif) },
     )
 }
 

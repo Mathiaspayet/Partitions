@@ -34,6 +34,7 @@
   const barre = document.querySelector("[data-barre]");
   const etatEnregistrement = document.querySelector("[data-etat-enregistrement]");
   const resumeBarre = document.querySelector("[data-resume]");
+  const nonRangeesBarre = document.querySelector("[data-non-rangees]");
   const boutonValider = document.querySelector('[data-action="valider"]');
   const dialogueAide = document.getElementById("dialogue-raccourcis");
   const dialoguePage = document.getElementById("dialogue-page");
@@ -669,11 +670,12 @@
     if (oeuvre.existante) {
       const existante = D.existantes[oeuvre.existante] || { titre: "Œuvre existante", compositeur: "" };
       contenu.push(
-        el("div", { classe: "oeuvre-connue", title: "Ses champs vides seront complétés avec ce qui a été lu." }, [
+        el("div", { classe: "oeuvre-connue" }, [
           icone("partition", 24),
           el("div", { classe: "texte" }, [
             el("strong", { classe: "titre", texte: existante.titre }),
             el("span", { classe: "valeur", texte: (existante.compositeur ? existante.compositeur + " · " : "") + "Déjà dans la bibliothèque" }),
+            el("span", { classe: "valeur petite", texte: "Ses champs vides seront complétés avec ce qui a été lu" }),
           ]),
           el("button", {
             type: "button",
@@ -1278,16 +1280,18 @@
     P.segments.forEach(function (segment) { couvertes += segment.fin - segment.debut + 1; });
     const ignorees = NB_PAGES - couvertes;
     const aVerifier = P.segments.filter(estAVerifier).length;
-    const morceaux = [pluriel(gardees.length, "partie") + (oeuvres.size > 1 ? ", " + oeuvres.size + " morceaux" : "")];
-    if (ignorees > 0) morceaux.push(pluriel(ignorees, "page ignorée", "pages ignorées"));
-    if (P.segments.length - gardees.length > 0) morceaux.push(pluriel(P.segments.length - gardees.length, "partie écartée", "parties écartées"));
+    const ecartees = P.segments.length - gardees.length;
+    const nonRangees = [];
+    if (ignorees > 0) nonRangees.push(pluriel(ignorees, "page ignorée", "pages ignorées"));
+    if (ecartees > 0) nonRangees.push(pluriel(ecartees, "partie écartée", "parties écartées"));
     if (resumeBarre) {
       resumeBarre.replaceChildren(
-        el("strong", { texte: morceaux[0] }),
-        morceaux.length > 1 ? el("span", { classe: "au-large", texte: " · " + morceaux.slice(1).join(" · ") }) : "",
+        el("strong", { texte: pluriel(gardees.length, "partie") + (oeuvres.size > 1 ? ", " + oeuvres.size + " morceaux" : "") }),
         aVerifier ? el("span", { classe: "badge attention point marge-gauche", texte: pluriel(aVerifier, "à vérifier", "à vérifier") }) : ""
       );
     }
+    // Ce qui ne sera pas rangé se lit à côté de « Valider », au téléphone aussi.
+    if (nonRangeesBarre) nonRangeesBarre.textContent = nonRangees.join(" · ");
     if (boutonValider) boutonValider.disabled = gardees.length === 0 || validationEnCours;
   }
 

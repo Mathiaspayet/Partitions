@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import fr.partitions.lecteur.LocalConteneur
@@ -125,9 +127,11 @@ class AjoutASetlistTest(private val profil: ProfilsCapture, private val police: 
         captureScreenRoboImage("src/test/screenshots/$nom${if (police == 1f) "" else "-police"}-${profil.suffixe}.png")
     }
 
+    /** Sans poser le doigt : son onde s'efface en temps réel et resterait, plus ou moins pâle, sur la photo du message. */
     private fun ouvrirFeuille() {
         val points = compose.onNodeWithTag("actions:$bolero", useUnmergedTree = true)
-        if (profil == ProfilsCapture.LISEUSE) points.performClick() else points.performScrollTo().performClick()
+        if (profil != ProfilsCapture.LISEUSE) points.performScrollTo()
+        points.performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun ouvrirLaListe() {

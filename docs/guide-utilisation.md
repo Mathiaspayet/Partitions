@@ -421,8 +421,8 @@ Pour un seul morceau, le bouton **Livret PDF** est sur sa fiche.
 
 ### 4.4 Les setlists sur la tablette
 
-Dans l'appli, **Setlists** (à gauche sur une tablette, en bas sur un téléphone), ou la carte
-**Aujourd'hui** de l'accueil :
+Dans l'appli, **Setlists** (à gauche sur une tablette, en bas sur un téléphone), ou la grande carte en
+haut de l'accueil, qui montre la prochaine :
 
 - en haut de la setlist, « Prête hors ligne » (tout est sur la tablette) ou « 2 problèmes » (ce qui
   manque est marqué en face de chaque morceau). **Tout télécharger maintenant** récupère ce qui manque,
@@ -486,15 +486,15 @@ téléphone Android se relie de la même façon.
    ainsi, personne ne peut intercepter un code sur un Wi-Fi inconnu.
 4. Répondez aux étapes suivantes. Chacune se change plus tard dans **Plus**, et
    **Plus tard** permet de passer :
-   - « Est-ce une liseuse ? » : **Oui, c'est une liseuse** ou **Non, c'est une tablette classique** ;
-   - « Quelles partitions garder sur la tablette ? » : **Mes parties (conseillé)** suffit presque
-     toujours. Laissez cochée **Garder aussi les parties de l'autre compte** (c'est le réglage de
-     départ) : vous pourrez dépanner l'autre si sa tablette tombe en panne ;
+   - **Votre écran** : **Tablette ou téléphone**, ou **Liseuse** ;
+   - **Partitions gardées** : **Mes parties** (conseillé) suffit presque toujours. Laissez allumé
+     **Parties de l'autre compte** (c'est le réglage de départ) : vous pourrez dépanner l'autre si sa
+     tablette tombe en panne ;
    - « Couper les notifications sur scène ? » : touchez **Autoriser « Ne pas déranger »** et activez
      Partitions dans l'écran d'Android qui s'ouvre. C'est maintenant que l'autorisation se donne,
      jamais au moment de monter sur scène ;
-   - « Synchroniser aussi en arrière-plan ? » : touchez **Autoriser en arrière-plan** ;
-   - « Vous avez une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
+   - « Synchroniser quand l'appli est fermée ? » : touchez **Autoriser en arrière-plan** ;
+   - « Une pédale tourne-page ? » : **Apprendre ma pédale** (voir 5.7), ou passez.
 5. Touchez **Lancer la première synchronisation**. La première copie prend quelques minutes :
    laissez l'appli ouverte, la tablette branchée si possible. À « C'est prêt », touchez **Ouvrir la
    bibliothèque**. Cela marche aussi en 4G ; pour économiser votre forfait, voir 5.3.
@@ -515,16 +515,15 @@ La synchronisation se fait toute seule quand la tablette a du réseau et que le 
 l'ouverture de l'appli, puis régulièrement. **Jamais en mode scène.** Hors de la maison, elle passe
 par l'adresse en `https://` si elle a été configurée.
 
-Pour la voir ou la lancer : touchez **Plus**, puis **Synchronisation**. L'écran « État de
-la synchronisation » montre la dernière synchronisation réussie et ce qui attend d'être envoyé ;
-**Synchroniser maintenant** la lance tout de suite.
+Pour la voir ou la lancer : touchez **Plus**, puis **Synchronisation**. Cet écran montre la dernière
+synchronisation réussie et ce qui attend d'être envoyé ; **Synchroniser** la lance tout de suite.
 
 Ce que la tablette garde (**Plus**, **Partitions gardées**) :
 
 - **Mes parties** (conseillé) : pour les morceaux de vos formations, de vos setlists et de vos
   favoris, vos parties, celles de votre famille d'instruments (tous les saxophones, par exemple), les grilles et
   les paroles ;
-- **Toutes les parties de mes formations** : tous les instruments des mêmes morceaux ;
+- **Mes formations** : tous les instruments des mêmes morceaux ;
 - **Toute la bibliothèque** : il faut de la place ;
 - **Aucune partition** : pour un téléphone qui sert seulement à scanner.
 
@@ -547,7 +546,7 @@ beaucoup moins de partitions que la tablette (après une restauration, par exemp
 retire rien et affiche « Le NAS a beaucoup moins de partitions que la tablette : rien n'a été
 retiré. » : voir [En cas de problème](../aide/probleme.md).
 
-Le soir, quand le NAS est éteint, la bibliothèque dit simplement « NAS éteint ou hors de portée : tout
+Le soir, quand le NAS est éteint, l'accueil dit simplement « NAS éteint ou hors de portée : tout
 est disponible hors ligne. » C'est normal.
 
 ### 5.4 La bibliothèque
@@ -565,13 +564,17 @@ est disponible hors ligne. » C'est normal.
   entier), les derniers morceaux ouverts (**Reprendre**), vos formations et les setlists à venir.
 - **Formations** : chaque morceau montre la première page de votre partie ; touchez-la pour jouer. Dessous, un bouton
   par autre partie de votre famille d'instruments. Une page pâle avec un nuage n'est pas encore copiée sur la tablette.
-  En haut : le nom de la formation (pour en changer), la famille d'instruments (une autre, ou **Tous les
-  instruments**), et le choix entre vignettes et liste.
+  En haut : le nom de la formation (sur un téléphone, touchez-le pour en changer), **Chercher un morceau** (dans
+  cette formation), la famille d'instruments (une autre, ou **Tous les instruments**), et le choix entre vignettes
+  et liste.
 - « ⋮ » à côté d'un morceau ouvre sa feuille : votre partie, les autres, **Toutes les parties** (la fiche),
-  **Favori** et **Archiver**. Un favori n'est jamais retiré de la tablette pour faire de la place.
+  **Favori**, **Setlist** et **Archiver**. Un favori n'est jamais retiré de la tablette pour faire de la place.
+  **Setlist** ajoute le morceau à la fin d'une setlist, sans quitter la page.
 - **Archiver** fait descendre le morceau tout en bas, avec les **Archivés**. C'est **pour vous seulement**, cela marche
   sans réseau, et rien n'est retiré de la tablette. Une erreur ? **Annuler** dans le message, ou **Remettre en
   cours** quand vous voulez.
+- Le geste « retour » d'Android referme d'abord la feuille ouverte, puis efface la recherche, puis revient à
+  l'**Accueil**.
 
 ### 5.5 Lire une partition
 
@@ -651,15 +654,15 @@ Détails : [Lire une partition sur la tablette](../aide/lecture.md).
 - **Les liens de saut** (D.S., coda, reprise) : avec l'outil **Lien**, tracez un rectangle sur
   « D.S. », puis choisissez la page d'arrivée (**Mène à la page**) et **Créer le lien**. En concert,
   un toucher sur le lien saute au bon endroit ; un bouton « ← retour » ramène d'où vous venez.
-- **Les annotations de l'autre** : le bouton « Annotations de Sacha » dans la barre les affiche ou
-  les cache. Elles sont plus pâles et en lecture seule : la **Gomme** n'efface que les vôtres. Pour les
-  voir par défaut : **Plus**, **Annotations**, **Voir les annotations de l'autre compte**.
-- Une partie a été remplacée par une nouvelle version ? À l'ouverture, l'appli propose **Reprendre mes
-  N annotations de l'ancienne version**.
+- **Les annotations de l'autre** : le bouton à son nom (« Sacha »), dans la barre, les affiche ou les
+  cache. Elles sont plus pâles et en lecture seule : la **Gomme** n'efface que les vôtres. Pour les
+  voir par défaut : **Plus**, **Annotations**, **Annotations de l'autre compte**.
+- Une partie a été remplacée par une nouvelle version ? À l'ouverture, l'appli propose de reprendre vos
+  annotations de l'ancienne.
 
 Détails : [Annoter une partition](../aide/annotations.md).
 
-### 5.7 Le tourne-page : pédale, zones tactiles
+### 5.7 Le tourne-page : pédale, zones tactiles, autres gestes
 
 **Associer la pédale à la tablette** (une fois) :
 
@@ -681,17 +684,23 @@ pages d'un coup, augmentez le **Délai entre deux appuis**.
 
 ![Plus, Tourne-page : chaque action de la pédale et le bouton « Apprendre pas à pas »](images/guide/tablette-pedale.png)
 
-**Les zones tactiles** (même écran, bloc **Toucher**) : **Toucher les bords**, leur sens, la **Taille des
-zones** et **Balayer la page**. Le milieu de l'écran reste libre pour ouvrir la barre.
+**Les zones tactiles** (même écran, bloc **Toucher**) : **Toucher les bords** (**Gauche et droite**, ou
+**Haut et bas**), la **Taille des zones** et **Balayer la page**. Le milieu de l'écran reste libre pour
+ouvrir la barre.
 
 **« Pédale seulement »** (**Plus**, puis **Mode scène**) : en scène, toucher l'écran ne tourne plus
 les pages, pour qu'un frôlement ne change rien. Si la pédale se déconnecte, un voyant rouge
 « Pédale déconnectée » s'allume et le toucher reprend le relais le temps de la rallumer (elle se
 reconnecte seule).
 
-En option, le même écran propose aussi de tourner les pages avec les **Boutons de volume**, d'un
-geste de la tête (**Geste de la tête**) ou au rythme d'un filage enregistré en répétition
-(**Tourne-page minuté**).
+**Les autres gestes**, éteints au départ (même écran, bloc **Autres gestes**) :
+
+- **Boutons de volume** : « Volume − » avance, « Volume + » recule ;
+- **Geste de la tête** : tournez franchement la tête à droite pour avancer, à gauche pour reculer, puis
+  revenez de face avant le geste suivant (**Inverser la droite et la gauche**, si vous préférez).
+  L'appareil photo de devant suit la tête : il lui faut un peu de lumière. Rien n'est enregistré ni
+  envoyé ;
+- **Tourne-page minuté** : les pages tournent au rythme d'un filage (5.8).
 
 Détails : [Utiliser une pédale tourne-page](../aide/pedale.md).
 
@@ -702,7 +711,7 @@ la coupure de la demi-page, l'ordre de lecture et le rognage, modifier une setli
 allumé pendant la lecture.
 
 En répétition, vous pouvez aussi faire un **Filage** pour que l'appli apprenne le rythme d'un morceau
-(si **Tourner les pages au rythme du filage** est activé) : ouvrez la partition à la première page,
+(si **Tourne-page minuté** est allumé, 5.7) : ouvrez la partition à la première page,
 touchez **Filage**, jouez jusqu'au bout sans vous arrêter en tournant les pages comme d'habitude,
 puis touchez **Terminer le filage**.
 
@@ -750,8 +759,8 @@ Détails : [Le mode scène](../aide/scene.md).
 
 Dans **Plus**, **Lecture**, **Papier** : **Original**, **Sépia**, **Gris clair**,
 **Anthracite**, **Noir** et **Contraste élevé**. Le contraste élevé rend nets les scans pâles ; le
-noir repose les yeux dans une salle sombre. Pendant la lecture, le bouton **Affichage** du lecteur
-change les **Couleurs** à tout moment.
+noir repose les yeux dans une salle sombre. Pendant la lecture, touchez **Affichage** dans la barre
+du lecteur pour changer de **Papier** à tout moment.
 
 Ces thèmes sont ceux des partitions. L'appli elle-même est claire ou sombre comme votre appareil ; pour
 choisir, **Plus**, **Apparence** : **Comme l'appareil**, **Claire** ou **Sombre** (pas
@@ -764,7 +773,7 @@ quand **Écran** vaut **Liseuse** (**Plus**, **Apparence**) :
 noir et blanc, aucune animation, un seul rafraîchissement par page tournée, des listes qui avancent
 page par page au lieu de défiler.
 
-![La bibliothèque sur une liseuse : noir et blanc, gros caractères, sans animation](images/guide/liseuse-bibliotheque.png)
+![L'accueil sur une liseuse : noir et blanc, gros caractères, sans animation](images/guide/liseuse-bibliotheque.png)
 
 Conseils :
 
@@ -799,12 +808,12 @@ de vérifier à la main). Détails : [Mettre à jour l'appli](../aide/mise-a-jou
 
 ### 5.13 « Libérer de la place »
 
-Quand la place manque, la bibliothèque le dit (« Place insuffisante »). Les partitions déjà copiées
-restent lisibles ; seules les nouvelles n'arrivent plus.
+Quand la place manque, un bandeau le dit dans l'appli, avec un bouton **Libérer** qui mène au bon écran.
+Les partitions déjà copiées restent lisibles ; seules les nouvelles n'arrivent plus.
 
 1. Ouvrez **Plus**, puis **Tablette**. Le bloc **Place utilisée** montre ce que prend l'appli et
    la place libre.
-2. Touchez **Libérer de la place…**. L'appli annonce ce qu'elle va retirer et attend votre accord :
+2. Touchez **Libérer de la place**. L'appli annonce ce qu'elle va retirer et attend votre accord :
    touchez le bouton « Libérer », suivi de la taille, ou **Annuler**.
 
 Elle ne retire que les partitions qui ne sont plus gardées et les copies devenues inutiles. Elle ne

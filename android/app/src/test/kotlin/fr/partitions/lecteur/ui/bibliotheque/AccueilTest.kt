@@ -2,14 +2,18 @@ package fr.partitions.lecteur.ui.bibliotheque
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.donnees.EtatsEnvoi
 import fr.partitions.lecteur.donnees.OuverturePartie
@@ -278,6 +283,55 @@ class AccueilTest(profil: ProfilsCapture) : EssaiAccueil(RegleCapture(profil)) {
         compose.onNodeWithContentDescription("Fermer la recherche").performClick()
         attendre("l'accueil") { existe("carte-du-jour") && !existe("recherche") }
         assertTrue(ecrit("Lundi 21 décembre"))
+    }
+
+    @Test
+    fun `au retour d'un morceau trouve, le clavier ne remonte pas sur les autres resultats`() {
+        if (!telephone) return
+        remplir()
+        // Comme la navigation de l'appli : l'écran quitté est retiré, ses états sauvegardés, puis refait au retour.
+        var ailleurs by mutableStateOf(false)
+        afficher {
+            val ecrans = rememberSaveableStateHolder()
+            if (!ailleurs) ecrans.SaveableStateProvider("bibliothèque") { EcranBibliotheque(navigateur) }
+        }
+        attendre("l'accueil") { existe("carte-du-jour") }
+        compose.onNodeWithTag("chercher").performClick()
+        compose.onNodeWithTag("recherche").assertIsFocused()
+        compose.onNodeWithTag("recherche").performTextInput("bolero")
+        attendre("les résultats") { existe("resultats") && ecrit("Boléro") }
+        ailleurs = true
+        attendre("l'écran suivant") { !existe("resultats") }
+        ailleurs = false
+        attendre("les résultats, au retour") { existe("resultats") && ecrit("Boléro") }
+        compose.onNodeWithTag("recherche").assertIsNotFocused()
+        // Refermée puis rouverte, elle attend de nouveau qu'on écrive.
+        compose.onNodeWithContentDescription("Fermer la recherche").performClick()
+        compose.onNodeWithTag("chercher").performClick()
+        compose.onNodeWithTag("recherche").assertIsFocused()
+    }
+
+    @Test
+    fun `faire defiler ne redessine pas toute la page - les miniatures attendues ne sont lues qu'a l'ouverture`() {
+        var rang by mutableIntStateOf(0)
+        var lectures = 0
+        var dessins = 0
+        afficher {
+            miniaturesPretes(100.dp) {
+                lectures++
+                listOf("page-$rang")
+            }
+            SideEffect { dessins++ }
+        }
+        attendre("la page est prête") { lectures == 1 }
+        compose.waitUntil(5_000) { dessins >= 2 } // Le second : la page se montre, ses miniatures lues.
+        val avant = dessins
+        for (i in 1..3) {
+            rang = i
+            compose.waitForIdle()
+        }
+        assertEquals("aucune lecture de plus", 1, lectures)
+        assertEquals("rien n'est redessiné", avant, dessins)
     }
 
     @Test

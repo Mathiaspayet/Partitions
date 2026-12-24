@@ -46,6 +46,7 @@ import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.ListeEnCartes
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.jourPresent
 import fr.partitions.lecteur.ui.composants.largeurCartes
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
@@ -265,7 +266,7 @@ internal fun texteRecueLe(creeLe: String, aujourdHui: LocalDate, zone: ZoneId = 
 private fun LigneRecue(envoi: EnvoiImport, navigateur: Navigateur, surSetlist: () -> Unit, surSupprimer: () -> Unit) {
     val conteneur = LocalConteneur.current
     val etat = TextesRecues.etat(envoi)
-    val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
+    val aujourdHui = jourPresent()
     val oeuvreDoublon by produceState<String?>(null, envoi) { value = Recues(conteneur).oeuvreDuDoublon(envoi) }
     Rangee(
         envoi.titre, valeur = listOfNotNull(TextesRecues.details(envoi), texteRecueLe(envoi.creeLe, aujourdHui)).joinToString(" · "), lignes = 2,
@@ -325,7 +326,7 @@ private val FORMAT_DATE_SETLIST = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy"
 private fun ChoixSetlist(envoi: EnvoiImport, surChoisir: (SetlistResume) -> Unit, surAnnuler: () -> Unit) {
     val conteneur = LocalConteneur.current
     val setlists by remember(conteneur) { conteneur.bibliotheque.setlists() }.collectAsState(initial = null)
-    val aujourdHui = remember(conteneur) { conteneur.horloges.maintenant().atZone(ZoneId.systemDefault()).toLocalDate() }
+    val aujourdHui = jourPresent()
     Column(Modifier.fillMaxSize()) {
         Panneau("Ajouter « ${envoi.titre} » à une setlist") {
             // Téléphone couché : la hauteur va à la liste, le titre dit déjà quoi choisir.

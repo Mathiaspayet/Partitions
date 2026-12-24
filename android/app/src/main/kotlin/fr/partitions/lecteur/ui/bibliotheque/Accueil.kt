@@ -32,6 +32,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -119,6 +120,8 @@ private val ECART_PAGES = 12.dp
 internal fun HautAccueil(date: LocalDate, cherche: Boolean, recherche: String, surRecherche: (String) -> Unit, surCherche: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val marge = margeCartes
     val champ: @Composable (Modifier) -> Unit = { m -> ChampRecherche(recherche, surRecherche, m, indication = stringResource(R.string.accueil_recherche)) }
+    // Vrai le temps d'ouvrir le champ : au retour d'un morceau trouvé, le clavier ne remonte pas sur les autres résultats.
+    var loupeTouchee by remember { mutableStateOf(false) }
     Row(modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ecranEtroit && cherche) {
             val focus = remember { FocusRequester() }
@@ -126,7 +129,10 @@ internal fun HautAccueil(date: LocalDate, cherche: Boolean, recherche: String, s
                 Icon(painterResource(R.drawable.ic_retour), contentDescription = stringResource(R.string.accueil_fermer_recherche))
             }
             champ(Modifier.weight(1f).padding(start = 4.dp, end = marge).focusRequester(focus))
-            LaunchedEffect(focus) { focus.requestFocus() }
+            LaunchedEffect(focus) {
+                if (loupeTouchee) focus.requestFocus()
+                loupeTouchee = false
+            }
             return@Row
         }
         Text(
@@ -134,7 +140,11 @@ internal fun HautAccueil(date: LocalDate, cherche: Boolean, recherche: String, s
             modifier = Modifier.weight(1f).padding(start = marge + RETRAIT_DATE, end = 12.dp).semantics { heading() },
         )
         if (ecranEtroit) {
-            IconButton({ surCherche(true) }, Modifier.padding(end = marge - 12.dp).testTag("chercher")) {
+            val ouvrir = {
+                loupeTouchee = true
+                surCherche(true)
+            }
+            IconButton(ouvrir, Modifier.padding(end = marge - 12.dp).testTag("chercher")) {
                 Icon(painterResource(R.drawable.ic_recherche), contentDescription = stringResource(R.string.accueil_recherche))
             }
         } else {

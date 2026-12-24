@@ -11,6 +11,7 @@ import fr.partitions.lecteur.Conteneur
 import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.synchro.OrchestrateurSynchro
 import fr.partitions.lecteur.ui.composants.BandeauInfo
+import fr.partitions.lecteur.ui.composants.instantDuJour
 import fr.partitions.noyau.synchro.EtatSynchro
 import kotlinx.coroutines.withContext
 import java.time.Duration
@@ -28,8 +29,8 @@ fun situationSynchro(conteneur: Conteneur): SituationSynchro? {
     val etat by remember { conteneur.bibliotheque.etatSynchro() }.collectAsStateWithLifecycle(null)
     val dernier by conteneur.declencheursSynchro.orchestrateur.dernier.collectAsStateWithLifecycle()
     val rejets by remember { conteneur.bibliotheque.rejets() }.collectAsStateWithLifecycle(null)
-    val depuis = remember { conteneur.horloges.maintenant().minus(Duration.ofHours(24)) }
-    val anciennes by remember { conteneur.bibliotheque.annotationsEnAttenteDepuis(depuis) }.collectAsStateWithLifecycle(null)
+    val depuis = instantDuJour().minus(Duration.ofHours(24))
+    val anciennes by remember(depuis) { conteneur.bibliotheque.annotationsEnAttenteDepuis(depuis) }.collectAsStateWithLifecycle(null)
     val place by remember { conteneur.reglages.fluxModule(OrchestrateurSynchro.CLE_PLACE_MANQUANTE, "") }.collectAsStateWithLifecycle(null)
     val relie by produceState<EtatEtJeton?>(null, etat) {
         etat?.let { e -> value = EtatEtJeton(e, withContext(conteneur.io) { conteneur.coffre.jeton() != null }) }

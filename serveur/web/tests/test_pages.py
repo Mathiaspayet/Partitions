@@ -162,11 +162,11 @@ class OuvertureDesPagesTests(Base):
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertIsNotNone(statut)
         self.assertIn("disabled", statut.group(0))
-        self.assertIn("Choisissez d'abord une formation", page)
+        self.assertIn('<option value="">Par formation</option>', page)
         page = self.client.get(reverse("web:bibliotheque"), {"formation": str(self.harmonie.uuid)}).content.decode()
         statut = re.search(r'<select name="statut"[^>]*>', page)
         self.assertNotIn("disabled", statut.group(0))
-        self.assertNotIn("Choisissez d'abord une formation", page)
+        self.assertNotIn("Par formation", page)
 
     def test_fiche_montre_ma_partie(self):
         page = self.client.get(reverse("web:oeuvre", args=[self.oeuvre.uuid]))
@@ -398,6 +398,32 @@ class SetlistsTests(Base):
         self.assertContains(page, "#i-pause")
         self.assertNotContains(page, '<span class="numero">.</span>')
         self.assertNotContains(page, '<span class="numero"></span>')
+
+    def test_duree_cumulee_ecrite_aux_pauses(self):
+        """« 9 min 30 · 18 min 10 depuis le début » : sur la pause et le dernier morceau avant elle, pas ailleurs."""
+        ouverture, valse = creer_oeuvre("Ouverture", duree_secondes=520), creer_oeuvre("Valse", duree_secondes=570)
+
+        def morceau(oeuvre):
+            return {"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}
+
+        setlist = self.setlist([
+            {"type": "pause", "texte": "Accord"},  # rien n'a encore été joué
+            morceau(ouverture), morceau(valse), {"type": "pause", "texte": "Entracte"},
+            morceau(self.oeuvre), {"type": "texte", "texte": "Discours"}, morceau(self.oeuvre_sans), {"type": "pause", "texte": "Bis"},
+            morceau(ouverture),
+        ])
+        page = self.client.get(reverse("web:setlist", args=[setlist.uuid]))
+        self.assertEqual(
+            [ligne["depuis_le_debut"] for ligne in page.context["etat"]["elements"]],
+            [None, None, 1090, 1090, None, None, None, 1390, None],
+        )
+        self.assertContains(page, '<span class="nombre">9 min 30</span><span><span class="nombre">18 min 10</span> depuis le début</span>', count=1)
+        self.assertContains(page, "18 min 10</span> depuis le début", count=2)
+        self.assertContains(page, "23 min 10</span> depuis le début", count=1)
+        self.assertContains(page, "depuis le début", count=3)
+        # Un seul morceau avant la pause : sa durée suffit, seule la pause le redit.
+        page = self.client.get(reverse("web:setlist", args=[self.setlist().uuid]))
+        self.assertContains(page, "5 min</span> depuis le début", count=1)
 
     def test_lire_seulement_s_il_y_a_quelque_chose_a_montrer(self):
         """« Lire » sur une setlist vide ouvrait une page blanche ; le bouton suit la liste, sans recharger la page."""

@@ -277,7 +277,7 @@ class AideTests(SimpleTestCase):
         texte = self._texte("tablette-pleine")
         for attendu in (
             "Place insuffisante",  # le message que la tablette affiche
-            "**Libérer de la place…**",
+            "**Libérer de la place**",
             "**Partitions gardées**",
             "**Mes parties**",
             "setlist à venir",

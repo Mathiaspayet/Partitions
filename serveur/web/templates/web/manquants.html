@@ -20,7 +20,7 @@
   {% for ligne in lignes %}
   <li><a class="entree" href="{% url 'web:oeuvre' ligne.oeuvre.uuid %}">
     <span class="texte"><span class="titre">{{ ligne.oeuvre.titre }}</span><span class="valeur entiere">{% if ligne.pupitres %}{{ ligne.pupitres|join:", " }} · {% endif %}{% for raison in ligne.raisons %}{{ raison }}{% if not forloop.last %} · {% endif %}{% endfor %}</span></span>
-    {% if ligne.date %}<span class="badge attention">{{ ligne.date|date:"j M" }}</span>{% endif %}
+    {% if ligne.date %}<span class="badge attention">{{ ligne.date|date:"j N" }}</span>{% endif %}
     {% icone "chevron_droite" %}</a></li>
   {% endfor %}
 </ul>

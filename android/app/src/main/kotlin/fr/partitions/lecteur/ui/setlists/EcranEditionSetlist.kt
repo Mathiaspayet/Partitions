@@ -48,6 +48,7 @@ import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.Option
 import fr.partitions.lecteur.ui.composants.TonBandeau
+import fr.partitions.lecteur.ui.composants.jourPresent
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
 import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
@@ -139,7 +140,7 @@ fun EcranEditionSetlist(route: RouteEditionSetlist, navigateur: Navigateur) {
         }
     }
 
-    val aujourdHui = remember(source) { source.aujourdHui() }
+    val aujourdHui = jourPresent()
     val dateLue = saisies?.let { EditionSetlist.lireDate(it.date, aujourdHui) }
     val heureLue = saisies?.let { EditionSetlist.lireHeure(it.heure) }
     val modifiee = brouillon != null && (nouvelle || brouillon != origine)

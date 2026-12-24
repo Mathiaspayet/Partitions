@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import fr.partitions.lecteur.annotations.LocalFabriqueSaisie
 import fr.partitions.lecteur.annotations.SaisieFactice
 import fr.partitions.lecteur.appairage.EcranAppairage
@@ -84,6 +85,7 @@ import java.util.TimeZone
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -401,6 +403,21 @@ class EcransTelephoneTest(private val profil: ProfilsCapture, private val police
         val nom = compose.onNode(hasText("Page suivante") and hasAnyAncestor(hasTestTag("action:SUIVANTE"))).performScrollTo()
         val lignes = mutableListOf<TextLayoutResult>().also { nom.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single().lineCount
         assertEquals(1, lignes)
+    }
+
+    @Test
+    fun `autres gestes - quel bouton et quel cote avancent, en entier`() {
+        val appli = ApplicationProvider.getApplicationContext<android.app.Application>()
+        shadowOf(appli.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_FRONT, true)
+        shadowOf(appli).grantPermissions(android.Manifest.permission.CAMERA)
+        runBlocking { essai.conteneur.reglages.modifier { it.copy(gesteTete = true) } }
+        afficher { EcranRubrique(Rubrique.TOURNE_PAGE, NavigateurInerte) }
+        for (texte in listOf("Volume − : page suivante. Volume + : précédente.", "Tête à droite : page suivante. À gauche : précédente.")) {
+            attendre(hasText(texte))
+            val noeud = compose.onNodeWithText(texte, useUnmergedTree = true).performScrollTo().fetchSemanticsNode()
+            val mesure = mutableListOf<TextLayoutResult>().also { noeud.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+            assertFalse("« $texte » abrégé", (0 until mesure.lineCount).any(mesure::isLineEllipsized))
+        }
     }
 
     @Test

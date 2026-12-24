@@ -13,7 +13,7 @@ tablette : faites le tri dans les « Paramètres » d'Android.
 
 ## 2. Libérer de la place
 
-Toujours dans **Plus**, puis **Tablette**, touchez **Libérer de la place…**. L'appli annonce ce
+Toujours dans **Plus**, puis **Tablette**, touchez **Libérer de la place**. L'appli annonce ce
 qu'elle va retirer, puis attend votre accord (le bouton « Libérer », suivi de la taille, ou
 **Annuler**).
 
@@ -27,7 +27,7 @@ inutiles. Elle ne retire jamais :
 Vos annotations restent toujours sur la tablette, et le NAS garde toutes les partitions : une
 partition retirée revient à la synchronisation si vous en avez de nouveau besoin.
 
-Le même bouton existe dans l'écran de la synchronisation (**Plus**, puis **Synchronisation**).
+Quand la place manque, le bandeau de la page d'accueil mène au même endroit : touchez **Libérer**.
 
 ## 3. Garder moins de partitions
 
@@ -37,7 +37,7 @@ Choisissez alors d'en garder moins : **Plus**, puis **Partitions gardées**. **M
 prend chaque choix.
 
 D'elle-même, la tablette garde encore 7 jours une partition qui n'est plus gardée.
-**Libérer de la place…** la retire tout de suite, avec les mêmes protections que plus haut.
+**Libérer de la place** la retire tout de suite, avec les mêmes protections que plus haut.
 
 ## Ce qu'il ne faut pas faire
 
