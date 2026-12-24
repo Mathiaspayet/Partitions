@@ -375,6 +375,8 @@ jobs:
     needs: tri
     if: needs.tri.outputs.appli == 'oui'
     runs-on: ubuntu-24.04
+    # Un émulateur qui se fige ne doit pas occuper la machine six heures (vu une fois) : on arrête et on relance.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
