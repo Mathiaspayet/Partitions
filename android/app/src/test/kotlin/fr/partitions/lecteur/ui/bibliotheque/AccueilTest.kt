@@ -2,9 +2,15 @@ package fr.partitions.lecteur.ui.bibliotheque
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -31,8 +37,11 @@ import fr.partitions.lecteur.essai.motsCoupes
 import fr.partitions.lecteur.ui.bibliotheque.EssaiBibliotheque.partieSax
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
+import java.util.TimeZone
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -43,7 +52,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
-import java.util.TimeZone
 
 /** L'accueil (§12.11), affiché en vrai : à la une, reprendre, mes formations, setlists à venir, reçues. */
 abstract class EssaiAccueil(val regle: RegleCapture) {
@@ -142,6 +150,65 @@ class AccueilTest(profil: ProfilsCapture) : EssaiAccueil(RegleCapture(profil)) {
         assertEquals(RouteSetlist(CONCERT_DU_JOUR), navigateur.routes.last())
         compose.onNodeWithText("Jouer la setlist").performClick()
         assertEquals(RouteLecture(setlist = CONCERT_DU_JOUR, element = "e1"), navigateur.routes.last())
+    }
+
+    @Test
+    fun `la carte de la prochaine setlist arrive entiere, et ne redevient jamais vide`() {
+        remplir()
+        val source = SourceBibliotheque(conteneur)
+        val pages = runBlocking { source.parties().first() }.let { p -> listOf(p.getValue(RADETZKY_CLARINETTE).sha256) }
+        var ouverture by mutableIntStateOf(0)
+        compose.mainClock.autoAdvance = false
+        afficher { key(ouverture) { EcranBibliotheque(navigateur) } }
+        jusqua("la carte") { existe("carte-du-jour") }
+        assertTrue("ses pages sont lues avant qu'elle se montre", pages.all { CacheMiniatures.dejaLue(conteneur.dossiers, it, 1) != null })
+        // L'état ne se relit pas à vide quand la setlist change de contenu, puis quand une autre prend sa place…
+        val concert = conteneur.depot.ligne(CONCERT_DU_JOUR)!!
+        conteneur.depot.ecrire(concert.copy(donnees = JsonObject(concert.donnees + ("titre" to JsonPrimitive("Concert de Noël, salle Pleyel")))))
+        jusqua("le nouveau titre") { ecrit("salle Pleyel") }
+        retirer(CONCERT_DU_JOUR)
+        jusqua("la setlist suivante") { existe("carte-du-jour") && ecrit("Répétition du jeudi") && !ecrit("Concert de Noël") }
+        // … ni quand on revient à l'accueil : l'écran, reconstruit, repart de zéro.
+        ouverture++
+        compose.mainClock.advanceTimeByFrame()
+        jusqua("la carte, au retour") { existe("carte-du-jour") }
+        compose.mainClock.autoAdvance = true
+    }
+
+    /** Avance image par image jusqu'à `fini` ; sur chacune, la carte à la une, si elle est là, est entière : état lu, bouton allumé. */
+    private fun jusqua(quoi: String, fini: () -> Boolean) {
+        val fin = System.currentTimeMillis() + 10_000
+        val carte = hasAnyAncestor(hasTestTag("carte-du-jour"))
+        var image = 0
+        var encore = 20 // Encore quelques images après : c'est là que la carte se vidait.
+        while (encore > 0) {
+            if (existe("carte-du-jour")) {
+                assertTrue("$quoi, image $image : l'état est lu", compose.onAllNodes(hasTestTag("etat-setlist") and carte, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                compose.onNodeWithText("Jouer la setlist").assertIsEnabled()
+            }
+            if (fini()) encore--
+            assertTrue("$quoi : jamais vu, après $image images", System.currentTimeMillis() < fin)
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(5)
+            image++
+        }
+    }
+
+    @Test
+    fun `un etat qui ne vient jamais ne bloque pas l'accueil`() {
+        var pret = false
+        var vu = 0L
+        val debut = System.currentTimeMillis()
+        afficher {
+            // Le calcul de l'état n'a pas répondu (null), et ne répondra pas.
+            if (premierAffichagePret(lue = true) { null } && !pret) {
+                pret = true
+                vu = System.currentTimeMillis()
+            }
+        }
+        assertFalse("il attend d'abord", pret)
+        attendre("l'écran, sans l'état") { pret }
+        assertTrue("il a attendu ${vu - debut} ms", vu - debut >= if (liseuse) 3_000 else 700)
     }
 
     @Test

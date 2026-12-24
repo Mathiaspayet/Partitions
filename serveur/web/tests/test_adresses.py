@@ -28,6 +28,7 @@ NOMS_RESERVES = {
     "web:ensemble": ((U1,), "/formations/"),
     "web:setlists": ((), "/setlists/"),
     "web:setlist": ((U1,), "/setlists/"),
+    "web:ajouter_a_une_setlist": ((U1,), "/oeuvres/"),
     "web:livret": ((U1, U2), "/setlists/"),
     "web:livret_oeuvre": ((U1, U2), "/oeuvres/"),
     "web:exporter_annote": ((U1,), "/parties/"),

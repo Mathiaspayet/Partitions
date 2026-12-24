@@ -67,7 +67,7 @@
           <button id="bouton-precedent" class="bouton-barre" type="button">{% icone "chevron_gauche" 20 %}<span class="mot-page">Page précédente</span></button>
           <button id="bouton-suivant" class="bouton-barre" type="button"><span class="mot-page">Page suivante</span>{% icone "chevron_droite" 20 %}</button>
         </span>
-        <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "liste" 20 %}Sommaire</button>
+        <button id="bouton-sommaire" class="bouton-barre" type="button" hidden>{% icone "liste" 20 %}Aller à</button>
         <button id="bouton-parties" class="bouton-barre" type="button" hidden>{% icone "partition" 20 %}Autres parties</button>
         <button id="bouton-annoter" class="bouton-barre principal barre-annoter" type="button">{% icone "modifier" 20 %}Annoter</button>
       </div>
@@ -81,7 +81,7 @@
             <option value="defilement">Défilement</option>
           </select>
         </label>
-        <label class="champ-choix court"><span>Thème</span>
+        <label class="champ-choix court"><span>Papier</span>
           <select id="choix-theme">
             <option value="original">Original</option>
             <option value="sepia">Sépia</option>
@@ -136,7 +136,7 @@
     <div id="options" class="palette-options" hidden>
       <label class="case"><input id="case-doigt" type="checkbox"> Dessiner au doigt</label>
       <label class="case"><input id="case-autres" type="checkbox"> Annotations partagées avec vous</label>
-      <button id="bouton-palette" class="outil" type="button">{% icone "chevron_bas" 18 %}<span id="bouton-palette-texte">Palette en bas</span></button>
+      <button id="bouton-palette" class="outil" type="button">{% icone "chevron_bas" 18 %}<span id="bouton-palette-texte">Barre en bas</span></button>
     </div>
   </div>
 
@@ -154,7 +154,7 @@
 
   <dialog id="sommaire" class="sommaire" aria-labelledby="sommaire-titre">
     <form method="dialog" class="sommaire-entete">
-      <h2 id="sommaire-titre">Sommaire</h2>
+      <h2 id="sommaire-titre">Aller à un morceau</h2>
       <button class="bouton-barre icone-seule" value="fermer" title="Fermer">{% icone "fermer" 20 titre="Fermer" %}</button>
     </form>
     <ol id="sommaire-liste" class="sommaire-liste"></ol>

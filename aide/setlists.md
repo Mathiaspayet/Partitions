@@ -12,6 +12,9 @@ affiche le début du suivant, avec **votre** partie.
 4. Ajoutez aussi une **Pause** (« Entracte ») ou un **Texte** (« Présentation des musiciens ») :
    la tablette les montre en grand, sur une page à part.
 
+Depuis une formation : « ⋮ » à côté d'un morceau, puis **Setlist** (aussi sur sa fiche). Touchez la setlist, ou
+**Nouvelle setlist** : il se met à la fin. **Annuler** le retire.
+
 ## Ranger les morceaux
 
 - Faites glisser chaque ligne par sa poignée pour changer l'ordre. Si la setlist a été changée
@@ -61,7 +64,8 @@ Ouvrez la setlist avant de partir, en Wi-Fi : une ligne dit « Prête hors ligne
 Le bouton **Tout télécharger maintenant** récupère ce qui manque. Une setlist de concert datée du jour
 vous propose d'entrer en [mode scène](scene.md).
 
-En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Si vous la
+En répétition, vous pouvez aussi modifier la setlist sur la tablette, même sans réseau. Touchez une ligne : ce que vous
+ajoutez se place juste après. Sur un téléphone, **Enchaîner** et **Note** apparaissent alors sous elle. Si vous la
 modifiez tous les deux le même soir, rien n'est perdu : une des deux versions devient une setlist
 « (version de <tablette>) ». Si l'autre version venait du site, la copie porte le nom de la personne :
 par exemple « (version de Sacha, site web) » ; si elle venait de Claude, « (version de Claude) ».

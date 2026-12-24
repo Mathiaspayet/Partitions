@@ -42,6 +42,7 @@ import fr.partitions.lecteur.donnees.PartieResume
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.Graisses
@@ -111,6 +112,7 @@ fun ListeOeuvres(
                 surOuvrir = { ouvrirOeuvre(navigateur, o, ensemble) },
                 surFiche = { navigateur.aller(RouteOeuvre(o.uuid, ensemble)) },
                 surFavori = { basculerFavori(conteneur, portee, o.uuid, !o.favori) },
+                surNouvelleSetlist = { navigateur.aller(RouteEditionSetlist(oeuvre = o.uuid, ensemble = ensemble)) },
                 nbParties = parOeuvre[o.uuid].orEmpty().size,
             )
         }
@@ -171,7 +173,7 @@ fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, 
         sha256 = partie.sha256,
         absente = absente,
         surOuvrir = { if (absente) fiche() else navigateur.aller(RouteLecture(partie = partie.uuid)) },
-        feuille = { fermer -> FeuilleRecente(recente, fiche, fermer) },
+        feuille = { fermer -> FeuilleRecente(recente, fiche, { navigateur.aller(RouteEditionSetlist(oeuvre = recente.partie.oeuvre)) }, fermer) },
         modifier = modifier,
         etiquette = "recente:${partie.uuid}",
     )
@@ -179,7 +181,7 @@ fun LigneRecente(recente: Recente, maintenant: Instant, navigateur: Navigateur, 
 
 /** La feuille d'une partie ouverte récemment : le favori et le nombre de parties se lisent quand on l'ouvre. */
 @Composable
-private fun FeuilleRecente(recente: Recente, surFiche: () -> Unit, surFermer: () -> Unit) {
+private fun FeuilleRecente(recente: Recente, surFiche: () -> Unit, surNouvelleSetlist: () -> Unit, surFermer: () -> Unit) {
     val conteneur = LocalConteneur.current
     val oeuvre = recente.partie.oeuvre.orEmpty()
     val lue by remember(oeuvre) { conteneur.bibliotheque.ficheOeuvre(oeuvre) }.collectAsState(initial = null)
@@ -187,7 +189,7 @@ private fun FeuilleRecente(recente: Recente, surFiche: () -> Unit, surFermer: ()
     FeuilleMorceau(
         MorceauDeFeuille(oeuvre, recente.titreOeuvre, resume?.compositeur.orEmpty(), recente.partie.sha256, resume?.favori == true, nbParties = lue?.parties?.size ?: 0),
         // Pas `rememberCoroutineScope` : la feuille se ferme avant que l'écriture soit finie.
-        ActionsMorceau(surPartie = {}, surFiche = surFiche, surFavori = resume?.let { r -> { basculerFavori(conteneur, conteneur.portee, oeuvre, !r.favori) } }),
+        ActionsMorceau(surPartie = {}, surFiche = surFiche, surFavori = resume?.let { r -> { basculerFavori(conteneur, conteneur.portee, oeuvre, !r.favori) } }, surNouvelleSetlist = surNouvelleSetlist),
         surFermer,
     )
 }

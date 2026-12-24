@@ -39,6 +39,7 @@ import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.feuille
 import java.io.File
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -48,7 +49,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * est lue deux ou quatre fois plus petite, et sur deux octets par point (une page est noire et blanche) : une longue liste
  * défile sans à-coup, et une tablette garde en mémoire plusieurs écrans de vignettes.
  */
-private object CacheMiniatures {
+internal object CacheMiniatures {
     private val cache = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).coerceIn(8L shl 20, 32L shl 20).toInt()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.asAndroidBitmap().allocationByteCount
     }
@@ -65,9 +66,12 @@ private object CacheMiniatures {
 
     private fun cle(fichier: File) = "${fichier.absolutePath}:${fichier.lastModified()}"
 
-    /** La plus grande déjà lue convient à toutes les tailles : la liste et la feuille du morceau la partagent. */
+    /**
+     * La plus petite déjà lue qui suffit : trop grande, elle convient aussi (la liste et la feuille du morceau la partagent),
+     * mais réduite d'un coup, les lignes d'une portée y sont inégales.
+     */
     private fun enMemoire(cle: String, largeur: Int): ImageBitmap? =
-        REDUCTIONS.firstNotNullOfOrNull { reduction -> cache.get("$cle:$reduction")?.takeIf { it.width >= largeur || reduction == 1 } }
+        REDUCTIONS.asReversed().firstNotNullOfOrNull { reduction -> cache.get("$cle:$reduction")?.takeIf { it.width >= largeur || reduction == 1 } }
 
     private fun lire(fichier: File, largeur: Int): ImageBitmap? {
         if (!fichier.isFile) return null
@@ -89,6 +93,9 @@ private object CacheMiniatures {
 
 /** Au-delà, la page s'affiche avec ce qui est lu : le reste apparaît en douceur. */
 private const val PATIENCE_MS = 700L
+
+/** Sur liseuse on patiente davantage : une page qui se complète après coup y est un rafraîchissement de plus. */
+private const val PATIENCE_LISEUSE_MS = 3_000L
 
 /**
  * Vrai quand les miniatures de la première page sont en mémoire : à montrer à ce moment-là seulement, pour que la page
@@ -115,6 +122,37 @@ internal fun miniaturesPretes(sha256: List<String?>, largeur: Dp): Boolean {
         }
     }
     return pretes
+}
+
+/**
+ * Vrai quand une page qui dépend d'un calcul peut se montrer entière : `miniatures` (null tant que le calcul n'a pas
+ * répondu) sont en mémoire, ou la patience est épuisée, comptée à partir de `lue` (la base a répondu au reste). Une fois
+ * vrai, il le reste : rien ne vide ensuite la page, et un calcul qui ne vient jamais ne bloque pas l'écran.
+ */
+@Composable
+internal fun premierAffichagePret(lue: Boolean, miniatures: @Composable () -> List<Pair<String, Dp>>?): Boolean {
+    var pret by remember { mutableStateOf(false) }
+    if (pret || !lue) return pret
+    val conteneur = LocalConteneur.current
+    val densite = LocalDensity.current
+    val patience = if (estEink) PATIENCE_LISEUSE_MS else PATIENCE_MS
+    val attendues = miniatures()
+    LaunchedEffect(Unit) {
+        withContext(conteneur.io) { delay(patience) }
+        pret = true
+    }
+    if (attendues != null) {
+        LaunchedEffect(Unit) {
+            withContext(conteneur.io) {
+                for ((sha, largeur) in attendues) {
+                    ensureActive()
+                    CacheMiniatures.charger(conteneur.dossiers, sha, with(densite) { largeur.roundToPx() })
+                }
+            }
+            pret = true
+        }
+    }
+    return false
 }
 
 /** L'image, et si elle vient d'arriver (à faire apparaître) ou si elle était déjà là. */

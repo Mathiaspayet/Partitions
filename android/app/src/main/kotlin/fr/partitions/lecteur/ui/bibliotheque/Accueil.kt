@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,7 +74,6 @@ import fr.partitions.lecteur.ui.composants.BoutonTexte
 import fr.partitions.lecteur.ui.composants.BoutonsPages
 import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.ChampRecherche
-import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.Rangee
@@ -83,6 +83,7 @@ import fr.partitions.lecteur.ui.composants.hauteurTexte
 import fr.partitions.lecteur.ui.composants.margeBasse
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.navigation.RouteSetlist
@@ -148,12 +149,6 @@ internal fun HautAccueil(date: LocalDate, cherche: Boolean, recherche: String, s
  */
 @Composable
 internal fun Accueil(lu: Lu, setlists: SetlistsAccueil, navigateur: Navigateur, surRubrique: (String) -> Unit) {
-    // Sur une liseuse, chaque changement de l'écran est un rafraîchissement : l'accueil attend l'état hors ligne des
-    // setlists montrées et s'affiche une seule fois, complet.
-    if (estEink && !setlists.etatsLus) {
-        Chargement()
-        return
-    }
     if (lu.oeuvres.isEmpty() && lu.setlists.isEmpty() && lu.recues.isEmpty()) {
         EcranVide(stringResource(R.string.bibliotheque_vide_titre), stringResource(R.string.bibliotheque_vide_message))
         return
@@ -265,7 +260,7 @@ private fun ALaUne(
     val n = LocalNuancier.current
     val forme = LocalFormes.current.carte
     val morceaux = etat?.elements?.filter { it.numero != null }
-    // L'état se calcule un instant après le reste : la place des pages est gardée, « Jouer la setlist » ne bouge pas.
+    // L'état peut manquer (l'accueil ne l'attend qu'un instant) : la place des pages est gardée, « Jouer la setlist » ne bouge pas.
     val avecPages = morceaux?.isNotEmpty() ?: (setlist.nbMorceaux > 0)
     val aCote = avecPages && !estEink && (largeur >= 840.dp || ecranBas)
     // Une liseuse ne fait pas défiler de côté : elle montre ce qui tient, et dit combien il y en a en tout.
@@ -345,6 +340,26 @@ private fun ActionsALaUne(modifier: Modifier, bouton: @Composable () -> Unit, et
 private val PETITE_PAGE = DpSize(104.dp, 118.dp)
 private val GRANDE_PAGE = DpSize(132.dp, 150.dp)
 
+/** La taille d'une page de la setlist à la une, sauf sur liseuse. */
+private val pageSetlist: DpSize
+    @Composable get() = if (ecranEtroit || ecranBas) PETITE_PAGE else GRANDE_PAGE
+
+/** Plus large qu'aucune vignette de « Reprendre » : une image lue pour cette largeur leur convient à toutes. */
+private val LARGEUR_REPRENDRE = 180.dp
+
+/** Les miniatures du premier écran de l'accueil et la largeur où elles se montrent : les pages visibles de la setlist, puis « Reprendre ». */
+@Composable
+internal fun miniaturesAccueil(lu: Lu, setlists: SetlistsAccueil): List<Pair<String, Dp>> {
+    val page = if (estEink) GRANDE_PAGE.width else pageSetlist.width
+    val visibles = (LocalConfiguration.current.screenWidthDp.dp / (page + ECART_PAGES)).toInt() + 1
+    val aLaUne = setlists.une?.let { setlists.etats[it.uuid] }?.elements.orEmpty().filter { it.numero != null }.take(visibles).mapNotNull { m -> m.partie?.let { lu.parties[it] } }
+    val recentes = lu.recentes.distinctBy { it.partie.oeuvre }.take(VIGNETTES_REPRENDRE).map { it.partie }
+    return (aLaUne.map { it.sha256 to page } + recentes.map { it.sha256 to LARGEUR_REPRENDRE }).filter { it.first.isNotEmpty() }.distinct()
+}
+
+/** « Reprendre » n'en montre pas plus, même sur le plus grand écran. */
+private const val VIGNETTES_REPRENDRE = 7
+
 /** Les pages de la setlist, numérotées : elles défilent de côté, sauf sur liseuse (`visibles` : combien y tiennent). */
 @Composable
 private fun PagesSetlist(morceaux: List<ElementEtat>, visibles: Int, parties: Map<String, PartieResume>, modifier: Modifier = Modifier) {
@@ -357,7 +372,7 @@ private fun PagesSetlist(morceaux: List<ElementEtat>, visibles: Int, parties: Ma
         }
         return
     }
-    val page = if (ecranEtroit || ecranBas) PETITE_PAGE else GRANDE_PAGE
+    val page = pageSetlist
     val hauteur = page.height + ENTRE_PAGE_ET_NOM + hauteurTexte(MaterialTheme.typography.labelMedium)
     LazyRow(modifier.fillMaxWidth().height(hauteur), contentPadding = PaddingValues(horizontal = INTERIEUR_CARTE), horizontalArrangement = Arrangement.spacedBy(ECART_PAGES)) {
         items(morceaux, key = { it.cle }) { PageNumerotee(it, parties, page) }
@@ -472,7 +487,7 @@ private fun Reprendre(recents: List<MorceauRecent>, largeur: Dp, marge: Dp, navi
                     VignetteMorceau(
                         r.morceau, plusieurs = r.plusieurs, jyJoue = false, mesures, mesureur,
                         // Pas `rememberCoroutineScope` : la feuille du morceau se ferme avant que l'écriture soit finie.
-                        ActionsMorceau(surPartie = {}, surFiche = fiche, surFavori = { basculerFavori(conteneur, conteneur.portee, oeuvre.uuid, !oeuvre.favori) }),
+                        ActionsMorceau(surPartie = {}, surFiche = fiche, surFavori = { basculerFavori(conteneur, conteneur.portee, oeuvre.uuid, !oeuvre.favori) }, surNouvelleSetlist = { navigateur.aller(RouteEditionSetlist(oeuvre = oeuvre.uuid)) }),
                         surOuvrir = { if (r.partie.presente) navigateur.aller(RouteLecture(partie = r.partie.uuid)) else fiche() },
                     )
                 }

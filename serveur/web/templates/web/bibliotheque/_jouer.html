@@ -6,7 +6,7 @@ boutons : web.repertoire.parties_de_la_fiche (la mienne d'abord).
   {% if apercu %}<div class="page-fiche{% if tacet %} tacet{% endif %}" aria-hidden="true"><img src="{% vignette_titre apercu %}" alt="" width="560" height="728"></div>{% endif %}
   <div class="ouvrir-fiche">
     {% if tacet %}<p class="dit-tacet">Vous ne jouez pas ce morceau. <a href="#choix">Changer</a></p>{% endif %}
-    {% if ma_partie %}<a class="bouton lire-ma-partie" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}"><b>{{ boutons.miennes.0.libelle }}</b> <span>Lire ma partie</span>{% icone "chevron_droite" %}</a>{% endif %}
+    {% if ma_partie %}<a class="bouton lire-ma-partie" href="{% url 'lecteur:partie' ma_partie.uuid %}{{ suite_origine }}"><b>{{ boutons.miennes.0.libelle }}</b> <span>Ouvrir ma partie</span>{% icone "chevron_droite" %}</a>{% endif %}
     {% if boutons.miennes or boutons.autres %}<h2 class="visuellement-cache">{{ boutons.titre }}</h2>{% endif %}
     {% if boutons.miennes|length > 1 or boutons.miennes and not ma_partie %}<div class="boutons-parties">
       {% for partie in boutons.miennes %}{% if not partie.mienne %}<a class="bouton secondaire" href="{% url 'lecteur:partie' partie.uuid %}{{ suite_origine }}">{{ partie.libelle }}</a>
@@ -24,6 +24,7 @@ boutons : web.repertoire.parties_de_la_fiche (la mienne d'abord).
         <input type="hidden" name="action" value="favori"><input type="hidden" name="favori" value="{% if favori %}0{% else %}1{% endif %}">
         <button type="submit" class="bouton secondaire{% if favori %} favori-mis{% endif %}">{% icone "etoile" 22 %}<span aria-hidden="true">Favori</span><span class="visuellement-cache">{% if favori %}Retirer des favoris{% else %}Ajouter aux favoris{% endif %}</span></button>
       </form>
+      <a class="bouton secondaire" href="{% url 'web:ajouter_a_une_setlist' oeuvre.uuid %}{{ suite_origine }}" data-choisir-setlist>{% icone "ajouter_setlist" 22 %}<span aria-hidden="true">Setlist</span><span class="visuellement-cache">Ajouter à une setlist</span></a>
       {% if ma_partie and profil_uuid %}<a class="bouton secondaire" href="{% url 'web:livret_oeuvre' oeuvre.uuid profil_uuid %}">{% icone "telecharger" 22 %}<span>Livret<span class="visuellement-cache"> PDF</span></span></a>{% endif %}
       {% if not mode_jeu %}<button type="button" class="bouton secondaire" data-ouvrir-dialogue="dialogue-fiche">{% icone "modifier" 22 %}<span>Modifier<span class="visuellement-cache"> la fiche</span></span></button>{% endif %}
     </div>
@@ -32,4 +33,5 @@ boutons : web.repertoire.parties_de_la_fiche (la mienne d'abord).
 {% include "web/bibliotheque/_au_repertoire.html" %}
   </div>{% endif %}
 </div>
+{% include "web/setlists/_fenetre_ajout.html" %}
 <div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>

@@ -402,7 +402,7 @@ test.describe.serial("administrateur et utilisateur", () => {
     await expect(page.locator("h1")).toHaveText("Morceaux");
     await page.locator('main a[href^="/oeuvres/"]').filter({ hasText: "Marche de Radetzky" }).first().click();
     const bloc = page.locator("details#gestion");
-    await expect(page.getByRole("link", { name: "Lire ma partie" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ouvrir ma partie" })).toBeVisible();
     await expect(page.locator(".carte-partie").first()).toBeHidden();
     await expect(page.locator("#choix")).toBeHidden();
     await sansDebordement(page);

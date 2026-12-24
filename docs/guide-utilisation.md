@@ -381,6 +381,9 @@ est le début du morceau suivant, avec **votre** partie.
 3. Sous la liste, écrivez le début d'un titre, choisissez le morceau, puis cliquez sur **Ajouter**.
    Recommencez pour chaque morceau.
 
+Depuis une formation, c'est encore plus court : « ⋮ » à côté d'un morceau, puis **Setlist** (aussi sur sa fiche).
+Touchez la setlist, ou **Nouvelle setlist** : il se met à la fin. **Annuler** le retire.
+
 ### 4.2 L'ordre, les pauses et les textes
 
 - **L'ordre** : faites glisser chaque ligne par sa poignée, ou utilisez les flèches **Monter** et
@@ -825,13 +828,13 @@ façons.
 ### 6.1 Le lecteur web (NAS allumé)
 
 1. Ouvrez l'adresse de Partitions dans Safari et connectez-vous.
-2. Sur la fiche d'un morceau, cliquez sur **Lire ma partie** (ou **Lire** à côté d'une autre partie) ;
+2. Sur la fiche d'un morceau, cliquez sur **Ouvrir ma partie** (ou sur une autre partie) ;
    sur une setlist, cliquez sur **Jouer** (le bouton apparaît dès qu'elle contient quelque chose).
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 Le menu propose **Page précédente**, **Page suivante**, l'**Affichage** (dont **Demi-page**), le
-**Thème**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
-**Sommaire** (dans une setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
+**Papier**, **Tourner la page** (un quart de tour, pour une page de travers), **Plein écran**,
+**Aller à** (un morceau de la setlist), **Autres parties** et **Annoter**. Une pédale associée à l'iPad
 marche aussi (comme un clavier) ; N et P passent au morceau suivant ou précédent, R revient après un lien, F
 met en plein écran.
 

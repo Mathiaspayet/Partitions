@@ -25,10 +25,10 @@ import kotlinx.serialization.Serializable
 // --- ui/oeuvre --- (ensemble : la formation d'où l'on vient, pour « ma partie »)
 @Serializable data class RouteOeuvre(val oeuvre: String, val ensemble: String? = null)
 
-// --- ui/setlists --- (RouteEditionSetlist sans setlist : nouvelle setlist)
+// --- ui/setlists --- (RouteEditionSetlist sans setlist : nouvelle setlist, avec déjà le morceau `oeuvre` et la formation `ensemble` d'où l'on vient)
 @Serializable data object RouteSetlists
 @Serializable data class RouteSetlist(val setlist: String)
-@Serializable data class RouteEditionSetlist(val setlist: String? = null)
+@Serializable data class RouteEditionSetlist(val setlist: String? = null, val oeuvre: String? = null, val ensemble: String? = null)
 
 // --- lecture ---
 /**

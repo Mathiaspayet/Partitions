@@ -58,7 +58,6 @@ import fr.partitions.lecteur.scene.RepereScene
 import fr.partitions.lecteur.ui.composants.BandeauInfo
 import fr.partitions.lecteur.ui.composants.Carte
 import fr.partitions.lecteur.ui.composants.ChampRecherche
-import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.ENTRE_CARTES
 import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
@@ -197,21 +196,22 @@ private fun lire(conteneur: Conteneur, flux: DonneesAccueil, enScene: Boolean, m
 }
 
 /**
- * Les setlists de l'accueil et leur état hors ligne, tenus à jour par la coquille : revenir à l'accueil ne les relit pas.
- * `une` : la prochaine à jouer, à la une ; une setlist sans date n'y est jamais, elle attend parmi les suivantes.
+ * Les setlists de l'accueil et leur état hors ligne ([SourceBibliotheque.setlistsAccueil]), tenus à jour par la coquille :
+ * passer d'une page à l'autre ne les relit pas. `une` : la prochaine à jouer, à la une ; une setlist sans date n'y est
+ * jamais, elle attend parmi les suivantes.
  */
-internal class SetlistsAccueil(val aujourdHui: LocalDate, val une: SetlistResume?, val suivantes: List<SetlistResume>, val etats: Map<String, EtatSetlistHorsLigne>) {
-    val etatsLus: Boolean get() = (listOfNotNull(une) + suivantes).all { it.uuid in etats }
-}
+internal class SetlistsAccueil(val aujourdHui: LocalDate, val une: SetlistResume?, val suivantes: List<SetlistResume>, val etats: Map<String, EtatSetlistHorsLigne> = emptyMap()) {
+    val montrees: List<String> get() = (listOfNotNull(une) + suivantes).map { it.uuid }
 
-@Composable
-private fun setlistsAccueil(source: SourceBibliotheque, setlists: List<SetlistResume>): SetlistsAccueil {
-    val aujourdHui = remember(source) { source.aujourdHui() }
-    val une = setlists.firstOrNull { it.date != null }
-    val suivantes = (setlists - setOfNotNull(une)).take(if (estEink) 2 else 3)
-    val montrees = (listOfNotNull(une) + suivantes).map { it.uuid }
-    val etats by remember(source, montrees) { source.etatsSetlists(montrees) }.collectAsState(initial = emptyMap())
-    return SetlistsAccueil(aujourdHui, une, suivantes, etats)
+    fun avec(etats: Map<String, EtatSetlistHorsLigne>) = SetlistsAccueil(aujourdHui, une, suivantes, etats)
+
+    companion object {
+        /** Celles à montrer parmi les setlists à venir, `suivantes` au plus sous celle à la une. Leur état n'est pas encore lu. */
+        fun choisir(aVenir: List<SetlistResume>, aujourdHui: LocalDate, suivantes: Int): SetlistsAccueil {
+            val une = aVenir.firstOrNull { it.date != null }
+            return SetlistsAccueil(aujourdHui, une, (aVenir - setOfNotNull(une)).take(suivantes))
+        }
+    }
 }
 
 /**
@@ -232,11 +232,10 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     val enScene by conteneur.etatScene.modeScene.collectAsState()
     val maintenant = remember { conteneur.horloges.maintenant() }
     val lue = lire(conteneur, flux, enScene, maintenant)
-    val setlists = setlistsAccueil(source, lue?.setlists.orEmpty())
-    // Sur une liseuse, le premier affichage attend aussi l'état hors ligne des setlists de l'accueil : un seul
-    // rafraîchissement. Ensuite non : une setlist reçue ne doit pas vider la page ouverte.
-    var affichee by remember { mutableStateOf(false) }
-    val lu = lue.takeIf { affichee || !estEink || setlists.etatsLus }
+    val aujourdHui = remember(source) { source.aujourdHui() }
+    val suivantes = if (estEink) 2 else 3
+    // Null jusqu'à la première réponse ; ensuite toujours complètes, jamais une setlist sans son état.
+    val setlistsLues by remember(source, suivantes) { source.setlistsAccueil(suivantes) }.collectAsState(initial = null)
     val enColonne = navigationEnColonne
 
     var rubrique by rememberSaveable { mutableStateOf(Rubriques.ACCUEIL) }
@@ -246,8 +245,13 @@ fun EcranBibliotheque(navigateur: Navigateur) {
     var feuille by rememberSaveable { mutableStateOf(false) }
     // La formation ouverte ici : connue tout de suite, avant que le réglage soit écrit.
     var ouverte by rememberSaveable { mutableStateOf<String?>(null) }
+    val montree = rubriqueMontree(rubrique, lue?.formations?.map { it.formation.uuid }, ouverte ?: lue?.derniereFormation)
+    // L'accueil arrive entier : à chaque ouverture (retour d'une partition compris), il attend l'état des setlists et leurs
+    // pages, un instant au plus. Une fois la coquille affichée, plus jamais : une setlist reçue ne vide pas la page ouverte.
+    var affichee by remember { mutableStateOf(false) }
+    val prete = premierAffichagePret(lue != null) { if (lue == null) null else setlistsLues?.let { miniaturesAccueil(lue, it) } }
+    val lu = lue.takeIf { affichee || prete || montree != Rubriques.ACCUEIL }
     val formations = lu?.formations.orEmpty()
-    val montree = rubriqueMontree(rubrique, lu?.formations?.map { it.formation.uuid }, ouverte ?: lu?.derniereFormation)
     val ensemble = Rubriques.ensemble(montree)
 
     fun choisir(cle: String) {
@@ -286,7 +290,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
 
     val haut: @Composable () -> Unit = {
         // La date ne dépend pas de la base : elle est là dès la première image.
-        if (montree == Rubriques.ACCUEIL) HautAccueil(setlists.aujourdHui, enRecherche, recherche, { recherche = it }, ::ouvrirRecherche) else HautPage(montree, lu, recherche) { recherche = it }
+        if (montree == Rubriques.ACCUEIL) HautAccueil(aujourdHui, enRecherche, recherche, { recherche = it }, ::ouvrirRecherche) else HautPage(montree, lu, recherche) { recherche = it }
     }
     // Ce que chaque page a de propre (défilement, page de la liseuse) est retrouvé quand on y revient.
     val pages = rememberSaveableStateHolder()
@@ -294,7 +298,7 @@ fun EcranBibliotheque(navigateur: Navigateur) {
         pages.SaveableStateProvider(montree) {
             when {
                 montree == Rubriques.SETLISTS -> EcranSetlists(navigateur, dansCoquille = true)
-                lu == null -> PageOrdinaire(haut, m) { Chargement() }
+                lu == null -> PageOrdinaire(haut, m) { Attente() }
                 ensemble != null -> Column(m.fillMaxSize()) {
                     // « NAS éteint » n'est pas répété ici (l'accueil le dit) : il l'est chaque soir, et la page est aux morceaux.
                     if (!enScene && lu.avis != null) Bandeaux(lu.avis, navigateur, nas = false)
@@ -326,7 +330,9 @@ fun EcranBibliotheque(navigateur: Navigateur) {
                                         message = stringResource(R.string.accueil_aucune_formation_message),
                                     )
                                     montree in Rubriques.FILTRES -> PageMorceaux(montree, lu, maintenant, navigateur, ::choisir)
-                                    else -> Accueil(lu, setlists, navigateur, ::choisir)
+                                    // Venu d'une autre page avant que l'état soit lu : jamais « Jouer la setlist » éteint en attendant.
+                                    setlistsLues == null && !prete -> Attente()
+                                    else -> Accueil(lu, setlistsLues ?: SetlistsAccueil.choisir(lu.setlists, aujourdHui, suivantes), navigateur, ::choisir)
                                 }
                             }
                         }

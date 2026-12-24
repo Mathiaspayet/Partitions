@@ -20,6 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +47,9 @@ import fr.partitions.lecteur.LocalConteneur
 import fr.partitions.lecteur.R
 import fr.partitions.lecteur.donnees.PartieBouton
 import fr.partitions.lecteur.ui.composants.Feuille
+import fr.partitions.lecteur.ui.setlists.ChoixSetlist
+import fr.partitions.lecteur.ui.setlists.ajouterASetlist
+import fr.partitions.lecteur.ui.setlists.setlistsProposees
 import fr.partitions.lecteur.ui.theme.Graisses
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
@@ -50,11 +58,15 @@ import fr.partitions.lecteur.ui.theme.estEink
 import fr.partitions.lecteur.ui.theme.feuille
 import fr.partitions.lecteur.ui.theme.texteChoix
 
-/** Ce que l'on peut faire d'un morceau depuis sa feuille. Une action null n'est pas proposée (en scène, rien à archiver). */
+/**
+ * Ce que l'on peut faire d'un morceau depuis sa feuille. Une action null n'est pas proposée (en scène, rien à archiver).
+ * `surNouvelleSetlist` : créer une setlist avec lui ; l'ajouter à une setlist qui existe, la feuille s'en charge.
+ */
 class ActionsMorceau(
     val surPartie: (String) -> Unit,
     val surFiche: () -> Unit,
     val surFavori: (() -> Unit)?,
+    val surNouvelleSetlist: () -> Unit,
     val surArchiver: (() -> Unit)? = null,
 )
 
@@ -72,7 +84,8 @@ class MorceauDeFeuille(
 
 /**
  * Le contenu de la feuille d'un morceau : sa page, ouvrir ma partie, les autres, toutes les parties (sa fiche), puis le
- * favori et l'archivage. Chaque choix la referme.
+ * favori, l'ajout à une setlist (hors scène) et l'archivage. Chaque choix la referme, sauf « Setlist » : la feuille montre
+ * alors les setlists.
  */
 @Composable
 internal fun FeuilleMorceau(morceau: MorceauDeFeuille, actions: ActionsMorceau, surFermer: () -> Unit) {
@@ -81,7 +94,17 @@ internal fun FeuilleMorceau(morceau: MorceauDeFeuille, actions: ActionsMorceau, 
         surFermer()
         if (p.presente) actions.surPartie(p.uuid) else direAbsente(conteneur, p.libelle)
     }
-    Feuille(surFermer, Modifier.testTag("feuille-morceau")) {
+    val enScene by conteneur.etatScene.modeScene.collectAsState()
+    val setlists = if (enScene) null else setlistsProposees(morceau.oeuvre)
+    var choixSetlist by rememberSaveable { mutableStateOf(false) }
+    Feuille(surFermer, Modifier.testTag("feuille-morceau"), page = choixSetlist) {
+        if (choixSetlist && !enScene) {
+            ChoixSetlist(setlists, surRetour = { choixSetlist = false }, surNouvelle = { surFermer(); actions.surNouvelleSetlist() }) { s ->
+                surFermer()
+                ajouterASetlist(conteneur, s, morceau.oeuvre, morceau.titre)
+            }
+            return@Feuille
+        }
         // Le menu d'une tablette touche déjà la page et le titre du morceau.
         val entete = estEink || ecranEtroit
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = if (estEink) 16.dp else 8.dp, bottom = if (entete) 10.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,7 +116,7 @@ internal fun FeuilleMorceau(morceau: MorceauDeFeuille, actions: ActionsMorceau, 
             }
             LienFiche(morceau) { surFermer(); actions.surFiche() }
             val archiver = actions.surArchiver
-            if (actions.surFavori != null || archiver != null) {
+            if (actions.surFavori != null || archiver != null || !enScene) {
                 Column {
                     HorizontalDivider(Modifier.padding(top = 4.dp), thickness = LocalNuancier.current.bordure, color = LocalNuancier.current.ligne)
                     Row(Modifier.fillMaxWidth()) {
@@ -103,6 +126,12 @@ internal fun FeuilleMorceau(morceau: MorceauDeFeuille, actions: ActionsMorceau, 
                                 stringResource(if (morceau.favori) R.string.bibliotheque_retirer_favori else R.string.bibliotheque_ajouter_favori),
                                 Modifier.weight(1f).testTag("favori:${morceau.oeuvre}"), teinte = if (morceau.favori) LocalNuancier.current.etoile else null,
                             ) { surFermer(); basculer() }
+                        }
+                        if (!enScene) {
+                            Geste(
+                                R.drawable.bibliotheque_setlist_plus, stringResource(R.string.bibliotheque_setlist), stringResource(R.string.setlists_ajouter_a),
+                                Modifier.weight(1f).testTag("setlist-plus:${morceau.oeuvre}"),
+                            ) { choixSetlist = true }
                         }
                         archiver?.let {
                             Geste(

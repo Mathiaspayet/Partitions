@@ -1,0 +1,8 @@
+{# Réponse htmx : « Ajouté à « Concert ». [Annuler] » dans #bandeau-annuler. annuler : la clé de l'élément à retirer, ou rien. #}
+<div hx-swap-oob="innerHTML:#bandeau-annuler">
+  <div class="bandeau" data-bandeau><span>{{ texte }}</span>
+    {% if annuler %}<form hx-post="{{ adresse }}" hx-swap="none">
+      <input type="hidden" name="action" value="annuler"><input type="hidden" name="setlist" value="{{ setlist.uuid }}"><input type="hidden" name="cle" value="{{ annuler }}">
+      <button type="submit" class="bouton secondaire">Annuler</button>
+    </form>{% endif %}</div>
+</div>

@@ -20,7 +20,7 @@
 {% include "web/formations/_morceaux.html" %}
 </section>
 {% include "web/formations/_gestion.html" %}
-{% if nb_repertoire %}{% include "web/formations/_actions.html" %}{% endif %}
+{% if nb_repertoire %}{% include "web/formations/_actions.html" %}{% include "web/setlists/_fenetre_ajout.html" %}{% endif %}
 <p class="visuellement-cache" id="annonce-recherche" role="status"></p>
 <div id="bandeau-annuler" class="bandeau-annuler" role="status" aria-live="polite"></div>
 

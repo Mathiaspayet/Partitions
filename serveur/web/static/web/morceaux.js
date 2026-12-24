@@ -3,6 +3,7 @@
  * - le bandeau « … archivé pour vous. [Annuler] » s'efface tout seul au bout de 12 secondes, sauf tant que
  *   le doigt, la souris ou le clavier est dessus ;
  * - deux touchers rapprochés : la réponse la plus à jour reste affichée, dans quelque ordre qu'elles arrivent ;
+ * - « Setlist » ouvre en fenêtre les setlists où mettre ce morceau, demandées au NAS à ce moment-là ;
  * - un lien ou un retour vers un endroit replié (#membres, dans « Gérer la formation ») le déplie d'abord.
  * L'archivage lui-même est fait par htmx (hx-post des formulaires) ; sans JavaScript, la page se recharge.
  * Ce qui est propre à la page d'une formation (recherche, menu d'un morceau) est dans formation.mjs.
@@ -37,6 +38,42 @@
     if (affichee && xhr.partieA < affichee.recueA && lueA < affichee.lueA) evenement.detail.shouldSwap = false;
     else affichee = { lueA: lueA, recueA: performance.now() };
   });
+
+  // « Setlist » (menu d'un morceau, fiche) est un lien vers une page (web:ajouter_a_une_setlist) ; ici, il ouvre une fenêtre
+  // avec le même contenu. Le menu reste ouvert jusqu'à ce qu'elle soit prête : jamais une fenêtre vide.
+  const fenetre = document.getElementById("dialogue-setlists");
+  const choix = document.getElementById("choix-setlist");
+  if (fenetre && choix && window.HTMLDialogElement) {
+    for (const lien of document.querySelectorAll("[data-choisir-setlist]")) {
+      lien.setAttribute("role", "button");
+      lien.setAttribute("aria-haspopup", "dialog");
+      lien.addEventListener("click", function (evenement) {
+        if (!window.htmx || evenement.ctrlKey || evenement.metaKey || evenement.shiftKey) return;
+        evenement.preventDefault();
+        window.htmx.ajax("GET", lien.href, { source: choix, target: choix, swap: "innerHTML" });
+      });
+      lien.addEventListener("keydown", function (evenement) {
+        if (evenement.key !== " ") return;
+        evenement.preventDefault();
+        lien.click();
+      });
+    }
+    choix.addEventListener("htmx:afterRequest", function (evenement) {
+      if (evenement.target !== choix) return; // un formulaire de la fenêtre
+      document.getElementById("actions-morceau")?.close(); // un refus s'écrit dans la page, derrière le menu
+      if (evenement.detail.successful && !fenetre.open) fenetre.showModal();
+      fenetre.scrollTop = 0;
+    });
+    fenetre.addEventListener("toggle", function (evenement) {
+      if (!evenement.target.matches(".nouvelle-setlist[open]")) return;
+      evenement.target.scrollIntoView({ block: "start" }); // le formulaire entier, pas sa première ligne
+      evenement.target.querySelector('[name="titre"]').focus({ preventScroll: true });
+    }, true);
+    // La réponse arrive dans le bandeau : la fenêtre se referme au toucher, et ne peut pas servir deux fois.
+    fenetre.addEventListener("submit", function () {
+      fenetre.close();
+    });
+  }
 
   function deplier(ancre) {
     const cible = ancre.length > 1 ? document.getElementById(decodeURIComponent(ancre.slice(1))) : null;

@@ -2,7 +2,7 @@
 Pages de l'application « web » (préfixes '' et 'aide/', architecture §8.1).
 
 Noms réservés de §8.1, plus des noms propres au module : web:telecharger (le PDF d'un livret ou d'un
-export annoté fabriqué par le worker), web:acces_formation, web:mon_compte, web:plus, web:mode et web:manifeste (§8.2).
+export annoté fabriqué par le worker), web:ajouter_a_une_setlist, web:acces_formation, web:mon_compte, web:plus, web:mode et web:manifeste (§8.2).
 """
 from django.urls import path
 
@@ -16,6 +16,7 @@ urlpatterns = [
     path("bibliotheque/", bibliotheque.bibliotheque, name="bibliotheque"),
     path("oeuvres/<uuid:uuid>/", bibliotheque.oeuvre, name="oeuvre"),
     path("oeuvres/<uuid:uuid>/pages-doubles/", bibliotheque.oeuvre_decoupe, name="oeuvre_decoupe"),
+    path("oeuvres/<uuid:uuid>/setlist/", setlists.ajouter_a_une_setlist, name="ajouter_a_une_setlist"),
     path("oeuvres/<uuid:uuid>/livret/<uuid:utilisateur>/", exports.livret_oeuvre, name="livret_oeuvre"),
     path("parties/<uuid:uuid>/remplacer/", bibliotheque.partie_remplacer, name="partie_remplacer"),
     path("parties/<uuid:uuid>/exporter-annote/", exports.exporter_annote, name="exporter_annote"),

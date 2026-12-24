@@ -1,6 +1,7 @@
 {% comment %}
 Le menu d'un morceau (« ⋮ », « +n ») : une feuille en bas d'un téléphone, avec le haut de la page ; un menu à côté du bouton
 ailleurs. Un seul pour toute la page : formation.mjs le remplit d'après la ligne touchée (parties, titre, favori, archivé).
+« Setlist » demande ses setlists au NAS quand on le touche (web/setlists/_fenetre_ajout.html).
 Une page de 300 morceaux n'en porte donc pas 300.
 {% endcomment %}
 <dialog class="actions-morceau" id="actions-morceau" aria-labelledby="actions-titre">
@@ -16,6 +17,7 @@ Une page de 300 morceaux n'en porte donc pas 300.
       <input type="hidden" name="action" value="favori"><input type="hidden" name="oeuvre"><input type="hidden" name="favori">
       <button type="submit" aria-labelledby="geste-favori">{% icone "etoile" 22 %}<span class="long" id="geste-favori"><span data-si="ajouter">Ajouter aux favoris</span><span data-si="retirer">Retirer des favoris</span></span><span class="court" aria-hidden="true">Favori</span></button>
     </form>
+    <a href="" data-choisir-setlist aria-labelledby="geste-setlist">{% icone "ajouter_setlist" 22 %}<span class="long" id="geste-setlist">Ajouter à une setlist</span><span class="court" aria-hidden="true">Setlist</span></a>
     <form method="post" action="{% url 'web:ensemble' ensemble.uuid %}">{% csrf_token %}
       <input type="hidden" name="action" value="archiver_morceau"><input type="hidden" name="oeuvre"><input type="hidden" name="archive">
       <button type="submit"><span data-si="archiver">{% icone "archiver" 22 %}Archiver</span><span data-si="remettre">{% icone "remettre" 22 %}Remettre en cours</span> <small>pour moi seulement</small></button>

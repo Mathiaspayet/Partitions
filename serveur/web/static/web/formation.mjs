@@ -241,6 +241,9 @@ function brancher() {
     const encore = total > Math.max(1, autres.length + (mienne ? 1 : 0)); // d'autres instruments, montrés par la fiche
     menu.querySelector(".fiche").href = ligne.querySelector(".points").href;
     menu.querySelector(".fiche .total").textContent = encore ? total : "";
+    const ajout = new URL(menu.querySelector(".fiche").href); // sous l'adresse de la fiche (web:ajouter_a_une_setlist)
+    ajout.pathname += "setlist/";
+    menu.querySelector("[data-choisir-setlist]").href = ajout;
     montrer(encore, "toutes", "fiche");
     menu.toggleAttribute("data-favori", favori);
     montrer(favori, "retirer", "ajouter");

@@ -14,7 +14,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from bibliotheque import corbeille, droits, fiches, historique, taches
-from bibliotheque.models import ChoixPartie, Ensemble, Favori, MorceauArchive, Oeuvre, Pupitre, Repertoire
+from bibliotheque.models import ChoixPartie, Ensemble, Favori, MorceauArchive, Oeuvre, Pupitre, Repertoire, Setlist
+from bibliotheque.setlists import enregistrer_setlist
 
 
 class EcritureRefusee(ValueError):
@@ -225,6 +226,26 @@ def retirer_du_repertoire(ligne, *, par, via="web"):
             via=via,
             resume=f"« {ligne.oeuvre.titre} » retirée du répertoire de « {ligne.ensemble.nom} ».",
         )
+
+
+def ajouter_a_la_setlist(setlist, oeuvre, *, par, via="web"):
+    """
+    Met ce morceau à la fin de la setlist et renvoie la clé de son élément (de quoi annuler). La setlist est relue dans la
+    transaction qui l'écrit : ce qu'une tablette ou Claude vient d'y mettre reste.
+    """
+    with transaction.atomic():
+        setlist = Setlist.objets_actifs.filter(pk=setlist.pk).first()
+        if setlist is None:
+            raise EcritureRefusee("Cette setlist vient d'être mise à la corbeille : choisissez-en une autre.")
+        droits.verifier_setlist(par, setlist)
+        if setlist.deposee_par_id:  # l'écrire la confirmerait (§4.7), sans que personne l'ait relue
+            raise EcritureRefusee(f"« {setlist.titre} » est à confirmer après une restauration du NAS : ouvrez-la d'abord.")
+        elements = list(setlist.elements or [])
+        if any(element.get("oeuvre") == str(oeuvre.uuid) for element in elements):  # deux touchers, ou ajouté ailleurs
+            raise EcritureRefusee(f"« {oeuvre.titre} » est déjà dans « {setlist.titre} ». Pour l'y mettre deux fois, ouvrez la setlist.")
+        elements.append({"type": "oeuvre", "oeuvre": str(oeuvre.uuid)})
+        setlist = enregistrer_setlist({"uuid": str(setlist.uuid), "elements": elements}, par=par, via=via)
+    return setlist.elements[-1]["cle"]
 
 
 def ajouter_pupitre(ensemble, utilisateur, instrument, *, transposition="", cle="", pupitre="", principal=False, par, via="web"):

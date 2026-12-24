@@ -59,14 +59,7 @@ fun LigneSetlist(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, aujourdHui
         setlist.titre.ifBlank { stringResource(R.string.setlists_sans_titre) }, modifier.testTag("setlist:${setlist.uuid}"),
         valeur = listOfNotNull(Formats.quandEtOu(setlist.date, setlist.heure, setlist.lieu.takeUnless { ecranEtroit }.orEmpty(), aujourdHui), sousTitre).joinToString(" · "),
         attention = sousTitre != null,
-        debut = {
-            if (formation != null) {
-                // Son nom n'est écrit nulle part ici : TalkBack le dit.
-                CarreFormation(formation, SIGLE, Modifier.semantics { contentDescription = formation.nom })
-            } else {
-                Box(Modifier.size(SIGLE), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.accueil_setlists), contentDescription = null, modifier = Modifier.size(24.dp)) }
-            }
-        },
+        debut = { SigleSetlist(formation) },
         largeurDebut = SIGLE,
         fin = {
             Row(if (etat != null) Modifier.testTag("etat-setlist") else Modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -85,4 +78,15 @@ fun LigneSetlist(setlist: SetlistResume, etat: EtatSetlistHorsLigne?, aujourdHui
     )
 }
 
-private val SIGLE = 40.dp
+internal val SIGLE = 40.dp
+
+/** Le carré de la formation d'une setlist ; sans formation, le dessin des setlists. */
+@Composable
+internal fun SigleSetlist(formation: Formation?) {
+    if (formation != null) {
+        // Son nom n'est écrit nulle part ici : TalkBack le dit.
+        CarreFormation(formation, SIGLE, Modifier.semantics { contentDescription = formation.nom })
+    } else {
+        Box(Modifier.size(SIGLE), contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.accueil_setlists), contentDescription = null, modifier = Modifier.size(24.dp)) }
+    }
+}

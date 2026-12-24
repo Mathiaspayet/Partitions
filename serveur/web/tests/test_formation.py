@@ -869,7 +869,7 @@ class FicheTests(Base):
             texte = self.client.get(self.fiche).content.decode()
             debut, reste = texte.split('<details class="section gestion" id="gestion">')
             fin = reste.index("<dialog")
-            for haut in ("Lire ma partie", "Autres instruments", "Ajouter aux favoris", "Archiver"):
+            for haut in ("Ouvrir ma partie", "Autres instruments", "Ajouter aux favoris", "Archiver"):
                 self.assertIn(haut, debut, compte)
             for replie in ('id="titre-parties"', 'id="choix"', 'id="titre-repertoire"', 'id="titre-fiche"'):
                 self.assertNotIn(replie, debut, compte)

@@ -6,7 +6,7 @@ L'appli tourne sur Android. Sur un iPad, un iPhone ou un ordinateur, vous avez d
 
 1. Ouvrez l'adresse de Partitions dans le navigateur (Safari, Chrome…) et connectez-vous.
 2. Dans **Formations**, ouvrez votre groupe et touchez la partie à lire. Ou cliquez
-   sur **Lire ma partie**, sur la fiche d'un morceau, ou sur **Jouer**, sur une setlist.
+   sur **Ouvrir ma partie**, sur la fiche d'un morceau, ou sur **Jouer**, sur une setlist.
 3. Touchez à droite pour avancer, à gauche pour reculer, en haut pour ouvrir le menu.
 
 ### Le mode jeu
@@ -38,7 +38,7 @@ Dans le menu :
 
 - les boutons − et +, pour agrandir sans pincer ;
 - **Autres parties** : un coup d'œil à la grille ou à une autre partie du même morceau ;
-- **Sommaire** (dans une setlist) : aller directement à un morceau ;
+- **Aller à** (dans une setlist) : aller directement à un morceau ;
 - **Plein écran** et **Tourner la page**.
 
 Au clavier (ou à la pédale) : flèches, Page suivante / Page précédente ou espace pour tourner, N et P pour le morceau
@@ -69,7 +69,7 @@ Touchez le haut de l'écran, puis **Annoter**. Les outils sont ceux de l'appli, 
   main posée sur l'écran est ignorée. Pour changer : **Options**, puis **Dessiner au doigt**.
 - Deux doigts agrandissent la page sans rien écrire : pratique pour une petite note entre deux portées.
 - La palette se met en haut en paysage et en bas en portrait ; la partition se range à côté d'elle,
-  jamais dessous. **Options**, puis **Palette en haut** ou **Palette en bas**, la déplace.
+  jamais dessous. **Options**, puis **Barre en haut** ou **Barre en bas**, la déplace.
 
 Si le NAS ne répond plus pendant que vous annotez, vos modifications attendent dans le navigateur.
 **Fermer** vous prévient s'il en reste ; elles partiront toutes seules dès que vous rouvrirez une page

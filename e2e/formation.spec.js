@@ -1,7 +1,8 @@
 /*
  * Page d'une formation et fiche d'un morceau (architecture §8.3), dans un vrai navigateur, comme sur l'appli :
  * une vignette ou une ligne par morceau, parties de la famille en boutons, menu « ⋮ », sélecteur retenu par formation,
- * recherche pendant la frappe, archiver et annuler d'un toucher, ouvrir une partie puis « Fermer » au même morceau.
+ * recherche pendant la frappe, archiver et annuler d'un toucher, ajouter à une setlist,
+ * ouvrir une partie puis « Fermer » au même morceau.
  * iPad debout et couché, ordinateur, téléphone ; au clavier ; sans JavaScript.
  * E2E_CAPTURES : dossier où ranger les captures.
  */
@@ -294,6 +295,14 @@ test.describe("sans JavaScript", () => {
     await morceau(page, "Jelly Roll Blues").getByRole("link", { name: "Actions : Jelly Roll Blues" }).click();
     await expect(page).toHaveURL(/\/oeuvres\//);
     await expect(page.locator(".fil")).toContainText("Big band du jeudi");
+    // « Setlist » est une page, qui ramène à la fiche.
+    await page.getByRole("link", { name: "Ajouter à une setlist" }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ajouter à une setlist");
+    if (!(await page.getByLabel("Titre").isVisible())) await page.locator("summary", { hasText: "Nouvelle setlist" }).click();
+    await page.getByLabel("Titre").fill("Audition");
+    await page.getByRole("button", { name: "Créer et ajouter" }).click();
+    await expect(page).toHaveURL(/\/oeuvres\//);
+    await expect(page.getByText("Ajouté à « Audition ».")).toBeVisible();
   });
 });
 
@@ -396,6 +405,65 @@ for (const [ecran, options] of Object.entries({ "iPad debout": ECRANS["iPad debo
         expect(await finCachee(), `${geste} : la fin de la page ne doit pas être à l'écran`).toBe(true);
         if (geste === "archiver") await capture(page, `${ecran}-longue-archive`);
       }
+    });
+  });
+}
+
+for (const ecran of ["téléphone", "ordinateur"]) {
+  test.describe(`ajouter à une setlist, ${ecran}`, () => {
+    test.use(ECRANS[ecran]);
+
+    test("depuis le menu d'un morceau et depuis sa fiche : une nouvelle, puis la même, annuler", async ({ page }) => {
+      const titre = `Répétition générale, ${ecran}`;
+      const bandeau = page.locator(".bandeau");
+      const fenetre = page.getByRole("dialog", { name: "Ajouter à une setlist" });
+      const rangee = fenetre.getByRole("listitem").filter({ hasText: titre });
+      await connecter(page);
+      await ouvrirFormation(page);
+      await page.evaluate(() => {
+        window.pasRecharge = true;
+      });
+
+      // Une nouvelle setlist, depuis le menu « ⋮ » : la formation d'où l'on vient est déjà choisie.
+      await choisir(page, "Maple Leaf Rag", "Ajouter à une setlist");
+      await expect(fenetre).toBeVisible();
+      await expect(page.locator("#actions-morceau")).toBeHidden();
+      expect(await largeurEnTrop(page)).toBeLessThanOrEqual(0);
+      await capture(page, `${ecran}-setlists`);
+      if (!(await fenetre.getByLabel("Titre").isVisible())) await fenetre.locator("summary", { hasText: "Nouvelle setlist" }).click();
+      await expect(fenetre.getByLabel(/^Formation/).locator("option:checked")).toHaveText("Big band du jeudi");
+      await fenetre.getByLabel("Titre").fill(titre);
+      await fenetre.getByRole("button", { name: "Créer et ajouter" }).click();
+      await expect(fenetre).toBeHidden();
+      await expect(bandeau).toContainText(`Ajouté à « ${titre} ».`);
+
+      // Un autre morceau dans la même setlist, d'un toucher, puis « Annuler ».
+      await choisir(page, "Jelly Roll Blues", "Ajouter à une setlist");
+      for (const cadre of await fenetre.locator(".entree").evaluateAll((toutes) => toutes.map((e) => e.getBoundingClientRect().height))) {
+        expect(cadre).toBeGreaterThanOrEqual(43.5);
+      }
+      await rangee.getByRole("button").click();
+      await expect(fenetre).toBeHidden();
+      await expect(bandeau).toContainText(`Ajouté à « ${titre} ».`);
+      await capture(page, `${ecran}-setlist-ajoute`);
+      await bandeau.getByRole("button", { name: "Annuler" }).click();
+      await expect(bandeau).toContainText(`Retiré de « ${titre} ».`);
+      expect(await page.evaluate(() => window.pasRecharge)).toBe(true);
+
+      // Le même geste sur la fiche ; celle qui a déjà le morceau le dit et ne se touche pas.
+      await morceau(page, "Maple Leaf Rag").getByRole("button", { name: "Actions : Maple Leaf Rag" }).click();
+      await page.locator("#actions-morceau").getByRole("link", { name: /^Toutes les parties/ }).click();
+      await page.getByRole("button", { name: "Ajouter à une setlist" }).click();
+      await expect(rangee).toContainText("Déjà dans la setlist");
+      await expect(rangee.getByRole("button")).toHaveCount(0);
+      await page.keyboard.press("Escape");
+      await expect(fenetre).toBeHidden();
+
+      // Dans la setlist : le premier morceau seulement.
+      await page.goto("/setlists/");
+      await page.getByRole("link", { name: titre }).click();
+      await expect(page.locator("#elements")).toContainText("Maple Leaf Rag");
+      await expect(page.locator("#elements")).not.toContainText("Jelly Roll Blues");
     });
   });
 }

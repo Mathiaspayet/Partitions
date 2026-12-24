@@ -914,7 +914,7 @@ select {
 }
 
 /* En portrait, la palette se met en bas : le haut de la page (titre, premières portées) reste libre.
-   « Palette en haut » ou « Palette en bas », dans ses options, la déplace, et ce choix est retenu (§8.4).
+   « Barre en haut » ou « Barre en bas », dans ses options, la déplace, et ce choix est retenu (§8.4).
    En haut, elle laisse sa place au bouton du menu. */
 .palette[data-position="haut"] {
   right: calc(max(6px, env(safe-area-inset-right)) + var(--cible) + 6px);

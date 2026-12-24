@@ -1,5 +1,5 @@
 """
-Setlists (web:setlists, web:setlist, web:feuille_setlist), architecture §8.3.
+Setlists (web:setlists, web:setlist, web:feuille_setlist, web:ajouter_a_une_setlist), architecture §8.3.
 
 Chaque changement (ordre, ajout, note, retrait) réécrit la liste des éléments par
 bibliotheque.setlists.enregistrer_setlist (§9) : validation, révision et historique. « Dupliquer »
@@ -17,6 +17,7 @@ from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonRespo
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_http_methods
 
 from bibliotheque import corbeille, droits, taches
@@ -24,7 +25,7 @@ from bibliotheque.models import Ensemble, Oeuvre, Repertoire, Setlist, Tache
 from bibliotheque.pertes import qui_quittent
 from bibliotheque.setlists import LONGUEURS, SetlistInvalide, SetlistModifieeEntretemps, enregistrer_setlist
 
-from .. import repertoire, setlists_etat
+from .. import ecritures, repertoire, setlists_etat
 from ..formulaires import FormulaireSetlist
 from ..pdf import feuille
 from ..tableau import quand
@@ -36,7 +37,23 @@ from .confirmer import (
     essayer_ou_demander,
 )
 from .exports import peut_ouvrir
-from .outils import comptes, erreur, est_htmx, objet_ou_404, retour, visibles
+from .outils import EcritureRefusee, comptes, erreur, est_htmx, objet_ou_404, retour, visibles
+
+
+def _rangees(request):
+    """Les setlists visibles, prêtes pour _liste.html : (à venir, sans date, passées de la plus récente à la plus ancienne)."""
+    aujourd_hui, regard = timezone.localdate(), droits.Regard(request.user)
+    toutes = list(visibles(request, Setlist).select_related("ensemble", "proprietaire__profil").order_by("date", "heure", "titre"))
+    formations = set(visibles(request, Ensemble).values_list("pk", flat=True))
+    for setlist in toutes:
+        setlist.modifiable = droits.peut_modifier_setlist(regard, setlist)
+        setlist.a_confirmer = setlist.deposee_par_id is not None and setlist.modifiable
+        setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
+        setlist.quand = quand(setlist, aujourd_hui, court=True)
+    a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
+    sans_date = [s for s in toutes if not s.date]
+    passees = sorted((s for s in toutes if s.date and s.date < aujourd_hui), key=lambda s: s.date, reverse=True)
+    return a_venir, sans_date, passees
 
 
 @login_required
@@ -52,16 +69,7 @@ def setlists(request):
             formulaire.add_error(None, str(refus))
         else:
             return retour(request, reverse("web:setlist", args=[setlist.uuid]), f"Setlist « {setlist.titre} » créée. Ajoutez-y vos morceaux.")
-    aujourd_hui = timezone.localdate()
-    toutes = list(visibles(request, Setlist).select_related("ensemble", "proprietaire__profil").order_by("date", "heure", "titre"))
-    formations, regard = set(visibles(request, Ensemble).values_list("pk", flat=True)), droits.Regard(request.user)
-    for setlist in toutes:
-        setlist.a_confirmer = setlist.deposee_par_id is not None and droits.peut_modifier_setlist(regard, setlist)
-        setlist.formation = setlist.ensemble if setlist.ensemble_id in formations else None
-        setlist.quand = quand(setlist, aujourd_hui, court=True)
-    a_venir = [s for s in toutes if s.date and s.date >= aujourd_hui]
-    sans_date = [s for s in toutes if not s.date]
-    passees = sorted((s for s in toutes if s.date and s.date < aujourd_hui), key=lambda s: s.date, reverse=True)
+    a_venir, sans_date, passees = _rangees(request)
     return render(
         request,
         "web/setlists/liste.html",
@@ -76,6 +84,101 @@ def setlists(request):
         },
         status=400 if request.method == "POST" else 200,
     )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def ajouter_a_une_setlist(request, uuid):
+    """
+    « Setlist », dans le menu d'un morceau et sur sa fiche : choisir une des setlists qu'on peut changer, ou en créer une.
+    htmx reçoit le choix seul (morceaux.js l'ouvre en fenêtre), puis « Ajouté à … [Annuler] » ; sans JavaScript, c'est une page.
+    """
+    oeuvre = get_object_or_404(visibles(request, Oeuvre), uuid=uuid)
+    origine = repertoire.formation_d_origine(request)
+    fiche = reverse("web:oeuvre", args=[oeuvre.uuid]) + repertoire.suite_d_origine(origine)
+    if request.method == "POST":
+        try:
+            reponse = _action_ajout(request, oeuvre, fiche)
+        except (EcritureRefusee, SetlistInvalide) as refus:
+            if est_htmx(request):
+                return JsonResponse({"message": str(refus)}, status=400)
+            return erreur(request, fiche, str(refus))
+        if reponse is not None:
+            return reponse
+    formulaire = _formulaire_nouvelle(request, origine)
+    groupes = [[s for s in groupe if s.modifiable] for groupe in _rangees(request)]
+    for setlist in (s for groupe in groupes for s in groupe):
+        setlist.deja = any(element.get("oeuvre") == str(oeuvre.uuid) for element in setlist.elements or [])
+    contexte = {
+        "oeuvre": oeuvre,
+        "fiche": fiche,
+        "adresse": reverse("web:ajouter_a_une_setlist", args=[oeuvre.uuid]) + repertoire.suite_d_origine(origine),
+        "a_venir": groupes[0],
+        "sans_date": groupes[1],
+        "passees": groupes[2],
+        "formulaire": formulaire,
+        "ouvrir_creation": formulaire.is_bound or not any(groupes),
+        "rubrique": "formations" if origine else "bibliotheque",
+        "sujet_aide": "setlists",
+    }
+    gabarit = "web/setlists/_ajouter.html" if est_htmx(request) else "web/setlists/ajouter.html"
+    reponse = render(request, gabarit, contexte, status=400 if request.method == "POST" else 200)
+    patch_vary_headers(reponse, ["HX-Request"])
+    return reponse
+
+
+def _formulaire_nouvelle(request, origine):
+    """« Nouvelle setlist », réduite au titre, au jour et à la formation : le reste se complète dans sa page."""
+    creation = request.method == "POST" and request.POST.get("action") == "creer"
+    return FormulaireSetlist(
+        request.POST if creation else None, pour=request.user, auto_id="setlist-%s",
+        initial={"type": Setlist.Type.CONCERT, "ensemble": str(origine.uuid) if origine else None},
+    )
+
+
+def _action_ajout(request, oeuvre, fiche):
+    """Ajoute, crée ou annule ; None : la nouvelle setlist est refusée, la page la remontre avec ses erreurs."""
+    action, par = request.POST.get("action"), request.user
+    if action == "creer":
+        formulaire = _formulaire_nouvelle(request, None)
+        if not formulaire.is_valid():
+            if est_htmx(request):  # la fenêtre est déjà refermée : la première erreur suffit
+                champ, erreurs = next(iter(formulaire.errors.items()))
+                raise EcritureRefusee(f"Setlist pas créée ({formulaire.fields[champ].label.lower()}) : {erreurs[0]}")
+            return None
+        elements = [{"type": "oeuvre", "oeuvre": str(oeuvre.uuid)}]
+        setlist = enregistrer_setlist(formulaire.donnees() | {"elements": elements}, par=par, via="web")
+        return _reponse_ajout(request, fiche, setlist, f"Ajouté à « {setlist.titre} ».", annuler=setlist.elements[-1]["cle"])
+    if action not in ("ajouter", "annuler"):
+        return HttpResponseBadRequest("Action inconnue.")
+    try:
+        setlist = objet_ou_404(visibles(request, Setlist), request.POST.get("setlist"))
+    except Http404:
+        raise EcritureRefusee("Cette setlist n'existe plus : elle est peut-être à la corbeille. Choisissez-en une autre.") from None
+    if action == "ajouter":
+        cle = ecritures.ajouter_a_la_setlist(setlist, oeuvre, par=par)
+        return _reponse_ajout(request, fiche, setlist, f"Ajouté à « {setlist.titre} ».", annuler=cle)
+    # Annuler, c'est retirer : même droit et même question que dans la page de la setlist, si quelqu'un y perd un morceau.
+    droits.verifier_setlist(par, setlist)
+    a_retirer = (request.POST.get("cle"), str(oeuvre.uuid))
+    restants = [e for e in setlist.elements or [] if (e["cle"], e.get("oeuvre")) != a_retirer]
+    a_confirmer = confirmer_les_pertes(
+        request, partial(_ecrire_elements, request, setlist, restants), fiche, RETIRER_DE_LA_SETLIST,
+        morceaux=qui_quittent(setlist.elements, restants), setlist=setlist,
+    )  # fmt: skip
+    return a_confirmer or _reponse_ajout(request, fiche, setlist, f"Retiré de « {setlist.titre} ».")
+
+
+def _reponse_ajout(request, fiche, setlist, texte, *, annuler=None):
+    """Le bandeau « Ajouté à … [Annuler] » (annuler : la clé de l'élément) ; sans htmx, la fiche avec le même message."""
+    if not est_htmx(request):
+        return retour(request, fiche, texte)
+    reponse = render(
+        request, "web/setlists/_bandeau_ajout.html",
+        {"texte": texte, "setlist": setlist, "annuler": annuler, "adresse": request.get_full_path()},
+    )  # fmt: skip
+    reponse["HX-Reswap"] = "none"  # rien d'autre ne change dans la page, même si la fenêtre s'est rechargée entre-temps
+    return reponse
 
 
 def derniere_feuille(setlist, compte):

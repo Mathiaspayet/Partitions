@@ -33,6 +33,7 @@ import fr.partitions.lecteur.ui.composants.EcranVide
 import fr.partitions.lecteur.ui.composants.ListeAdaptee
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
 import fr.partitions.lecteur.ui.theme.estEink
 import java.time.Instant
@@ -91,6 +92,7 @@ fun ResultatsRecherche(
                         surOuvrir = { ouvrirOeuvre(navigateur, r.oeuvre, null) },
                         surFiche = { navigateur.aller(RouteOeuvre(r.oeuvre.uuid, null)) },
                         surFavori = { basculerFavori(conteneur, portee, r.oeuvre.uuid, !r.oeuvre.favori) },
+                        surNouvelleSetlist = { navigateur.aller(RouteEditionSetlist(oeuvre = r.oeuvre.uuid)) },
                         nbParties = parOeuvre[r.oeuvre.uuid].orEmpty().size,
                     )
                     is Resultat.Recue -> LigneRecue(r.recue, maintenant, navigateur)

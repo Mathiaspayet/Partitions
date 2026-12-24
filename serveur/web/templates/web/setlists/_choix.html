@@ -1,0 +1,12 @@
+{# Des setlists où mettre un morceau : en toucher une l'y ajoute. Celle qui l'a déjà, ou qui attend d'être confirmée (§4.7), le dit. #}
+<ul class="lot liste-setlists">
+  {% for setlist in liste %}
+  <li>{% if setlist.deja %}<div class="entree deja">{% elif setlist.a_confirmer %}<a class="entree" href="{% url 'web:setlist' setlist.uuid %}">{% else %}<button type="submit" class="entree" name="setlist" value="{{ setlist.uuid }}">{% endif %}
+    {% include "web/setlists/_jour.html" %}
+    <span class="texte"><span class="titre">{{ setlist.titre }}</span>
+      <span class="valeur">{% if setlist.deja %}Déjà dans la setlist{% else %}{{ setlist.quand }}{% if setlist.quand and setlist.lieu %} · {% endif %}{{ setlist.lieu }}{% include "web/setlists/_proprietaire.html" %}{% endif %}</span></span>
+    {% if setlist.a_confirmer and not setlist.deja %}<span class="badge attention">À confirmer</span>{% endif %}
+    {% if setlist.formation %}<span class="formation">{% sigle setlist.formation "petit" %}<span class="visuellement-cache">{{ setlist.formation.nom }}</span></span>{% endif %}
+    {% if setlist.deja %}{% icone "coche" %}</div>{% elif setlist.a_confirmer %}{% icone "chevron_droite" %}</a>{% else %}</button>{% endif %}</li>
+  {% endfor %}
+</ul>

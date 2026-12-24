@@ -17,7 +17,8 @@
 
 /* 1. Variables ------------------------------------------------------------------------------ */
 
-/* Instrument Sans, licence OFL (polices/OFL.txt), graisses 400 à 700. Elle n'a ni ♭ ni ♯ : la police du système les dessine.
+/* Instrument Sans, licence OFL (polices/OFL.txt), graisses 400 à 700 : le fichier de l'appli. ♭ et ♯ y sont ajoutés, et
+   l'apostrophe droite, celle du clavier, y est dessinée comme la courbe ; le texte copié garde la sienne.
    Les navigateurs gardent le fichier pour de bon (WHITENOISE_IMMUTABLE_FILE_TEST) : une autre version prend un autre nom. */
 @font-face {
   font-family: "Instrument Sans";

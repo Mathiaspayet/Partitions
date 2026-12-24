@@ -95,17 +95,21 @@
     <string name="setlists_ajouter_pause">Ajouter une pause</string>
     <string name="setlists_ajouter_texte">Ajouter un texte</string>
     <!-- Où ira ce qu'on ajoute, puis des boutons courts. -->
-    <string name="setlists_ajouter_suivi">Ajouter :</string>
+    <string name="setlists_ajouter_suivi">Ajouter</string>
     <string name="setlists_court_morceau">Morceau</string>
     <string name="setlists_court_recue">Reçue</string>
     <string name="setlists_court_pause">Pause</string>
     <string name="setlists_court_texte">Texte</string>
-    <string name="setlists_insertion_apres">Ajouter après « %1$s » :</string>
-    <string name="setlists_insertion_fin">Ajouter à la fin, ou après la ligne touchée :</string>
+    <string name="setlists_insertion_apres">Ajouter après « %1$s »</string>
+    <string name="setlists_insertion_fin">Ajouter à la fin</string>
     <string name="setlists_glisser">Faire glisser « %1$s » pour le déplacer</string>
     <string name="setlists_monter">Monter « %1$s »</string>
     <string name="setlists_descendre">Descendre « %1$s »</string>
     <string name="setlists_enchainer">Enchaîner</string>
+    <string name="setlists_note">Note</string>
+    <!-- Lu par le lecteur d'écran : ce que fait toucher une ligne. -->
+    <string name="setlists_inserer_apres">ajouter après cette ligne</string>
+    <string name="setlists_choisir_ligne">ajouter après cette ligne et voir ses choix</string>
     <string name="setlists_modifier_note">Écrire une note pour « %1$s »</string>
     <string name="setlists_modifier_texte">Modifier « %1$s »</string>
     <string name="setlists_retirer">Retirer « %1$s » de la setlist</string>
@@ -128,4 +132,15 @@
     <string name="setlists_caracteres">%1$d / %2$d caractères</string>
     <string name="setlists_valider">Valider</string>
     <string name="setlists_annuler">Annuler</string>
+
+    <!-- Ajouter un morceau à une setlist, depuis sa feuille ou sa fiche. -->
+    <string name="setlists_ajouter_a">Ajouter à une setlist</string>
+    <string name="setlists_depliees">dépliées</string>
+    <string name="setlists_repliees">repliées</string>
+    <string name="setlists_ajoute_a">Ajouté à « %1$s ».</string>
+    <string name="setlists_deja_dans">« %1$s » est déjà dans « %2$s ».</string>
+    <string name="setlists_pleine">« %1$s » a déjà %2$d éléments, le maximum. Retirez-en un pour y ajouter un morceau.</string>
+    <string name="setlists_ajout_a_absente">« %1$s » n\'est plus sur la tablette. Choisissez une autre setlist.</string>
+    <string name="setlists_ajout_a_echec">Le morceau n\'a pas été ajouté à « %1$s » (%2$s). Réessayez.</string>
+    <string name="setlists_annulation_echec">Le morceau est encore dans « %1$s » (%2$s). Retirez-le avec « Modifier », dans la setlist.</string>
 </resources>

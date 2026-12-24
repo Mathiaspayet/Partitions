@@ -1555,7 +1555,7 @@ function pourLaPedale(liste, touche) {
 document.addEventListener("keydown", (evenement) => {
   const cible = evenement.target;
   if (cible && cible.tagName === "SELECT") {
-    // Le focus est resté sur « Affichage » ou « Thème » (constat WL-05) : Échap ferme le menu, et la
+    // Le focus est resté sur « Affichage » ou « Papier » (constat WL-05) : Échap ferme le menu, et la
     // pédale tourne la page au lieu de changer la liste. Au clavier (Tab), les flèches gardent leur
     // rôle dans la liste ; après un choix à la souris ou au doigt, la liste rend le focus.
     if (evenement.key === "Escape") {
@@ -2801,7 +2801,7 @@ function majPalette() {
   const palette = $("palette");
   const position = positionPalette();
   palette.dataset.position = position;
-  $("bouton-palette-texte").textContent = position === "haut" ? "Palette en bas" : "Palette en haut";
+  $("bouton-palette-texte").textContent = position === "haut" ? "Barre en bas" : "Barre en haut";
   let [reserveHaut, reserveBas] = [0, 0];
   if (!palette.hidden) {
     const boite = palette.getBoundingClientRect();

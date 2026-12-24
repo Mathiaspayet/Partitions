@@ -39,14 +39,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +78,7 @@ import fr.partitions.lecteur.ui.composants.Option
 import fr.partitions.lecteur.ui.composants.Rangee
 import fr.partitions.lecteur.ui.composants.Tranche
 import fr.partitions.lecteur.ui.composants.margeCartes
+import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
 import fr.partitions.lecteur.ui.theme.ecranEtroit
 import fr.partitions.lecteur.ui.theme.estEink
@@ -264,7 +272,9 @@ fun ListeElementsEdition(
     if (estEink) {
         // Liseuse : pas de glisser (illisible) ; des boutons ▲ ▼, liste par pages.
         BoxWithConstraints(modifier.fillMaxSize()) {
-            ListeEnCartes(elements, cle = { it.element.cle }, parPage = lignesParPage(maxHeight, 84.dp)) { a ->
+            // Écran étroit : la ligne choisie s'agrandit de ses choix.
+            val place = if (ecranEtroit) maxHeight - 52.dp else maxHeight
+            ListeEnCartes(elements, cle = { it.element.cle }, parPage = lignesParPage(place, 84.dp)) { a ->
                 val index = elements.indexOf(a)
                 LigneEdition(a, a.element.cle == selection, actions, index, elements.size, poignee = null)
             }
@@ -315,7 +325,11 @@ private fun ListeGlissable(elements: List<ElementAffiche>, selection: String?, a
     }
 }
 
-/** Une ligne de l'éditeur. `poignee` : la poignée à glisser (tablette classique), null en e-ink (▲ ▼). */
+/**
+ * Une ligne de l'éditeur. `poignee` : la poignée à glisser (tablette classique), null en e-ink (▲ ▼). La toucher la choisit :
+ * ce qu'on ajoute ira après elle. Sur un écran étroit, la place va au titre : au repos, la ligne ne garde que la croix ;
+ * choisie, elle montre dessous « Enchaîner » et sa note.
+ */
 @Composable
 private fun LigneEdition(
     a: ElementAffiche,
@@ -329,24 +343,16 @@ private fun LigneEdition(
     val n = LocalNuancier.current
     val e = a.element
     val forme = MaterialTheme.shapes.small
-    // Écran étroit : « Enchaîner » passe sous le titre, qui n'est plus réduit à deux lettres.
     val etroit = ecranEtroit
-    val enchainer: @Composable () -> Unit = {
-        // La case toute seule garde autour d'elle la place d'un doigt : elle serait en retrait du titre.
-        Row(
-            Modifier.toggleable(e.enchainer == true, role = Role.Checkbox) { actions.enchainer(e.cle, it) }
-                .heightIn(min = LocalMinimumInteractiveComponentSize.current).padding(end = 8.dp).testTag("enchainer:${e.cle}"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Checkbox(checked = e.enchainer == true, onCheckedChange = null)
-            Text(stringResource(R.string.setlists_enchainer), style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-    Row(
+    val morceau = e.type == "oeuvre"
+    val detail = listOfNotNull(
+        a.detail.ifBlank { null },
+        // La case, visible à côté ou dessous, le dit déjà.
+        if (etroit && !choisie && e.enchainer == true) stringResource(R.string.setlists_enchainer_suivant) else null,
+    ).joinToString(" · ")
+    Column(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = if (estEink) 76.dp else 64.dp)
             .then(
                 when {
                     souleve -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant)
@@ -355,60 +361,112 @@ private fun LigneEdition(
                     else -> Modifier.background(MaterialTheme.colorScheme.primaryContainer)
                 },
             )
-            .clickable { actions.selectionner(e.cle) }
-            .padding(horizontal = 4.dp, vertical = 6.dp)
+            .semantics { selected = choisie }
+            .clickable(onClickLabel = stringResource(if (etroit) R.string.setlists_choisir_ligne else R.string.setlists_inserer_apres)) { actions.selectionner(e.cle) }
+            .padding(horizontal = 4.dp)
             .testTag("edition:${e.cle}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (etroit) 0.dp else 4.dp),
     ) {
-        if (poignee != null) {
-            Icon(
-                painterResource(R.drawable.setlists_glisser),
-                contentDescription = stringResource(R.string.setlists_glisser, a.titre),
-                modifier = poignee.size(48.dp).padding(12.dp).testTag("poignee:${e.cle}"),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            IconButton(onClick = { actions.monter(e.cle) }, enabled = index > 0, modifier = Modifier.testTag("monter:${e.cle}")) {
-                Icon(painterResource(R.drawable.setlists_monter), contentDescription = stringResource(R.string.setlists_monter, a.titre))
-            }
-            IconButton(onClick = { actions.descendre(e.cle) }, enabled = index < total - 1, modifier = Modifier.testTag("descendre:${e.cle}")) {
-                Icon(painterResource(R.drawable.setlists_descendre), contentDescription = stringResource(R.string.setlists_descendre, a.titre))
-            }
-        }
-        Text(
-            a.numero?.toString() ?: "",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(28.dp),
-        )
-        // « Enchaîner » a déjà de l'air sous lui.
-        val dessous = e.type == "oeuvre" && etroit
-        Column(Modifier.weight(1f).padding(top = 6.dp, bottom = if (dessous) 0.dp else 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (estEink) 76.dp else 64.dp).padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (etroit) 0.dp else 4.dp),
+        ) {
+            if (poignee != null) Poignee(a, actions, index, total, poignee) else Fleches(a, actions, index, total)
             Text(
-                a.titre.ifBlank { " " },
-                style = if (e.type == "texte") MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
-                fontStyle = if (e.type == "texte") FontStyle.Italic else FontStyle.Normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+                a.numero?.toString() ?: "",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(NUMERO),
             )
-            if (a.detail.isNotBlank()) {
-                Text(a.detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (dessous) enchainer()
-        }
-        if (e.type == "oeuvre" && !etroit) enchainer()
-        if (e.type != "fichier") {
-            IconButton(onClick = { actions.modifier(e.cle) }, modifier = Modifier.testTag("modifier:${e.cle}")) {
-                Icon(
-                    painterResource(R.drawable.setlists_modifier),
-                    contentDescription = stringResource(if (e.type == "oeuvre") R.string.setlists_modifier_note else R.string.setlists_modifier_texte, a.titre),
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text(
+                    a.titre.ifBlank { " " },
+                    style = if (e.type == "texte") MaterialTheme.typography.bodyLarge else MaterialTheme.typography.titleMedium,
+                    fontStyle = if (e.type == "texte") FontStyle.Italic else FontStyle.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (detail.isNotEmpty()) {
+                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (LocalDensity.current.fontScale > 1.15f) 2 else 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (!etroit) {
+                if (morceau) Enchainer(e, actions)
+                if (e.type != "fichier") {
+                    IconButton(onClick = { actions.modifier(e.cle) }, modifier = Modifier.testTag("modifier:${e.cle}")) {
+                        Icon(painterResource(R.drawable.setlists_modifier), contentDescription = descriptionModifier(a))
+                    }
+                }
+            }
+            IconButton(onClick = { actions.retirer(e.cle) }, modifier = Modifier.testTag("retirer:${e.cle}")) {
+                Icon(painterResource(R.drawable.setlists_retirer), contentDescription = stringResource(R.string.setlists_retirer, a.titre))
             }
         }
-        IconButton(onClick = { actions.retirer(e.cle) }, modifier = Modifier.testTag("retirer:${e.cle}")) {
-            Icon(painterResource(R.drawable.setlists_retirer), contentDescription = stringResource(R.string.setlists_retirer, a.titre))
+        // Une partition reçue n'a ni note ni enchaînement. Soulevée, la ligne garde sa hauteur au repos : elle passe entre les autres.
+        if (etroit && choisie && !souleve && e.type != "fichier") {
+            FlowRow(Modifier.padding(start = NUMERO + if (poignee != null) 48.dp else 96.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (morceau) Enchainer(e, actions)
+                val description = descriptionModifier(a)
+                Row(
+                    Modifier.clip(LocalFormes.current.bouton).clickable(role = Role.Button) { actions.modifier(e.cle) }.semantics { contentDescription = description }
+                        .heightIn(min = LocalMinimumInteractiveComponentSize.current).padding(end = 12.dp).testTag("modifier:${e.cle}"),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(painterResource(R.drawable.setlists_modifier), contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(if (morceau) R.string.setlists_note else R.string.setlists_modifier), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
         }
+    }
+}
+
+private val NUMERO = 28.dp
+
+@Composable
+private fun descriptionModifier(a: ElementAffiche): String =
+    stringResource(if (a.element.type == "oeuvre") R.string.setlists_modifier_note else R.string.setlists_modifier_texte, a.titre)
+
+/** Glisser ne se fait pas au lecteur d'écran : il propose « Monter » et « Descendre » sur la poignée. */
+@Composable
+private fun Poignee(a: ElementAffiche, actions: ActionsElements, index: Int, total: Int, glisser: Modifier) {
+    val cle = a.element.cle
+    val monter = stringResource(R.string.setlists_monter, a.titre)
+    val descendre = stringResource(R.string.setlists_descendre, a.titre)
+    Icon(
+        painterResource(R.drawable.setlists_glisser),
+        contentDescription = stringResource(R.string.setlists_glisser, a.titre),
+        modifier = glisser.size(48.dp).padding(12.dp).testTag("poignee:$cle").semantics {
+            customActions = listOfNotNull(
+                CustomAccessibilityAction(monter) { actions.deplacer(cle, -1) }.takeIf { index > 0 },
+                CustomAccessibilityAction(descendre) { actions.deplacer(cle, 1) }.takeIf { index < total - 1 },
+            )
+        },
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun Fleches(a: ElementAffiche, actions: ActionsElements, index: Int, total: Int) {
+    val cle = a.element.cle
+    IconButton(onClick = { actions.monter(cle) }, enabled = index > 0, modifier = Modifier.testTag("monter:$cle")) {
+        Icon(painterResource(R.drawable.setlists_monter), contentDescription = stringResource(R.string.setlists_monter, a.titre))
+    }
+    IconButton(onClick = { actions.descendre(cle) }, enabled = index < total - 1, modifier = Modifier.testTag("descendre:$cle")) {
+        Icon(painterResource(R.drawable.setlists_descendre), contentDescription = stringResource(R.string.setlists_descendre, a.titre))
+    }
+}
+
+@Composable
+private fun Enchainer(e: ElementSetlist, actions: ActionsElements) {
+    // La case toute seule garde autour d'elle la place d'un doigt : elle serait en retrait du titre.
+    Row(
+        Modifier.toggleable(e.enchainer == true, role = Role.Checkbox) { actions.enchainer(e.cle, it) }
+            .heightIn(min = LocalMinimumInteractiveComponentSize.current).padding(end = 8.dp).testTag("enchainer:${e.cle}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Checkbox(checked = e.enchainer == true, onCheckedChange = null)
+        Text(stringResource(R.string.setlists_enchainer), style = MaterialTheme.typography.bodyMedium)
     }
 }
 

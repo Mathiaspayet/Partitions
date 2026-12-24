@@ -27,8 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,6 +76,7 @@ import fr.partitions.lecteur.ui.composants.Chargement
 import fr.partitions.lecteur.ui.composants.ENTRE_GROUPES
 import fr.partitions.lecteur.ui.composants.EcranAvecBarre
 import fr.partitions.lecteur.ui.composants.EcranVide
+import fr.partitions.lecteur.ui.composants.Feuille
 import fr.partitions.lecteur.ui.composants.Interrupteur
 import fr.partitions.lecteur.ui.composants.ListeInegale
 import fr.partitions.lecteur.ui.composants.LocalMargeBasse
@@ -84,8 +88,12 @@ import fr.partitions.lecteur.ui.composants.margeBasse
 import fr.partitions.lecteur.ui.composants.margeCartes
 import fr.partitions.lecteur.ui.etat.TirerPourSynchroniser
 import fr.partitions.lecteur.ui.navigation.Navigateur
+import fr.partitions.lecteur.ui.navigation.RouteEditionSetlist
 import fr.partitions.lecteur.ui.navigation.RouteLecture
 import fr.partitions.lecteur.ui.navigation.RouteOeuvre
+import fr.partitions.lecteur.ui.setlists.ChoixSetlist
+import fr.partitions.lecteur.ui.setlists.ajouterASetlist
+import fr.partitions.lecteur.ui.setlists.setlistsProposees
 import fr.partitions.lecteur.ui.theme.AccentFormation
 import fr.partitions.lecteur.ui.theme.LocalFormes
 import fr.partitions.lecteur.ui.theme.LocalNuancier
@@ -296,13 +304,14 @@ private val SIGLE = 40.dp
 
 /**
  * Ma partie : sa page et le bouton qui l'ouvre (le même que dans la feuille du morceau) ; sinon, ce qui manque. Puis mes deux
- * choix pour ce morceau : favori, et ne pas le jouer.
+ * choix pour ce morceau, favori et ne pas le jouer, et l'ajouter à une setlist.
  */
 @Composable
 private fun CarteMaPartie(fiche: FicheOeuvre, ensemble: String?, nomFormation: String?, pupitres: List<MonPupitre>, navigateur: Navigateur) {
     val conteneur = LocalConteneur.current
     val portee = rememberCoroutineScope()
     val actions = remember(conteneur) { ActionsOeuvre(conteneur) }
+    val enScene by conteneur.etatScene.modeScene.collectAsState()
     val o = fiche.resume
     val tacet = o.maPartie == MaPartie.Tacet
     val ma = (o.maPartie as? MaPartie.Partie)?.uuid
@@ -338,6 +347,7 @@ private fun CarteMaPartie(fiche: FicheOeuvre, ensemble: String?, nomFormation: S
             },
             fin = { Interrupteur(o.favori) },
         )
+        if (!enScene) RangeeSetlist(o.uuid, o.titre) { navigateur.aller(RouteEditionSetlist(oeuvre = o.uuid, ensemble = ensemble)) }
         RangeeInterrupteur(
             stringResource(R.string.oeuvre_je_ne_joue_pas), tacet, Modifier.testTag("tacet"), icone = R.drawable.oeuvre_silence,
             valeur = if (nomFormation != null) stringResource(R.string.oeuvre_choix_formation, nomFormation) else stringResource(R.string.oeuvre_choix_partout),
@@ -349,6 +359,32 @@ private fun CarteMaPartie(fiche: FicheOeuvre, ensemble: String?, nomFormation: S
             }
         }
     }
+}
+
+/** « Ajouter à une setlist » : la même liste que dans la feuille du morceau. Jamais en scène. */
+@Composable
+private fun RangeeSetlist(oeuvre: String, titre: String, surNouvelle: () -> Unit) {
+    val conteneur = LocalConteneur.current
+    var ouverte by rememberSaveable { mutableStateOf(false) }
+    Rangee(
+        stringResource(R.string.setlists_ajouter_a), Modifier.testTag("ajouter-a-setlist"), icone = R.drawable.bibliotheque_setlist_plus,
+        fin = {
+            // Dans la boîte du bout : sur tablette, le menu s'accroche à elle.
+            Box {
+                Icon(painterResource(R.drawable.bibliotheque_suite), contentDescription = null, tint = LocalNuancier.current.discret, modifier = Modifier.size(20.dp))
+                if (ouverte) {
+                    val setlists = setlistsProposees(oeuvre)
+                    Feuille({ ouverte = false }, Modifier.testTag("feuille-setlists")) {
+                        ChoixSetlist(setlists, surRetour = null, surNouvelle = { ouverte = false; surNouvelle() }) { s ->
+                            ouverte = false
+                            ajouterASetlist(conteneur, s, oeuvre, titre)
+                        }
+                    }
+                }
+            }
+        },
+        surClic = { ouverte = true },
+    )
 }
 
 /** « 13 parties », « Saxophones · 6 parties » ou « Autres instruments · 7 parties ». */

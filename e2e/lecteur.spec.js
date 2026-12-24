@@ -105,7 +105,7 @@ test.describe("lecture d'une partie", () => {
   test("pédale après un choix de thème à la souris : la page tourne, le thème reste", async ({ page }) => {
     await ouvrirPartie(page);
     await page.click("#bouton-menu");
-    // Geste réaliste : clic sur la liste « Thème », flèche, Entrée (le focus reste sur la liste).
+    // Geste réaliste : clic sur la liste « Papier », flèche, Entrée (le focus reste sur la liste).
     await page.click("#choix-theme");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("Enter");

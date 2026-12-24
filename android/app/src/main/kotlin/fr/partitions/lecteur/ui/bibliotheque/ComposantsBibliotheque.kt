@@ -63,7 +63,7 @@ fun defilementVertical(): Modifier =
 /**
  * Un morceau dans une liste qui n'est pas celle d'une formation (favoris, tous, recherche) : la même ligne que dans une
  * formation, avec ma partie avant le compositeur. Toucher la ligne ouvre ma partie ([ouvrirOeuvre]) ; « ⋮ » : la fiche
- * (`nbParties` : combien de parties elle montre) et le favori. Rien à archiver ici : on archive dans une formation.
+ * (`nbParties` : combien de parties elle montre), le favori et l'ajout à une setlist. Rien à archiver ici : on archive dans une formation.
  */
 @Composable
 fun LigneOeuvre(
@@ -72,6 +72,7 @@ fun LigneOeuvre(
     surOuvrir: () -> Unit,
     surFiche: () -> Unit,
     surFavori: () -> Unit,
+    surNouvelleSetlist: () -> Unit,
     modifier: Modifier = Modifier,
     nbParties: Int = 0,
 ) {
@@ -86,7 +87,7 @@ fun LigneOeuvre(
         feuille = { fermer ->
             FeuilleMorceau(
                 MorceauDeFeuille(oeuvre.uuid, oeuvre.titre, oeuvre.compositeur, partie?.sha256, oeuvre.favori, nbParties = nbParties),
-                ActionsMorceau(surPartie = {}, surFiche = surFiche, surFavori = surFavori), fermer,
+                ActionsMorceau(surPartie = {}, surFiche = surFiche, surFavori = surFavori, surNouvelleSetlist = surNouvelleSetlist), fermer,
             )
         },
         modifier = modifier,

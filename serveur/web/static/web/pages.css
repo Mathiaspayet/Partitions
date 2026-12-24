@@ -302,7 +302,7 @@
 .ouvrir-fiche { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.5rem; }
 .dit-tacet { margin: 0 0 0.25rem; color: var(--encre-2); }
 .ouvrir-fiche .lire-ma-partie {
-  flex-wrap: wrap; /* texte agrandi : « Lire ma partie » passe dessous */
+  flex-wrap: wrap; /* texte agrandi : « Ouvrir ma partie » passe dessous */
   justify-content: flex-start;
   gap: 0.1rem 0.6rem;
   min-height: 3.5rem;
@@ -322,9 +322,8 @@
 .autres-parties .boutons-parties { margin-top: 0.5rem; }
 .entree > .nombre { color: var(--encre-2); font-size: 0.9375rem; font-weight: 500; font-variant-numeric: tabular-nums; }
 .entree > .nombre + .icone { margin-left: -0.5rem; }
-/* Favori, Livret, Modifier : l'icône au-dessus du mot, comme dans le menu « ⋮ » d'un morceau. */
-.gestes-fiche { display: flex; gap: 0.5rem; max-width: 34rem; margin-top: 0.25rem; }
-.gestes-fiche > * { flex: 1 1 0; min-width: 0; }
+/* Favori, Setlist, Livret, Modifier : l'icône au-dessus du mot, comme dans le menu « ⋮ » d'un morceau. */
+.gestes-fiche { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 0.5rem; max-width: 34rem; margin-top: 0.25rem; }
 .gestes-fiche .bouton { flex-direction: column; gap: 0.25rem; width: 100%; min-height: 3.875rem; padding: 0.4rem 0.5rem; background: transparent; font-size: 0.8125rem; font-weight: 540; }
 .gestes-fiche .bouton:hover { border-color: transparent; background: var(--survol); }
 .gestes-fiche .icone { color: var(--encre-2); }
@@ -528,6 +527,7 @@ dialog.dialogue.large { width: min(46rem, calc(100vw - 2rem)); }
   pointer-events: auto;
 }
 .bandeau > span { overflow-wrap: anywhere; }
+.bandeau:not(:has(form)) { padding-right: 1.1rem; }
 
 /* « Dites ce que vous jouez ici… [Choisir mon instrument] » : page d'une formation, setlist. */
 .invitation { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; }
@@ -583,6 +583,41 @@ details[open] > summary.entree > .icone:last-child { transform: rotate(180deg); 
 }
 @media (max-width: 63.9375em) { .liste-setlists .nom { display: none; } }
 @media (max-width: 37.5em) { .liste-setlists .badge ~ .formation { display: none; } } /* la place va au titre */
+
+/* « Ajouter à une setlist » : les rangées vont d'un bord à l'autre de la fenêtre ; au téléphone, une feuille en bas de l'écran,
+   comme le menu d'où l'on vient. */
+.choix-setlist .morceau-choisi { margin: 0 0 0.5rem; color: var(--encre-2); overflow-wrap: anywhere; }
+.choix-setlist .deja :is(.titre, .jour strong) { color: var(--encre-2); }
+.choix-setlist .deja > .icone { color: var(--accent); }
+.choix-setlist .liste-setlists .formation { width: auto; }
+/* Au doigt, la rangée qui apparaît sous le bouton qu'on vient de toucher aurait l'air choisie. */
+@media (hover: none) { .choix-setlist .liste-setlists .entree:hover { background: none; } }
+.nouvelle-setlist, .setlists-passees { margin-top: 0.75rem; }
+.choix-setlist summary.entree { min-height: 3rem; border-radius: var(--rayon-petit); }
+.choix-setlist summary .titre { font-size: 1rem; }
+.nouvelle-setlist > form { padding: 1rem 0 0.25rem; }
+.nouvelle-setlist .grille-champs { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+dialog.choix-setlist { scroll-padding-block: 1rem; }
+dialog.choix-setlist .dialogue-corps { padding-top: 0; }
+dialog.choix-setlist .liste-setlists { margin-inline: -1.5rem; border-radius: 0; }
+dialog.choix-setlist .liste-setlists .entree { padding-inline: 1.5rem; }
+dialog.choix-setlist .liste-setlists .entree::before { left: calc(1.5rem + 2.75rem + 0.875rem); }
+dialog.choix-setlist .titre-lot { margin-inline: 0; }
+dialog.choix-setlist summary.entree { background-color: var(--surface-2); }
+@media (max-width: 37.5em) {
+  dialog.choix-setlist {
+    inset: auto 0 var(--bas-cache, 0px);
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    border-radius: var(--rayon-feuille) var(--rayon-feuille) 0 0;
+  }
+  dialog.choix-setlist .dialogue-entete { padding: 1rem 0.5rem 0.25rem var(--marge); }
+  dialog.choix-setlist .dialogue-corps { padding-inline: var(--marge); padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+  dialog.choix-setlist .liste-setlists { margin-inline: calc(-1 * var(--marge)); }
+  dialog.choix-setlist .liste-setlists .entree { padding-inline: var(--marge); }
+  dialog.choix-setlist .liste-setlists .entree::before { left: calc(var(--marge) + 2.75rem + 0.875rem); }
+}
 
 .notes-setlist { max-width: var(--largeur-texte); color: var(--encre-2); }
 .mise-en-page-setlist {

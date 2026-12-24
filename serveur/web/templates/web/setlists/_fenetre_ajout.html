@@ -1,0 +1,6 @@
+{# La fenêtre « Ajouter à une setlist » (formation, fiche) : vide, morceaux.js y met _ajouter.html puis l'ouvre. Une seule par page. #}
+<dialog class="dialogue choix-setlist" id="dialogue-setlists" aria-labelledby="dialogue-setlists-titre">
+  <div class="dialogue-entete"><h2 id="dialogue-setlists-titre">Ajouter à une setlist</h2>
+    <button type="button" class="bouton-icone" data-fermer-dialogue title="Fermer">{% icone "fermer" titre="Fermer" %}</button></div>
+  <div class="dialogue-corps" id="choix-setlist" hx-sync="this:drop"></div>
+</dialog>

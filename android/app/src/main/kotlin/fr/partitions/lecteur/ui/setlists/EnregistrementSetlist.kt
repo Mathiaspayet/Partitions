@@ -33,10 +33,36 @@ class EnregistrementSetlist(private val conteneur: Conteneur) {
         return uuid
     }
 
+    /** Ajoute un morceau à la fin, par-dessus la version actuelle, sauf s'il y est déjà. */
+    suspend fun ajouterMorceau(uuid: String, oeuvre: String): AjoutMorceau {
+        val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return AjoutMorceau.Absente
+        if (actuelle.elements.any { it.oeuvre == oeuvre }) return AjoutMorceau.Deja
+        val ajoutee = EditionSetlist.ajouterOeuvre(actuelle, oeuvre)
+        if (ajoutee == actuelle) return AjoutMorceau.Pleine
+        conteneur.ecritures.modifierSetlist(uuid, ajoutee)
+        return AjoutMorceau.Fait(ajoutee.elements.last().cle)
+    }
+
+    /** Retire ce que [ajouterMorceau] vient d'ajouter ; rien si, entre-temps, cet élément a disparu ou n'est plus ce morceau. */
+    suspend fun retirerMorceau(uuid: String, cle: String, oeuvre: String) {
+        val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return
+        if (actuelle.elements.none { it.cle == cle && it.oeuvre == oeuvre }) return
+        conteneur.ecritures.modifierSetlist(uuid, EditionSetlist.retirer(actuelle, cle))
+    }
+
     /** Duplique une setlist (titre « … (copie) », même contenu). Rend l'uuid de la copie, null si introuvable. */
     suspend fun dupliquer(uuid: String): String? {
         val actuelle = conteneur.bibliotheque.setlist(uuid).first()?.donnees ?: return null
         val moi = conteneur.bibliotheque.moi().first()
         return conteneur.ecritures.creerSetlist(EditionSetlist.dupliquer(actuelle, moi)).uuid
     }
+}
+
+/** Ce qu'a donné l'ajout d'un morceau à une setlist. */
+sealed interface AjoutMorceau {
+    /** `cle` : l'élément ajouté, pour « Annuler ». */
+    data class Fait(val cle: String) : AjoutMorceau
+    data object Deja : AjoutMorceau
+    data object Pleine : AjoutMorceau
+    data object Absente : AjoutMorceau
 }

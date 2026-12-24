@@ -2195,7 +2195,8 @@ Noms réservés (chaque module implémente les siens) :
   `web:historique`, `web:aide`, `web:aide_sujet` (sujet) ; ajouté par le module web :
   `web:telecharger` (`exports/<pk de la tâche>/`, le PDF d'une tâche `livret_setlist`,
   `exporter_annote` ou `feuille_setlist` terminée, seulement sous `Exports/`), `web:acces_formation`
-  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:mon_compte` (`mon-compte/`), `web:plus` (`plus/`), `web:mode`
+  (`formations/<uuid>/acces/`, « Qui voit cette formation ? »), `web:ajouter_a_une_setlist` (`oeuvres/<uuid>/setlist/`, §8.3),
+  `web:mon_compte` (`mon-compte/`), `web:plus` (`plus/`), `web:mode`
   (`mode/`, POST ; en GET, l'accueil : c'est là que ramène une connexion redemandée) et `web:manifeste` (`manifeste.webmanifest`, sans connexion) ;
 - `comptes:connexion`, `comptes:deconnexion`, `comptes:premiere_connexion`, `comptes:comptes` ;
 - `importation:liste`, `importation:verifier` (uuid), `importation:deposer`, `importation:explorer`
@@ -2297,7 +2298,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
     les liens et `--sigle` y prennent cette couleur, jour et nuit. Ailleurs, le bleu de l'appli.
   - **Police** : Instrument Sans (graisses 400 à 700), servie par le NAS (`web/static/web/polices/`, licence OFL à côté),
     préchargée ; en attendant, une police de l'appareil ramenée à la même largeur (`size-adjust`). Gardée par le navigateur
-    sans limite (`WHITENOISE_IMMUTABLE_FILE_TEST`) : une nouvelle version prend un autre nom de fichier. Elle n'a ni ♭ ni ♯.
+    sans limite (`WHITENOISE_IMMUTABLE_FILE_TEST`) : une nouvelle version prend un autre nom de fichier. C'est celle de l'appli
+    (§12.9), convertie en woff2 : ♭ et ♯ y sont ajoutés, l'apostrophe droite dessinée comme la courbe.
   - **Page d'une partition en petit** : `--page-vignette`, `--page-ombre`, et sur l'image `--page-filtre` et
     `--page-melange` : rien le jour ; la nuit, le papier s'éteint et les notes s'allument.
   - `theme-color` (`base.html`) et le manifeste reprennent `--papier` (vérifié par un test).
@@ -2459,12 +2461,17 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
     rares à la fin (`repertoire._colonnes`, `_repartir` : deux répartitions, tablette et ordinateur, écrites dans la page),
     et « 13 parties › » vers la fiche ; sur un téléphone, les parties sous le titre, mesurées comme en vignettes.
   - **« ⋮ » et « +n »** ouvrent le menu du morceau : « Alto 1, Ouvrir ma partie », les autres parties, « Toutes les parties »
-    ou « Fiche du morceau », favori, archiver ; au téléphone, le haut de la page en grand au-dessus. Un seul `<dialog>` pour toute la page (`_actions.html`), rempli d'après la ligne touchée : 300 morceaux n'en
+    ou « Fiche du morceau », favori, setlist, archiver ; au téléphone, le haut de la page en grand au-dessus. Un seul `<dialog>` pour toute la page (`_actions.html`), rempli d'après la ligne touchée : 300 morceaux n'en
     portent pas 300. Une feuille en bas d'un téléphone, un menu à côté du bouton ailleurs. Il est placé à l'écran
     **avant** `showModal()`, sinon le navigateur fait défiler la page jusqu'à lui. L'étoile n'est écrite que sur un favori.
     Ses deux formulaires servent à tous les morceaux : `formation.mjs` en lit les champs au toucher (`htmx.ajax`) et la zone
     met les demandes à la file (`hx-sync="this:queue all"`), sinon un second morceau archivé avant la réponse au premier
     remplaçait sa demande.
+  - **« Setlist »** (ici et sur la fiche, comme dans l'appli) mène à `web:ajouter_a_une_setlist` : les setlists que la personne
+    peut changer, lues à ce moment-là (à venir, sans date, passées), et « Nouvelle setlist ». `morceaux.js` l'ouvre dans une
+    fenêtre, une seule par page ; sans JavaScript, c'est une page. `ecritures.ajouter_a_la_setlist` met le morceau à la fin, sur la
+    setlist relue dans la transaction. Refusé : la setlist d'un autre, un morceau qui y est déjà (deux touchers), une setlist à
+    confirmer (l'écrire la confirmerait, §4.7). « Annuler » retire cet élément par sa clé, avec la question du §4.7 s'il le faut.
   - **Recherche** : tous les morceaux sont dans la page, `formation.mjs` les filtre pendant la frappe d'après
     `data-cherche` (titre, sous-titre, compositeur, arrangeur, normalisés). Chaque mot demandé commence un mot du texte ;
     si aucun morceau ne va, il suffit qu'il y soit (`repertoire.trouver`, même règle en JavaScript, essayée des deux
@@ -2483,8 +2490,8 @@ noms et préfixes (la page provisoire n'est attendue que pour les noms encore br
     l'adresse redevient simple) : `?instruments=` (mes, une famille ou tous) **par formation**, dans
     `partitions_instruments`, limité à l'adresse de cette formation (une valeur inconnue vaut « Mes instruments ») ;
     `?affichage=` (vignettes, ou liste) pour toutes, dans `partitions_affichage`.
-  - **Sans JavaScript** : le serveur filtre (`?q=`), « ⋮ » et « +n » mènent à la fiche (où l'on archive et choisit un
-    favori) ; en vignettes et sur un téléphone, les boutons passent à la ligne au lieu de se cacher ; chaque action redirige avec un message.
+  - **Sans JavaScript** : le serveur filtre (`?q=`), « ⋮ » et « +n » mènent à la fiche (où l'on archive, choisit un
+    favori ou une setlist) ; en vignettes et sur un téléphone, les boutons passent à la ligne au lieu de se cacher ; chaque action redirige avec un message.
   - Dessous, « Gérer la formation » (membres, répertoire, statut, formation ; replié si le contexte `mode_jeu` est vrai) :
     chaque bouton suit `bibliotheque.droits`, et le serveur revérifie ; un administrateur y lit qui voit la formation, avec
     un lien vers la page Comptes. Une formation cachée répond 404.
@@ -2735,7 +2742,7 @@ Précisions (module lecteur) :
   (seulement quand le doigt écrit : il ne les tourne plus), les options et « Terminer ». Sa hauteur ne
   change pas d'un outil à l'autre, sauf pour les 25 symboles (une rangée de plus couché, deux debout) et
   le formulaire d'un lien ; cibles de 44 px ; sur un téléphone, les rangées glissent de côté. Les options
-  (« Dessiner au doigt », « Annotations partagées avec vous », « Palette en haut » ou « en bas ») se
+  (« Dessiner au doigt », « Annotations partagées avec vous », « Barre en haut » ou « en bas ») se
   déplient d'un toucher. Elle est en haut en paysage, en bas en portrait ; le choix de la personne est
   retenu (préférence `palette`). Elle **ne cache jamais la musique** : tant
   qu'elle est ouverte, la scène lui laisse sa bande (variables CSS `--reserve-palette-haut` /
@@ -2783,7 +2790,7 @@ Précisions (module lecteur) :
 - **Lecture** : clavier et pédale — → ↓ Page suivante Espace : suivante ; ← ↑ Page précédente
   Maj+Espace : précédente ; R ou ⌫ : retour après un lien ; N / P : morceau suivant / précédent ;
   Début : première page ; F : plein écran ; Échap : ferme le menu. Anti-rebond de 250 ms par touche,
-  répétition automatique ignorée. Listes « Affichage » et « Thème » du menu : choisies à la souris
+  répétition automatique ignorée. Listes « Affichage » et « Papier » du menu : choisies à la souris
   ou au doigt, elles rendent le focus au document ; tant qu'une liste a le focus, Échap ferme le menu
   et les touches de pédale (Page suivante, Page précédente, Espace) tournent la page. Les flèches (autre
   réglage courant des pédales) tournent la page si la liste a été ouverte à la souris ou au doigt puis
@@ -2882,6 +2889,7 @@ changer_avec_confirmation([(compte, réglages)], *, par, confirme) -> ([(compte,
 fermer_les_acces(compte) -> nombre de connexions de Claude retirées
 # web/ecritures.py   (écritures du site, reprises par Claude) : posent cree_par ; un pupitre ouvre la formation
 archiver_morceau(utilisateur, ensemble, oeuvre, archive, *, par, via="web") -> nouvel état
+ajouter_a_la_setlist(setlist, oeuvre, *, par, via="web") -> clé de l'élément ajouté
 # bibliotheque/fiches.py   (fiches ouvertes depuis un moment, §8.2)
 modifier(objet, champs, *, par, via, resume, base=None, action="modifier", appareil=None, quoi=None) -> ChampsModifies
 trier(champs, actuels, base=None) -> (a_ecrire, conflits) ; tracer_conflit(objet, conflits, avant, apres, *, par, via, quoi)
@@ -4044,8 +4052,11 @@ des contrats font foi pour les cas limites résumés ici).
   #000000, #FFFFFF, #555555, #AAAAAA, élévation 0, bordures de 2 dp ; listes par pages avec boutons plutôt
   qu'un défilement lancé ; stylo en noir et gris seulement (surligneur gris) ; annotations venues
   d'ailleurs affichées en noir ou gris (§5.5). Un écran ne s'affiche pas par morceaux (chaque
-  changement est un rafraîchissement) : l'accueil et la liste des setlists montrent « Chargement… »
-  jusqu'à ce que l'état hors ligne des setlists affichées soit connu, puis tout d'un coup. La
+  changement est un rafraîchissement) : la liste des setlists montre « Chargement… »
+  jusqu'à ce que leur état hors ligne soit connu, puis tout d'un coup. L'accueil attend de même, sur tous les profils : l'état
+  des setlists et leurs miniatures (`premierAffichagePret`), 0,7 s au plus, 3 s sur liseuse, puis il s'affiche avec ce qui est
+  lu ; une fois affiché, plus jamais. Une setlist et son état arrivent dans la même valeur
+  (`SourceBibliotheque.setlistsAccueil`) : la carte à la une n'est jamais vide, même quand une autre setlist prend sa place. La
   barre du bas ne dépend pas de la base : elle est là dès la première image et ne bouge plus. Tout le reste
   attend que la base ait répondu à tout (`lire`, `EcranBibliotheque.kt`) : formations de la colonne, nom du
   compte, bandeaux, contenu ; la colonne garde sa place, vide, puis se remplit d'un coup. Le choix d'une formation est un
@@ -4279,9 +4290,9 @@ des contrats font foi pour les cas limites résumés ici).
     chaque soir, la page d'une formation garde sa place pour les morceaux), `BandeauEtat` et `BandeauMiseAJour`
     du module synchro. « Plus » ne garde que la mise à jour : la ligne « Synchronisation » dit le reste.
   - Toucher une œuvre ouvre directement ma partie quand elle est sur la tablette, sinon sa fiche. Fiche :
-    dans une carte, ma partie (« Ouvrir ma partie », le bouton de la feuille d'un morceau) et deux interrupteurs,
+    dans une carte, ma partie (« Ouvrir ma partie », le bouton de la feuille d'un morceau), deux interrupteurs,
     « Favori » et « Je ne joue pas ce morceau » (choix tacet ; l'éteindre retire le tacet de la formation et le tacet
-    général) ; les formations qui le jouent ; puis toutes les parties, les remplacées en dernier. Toucher une partie l'ouvre ;
+    général), et « Ajouter à une setlist » (hors scène) ; les formations qui le jouent ; puis toutes les parties, les remplacées en dernier. Toucher une partie l'ouvre ;
     cocher son rond (dit « Toujours celle-ci ») en fait la mienne pour ce morceau (`choisirPartie`).
   - **Ce que la bibliothèque demande à la synchro** : l'interface `ServiceSynchroBibliotheque`
     (`ui/bibliotheque/ServicesBibliotheque.kt`) — `nasInjoignable: Flow<Boolean>` et
@@ -4294,8 +4305,15 @@ des contrats font foi pour les cas limites résumés ici).
     de la setlist (une synchro a pu la modifier entre-temps) ; rien de changé, rien d'écrit ; setlist
     supprimée entre-temps, une nouvelle est créée (rien ne se perd). Date saisie `JJ/MM/AAAA` (ou `JJ/MM`,
     année courante ou suivante), heure `20:30` ou `20h30`. Tablette classique : poignée à glisser ;
-    liseuse : boutons ▲ ▼ et listes en pages. Un ajout se place après l'élément choisi, sinon à la fin.
+    liseuse : boutons ▲ ▼ et listes en pages ; au lecteur d'écran, la poignée propose « Monter » et « Descendre ». Un ajout se
+    place après l'élément choisi, sinon à la fin. Écran étroit : au repos, une ligne ne garde que la croix ; la toucher la
+    choisit et montre dessous « Enchaîner » et « Note » ; les quatre boutons d'ajout tiennent sur une ligne, ou défilent de côté.
     En scène, l'éditeur ne modifie rien et la setlist n'offre que « aller à ».
+  - « Setlist », dans la feuille d'un morceau et sur sa fiche (`AjoutASetlist.kt`), jamais en scène : les setlists de la
+    tablette, à venir puis sans date, « Nouvelle setlist » (l'éditeur s'ouvre avec le morceau et la formation d'où l'on vient),
+    et les passées, repliées. En toucher une ajoute le morceau à la fin, sans réseau, par la même écriture que l'éditeur ;
+    « Ajouté à « … » » propose « Annuler ». Celle qui l'a déjà le dit et ne se touche pas. L'appli ne connaît pas les droits :
+    la setlist d'un autre est proposée aussi, comme « Modifier », et le NAS décide (§6.4.3).
   - `EcrituresLocales.creerSetlist` / `modifierSetlist` écrivent les éléments **sans champ nul** (le NAS
     refuse `null` dans un élément, §5.4). `SetlistResume.nbMorceaux` ne compte que les éléments
     `oeuvre` ; l'écran affiche ce nombre.
@@ -4561,9 +4579,9 @@ compositeur, l'étoile **seulement** d'un favori, « ⋮ ». Toucher le morceau 
   des pastilles sous le titre. Au bout, « 13 parties › » vers la fiche. Pas encore
   copiée : pointillés et nuage ; la toucher dit quand elle arrivera, jamais une autre ne s'ouvre à sa place.
 - **« ⋮ », « +n » ou appui long** : la feuille du morceau (`FeuilleMorceau`) : ses parties, « Toutes les parties » ou « Fiche
-  du morceau », favori, archiver. Feuille en bas d'un téléphone, menu accroché au bouton sur une tablette, cadre sur
+  du morceau », favori, « Setlist » (§12.11), archiver. Feuille en bas d'un téléphone, menu accroché au bouton sur une tablette, cadre sur
   liseuse. Une action est toujours aussi dans un bouton : l'appui long n'est qu'un raccourci. En scène, elle ne s'ouvre que si
-  on la demande, comme partout, et n'a plus « Archiver ».
+  on la demande, comme partout, et n'a plus « Setlist » ni « Archiver ».
 - **Haut** (`HautFormation`) : nom (qui propose les
   autres formations si l'appelant donne `surChangerFormation`), « 34 morceaux · 4 archivés », un vrai champ de recherche,
   le sélecteur d'instruments **seulement** si un morceau a plusieurs parties, liste ou vignettes. Quand la liste défile au

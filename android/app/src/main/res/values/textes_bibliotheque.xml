@@ -60,6 +60,7 @@
     <string name="bibliotheque_actions_titre">Parties, fiche et autres actions pour « %1$s »</string>
     <string name="bibliotheque_fermer">Fermer</string>
     <string name="bibliotheque_retour">Retour</string>
+    <string name="bibliotheque_setlist">Setlist</string>
     <string name="bibliotheque_favori">Favori</string>
     <string name="bibliotheque_ajouter_favori">Ajouter aux favoris</string>
     <string name="bibliotheque_retirer_favori">Retirer des favoris</string>

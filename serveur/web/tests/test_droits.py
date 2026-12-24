@@ -74,6 +74,7 @@ ADRESSES = {
     "web:bibliotheque": 200,
     "web:oeuvre": 200,
     "web:oeuvre_decoupe": 302,  # rien à couper
+    "web:ajouter_a_une_setlist": 200,  # ses setlists seulement (test_ajouter_a_une_setlist)
     "web:livret_oeuvre": 200,
     "web:partie_remplacer": 403,  # sa partie, oui ; celle d'un autre, non : la page dit à qui le demander
     "web:exporter_annote": 200,
@@ -175,6 +176,7 @@ class ToutesLesAdressesTests(Base):
             "comptes:reinitialiser": (self.camille.pk,), "connecteur:retirer": (1,), "connecteur:fermer_envoi": (1,),
             "importation:page": (self.imp.uuid, 1), "importation:parties_oeuvre": (self.marche.uuid,),
             "web:oeuvre": (self.marche.uuid,), "web:oeuvre_decoupe": (self.marche.uuid,),
+            "web:ajouter_a_une_setlist": (self.marche.uuid,),
             "web:partie_remplacer": (self.partie.uuid,), "web:exporter_annote": (self.partie.uuid,), "lecteur:partie": (self.partie.uuid,),
             "web:ensemble": (self.harmonie.uuid,), "web:acces_formation": (self.harmonie.uuid,),
             "web:setlist": (self.setlist.uuid,), "web:feuille_setlist": (self.setlist.uuid,), "lecteur:setlist": (self.setlist.uuid,),

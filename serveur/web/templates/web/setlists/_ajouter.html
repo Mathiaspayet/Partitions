@@ -1,0 +1,24 @@
+{# Ce morceau, puis les setlists où le mettre : à venir, sans date, une nouvelle, et les passées, repliées. #}
+<p class="morceau-choisi">{{ oeuvre.titre }}</p>
+{% if a_venir or sans_date %}<form method="post" action="{{ adresse }}" hx-post="{{ adresse }}" hx-swap="none">{% csrf_token %}
+  <input type="hidden" name="action" value="ajouter">
+  {% if a_venir %}<h3 class="visuellement-cache">À venir</h3>{% include "web/setlists/_choix.html" with liste=a_venir %}{% endif %}
+  {% if sans_date %}<h3 class="titre-lot">Sans date</h3>{% include "web/setlists/_choix.html" with liste=sans_date %}{% endif %}
+</form>{% endif %}
+<details class="nouvelle-setlist"{% if ouvrir_creation %} open{% endif %}>
+  <summary class="entree">{% icone "plus" %}<span class="texte titre">Nouvelle setlist</span>{% icone "chevron_bas" 20 %}</summary>
+  <form method="post" class="formulaire" action="{{ adresse }}" hx-post="{{ adresse }}" hx-swap="none">{% csrf_token %}
+    <input type="hidden" name="action" value="creer"><input type="hidden" name="type" value="concert">
+    {% for erreur in formulaire.non_field_errors %}<p class="texte-danger" role="alert">{{ erreur }}</p>{% endfor %}
+    {% include "web/_champ.html" with champ=formulaire.titre %}
+    <div class="grille-champs">{% include "web/_champ.html" with champ=formulaire.date %}{% include "web/_champ.html" with champ=formulaire.ensemble %}</div>
+    <button type="submit" class="bouton">Créer et ajouter</button>
+  </form>
+</details>
+{% if passees %}<details class="setlists-passees">
+  <summary class="entree"><span class="texte titre">Passées</span><span class="nombre">{{ passees|length }}</span>{% icone "chevron_bas" 20 %}</summary>
+  <form method="post" action="{{ adresse }}" hx-post="{{ adresse }}" hx-swap="none">{% csrf_token %}
+    <input type="hidden" name="action" value="ajouter">
+    {% include "web/setlists/_choix.html" with liste=passees %}
+  </form>
+</details>{% endif %}

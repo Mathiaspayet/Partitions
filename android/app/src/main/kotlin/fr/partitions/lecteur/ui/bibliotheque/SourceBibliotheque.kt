@@ -15,6 +15,7 @@ import fr.partitions.lecteur.ui.setlists.EtatSetlistHorsLigne
 import fr.partitions.noyau.modeles.DonneesInstrument
 import fr.partitions.noyau.modeles.DonneesPartie
 import fr.partitions.noyau.modeles.DonneesPupitre
+import fr.partitions.noyau.modeles.DonneesSetlist
 import fr.partitions.noyau.modeles.JsonApi
 import fr.partitions.noyau.modeles.TypesObjet
 import fr.partitions.noyau.perimetre.Correspondance
@@ -22,9 +23,12 @@ import fr.partitions.noyau.perimetre.Familles
 import fr.partitions.noyau.perimetre.LignesPerimetre
 import fr.partitions.noyau.regles.Libelles
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -181,6 +185,18 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
         liste.filter { it.date == null || !it.date.isBefore(jour) }
     }
 
+    /**
+     * Les setlists de l'accueil, chacune avec son état hors ligne. Les deux arrivent ensemble : quand une setlist s'ajoute
+     * ou change de jour, l'accueil garde la réponse d'avant jusqu'à la nouvelle, complète. Lus à part, un état repartait
+     * de zéro, et la carte à la une se montrait vide, « Jouer la setlist » éteint, le temps du calcul.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal fun setlistsAccueil(suivantes: Int): Flow<SetlistsAccueil> = setlistsAVenir().distinctUntilChanged().flatMapLatest { aVenir ->
+        val choix = SetlistsAccueil.choisir(aVenir, aujourdHui(), suivantes)
+        // Effacée entre les deux lectures, une setlist n'a pas d'état : la liste sans elle suit aussitôt.
+        etatsSetlists(choix.montrees).filter { it.keys.containsAll(choix.montrees) }.map(choix::avec)
+    }
+
     /** L'état hors ligne d'une setlist (« Prête hors ligne » ou « N problèmes »), élément par élément. */
     fun etatSetlist(uuid: String): Flow<EtatSetlistHorsLigne?> = combine(
         lecture.setlist(uuid),
@@ -188,6 +204,11 @@ class SourceBibliotheque(private val conteneur: Conteneur) {
         lecture.recues(),
     ) { detail, parties, recues ->
         detail?.let { CalculEtatSetlist.calculer(it, parties, recues.associate { r -> r.uuid to r.nbPages }) }
+    }.flowOn(Dispatchers.Default)
+
+    /** Les setlists où ce morceau est déjà. */
+    fun setlistsAvec(oeuvre: String): Flow<Set<String>> = base.setlists().fluxActives().map { lignes ->
+        lignes.filter { l -> lire(l.sync.donnees, DonneesSetlist.serializer(), DonneesSetlist()).elements.any { it.oeuvre == oeuvre } }.map { it.uuid }.toSet()
     }.flowOn(Dispatchers.Default)
 
     /** L'état hors ligne de plusieurs setlists (liste des setlists, accueil), par uuid. */
